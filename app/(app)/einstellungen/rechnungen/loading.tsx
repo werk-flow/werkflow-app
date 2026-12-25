@@ -1,5 +1,6 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
+import { AreaPicker } from '@/components/settings/area-picker';
 
 export default function RechnungenSettingsLoading() {
-  return <SettingsSectionSkeleton slug="rechnungen" />;
+  return <InvoiceSettingsSkeleton picker={AreaPicker} />;
 }

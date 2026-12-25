@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useState, type ReactElement } from 'react';
 import { JobPreferences } from '@/components/settings/job-preferences';
 import { DocumentSettings } from '@/components/settings/document-settings';
+import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
 import { AreaPicker } from '@/components/settings/area-picker';
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
@@ -13,6 +14,7 @@ import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-pag
 import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
 import { DocumentSettingsSkeleton } from '@/components/loading-states/document-settings-skeleton';
+import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
@@ -146,6 +148,25 @@ const DOCUMENTS = (
   />
 );
 
+const INVOICES = (
+  <InvoiceSettingsPage
+    organizationId={ORGANIZATION}
+    canEdit
+    read={{
+      version: 0,
+      paymentDueDays: 14,
+      discountDays: null,
+      discountBasisPoints: null,
+      releaseRequired: false,
+      numbering: {
+        numberYear: 2037,
+        series: [],
+        kinds: { rechnung: '', anzahlungsrechnung: '', abschlagsrechnung: '', schlussrechnung: '' },
+      },
+    }}
+  />
+);
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(window.location.pathname);
@@ -153,6 +174,8 @@ function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
     return loading ? <OrganizationSettingsSkeleton picker={AreaPicker} /> : <OrganizationRoute />;
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton picker={AreaPicker} /> : <ProfileSettings />;
+  if (ownsFrame && section.slug === 'rechnungen')
+    return loading ? <InvoiceSettingsSkeleton picker={AreaPicker} /> : INVOICES;
   if (ownsFrame && section.slug === 'dokumente')
     return loading ? <DocumentSettingsSkeleton picker={AreaPicker} /> : DOCUMENTS;
   if (ownsFrame)

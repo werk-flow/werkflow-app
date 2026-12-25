@@ -77,5 +77,16 @@
     "components/settings/document-company-profile-form.tsx",
     "components/settings/document-letterhead-files.tsx",
     "components/settings/document-sample-preview.tsx"
+  ],
+  "admin-einstellungen-rechnungen": [
+    "app/(app)/einstellungen/rechnungen/page.tsx",
+    "app/(app)/einstellungen/rechnungen/loading.tsx",
+    "components/loading-states/invoice-settings-skeleton.tsx",
+    "components/settings/invoice-settings.tsx",
+    "components/settings/invoice-number-series.tsx",
+    "components/settings/invoice-kind-series.tsx",
+    "components/settings/invoice-kind-series-fields.tsx",
+    "components/settings/invoice-settings-form.tsx",
+    "components/settings/invoice-release-setting.tsx"
   ]
 }

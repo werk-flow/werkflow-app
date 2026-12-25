@@ -1,12 +1,11 @@
 import type { ReactElement, ReactNode } from 'react';
 
-import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
-import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
+import { SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
+import { SettingsCheckboxWithNote } from '@/components/settings/settings-checkbox-with-note';
 import { SettingsFieldPlaceholder } from '@/components/settings/settings-field-placeholder';
 import { SettingsNote } from '@/components/settings/settings-note';
 import { FormPair } from '@/components/shared/form-layout';
 import { Button, BUTTON_WIDTH } from '@/components/ui/button';
-import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { INVOICE_KIND_LABELS, INVOICE_KINDS, type InvoiceKind } from '@/lib/invoices/types';
@@ -26,6 +25,17 @@ export const KINDS_READ_GROUP = {
   description: `${KINDS_GROUP.description} Nur Admins ändern diese Einstellungen.`,
 } as const;
 export const KINDS_SUBMIT = { label: 'Speichern' } as const;
+export const TERMS_GROUP = { id: 'zahlungsbedingungen', ...SETTINGS_CARDS.paymentTerms } as const;
+export const TERMS_READ_GROUP = {
+  ...TERMS_GROUP,
+  description: 'Nur Admins ändern diese Einstellungen.',
+} as const;
+export const TERMS_SUBMIT = { label: 'Speichern' } as const;
+export const RELEASE_GROUP = { id: 'freigabe', ...SETTINGS_CARDS.invoiceRelease } as const;
+export const RELEASE_READ_GROUP = {
+  ...RELEASE_GROUP,
+  description: 'Nur Admins ändern diese Einstellung.',
+} as const;
 
 /** The number series in divided rows, then the Admin's way to add one. */
 export function NumberSeriesList({ rows, add }: { rows: ReactNode; add: ReactNode }) {
@@ -192,82 +202,53 @@ export const KINDS_PLACEHOLDER = (
   <KindSeriesPairs field={(_, label) => <SettingsFieldPlaceholder text={{ label }} />} />
 );
 
-/** The settings page's card around a group, until the page draws its own frame. */
-export function GroupCard({ children }: { children: ReactNode }) {
+type TermsField = 'paymentDueDays' | 'discountPercent' | 'discountDays';
+
+/** The terms of a new draft: the Zahlungsziel, then the Skonto with its days. */
+export function PaymentTermsFrame({
+  field,
+}: {
+  field: (key: TermsField, text: { label: string; required?: boolean }) => ReactElement;
+}) {
+  const of = (key: TermsField) => field(key, SETTINGS_FIELDS[key]);
   return (
-    <Card>
-      <CardContent>{children}</CardContent>
-    </Card>
+    <div className="grid grid-cols-1 gap-4 md:gap-4.5">
+      {of('paymentDueDays')}
+      <FormPair>
+        {of('discountPercent')}
+        {of('discountDays')}
+      </FormPair>
+    </div>
   );
 }
 
-function SaveFooter({ children }: { children: ReactNode }) {
-  return (
-    <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-      {children}
-    </CardFooter>
-  );
-}
+const RELEASE_NOTE =
+  'Das Büro bereitet Rechnungen vor und legt sie zur Freigabe vor. Nur Admins stellen sie aus und stornieren sie.';
+const RELEASE_WARNING = 'Schaltest du die Freigabe aus, werden vorgelegte Rechnungen wieder Entwürfe.';
+export const RELEASE_NOTE_ID = 'invoice-release-note';
 
-/** The payment terms' heading; who may not change them reads why. */
-export function PaymentTermsHeading({ canEdit, pending }: { canEdit: boolean; pending?: ReactNode }) {
-  return (
-    <SettingsCardHeading
-      {...SETTINGS_CARDS.paymentTerms}
-      description={canEdit ? undefined : 'Nur Admins ändern diese Einstellungen.'}
-      pending={pending}
-    />
-  );
-}
-
-/** The payment terms' fields, under the card's heading; `save` is the Admin's footer. */
-export function PaymentTermsBody({ fields, save }: { fields: ReactNode; save: ReactNode }) {
-  return (
-    <>
-      <CardContent>
-        <div className="grid gap-4 sm:grid-cols-3">{fields}</div>
-      </CardContent>
-      {save && <SaveFooter>{save}</SaveFooter>}
-    </>
-  );
-}
-
-/** The release switch: the checkbox with what it does. */
+/** The release switch with what it does, and with what turning it off does. */
 export function InvoiceReleaseFrame({
-  canEdit,
-  pending,
   checkbox,
   required,
-  children,
+  pending,
+  failure = null,
 }: {
-  canEdit: boolean;
-  pending?: ReactNode;
   checkbox: ReactNode;
-  required: boolean;
-  /** The switch's error. */
-  children?: ReactNode;
+  /** Null while the value loads. */
+  required: boolean | null;
+  pending?: ReactNode;
+  failure?: string | null;
 }) {
   return (
-    <Card>
-      <SettingsCardHeading
-        {...SETTINGS_CARDS.invoiceRelease}
-        description={canEdit ? undefined : 'Nur Admins ändern diese Einstellung.'}
-        pending={pending}
-      />
-      <CardContent className="space-y-3">
-        <label className="flex items-start gap-2 text-sm">
-          {checkbox}
-          <span className="font-medium">
-            Rechnungen brauchen Freigabe
-            <span className="block font-normal text-muted-foreground">
-              Das Büro bereitet Rechnungen vor und legt sie zur Freigabe vor. Nur Admins stellen sie aus und
-              stornieren sie.
-              {required && ' Schaltest du die Freigabe aus, werden vorgelegte Rechnungen wieder Entwürfe.'}
-            </span>
-          </span>
-        </label>
-        {children}
-      </CardContent>
-    </Card>
+    <SettingsCheckboxWithNote
+      label="Rechnungen brauchen Freigabe"
+      note={required ? `${RELEASE_NOTE} ${RELEASE_WARNING}` : RELEASE_NOTE}
+      noteId={RELEASE_NOTE_ID}
+      loading={required === null}
+      pending={pending}
+      checkbox={checkbox}
+      error={failure}
+    />
   );
 }

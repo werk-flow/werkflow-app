@@ -174,13 +174,136 @@ test('a kind chooses among the active series, and a refused save keeps the choic
   await expect(progress).toHaveText(LONG_NAME);
 });
 
-test('Büro reads the series and the kinds without a control that changes them', async ({ page }) => {
+test('Büro reads every value without a control that changes one', async ({ page }) => {
   await openContractFixture(page, 'invoice-settings');
   await page.evaluate(() => window.uiContractInvoiceSettingsAsOffice?.());
+  const main = page.getByRole('main');
   await expect(visibleText(page, 'RE-2037-057')).toBeVisible();
-  await expect(page.getByRole('main')).toContainText('Nur Admins ändern die Nummernkreise.');
-  const kinds = page.getByRole('combobox');
-  await expect(kinds).toHaveCount(4);
-  for (const kind of await kinds.all()) await expect(kind).toBeDisabled();
-  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+  for (const [group, reason] of [
+    ['nummernkreise', 'Nur Admins ändern die Nummernkreise.'],
+    ['rechnungsarten', 'Nur Admins ändern diese Einstellungen.'],
+    ['zahlungsbedingungen', 'Nur Admins ändern diese Einstellungen.'],
+    ['freigabe', 'Nur Admins ändern diese Einstellung.'],
+  ] as const)
+    await expect(main.locator(`#${group}`)).toContainText(reason);
+  const groups = main.locator('[data-slot="form-group"]');
+  await expect(groups.getByRole('combobox')).toHaveCount(4);
+  await expect(groups.getByRole('textbox')).toHaveCount(3);
+  const controls = groups.locator('input, button');
+  await expect(controls).toHaveCount(8);
+  for (const control of await controls.all()) await expect(control).toBeDisabled();
+});
+
+const showRead = (
+  page: Page,
+  change: Partial<Record<'version' | 'paymentDueDays', number>> & { releaseRequired?: boolean },
+) => page.evaluate((next) => window.uiContractInvoiceSettings?.(next), change);
+
+test('the terms name the field at fault, and a refused save keeps the draft', async ({ page }) => {
+  await openContractFixture(page, 'invoice-settings');
+  const form = page.getByRole('form', { name: 'Zahlungsbedingungen für neue Entwürfe' });
+  const percent = form.getByRole('textbox', { name: 'Skonto in %' });
+  const days = form.getByRole('textbox', { name: 'Skontofrist in Tagen' });
+  await expect(percent).toHaveValue('');
+  await percent.fill('2,5');
+  await days.fill('15');
+  await days.press('Enter');
+  await expect(days).toBeFocused();
+  await expect(days).toHaveAccessibleDescription(
+    'Gib die Skontofrist in Tagen an, höchstens bis zum Zahlungsziel.',
+  );
+  expect(await inputs(page)).toEqual([]);
+
+  await days.fill('7');
+  await days.press('Enter');
+  await expectHeldWrite(page, 'saveInvoiceSettings');
+  expect(await inputs(page)).toEqual([
+    {
+      organizationId: ORGANIZATION_ID,
+      expectedVersion: 3,
+      settings: { paymentDueDays: 14, discountDays: 7, discountBasisPoints: 250 },
+    },
+  ]);
+  await answerHeldWrite(page, 'stale_version');
+  await expect(form).toContainText('Jemand hat die Einstellungen inzwischen geändert. Lade die Seite neu.');
+  await expect(percent).toHaveValue('2,5');
+});
+
+// The release switch creates or moves the same row, so its write must not cost the terms' draft.
+test('a newer version with the same terms keeps the draft and is the one the save names; other terms replace it', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-settings');
+  const form = page.getByRole('form', { name: 'Zahlungsbedingungen für neue Entwürfe' });
+  const due = form.getByRole('textbox', { name: 'Zahlungsziel in Tagen' });
+  await due.fill('30');
+  await showRead(page, { version: 4, releaseRequired: true });
+  await expect(page.getByRole('checkbox', { name: 'Rechnungen brauchen Freigabe' })).toBeChecked();
+  await expect(due).toHaveValue('30');
+  await due.press('Enter');
+  await expectHeldWrite(page, 'saveInvoiceSettings');
+  expect((await inputs(page))[0]).toMatchObject({ expectedVersion: 4, settings: { paymentDueDays: 30 } });
+  await answerHeldWrite(page, null);
+
+  await due.fill('60');
+  await showRead(page, { version: 5, paymentDueDays: 21 });
+  await expect(due).toHaveValue('21');
+});
+
+test('the release switch waits for the server, keeps its value on a refusal and names what turning it off does', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-settings');
+  const release = page.getByRole('checkbox', { name: 'Rechnungen brauchen Freigabe' });
+  await expect(release).not.toHaveAccessibleDescription(/werden vorgelegte Rechnungen wieder Entwürfe/);
+  await showRead(page, { version: 4, releaseRequired: true });
+  await expect(release).toHaveAccessibleDescription(/werden vorgelegte Rechnungen wieder Entwürfe/);
+
+  await release.click();
+  await expectHeldWrite(page, 'setInvoiceReleaseRequired');
+  expect(await inputs(page)).toEqual([{ organizationId: ORGANIZATION_ID, releaseRequired: false }]);
+  await expect(release).toBeDisabled();
+  await expect(release).toBeChecked();
+  await answerHeldWrite(page, 'not_authorized');
+  await expect(visibleText(page, 'Nur Admins ändern, ob Rechnungen eine Freigabe brauchen.')).toBeVisible();
+  await expect(release).toBeChecked();
+
+  await release.click();
+  await expectHeldWrite(page, 'setInvoiceReleaseRequired', 'setInvoiceReleaseRequired');
+  await answerHeldWrite(page, null);
+  await expect(
+    visibleText(
+      page,
+      'Rechnungen brauchen keine Freigabe mehr. 2 vorgelegte Rechnungen sind wieder Entwürfe.',
+    ),
+  ).toBeVisible();
+});
+
+test('a failed refresh shows one notice, holds every form with its draft and gives them back', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-settings');
+  const main = page.getByRole('main');
+  const due = main.getByLabel('Zahlungsziel in Tagen');
+  await due.fill('30');
+  await page.evaluate(() => window.uiContractInvoiceReadFails?.(true));
+  await expect(main.getByRole('status')).toHaveCount(1);
+  await expect(main.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
+  for (const group of ['nummernkreise', 'rechnungsarten', 'zahlungsbedingungen', 'freigabe'])
+    await expect(main.locator(`#${group} [inert]`)).toHaveCount(1);
+  await main.locator('#zahlungsbedingungen form').dispatchEvent('submit');
+  expect(await inputs(page)).toEqual([]);
+  await page.evaluate(() => window.uiContractInvoiceReadFails?.(false));
+  await expect(main.locator('[inert]')).toHaveCount(0);
+  await expect(due).toHaveValue('30');
+});
+
+test('a read that failed from the start offers its retry and no form', async ({ page }) => {
+  await openContractFixture(page, 'invoice-settings');
+  await page.evaluate(() => window.uiContractInvoiceReadFails?.(true, 'from the start'));
+  const main = page.getByRole('main');
+  await expect(main).toContainText('Rechnungseinstellungen nicht geladen');
+  await expect(main.getByRole('form')).toHaveCount(0);
+  await expect(main.getByRole('textbox')).toHaveCount(0);
+  await expect(main.getByRole('checkbox')).toHaveCount(0);
 });

@@ -6,10 +6,10 @@ import { OrganizationProvider } from '@/components/organization/organization-con
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { InvoiceDeliveries } from '@/components/rechnungen/invoice-delivery';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
-import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
+import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryEntry, DeliveryList } from '@/lib/delivery/delivery-types';
-import type { InvoiceNumbering } from '@/lib/invoices/settings';
+import type { InvoiceNumbering, InvoiceSettings } from '@/lib/invoices/settings';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { CalendarOrganizationContext } from './calendar-service-boundaries';
 
@@ -27,6 +27,10 @@ declare global {
     uiContractInvoiceSeriesAdded: (() => void) | null;
     /** Renders the settings page again as read with these series or kinds. */
     uiContractInvoiceNumbering: ((change: Partial<InvoiceNumbering>) => void) | null;
+    /** Renders the settings page again as read with these terms, version or release. */
+    uiContractInvoiceSettings: ((change: Partial<InvoiceSettings>) => void) | null;
+    /** Renders it again after a refresh whose read failed, or worked again; `from` opens the page anew. */
+    uiContractInvoiceReadFails: ((failed: boolean, from?: string) => void) | null;
     /** Renders the settings page for Büro, who reads it. */
     uiContractInvoiceSettingsAsOffice: (() => void) | null;
     /** Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. */
@@ -114,6 +118,14 @@ const NUMBERING: InvoiceNumbering = {
   numberYear: 2037,
 };
 
+const TERMS: InvoiceSettings = {
+  version: 3,
+  paymentDueDays: 14,
+  discountDays: null,
+  discountBasisPoints: null,
+  releaseRequired: false,
+};
+
 export function InvoiceEditorContractFixture(): React.JSX.Element {
   const [invoice, setInvoice] = useState(DRAFT);
   useEffect(() => {
@@ -141,9 +153,17 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
 
 export function InvoiceSettingsContractFixture(): React.JSX.Element {
   const [numbering, setNumbering] = useState(NUMBERING);
+  const [settings, setSettings] = useState(TERMS);
+  const [failed, setFailed] = useState(false);
+  const [opened, setOpened] = useState('');
   const [canEdit, setCanEdit] = useState(true);
   useEffect(() => {
     window.uiContractInvoiceNumbering = (change) => setNumbering((current) => ({ ...current, ...change }));
+    window.uiContractInvoiceSettings = (change) => setSettings((current) => ({ ...current, ...change }));
+    window.uiContractInvoiceReadFails = (next, from = '') => {
+      setFailed(next);
+      setOpened(from);
+    };
     window.uiContractInvoiceSettingsAsOffice = () => setCanEdit(false);
     window.uiContractInvoiceSettingsNewYear = () =>
       setNumbering({
@@ -187,9 +207,10 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
       >
         <main>
           <h1>Komponentenverträge</h1>
-          <InvoiceNumberSeriesSettings
+          <InvoiceSettingsPage
+            key={opened}
             organizationId={ORGANIZATION_ID}
-            numbering={numbering}
+            read={failed ? null : { ...settings, numbering }}
             canEdit={canEdit}
           />
         </main>

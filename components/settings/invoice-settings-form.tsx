@@ -1,15 +1,15 @@
 'use client';
 
-import { useState } from 'react';
-
-import { PaymentTermsBody, PaymentTermsHeading } from '@/components/settings/invoice-settings-parts';
-import { SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
+import {
+  PaymentTermsFrame,
+  TERMS_GROUP,
+  TERMS_READ_GROUP,
+  TERMS_SUBMIT,
+} from '@/components/settings/invoice-settings-parts';
+import { useSavedValues } from '@/components/settings/use-saved-values';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { Input } from '@/components/ui/input';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -68,140 +68,111 @@ function parseForm(
   return { ok: true, values: { paymentDueDays, discountDays, discountBasisPoints } };
 }
 
-type FieldProps = {
-  form: Form;
-  update: (patch: Partial<Form>) => void;
-  errors: Record<string, string>;
-  disabled: boolean;
-};
+type Values = { form: Form; errors: Record<string, string>; failure: string | null };
 
-function PaymentTermsFields({ form, update, errors, disabled }: FieldProps) {
+function PaymentTermsFields({
+  values: { form, errors },
+  update,
+  saving,
+  canEdit,
+}: {
+  values: Values;
+  update: (patch: Partial<Form>) => void;
+  /** Read-only and not disabled, so a refused field can take the focus. */
+  saving: boolean;
+  canEdit: boolean;
+}) {
   return (
-    <>
-      <Field
-        {...SETTINGS_FIELDS.paymentDueDays}
-        htmlFor={FIELD_IDS.paymentDueDays}
-        error={errors[FIELD_IDS.paymentDueDays]}
-      >
-        <Input
-          inputMode="numeric"
-          value={form.paymentDueDays}
-          onChange={(event) => update({ paymentDueDays: event.target.value })}
-          autoComplete="off"
-          disabled={disabled}
-        />
-      </Field>
-      <Field
-        {...SETTINGS_FIELDS.discountPercent}
-        htmlFor={FIELD_IDS.discountPercent}
-        error={errors[FIELD_IDS.discountPercent]}
-      >
-        <Input
-          inputMode="decimal"
-          value={form.discountPercent}
-          onChange={(event) => update({ discountPercent: event.target.value })}
-          placeholder="Kein Skonto"
-          autoComplete="off"
-          disabled={disabled}
-        />
-      </Field>
-      <Field
-        {...SETTINGS_FIELDS.discountDays}
-        htmlFor={FIELD_IDS.discountDays}
-        error={errors[FIELD_IDS.discountDays]}
-      >
-        <Input
-          inputMode="numeric"
-          value={form.discountDays}
-          onChange={(event) => update({ discountDays: event.target.value })}
-          autoComplete="off"
-          disabled={disabled}
-        />
-      </Field>
-    </>
+    <PaymentTermsFrame
+      field={(key, { label, required }) => (
+        <Field
+          density="form"
+          label={label}
+          required={required ?? false}
+          htmlFor={FIELD_IDS[key]}
+          error={errors[FIELD_IDS[key]]}
+        >
+          <Input
+            inputMode={key === 'discountPercent' ? 'decimal' : 'numeric'}
+            value={form[key]}
+            onChange={(event) => update({ [key]: event.target.value })}
+            placeholder={key === 'discountPercent' ? 'Kein Skonto' : undefined}
+            autoComplete="off"
+            readOnly={saving}
+            disabled={!canEdit}
+          />
+        </Field>
+      )}
+    />
   );
 }
 
-/** The form's text, its errors, and the save: unchanged answers „nothing to save“. */
-function useSettingsSave(settings: InvoiceSettings, organizationId: string) {
+/**
+ * The Zahlungsziel and Skonto a new draft starts with: the Admin's form, Büro's values to read. New saved
+ * values start the form anew.
+ */
+export function usePaymentTermsGroup({
+  organizationId,
+  settings,
+  canEdit,
+}: {
+  organizationId: string;
+  settings: InvoiceSettings;
+  canEdit: boolean;
+}): FormGroupProps<typeof TERMS_GROUP.id> {
   const { showBanner } = useBanner();
-  const [form, setForm] = useState(() => settingsFormOf(settings));
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [failure, setFailure] = useState<string | null>(null);
+  // Keyed by the saved values, not the version: a write that changed none of them, such as the release
+  // switch creating the row, keeps what is typed, and the save sends the current version.
+  const saved = JSON.stringify(settingsFormOf(settings));
+  const { values, change } = useSavedValues<Values>(saved, () => ({
+    form: settingsFormOf(settings),
+    errors: {},
+    failure: null,
+  }));
+  const { form, failure } = values;
   const { run, isPending } = useServerAction(saveInvoiceSettings);
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     const parsed = parseForm(form);
-    setErrors(parsed.ok ? {} : parsed.errors);
+    change({ errors: parsed.ok ? {} : parsed.errors });
     if (!parsed.ok) {
       focusFirstInvalidField(parsed.errors);
       return;
     }
-    if (JSON.stringify(form) === JSON.stringify(settingsFormOf(settings))) {
+    if (JSON.stringify(form) === saved) {
       showBanner(NOTHING_TO_SAVE);
       return;
     }
-    setFailure(null);
+    change({ failure: null });
     const result = await run({
       organizationId,
       expectedVersion: settings.version,
       settings: parsed.values,
     }).catch(() => null);
     if (!result?.success) {
-      setFailure(describeFailure(result?.error ?? 'save_failed', MESSAGES, MESSAGES.save_failed ?? ''));
+      change({
+        failure: describeFailure(result?.error ?? 'save_failed', MESSAGES, MESSAGES.save_failed ?? ''),
+      });
       return;
     }
     showBanner({ variant: 'success', message: 'Rechnungseinstellungen gespeichert.' });
   };
-  return {
-    form,
-    update: (patch: Partial<Form>) => setForm({ ...form, ...patch }),
-    errors,
-    failure,
-    isPending,
-    submit,
-  };
-}
-
-type SettingsFormProps = { organizationId: string; settings: InvoiceSettings; canEdit: boolean };
-
-/**
- * Einstellungen → Rechnungen: the Zahlungsziel and Skonto a new draft starts
- * with. Admin changes them; Büro reads them. New saved values or another
- * organization mount a new form.
- */
-export function InvoiceSettingsForm(props: SettingsFormProps) {
-  const { organizationId, settings } = props;
-  // Keyed by the saved values, not the version: a write that changed none of them, such as the release
-  // switch creating the row, keeps what is typed, and the save sends the current version.
-  const saved = JSON.stringify(settingsFormOf(settings));
-  return <SettingsForm key={`${organizationId}:${saved}`} {...props} />;
-}
-
-function SettingsForm({ organizationId, settings, canEdit }: SettingsFormProps) {
-  const { form, update, errors, failure, isPending, submit } = useSettingsSave(settings, organizationId);
-  const disabled = !canEdit || isPending;
-  return (
-    <Card>
-      <PaymentTermsHeading
-        canEdit={canEdit}
-        pending={<InlinePending active={isPending} label="Rechnungseinstellungen werden gespeichert" />}
-      />
-      <form onSubmit={submit} noValidate>
-        <PaymentTermsBody
-          fields={<PaymentTermsFields form={form} update={update} errors={errors} disabled={disabled} />}
-          save={
-            canEdit && (
-              <>
-                <ErrorText>{failure}</ErrorText>
-                <Button type="submit" pending={isPending} className="sm:ml-auto">
-                  Speichern
-                </Button>
-              </>
-            )
-          }
-        />
-      </form>
-    </Card>
+  const fields = (
+    <PaymentTermsFields
+      values={values}
+      update={(patch) => change({ form: { ...form, ...patch } })}
+      saving={isPending}
+      canEdit={canEdit}
+    />
   );
+  if (!canEdit) return { ...TERMS_READ_GROUP, state: { kind: 'read', content: fields } };
+  return {
+    ...TERMS_GROUP,
+    state: {
+      kind: 'ready',
+      sections: [{ fields }],
+      submit: { ...TERMS_SUBMIT, pending: isPending, pendingLabel: 'Speichert…' },
+      error: failure,
+      onSubmit: () => void submit(),
+    },
+  };
 }

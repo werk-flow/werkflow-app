@@ -236,6 +236,7 @@ const PAGE_FRAMES = new Set<string>([
   '/einstellungen/auftraege-projekte',
   '/einstellungen/organisation',
   '/einstellungen/dokumente',
+  '/einstellungen/rechnungen',
 ]);
 
 export function getSettingsRoute(pathname: string): {

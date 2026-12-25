@@ -1,64 +1,69 @@
+'use client';
+
 import type { ReactElement } from 'react';
 
+import { useOrganization } from '@/components/organization/organization-context';
 import {
-  GroupCard,
   InvoiceReleaseFrame,
   KINDS_GROUP,
   KINDS_READ_GROUP,
   KINDS_PLACEHOLDER,
   KINDS_SUBMIT,
   NumberSeriesPlaceholder,
-  PaymentTermsBody,
-  PaymentTermsHeading,
+  PaymentTermsFrame,
+  RELEASE_GROUP,
+  RELEASE_READ_GROUP,
   SERIES_GROUP,
   SERIES_READ_GROUP,
+  TERMS_GROUP,
+  TERMS_READ_GROUP,
+  TERMS_SUBMIT,
 } from '@/components/settings/invoice-settings-parts';
-import { SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
-import { FormGroupBody } from '@/components/shared/form-body';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Card } from '@/components/ui/card';
-import { SettingsCheckboxSkeleton, SettingsFieldSkeleton } from './settings-card-skeleton';
+import { SETTINGS_CHECKBOX_PLACEHOLDER } from '@/components/settings/settings-checkbox-row';
+import { SettingsFieldPlaceholder } from '@/components/settings/settings-field-placeholder';
+import { useSettingsHeader, type SettingsPicker } from '@/components/settings/use-settings-header';
+import { FormGroupsLayout } from '@/components/shared/form-layout';
+import { canAdminister } from '@/lib/org/can-administer';
 
-const SAVE = <ButtonSkeleton className="sm:ml-auto">Speichern</ButtonSkeleton>;
+const TERMS_PLACEHOLDER = <PaymentTermsFrame field={(_, text) => <SettingsFieldPlaceholder text={text} />} />;
+const RELEASE_PLACEHOLDER = <InvoiceReleaseFrame required={null} checkbox={SETTINGS_CHECKBOX_PLACEHOLDER} />;
 
-/** Einstellungen → Rechnungen while it loads; Büro reads the same cards without their controls. */
-export function InvoiceSettingsSkeleton({ canEdit }: { canEdit: boolean }): ReactElement {
+/** Einstellungen → Rechnungen while it loads; Büro's has no buttons. The route's loading file passes the `picker`. */
+export function InvoiceSettingsSkeleton({ picker }: { picker?: SettingsPicker }): ReactElement {
+  const { activeOrg } = useOrganization();
+  const header = useSettingsHeader('rechnungen', picker);
+  const canEdit = activeOrg !== null && canAdminister(activeOrg.role);
+  const series = <NumberSeriesPlaceholder canEdit={canEdit} />;
   return (
-    <>
-      <GroupCard>
-        <FormGroupBody
-          {...(canEdit ? SERIES_GROUP : SERIES_READ_GROUP)}
-          state={{ kind: 'loading', sections: [{ fields: <NumberSeriesPlaceholder canEdit={canEdit} /> }] }}
-          primary={false}
-        />
-      </GroupCard>
-      <GroupCard>
-        <FormGroupBody
-          {...(canEdit ? KINDS_GROUP : KINDS_READ_GROUP)}
-          state={{
+    <FormGroupsLayout
+      header={header}
+      primary={TERMS_GROUP.id}
+      groups={[
+        {
+          ...(canEdit ? SERIES_GROUP : SERIES_READ_GROUP),
+          state: { kind: 'loading', sections: [{ fields: series }] },
+        },
+        {
+          ...(canEdit ? KINDS_GROUP : KINDS_READ_GROUP),
+          state: {
             kind: 'loading',
             sections: [{ fields: KINDS_PLACEHOLDER }],
             ...(canEdit && { submit: KINDS_SUBMIT }),
-          }}
-          primary={false}
-        />
-      </GroupCard>
-      <Card>
-        <PaymentTermsHeading canEdit={canEdit} />
-        <div>
-          <PaymentTermsBody
-            fields={
-              <>
-                <SettingsFieldSkeleton {...SETTINGS_FIELDS.paymentDueDays} />
-                <SettingsFieldSkeleton {...SETTINGS_FIELDS.discountPercent} />
-                <SettingsFieldSkeleton {...SETTINGS_FIELDS.discountDays} />
-              </>
-            }
-            save={canEdit && SAVE}
-          />
-        </div>
-      </Card>
-      <InvoiceReleaseFrame canEdit={canEdit} required={false} checkbox={<SettingsCheckboxSkeleton />} />
-    </>
+          },
+        },
+        {
+          ...(canEdit ? TERMS_GROUP : TERMS_READ_GROUP),
+          state: {
+            kind: 'loading',
+            sections: [{ fields: TERMS_PLACEHOLDER }],
+            ...(canEdit && { submit: TERMS_SUBMIT }),
+          },
+        },
+        {
+          ...(canEdit ? RELEASE_GROUP : RELEASE_READ_GROUP),
+          state: { kind: 'loading', sections: [{ fields: RELEASE_PLACEHOLDER }] },
+        },
+      ]}
+    />
   );
 }

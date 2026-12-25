@@ -27,4 +27,9 @@ export const SETTINGS_LAYOUTS = {
     375: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'input', 'textarea'] } },
     1280: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'input', 'textarea'] } },
   },
+  'admin-einstellungen-rechnungen': {
+    pattern: 'form',
+    375: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },
+    1280: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },
+  },
 } as const satisfies Record<string, Layout>;

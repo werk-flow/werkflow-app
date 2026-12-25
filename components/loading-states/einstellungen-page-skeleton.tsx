@@ -106,7 +106,7 @@ const SECTION_SKELETONS = {
   'abonnement-abrechnung': () => BILLING_SECTION,
   organisation: () => <OrganizationSettingsSkeleton />,
   dokumente: () => <DocumentSettingsSkeleton />,
-  rechnungen: ({ canEdit }) => <InvoiceSettingsSkeleton canEdit={canEdit} />,
+  rechnungen: () => <InvoiceSettingsSkeleton />,
   grosshaendler: ({ canEdit }) => <WholesalerSettingsSkeleton canEdit={canEdit} />,
   mitarbeiter: () => (
     <>
