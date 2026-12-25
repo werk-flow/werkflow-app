@@ -1,5 +1,5 @@
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
-import { countsAsTime, sortTimeEntries } from '@/lib/time-tracking/effective-entries';
+import { countsAsTime, sortTimeEntries } from '@werkflow/domain/time-entries';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { calculateWorkSessions, isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 import { applyApprovedTimeCorrections } from './projection';

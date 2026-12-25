@@ -323,7 +323,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^(next\/link|next\/navigation)$/ }, (args) => {
-              if (args.importer.endsWith('sidebar-link.tsx'))
+              if (
+                args.importer.endsWith('sidebar-link.tsx') ||
+                args.importer.endsWith('document-work-context-row-parts.tsx')
+              )
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
             // The sidebar fit contract renders the real app shell outside a Next.js app. The shell only carries the
@@ -692,7 +695,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('today-refresh-on-start.tsx'))
                 return { path: join(import.meta.dir, 'today-refresh-service-boundaries.ts') };
             });
-            builder.onResolve({ filter: /^@\/lib\/time-accounts\/actions$/ }, () => ({
+            builder.onResolve({ filter: /^@\/lib\/time-accounts\/(decision-)?actions$/ }, () => ({
               path: join(import.meta.dir, 'time-account-boundaries.ts'),
             }));
             // The standby rule's save waits in the write gate until the spec answers it.
