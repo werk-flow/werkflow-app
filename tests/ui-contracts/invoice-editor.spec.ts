@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import {
@@ -446,6 +446,10 @@ test('the explicit manual record opens without reading mail defaults', async ({ 
 });
 
 // The Admin's release list (docs/features/commercial-and-finance.md, "Batch release").
+/** Renders the list again, as a refresh would, also behind an open dialog, which hides the button from roles. */
+const showQueue = (page: Page, view: string) =>
+  page.getByRole('button', { name: view, exact: true, includeHidden: true }).dispatchEvent('click');
+
 for (const width of [375, 1280]) {
   test(`at ${width} px one press keeps the batch it showed and names the invoice it could not release`, async ({
     page,
@@ -470,7 +474,10 @@ for (const width of [375, 1280]) {
     await expectHeldWrite(page, 'releaseUnremarkableInvoices');
     await answerHeldWrite(page, 'batch_release_failed');
     await expect(dialog.getByRole('alert')).toBeVisible();
-    // The repeated press names the same invoices under the same keys.
+    // The repeated press names the same invoices under the same keys, also when the list behind it empties.
+    await showQueue(page, 'Leer');
+    await expect(opener).toHaveCount(0);
+    await expect(dialog.getByRole('alert')).toBeVisible();
     await dialog.getByRole('button', { name: 'Freigeben' }).click();
     await expectHeldWrite(page, 'releaseUnremarkableInvoices', 'releaseUnremarkableInvoices');
     const [first, second] = await page.evaluate(() =>
@@ -483,8 +490,12 @@ for (const width of [375, 1280]) {
     const refused = page.getByRole('alert').filter({ hasText: 'keine Freigabe bestätigt' });
     await expect(refused.getByRole('link', { name: 'Familie Sommer 2' })).toBeVisible();
     await expect(refused).toContainText('Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst.');
+    // Beside a refusal the empty list does not say that everything is released.
+    await expect(visibleText(page, 'Keine Rechnung wartet auf Freigabe')).toBeVisible();
+    await expect(visibleText(page, 'Legt das Büro eine neue Rechnung vor, steht sie hier.')).toBeVisible();
+    await expect(page.getByText('Alles Vorgelegte ist freigegeben')).toHaveCount(0);
     // Both notices outlive the refresh, also when the next read fails.
-    await page.getByRole('button', { name: 'Fehler' }).dispatchEvent('click');
+    await showQueue(page, 'Fehler');
     await expect(visibleText(page, 'Die Freigabe konnte nicht geladen werden')).toBeVisible();
     await expect(opener).toHaveCount(0);
     await expect(refused).toBeVisible();
@@ -500,8 +511,7 @@ for (const width of [375, 1280]) {
       extraCss: appFonts(),
       heading: 'Freigabe',
     });
-    const show = (view: string) =>
-      page.getByRole('button', { name: view, exact: true }).dispatchEvent('click');
+    const show = (view: string) => showQueue(page, view);
     const release = page.getByRole('main').getByRole('button', { name: /freigeben/ });
     const unusual = page.getByRole('region', { name: 'Auffällig', exact: true });
     // Long names and reasons wrap or shorten inside the page, each reason on a line of its own.
