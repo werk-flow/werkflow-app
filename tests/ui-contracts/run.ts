@@ -331,6 +331,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('area-nav.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
+                args.importer.endsWith('record-rows.tsx') ||
                 args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||
                 args.importer.endsWith('client-sites-card.tsx') ||
@@ -348,6 +349,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('cancelled-checkout.tsx') ||
                 args.importer.endsWith('ki-panel.tsx') ||
                 args.importer.endsWith('ki-rows.tsx') ||
+                args.importer.endsWith('ki-record-list.tsx') ||
                 args.importer.endsWith('record-card-title.tsx')
               )
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
@@ -355,6 +357,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             // The calendar views' one optimistic owner writes through these actions; the contract holds each write.
             builder.onResolve({ filter: /^@\/lib\/(jobs|planning|work-lifecycle)\/actions$/ }, (args) => {
               if (
+                args.importer.endsWith('planning-entry-form.tsx') ||
                 args.importer.endsWith('use-calendar-visit-writes.ts') ||
                 args.importer.endsWith('use-calendar-park-mutations.ts')
               )

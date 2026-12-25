@@ -77,11 +77,13 @@ for (const width of [375, 1280]) {
     const cancel = form.getByRole('button', { name: 'Abbrechen' });
     await expect(form.getByRole('heading', { name: 'Anrufer' })).toHaveCount(1);
     const actions = form.locator('[data-pattern-region="actions"]');
-    await expect(actions).toHaveCSS('border-top-width', '1px');
+    await expect(dialog).toHaveAccessibleDescription(/Nur das Anliegen ist Pflicht/);
+    const dock = form.locator(':scope > div:has([data-pattern-region="actions"])');
+    await expect(dock).toHaveCSS('border-top-width', '1px');
     await expectDockedActions(actions);
-    if (width === 375) await expect(save).toHaveCSS('height', '44px');
-    await expect(actions).toHaveCSS('padding-top', '16px');
-    const { edge, line, first } = await actions.evaluate((row) => {
+    await expect(save).toHaveCSS('height', width === 375 ? '52px' : '36px');
+    await expect(dock).toHaveCSS('padding-top', '16px');
+    const { edge, line, first } = await dock.evaluate((row) => {
       const body = row.parentElement?.querySelector('[data-slot="dialog-body"]');
       const button = Array.from(row.querySelectorAll('button')).find((node) => node.getClientRects().length);
       if (!body || !button) throw new Error('Expected a scroll body and a visible action');
@@ -94,6 +96,21 @@ for (const width of [375, 1280]) {
     });
     expect(edge).toBeLessThanOrEqual(line);
     expect(line).toBeLessThan(first);
+    const caller = form.getByRole('region', { name: 'Anrufer' });
+    const top = (label: string) =>
+      caller
+        .getByLabel(label, { exact: true })
+        .evaluate(
+          (field) =>
+            field.getBoundingClientRect().top - (field.closest('form')?.getBoundingClientRect().top ?? 0),
+        );
+    if (width === 375) {
+      expect(await top('Telefon')).toBeGreaterThan(await top('Name'));
+      expect(await top('Adresse')).toBeGreaterThan(await top('E-Mail'));
+    } else {
+      expect(await top('Telefon')).toBe(await top('Name'));
+      expect(await top('Adresse')).toBe(await top('E-Mail'));
+    }
     await form.getByLabel('Anliegen').fill('Warmwasser fällt aus');
     await save.click();
     await heldSaveKeys(page, 1);
