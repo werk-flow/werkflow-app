@@ -17,6 +17,7 @@ import { correctedEntriesInWindow, correctionsReadFrom } from '@/lib/time-correc
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import {
   buildCanonicalClockState,
+  type ClockCapture,
   clockTotalsState,
   readCanonicalClockDay,
   readClockJobs,
@@ -136,25 +137,25 @@ function getLegacyCurrentActivity(currentState: LegacyClockState): TimeActivityS
 async function buildLegacyClockState(
   admin: AdminClient,
   input: {
-    organizationId: string;
+    caller: ActionContext;
     currentState: LegacyClockState;
     totals: ClockTotalsState;
     now: Date;
   },
 ): Promise<ActionResult<{ state: LiveClockState }>> {
-  const { organizationId, currentState } = input;
+  const { caller, currentState } = input;
   // Legacy events know only work and breaks, so the resumable activity is
   // work on the job the break interrupted (or unallocated work).
-  const resumeActivity: TimeActivitySelection | null = currentState.isClockedIn
+  const goesOn: TimeActivitySelection | null = currentState.isClockedIn
     ? createActivitySelection('work', currentState.resumeJobId)
     : null;
-  const jobs = await readClockJobs(admin, organizationId, currentState.activeJobId, currentState.resumeJobId);
+  const jobs = await readClockJobs(admin, caller, currentState.activeJobId, goesOn);
   if (!jobs.success) return jobs;
   return {
     success: true,
     state: {
       ...input.totals,
-      organizationId,
+      organizationId: caller.orgId,
       status: currentState.status,
       isClockedIn: currentState.isClockedIn,
       isOnBreak: currentState.isOnBreak,
@@ -168,7 +169,7 @@ async function buildLegacyClockState(
       sessionVersion: null,
       currentSegmentId: null,
       currentActivity: getLegacyCurrentActivity(currentState),
-      resumeActivity,
+      resumeActivity: jobs.resumeActivity,
       resumeJobInfo: jobs.resumeJobInfo,
       recoveryReason: null,
       legacyOpen: currentState.isClockedIn,
@@ -178,20 +179,20 @@ async function buildLegacyClockState(
 }
 
 /**
- * The approved corrections of the caller's day, as the week reads them, with
+ * The approved corrections of the caller since `from`, as the week reads them, with
  * only the facts of the caller's effective employee record
  * (`loadPersonCorrections`); null when a read fails.
  */
 async function readTodaysCorrections(
   admin: AdminClient,
-  input: { organizationId: string; userId: string; dayStart: Date; dayEnd: Date },
+  input: { organizationId: string; userId: string; from: Date; dayEnd: Date },
 ): Promise<TimeCorrectionApplicationProjection[] | null> {
   try {
     return await loadPersonCorrections(admin, {
       organizationId: input.organizationId,
       userId: input.userId,
       employeeRecordId: getOwnEmployeeRecordId(input.userId, input.organizationId),
-      from: correctionsReadFrom(input.dayStart.toISOString()),
+      from: input.from.toISOString(),
       to: input.dayEnd.toISOString(),
     });
   } catch (error) {
@@ -218,15 +219,22 @@ export async function getCurrentClockState(
     const admin = createSupabaseAdminClient();
     const now = new Date();
     const { start: dayStart, end: dayEnd } = getDayBounds(now);
-    const [canonicalDay, todayRows, settings, applications] = await Promise.all([
-      readCanonicalClockDay(admin, { organizationId, userId, dayStart, dayEnd, now }),
+    // The evening before counts too: a break over midnight goes on with the work before it.
+    const readFrom = new Date(correctionsReadFrom(dayStart.toISOString()));
+    const readSince = async (from: Date): Promise<ClockCapture | null> => {
+      const [day, applications] = await Promise.all([
+        readCanonicalClockDay(admin, { organizationId, userId, from, dayEnd, now }),
+        readTodaysCorrections(admin, { organizationId, userId, from, dayEnd }),
+      ]);
+      return day && applications && { day, applications };
+    };
+    const [capture, todayRows, settings] = await Promise.all([
+      readSince(readFrom),
       getUserEntriesForDay(admin, userId, organizationId, now),
       readOrganizationSettings(organizationId),
-      readTodaysCorrections(admin, { organizationId, userId, dayStart, dayEnd }),
     ]);
-    if (!canonicalDay || !todayRows || !settings || !applications) {
-      return { success: false, error: 'fetch_failed' };
-    }
+    if (!capture || !todayRows || !settings) return { success: false, error: 'fetch_failed' };
+    const { day: canonicalDay, applications } = capture;
 
     const legacyEntries = toTimeEntries(todayRows);
     const legacyState = deriveCurrentClockState(legacyEntries);
@@ -243,14 +251,19 @@ export async function getCurrentClockState(
     const totals = clockTotalsState(dayEntries, settings, running, now);
     const result = canonicalDay.openSession
       ? await buildCanonicalClockState(admin, {
-          organizationId,
+          caller: caller.context,
           totals,
           session: canonicalDay.openSession,
-          day: canonicalDay,
-          applications,
+          capture,
+          readSince,
           now,
         })
-      : await buildLegacyClockState(admin, { organizationId, currentState: legacyState, totals, now });
+      : await buildLegacyClockState(admin, {
+          caller: caller.context,
+          currentState: legacyState,
+          totals,
+          now,
+        });
     return result.success ? { success: true, state: result.state } : result;
   } catch (error) {
     logError('Unexpected error in getCurrentClockState:', error);

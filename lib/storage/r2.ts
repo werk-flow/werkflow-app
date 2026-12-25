@@ -170,7 +170,7 @@ export function uploadStagingPath(organizationId: string, path: string): string 
 
 /**
  * Signs a PUT for the staging key of `path`, never for `path` itself;
- * `promoteUploadedObject` copies the bytes to a key of its own at finalize.
+ * `copyStagedUpload` copies the bytes to a key of its own at finalize.
  */
 export async function createSignedUploadUrl({
   organizationId,

@@ -105,8 +105,6 @@ const REVIEWED_SENTENCES: Readonly<Record<string, string>> = {
     'a hint inside one planned visit',
   'components/mitarbeiter/personnel-lifecycle-onboarding-dialogs.tsx: Keine veröffentlichte Vorlage. Der Plan startet leer.':
     'a hint below a dialog field',
-  'components/mitarbeiter/personnel-lifecycle-overview.tsx: Noch keine kontrollierte Zugangsregel. Bestehender Mitgliedszugang bleibt unverändert.':
-    'the state of the access field',
   'components/service/maintenance-lists.tsx: Keine Referenz':
     'a field value placeholder inside one coverage row',
   'components/zeiterfassung/pending-approvals-header.tsx: Keine ausstehenden Anträge':

@@ -32,7 +32,7 @@ import {
   approvePendingTimeEntry,
   createOwnManualTimeEntry,
   pendingApprovalsPanel,
-} from './support/steps/time-tracking';
+} from './support/steps/time-entries';
 import {
   approveVacationButton,
   cancelApprovedVacationForRangeText,

@@ -144,7 +144,7 @@ function mirrorResult(unit: Unit, overrides: Partial<CiResult> = {}): CiResult {
 
 /** The fake mirror of this test's folders, whose jobs return mirrorResult unless the scenario says otherwise. */
 const fakeMirror = (scenario: Scenario = {}): Fake =>
-  fakeMirrorOf(scenario, { folder, remote, result: mirrorResult });
+  fakeMirrorOf(scenario, { remote, result: mirrorResult });
 
 const RUN_KEY = '0123456789abcdef-1';
 const executorsOf = (

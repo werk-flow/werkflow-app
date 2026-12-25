@@ -7,20 +7,28 @@ import {
   outboxWithRetry,
   outboxWithoutEvents,
   type HeadAnswer,
+  type RemovalReason,
   type TimeEventCapture,
 } from '@werkflow/domain/time-outbox';
-import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
+import type { OutboxHolder, TimeOutbox } from '@werkflow/domain/time-outbox-record';
 import { changeTimeOutbox } from './time-outbox-store';
 import { mayKeepUnder } from './today-wipe';
 
 // For the components only: both go once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
 export {
+  chainIsOnlyNotes,
   chainSessionRuns,
   clockDeviceView,
   correctionOffered,
   correctionScope,
+  deletionScope,
 } from '@werkflow/domain/time-outbox';
-export type { ClockDeviceView, SetAsideClockRecord, UnsentTimeEvent } from '@werkflow/domain/time-outbox';
+export type {
+  ClockDeviceView,
+  RemovalReason,
+  SetAsideClockRecord,
+  UnsentTimeEvent,
+} from '@werkflow/domain/time-outbox';
 
 // The changes of the time outbox on this phone: each runs one rule of @werkflow/domain/time-outbox in
 // one transaction of time-outbox-store.ts.
@@ -75,11 +83,16 @@ export function retryFirstTimeEvent(holder: OutboxHolder): ReturnType<typeof cha
  * delete them, or the ones the correction they filed covers. An event kept after the question stays.
  * When the chain's first event leaves, the new first event goes on from `resume`, the clock the
  * server confirmed; unknown, it expects no open session, and a wrong guess ends as a conflict.
+ * `mustStay` is asked inside the transaction, at the moment the events would leave; true keeps them all.
  */
 export function removeTimeEvents(
   holder: OutboxHolder,
   operationIds: readonly string[],
   resume: LiveClockState | null,
+  reason: RemovalReason,
+  mustStay: (current: TimeOutbox) => boolean = () => false,
 ): ReturnType<typeof changeTimeOutbox> {
-  return changeTimeOutbox(holder, (current) => outboxWithoutEvents(current, holder, operationIds, resume));
+  return changeTimeOutbox(holder, (current) =>
+    mustStay(current) ? null : outboxWithoutEvents(current, holder, operationIds, resume, reason),
+  );
 }
