@@ -56,9 +56,12 @@ const QUIET = 'bg-neutral-soft text-neutral-soft-foreground';
 export type StatusFamily = keyof typeof FAMILIES;
 type Family = StatusFamily | 'quiet';
 
-/** A family's glyph in its colours, or `glyph` in them: a marker's own sign on the family's disc. */
+/**
+ * A family's glyph in its colours, or `glyph` in them: a marker's own sign on the family's disc. An empty
+ * one leaves the colours alone, because the `glyph` class without a mask paints a filled square.
+ */
 export function familyColor(family: StatusFamily, glyph: string = FAMILIES[family][0]): string {
-  return `glyph ${glyph} ${FAMILIES[family][1]}`;
+  return `${glyph && `glyph ${glyph} `}${FAMILIES[family][1]}`;
 }
 
 /** Every domain whose states show as a pill, with its states. A new state fails the map below. */

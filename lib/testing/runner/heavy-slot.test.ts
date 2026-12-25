@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -9,6 +10,7 @@ import {
   heavySlotCount,
   heavySlotSkip,
   offeredHeavySlots,
+  runInHeavySlot,
   startedTogether,
   tryFlock,
   tryHeavySlot,
@@ -62,6 +64,44 @@ test('CI and a command already inside a slot take no slot; a machine without flo
   expect(heavySlotSkip({ [HEAVY_SLOT_VARIABLE]: '2' }, available)).toBe('nested');
   expect(heavySlotSkip({}, () => false)).toBe('no-flock');
   expect(heavySlotSkip({}, available)).toBeUndefined();
+});
+
+// CI lints two parts of the repository at a time (lintLanes in heavy-command.ts).
+test('two lanes run two commands at the same time, every command runs, and the first failure in order is the result', async () => {
+  const folder = temporaryDirectory('werkflow-lanes-');
+  const asked = join(folder, 'asked');
+  const answered = join(folder, 'answered');
+  const last = join(folder, 'last');
+  execFileSync('mkfifo', [asked, answered]);
+  const shell = (script: string): string[] => ['sh', '-c', script];
+  const run = runInHeavySlot(
+    [
+      // Each of the two waits for the other, so neither ends alone.
+      shell(`echo ask > ${asked}; read -r reply < ${answered}; exit 3`),
+      shell(`read -r question < ${asked}; echo reply > ${answered}; exit 4`),
+      shell(`touch ${last}`),
+    ],
+    false,
+    2,
+  );
+  expect(await run).toBe(3);
+  expect(readdirSync(folder).toSorted()).toEqual(['answered', 'asked', 'last']);
+});
+
+test('a command that cannot start ends the run only after the commands beside it ended', async () => {
+  const folder = temporaryDirectory('werkflow-lanes-');
+  const pipe = join(folder, 'pipe');
+  const ended = join(folder, 'ended');
+  execFileSync('mkfifo', [pipe]);
+  const run = runInHeavySlot(
+    [['werkflow-no-such-command'], ['sh', '-c', `read -r word < ${pipe}; touch ${ended}`]],
+    false,
+    2,
+  );
+  const atRejection = run.catch((error: unknown) => ({ error, files: readdirSync(folder).toSorted() }));
+  // The second command reads until this write, long after the first one failed.
+  await writeFile(pipe, 'word\n');
+  expect(await atRejection).toEqual({ error: expect.any(Error), files: ['ended', 'pipe'] });
 });
 
 // `free -m` total of the PC's WSL machine, where three slots of type-aware eslint stalled it, and
@@ -520,6 +560,35 @@ if (hasFlock()) {
       `process.env.PATH = ${JSON.stringify(bin)} + ':' + process.env.PATH; await acquireHeavySlot('uncounted');`,
     );
     expect(await printed(uncounted, 'uncounted waits: ps')).not.toContain('took');
+  });
+
+  // werk-flow/werkflow-app#1473: two lints of a few files ran beside a Next build and stalled the PC.
+  test('bun run lint of one file waits for the slot of a heavy command where the machine has no room for both', async () => {
+    const directory = slotDirectory();
+    await held(directory, 0, owner().pid);
+    const watch = join(directory, 'watch.py');
+    const room = { available: 4.9 * GIB, floor: 0.96 * GIB, blocked: null, alerted: false, watching: true };
+    // The load line is out of reach, so memory alone decides on any machine that runs this test.
+    writeFileSync(watch, `CLEAR_LOAD_PER_CORE = 1000000\nprint(${JSON.stringify(JSON.stringify(room))})\n`);
+    // With --version a lint that does not wait ends at once instead of loading the whole program.
+    const lint = spawn(
+      process.execPath,
+      ['scripts/lint.ts', '--version', 'lib/testing/runner/error-code.ts'],
+      {
+        cwd: resolve(import.meta.dir, '../../..'),
+        env: {
+          ...process.env,
+          CI: '',
+          [HEAVY_SLOT_VARIABLE]: '',
+          WERKFLOW_HEAVY_SLOT_DIR: directory,
+          WERKFLOW_LOAD_WATCH: watch,
+        },
+        stdio: ['ignore', 'pipe', 'inherit'],
+      },
+    );
+    processes.push(lint);
+    const ended = exited(lint).then((code) => `the lint ended with ${code} and did not wait`);
+    expect(await Promise.race([printed(lint, '[heavy-slot] '), ended])).toContain(' waits: ');
   });
 
   test('a stale slot file that names the waiter itself does not block it', async () => {

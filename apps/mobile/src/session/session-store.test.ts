@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { ANNA, memoryVault, ORGANIZATION, tokensOf } from './fixtures';
+import { ANNA, memoryVault, meOf, ORGANIZATION, tokensOf } from './fixtures';
 import { createSessionStore } from './session-store';
 
-const session = { ...tokensOf(ANNA, 'anna'), organizationId: ORGANIZATION };
+const session = { ...tokensOf(ANNA, 'anna'), organizationId: ORGANIZATION, me: meOf(ANNA) };
 
 describe('the session at rest', () => {
   test('the file holds neither a token, the person nor its key, and the key store alone holds the key', async () => {
@@ -16,6 +16,7 @@ describe('the session at rest', () => {
       session.refreshToken,
       session.userId,
       ORGANIZATION,
+      'Anna Beispiel',
       phone.key ?? '',
     ])
       for (const encoding of ['utf8', 'base64'] as const)
@@ -45,7 +46,14 @@ describe('the session at rest', () => {
     const before = tokensOf(ANNA, 'anna');
     phone.key = await vault.createKey();
     phone.file = await vault.encrypt(JSON.stringify(before), phone.key);
-    expect(await createSessionStore(vault).load()).toEqual({ ...before, organizationId: null });
+    expect(await createSessionStore(vault).load()).toEqual({ ...before, organizationId: null, me: null });
+  });
+
+  test('an answer about the person that this app cannot read is none, and the organization stays', async () => {
+    const { phone, vault } = memoryVault();
+    phone.key = await vault.createKey();
+    phone.file = await vault.encrypt(JSON.stringify({ ...session, me: { userId: ANNA } }), phone.key);
+    expect(await createSessionStore(vault).load()).toEqual({ ...session, me: null });
   });
 
   test('a sign-in takes a new key even if the old one could not be deleted; a renewal keeps it', async () => {

@@ -4,8 +4,6 @@ This doc owns virtue 2 in `AGENTS.md`: immediate feedback, complete reads, cachi
 
 ## How to work
 
-Decide feedback, freshness and read shape before you write the component.
-
 ### Add a mutation
 
 1. Write the Server Action in its domain's `actions.ts`: parse the input, [establish the caller and the permission](security.md#add-a-server-action-or-route-handler), then write ([related rows in one call](code-quality.md#write-related-rows)). Use the admin client only when RLS cannot express the write.
@@ -36,7 +34,7 @@ Wrong turn: unpaged `.select()`. PostgREST silently truncates. Long `.in()` URLs
 ### Add a reader
 
 1. Read per request. Wrap repeated work of one render in `react.cache()`. A GET handler uses `withReadRequest` ([security](security.md#read-request-authorization-reuse)).
-2. Cache across requests only when every condition under [cross-request caching](#cross-request-caching) holds. Tag the reader with a `CACHE_TAGS` entry and throw through `failCachedRead` on a failed read.
+2. Cache across requests only under [these conditions](#cross-request-caching). Tag the reader with a `CACHE_TAGS` entry and throw through `failCachedRead` on a failed read.
 3. A read that starts on mount, on channel join or beside a save is a kind in `lib/data/background-reads.ts`. A kind that names no record, or signs a file address, carries `organizationId`. A read by id relies on the reader's organization filter. A prestart member's own-item read sits in `SELF_SERVICE_READS`.
 4. Run `bun run test:unit lib/data lib/conventions/live-view-reads.test.ts`.
 
@@ -86,7 +84,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 - **Optimistic by default.** A toggle, reorder, drag, status move or list edit changes the screen at once. Each names its edge cases; the database decides. A revert restores the state and says in German, from the server's error kind, what went wrong and why it flipped back.
 - **Pending-only writes.** Invoices, recorded time, Perioden and payroll wait for the server, pending where the action happened. `lib/conventions/pending-only-writes.json`, which only shrinks, says why.
 - **A create lands in place.** On submit the dialog closes and a row appears at its final position with what the user typed; only server-computed fields, such as the Auftragsnummer, show a skeleton. On confirm it becomes the real row without moving. `useOptimisticList` requires a `placement`: a key the draft carries, a server timestamp the client clock stands in for, the reader's creation order, or the surface's sort; `lib/conventions/create-placement.test.ts` requires its position case.
-- **No jumps.** One skeleton per region, never one after another. An optimistic result stays where it landed: parking a job does not re-sort the Parkplatz on confirm. Two jumps are allowed: a revert with its message, and another person's realtime change, which never moves what the user drags, types (`lib/ui/interaction-hold.ts`; search fields hold nothing) or reads; scroll anchoring holds and the change is highlighted. The user's own drag or sort change animates.
+- **No jumps.** One skeleton per region, never one after another. An optimistic result stays where it landed: parking a job does not re-sort the Parkplatz on confirm. Two jumps are allowed: a revert with its message, and another person's change, which never moves what the user drags, types (`lib/ui/interaction-hold.ts`; search fields hold nothing) or reads; scroll anchoring holds and the change is highlighted. The user's own drag or sort change animates.
 - **Granular loading.** A whole-page skeleton shows only for a navigation, a reload or an organization switch. A tab has its own `loading.tsx` or `Suspense` boundary and shows its body skeleton under the unchanged header.
 - **Wait ladder.** The pressed or busy state shows at once; no spinner under about one second (`Spinner`), which only flashes; a spinner up to about five; then a line saying what is happening (`waitLine`); past about ten, progress or steps. A failure shows at once.
 - **Forbidden is impossible.** A disallowed action is not offered (hidden, or disabled with its reason); a disallowed drop target refuses. The UI reads the rule the server enforces (`lib/ui/action-prechecks.ts`); the server check and the revert stay as the net.
@@ -130,11 +128,11 @@ A picker receives its whole list only when the list is bounded by nature, such a
 
 ## Realtime model
 
-- The transport is `postgres_changes` on one channel per organization. `components/realtime/realtime-provider.tsx` owns the channel and binds every table in `REALTIME_TABLES`. WerkFlow support belongs to no organization: its area's provider (`SupportRealtimeProvider`) binds only the user's own rows of `problem_report_signals`.
+- The transport is `postgres_changes` on one channel per organization. `components/realtime/realtime-provider.tsx` owns the channel and binds every table in `REALTIME_TABLES`. WerkFlow support's provider (`SupportRealtimeProvider`) binds only the user's rows of `problem_report_signals`.
 - Events are invalidation signals that never authorize a record read. A client-supplied organization filter is no authorization boundary.
 - An INSERT or UPDATE event reaches a receiver only while it may select the primary key, and carries only the columns it may select. A published table with column grants keeps `id`, `organization_id` and `updated_at` granted.
-- Supabase applies RLS to INSERT and UPDATE events but not to raw DELETE events, so the publication carries INSERT and UPDATE only. Triggers insert minimal rows into `realtime_deletions`, whose SELECT policy checks current membership. The provider turns a permitted notification into a DELETE invalidation with only `id` and `organization_id`. Notifications expire and are no replay log. Application and publication changes roll out together.
-- Each feature publishes the mutable rows that signal a new authoritative read. Immutable revisions, links and ledgers stay unpublished and touch an owning root ([data model](data-model.md)). A published row never becomes a second cache. A provider mounted on every page filters events to the rows it shows.
+- Supabase applies RLS to INSERT and UPDATE events, not to raw DELETE events, so the publication carries only those two. Triggers insert minimal rows into `realtime_deletions`, whose SELECT policy checks current membership. The provider turns a permitted notice into a DELETE invalidation with only `id` and `organization_id`. Notices expire and are no replay log. Application and publication changes roll out together.
+- Each feature publishes the mutable rows that signal a new authoritative read. Immutable revisions, links and ledgers stay unpublished and touch an owning root ([data model](data-model.md)). A published row never becomes a second cache. Employees cannot select customers, sites or contacts. An edit their job page shows writes one `job_equipment_signals` row per affected employee; the save survives its failure. A provider mounted on every page filters events to the rows it shows.
 - The project-detail delete-exit watcher alone may use the raw event.
 - WerkFlow KI's chat is the owner's exception (decision 31) to the Broadcast ban: a private topic per thread, sent by the server, joined only by its author through `components/ki/use-ki-live.ts` ([AI automations](../features/ai-automations.md)).
 

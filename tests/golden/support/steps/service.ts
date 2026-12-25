@@ -21,6 +21,7 @@ import {
 import {
   confirmed,
   escapeRegExp,
+  expectGone,
   pendingRow,
   selectFromSearchable,
   SHARED_COPY,
@@ -417,6 +418,67 @@ export async function linkInstalledEquipmentSourceToJob(
   await expect(page.getByRole('link').filter({ hasText: jobNumber }).last()).toBeVisible();
 }
 
+export async function replaceEquipmentWithPlans(
+  page: Page,
+  options: {
+    orgId: string;
+    successorName: string;
+    manufacturer: string;
+    /** The predecessor's own number, which its successor cannot take. */
+    usedSerialNumber: string;
+    ended: string;
+    carried: string;
+    contract: string;
+  },
+): Promise<PersistedEquipment> {
+  await equipmentReplaceButton(page).click();
+  const dialog = serviceDialog(page, 'equipmentReplace');
+  const name = dialog.getByLabel(SHARED_COPY.field.name);
+  await name.fill(options.successorName);
+  await dialog.getByLabel(EQUIPMENT_COPY.field.changeReason).fill('Gerät defekt, Nachfolger eingebaut');
+  const plan = (number: string) => confirmed(dialog.getByRole('listitem').filter({ hasText: number }));
+  const carried = plan(options.carried).getByRole('combobox');
+  await carried.click();
+  await page.getByRole('option', { name: 'Auf das neue Gerät übernehmen' }).click();
+  const ended = plan(options.ended).getByRole('combobox');
+  await ended.click();
+  await page.getByRole('option', { name: 'Bleibt beim Vorgänger' }).click();
+  const save = dialog.getByRole('button', { name: EQUIPMENT_COPY.createSuccessor });
+  await save.click();
+  const reason = plan(options.ended).getByRole('textbox');
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveValue(options.successorName);
+  await expect(carried).toContainText('Auf das neue Gerät übernehmen');
+  await ended.click();
+  await page.getByRole('option', { name: 'Endet mit dem alten Gerät' }).click();
+  await expectGone(reason);
+  await dialog.getByRole('button', { name: EQUIPMENT_FORM_COPY.technicalSection }).click();
+  await dialog.getByLabel(EQUIPMENT_COPY.field.manufacturer, { exact: true }).fill(options.manufacturer);
+  const serialNumber = dialog.getByLabel(EQUIPMENT_COPY.field.serialNumber, { exact: true });
+  await serialNumber.fill(options.usedSerialNumber);
+  await save.click();
+  const refusal = dialog.getByText(EQUIPMENT_COPY.duplicateIdentifier, { exact: true });
+  await expect(refusal).toBeVisible();
+  await expect(name).toHaveValue(options.successorName);
+  await expect(carried).toContainText('Auf das neue Gerät übernehmen');
+  await expect(ended).toContainText('Endet mit dem alten Gerät');
+  await serialNumber.fill(`${options.usedSerialNumber}-neu`);
+  await expect(refusal).toHaveCount(0);
+  await save.click();
+  const result = page.getByRole('dialog', { name: 'Anlage ersetzt', exact: true });
+  const renewal = confirmed(result.getByRole('listitem'));
+  await expect(renewal).toHaveCount(1);
+  await expect(renewal).toContainText(options.ended);
+  await expect(renewal).toContainText(options.contract);
+  await expect(renewal.getByRole('button', { name: 'Neuen Wartungsvertrag anlegen' })).toBeFocused();
+  await result.getByRole('button', { name: 'Zum Nachfolger' }).click();
+  await expect(page.getByRole('heading', { name: options.successorName })).toBeVisible();
+  const number = page.url().split('/').at(-1);
+  if (!number) throw new Error('Missing successor number after replacement.');
+  return getInstalledEquipmentByNumber(options.orgId, decodeURIComponent(number));
+}
+
 export async function replaceInstalledEquipment(
   page: Page,
   options: { orgId: string; successorName: string; serialNumber: string; reason: string },
@@ -462,7 +524,7 @@ export async function expectDuplicateInstalledEquipmentRejected(
 
 export async function correctInstalledEquipmentTerminalAction(page: Page, reason: string): Promise<void> {
   await page.getByRole('button', { name: EQUIPMENT_COPY.correctTerminalAction }).click();
-  const dialog = page.getByRole('alertdialog');
+  const dialog = serviceDialog(page, 'equipmentCorrection');
   await dialog.getByLabel(EQUIPMENT_COPY.field.correctionReason).fill(reason);
   await dialog.getByRole('button', { name: EQUIPMENT_COPY.recordCorrection }).click();
   await expect(dialog).toHaveCount(0);
@@ -1027,12 +1089,8 @@ const SERVICE_DIALOG_TITLES = {
   coverageCreate: MAINTENANCE_FORM_COPY.createCoverage,
   planCreate: MAINTENANCE_FORM_COPY.createPlan,
   equipmentReplace: 'Anlage ersetzen',
-} as const;
-
-/** The equipment confirmations, alert dialogs by their title. */
-const EQUIPMENT_CONFIRMATION_TITLES = {
-  correction: 'Abschlussaktion korrigieren?',
-  archive: 'Anlage archivieren?',
+  equipmentCorrection: 'Abschlussaktion korrigieren?',
+  equipmentArchive: 'Anlage archivieren?',
 } as const;
 
 const EQUIPMENT_ARCHIVE_ACTION = 'Archivieren';
@@ -1040,14 +1098,6 @@ const EQUIPMENT_ARCHIVE_ACTION = 'Archivieren';
 /** An open service dialog by its title. */
 export function serviceDialog(page: Page, dialog: keyof typeof SERVICE_DIALOG_TITLES): Locator {
   return page.getByRole('dialog', { name: SERVICE_DIALOG_TITLES[dialog], exact: true });
-}
-
-/** An open equipment confirmation by its title. */
-export function equipmentConfirmation(
-  page: Page,
-  confirmation: keyof typeof EQUIPMENT_CONFIRMATION_TITLES,
-): Locator {
-  return page.getByRole('alertdialog', { name: EQUIPMENT_CONFIRMATION_TITLES[confirmation], exact: true });
 }
 
 /** The „Anlage erfassen“ action of the equipment list. */

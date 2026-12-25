@@ -3,7 +3,7 @@
 import { revalidatePath, updateTag } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
-import { logReadFailure } from '@/lib/data/read-request-cache';
+import { loggedRead, logReadFailure } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { readJobAssignmentOfUser } from '@/lib/jobs/job-access-reads';
 import { CACHE_TAGS } from '@/lib/data/cached';
@@ -313,12 +313,15 @@ export async function createMaintenanceVisit(input: {
   }
   const context = await requireServiceManager();
   if ('success' in context) return context;
-  const { data: replayEvents, error: replayError } = await context.admin
-    .from('maintenance_due_work_events')
-    .select('maintenance_due_work_id, request_payload')
-    .eq('organization_id', context.organizationId)
-    .eq('idempotency_key', parsed.data.idempotencyKey)
-    .like('request_operation', 'due_visit_link:%');
+  const { data: replayEvents, error: replayError } = await loggedRead(
+    'createMaintenanceVisit: earlier request read failed',
+    context.admin
+      .from('maintenance_due_work_events')
+      .select('maintenance_due_work_id, request_payload')
+      .eq('organization_id', context.organizationId)
+      .eq('idempotency_key', parsed.data.idempotencyKey)
+      .like('request_operation', 'due_visit_link:%'),
+  );
   if (replayError) {
     return { success: false, error: 'maintenance_visit_context_failed' };
   }

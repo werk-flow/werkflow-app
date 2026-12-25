@@ -187,6 +187,18 @@ jobs:
         with:
           name: ${{ matrix.slug }}
 
+  # Every run on main audits main's lockfile, whatever the dates did. Its own issue reports it, so an
+  # advisory never turns into the look-ahead's alert.
+  dependencies:
+    name: Dependency advisories
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.date && !inputs.alert_proof }}
+    # What the called Alert job asks for (lib/testing/workflow-call-permissions.test.ts).
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    uses: ./.github/workflows/dependency-advisories.yml
+
   alert:
     name: Alert
     needs: [plan, build, leg]

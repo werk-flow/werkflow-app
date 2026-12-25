@@ -12,7 +12,7 @@ The owner is not watching. Take the work from its current state to a merged PR o
 ## The grant
 
 - Commit, push and open the PR for this task's branch.
-- Merge with `gh pr merge <n> --squash --auto` once [the merge gate](../../../docs/technical/coderabbit.md#the-merge-gate) passes. The merge queue lands it.
+- Once [the merge gate](../../../docs/technical/coderabbit.md#the-merge-gate) passes, merge with the command it names. The merge queue lands it.
 - Run the app, drive a browser and take screenshots without asking.
 
 It never covers PROD, a release, real personal data, payments, deleting data outside the local stack, another branch, or a harness approval prompt.
@@ -47,7 +47,6 @@ Ask only when the work cannot move without the owner ([Decide or ask](../../../A
 
 - you cannot prove the change
 - the gate cannot pass and you cannot fix it
-- an Astra usage limit that [`astra-loop`'s one automatic retry](../astra-loop/SKILL.md#2-start-a-round) cannot clear
 - the next step is outside the grant
 - the goal has two readings that change the result, and neither is clearly better
 - another PR makes this one obsolete

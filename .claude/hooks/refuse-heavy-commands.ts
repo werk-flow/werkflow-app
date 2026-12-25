@@ -5,7 +5,7 @@ import { shellCommand } from '../../lib/testing/runner/edit-guard';
  * PreToolUse hook for shell calls, wired in .claude/settings.json and
  * .codex/hooks.json (pinned by lib/testing/runner/guard-wiring.test.ts): exits 2
  * with the reason and the sanctioned command when the call runs a
- * whole-repository tsc, a broad type-aware eslint or `next build` outside a
+ * whole-repository tsc, a type-aware eslint or `next build` outside a
  * heavy slot (lib/testing/runner/heavy-command.ts).
  *
  * Threat model: the hook stops habit, not deliberate evasion. A call it cannot
