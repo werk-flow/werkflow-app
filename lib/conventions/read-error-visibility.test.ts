@@ -293,7 +293,10 @@ function readsOf(declaration: ts.VariableDeclaration): Read[] {
     awaited.arguments[0] &&
     ts.isArrayLiteralExpression(awaited.arguments[0])
   ) {
-    const queries = awaited.arguments[0].elements;
+    const { elements } = awaited.arguments[0];
+    // A spread moves every result behind it, so from there on no name pairs with its read.
+    const spread = elements.findIndex(ts.isSpreadElement);
+    const queries = spread < 0 ? elements : elements.slice(0, spread);
     return declaration.name.elements.flatMap((element, index) => {
       const query = queries[index];
       return query && !ts.isOmittedExpression(element)
@@ -509,6 +512,17 @@ test('the scan catches a planted failed read that answers "not found"', () => {
     ),
     'a read taken apart inside Promise.all',
   ).toEqual(caught);
+  expect(
+    absenceFindingsIn(
+      'lib/planted.ts',
+      `async function loadJob(admin, id) {
+  const [access, { data: crew, error }, job] = await Promise.all([...checks(id), admin.from('jobs').select('id')]);
+  if (error || !crew) return { success: false, error: 'crew_not_found' };
+  return { success: true, access, job };
+}`,
+    ),
+    'a result beside a spread, which moves the reads behind it',
+  ).toEqual([]);
 });
 
 test('a failed read never answers that its row is missing', () => {
