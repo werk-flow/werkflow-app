@@ -31,10 +31,11 @@ create function pg_temp.plan(p_record uuid, p_from date) returns uuid language s
   returning id
 $$;
 
-create function pg_temp.step(p_record uuid, p_kind public.personnel_employment_transition_kind, p_on date)
+create function pg_temp.step(p_record uuid, p_kind public.personnel_employment_transition_kind, p_on date,
+  p_version bigint default 0)
 returns uuid language sql as $$
   select public.set_personnel_employment_transition('11550000-0000-4000-8000-000000000001',
-    '11550000-0000-4000-8000-000000000010', p_record, 0, p_kind, p_on, 'Nachtrag', '[]',
+    '11550000-0000-4000-8000-000000000010', p_record, p_version, p_kind, p_on, 'Nachtrag', '[]',
     gen_random_uuid(), repeat('f', 64))
 $$;
 
@@ -159,6 +160,11 @@ begin
   perform pg_temp.step(pg_temp.person('Comeback', '2026-01-01', '2026-05-31'), 'start', '2026-07-06');
   perform pg_temp.step(pg_temp.person('Reactivated', '2026-01-01', '2026-05-31'), 'reactivate', '2026-07-06');
   perform pg_temp.step(pg_temp.person('Exit withdrawn', '2026-01-01', '2026-06-15'), 'reverse', '2026-07-06');
+  perform pg_temp.step(pg_temp.person('Exit withdrawn, no entry', null, '2026-06-15'), 'reverse', '2026-07-06');
+  perform pg_temp.step(pg_temp.person('Exit after a comeback withdrawn', '2026-07-06', '2026-07-20'), 'reverse', '2026-07-21');
+  v_record := pg_temp.person('Comeback plan withdrawn', '2026-01-01', '2026-06-15');
+  perform pg_temp.step(v_record, 'plan_start', '2999-01-01');
+  perform pg_temp.step(v_record, 'cancel_scheduled', '2026-07-06', 1);
   perform pg_temp.step(pg_temp.person('Inactive', '2026-01-01'), 'mark_inactive', '2026-06-15');
 
   -- The contract decides no target of a closed month.
@@ -186,7 +192,10 @@ begin
     ('Exit', array[v_june, v_july], '2026-06-16', null),
     ('Comeback', array[v_july], '2026-07-06', null),
     ('Reactivated', array[v_july], '2026-07-06', null),
-    ('Exit withdrawn', array[v_june, v_july], '0001-01-01', null),
+    ('Exit withdrawn', array[v_june, v_july], '2026-01-01', null),
+    ('Exit withdrawn, no entry', array[v_june, v_july], '0001-01-01', null),
+    ('Exit after a comeback withdrawn', array[v_july], '2026-07-06', null),
+    ('Comeback plan withdrawn', array[v_june, v_july], '2026-01-01', null),
     ('Late removal', array[v_june, v_july], '2026-06-21', null),
     ('Unreadable exit', array[v_june, v_july], '0001-01-01', null)
   ) item(person, months, first_day, last_day)

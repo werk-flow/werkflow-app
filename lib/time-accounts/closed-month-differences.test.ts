@@ -378,6 +378,12 @@ if (ownProcess) {
       });
     });
 
+    test('a withdrawn plan of an exit names nothing in a month that counted the person', async () => {
+      expect(await differences([changed('employment', days('2020-01-01', null))], [stored(JUNE)])).toEqual(
+        {},
+      );
+    });
+
     test('a person the month left out is named with the days owed since, whatever else changed', async () => {
       sickness = [span('sickness', '2026-06-24')];
       expect(

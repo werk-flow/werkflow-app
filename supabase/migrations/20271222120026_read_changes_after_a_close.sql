@@ -85,6 +85,8 @@ language sql stable security invoker set search_path = '' as $$
       coalesce(days.first_day, '-infinity'), coalesce(days.last_day, 'infinity'),
       jsonb_build_object('start_date', coalesce(days.first_day, '0001-01-01'), 'end_date', days.last_day)
     from events event
+    join public.employee_records record
+      on record.organization_id = p_organization_id and record.id = event.employee_record_id
     cross join lateral (
       select event.payload ->> 'transitionKind' as step,
         app_private.date_or_null(event.payload ->> 'effectiveOn') as effective_on,
@@ -99,16 +101,13 @@ language sql stable security invoker set search_path = '' as $$
       -- A new record's entry date may be filled in later. That change covers only the
       -- days before the date, so the record's own date gives the days from it on.
       -- Without any entry date the record would name every closed month.
-      select created.first_day, null::date as last_day
-      from (
-        select coalesce(value.entry_date, record.entry_date) as first_day
-        from public.employee_records record
-        where record.organization_id = p_organization_id and record.id = event.employee_record_id
-      ) created
-      where event.event_type = 'created' and created.first_day is not null
+      select coalesce(value.entry_date, record.entry_date) as first_day, null::date as last_day
+      where event.event_type = 'created' and coalesce(value.entry_date, record.entry_date) is not null
       union all
-      -- A start replaces the entry date of an earlier employment. The months
-      -- before it were right, so only the days from the step on count.
+      -- A person who comes back: the months before the step were right without
+      -- them, so only the days from it on count. A start also replaces the entry
+      -- date. A reactivation keeps the old one, so today's dates count the days
+      -- since the exit too; naming them would ask for a month of minus hours.
       select value.effective_on, null
       where event.event_type = 'employment_transition' and value.step in ('start', 'reactivate')
       union all
@@ -118,8 +117,10 @@ language sql stable security invoker set search_path = '' as $$
       union all
       select value.exit_date + 1, null where event.event_type = 'membership_removed'
       union all
-      -- The withdrawn exit never happened, and its entry does not say its date.
-      select null, null where event.event_type = 'employment_transition' and value.step = 'reverse'
+      -- A mistaken exit or a plan is taken back. The entry does not say which dates
+      -- return, but no day before the record's entry date changes.
+      select record.entry_date, null
+      where event.event_type = 'employment_transition' and value.step in ('reverse', 'cancel_scheduled')
       union all
       -- The days between the old and the new date; without one of them, all days up to the other.
       select case when value.old_entry is not null and value.new_entry is not null
