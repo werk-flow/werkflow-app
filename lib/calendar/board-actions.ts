@@ -3,7 +3,7 @@
 import { z } from '@/lib/zod';
 import type { ActionResult } from '@/lib/action-result';
 import { parseIsoDateRange } from '@/lib/calendar/date-range';
-import { getAuthenticatedUser } from '@/lib/data/cached';
+import { getUserWithMemberships } from '@/lib/data/cached';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { loadOccurrenceDispatchStates } from '@/lib/dispatch/server';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
@@ -69,8 +69,9 @@ const calendarBoardInputSchema = z.object({
 });
 
 export async function getCalendarBoardContext(rawInput: CalendarBoardInput): Promise<CalendarBoardResult> {
-  const user = await getAuthenticatedUser();
-  if (!user) return { success: false, error: 'not_authenticated' };
+  // The memberships come with the identity check, so the authorization below waits for no second read.
+  const caller = await getUserWithMemberships();
+  if (!caller) return { success: false, error: 'not_authenticated' };
   const parsed = calendarBoardInputSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -82,7 +83,11 @@ export async function getCalendarBoardContext(rawInput: CalendarBoardInput): Pro
   const { orgId, userId, isManagerOrAbove } = auth.context;
   const admin = createSupabaseAdminClient();
 
-  const recordsResult = await loadBoardRecords({ admin, orgId, userId, isManagerOrAbove, dates });
+  // A manager's visits name everyone and wait for no record; an employee's need their own record first.
+  const [recordsResult, managerOccurrences] = await Promise.all([
+    loadBoardRecords({ admin, orgId, userId, isManagerOrAbove, dates }),
+    isManagerOrAbove ? loadWindowOccurrences({ admin, orgId, dates, ownRecordId: null }) : undefined,
+  ]);
   if (recordsResult.error) return boardLoadFailed('employee records', recordsResult.error.code);
   const records = recordsResult.data;
   const recordIds = records.map((record) => record.id);
@@ -92,9 +97,9 @@ export async function getCalendarBoardContext(rawInput: CalendarBoardInput): Pro
     return { success: true, ...EMPTY_CALENDAR_BOARD };
   }
 
-  // Capacity/person labels and occurrence badges are independent once the
-  // authorized employee scope is known. Neither branch waits for the other.
-  const [profilesResult, membersResult, membershipsResult, targets, occurrenceContext] = await Promise.all([
+  // Capacity/person labels, teams and occurrence badges are independent once the
+  // authorized employee scope is known. No branch waits for another.
+  const [profilesResult, membersResult, teamByRecord, targets, occurrenceContext] = await Promise.all([
     userIds.length
       ? readInBatches(userIds, (ids) =>
           admin
@@ -112,43 +117,37 @@ export async function getCalendarBoardContext(rawInput: CalendarBoardInput): Pro
             .in('user_id', [...ids]),
         )
       : { data: [], error: null },
-    loadTeamMemberships(admin, orgId, recordIds, dates.from),
+    loadBoardTeams(admin, orgId, recordIds, dates.from),
     loadDailyTargetsByRecord({
       admin,
       orgId,
       employees: records,
       dates: isoDatesBetween(dates.from, dates.to),
     }),
-    loadCalendarBoardOccurrenceContext({ admin, orgId, dates, ownRecordId }),
+    loadCalendarBoardOccurrenceContext({
+      admin,
+      orgId,
+      ownRecordId,
+      rowRecordIds: new Set(recordIds),
+      windowOccurrences:
+        managerOccurrences === undefined
+          ? loadWindowOccurrences({ admin, orgId, dates, ownRecordId })
+          : managerOccurrences,
+    }),
   ]);
   if (profilesResult.error) return boardLoadFailed('profiles', profilesResult.error.code);
   if (membersResult.error) return boardLoadFailed('members', membersResult.error.code);
-  if (membershipsResult.error) return boardLoadFailed('team memberships', membershipsResult.error.code);
+  if (!teamByRecord.success) return teamByRecord;
   if (!targets) return boardLoadFailed('daily targets', null);
   if (!occurrenceContext) return boardLoadFailed('occurrence context', null);
-  const memberships = membershipsResult.data ?? [];
-  const rowRecordIds = new Set(recordIds);
-  const [teamByRecord, rowless] = await Promise.all([
-    loadTeamByRecord(admin, orgId, memberships),
-    loadRowlessAssignees(
-      admin,
-      orgId,
-      occurrenceContext.assignedRecordIds.filter((recordId) => !rowRecordIds.has(recordId)),
-    ),
-  ]);
-  if (!teamByRecord.success) return teamByRecord;
-  if (!rowless.success) return rowless;
   const profiles = new Map((profilesResult.data ?? []).map((profile) => [profile.id, profile]));
   const roles = new Map((membersResult.data ?? []).map((member) => [member.user_id, member.role]));
   const rows = toBoardRows({ records, profiles, roles, teamByRecord: teamByRecord.teams });
-  const { dispatch, materialDemandJobIds } = occurrenceContext;
   return {
     success: true,
     rows,
     days: toBoardDays(targets),
-    dispatch,
-    materialDemandJobIds,
-    rowlessAssignees: rowless.assignees,
+    ...occurrenceContext,
   };
 }
 
@@ -254,21 +253,34 @@ async function loadWindowOccurrences({
   return parsedRows.data;
 }
 
+/** The team of each record on the window's first day. */
+async function loadBoardTeams(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  orgId: string,
+  recordIds: readonly string[],
+  windowStart: string,
+): ReturnType<typeof loadTeamByRecord> {
+  const memberships = await loadTeamMemberships(admin, orgId, recordIds, windowStart);
+  if (memberships.error) return boardLoadFailed('team memberships', memberships.error.code);
+  return loadTeamByRecord(admin, orgId, memberships.data);
+}
+
 /** Caller supplies only the organization and employee scope it authorized. */
 async function loadCalendarBoardOccurrenceContext(input: {
   admin: ReturnType<typeof createSupabaseAdminClient>;
   orgId: string;
-  dates: { from: string; to: string };
   ownRecordId: string | null;
-}): Promise<
-  (Pick<CalendarBoardContext, 'dispatch' | 'materialDemandJobIds'> & { assignedRecordIds: string[] }) | null
-> {
+  /** The records that have a row; the visits may name others. */
+  rowRecordIds: ReadonlySet<string>;
+  /** Null after a logged failure. */
+  windowOccurrences: OccurrenceRow[] | null | Promise<OccurrenceRow[] | null>;
+}): Promise<Pick<CalendarBoardContext, 'dispatch' | 'materialDemandJobIds' | 'rowlessAssignees'> | null> {
   const { admin, orgId, ownRecordId } = input;
-  const occurrenceRows = await loadWindowOccurrences(input);
+  const occurrenceRows = await input.windowOccurrences;
   if (!occurrenceRows) return null;
   const jobIds = [...new Set(occurrenceRows.flatMap((row) => (row.job_id ? [row.job_id] : [])))];
 
-  const [dispatch, materialResult] = await Promise.all([
+  const [dispatch, materialResult, rowless] = await Promise.all([
     loadOccurrenceDispatchStates(
       admin,
       orgId,
@@ -284,21 +296,26 @@ async function loadCalendarBoardOccurrenceContext(input: {
             .gt('planned_quantity', 0),
         )
       : { data: [], error: null },
+    // An employee's board names nobody else, so only a manager's read collects the assignees.
+    loadRowlessAssignees(
+      admin,
+      orgId,
+      ownRecordId ? [] : assignedRecordIdsOf(occurrenceRows).filter((id) => !input.rowRecordIds.has(id)),
+    ),
   ]);
   if (materialResult.error) {
     logReadFailure('Calendar board read failed: material demand', {
       code: materialResult.error.code ?? 'unknown',
     });
   }
-  if (!dispatch || materialResult.error) return null;
+  if (!dispatch || materialResult.error || !rowless.success) return null;
 
   return {
     dispatch: ownRecordId ? dispatch.filter((entry) => entry.employeeRecordId === ownRecordId) : dispatch,
     materialDemandJobIds: [
       ...new Set((materialResult.data ?? []).flatMap((line) => (line.job_id ? [line.job_id] : []))),
     ],
-    // An employee's board names nobody else, so only a manager's read collects the assignees.
-    assignedRecordIds: ownRecordId ? [] : assignedRecordIdsOf(occurrenceRows),
+    rowlessAssignees: rowless.assignees,
   };
 }
 

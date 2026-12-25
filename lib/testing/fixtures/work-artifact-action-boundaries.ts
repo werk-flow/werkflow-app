@@ -22,6 +22,7 @@ import {
   databaseSnapshot,
   installScopedFunctions,
 } from './workforce-boundary-support';
+import { embedWorkAccess } from './work-artifact-embeds';
 
 const ownJobId = '8b000000-0000-4000-8000-000000000001';
 const foreignJobId = '8b000000-0000-4000-8000-000000000002';
@@ -119,6 +120,7 @@ const { createWorkArtifactSignatureUploadTicket } = await import(
 );
 const { recordWorkArtifactCustomerDecision } = await import('@/lib/work-artifacts/customer-decision-actions');
 
+embedWorkAccess(world);
 const initialDatabase = databaseSnapshot(world);
 const notAuthorized = { success: false, error: 'not_authorized' };
 const save = (targetId: string) =>

@@ -52,7 +52,7 @@ import {
 } from '../../../golden/support/steps/dispatch';
 import { pressKey } from '../../../golden/support/steps/interaction';
 import { planningWarningDialog } from '../../../golden/support/steps/shared';
-import { calendarTimeCorrectionDialog } from '../../../golden/support/steps/time-tracking';
+import { calendarTimeCorrectionDialog } from '../../../golden/support/steps/time-corrections';
 import type { TestWorld } from '../../../golden/support/world';
 import { moveCalendarBlockToMember } from '../a1-steps';
 import { auditCheckpoint } from '../checkpoints';
