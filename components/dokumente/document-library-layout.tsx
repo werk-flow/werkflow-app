@@ -1,20 +1,17 @@
 import type { ComponentProps, ReactNode } from 'react';
 
+import { ListDropSurface } from '@/components/shared/list-drop-surface';
 import { Card } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
 
 // What the document library and its skeleton both render around the data.
 
 /** The library's area, which also takes dropped files. */
-export function DocumentLibraryFrame({ className, ...props }: ComponentProps<'div'>) {
+export function DocumentLibraryFrame({
+  over = false,
+  ...props
+}: Omit<ComponentProps<typeof ListDropSurface>, 'over' | 'className'> & { over?: boolean }) {
   return (
-    <div
-      className={cn(
-        'flex min-h-[calc(100dvh-3rem)] flex-col gap-4 rounded-lg p-2 transition-colors',
-        className,
-      )}
-      {...props}
-    />
+    <ListDropSurface over={over} className="flex min-h-[calc(100dvh-3rem)] flex-col gap-4 p-2" {...props} />
   );
 }
 

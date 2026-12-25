@@ -13,9 +13,10 @@ const job = (name: string, state: string): Job =>
 const decide = (...pages: Job[][]): string | undefined =>
   heldShardsUnreachable(RUN, () => JSON.stringify(pages.map((jobs) => ({ jobs }))));
 
-/** A queue run's jobs while the hold runs, with Fast in the given state. */
-const queueRun = (fast: string): Job[] => [
+/** A queue run's jobs while the hold runs, with Fast and Lint in the given states. */
+const queueRun = (fast: string, lint = 'success'): Job[] => [
   job('Plan', 'success'),
+  job('Lint', lint),
   job('Fast', fast),
   job('Component contracts 1', 'success'),
   job('Midnight wait', 'running'),
@@ -41,6 +42,15 @@ test('a Fast that is queued, running or passed keeps the hold', () => {
 test('a Fast that ended failed, cancelled, skipped or timed out ends the hold and names the state', () => {
   for (const state of ['failure', 'cancelled', 'skipped', 'timed_out'])
     expect(decide(queueRun(state))).toBe(`Fast ended ${state}, so no browser shard of this run can start.`);
+});
+
+test('a Lint that failed ends the hold; one that runs, passed or was reused keeps it', () => {
+  for (const state of ['failure', 'cancelled', 'timed_out'])
+    expect(decide(queueRun('running', state))).toBe(
+      `Lint ended ${state}, so no browser shard of this run can start.`,
+    );
+  for (const state of ['queued', 'running', 'success', 'skipped'])
+    expect([state, decide(queueRun('success', state))]).toEqual([state, undefined]);
 });
 
 test("a caller's run names the called jobs with its job's name, and Fast's end on a later page counts", () => {

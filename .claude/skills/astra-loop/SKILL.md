@@ -36,7 +36,7 @@ A reviewer told to find problems always finds some, so more rounds never mean a 
 3. End your turn and wait for the round's completion notice. Do not poll, and do not edit the scoped files while a round runs. Only a delegated round wakes you this way; a shell run never does ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)).
 4. A timeout, an error or silence is not approval. Cancel with `task_cancel`, confirm with `task_status`, and restart the round. A Codex usage limit follows step 6.
 5. A missing `gpt-6.3-astra` in `orchestrator_capabilities` is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)). Never substitute another model.
-6. A round that fails on a Codex usage limit restarts at once: the same round and brief, the pushed head, `-retry` at the end of the `clientRequestId`. Never wait for a reset:
+6. A round that fails on a Codex usage limit restarts at once: the same round and brief, the pushed head, `-retry` at the end of the `clientRequestId`. Never wait for a reset. T3 holds a round started at the limit in `starting`, without output, until the reset: cancel it with `task_cancel`, or it runs a second time then.
    1. Start it with Astra on a linked machine whose Codex login is another account, with that machine's checkout in the brief.
    2. Only when every account is at its limit now, start it in a fresh thread with `claude-opus-5-6` of the Claude provider and `effort: "high"`. The budget, the proof rule and the stop rules stay, and what this skill says about Astra holds for Opus.
 
