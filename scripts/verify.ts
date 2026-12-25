@@ -1,4 +1,4 @@
-import { withVerificationReport } from '../lib/testing/runner/verification-lifecycle';
+import { PLANNED_GROUPS_FILE, withVerificationReport } from '../lib/testing/runner/verification-lifecycle';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -597,13 +597,16 @@ async function main(): Promise<void> {
       // 2026-10-23 every copy carried its report's whole snapshot, and one plan's report grew to 39 MB.
       writeJsonAtomically(resolve(directory, 'report.json'), reportSchema.parse(report));
     };
+    const plannedGroups = planning.map((entry) => ({
+      groupId: entry.group.id,
+      fingerprint: entry.fingerprint,
+      logPath: resolve(directory, `${entry.group.id.replaceAll(':', '-')}.log`),
+    }));
+    // A Boat run that is given up reads it to record its unfinished groups (lib/testing/boat/finished-groups.ts).
+    writeJsonAtomically(resolve(directory, PLANNED_GROUPS_FILE), plannedGroups);
     await withVerificationReport({
       report,
-      groups: planning.map((entry) => ({
-        groupId: entry.group.id,
-        fingerprint: entry.fingerprint,
-        logPath: resolve(directory, `${entry.group.id.replaceAll(':', '-')}.log`),
-      })),
+      groups: plannedGroups,
       publish,
       run: async (signal) => {
         // The shared work of a browser run happens once here: the server and backend preflight, one

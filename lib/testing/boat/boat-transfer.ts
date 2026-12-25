@@ -40,7 +40,7 @@ function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
 const SIGNED_URL_FAILURES = new Set(['upload_failed', 'download_failed']);
 
 /** Boat's API refused the key, the request or the path: a fresh request gets the same answer. */
-function permanent(error: unknown): boolean {
+export function permanent(error: unknown): boolean {
   return (
     error instanceof BoatError &&
     !SIGNED_URL_FAILURES.has(error.code) &&
