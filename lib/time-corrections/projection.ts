@@ -1,7 +1,8 @@
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
-import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
+import { toTimeActivitySelection, type TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { getLocalDayStart } from '@werkflow/domain/berlin';
 
 import { snapshotSegments } from './snapshot-segments';
@@ -78,24 +79,63 @@ export function correctionsReadFrom(viewStart: string): string {
   return getLocalDayStart(new Date(Date.parse(viewStart) - 1)).toISOString();
 }
 
+/** What the clock shows of the activity that runs. */
+type RunningActivity = {
+  startedAt: string;
+  /** Null for a correction stored without the details of its activities. */
+  selection: TimeActivitySelection | null;
+  /** The last activity before it that is no break; null when `segments` hold none or it lacks its details. */
+  before: TimeActivitySelection | null;
+};
+
+type RunningPart = Pick<TimeSegmentFact, 'kind' | 'startedAt' | 'endedAt'> &
+  Pick<RunningActivity, 'selection'>;
+
 /**
- * When the segment that runs starts with the corrections applied: the time that its correction left
- * open, from the evening before when that goes on at midnight.
+ * The activity that runs in a shift with the corrections applied. It starts with the time that its
+ * correction left open, from the evening before when that goes on at midnight. `segments` are the
+ * shift's live ones that the day's read holds. Null when nothing runs: the clock still counts work
+ * whose deletion was approved while it ran.
  */
-export function correctedStart(
-  running: Pick<TimeSegmentFact, 'id' | 'startedAt'>,
+export function runningActivity(
+  segments: readonly TimeSegmentFact[],
   applications: readonly TimeCorrectionApplicationProjection[],
-): string {
+): RunningActivity | null {
   const correctedIds = new Set(applications.flatMap(({ sources }) => sources.map(({ id }) => id)));
   const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
-  const inForce = applications.find(
-    (application) =>
-      !correctedIds.has(application.applicationId) &&
-      replacedSegmentIds(application, applicationById).includes(running.id),
-  );
-  const open = snapshotSegments(inForce?.snapshot.facts ?? []).find(({ endedAt }) => endedAt === null);
-  // The clock still counts work whose deletion was approved while it ran.
-  return open?.startedAt ?? running.startedAt;
+  const parts = segments
+    .filter(({ id }) => !correctedIds.has(id))
+    .map(
+      (segment): RunningPart => ({
+        kind: segment.kind,
+        startedAt: segment.startedAt,
+        endedAt: segment.endedAt,
+        selection: toTimeActivitySelection(segment),
+      }),
+    );
+  for (const application of applications.filter(({ applicationId }) => !correctedIds.has(applicationId))) {
+    const replaced = replacedSegmentIds(application, applicationById);
+    const last = segments.findLast(({ id }) => replaced.includes(id));
+    if (!last) continue;
+    const { facts } = application.snapshot;
+    for (const part of snapshotSegments(facts))
+      parts.push({
+        kind: part.activityKind,
+        startedAt: part.startedAt,
+        // Time that a correction left open runs to the end recorded since.
+        endedAt: part.endedAt ?? last.endedAt,
+        selection:
+          facts.findLast(
+            ({ timestamp, activity }) => timestamp === part.startedAt && activity?.kind === part.activityKind,
+          )?.activity ?? null,
+      });
+  }
+  parts.sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
+  const index = parts.findLastIndex(({ endedAt }) => endedAt === null);
+  const running = parts[index];
+  if (!running) return null;
+  const before = parts.slice(0, index).findLast(({ kind }) => kind !== 'break');
+  return { startedAt: running.startedAt, selection: running.selection, before: before?.selection ?? null };
 }
 
 /** What `recordedAfterOpenFact` keeps for one correction. A deletion has no fact and hides everything. */
