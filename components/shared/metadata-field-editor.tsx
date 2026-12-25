@@ -43,6 +43,16 @@ export function MetadataTimeControl({
   );
 }
 
+/** A label the narrow column shortens. Assistive technology reads the full word. */
+export function ShortFieldLabel({ label, short }: { label: string; short: string }) {
+  return (
+    <>
+      <span aria-hidden>{short}</span>
+      <span className="sr-only">{label}</span>
+    </>
+  );
+}
+
 /** Clear, save and cancel of a field in edit mode. */
 export function MetadataFieldActions({
   compact,
