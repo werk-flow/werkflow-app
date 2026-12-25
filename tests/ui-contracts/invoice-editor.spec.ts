@@ -493,7 +493,7 @@ for (const width of [375, 1280]) {
     // Beside a refusal the empty list does not say that everything is released.
     await expect(visibleText(page, 'Keine Rechnung wartet auf Freigabe')).toBeVisible();
     await expect(visibleText(page, 'Legt das Büro eine neue Rechnung vor, steht sie hier.')).toBeVisible();
-    await expect(page.getByText('Alles Vorgelegte ist freigegeben')).toHaveCount(0);
+    await expect(page.getByRole('main')).not.toContainText('Alles Vorgelegte ist freigegeben');
     // Both notices outlive the refresh, also when the next read fails.
     await showQueue(page, 'Fehler');
     await expect(visibleText(page, 'Die Freigabe konnte nicht geladen werden')).toBeVisible();
