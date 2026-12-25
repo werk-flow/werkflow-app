@@ -106,7 +106,7 @@ const runtimeChoices: Record<string, string> = {
     'Allowed transitions are bounded by the lifecycle test below.',
   'components/service/equipment-form-dialog.tsx:subtypeOptions':
     'Category chooses one of the fixed equipment subtype enums.',
-  'components/shared/metadata-section.tsx:config.options':
+  'components/shared/metadata-field-editor.tsx:config.options':
     'The primitive uses SearchableSelect above eight; current owners supply fixed customer type, priority and role enums.',
 };
 

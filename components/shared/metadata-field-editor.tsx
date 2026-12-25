@@ -1,98 +1,96 @@
 'use client';
 
-import { RotateCcw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
+import { DurationHoursInput } from '@/components/ui/duration-hours-input';
+import { SearchableSelect } from '@/components/ui/searchable-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TimeInput } from '@/components/ui/time-input';
-import type { MetadataField } from '@/components/shared/metadata-section';
+import type { MetadataFieldConfig, MetadataFieldEditorProps } from '@/components/shared/metadata-section';
+import { focusLateArrival } from '@/lib/ui/focus-on-mount';
+import { toLocalDateString } from '@/lib/utils';
 
-export type MetadataFieldConfig = NonNullable<MetadataField['editableConfig']>;
-
-export interface MetadataFieldEditorProps {
-  editValue: string;
-  hasChanges: boolean;
-  isPending: boolean;
-  onEditValueChange: (value: string) => void;
-  onSave: () => void;
-  onCancel: () => void;
-}
-
-export function MetadataTimeControl({
+/**
+ * The controls of a MetadataSection field that are more than a text input. The section
+ * downloads this module when someone is about to edit, so facts that are only read never pay for it.
+ */
+export function MetadataFieldEditor({
+  config,
   editValue,
   hasChanges,
   isPending,
   onEditValueChange,
   onSave,
   onCancel,
-}: MetadataFieldEditorProps) {
-  return (
-    <TimeInput
-      value={editValue}
-      onChange={onEditValueChange}
-      disabled={isPending}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && hasChanges) {
-          e.preventDefault();
-          onSave();
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          onCancel();
-        }
-      }}
-    />
-  );
-}
-
-/** Clear, save and cancel of a field in edit mode. */
-export function MetadataFieldActions({
-  compact,
-  supportsInlineActions,
-  canClear,
-  editValue,
-  hasChanges,
-  isPending,
-  onEditValueChange,
-  onSave,
-  onCancel,
-}: {
-  compact: boolean;
-  supportsInlineActions: boolean;
-  canClear: boolean | undefined;
-} & MetadataFieldEditorProps) {
-  const clearDisabled = !editValue.trim() || isPending;
-  return (
-    <div
-      className={
-        supportsInlineActions
-          ? 'flex shrink-0 flex-wrap items-center gap-2 sm:pt-0.5'
-          : 'flex flex-wrap items-center justify-end gap-2'
-      }
-    >
-      {canClear && (
-        <Button
-          type="button"
-          variant="ghost"
-          className="gap-1.5"
-          onClick={() => onEditValueChange('')}
-          // eslint-disable-next-line ui/action-disabled-only-while-pending -- nothing to clear: the field is already empty
-          disabled={clearDisabled}
-        >
-          <RotateCcw className="size-3.5" />
-          Leeren
-        </Button>
-      )}
-      <Button
-        pending={isPending}
-        type="button"
-        variant={compact ? 'outline' : 'default'}
-        onClick={onSave}
-        disabled={isPending || !hasChanges}
-      >
-        Speichern
-      </Button>
-      <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
-        Abbrechen
-      </Button>
-    </div>
-  );
+}: { config: MetadataFieldConfig } & MetadataFieldEditorProps) {
+  switch (config.type) {
+    case 'date':
+      return (
+        <DatePicker
+          value={editValue ? new Date(editValue) : undefined}
+          onChange={(date) => onEditValueChange(date ? toLocalDateString(date) : '')}
+          disabled={isPending}
+        />
+      );
+    case 'time':
+      return (
+        <TimeInput
+          value={editValue}
+          onChange={onEditValueChange}
+          disabled={isPending}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && hasChanges) {
+              e.preventDefault();
+              onSave();
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              onCancel();
+            }
+          }}
+        />
+      );
+    case 'duration':
+      return (
+        <DurationHoursInput
+          ref={focusLateArrival}
+          value={editValue}
+          onChange={onEditValueChange}
+          placeholder={config.placeholder}
+          disabled={isPending}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && hasChanges) onSave();
+            if (e.key === 'Escape') onCancel();
+          }}
+        />
+      );
+    case 'select':
+      // Registry rule: entity-sized lists get search; short fixed
+      // enums keep the plain select, which itself throws in
+      // development at ten or more options.
+      return (config.options?.length ?? 0) > 8 ? (
+        <SearchableSelect
+          options={config.options ?? []}
+          value={editValue}
+          onChange={onEditValueChange}
+          disabled={isPending}
+        />
+      ) : (
+        <Select value={editValue} onValueChange={onEditValueChange} disabled={isPending}>
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {config.options?.map((opt) => (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      );
+    case 'text':
+    case 'textarea':
+      // The section draws both itself.
+      return null;
+  }
 }
