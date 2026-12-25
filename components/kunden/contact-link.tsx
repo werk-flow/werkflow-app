@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 
 import { useHydrated } from '@/hooks/use-hydrated';
 import { contactMailtoHref } from '@/lib/clients/contact-email';
@@ -19,6 +19,7 @@ const CONTACT_CLASS = 'inline-flex items-center gap-1 wrap-anywhere';
 /**
  * A stored phone number or e-mail as a link whose press goes through the contact check; other text stays
  * text. The server's HTML holds no link: a press before React listens would contact without the check.
+ * The browser's own menu on the link opens and copies without it, by choice.
  */
 export function ContactLink({
   contactId,
@@ -46,13 +47,18 @@ export function ContactLink({
         {value}
       </span>
     );
+  const requestContact = (event: MouseEvent) => {
+    event.preventDefault();
+    onRequestContact({ contactId, contactName, channel, href });
+  };
   return (
     <a
       href={href}
       className={`${CONTACT_CLASS} hover:text-foreground`}
-      onClick={(event) => {
-        event.preventDefault();
-        onRequestContact({ contactId, contactName, channel, href });
+      onClick={requestContact}
+      onAuxClick={(event) => {
+        // The middle button fires no click, and would open the link in a new tab.
+        if (event.button === 1) requestContact(event);
       }}
     >
       {children}

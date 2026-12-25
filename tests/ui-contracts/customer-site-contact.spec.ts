@@ -100,6 +100,28 @@ test("the customer's own number goes through the same check", async ({ page }) =
   expect(await openedLinks(page)).toEqual(['tel:0305550199']);
 });
 
+test("a middle press on the customer's number is checked too, and the browser's own menu stays", async ({
+  page,
+}) => {
+  await openCommunication(page);
+  const number = page.getByRole('link', { name: '030 555 0199', exact: true });
+  const presses = await page.evaluateHandle(() => {
+    const seen: { button: number; opens: boolean }[] = [];
+    window.addEventListener('auxclick', (event) =>
+      seen.push({ button: event.button, opens: !event.defaultPrevented }),
+    );
+    return seen;
+  });
+  await number.click({ button: 'right' });
+  await number.click({ button: 'middle' });
+  await expect(page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' })).toBeVisible();
+  expect(await presses.jsonValue()).toEqual([
+    { button: 2, opens: true },
+    { button: 1, opens: false },
+  ]);
+  expect(await openedLinks(page)).toEqual([]);
+});
+
 test('a contact whose Vorgaben could not be checked is not opened', async ({ page }) => {
   await openCommunication(page);
   const opener = page.getByRole('button', { name: 'Anna anrufen', exact: true });
