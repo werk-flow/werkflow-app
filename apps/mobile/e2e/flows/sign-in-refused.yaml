@@ -26,8 +26,10 @@ tags:
     visible:
       id: screen-anmelden
     timeout: 60000
-# The button is in reach while the keyboard is open for the last field.
+# The button is in reach while the keyboard is open for the last field. Without the keyboard the page
+# has nothing to scroll, and a stalled phone looks like one whose animation has ended.
 - tapOn: Passwort, Pflichtfeld
+- runFlow: ../steps/password-focused.yaml
 - waitForAnimationToEnd
 - swipe:
     start: 50%,45%
