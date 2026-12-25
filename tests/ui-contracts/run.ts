@@ -412,6 +412,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'service-evidence-boundaries.ts') };
               },
             );
+            // The Bereitschaft dialogs save through these actions.
+            builder.onResolve({ filter: /^@\/lib\/on-call\/actions$/ }, (args) => {
+              if (/on-call-(?:shift|handover)-dialog\.tsx$/.test(args.importer))
+                return { path: join(import.meta.dir, 'on-call-service-boundaries.ts') };
+            });
             // The Anlage's page writes through held stand-ins; its documents and its edit and replace forms are outside this contract.
             builder.onResolve(
               {
