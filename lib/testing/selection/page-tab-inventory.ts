@@ -1,5 +1,4 @@
 import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
-import type { StandaloneRoute } from './standalone-route-inventory';
 
 /**
  * One in-page tab set (the registry `Tabs`) on an inventoried page, for one
@@ -81,12 +80,9 @@ export const PAGE_TAB_SETS = [
 ] as const satisfies readonly PageTabSet[];
 
 /** The in-page tab sets of the screens outside the app shell. No audit opens these tabs yet. */
-export const STANDALONE_TAB_SETS: readonly (Pick<PageTabSet, 'component' | 'tabs'> & {
-  route: StandaloneRoute;
-})[] = [
+export const STANDALONE_TAB_SETS: readonly Pick<PageTabSet, 'component' | 'tabs'>[] = [
   {
     component: 'components/support/support-queue-columns.tsx',
-    route: '/support',
     tabs: ['offen', 'eingegangen', 'in_bearbeitung', 'erledigt', 'abgelehnt', 'alle'],
   },
 ];
