@@ -166,3 +166,22 @@ assert.deepEqual(
   'a try the other one overtook reported its upload missing',
 );
 assert.equal(overtaken.registered().length, 1);
+
+// The staged upload is gone and the read that would show the other try's registration fails:
+// nothing says the upload is missing, so the browser must not send the file again.
+const unread = await transferDocument();
+bucket.get = (key) => {
+  if (key === unread.stagingPath && bucket.delete(key)) {
+    commitDocument(unread.documentId, `${unread.storagePath}-other-try`);
+    world.failingTables.add('documents');
+  }
+  return readObject(key);
+};
+assert.deepEqual(
+  await unread.finalize(),
+  { success: false, error: 'load_failed' },
+  'a failed read reported the upload missing',
+);
+world.failingTables.delete('documents');
+assert.deepEqual(await unread.finalize(), { success: false, error: 'already_finalized' });
+assert.equal(unread.registered().length, 1);

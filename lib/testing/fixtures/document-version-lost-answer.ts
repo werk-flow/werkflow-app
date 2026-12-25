@@ -216,3 +216,33 @@ assert.deepEqual(
   'a try the other one overtook reported its upload missing',
 );
 assert.equal(contract.current_version_number, missing.versionNumber);
+
+// This upload saved its version and another upload the next one, so only the archived version
+// tells whose it is. While that read fails, nobody knows, and the answer is no conflict.
+const archived = await transferVersion();
+nextRegistration = 'lost_after_commit';
+assert.deepEqual(await archived.finalize(), { success: false, error: 'version_failed' });
+commitVersion(otherUploadPath);
+world.failingTables.add('document_versions');
+assert.deepEqual(
+  await archived.finalize(),
+  { success: false, error: 'load_failed' },
+  'a failed read reported a conflict with the own version',
+);
+world.failingTables.delete('document_versions');
+assert.deepEqual(await archived.finalize(), { success: false, error: 'already_finalized' });
+
+// The same, and both versions land while this try is about to copy its staged upload.
+const unread = await transferVersion();
+loseStagedUpload(unread.stagingPath, () => {
+  commitVersion(`${unread.storagePath}-other-try`);
+  commitVersion(otherUploadPath);
+  world.failingTables.add('document_versions');
+});
+assert.deepEqual(
+  await unread.finalize(),
+  { success: false, error: 'load_failed' },
+  'a failed read after a lost staged upload reported a conflict with the own version',
+);
+world.failingTables.delete('document_versions');
+assert.deepEqual(await unread.finalize(), { success: false, error: 'already_finalized' });
