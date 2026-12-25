@@ -170,6 +170,39 @@ describe('period findings', () => {
   });
 });
 
+describe('recorded time that only Admin and Büro correct in the history', () => {
+  const kindCard = (kind: Finding['kind'], label: string, isOffice: boolean) =>
+    card(
+      renderToStaticMarkup(
+        <BannerProvider>
+          <TimePeriodFindings
+            periodId={PERIOD_ID}
+            findings={[finding(0, kind, 'close_blocked')]}
+            liveSessions={[]}
+            absenceDifferences={undefined}
+            viewer={{ isAdmin: false, isOffice }}
+          />
+        </BannerProvider>,
+      ),
+      label,
+    );
+
+  test.each([
+    ['missing_clock', 'Fehlende Buchung'],
+    ['overlap', 'Überlappende Zeiten'],
+  ] as const)(
+    '%s links Büro to the history and tells an approver without an office role who fixes it',
+    (kind, label) => {
+      const office = kindCard(kind, label, true);
+      expect(office).toContain('href="/zeiterfassung?tab=history"');
+      expect(office).not.toContain('Nur Admin und Büro');
+      const approver = kindCard(kind, label, false);
+      expect(approver).toContain('Nur Admin und Büro');
+      expect(approver).not.toContain('href=');
+    },
+  );
+});
+
 describe('absences a closed month misses', () => {
   const TITLE = 'Abwesenheit weicht vom Abschluss ab';
   const DIFFERENCES = [1, 0].map((index) => ({
@@ -276,9 +309,9 @@ describe('people outside the period by their entry and exit date', () => {
     expect(time).toContain('Mo., 07.09.2026 · 08:00–09:15');
     expect(left).toContain('Begründung');
     for (const group of [time, left]) expect(group).not.toContain('href=');
-    // Whoever manages the period corrects the time, so no badge keeps it to Admin and Büro.
-    expect(time).toContain('korrigiere die Zeit im Verlauf');
-    expect(time).not.toContain('Nur Admin und Büro');
+    // Only Admin and Büro change the dates or another person's time; the approver decides who leaves.
+    expect(time).toContain('Nur Admin und Büro');
+    expect(left).not.toContain('Nur Admin und Büro');
   });
 });
 

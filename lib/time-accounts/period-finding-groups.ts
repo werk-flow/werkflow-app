@@ -131,18 +131,18 @@ export const PERIOD_FINDING_FIXES: Partial<Record<TimeFindingKind, PeriodFinding
   },
   missing_clock: {
     instruction: 'Fehlende Buchung im Verlauf ergänzen.',
-    fixedBy: 'manager',
+    fixedBy: 'office',
     target: TIME_HISTORY,
   },
   overlap: {
     instruction: 'Überlappende Zeiten im Verlauf korrigieren.',
-    fixedBy: 'manager',
+    fixedBy: 'office',
     target: TIME_HISTORY,
   },
   time_outside_employment: {
     instruction:
-      'Stimmt das Eintritts- oder Austrittsdatum nicht, ändern Admin oder Büro es in der Personalakte. Stimmt es, korrigiere die Zeit im Verlauf.',
-    fixedBy: 'manager',
+      'Stimmt das Eintritts- oder Austrittsdatum nicht, ändere es in der Personalakte. Ist die Zeit falsch, korrigiere sie im Verlauf.',
+    fixedBy: 'office',
     target: PERSONNEL_RECORD,
   },
   left_since_close: {

@@ -5,11 +5,10 @@ import 'server-only';
 
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
-import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
-import { isTimeCorrectionSnapshot } from '@/lib/time-corrections/types';
 import { hasScheduleTargets, roundSecondsToMinutes } from './calculation';
 import type { UncomputedResultCause } from './period-results';
 import {
+  findPendingCorrectionRequest,
   getBerlinInstant,
   hashPayload,
   type PeriodEmployee,
@@ -148,41 +147,6 @@ function pushEmployeeSourceIntegrityFindings(
     });
 }
 
-// A submitted or clarifying correction whose current revision changes time of
-// the period: a recorded fact it replaces or a proposed one belongs to a day of
-// the period. The period close guard repeats this rule in SQL
-// (20271204110011_keep_a_month_open_for_every_pending_correction.sql).
-function findPendingCorrectionRequest(
-  employee: EmployeeFindingInput['employee'],
-  shared: FindingShared,
-): PeriodSources['correctionRequests'][number] | undefined {
-  const { startInstant, endInstant } = shared;
-  const { correctionRequests, correctionRevisions } = shared.sources;
-  const pendingRequests = (correctionRequests ?? []).filter(
-    (request) =>
-      request.subject_employee_record_id === employee.id &&
-      ['submitted', 'clarification_required'].includes(request.status),
-  );
-  // Merged snapshots mix `+00:00` database text with `Z` ISO text; compare
-  // instants, not strings. Start inclusive, end exclusive.
-  const periodStart = Date.parse(startInstant);
-  const periodEnd = Date.parse(endInstant);
-  return pendingRequests.find((request) => {
-    const revision = (correctionRevisions ?? []).find(
-      (item) => item.request_id === request.id && item.revision === request.current_revision,
-    );
-    if (!revision) return false;
-    return [revision.before_snapshot, revision.proposed_snapshot].some(
-      (snapshot) =>
-        isTimeCorrectionSnapshot(snapshot) &&
-        snapshot.facts.some((fact) => {
-          const instant = correctionDayOwner(fact).getTime();
-          return instant >= periodStart && instant < periodEnd;
-        }),
-    );
-  });
-}
-
 /**
  * The part of each interval that lies in the period. The preparation reads one day before it, so
  * recorded time there, or over the first or last midnight, reaches the findings whole.
@@ -222,6 +186,26 @@ function describeRecordedTime(intervals: readonly TimeActivityInterval[]): Recor
   };
 }
 
+/** Blocks the close for an open correction of the period's time, whether the person is in the period or not. */
+function pushPendingCorrectionFinding({
+  employee,
+  shared,
+}: Pick<EmployeeFindingInput, 'employee' | 'shared'>): void {
+  const pendingRequest = findPendingCorrectionRequest(employee.id, shared);
+  if (pendingRequest)
+    shared.payloads.findingPayload.push({
+      employee_record_id: employee.id,
+      local_date: null,
+      finding_kind: 'pending_correction',
+      severity: 'close_blocked',
+      source_fingerprint: hashPayload({
+        requestId: pendingRequest.id,
+        revision: pendingRequest.current_revision,
+      }),
+      explanation: { requestId: pendingRequest.id },
+    });
+}
+
 function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
   const { employee, calculation, intervals, targetsByDate } = input;
   const { findingPayload } = input.shared.payloads;
@@ -242,19 +226,7 @@ function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
       }),
       explanation: describeRecordedTime(unallocated),
     });
-  const pendingRequest = findPendingCorrectionRequest(employee, input.shared);
-  if (pendingRequest)
-    findingPayload.push({
-      employee_record_id: employee.id,
-      local_date: null,
-      finding_kind: 'pending_correction',
-      severity: 'close_blocked',
-      source_fingerprint: hashPayload({
-        requestId: pendingRequest.id,
-        revision: pendingRequest.current_revision,
-      }),
-      explanation: { requestId: pendingRequest.id },
-    });
+  pushPendingCorrectionFinding(input);
   const absenceConflictDates = calculation.activityBuckets
     .filter(
       (bucket) =>
@@ -450,23 +422,25 @@ function pushTimeOutsideEmploymentFinding(
 
 /**
  * The findings of a person the period leaves out by today's entry and exit date: their recorded time
- * blocks. Without any, a person of the period's last close needs an approval to leave it; the finding
- * gives no reason, because only Admin and Büro may know of an absence.
+ * blocks, and so does an open correction. Without recorded time, a person of the period's last close
+ * needs an approval to leave it; the finding gives no reason, because only Admin and Büro may know of an
+ * absence.
  */
 export function pushLeftOutEmployeeFindings(
   input: Pick<EmployeeFindingInput, 'employee' | 'intervals' | 'shared'> & { wasInLastClose: boolean },
 ): void {
   const { employee, shared } = input;
   pushEmployeeSourceIntegrityFindings(input, sortedByStart(input.intervals));
-  if (pushTimeOutsideEmploymentFinding(input) || !input.wasInLastClose) return;
-  shared.payloads.findingPayload.push({
-    employee_record_id: employee.id,
-    local_date: null,
-    finding_kind: 'left_since_close',
-    severity: 'approval_required',
-    source_fingerprint: hashPayload({ employee: employee.id, kind: 'left_since_close' }),
-    explanation: {},
-  });
+  if (!pushTimeOutsideEmploymentFinding(input) && input.wasInLastClose)
+    shared.payloads.findingPayload.push({
+      employee_record_id: employee.id,
+      local_date: null,
+      finding_kind: 'left_since_close',
+      severity: 'approval_required',
+      source_fingerprint: hashPayload({ employee: employee.id, kind: 'left_since_close' }),
+      explanation: {},
+    });
+  pushPendingCorrectionFinding(input);
 }
 
 /** Pushes one employee's findings: integrity first, then review, then warnings. */

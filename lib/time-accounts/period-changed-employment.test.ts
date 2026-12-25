@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from 'bun:test';
 import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import {
   LIVE_RECORD,
+  LIVE_USER,
   type LiveTime,
   liveSession,
   olderTime,
@@ -9,6 +10,7 @@ import {
 import { at } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
+import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import { z } from '@/lib/zod';
 
 // docs/features/time-tracking.md, "Period close": recorded time outside a person's employment blocks
@@ -61,6 +63,35 @@ const rowsOf = ({ entry, exit }: Employment, lastClose: string[] = []): InMemory
       calculation_id: 'calculation',
       employee_record_id,
     })),
+  };
+};
+
+/** The person's correction that proposes one entry on this day, counted from Friday the 6th. */
+const correctionRows = (status: string, day: number): InMemoryTables => {
+  const organization_id = PERIOD_ORGANIZATION;
+  const added = correctionFact('added', 'clock_in', at('08:00', day), {
+    userId: LIVE_USER,
+    employeeRecordId: LIVE_RECORD,
+  });
+  return {
+    time_correction_requests: [
+      {
+        id: 'request',
+        organization_id,
+        subject_employee_record_id: LIVE_RECORD,
+        current_revision: 1,
+        status,
+      },
+    ],
+    time_correction_request_revisions: [
+      {
+        organization_id,
+        request_id: 'request',
+        revision: 1,
+        before_snapshot: { schemaVersion: 1, facts: [] },
+        proposed_snapshot: { schemaVersion: 1, facts: [added] },
+      },
+    ],
   };
 };
 
@@ -220,5 +251,27 @@ if (ownProcess)
       ]);
       expect((await prepare(NO_TIME, { entry: null, exit: null }, [LIVE_RECORD])).findings).toEqual([]);
       expect((await prepare(NO_TIME, COMEBACK)).findings).toEqual([]);
+    });
+
+    test('an open correction blocks for a person outside the employment too, a decided one or one of another month does not', async () => {
+      const findings = async (status: string, day: number, lastClose: string[]) => {
+        const { result } = await prepareLiveTime(NO_TIME, DAYS, {
+          rows: { ...rowsOf(COMEBACK, lastClose), ...correctionRows(status, day) },
+        });
+        return result.findingPayload.map(({ finding_kind, employee_record_id }) => [
+          finding_kind,
+          employee_record_id,
+        ]);
+      };
+      const pending = ['pending_correction', LIVE_RECORD];
+      const leaves = ['left_since_close', LIVE_RECORD];
+      expect(await findings('submitted', 0, [LIVE_RECORD])).toEqual([leaves, pending]);
+      expect(await findings('submitted', 0, [])).toEqual([pending]);
+      expect(await findings('clarification_required', 0, [])).toEqual([pending]);
+      for (const status of ['approved', 'rejected', 'withdrawn']) {
+        expect(await findings(status, 0, [LIVE_RECORD])).toEqual([leaves]);
+        expect(await findings(status, 0, [])).toEqual([]);
+      }
+      expect(await findings('submitted', 30, [])).toEqual([]);
     });
   });
