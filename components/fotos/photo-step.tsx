@@ -77,7 +77,7 @@ function PhotoState({
           )}
           {!photo &&
             (undeleted
-              ? 'Das Foto ist noch nicht gelöscht, das holt die Seite beim Absenden nach.'
+              ? 'Das Foto ist noch nicht entfernt, das holt die Seite beim Absenden nach.'
               : 'Bitte ohne Personen auf dem Bild.')}
         </p>
       )}

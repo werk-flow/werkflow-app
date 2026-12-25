@@ -520,7 +520,7 @@ test('nothing is sent while the server still holds a photo the customer took bac
   await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto');
   await answerHeldWrite(page, 'unavailable');
   // It stays away from the step, which says what is still open.
-  await expect(visibleText(page, 'Das Foto ist noch nicht gelöscht')).toBeVisible();
+  await expect(visibleText(page, 'Das Foto ist noch nicht entfernt')).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Foto aufnehmen oder auswählen', exact: true }),
   ).toBeVisible();
@@ -542,7 +542,7 @@ test('the returning connection repeats the removal of a photo, never its upload'
   await press(page, 'Foto entfernen');
   await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto');
   await answerHeldWrite(page, 'unavailable');
-  await expect(visibleText(page, 'Das Foto ist noch nicht gelöscht')).toBeVisible();
+  await expect(visibleText(page, 'Das Foto ist noch nicht entfernt')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'removePhoto');
   await answerHeldWrite(page, null);
@@ -631,7 +631,7 @@ test('a photo taken back stays away after a reload and is removed before anythin
   // The phone drops the page before the answer.
   await expectHeldWrite(page, 'open', 'removePhoto');
   await openLink(page, 'photo');
-  await expect(visibleText(page, 'Das Foto ist noch nicht gelöscht')).toBeVisible();
+  await expect(visibleText(page, 'Das Foto ist noch nicht entfernt')).toBeVisible();
   await expect(visibleText(page, 'Dieses Foto ist da.')).toBeHidden();
   await passToContact(page);
   await press(page, 'Absenden');
