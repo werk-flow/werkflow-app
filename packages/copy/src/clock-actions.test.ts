@@ -8,7 +8,7 @@ import {
   selectClockHotKeys,
   selectionForPickedJob,
 } from './clock-actions';
-import { createActivitySelection } from './segments';
+import { createActivitySelection } from '@werkflow/domain/activity-selection';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { ClockJobInfo, LiveClockState } from '@werkflow/domain/clock-state';
 
