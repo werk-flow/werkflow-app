@@ -3,24 +3,14 @@
 import { useState, type ReactElement } from 'react';
 
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
-import { Button } from '@/components/ui/button';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { ErrorText } from '@/components/ui/error-text';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import {
-  Dialog,
-  DialogContent,
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { transitionInstalledEquipment } from '@/lib/installed-equipment/actions';
 import {
   EQUIPMENT_STATE_LABELS,
@@ -30,6 +20,7 @@ import {
 } from '@/lib/installed-equipment/types';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import type { EquipmentOpenFinding } from '@/lib/installed-equipment/open-findings-reads';
+import { equipmentActionForm, EquipmentActionReasonField, useChoiceRefusal } from './equipment-action-form';
 import {
   EquipmentDataSection,
   EquipmentDetailHeader,
@@ -42,7 +33,11 @@ import { EquipmentPredecessorHistorySection } from './equipment-predecessor-hist
 import { EquipmentArchiveDialog, EquipmentCorrectionDialog } from './equipment-reason-confirm-dialogs';
 import { EquipmentSourceDialog } from './equipment-source-dialog';
 import { EquipmentWorkLinkDialog } from './equipment-work-link-dialog';
-import { useEquipmentDetailActions, type EquipmentDetailActions } from './use-equipment-detail-actions';
+import {
+  useEquipmentDetailActions,
+  type EquipmentActionDialogProps,
+  type EquipmentDetailActions,
+} from './use-equipment-detail-actions';
 
 // Only managers replace an Anlage, and rarely. The replace form with its
 // carry-over choice downloads on intent or first open, so the Anlage detail's
@@ -52,108 +47,96 @@ const ReplaceDialog = lazyDialog(() =>
   import('./equipment-carry-over').then((loaded) => loaded.EquipmentReplaceDialog),
 );
 
-type EquipmentStateFormProps = {
-  actions: EquipmentDetailActions;
+type EquipmentStateDialogProps = EquipmentActionDialogProps & {
   transitionStates: EquipmentState[];
   targetState: EquipmentState;
   setTargetState: (state: EquipmentState) => void;
-  setStatusOpen: (open: boolean) => void;
 };
-
-/** Records the chosen state change with its reason, unless one is running or the reason is missing. */
-function submitEquipmentState(
-  actions: EquipmentDetailActions,
-  targetState: EquipmentState,
-  setStatusOpen: (open: boolean) => void,
-): void {
-  const { busy, item, reason, reasonError, perform, rejectInvalid } = actions;
-  if (busy.isBusy('state')) return;
-  if (rejectInvalid('state', { 'equipment-state-reason': reasonError })) return;
-  perform(
-    'state',
-    () =>
-      transitionInstalledEquipment({
-        equipmentId: item.id,
-        expectedVersion: item.version,
-        toState: targetState,
-        effectiveAt: new Date().toISOString(),
-        reason,
-        idempotencyKey: crypto.randomUUID(),
-      }),
-    () => setStatusOpen(false),
-  );
-}
 
 // Stays in this file: the state Select is registered here as a bounded runtime
 // choice (lib/ui/select-registry.test.ts).
-function EquipmentStateForm({
+function EquipmentStateDialog({
+  open,
+  onOpenChange,
   actions,
   transitionStates,
   targetState,
   setTargetState,
-  setStatusOpen,
-}: EquipmentStateFormProps): ReactElement {
-  const { busy, reason, setReason, reasonError, attempted, errorFor } = actions;
+}: EquipmentStateDialogProps): ReactElement {
+  const { item, reason, reasonError, perform, rejectInvalid, errorFor } = actions;
+  const { choiceError, formError, watchChoice } = useChoiceRefusal(targetState, errorFor('state'));
+
+  /** Records the chosen state change with its reason, unless the reason is missing. */
+  function submitState(): void {
+    if (rejectInvalid('state', { 'equipment-state-reason': reasonError })) return;
+    perform(
+      'state',
+      () =>
+        watchChoice(
+          transitionInstalledEquipment({
+            equipmentId: item.id,
+            expectedVersion: item.version,
+            toState: targetState,
+            effectiveAt: new Date().toISOString(),
+            reason,
+            idempotencyKey: crypto.randomUUID(),
+          }),
+        ),
+      () => onOpenChange(false),
+    );
+  }
+
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Zustand ändern</DialogTitle>
-        <DialogDescription>
-          Die Änderung wird mit Zeitpunkt, Person und Begründung in der Historie festgehalten.
-        </DialogDescription>
-      </DialogHeader>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          submitEquipmentState(actions, targetState, setStatusOpen);
-        }}
-        noValidate
-        className="flex min-h-0 flex-1 flex-col gap-4"
-      >
-        <DialogBody>
-          <div className="space-y-4">
-            <Field label="Neuer Zustand" htmlFor="equipment-target-state">
-              <Select value={targetState} onValueChange={(value: EquipmentState) => setTargetState(value)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {transitionStates.map((state) => (
-                    <SelectItem key={state} value={state}>
-                      {EQUIPMENT_STATE_LABELS[state]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field
-              label="Begründung"
-              htmlFor="equipment-state-reason"
-              required
-              error={attempted === 'state' ? reasonError : undefined}
-            >
-              <Textarea value={reason} onChange={(event) => setReason(event.target.value)} />
-            </Field>
-          </div>
-          <ErrorText>{errorFor('state')}</ErrorText>
-        </DialogBody>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setStatusOpen(false)}
-            disabled={busy.isBusy('state')}
-          >
-            Abbrechen
-          </Button>
-          <Button pending={busy.isBusy('state')} type="submit" disabled={busy.isBusy('state')}>
-            Änderung speichern
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Zustand ändern"
+      size="form"
+      description="Die Änderung wird mit Zeitpunkt, Person und Begründung in der Historie festgehalten."
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: equipmentActionForm({
+          actions,
+          scope: 'state',
+          fields: (
+            <>
+              <Field
+                density="form"
+                label="Neuer Zustand"
+                htmlFor="equipment-target-state"
+                error={choiceError}
+              >
+                <Select value={targetState} onValueChange={(value: EquipmentState) => setTargetState(value)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {transitionStates.map((state) => (
+                      <SelectItem key={state} value={state}>
+                        {EQUIPMENT_STATE_LABELS[state]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <EquipmentActionReasonField actions={actions} scope="state" id="equipment-state-reason" />
+            </>
+          ),
+          focusField: 'equipment-target-state',
+          submitLabel: 'Änderung speichern',
+          error: formError,
+          onSubmit: submitState,
+        }),
+      }}
+    />
   );
+}
+
+/** A dialog opens without the reason, the marked fields and the failure of the one before it. */
+function startAction({ clearReason, setError }: EquipmentDetailActions): void {
+  clearReason();
+  setError(null);
 }
 
 /** Which of the detail page's dialogs is open. */
@@ -234,7 +217,7 @@ function EquipmentDetailRegion({
   transitionStates,
   onChangeState,
 }: EquipmentDetailRegionProps): ReactElement {
-  const { busy, live, item, clearReason } = actions;
+  const { busy, live, item } = actions;
   const headerBusy = busy.isBusy('state') || busy.isBusy('correction') || busy.isBusy('archive');
   const replaceWaiting = ReplaceDialog.useWaiting(dialogs.replaceOpen);
   return (
@@ -280,21 +263,19 @@ function EquipmentDetailRegion({
           actions={actions}
           canCorrectTerminalAction={Boolean(terminalEvent && !item.archivedAt)}
           onOpenWorkLink={() => {
-            actions.setAttempted(null);
+            startAction(actions);
             dialogs.setWorkLinkOpen(true);
           }}
           onOpenSource={() => {
-            actions.setError(null);
-            actions.setAttempted(null);
-            clearReason();
+            startAction(actions);
             dialogs.setSourceOpen(true);
           }}
           onOpenCorrection={() => {
-            clearReason();
+            startAction(actions);
             dialogs.setCorrectionOpen(true);
           }}
           onOpenArchive={() => {
-            clearReason();
+            startAction(actions);
             dialogs.setArchiveOpen(true);
           }}
         />
@@ -318,7 +299,7 @@ export function EquipmentDetailContent({
   openFindings,
 }: EquipmentDetailContentProps): ReactElement {
   const actions = useEquipmentDetailActions(initial);
-  const { busy, live, item, clearReason } = actions;
+  const { busy, live, item } = actions;
   const dialogs = useEquipmentDialogs();
   const { editOpen, setEditOpen, replaceOpen, setReplaceOpen, statusOpen, setStatusOpen } = dialogs;
   const { correctionOpen, setCorrectionOpen, archiveOpen, setArchiveOpen } = dialogs;
@@ -332,7 +313,7 @@ export function EquipmentDetailContent({
   function openStatusDialog(): void {
     const [firstTransition] = transitionStates;
     if (!firstTransition) return;
-    clearReason();
+    startAction(actions);
     setTargetState(firstTransition);
     setStatusOpen(true);
   }
@@ -361,17 +342,14 @@ export function EquipmentDetailContent({
       )}
       {replaceOpen && <ReplaceDialog.Dialog open onOpenChange={setReplaceOpen} initial={item} />}
 
-      <Dialog open={statusOpen} onOpenChange={setStatusOpen} pending={busy.isBusy('state')}>
-        <DialogContent>
-          <EquipmentStateForm
-            actions={actions}
-            transitionStates={transitionStates}
-            targetState={targetState}
-            setTargetState={setTargetState}
-            setStatusOpen={setStatusOpen}
-          />
-        </DialogContent>
-      </Dialog>
+      <EquipmentStateDialog
+        open={statusOpen}
+        onOpenChange={setStatusOpen}
+        actions={actions}
+        transitionStates={transitionStates}
+        targetState={targetState}
+        setTargetState={setTargetState}
+      />
 
       <EquipmentWorkLinkDialog open={workLinkOpen} onOpenChange={setWorkLinkOpen} actions={actions} />
 

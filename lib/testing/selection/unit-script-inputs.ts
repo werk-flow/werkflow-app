@@ -54,18 +54,13 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/boat/reap-idle-machine.ts',
-    coveredBy: [
-      { module: 'lib/testing/boat/machine-reuse.ts', test: 'lib/testing/boat/machine-reuse.test.ts' },
-    ],
-  },
-  {
     path: 'scripts/boat/reference-updates.ts',
     coveredBy: [
       { module: 'lib/testing/boat/reference-updates.ts', test: 'lib/testing/boat/reference-updates.test.ts' },
     ],
   },
   { path: 'scripts/boat/remote-verify.sh', tests: ['lib/testing/boat/types-on-boat.test.ts'] },
+  { path: 'scripts/boat/wipe-machine.sh', tests: ['lib/testing/boat/run-machine.test.ts'] },
   {
     path: 'scripts/boat/result-files.ts',
     coveredBy: [
@@ -148,6 +143,15 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/check-dev-security.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/spec-support/cloud-security.ts',
+        test: 'lib/testing/spec-support/cloud-security.test.ts',
+      },
+    ],
+  },
+  {
     path: 'scripts/check-supabase-project.ts',
     coveredBy: [
       {
@@ -219,6 +223,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [
       { module: 'lib/testing/lab-counts.ts', test: 'lib/testing/lab-counts.test.ts' },
       { module: 'lib/testing/lab-evidence.ts', test: 'lib/testing/lab-evidence.test.ts' },
+      { module: 'lib/testing/lab-reference-file.ts', test: 'lib/testing/lab-reference-file.test.ts' },
     ],
   },
   {
@@ -449,6 +454,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
     path: '.github/actions/local-stack/wait-for-edge-runtime.sh',
     tests: ['lib/testing/local-stack/wait-for-edge-runtime.test.ts'],
+  },
+  {
+    path: '.github/actions/local-stack/wait-for-free-ports.sh',
+    tests: ['lib/testing/local-stack/wait-for-free-ports.test.ts'],
   },
   {
     path: '.github/actions/playwright/system-packages.sh',

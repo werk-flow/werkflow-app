@@ -8,9 +8,9 @@ import type {
   PendingSession,
   ReviewEntryResult,
   TimeEntry,
-  UpdateEntryResult,
   WorkSession,
 } from '@/lib/time-tracking/types';
+import type { saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
 import type { TimeCorrectionRequest, TimeCorrectionResult } from '@/lib/time-corrections/types';
 import { holdWrite } from './held-write-boundary';
 
@@ -116,13 +116,26 @@ const correctionRequest: TimeCorrectionRequest = {
 };
 
 /** The recorded instants of the work block the entry details dialog edits. */
-export type RecordedWorkBlock = Record<'clock_in' | 'break_start' | 'break_end' | 'clock_out', string>;
+export type RecordedWorkBlock = Record<'clock_in' | 'break_start' | 'break_end' | 'clock_out', string> & {
+  /** The version of its entries once somebody changed the block. */
+  version?: string;
+};
+
+const WORK_BLOCK_IDS = {
+  clock_in: '40000000-0000-4000-8000-000000000001',
+  break_start: '40000000-0000-4000-8000-000000000002',
+  break_end: '40000000-0000-4000-8000-000000000003',
+  clock_out: '40000000-0000-4000-8000-000000000004',
+} as const;
+const WORK_BLOCK_TYPES: ReadonlyMap<string, string> = new Map(
+  Object.entries(WORK_BLOCK_IDS).map(([entryType, id]) => [id, entryType]),
+);
 
 declare global {
   interface Window {
     /** The block „Eintrag öffnen“ shows; without one it shows the orphan clock-in. */
     uiContractWorkBlock?: RecordedWorkBlock;
-    /** Each accepted `updateEntry`: the entry and its new instant, in order. */
+    /** The entries the accepted saves of a block changed, with their new instants. */
     uiContractEntryTimes: Array<[entryId: string, timestamp: string]>;
     uiContractTimeApprovals: {
       sessions: PendingSession[];
@@ -208,10 +221,12 @@ export async function reviewTimeCorrectionContract(input: {
   };
 }
 
-/** The scripted work block as the calendar's session, each entry named after its type. */
+/** The scripted work block as the calendar's session. */
 export function workBlockSession(block: RecordedWorkBlock): WorkSession & { sourceEntries: TimeEntry[] } {
-  const entry = (entryType: TimeEntry['entryType']) =>
-    contractEntry(entryType, entryType, block[entryType], 'approved');
+  const entry = (entryType: TimeEntry['entryType']) => ({
+    ...contractEntry(WORK_BLOCK_IDS[entryType], entryType, block[entryType], 'approved'),
+    updatedAt: block.version ?? createdAt,
+  });
   const clockIn = entry('clock_in');
   const clockOut = entry('clock_out');
   return {
@@ -225,15 +240,18 @@ export function workBlockSession(block: RecordedWorkBlock): WorkSession & { sour
   };
 }
 
-/** The dialog's change of one recorded time. */
-export async function updateEntryContract(
-  entryId: string,
-  { timestamp = '' }: { timestamp?: string },
-): Promise<UpdateEntryResult> {
-  const refusal = await holdWrite('update-entry', { entryId, timestamp });
+/** The dialog's save of the block: refused as the server does when a named entry has a later version. */
+export async function saveEntryBlockContract(
+  edit: Parameters<typeof saveEntryBlock>[0],
+): ReturnType<typeof saveEntryBlock> {
+  const refusal = await holdWrite('save-entry-block', edit);
   if (refusal) return { success: false, error: refusal };
-  window.uiContractEntryTimes.push([entryId, timestamp]);
-  return { success: true, entry: contractEntry(entryId, 'clock_in', timestamp, 'approved') };
+  const { version } = window.uiContractWorkBlock ?? {};
+  if (edit.entries.some((entry) => entry.version !== (version ?? createdAt)))
+    return { success: false, error: 'stale_version' };
+  for (const { id, timestamp } of edit.changes)
+    if (timestamp) window.uiContractEntryTimes.push([WORK_BLOCK_TYPES.get(id) ?? id, timestamp]);
+  return { success: true };
 }
 
 /** A deletion the server turns into a change request for the office to approve. */

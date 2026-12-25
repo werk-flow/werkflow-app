@@ -1,6 +1,7 @@
 import type { NextResponse } from 'next/server';
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
 import { withReadRequest } from '@/lib/data/read-request-cache';
+import { refuseOutdatedApp } from '@/lib/field-sync/app-version';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import { readFieldMaterialSearch } from '@/lib/inventory/field-material-read';
 import { logError } from '@/lib/logging';
@@ -13,6 +14,8 @@ import {
 } from '../read-response';
 
 export async function GET(request: Request): Promise<NextResponse> {
+  const outdated = refuseOutdatedApp(request);
+  if (outdated) return outdated;
   return withReadRequest(request, async () => {
     try {
       const caller = await resolveFieldSyncContext(request);

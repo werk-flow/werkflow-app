@@ -597,7 +597,10 @@ test('a resend leaves a thread to the supervisor that holds its send lock, whose
 const script = resolve(import.meta.dir, '../../scripts/run-notified.ts');
 
 const exited = (child: ChildProcess): Promise<number | null> =>
-  new Promise((resolveExit) => child.once('exit', resolveExit));
+  // A process that already ended sends no further event.
+  child.exitCode !== null || child.signalCode !== null
+    ? Promise.resolve(child.exitCode)
+    : new Promise((resolveExit) => child.once('exit', resolveExit));
 
 /** A named pipe: a read waits for its writer, and a write for its reader, with no clock and no file events. */
 function namedPipe(path: string): string {
