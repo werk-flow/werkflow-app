@@ -18,7 +18,10 @@ type Step = { label: string; onStep: () => void; disabled?: boolean };
 export const FORM_STEPPER_INPUT_CLASS =
   'h-full bg-transparent text-base outline-none placeholder:text-muted-foreground field-sizing-content ml-1 max-w-40 text-right min-w-5 md:text-action';
 
-/** One step of a number field, up or down. `look` sizes it for its frame. */
+/**
+ * One step of a number field, up or down. `look` sizes it for its frame.
+ * A step at its limit keeps its presses: let through, a tap near the number opens the phone's keyboard.
+ */
 export function StepButton({
   icon: Icon,
   step,
@@ -32,15 +35,17 @@ export function StepButton({
   look: ClassValue;
   iconSize?: string;
 }) {
+  const off = disabled || step.disabled;
   return (
     <button
       type="button"
       onClick={step.onStep}
-      disabled={disabled || step.disabled}
+      disabled={off}
       aria-label={step.label}
       className={plainButtonClassName(
         cn(
-          'flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:pointer-events-none',
+          'flex shrink-0 items-center justify-center text-muted-foreground transition-colors',
+          off ? 'cursor-not-allowed' : 'hover:bg-hover hover:text-foreground',
           look,
         ),
         'surface',
@@ -51,14 +56,11 @@ export function StepButton({
   );
 }
 
-/**
- * A press on the unit or the free end of the frame puts the cursor after the number.
- * The step down at its limit lets a press through; that one must not open the phone's keyboard.
- */
+/** A press on the unit or the free end of the frame puts the cursor after the number. */
 function focusNumber(event: MouseEvent<HTMLDivElement>): void {
   if (!(event.target instanceof Element) || event.target.closest('button, input')) return;
   const input = event.currentTarget.querySelector('input');
-  if (!input || event.clientX < input.getBoundingClientRect().left) return;
+  if (!input) return;
   event.preventDefault();
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);

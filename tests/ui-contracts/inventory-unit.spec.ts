@@ -77,10 +77,6 @@ test('the chosen stock direction changes the effect and Enter saves only the cor
   await expect(quantity).toBeFocused();
   await expect(quantity).toHaveAttribute('aria-invalid', 'true');
   expect(await page.evaluate(() => window.uiContractAdjustment)).toBeNull();
-  await quantity.blur();
-  await expect(frame.getByRole('button', { name: 'Menge verringern' })).toBeDisabled();
-  await frame.click({ position: { x: 8, y: 8 } });
-  await expect(quantity, 'the step down at its limit opens no keyboard').not.toBeFocused();
   await quantity.fill('2,5');
   await expect(dialog.getByText('Diese Aktion zieht 2,5 Meter aus Hauptlager ab.')).toBeVisible();
   await quantity.press('Enter');
@@ -89,6 +85,31 @@ test('the chosen stock direction changes the effect and Enter saves only the cor
     direction: 'remove',
     quantity: '2,5',
     locationId: 'lager',
+  });
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
+
+  test('a tap at the edge of a step at its limit opens no keyboard', async ({ page }) => {
+    await openUnitFixture(page);
+    await page.getByRole('button', { name: 'Bestand ändern', exact: true }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Bestand ändern' });
+    const quantity = dialog.getByRole('textbox', { name: /Menge/ });
+    await quantity.fill('0');
+    await quantity.blur();
+    await quantity.evaluate((node) =>
+      node.addEventListener('focus', () => node.setAttribute('data-was-focused', '')),
+    );
+    const decrease = dialog.getByRole('button', { name: 'Menge verringern' });
+    await expect(decrease).toBeDisabled();
+    const box = await decrease.boundingBox();
+    if (!box) throw new Error('Expected the step down');
+    // The browser moves a tap to the closest control under the finger, here the number.
+    await page.touchscreen.tap(box.x + box.width - 1, box.y + box.height / 2);
+    await dialog.getByRole('button', { name: 'Menge erhöhen' }).tap();
+    await expect(quantity).toHaveValue('1');
+    await expect(quantity).not.toHaveAttribute('data-was-focused');
   });
 });
 
