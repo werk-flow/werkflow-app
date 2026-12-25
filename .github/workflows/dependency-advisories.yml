@@ -1,0 +1,57 @@
+name: Dependency advisories
+
+# Asks the registry for advisories against main's lockfile, for nightly.yml and date-lookahead.yml,
+# so a new advisory is known within half a day without a push or a full run
+# (docs/technical/security.md, "Supply chain"). It only reports: a red audit opens or updates the issue
+# "CI alert: dependency advisories", and the next green one closes it. release.yml audits the commit
+# it ships in a job of its own.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Installed packages run here, so no step holds a token that can write.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      # The check reads its inputs with zod and typescript, at the versions the lockfile pins.
+      - uses: ./.github/actions/setup
+      - name: Audit the dependencies
+        run: bun run security:dependencies
+
+  alert:
+    name: Alert
+    needs: audit
+    # A run a person cancelled says nothing about the advisories.
+    if: ${{ !cancelled() }}
+    # Two callers ending together must not both find no issue.
+    concurrency: dependency-advisories-alert
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # name the failed jobs
+      issues: write # open, update and close the alert issue
+    steps:
+      # Only the script is read; no step needs the job token in .git/config.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Open, update or close the alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: 'CI alert: dependency advisories'
+          RESULTS: ${{ needs.audit.result }}
+          ALERT_DETAIL: >-
+            The log of the Audit job names each unreviewed advisory and expired exception, or says that the
+            registry gave no answer. Until the audit of main is green, a release stops too.
+        run: bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS"
