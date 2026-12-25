@@ -337,6 +337,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('parkplatz-panel.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
+                args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
                 args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
                 args.importer.endsWith('record-actions.tsx') ||
@@ -369,6 +370,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 /\/components\/service\/equipment-[^/]+\.tsx$/.test(args.importer)
               )
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
+            });
+            // The job list's phone rows keep their real markup; their row menus open dialogs outside the contract.
+            builder.onResolve({ filter: /^\.\/(?:job|project)-actions-menu$/ }, (args) => {
+              if (/\/unified-auftraege-(?:mobile-cards|row-cells|desktop-rows)\.tsx$/.test(args.importer))
+                return { path: join(import.meta.dir, 'list-drafts-boundaries.tsx') };
             });
             // The calendar views' one optimistic owner writes through these actions; the contract holds each write.
             builder.onResolve({ filter: /^@\/lib\/(jobs|planning|work-lifecycle)\/actions$/ }, (args) => {

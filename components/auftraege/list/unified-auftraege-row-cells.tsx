@@ -184,6 +184,9 @@ export function rowValues(
   const show = (id: AuftraegeColumnId) => isAuftraegeColumnVisible(visible, id);
   const label =
     (show('bezeichnung') && title) || (show('nr') && number) || (show('kunde') && customer) || 'Öffnen';
+  // Rows can share a customer, so such a link's name goes on after its visible words.
+  const linkName =
+    show('bezeichnung') || show('nr') ? undefined : `${label}: ${title === '—' ? number : title}`;
   return {
     identity: (
       <div className="min-w-0 flex-1">
@@ -195,6 +198,7 @@ export function rowValues(
                 : 'block rounded-sm tabular-nums wrap-anywhere hover:underline focus-control'
             }
             href={href}
+            aria-label={linkName}
             title={label}
             prefetch={false}
             onClick={(event) => event.stopPropagation()}

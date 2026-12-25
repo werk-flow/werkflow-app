@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   const fixture =
     testInfo.annotations.find((entry) => entry.type === 'fixture')?.description ?? 'presentation';
   await page.evaluate((selection) => {
-    if (selection !== 'presentation' && selection !== 'interaction-registry')
+    if (selection !== 'presentation' && selection !== 'interaction-registry' && selection !== 'list-drafts')
       throw new Error('Unknown styled presentation fixture');
     window.uiContractFixture = selection;
   }, fixture);
@@ -119,6 +119,28 @@ test(
       overflowsLink: false,
       overflowsTitle: false,
     });
+  },
+);
+
+test(
+  'a new job, project or customer keeps its phone row height from draft to confirmed, and a draft opens nothing',
+  { annotation: { type: 'fixture', description: 'list-drafts' } },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const kind of ['Auftrag', 'Projekt', 'Kunde']) {
+      const row = (state: string) => page.getByRole('region', { name: `${kind} ${state}`, exact: true });
+      const heights = await Promise.all(
+        ['Entwurf', 'Speichern', 'Bestätigt'].map(async (state) => {
+          const box = await row(state).boundingBox();
+          if (!box) throw new Error(`The row „${kind} ${state}“ is rendered.`);
+          return box.height;
+        }),
+      );
+      expect(new Set(heights).size, `${kind}: ${heights.join(', ')} px`).toBe(1);
+      // The record does not exist yet: no link to read, to tab to or to preload.
+      await expect(row('Entwurf').locator('a, [href], [tabindex]')).toHaveCount(0);
+      await expect(row('Bestätigt').getByRole('link').filter({ visible: true })).toHaveCount(1);
+    }
   },
 );
 

@@ -32,6 +32,7 @@ declare global {
       | 'planning-options'
       | 'presentation'
       | 'interaction-registry'
+      | 'list-drafts'
       | 'focus'
       | 'foundation'
       | 'drift-measures'

@@ -3,11 +3,13 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { rowValues } from '@/components/auftraege/list/unified-auftraege-row-cells';
+import { auftraegeColumns } from '@/components/auftraege/list/unified-auftraege-columns';
 import {
   JOB_ROW_CONTENT_CHECKS,
   PROJECT_ROW_CONTENT_CHECKS,
   TABLE_ROW_CONTENT_CHECKS,
 } from '@/components/auftraege/list/unified-auftraege-row-memo';
+import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
 import { useAuftraegeLocalUpdates } from '@/components/auftraege/list/use-auftraege-local-updates';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
@@ -246,6 +248,25 @@ describe('what an Aufträge row shows', () => {
 
   test('a job that is no longer parked loses its reason', () => {
     expect(jobsAfterSave([parked], job)).toEqual([job]);
+  });
+
+  test('a link that shows neither title nor number still names its record', () => {
+    const linkName = (record: Job, columns: AuftraegeColumnId[]) =>
+      renderToStaticMarkup(rowValues(record, '—', columns, '/auftraege/AUF-1').identity).match(
+        /aria-label="([^"]+)"/,
+      )?.[1];
+    expect(linkName(job, ['kunde'])).toBe('—: Heizung warten');
+    expect(linkName(job, ['datum'])).toBe('Öffnen: Heizung warten');
+    expect(linkName({ ...job, title: '' }, ['datum'])).toBe('Öffnen: AUF-1');
+    expect(linkName(job, ['nr'])).toBeUndefined();
+  });
+
+  test('the loading rows show the saved columns', () => {
+    const saved: AuftraegeColumnId[] = ['bezeichnung', 'datum'];
+    const html = renderToStaticMarkup(
+      createElement(AuftraegeTableSkeleton, { count: 1, showActions: true, visibleColumns: saved }),
+    );
+    expect(html.match(/<td /g)).toHaveLength(auftraegeColumns(saved, true).length);
   });
 
   test('a project without a visible state shows a dash, because it has no priority', () => {

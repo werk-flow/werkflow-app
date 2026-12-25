@@ -4,12 +4,23 @@ import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
-import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
+import {
+  DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS,
+  type AuftraegeColumnId,
+} from '@/lib/jobs/auftraege-table-columns';
 import { auftraegeColumns } from './unified-auftraege-columns';
 
 // The org switch renders this on every page. Keep row menus and dialogs out of its imports.
-export function AuftraegeTableSkeleton({ count, showActions }: { count: number; showActions: boolean }) {
-  const columns = auftraegeColumns(DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS, showActions);
+export function AuftraegeTableSkeleton({
+  count,
+  showActions,
+  visibleColumns = DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS,
+}: {
+  count: number;
+  showActions: boolean;
+  visibleColumns?: AuftraegeColumnId[] | undefined;
+}) {
+  const columns = auftraegeColumns(visibleColumns, showActions);
   return (
     <>
       <div className="divide-y md:hidden">

@@ -15,6 +15,7 @@ import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
 import { SectionFixture } from './section-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
+import { ListDraftsFixture } from './list-drafts-boundaries';
 import { FocusFixture } from './focus-fixture';
 import { FoundationPage, initializeFoundationPage } from './foundation-page';
 import { DriftFixture } from './drift-fixture';
@@ -856,6 +857,8 @@ createRoot(root).render(
     <DriftLayoutFixture />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
+  ) : window.uiContractFixture === 'list-drafts' ? (
+    <ListDraftsFixture />
   ) : window.uiContractFixture === 'section' ? (
     <SectionFixture />
   ) : window.uiContractFixture === 'presentation' ? (
