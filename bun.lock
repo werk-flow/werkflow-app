@@ -151,6 +151,7 @@
   },
   "patchedDependencies": {
     "@supabase/ssr@0.7.0": "patches/@supabase%2Fssr@0.7.0.patch",
+    "next@16.5.3": "patches/next@16.5.3.patch",
   },
   "overrides": {
     "@babel/core": "7.29.6",
