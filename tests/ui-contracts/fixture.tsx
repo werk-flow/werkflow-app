@@ -54,7 +54,11 @@ import {
   CalendarMonthContractFixture,
 } from './calendar-views-boundaries';
 import { OptionContractFixture } from './option-boundaries';
-import { DocumentRowsFixture, DocumentWorkContextFixture } from './document-rows-fixture';
+import {
+  DocumentDropTargetsFixture,
+  DocumentRowsFixture,
+  DocumentWorkContextFixture,
+} from './document-rows-fixture';
 import { DocumentSearchFixture, ListNavigationFixture } from './list-navigation-boundaries';
 import {
   DocumentArchiveContractFixture,
@@ -1055,6 +1059,10 @@ createRoot(root).render(
     <DocumentLinksContractFixture />
   ) : window.uiContractFixture === 'document-rows' ? (
     <DocumentRowsFixture />
+  ) : window.uiContractFixture === 'document-drop-targets' ? (
+    <BannerProvider>
+      <DocumentDropTargetsFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'document-work-context' ? (
     <DocumentWorkContextFixture />
   ) : window.uiContractFixture === 'document-search' ? (
