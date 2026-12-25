@@ -30,11 +30,13 @@ MK
 Martin Krämer
 Admin
 Rechnungen
-Jede Rechnung mit Kunde, Rechnungsempfänger und Betrag.
+1 Rechnung
 Rechnung erstellen
-Alle Status
-1
-Rechnung
+Alle
+Entwurf
+Zur Freigabe
+Ausgestellt
+Storniert
 Rechnungsnummer
 Kunde
 Status
@@ -45,7 +47,4 @@ Familie Hoffmann
 Entwurf
 553,35 €
 12.01.2026
-1–1
-von
-1
 Nicht eingestempelt
