@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { readProductSources } from '../../ui/dialog-discovery';
 import { DIALOG_INVENTORY, type DialogInventoryEntry } from './dialog-inventory';
 import { DYNAMIC_PHONE_ROUTES, EMPLOYEE_PHONE_ROUTES, MANAGER_PHONE_ROUTES } from './mobile-route-inventory';
-import { PAGE_TAB_SETS, type PageTabSet } from './page-tab-inventory';
+import { PAGE_TAB_SETS, STANDALONE_TAB_SETS, type PageTabSet } from './page-tab-inventory';
 
 /**
  * The `value` of every registry `TabsTrigger` per file outside components/ui.
@@ -118,7 +118,7 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
 
 /** The tab values the inventories name per component: page tab sets and dialog tab sets. */
 function inventoriedTabs(
-  pageSets: readonly PageTabSet[],
+  pageSets: readonly Pick<PageTabSet, 'component' | 'tabs'>[],
   dialogs: Readonly<Record<string, DialogInventoryEntry>>,
 ): Map<string, Set<string>> {
   const tabs = new Map<string, Set<string>>();
@@ -157,7 +157,8 @@ test('every in-page tab set is inventoried with each of its values', () => {
   const { values, unresolved } = scanTabTriggers(readProductSources(resolve(import.meta.dir, '../../..')));
   expect(unresolved).toEqual([]);
   expect(values.size).toBeGreaterThan(5);
-  expect(tabInventoryProblems(values, inventoriedTabs(PAGE_TAB_SETS, DIALOG_INVENTORY))).toEqual([]);
+  const pageSets = [...PAGE_TAB_SETS, ...STANDALONE_TAB_SETS];
+  expect(tabInventoryProblems(values, inventoriedTabs(pageSets, DIALOG_INVENTORY))).toEqual([]);
 });
 
 test('every page tab set sits on an inventoried page of its role', () => {

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { PageActionButton, PageActionProvider, PageActionLoading } from '@/components/shared/page-action';
@@ -16,7 +17,12 @@ import { cn } from '@/lib/utils';
 
 type Primary = { label: string; docked?: boolean } &
   /** Omit dialog when the results boundary mounts it or PageActionUnavailable on failure. */
-  ({ kind: 'create'; dialog?: ReactElement } | { kind: 'action'; onClick: () => void } | { kind: 'loading' });
+  (| { kind: 'create'; dialog?: ReactElement }
+    | { kind: 'action'; onClick: () => void }
+    | { kind: 'loading' }
+    /** Creates on a page of its own; it opens in a new tab as every link does. */
+    | { kind: 'link'; href: string }
+  );
 
 function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean; icon: ReactElement }) {
   const words = (
@@ -35,6 +41,10 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
     ) : primary.kind === 'action' ? (
       <Button type="button" size={size} className={className} onClick={primary.onClick}>
         {words}
+      </Button>
+    ) : primary.kind === 'link' ? (
+      <Button asChild size={size} className={className}>
+        <Link href={primary.href}>{words}</Link>
       </Button>
     ) : (
       <PageActionButton size={size} className={className}>
@@ -60,6 +70,7 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
 export function ListPageFrame({
   icon,
   title,
+  eyebrow,
   nav,
   summary,
   phoneSummary,
@@ -69,6 +80,8 @@ export function ListPageFrame({
 }: {
   icon: ReactElement;
   title: string;
+  /** The area above the title, for a list outside the app shell. */
+  eyebrow?: string;
   nav?: ReactNode;
   /** Null reserves the summary line while the route loads. Omit it on lists without a summary. */
   summary?: ReactNode;
@@ -93,6 +106,7 @@ export function ListPageFrame({
       <PageHeader
         pattern="list-page"
         title={title}
+        {...(eyebrow && { eyebrow })}
         nav={nav}
         subtitle={
           (summary !== undefined || phoneSummary !== undefined || phoneRefresh) && (
