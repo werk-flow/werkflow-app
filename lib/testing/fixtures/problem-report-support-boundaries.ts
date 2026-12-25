@@ -320,6 +320,17 @@ for (const page of [1, 100_000])
     error: 'load_failed',
   });
 world.failingTables.delete('problem_reports');
+// Past the end the count is a second read. When only that one fails, no total is known.
+const failsTable = world.failingTables.has.bind(world.failingTables);
+let reportReads = 0;
+world.failingTables.has = (table) =>
+  failsTable(table) || (table === 'problem_reports' && ++reportReads === 2);
+assert.deepEqual(await support.listSupportProblemReports({ status: 'alle', bucket: 'alle', page: 100_000 }), {
+  success: false,
+  error: 'load_failed',
+});
+assert.equal(reportReads, 2, 'the page read is refused, then the count fails');
+world.failingTables.has = failsTable;
 const open = await support.listSupportProblemReports({ status: 'offen', bucket: 'ohne', page: 1 });
 assert.ok(open.success);
 assert.ok(open.page.entries.every((entry) => entry.id !== deletedReportId));
