@@ -3,21 +3,12 @@
 import { HandCoins } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Input } from '@/components/ui/input';
@@ -80,14 +71,17 @@ function OwnTermsFields({
   form,
   onChange,
   errors,
+  disabled,
 }: {
   form: Form;
   onChange: (form: Form) => void;
   errors: Record<string, string>;
+  disabled: boolean;
 }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-x-6">
       <Field
+        density="form"
         label="Zahlungsziel in Tagen"
         htmlFor={FIELD_IDS.paymentDueDays}
         required
@@ -96,11 +90,13 @@ function OwnTermsFields({
         <Input
           inputMode="numeric"
           autoComplete="off"
+          disabled={disabled}
           value={form.paymentDueDays}
           onChange={(event) => onChange({ ...form, paymentDueDays: event.target.value })}
         />
       </Field>
       <Field
+        density="form"
         label="Skonto in %"
         htmlFor={FIELD_IDS.discountPercent}
         error={errors[FIELD_IDS.discountPercent]}
@@ -108,12 +104,14 @@ function OwnTermsFields({
         <Input
           inputMode="decimal"
           autoComplete="off"
+          disabled={disabled}
           value={form.discountPercent}
           placeholder="Kein Skonto"
           onChange={(event) => onChange({ ...form, discountPercent: event.target.value })}
         />
       </Field>
       <Field
+        density="form"
         label="Skontofrist in Tagen"
         htmlFor={FIELD_IDS.discountDays}
         error={errors[FIELD_IDS.discountDays]}
@@ -121,6 +119,7 @@ function OwnTermsFields({
         <Input
           inputMode="numeric"
           autoComplete="off"
+          disabled={disabled}
           value={form.discountDays}
           onChange={(event) => onChange({ ...form, discountDays: event.target.value })}
         />
@@ -133,18 +132,20 @@ function OwnTermsFields({
 function OwnTermsToggle({
   own,
   organization,
+  disabled,
   onChange,
 }: {
   own: boolean;
   organization: PaymentTerms;
+  disabled: boolean;
   onChange: (own: boolean) => void;
 }) {
   return (
     <label className="flex items-start gap-2 text-sm">
-      <Checkbox checked={own} onCheckedChange={(checked) => onChange(checked === true)} />
+      <Checkbox checked={own} disabled={disabled} onCheckedChange={(checked) => onChange(checked === true)} />
       <span className="font-medium">
         Eigene Zahlungsbedingungen
-        <span className="block font-normal text-muted-foreground">
+        <span className="mt-1 block text-xs leading-normal font-normal text-muted-foreground">
           {own
             ? 'Gelten statt der Einstellungen.'
             : `Sonst wie in den Einstellungen: ${paymentTermsLabel(organization)}.`}
@@ -174,8 +175,7 @@ function PaymentTermsDialog({
   const [failure, setFailure] = useState<string | null>(null);
   const { run, isPending: pending } = usePendingTask();
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     const parsed = parsePaymentTermsForm(form);
     setErrors(parsed.ok ? {} : parsed.errors);
     if (!parsed.ok) {
@@ -194,40 +194,37 @@ function PaymentTermsDialog({
     });
   };
 
+  // While the save runs, no field takes an edit the save would not carry.
+  const fields = (
+    <>
+      <OwnTermsToggle
+        own={form.own}
+        organization={terms.organization}
+        disabled={pending}
+        onChange={(own) => setForm({ ...form, own })}
+      />
+      {form.own && <OwnTermsFields form={form} onChange={setForm} errors={errors} disabled={pending} />}
+    </>
+  );
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={pending}>
-      <DialogContent>
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>Zahlungsbedingungen</DialogTitle>
-            <DialogDescription>
-              Neue Rechnungsentwürfe an diesen Kunden beginnen damit. Entwürfe, die es schon gibt, und
-              Korrekturen behalten ihre Bedingungen.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            {/* While the save runs, no field takes an edit the save would not carry. */}
-            <fieldset disabled={pending} className="space-y-5">
-              <OwnTermsToggle
-                own={form.own}
-                organization={terms.organization}
-                onChange={(own) => setForm({ ...form, own })}
-              />
-              {form.own && <OwnTermsFields form={form} onChange={setForm} errors={errors} />}
-              <ErrorText>{failure}</ErrorText>
-            </fieldset>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={pending}>
-              Speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Zahlungsbedingungen"
+      description="Neue Rechnungsentwürfe an diesen Kunden beginnen damit. Entwürfe, die es schon gibt, und Korrekturen behalten ihre Bedingungen."
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: 'Speichern', pending },
+          error: failure,
+          sections: [{ fields }],
+        },
+      }}
+    />
   );
 }
 

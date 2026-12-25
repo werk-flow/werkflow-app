@@ -229,9 +229,10 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-delete' }],
     },
-  'components/dokumente/contextual-documents-section.tsx#ContextualDocumentsSection|Datei umbenennen': {
-    audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-rename' }],
-  },
+  'components/dokumente/contextual-documents-rename-dialog.tsx#ContextualDocumentsRenameDialog|Datei umbenennen':
+    {
+      audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-rename' }],
+    },
   'components/dokumente/document-confirm-dialog.tsx#DocumentConfirmDialog|{confirmDialog?.title}': {
     audits: [{ route: '/dokumente', role: 'admin', opener: 'documents.confirm' }],
   },
@@ -461,7 +462,7 @@ export const DIALOG_INVENTORY = {
   'components/mitarbeiter/role-escalation-confirm-dialog.tsx#RoleEscalationConfirmDialog|{copy.title}': {
     audits: [{ route: '/mitarbeiter', role: 'admin', opener: 'people.member-role-escalation' }],
   },
-  'components/mitarbeiter/personnel-invite-dialog.tsx#PersonnelInviteDialog|Zugang für {personName} einladen':
+  'components/mitarbeiter/personnel-invite-dialog.tsx#PersonnelInviteDialog|{`Zugang für ${personName} einladen`}':
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.personnel-invite' }],
     },
@@ -485,7 +486,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.lifecycle-transition' }],
     },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Geschützte Personalunterlage':
+  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleUploadDialog|Geschützte Personalunterlage':
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.lifecycle-document' }],
     },

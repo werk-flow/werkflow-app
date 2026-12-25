@@ -2,18 +2,9 @@
 
 import type { ReactElement } from 'react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import type { MaintenancePlanItem, MaintenanceTemplateOption } from '@/lib/maintenance/types';
+import { keepFocusOffSubmit } from '@/lib/ui/submit-focus';
 import type { MaintenancePlanFormState } from './maintenance-plan-form-state';
 import {
   MaintenancePlanEquipmentFieldset,
@@ -68,63 +59,56 @@ export function MaintenancePlanDialog({
     onSaved,
     onCreated,
   });
-  const { form, setForm, fieldErrors, isPending, submit } = controller;
+  const { form, setForm, fieldErrors, error, isPending, submit } = controller;
   const isRevision = Boolean(initial);
 
+  const fields = (
+    <>
+      {notice && (
+        <p role="note" className="text-sm text-muted-foreground">
+          {notice}
+        </p>
+      )}
+      <MaintenancePlanScopeFields controller={controller} templates={templates} initial={initial} />
+      <MaintenancePlanScheduleFields form={form} setForm={setForm} fieldErrors={fieldErrors} />
+      <MaintenancePlanEquipmentFieldset
+        site={controller.site}
+        clientOption={controller.clientOption}
+        form={form}
+        setForm={setForm}
+        fieldErrors={fieldErrors}
+        isRevision={isRevision}
+      />
+      <MaintenancePlanNotesFields
+        form={form}
+        setForm={setForm}
+        fieldErrors={fieldErrors}
+        isRevision={isRevision}
+      />
+    </>
+  );
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent size="3xl">
-        <DialogHeader>
-          <DialogTitle>{initial ? 'Wartungsplan überarbeiten' : 'Wartungsplan anlegen'}</DialogTitle>
-          <DialogDescription>
-            Der Plan gilt für genau einen Kunden und Einsatzort. Spätere Änderungen erzeugen eine neue
-            Revision und verändern frühere Fälligkeiten nicht rückwirkend.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (!isPending) submit();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
-        >
-          <DialogBody>
-            {notice && (
-              <p role="note" className="text-sm text-muted-foreground">
-                {notice}
-              </p>
-            )}
-            <div className="grid gap-4 py-2 sm:grid-cols-2">
-              <MaintenancePlanScopeFields controller={controller} templates={templates} initial={initial} />
-              <MaintenancePlanScheduleFields form={form} setForm={setForm} fieldErrors={fieldErrors} />
-              <MaintenancePlanEquipmentFieldset
-                site={controller.site}
-                clientOption={controller.clientOption}
-                form={form}
-                setForm={setForm}
-                fieldErrors={fieldErrors}
-              />
-              <MaintenancePlanNotesFields
-                form={form}
-                setForm={setForm}
-                fieldErrors={fieldErrors}
-                isRevision={isRevision}
-              />
-            </div>
-            <ErrorText>{controller.error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              {initial ? 'Neue Revision speichern' : 'Wartungsplan anlegen'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title={initial ? 'Wartungsplan überarbeiten' : 'Wartungsplan anlegen'}
+      description="Der Plan gilt für genau einen Kunden und Einsatzort. Spätere Änderungen erzeugen eine neue Revision und verändern frühere Fälligkeiten nicht rückwirkend."
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          onSubmit(event) {
+            submit();
+            // The start status is a menu, so the phone's keyboard stays closed.
+            keepFocusOffSubmit(event.currentTarget, isRevision ? 'maintenance-reason' : 'maintenance-status');
+          },
+          submit: { label: initial ? 'Neue Revision speichern' : 'Wartungsplan anlegen', pending: isPending },
+          error,
+        },
+      }}
+    />
   );
 }

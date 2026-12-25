@@ -189,7 +189,7 @@ export async function copyFolderTree({
   );
   if (sourceDocumentsError) {
     logError('Failed to load documents for folder copy', sourceDocumentsError);
-    return { success: false, error: 'copy_failed' };
+    return { success: false, error: 'load_failed' };
   }
 
   const folderPlan = await planFolderCopies({
