@@ -183,7 +183,7 @@ test.skipIf(!ISOLATED)(
 );
 
 test.skipIf(!ISOLATED)(
-  'hydrated items keep their requirements in sort order with fulfillments and predecessor labels',
+  'hydrated items keep their requirements in sort order with fulfillments, and their predecessors by label',
   async () => {
     const hydrateInstructionItems = await loadHydration();
     const first = itemRow(id(1, 1), 0, 'Heizkreis entleeren');
@@ -270,9 +270,9 @@ test.skipIf(!ISOLATED)(
           },
         ],
         predecessors: [
-          { id: first.id, content: 'Heizkreis entleeren' },
           { id: outsideItemId, content: 'Anlage abschalten' },
           { id: goneItemId, content: 'Früherer Eintrag' },
+          { id: first.id, content: 'Heizkreis entleeren' },
         ],
       },
     ]);
@@ -318,7 +318,10 @@ test.skipIf(!ISOLATED)(
         slots.map((slot) => `Nachweis ${slot}`),
       );
       expect(item.predecessors.map((entry) => entry.content)).toEqual(
-        slots.map((slot) => `Schritt ${(index + slot + 1) % rows.length}`),
+        slots
+          .map((slot) => (index + slot + 1) % rows.length)
+          .toSorted((left, right) => left - right)
+          .map((position) => `Schritt ${position}`),
       );
     }
     expect(reads.toSorted()).toEqual(paged.flatMap((table) => [table, table]).toSorted());

@@ -22,7 +22,11 @@ function peopleOf(rows: ReadonlyArray<Pick<JobInstructionItemRow, 'created_by' |
   );
 }
 
-/** The row with its provenance, evidence and predecessors. */
+/**
+ * The row with its provenance, evidence and predecessors. Predecessors saved
+ * together have no order of their own, so they are sorted here, by label: the
+ * list and the saved item then name them in the same order.
+ */
 function toHydratedItem(
   row: JobInstructionItemRow,
   references: ReadonlyMap<string, ProfileReference>,
@@ -33,7 +37,10 @@ function toHydratedItem(
     ...toJobInstructionItem(row),
     creator: actorReference(row.created_by),
     lastStatusChangedByProfile: actorReference(row.last_status_changed_by),
-    ...details,
+    evidenceRequirements: details.evidenceRequirements,
+    predecessors: details.predecessors.toSorted((left, right) =>
+      left.content.localeCompare(right.content, 'de', { numeric: true }),
+    ),
   };
 }
 
@@ -71,7 +78,6 @@ async function readInstructionItemMetadata(admin: AdminClient, orgId: string, ro
             .select('dependent_item_id, predecessor_item_id')
             .eq('organization_id', orgId)
             .in('dependent_item_id', [...batch])
-            .order('created_at')
             .order('id')
             .range(from, to),
         LIST_ROW_CAP,
