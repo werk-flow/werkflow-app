@@ -10,7 +10,7 @@ import type { createUnsentTime } from '@/outbox/unsent-time';
 import type { createPhoneClock } from '@/session/phone-clock';
 import type { AppSession } from '@/session/session';
 
-type ClockState = {
+export type ClockState = {
   /** What the clock shows, by the rule both apps share. */
   readonly shown: ShownClock;
   /** An action may start: the shown clock is one the phone can go on from. */
@@ -49,7 +49,7 @@ type Facts = {
 const START: Facts = { server: null, answer: null, failedFrom: -1, patient: true };
 
 /** A session the phone's outbox can neither go on with nor end: it is unusually long, or from before the activities. */
-const needsReview = ({ recoveryReason, legacyOpen }: LiveClockState): boolean =>
+export const needsReview = ({ recoveryReason, legacyOpen }: LiveClockState): boolean =>
   recoveryReason !== null || legacyOpen;
 
 /**

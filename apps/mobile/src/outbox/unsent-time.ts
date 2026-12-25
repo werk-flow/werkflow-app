@@ -8,7 +8,7 @@ import {
 import type { OutboxStore } from '@/outbox/outbox-store';
 import type { AppSession, Binding } from '@/session/session';
 
-type UnsentTimeState = {
+export type UnsentTimeState = {
   /** What the signed-in person's clock holds unsent in their organization; null when nothing is. */
   readonly view: ClockDeviceView | null;
   /** The phone's store did not answer, so more may wait than `view` shows. */

@@ -22,4 +22,6 @@ appId: ${APP_ID}
 - pressKey: Enter
 - runFlow: password-focused.yaml
 - inputText: ${PASSWORD || 'Richtig-2026'}
+# A keyboard that lost the text stops the flow here, not at a later step. The last letter shows for a moment.
+- assertVisible: •+.?
 - pressKey: Enter

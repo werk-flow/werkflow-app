@@ -1,10 +1,13 @@
+import { useRouter } from 'expo-router';
 import { useTabTrigger } from 'expo-router/ui';
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { clockButtonLabel } from '@/clock-messages';
 import { BarEntry, ClockButton, useLargeText } from '@/components/ui/bar-buttons';
 import type { SymbolName } from '@/components/ui/icon';
 import type { Destination } from '@/destinations';
+import { useClock } from '@/session/phone-session';
 
 /** iOS gives React Native's `tablist` no trait. */
 const BAR_ROLE = Platform.select({ ios: 'tabbar', default: 'tablist' } as const);
@@ -18,9 +21,17 @@ function Entry({ name, label, symbol }: { name: Destination; label: string; symb
   return <BarEntry label={label} symbol={symbol} {...useBarButton(name)} />;
 }
 
-/** Opens „Zeit“, until the clock itself opens over the current screen (werk-flow/werkflow-planning#702). */
+/** Opens the clock over the current screen. */
 function Clock() {
-  return <ClockButton label="Zeiterfassung öffnen" {...useBarButton('zeit')} />;
+  const router = useRouter();
+  const { state } = useClock().shown;
+  return (
+    <ClockButton
+      label={clockButtonLabel(state)}
+      symbol={state?.isOnBreak ? 'coffee' : state && !state.isClockedIn ? 'play' : 'timer'}
+      onPress={() => router.navigate('/uhr')}
+    />
+  );
 }
 
 /** Whether Android's keyboard is open: it lifts the whole app, and the bar would stand on it. */

@@ -4,12 +4,12 @@ import { addNetworkStateListener } from 'expo-network';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { createFieldSyncClient } from '@/api/field-sync-client';
-import { createClock } from '@/clock/clock';
+import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
-import { createLeaving, type LeavingChoice, type LeavingQuestion } from '@/outbox/leaving';
+import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
-import { createUnsentTime } from '@/outbox/unsent-time';
+import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
 import { createPhoneClock } from '@/session/phone-clock';
@@ -57,21 +57,23 @@ const clock = createClock({
   unsent: unsentTime,
   phoneClock,
 });
-const leaving = createLeaving({ session, store: outboxStore, send: outbox.send });
+const leaving = createLeaving({ session, store: outboxStore, send: outbox.send, clock });
 
-type Ask = (question: LeavingQuestion) => Promise<LeavingChoice>;
-/** Signs this phone out, after `ask` when time of the person is still unsent. */
-export const signOutHere = (ask: Ask): Promise<boolean> =>
-  leaving({ scope: 'person', ask, leave: session.signOutHere });
-/** Whether the person may leave the organization they are in: nothing of it is unsent, or they go anyway. */
-export const mayLeaveOrganization = (ask: Ask): Promise<boolean> =>
-  leaving({ scope: 'organization', ask, leave: () => undefined });
+/** Signs this phone out, after the questions about the running clock and about time that is not saved or not sent. */
+export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
+  leaving({ scope: 'person', ...questions, leave: session.signOutHere });
+/** Whether the person may leave the organization they are in: no time of it waits here, or they go anyway. */
+export const mayLeaveOrganization = ({ ask, askUnsaved }: LeavingQuestions): Promise<boolean> =>
+  leaving({ scope: 'organization', ask, askUnsaved, leave: () => undefined });
 
 export const { wipe } = session;
 export const { checkAccess, chooseOrganization } = client;
 export const { reload: reloadDay } = day;
 /** Deletes a store nobody can read. The day and the unsent time then read the new one. */
 export const startNewStore = (): Promise<void> => day.startNewStore().then(unsentTime.refresh);
+export const { send: sendUnsentTime } = outbox;
+export const { resend: resendUnsentTime, remove: deleteUnsentTime } = unsentTime;
+export const { act: actOnClock, saveAgain: saveTapAgain, refresh: refreshClock, retry: retryClock } = clock;
 
 /** Signs in and asks the server for the person's access. Returns why it failed, or null. */
 export async function signIn(email: string, password: string): Promise<SignInFailure | null> {
@@ -83,6 +85,10 @@ export async function signIn(email: string, password: string): Promise<SignInFai
 
 export const useSessionState = (): SessionState => useSyncExternalStore(session.subscribe, session.state);
 export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
+export const useClock = (): ClockState => useSyncExternalStore(clock.subscribe, clock.state);
+/** What the signed-in person's clock holds unsent in their organization. */
+export const useUnsentTime = (): UnsentTimeState =>
+  useSyncExternalStore(unsentTime.subscribe, unsentTime.state);
 
 /** Whether this phone holds time that no server has yet, of anybody. It names nobody: the phone may be shared. */
 export function useUnsentTimeWaits(): boolean {
