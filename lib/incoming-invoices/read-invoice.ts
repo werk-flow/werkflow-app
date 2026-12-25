@@ -238,6 +238,7 @@ export function readInvoiceXml(bytes: Uint8Array): ReadInvoice {
     net_cents: centsOf(one(root, syntax.net, 'net_cents'), 'net_cents'),
     tax_cents: centsOf(taxTotal, 'tax_cents'),
     gross_cents: centsOf(one(root, syntax.gross, 'gross_cents'), 'gross_cents'),
+    prepaid_cents: centsOf(one(root, syntax.prepaid, 'prepaid_cents'), 'prepaid_cents'),
     taxes: readTaxes(root, syntax),
     lines: lineElements.map((element, index) => readLine(element, syntax, index)),
   };
@@ -245,9 +246,6 @@ export function readInvoiceXml(bytes: Uint8Array): ReadInvoice {
   const findings: InvoiceFinding[] = checkAmounts(values, readSums(root, syntax, lineElements, values)).map(
     (code) => ({ kind: 'amounts', code }),
   );
-  if (centsOf(one(root, syntax.prepaid, 'prepaid'), 'prepaid')) {
-    findings.push({ kind: 'not_kept', code: 'prepaid_amount' });
-  }
   if (lineElements.some((element) => isPricedInAnotherUnit(element, syntax)))
     findings.push({ kind: 'not_kept', code: 'price_in_another_unit' });
   if (due.several) findings.push({ kind: 'not_kept', code: 'several_due_dates' });

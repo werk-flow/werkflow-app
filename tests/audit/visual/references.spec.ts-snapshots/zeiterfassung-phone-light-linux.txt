@@ -13,7 +13,9 @@ Du bist nicht eingestempelt.
 Tagesziel:
 8 Std.
 Arbeitszeit
-(0% erreicht)
+(
+0
+% erreicht)
 Arbeitszeit
 0 Min.
 Pause
@@ -22,6 +24,7 @@ Pause
 0 Min.
 Schnellzugriff
 Arbeit starten
+Arbeit an Auftrag …
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

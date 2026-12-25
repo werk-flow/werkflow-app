@@ -12,7 +12,7 @@ const document: OrganizationDocument = {
   storageBucket: 'documents',
   storagePath: 'contract-organization/contract-document/rechnung.pdf',
   originalFileName: 'rechnung.pdf',
-  displayName: 'Rechnung 17.pdf',
+  displayName: 'Rechnung 17 für die neue Steigleitung in Haus 3, Strang 5 bis 9.pdf',
   mimeType: 'application/pdf',
   sizeBytes: 2048,
   uploadedBy: 'contract-office',
@@ -38,11 +38,12 @@ const document: OrganizationDocument = {
 
 export function DocumentViewerContractFixture() {
   const [open, setOpen] = useState(false);
+  const displayName = window.uiContractFiles?.[0] ?? document.displayName;
   return (
     <main>
       <h1>Komponentenverträge</h1>
       <Button onClick={() => setOpen(true)}>Dokument öffnen</Button>
-      <DocumentViewerDialog document={document} open={open} onOpenChange={setOpen} />
+      <DocumentViewerDialog document={{ ...document, displayName }} open={open} onOpenChange={setOpen} />
     </main>
   );
 }

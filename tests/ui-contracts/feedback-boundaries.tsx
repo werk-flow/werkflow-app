@@ -16,6 +16,7 @@ import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
+import { EquipmentDetailContent } from '@/components/service/equipment-detail-content';
 import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evidence-link';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,7 @@ import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { OpeningDateCorrections } from '@/components/zeiterfassung/time-account-opening-corrections';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
 import { AdjustmentRequestForms } from '@/components/zeiterfassung/time-account-settings-forms';
+import { EmployeeTimePolicyAssignmentCard } from '@/components/zeiterfassung/time-account-settings-sections';
 import { TimeCorrectionRequests } from '@/components/zeiterfassung/time-correction-requests';
 import { CorrectionTimelineFields } from '@/components/zeiterfassung/time-correction-dialog-timeline';
 import { useCorrectionTimeline } from '@/components/zeiterfassung/time-correction-dialog-timeline-state';
@@ -34,12 +36,14 @@ import {
 import type { ClientRequest } from '@/lib/requests/types';
 import type { ServiceCaseDetail } from '@/lib/service-cases/types';
 import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
+import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import type { StandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { materialContractItem, materialContractLocation } from './material-boundaries';
+import { OnCallDialogsHost } from './on-call-boundaries';
 import { readServiceEvidenceContract, serviceEvidenceOptions } from './service-evidence-boundaries';
 import { workBlockSession } from './time-approval-boundaries';
 import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundaries';
@@ -56,9 +60,12 @@ const FEEDBACK_FIXTURES = [
   'client-relations',
   'team-qualifications',
   'service-evidence-link',
+  'on-call-dialogs',
+  'equipment-actions',
   'time-account-opening',
   'time-account-bulk-opening',
   'time-account-adjustment',
+  'time-account-individual-rule',
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
@@ -148,6 +155,25 @@ function TimeAccountAdjustmentHost(): React.JSX.Element {
   const accounts = useRouteProps(readTimeAccounts);
   return <AdjustmentRequestForms accounts={accounts} canOpenAccounts today="2026-11-02" />;
 }
+
+/** The organization's rule and one exception, so each person's row has a single rule button. */
+const ONE_EXCEPTION_RULE: TimeAccountSettingsData = {
+  policies: [
+    { id: 'contract-rule', name: 'Organisationsregel', isDefault: true, version: 1, versions: [] },
+    { id: 'contract-exception', name: 'Teilzeit', isDefault: false, version: 1, versions: [] },
+  ],
+  employeeCount: 1,
+  openAccountCount: 1,
+  payrollMapping: null,
+  payrollCodes: {},
+  suggestedStartDate: '2026-09-01',
+  missingAccounts: [],
+  employees: [
+    { employeeRecordId: 'contract-worker-record', employeeName: 'Kevin Kontrakt', assignedPolicyId: null },
+  ],
+  accounts: [],
+  pendingAdjustments: [],
+};
 
 const readOpeningSettings = () => ({
   missingAccounts: structuredClone(window.uiContractMissingAccounts),
@@ -468,12 +494,27 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <TeamQualificationHost />;
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
+    case 'on-call-dialogs':
+      return <OnCallDialogsHost />;
+    case 'equipment-actions':
+      return (
+        <RealtimeProvider>
+          <EquipmentDetailContent
+            initial={window.uiContractEquipment}
+            documents={[]}
+            documentsLoadFailed={false}
+            openFindings={[]}
+          />
+        </RealtimeProvider>
+      );
     case 'time-account-opening':
       return <TimeAccountOpeningHost />;
     case 'time-account-bulk-opening':
       return <TimeAccountBulkOpeningHost />;
     case 'time-account-adjustment':
       return <TimeAccountAdjustmentHost />;
+    case 'time-account-individual-rule':
+      return <EmployeeTimePolicyAssignmentCard settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
     case 'correction-timeline':
       return <CorrectionTimelineHost />;
     case 'work-artifact-report':

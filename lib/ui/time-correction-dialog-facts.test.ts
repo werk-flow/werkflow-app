@@ -4,11 +4,19 @@ import {
   initialCorrectionTimes,
   validateTimeCorrectionTimes,
 } from '@/components/zeiterfassung/time-correction-dialog-facts';
+import {
+  candidateFor,
+  liveShift,
+  olderShift,
+  refusalOf,
+  together,
+} from '@/lib/testing/fixtures/recorded-days';
 import { projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
 import { applyApprovedTimeCorrections } from '@/lib/time-corrections/projection';
 import { createActivitySelection } from '@/lib/time-tracking/segments';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import {
+  endShiftBeforeLastPart,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
   splitSource,
@@ -23,7 +31,11 @@ import {
   correctionSource,
   entrySplitIntervals,
 } from '@/lib/time-corrections/entry-source';
-import { correctionFactToEntry, type TimeCorrectionFact } from '@/lib/time-corrections/types';
+import {
+  correctionFactToEntry,
+  type TimeCorrectionFact,
+  type TimeCorrectionSnapshot,
+} from '@/lib/time-corrections/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
 // docs/features/time-tracking.md, "Corrections": splitting keeps the source's activity and job.
@@ -347,19 +359,20 @@ test('the server refuses a split of a single legacy boundary or of a canonical a
   }
 });
 
-// W = work, B = break. A stamped deletion removes one segment's transitions.
-// The server refuses one that breaks the sequence, leaves a day without its end or ends running time.
+// W = work, B = break. A stamped deletion removes one segment's transitions, and the last one after a
+// break ends the shift where that break began. The server refuses one that breaks the sequence, leaves
+// a day without its end or ends running time.
 for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of [
   ['first work', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, false],
   ['middle work', 'WBWBW', 2, '15:00', 'correction_timeline_conflict', true, false],
   ['interior break', 'WBW', 1, '13:00', 'correction_timeline_conflict', true, false],
-  ['last work', 'WBW', 2, '13:00', 'correction_timeline_conflict', false, false],
+  ['last work', 'WBW', 2, '13:00', null, true, true],
   ['last work ending at Berlin midnight', 'WBW', 2, '22:00', 'correction_timeline_conflict', false, false],
-  ['final break', 'WB', 1, '13:00', 'correction_timeline_conflict', false, false],
+  ['final break', 'WB', 1, '13:00', null, true, true],
   ['first of two activities without a break', 'WW', 0, '13:00', null, true, true],
   ['second of two activities without a break', 'WW', 1, '13:00', null, true, true],
-  ['clipped end', 'WBW', 2, '13:00', 'correction_timeline_conflict', false, true, 'end'],
-  ['clipped start', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, true, 'start'],
+  ['clipped end', 'WBW', 2, '13:00', null, true, true, 'end'],
+  ['clipped start', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, false, 'start'],
   ['running shift', 'WBW', 2, null, 'correction_ends_running_time', false, false],
   [
     'still running past Berlin midnight',
@@ -395,8 +408,18 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
       );
     const segment = session[target];
     if (!segment) throw new Error('Missing segment');
-    const before = createSegmentCorrectionSnapshot(segment, session, 'user', now);
-    const snapshot = mergeCorrectionProposal('delete', before, { schemaVersion: 1, facts: [] });
+    const parts = session.slice(0, target + 1).map((part) => ({
+      id: part.id,
+      facts: createSegmentCorrectionSnapshot(part, session, 'user', now).facts,
+    }));
+    const shiftEnd = endShiftBeforeLastPart(parts, 'new');
+    const before: TimeCorrectionSnapshot = {
+      schemaVersion: 1,
+      facts: shiftEnd?.before ?? parts.at(-1)?.facts ?? [],
+    };
+    const snapshot = shiftEnd
+      ? { ...before, facts: shiftEnd.proposed }
+      : mergeCorrectionProposal('delete', before, { schemaVersion: 1, facts: [] });
     const window = correctionTimelineWindow(before.facts);
     if (!snapshot || !window) throw new Error('Missing deletion proposal or timeline');
     const entries = project(window);
@@ -406,7 +429,11 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
       appliedBy: 'office',
       appliedAt: timestamp,
       sourceFingerprint: 'version',
-      sources: [{ id: segment.id, kind: 'canonical_segment' as const, version: 'version' }],
+      sources: (shiftEnd?.changed ?? [segment]).map(({ id }) => ({
+        id,
+        kind: 'canonical_segment' as const,
+        version: 'version',
+      })),
       snapshot,
     };
     expect(
@@ -440,7 +467,7 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
         expect(canChooseEntryCorrectionKind(row, interval, true, kind, history)).toBe(true);
       }
       expect(canChooseEntryCorrectionKind(row, interval, true, 'split', history)).toBe(kinds === 'WW');
-      expect(canChooseEntryCorrectionKind(row, interval, true, 'reassign', history)).toBe(finish !== null);
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'reassign', history)).toBe(kinds === 'WW');
     }
   });
 }
@@ -474,5 +501,32 @@ test('time that still runs offers no deletion, split or reassignment, also where
     for (const interval of [null, undefined])
       expect(offers(row, interval)).toEqual(['edit', 'reclassify', 'reallocate']);
     expect(offers({ ...row, isRunning: undefined }, undefined)).toContain('delete');
+  }
+});
+
+test('a forgotten clock-out on an earlier day changes nothing in what a later shift offers', () => {
+  const at = (time: string, day = 6) => Date.parse(`2026-11-0${day}T${time}:00+01:00`);
+  const forgotten = olderShift('forgotten', at('08:00', 5), [{ kind: 'work', until: at('12:00', 5) }]);
+  const history = { ...forgotten, entries: forgotten.entries.slice(0, -1) };
+  const range = { from: '2026-11-01T00:00:00Z', to: '2026-11-30T00:00:00Z' };
+  // A shift that ends at midnight has no clear new end, so its last work stays.
+  for (const [until, offered] of [
+    [at('17:00'), true],
+    [at('00:00', 7), false],
+  ] as const) {
+    const day = liveShift('day', at('08:00'), [
+      { kind: 'work', until: at('12:00') },
+      { kind: 'break', until: at('12:30') },
+      { kind: 'work', until },
+    ]);
+    const lastWork = day.entries.find(({ entryType }) => entryType === 'break_end');
+    if (!lastWork) throw new Error('The shift goes on after its break.');
+    for (const time of [day, together(history, day)]) {
+      const window = { entries: time.entries, range };
+      const deletion = candidateFor(time, { kind: 'delete', source: 'day-2' });
+      expect(deletion !== null && refusalOf(time, deletion) === null).toBe(offered);
+      expect(canChooseEntryCorrectionKind(lastWork, null, true, 'delete', window)).toBe(offered);
+      expect(canChooseEntryCorrectionKind(lastWork, null, true, 'reassign', window)).toBe(false);
+    }
   }
 });

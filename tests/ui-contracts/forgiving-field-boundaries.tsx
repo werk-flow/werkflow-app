@@ -1,12 +1,106 @@
-// Typed fields and the characters counter (lib/ui/forgiving-input.ts,
-// components/ui/field.tsx): controlled state shows what the caller's
+// Typed fields, the date field and the characters counter (lib/ui/forgiving-input.ts,
+// components/ui/date-picker.tsx, components/ui/field.tsx): controlled state shows what the caller's
 // onChange received.
 import { useState } from 'react';
 
+import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
+import { DateTimeField } from '@/components/ui/date-time-field';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { IBAN_KIND, PHONE_KIND } from '@/lib/ui/forgiving-input';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
+
+const isoDay = (date: Date | undefined): string => (date ? toLocalDateString(date) : '');
+
+/** A form whose whole draft another control can replace, and whose save stays open until it is answered. */
+function DateForm() {
+  const [draft, setDraft] = useState({ title: 'Wartung', day: '2026-12-10' });
+  const [saves, setSaves] = useState<string[]>([]);
+  const [pending, setPending] = useState(false);
+  return (
+    <section aria-label="Termin">
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSaves([...saves, `${draft.title} ${draft.day}`]);
+          setPending(true);
+        }}
+      >
+        <Field label="Termin am">
+          <DatePicker
+            value={parseIsoLocalDate(draft.day)}
+            onChange={(date) => setDraft({ ...draft, day: isoDay(date) })}
+          />
+        </Field>
+        <Button type="button" onClick={() => setDraft({ title: 'Reparatur', day: '2027-05-20' })}>
+          Reparatur öffnen
+        </Button>
+        <Button type="submit" pending={pending}>
+          Speichern
+        </Button>
+      </form>
+      <Button onClick={() => setPending(false)}>Speichern beantworten</Button>
+      <output aria-label="Offener Termin">{draft.title}</output>
+      <output aria-label="Gespeicherte Termine">{saves.join(', ')}</output>
+    </section>
+  );
+}
+
+/** A form whose two submit buttons are a choice, beside a date with a time that has no form. */
+function DateChoice() {
+  const [date, setDate] = useState<Date | undefined>(new Date(2026, 11, 10));
+  const [choice, setChoice] = useState('');
+  const [start, setStart] = useState('2026-12-10T12:34');
+  return (
+    <section aria-label="Regel">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setChoice('Gesendet');
+        }}
+      >
+        <Field label="Gültig ab">
+          <DatePicker value={date} onChange={setDate} />
+        </Field>
+        <Button type="submit">Standard bestätigen</Button>
+        <Button type="submit">Ausnahme anlegen</Button>
+      </form>
+      <output aria-label="Gewählte Regel">{choice}</output>
+      <DateTimeField value={start} onChange={setStart} idPrefix="start" dateAriaLabel="Beginn" />
+      <output aria-label="Gespeicherter Beginn">{start}</output>
+    </section>
+  );
+}
+
+/** A filter without a form whose value follows late and one step at a time, like one that lives in the URL. */
+function LateDateFilter() {
+  const [day, setDay] = useState('2026-12-10');
+  const [requested, setRequested] = useState<string[]>([]);
+  const [next, ...rest] = requested;
+  return (
+    <section aria-label="Filter">
+      <Field label="Datum von">
+        <DatePicker
+          value={parseIsoLocalDate(day)}
+          onChange={(date) => setRequested((current) => [...current, isoDay(date)])}
+        />
+      </Field>
+      <Button
+        disabled={next === undefined}
+        onClick={() => {
+          if (next === undefined) return;
+          setDay(next);
+          setRequested(rest);
+        }}
+      >
+        Nächsten Stand zeigen
+      </Button>
+    </section>
+  );
+}
 
 export function ForgivingFieldContractFixture() {
   const [phone, setPhone] = useState('');
@@ -25,6 +119,9 @@ export function ForgivingFieldContractFixture() {
       <Field label="Notiz">
         <Textarea maxLength={40} value={note} onChange={(event) => setNote(event.target.value)} />
       </Field>
+      <DateForm />
+      <DateChoice />
+      <LateDateFilter />
     </main>
   );
 }

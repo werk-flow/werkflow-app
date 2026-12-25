@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SettingsShell } from '@/components/settings/settings-shell';
+import { SettingsFrame } from '@/components/settings/settings-frame';
 import { EinstellungenContentSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 import { getCachedMemberships, getCachedUser } from '@/lib/data/cached';
 import { logError } from '@/lib/logging';
@@ -50,10 +50,10 @@ async function SettingsAccessGuard({ children }: { children: React.ReactNode }) 
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   return (
-    <SettingsShell>
+    <SettingsFrame>
       <Suspense fallback={<EinstellungenContentSkeleton />}>
         <SettingsAccessGuard>{children}</SettingsAccessGuard>
       </Suspense>
-    </SettingsShell>
+    </SettingsFrame>
   );
 }

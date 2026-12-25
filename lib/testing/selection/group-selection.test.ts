@@ -327,6 +327,28 @@ test('a browser pass counts only when it ran on the current content of the files
   ).toBe(false);
 });
 
+test('a pilot’s pass from before a registry row changed does not count, whatever else selects the pilot', () => {
+  const row = 'lib/testing/selection/dialog-inventory.ts';
+  const pilot = 'golden:p1-24a';
+  for (const [other, reason] of [
+    ['scripts/verify.ts', 'Runner integration pilot'],
+    ['tests/golden/p1-24a.spec.ts', 'Test execution dependency changed'],
+    ['lib/calendar/a.ts', 'Permission test, declared scope: planning'],
+  ] as const) {
+    const selection = groupSelections({
+      groups,
+      mode: 'change',
+      changedFiles: [row, other],
+      rowChanges: [row],
+      unresolvedGroupIds: [],
+    }).get(pilot);
+    expect(selection).toEqual({ reason, changedFiles: [other, row] });
+    const then = { [row]: '1', [other]: '1' };
+    expect(passedSinceSelection({ then, now: then, selection })).toBe(true);
+    expect(passedSinceSelection({ then, now: { ...then, [row]: '2' }, selection })).toBe(false);
+  }
+});
+
 const report = (
   id: string,
   scope: 'selected-groups' | 'all-required-groups',
@@ -465,7 +487,7 @@ test('a release-only group other than the visual references runs in a change pla
   ]);
 });
 
-test('every product, migration or dependency change runs both lab groups; a docs or test change runs them only for their own test code', () => {
+test('every product, migration or dependency change runs both lab groups; a docs or test change runs them only for their own test code and gate', () => {
   const labs = [
     browser('audit:lab:office', 'product', ['work', 'planning'], ['tests/audit/lab/office.spec.ts']),
     browser(
@@ -506,6 +528,13 @@ test('every product, migration or dependency change runs both lab groups; a docs
   expect(plan(['bun.lock'])).toEqual(
     both('Lab counts: Dependencies or backend environment changed', 'bun.lock'),
   );
+  // The gate and its references judge both groups, whichever one imports the file.
+  for (const file of [
+    'lib/testing/lab-counts.ts',
+    'lib/testing/lab-count-references.json',
+    'lib/testing/lab-steps.ts',
+  ])
+    expect([file, plan([file])]).toEqual([file, both('Lab counts: their gate changed', file)]);
   // Docs, other groups' tests, shared test support and the runner select no lab group.
   for (const file of [
     'docs/technical/performance.md',
@@ -515,6 +544,7 @@ test('every product, migration or dependency change runs both lab groups; a docs
     'supabase/tests/p1_21_time.sql',
     'lib/inventory/stock.test.ts',
     'lib/testing/runner/run-policy.ts',
+    'lib/testing/lab-counts.test.ts',
   ])
     expect([file, plan([file])]).toEqual([file, []]);
   // A shared fixture the runner owns still selects the lab group that imports it.

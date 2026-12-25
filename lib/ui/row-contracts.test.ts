@@ -52,7 +52,10 @@ const PAIRS = [
     'components/dokumente/document-library-table-rows.tsx',
     'components/dokumente/document-library-mobile-list.tsx',
   ],
-  ['components/dokumente/document-work-context-view.tsx'],
+  [
+    'components/dokumente/document-work-context-view.tsx',
+    'components/dokumente/document-work-context-row-parts.tsx',
+  ],
   [
     'components/inventar/inventory-item-table.tsx',
     'components/inventar/inventory-movements-view.tsx',
@@ -121,6 +124,8 @@ function interaction(node: Opening): string {
   const source = expression.getText();
   // A committed row is interactive; a temporary optimistic ID cannot open.
   if (source === '!isPending') return 'true';
+  // A library row at rest selects; only a running drag that dims or targets it takes that away.
+  if (source === "drag ? undefined : 'select'") return 'select';
   if (source === 'true' || source === 'false') return source;
   throw new Error(`Unproven row interaction expression: ${source}`);
 }

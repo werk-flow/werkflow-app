@@ -1,6 +1,6 @@
 'use client';
 
-import type { LucideIcon } from 'lucide-react';
+import { UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
@@ -26,7 +26,12 @@ interface ClientSelectWithCreateProps {
   value: string;
   /** Hands back the chosen customer's label with its id; `null` for „Kein Kunde“. */
   onValueChange: (value: string, client: ClientSelectItem | null) => void;
-  icon?: LucideIcon;
+  /**
+   * Draws the customer icon in the picker. The icon is imported here, not by the forms: imported by the
+   * request and offer forms, it split the job page's script in two, one more request at the field
+   * worker's cold start (`lab.field.cold-start`).
+   */
+  showIcon?: boolean;
   disabled?: boolean;
   id?: string | undefined;
   readOnly?: boolean | undefined;
@@ -66,7 +71,7 @@ export function ClientSelectWithCreate({
   selectedClient,
   value,
   onValueChange,
-  icon,
+  showIcon = false,
   disabled,
   id,
   readOnly,
@@ -97,7 +102,7 @@ export function ClientSelectWithCreate({
 
   return (
     <SelectWithCreate
-      icon={icon}
+      icon={showIcon ? UserRound : undefined}
       id={id}
       items={search.options}
       getOption={(option) => option}

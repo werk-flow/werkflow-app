@@ -39,6 +39,11 @@ const MEASURED_GROUP_PREFIX = 'audit:performance:';
 const VISUAL_REFERENCE_GROUP = 'audit:visual';
 const RENDERS_NOTHING =
   /^(?:(?:docs|scripts|ci|eslint-rules|\.github|\.claude|\.agents|\.codex|\.t3|supabase\/tests|lib\/docs)\/|(?:bunfig\.toml|eslint\.config\.mjs|knip\.ts|\.prettierrc\.json|\.prettierignore|\.editorconfig|\.coderabbit\.yaml|\.gitattributes|\.gitignore|t3\.json|vercel\.json|package-lock\.json)$)|\.md$/;
+/**
+ * What judges the lab counts, with their references: a change to it runs both lab groups. #1475 set a
+ * reference from an older build, its queue run selected no lab group, and every later one failed.
+ */
+const LAB_GATE = /^lib\/testing\/lab-[\w-]+\.(?:ts|json)$/;
 /** The browser groups that prove the runner itself: a runner or tooling change runs them. */
 export const RUNNER_PILOTS: ReadonlySet<string> = new Set(['golden:p1-24a', 'audit:wave-3:p1-24a']);
 const ORCHESTRATION_INPUTS =
@@ -169,6 +174,7 @@ function browserSelection(input: ReturnType<typeof browserInput>, group: Indexed
   // A shared fixture also runs the integration pilots; besides them only the critical journeys run,
   // and a lab group that imports it, because its counts are measured through the fixture.
   if (input.runner) return trigger === 'product' ? ownSupport : criticalSupport;
+  if (trigger === 'product' && LAB_GATE.test(input.file)) return 'Lab counts: their gate changed';
   if (input.testInput) return ownSupport ?? criticalSupport;
   if (input.product && trigger === 'critical') return `Critical journey: ${input.product} changed`;
   if (input.product && trigger === 'product') return `Lab counts: ${input.product} changed`;
@@ -185,7 +191,7 @@ function browserSelection(input: ReturnType<typeof browserInput>, group: Indexed
  * mode selects the cheap gates and the browser groups each `changeTrigger`
  * names: the critical journeys for any product, migration, dependency or
  * shared test support change, the lab groups for the same except shared test
- * support, permission groups by declared scope, the core table, and any group
+ * support and for their own gate, permission groups by declared scope, the core table, and any group
  * whose own test code changed. When a browser group's latest result
  * failed or was blocked, it selects those browser groups and the groups whose
  * own test code changed instead (repair mode), unless the merge base is new.
@@ -193,6 +199,11 @@ function browserSelection(input: ReturnType<typeof browserInput>, group: Indexed
 type GroupSelectionRequest = {
   mode: 'change' | 'release';
   changedFiles: readonly string[];
+  /**
+   * The changed registries whose change stays inside their rows (`REGISTRY_ROWS`, ci-plan.ts). Such a
+   * change selects the runner pilots and no group that merely imports the registry.
+   */
+  rowChanges?: readonly string[];
   unresolvedGroupIds: readonly string[];
   /**
    * No automatic plan ran on the current merge base with main, so no plan covers the rest of the
@@ -232,23 +243,25 @@ function selectGroups(
   sharedSupport: ReadonlySet<string>,
 ): Map<string, GroupSelection> {
   const selections = new Map<string, GroupSelection>();
+  const rowChanges = input.rowChanges ?? [];
+  const contentChanges = input.changedFiles.filter((file) => !rowChanges.includes(file));
   const repairing =
     !input.newBase &&
     groups.some(
       (group) =>
         isBrowser(group) && group.trigger !== 'release-only' && input.unresolvedGroupIds.includes(group.id),
     );
-  const browserInputs = input.changedFiles.map((file) => browserInput(file, sharedSupport));
+  const browserInputs = contentChanges.map((file) => browserInput(file, sharedSupport));
   const runnerChanges = browserInputs.filter((file) => file.runner).map((file) => file.file);
   for (const group of groups) {
     if (input.mode === 'release') {
       selections.set(group.id, { reason: 'Release coverage', changedFiles: [] });
     } else if (group.trigger === 'release-only') {
       // The author of a sweep or a capture gets feedback on the change; a wall-clock group never runs in it.
-      const testChanges = ownTestChanges(group, input.changedFiles);
+      const testChanges = ownTestChanges(group, contentChanges);
       // A layout sweep also runs when a page, tab or dialog it audits, or a file only a few sweeps render,
       // changed; the visual references when any file but test code, docs and tooling changed.
-      const surfaceChanges = input.changedFiles.filter((file) =>
+      const surfaceChanges = contentChanges.filter((file) =>
         group.id === VISUAL_REFERENCE_GROUP
           ? !isTestInput(file) && !RENDERS_NOTHING.test(file)
           : group.rendered.has(file),
@@ -284,17 +297,23 @@ function selectGroups(
     } else if (repairing) {
       // A repair absorbs shared product changes into its baseline, but never a group's own test code:
       // until 2026-10-16 a spec rewritten during a repair became baseline without ever running.
-      const testChanges = ownTestChanges(group, input.changedFiles);
+      const testChanges = ownTestChanges(group, contentChanges);
       if (testChanges.length)
         selections.set(group.id, { reason: 'Test execution dependency changed', changedFiles: testChanges });
-    } else if (RUNNER_PILOTS.has(group.id) && runnerChanges.length) {
-      selections.set(group.id, { reason: 'Runner integration pilot', changedFiles: runnerChanges });
     } else {
-      const reasons = browserInputs
-        .map((file) => ({ file: file.file, reason: browserSelection(file, group) }))
-        .filter(({ reason }) => reason !== undefined);
-      const first = reasons[0]?.reason;
-      if (first) selections.set(group.id, { reason: first, changedFiles: reasons.map(({ file }) => file) });
+      // A pilot also ran on the rows, whatever else selects it: `passedSinceSelection` compares both.
+      const pilot = RUNNER_PILOTS.has(group.id);
+      const selecting =
+        pilot && runnerChanges.length
+          ? runnerChanges.map((file) => ({ file, reason: 'Runner integration pilot' }))
+          : browserInputs.flatMap((file) => {
+              const reason = browserSelection(file, group);
+              return reason === undefined ? [] : [{ file: file.file, reason }];
+            });
+      if (pilot) selecting.push(...rowChanges.map((file) => ({ file, reason: 'Runner integration pilot' })));
+      const [first] = selecting;
+      if (first)
+        selections.set(group.id, { reason: first.reason, changedFiles: selecting.map(({ file }) => file) });
     }
   }
   return selections;

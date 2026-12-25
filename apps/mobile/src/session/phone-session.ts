@@ -1,3 +1,4 @@
+import type { FieldSyncMe } from '@werkflow/contracts/me';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { createFieldSyncClient } from '@/api/field-sync-client';
@@ -16,7 +17,7 @@ const session = createSession({
 const client = createFieldSyncClient({ session, backendUrl: APP_VARIANTS[EMBEDDED_VARIANT].backendUrl });
 
 export const { signOutHere, wipe } = session;
-export const { checkAccess } = client;
+export const { checkAccess, chooseOrganization } = client;
 
 /** Signs in and asks the server for the person's access. Returns why it failed, or null. */
 export async function signIn(email: string, password: string): Promise<SignInFailure | null> {
@@ -27,6 +28,9 @@ export async function signIn(email: string, password: string): Promise<SignInFai
 }
 
 export const useSessionState = (): SessionState => useSyncExternalStore(session.subscribe, session.state);
+
+/** Who is signed in, as the server last said; null before its first answer. */
+export const useMe = (): FieldSyncMe | null => useSyncExternalStore(session.subscribe, session.me);
 
 /** Opens the kept session at the start, and asks the server again each time the app comes back. */
 export function useSessionLifecycle(): void {

@@ -48,6 +48,12 @@ export const PAGE_TAB_SETS = [
     tabs: ['week', 'day', 'month'],
   },
   {
+    component: 'components/kunden/clients-table-frame.tsx',
+    route: '/kunden',
+    role: 'admin',
+    tabs: ['aktiv', 'archiviert'],
+  },
+  {
     component: 'components/mitarbeiter/mitarbeiter-tabs-bar.tsx',
     route: '/mitarbeiter',
     role: 'admin',

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createFieldSyncClient } from '../api/field-sync-client';
-import { ANNA, memoryVault, scriptedAuth, settled, todayOf, tokensOf } from '../session/fixtures';
+import { ANNA, memoryVault, scriptedAuth, settled, meOf, tokensOf } from '../session/fixtures';
 import { createSession, type SignInFailure } from '../session/session';
 import { createSessionStore } from '../session/session-store';
 import { useSignInForm } from './sign-in-form';
@@ -89,7 +89,7 @@ test('no second sign-in starts while the first one waits for the person to retur
   const send: typeof fetch = Object.assign(
     async () => {
       asked += 1;
-      return asked === 1 ? cut.promise : Response.json(todayOf(ANNA));
+      return asked === 1 ? cut.promise : Response.json(meOf(ANNA));
     },
     { preconnect: () => undefined },
   );
