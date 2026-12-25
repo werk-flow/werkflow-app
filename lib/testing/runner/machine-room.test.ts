@@ -12,6 +12,7 @@ import {
   readMachine,
   readMachineRoom,
   runningHeavyCommands,
+  smallLintFits,
   START_COST,
   UNIT_PHASE_COST,
   type HeavyCommand,
@@ -110,6 +111,22 @@ test('a check:changed with only its unit tests left reserves their cost, not the
   expect(admission('heavy', watched(12.6, 1.56), units(4)).admitted).toBe(true);
   expect(admission('heavy', watched(12.5, 1.56), units(4)).admitted).toBe(false);
   expect(admission('heavy', watched(12.6, 1.56), wholeCommands(4 * GIB)).admitted).toBe(false);
+});
+
+test('the overload of 2026-12-25 replayed: a lint of a few files beside a build on the PC waits for a slot', () => {
+  // T3 Code grants all agent work on the PC 9.6 GiB, so its floor is 0.96. A Next build held 4.7 of them.
+  const build = wholeCommands(4.7 * GIB);
+  expect(smallLintFits(watched(4.9, 0.96), build)).toBe(false);
+  // Without a heavy command too: the next one starts without measured room, and would meet the lint.
+  expect(smallLintFits(watched(7.1, 0.96), [])).toBe(false);
+  // The VM keeps a whole build and the floor beside the lint: 3.2 + 4.3 the build may still take + 1.9.
+  expect(smallLintFits(watched(9.5, 3.2), build)).toBe(true);
+  expect(smallLintFits(watched(9.3, 3.2), build)).toBe(false);
+  expect(smallLintFits(watched(11.2, 3.2), [])).toBe(true);
+  expect(smallLintFits(watched(11, 3.2), [])).toBe(false);
+  expect(smallLintFits(watched(30, 3.2, 'the 5-minute load is 60'), [])).toBe(false);
+  // Nothing measures an unwatched machine, a CI runner among them.
+  expect(smallLintFits(UNWATCHED, build)).toBe(true);
 });
 
 test('the overload of 2026-11-13 replayed: no simulator boot on the Mac with 3.1 GB available', () => {

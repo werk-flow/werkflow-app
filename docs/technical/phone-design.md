@@ -67,5 +67,5 @@ Tier 3. Before you hand a screen over, look at it:
 
 ## Verify your work
 
-1. Run `bun run mobile:typecheck` and `bunx eslint apps/mobile`. After a change of the lint rules, add `bun run test:unit lib/conventions/phone-registry-lint.test.ts lib/conventions/phone-app-lint.test.ts`.
+1. Run `bun run mobile:typecheck` and `bun run lint apps/mobile`. After a change of the lint rules, add `bun run test:unit lib/conventions/phone-registry-lint.test.ts lib/conventions/phone-app-lint.test.ts`.
 2. Drive the [device flows](architecture.md#run-the-app-on-a-device) on both platforms.

@@ -48,6 +48,8 @@ export const START_COST = { heavy: 9 * GIB, setup: 0.1 * GIB, thread: 0.5 * GIB,
  * all convention tests 3.9.
  */
 export const UNIT_PHASE_COST = 6 * GIB;
+/** A type-aware lint of up to BROAD_LINT_FILES files (heavy-command.ts): 1.80 GiB for 148 on the PC. */
+const SMALL_LINT_COST = 1.9 * GIB;
 export type StartKind = keyof typeof START_COST;
 export const isStartKind = (value: unknown): value is StartKind =>
   typeof value === 'string' && Object.hasOwn(START_COST, value);
@@ -315,6 +317,24 @@ export function runningHeavyCommands(directory: string, processes: readonly Proc
   return commands;
 }
 
+/** What the running heavy commands may still take: each reserves its whole cost from its start. */
+const stillReserved = (heavy: readonly HeavyCommand[]): number =>
+  heavy.reduce((sum, { held, cost }) => sum + Math.max(0, cost - held), 0);
+
+/**
+ * Whether a lint of a few files may run outside the heavy slots: the machine must keep room for one heavy
+ * command beside it, the running ones or, when none runs, the next one, which starts without measured room.
+ * On 2026-12-25 two such lints started on the PC beside a Next build that held 4.7 GiB. Together they passed
+ * the memory limit of all agent work, and lints that take a minute ran for over 19 (werk-flow/werkflow-app#1473).
+ * An unwatched machine has no measured room, so there such a lint runs as before.
+ */
+export function smallLintFits(reading: RoomReading, heavy: readonly HeavyCommand[]): boolean {
+  if ('unwatched' in reading) return true;
+  const { available, floor, blocked } = reading.room;
+  const kept = heavy.length > 0 ? stillReserved(heavy) : UNIT_PHASE_COST;
+  return blocked === null && available - kept >= floor + SMALL_LINT_COST;
+}
+
 const START_NOUN = { heavy: 'command', setup: 'setup', device: 'device' } as const;
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -406,7 +426,7 @@ export function admission(
       unwatched: false,
       reason: `${lineReason}; a further one waits until the load falls under the line or the running ones end.`,
     };
-  const reserved = heavy.reduce((sum, { held, cost: most }) => sum + Math.max(0, most - held), 0);
+  const reserved = stillReserved(heavy);
   const room = available - reserved;
   const numbers = `${gib(room)} GiB of room (${gib(available)} available, ${gib(reserved)} still reserved, ${running}); it needs ${gib(floor + cost)}: the floor of ${gib(floor)} and ${gib(cost)} for the ${START_NOUN[start]}.`;
   const measured = room >= floor + cost;
@@ -445,6 +465,12 @@ export async function waitForAdmission(
     if (first) waiting(verdict);
     await pause();
   }
+}
+
+/** Whether a lint of a few files may run outside the heavy slots on this machine, measured now. */
+export function smallLintFitsNow(environment: Environment = process.env): boolean {
+  const { reading, processes } = readMachine(environment);
+  return smallLintFits(reading, runningHeavyCommands(heavySlotDirectory(environment), processes));
 }
 
 /** The admission of a start on this machine, measured now. */

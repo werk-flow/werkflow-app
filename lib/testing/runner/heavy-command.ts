@@ -6,11 +6,12 @@ import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from '../../s
 
 /**
  * The rule of the heavy command guard (.claude/hooks/refuse-heavy-commands.ts):
- * a whole-repository type check, a broad type-aware lint and a Next build each
+ * a whole-repository type check, a type-aware lint and a Next build each
  * take gigabytes, so they run inside a machine-wide heavy slot
- * (lib/testing/runner/heavy-slot.ts) or on Boat. Run directly, several overlap
+ * (lib/testing/runner/heavy-slot.ts), on Boat, or, for a lint of a few files,
+ * where the machine has room beside a heavy command. Run directly, several overlap
  * and stall the shared PC. The guard refuses the direct form and names the
- * sanctioned one; a targeted run stays allowed.
+ * sanctioned one.
  */
 
 /**
@@ -18,7 +19,8 @@ import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from '../../s
  * 1.23 GiB for 1 file, 1.42 for 52, 1.80 for 148, 2.58 for 316, and 3.3 to 4.1
  * for the repository's 2,800 (heavy-slot.ts). The lints agents run most name a
  * few files or one feature folder (12 to 65 files). Above this many files, a
- * lint takes a heavy slot.
+ * lint takes a heavy slot. Up to it, a lint takes one only where the machine has no
+ * room for it beside a heavy command (smallLintFits, machine-room.ts).
  */
 export const BROAD_LINT_FILES = 150;
 
@@ -55,6 +57,7 @@ const LAUNCHERS = new Set([
   'exec',
   'command',
   'time',
+  'xargs',
 ]);
 /** Launcher flags that take the next word as their value. */
 const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -65,6 +68,7 @@ const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
   npx: new Set(['-p', '--package']),
   bunx: new Set(['-p', '--package']),
   node: new Set(['-r', '--require', '--import']),
+  xargs: new Set(['-I', '-n', '-L', '-P', '-d', '-s', '-a', '-E']),
 };
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 /** tsc flags that print and exit without building the program. */
@@ -281,11 +285,10 @@ function programRefusal(started: StartedProgram): string | undefined {
     if (args.some((arg) => arg === '--version' || arg === '-v' || arg === '--help' || arg === '-h'))
       return undefined;
     if (args.includes('--stdin')) return undefined;
-    const files = lintedFileCount(eslintTargets(args), cwd);
-    if (files <= BROAD_LINT_FILES) return undefined;
+    if (!isInCheckout(cwd)) return undefined;
     return [
-      `Refused: \`${shown}\` lints ${files} files with type-aware rules ${SLOT}; above ${BROAD_LINT_FILES} files a lint takes several GiB.`,
-      'Lint your changes with `bun run check:changed`, or name the files (`bunx eslint path/to/file.ts`).',
+      `Refused: \`${shown}\` lints with type-aware rules ${SLOT}. Even one file takes over 1 GiB, and a direct run cannot wait for room.`,
+      'Lint your changes with `bun run check:changed`, or name the files: `bun run lint path/to/file.ts` takes the same paths and flags, and waits only where the machine has no room.',
       'Lint the whole repository with `bun run test:verify --group static:lint` (Boat or a heavy slot) or `bun run lint` (a heavy slot).',
       DELIBERATE,
     ].join(' ');
@@ -300,8 +303,7 @@ function programRefusal(started: StartedProgram): string | undefined {
 
 /**
  * The refusal of a shell command, started in `cwd`, that runs a whole-repository
- * `tsc`, a type-aware eslint over more than {@link BROAD_LINT_FILES} files, or
- * `next build` directly, through any launcher, env prefix, chain or `sh -c`
+ * `tsc`, a type-aware eslint in a checkout, or `next build` directly, through any launcher, env prefix, chain or `sh -c`
  * script; or undefined. A `cd` moves the folder for the commands after it;
  * with a subshell, every folder the shell may be in counts.
  * Package scripts and `bun scripts/heavy.ts` take a heavy slot and pass.
@@ -383,6 +385,13 @@ function isCheckoutRoot(folder: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Whether a folder lies in a WerkFlow app checkout, whose eslint rules are type-aware. */
+function isInCheckout(folder: string): boolean {
+  if (isCheckoutRoot(folder)) return true;
+  const parent = dirname(folder);
+  return parent !== folder && isInCheckout(parent);
 }
 
 /**

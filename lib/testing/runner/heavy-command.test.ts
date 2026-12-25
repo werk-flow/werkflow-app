@@ -1,5 +1,6 @@
-// Rule test: a whole-repository tsc, a broad type-aware eslint and `next build` run only inside a
-// heavy slot (lib/testing/runner/heavy-slot.ts) or on Boat; a direct run is refused with the sanctioned command.
+// Rule test: a whole-repository tsc, a type-aware eslint and `next build` run only through a
+// command that waits for a heavy slot or room (lib/testing/runner/heavy-slot.ts) or on Boat; a direct run is refused
+// with the sanctioned command.
 // check:changed scans **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
@@ -67,7 +68,7 @@ test('a whole-repository type check is refused through every launcher, prefix an
   expect(passed).toEqual([]);
 });
 
-test('a type-aware lint of more files than the line is refused; the measured whole-repository forms among them', () => {
+test('a direct type-aware lint is refused in a checkout, whether it names the repository or one file', () => {
   const passed = [
     'eslint',
     'eslint .',
@@ -89,6 +90,16 @@ test('a type-aware lint of more files than the line is refused; the measured who
     'cd components && eslint .',
     'cd lib && eslint "../components/**/*.tsx"',
     `eslint "${repositoryRoot}/components/**/*.tsx"`,
+    // The targeted lints agents ran most often (werk-flow/werkflow-planning#94). They cannot wait for room.
+    'eslint lib/testing/runner/heavy-slot.ts',
+    'eslint --max-warnings 0 --no-warn-ignored components/ui/button.tsx lib/security/shell-words.ts',
+    'bunx eslint lib/testing/runner',
+    'cd lib/testing/runner && eslint .',
+    'eslint $(git diff --name-only | grep -E "\\.(ts|tsx)$")',
+    // werk-flow/werkflow-app#1473: beside a Next build on the PC.
+    'bunx eslint lib/testing/drift components/auftraege/billing',
+    'git diff --name-only -z | xargs -0 bunx eslint',
+    "git diff --name-only | xargs -n 20 -I {} sh -c 'bunx eslint {}'",
   ].filter((command) => !refusal(command)?.includes('bun run test:verify --group static:lint'));
   expect(passed).toEqual([]);
   expect(lintedFileCount(['components'], repositoryRoot)).toBeGreaterThan(BROAD_LINT_FILES);
@@ -131,16 +142,10 @@ test('the package scripts, check:changed, test:verify and the heavy wrapper take
   expect(refused).toEqual([]);
 });
 
-test('targeted runs, information flags and mentions as data pass', () => {
+test('targeted type checks, information flags and mentions as data pass', () => {
   const refused = [
-    // The targeted lints agents ran most often (werk-flow/werkflow-planning#94).
-    'eslint lib/testing/runner/heavy-slot.ts',
-    'eslint --max-warnings 0 --no-warn-ignored components/ui/button.tsx lib/security/shell-words.ts',
-    'bunx eslint lib/testing/runner',
-    'eslint "lib/testing/runner/heavy-*.{ts,tsx}"',
-    'cd lib/testing/runner && eslint .',
-    'eslint $(git diff --name-only | grep -E "\\.(ts|tsx)$")',
     'eslint --version',
+    'git diff --name-only | xargs prettier --check',
     'tsc --version',
     'bunx tsc --showConfig',
     'tsc --help',
