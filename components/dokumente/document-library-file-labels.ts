@@ -126,6 +126,13 @@ export function getLinkBadges(document: OrganizationDocument): string[] {
   });
 }
 
+/** A document's first link and how many more there are, for a row without room for all of them. */
+export function summarizeLinks(links: string[]): string {
+  const [first, ...rest] = links;
+  if (!first) return '';
+  return rest.length > 0 ? `${first} +${rest.length}` : first;
+}
+
 export function getAuditEventLabel(eventType: string): string {
   const labels: Record<string, string> = {
     uploaded: 'Hochgeladen',

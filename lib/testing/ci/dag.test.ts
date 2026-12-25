@@ -66,6 +66,10 @@ test('the events map to the DAG events, and a draft becoming ready starts no sec
 
 test('a browser shard waits for the build by its need on Fast, never by polling the jobs API', () => {
   expect(ci.text('jobs', 'browser', 'if')).toContain("needs.fast.result == 'success'");
+  // A failed Lint starts no shard either; a skipped one reused a pass.
+  expect(ci.text('jobs', 'browser', 'if')).toContain(
+    `contains(fromJSON('["success", "skipped"]'), needs.lint.result)`,
+  );
   expect(JSON.stringify(ci.at('jobs', 'browser'))).not.toContain('/actions/runs/');
 });
 

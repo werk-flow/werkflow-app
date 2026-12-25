@@ -5,7 +5,9 @@
 -- reference stays inside the organization, and only a manager of the
 -- organization saves through the service role. An unplanned material take
 -- creates its line and books the take together
--- (migration 20261004151100_take_unplanned_material_atomically.sql).
+-- (migration 20261004151100_take_unplanned_material_atomically.sql). A new
+-- organization starts with its default categories (migration
+-- 20260706110018_inventory_v1_schema.sql).
 begin;
 
 insert into auth.users (
@@ -83,6 +85,28 @@ select
   (select count(*) from public.inventory_movements where organization_id = '99100000-0000-4000-8000-000000000010') movements,
   (select count(*) from public.inventory_categories where organization_id = '99100000-0000-4000-8000-000000000010') categories;
 grant select on pg_temp.org_counts to service_role;
+
+-- 0. Creating an organization creates its default categories in the same
+-- transaction, in their order and marked as the system's, for that organization
+-- alone. Opening Inventar only reads, so nothing else would add them.
+do $$
+declare
+  v_defaults constant text[] := array[
+    'Installation / Rohre & Fittings', 'Sanitär', 'Heizung', 'Klima / Lüftung',
+    'Pumpen, Armaturen & Ventile', 'Befestigung & Verbrauchsmaterial', 'Dichtstoffe, Chemie & Pflege',
+    'Werkzeuge & Maschinen', 'Mess- & Prüfgeräte', 'Elektro & Regelung', 'Sicherheit & Arbeitskleidung',
+    'Sonstiges'];
+  v_org uuid;
+begin
+  foreach v_org in array array[
+    '99100000-0000-4000-8000-000000000010', '99100000-0000-4000-8000-000000000011']::uuid[] loop
+    if (select array_agg(category.name order by category.sort_order)
+        from public.inventory_categories category
+        where category.organization_id = v_org and category.is_system_default) is distinct from v_defaults then
+      raise exception 'a new organization must start with the twelve default categories in their order: %', v_org;
+    end if;
+  end loop;
+end $$;
 
 set local role service_role;
 

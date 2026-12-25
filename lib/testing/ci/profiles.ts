@@ -147,6 +147,7 @@ const FLEET: CiProfile = {
   window: undefined,
   jobs: {
     plan: { executor: 'fleet', atOnce: 1 },
+    lint: { executor: 'fleet', atOnce: 'all' },
     fast: { executor: 'fleet', atOnce: 'all' },
     sql: { executor: 'fleet', atOnce: 'all' },
     components: { executor: 'fleet', atOnce: 'all' },
@@ -232,6 +233,7 @@ const LOCAL: CiProfile = {
   window: { from: '22:00', to: '06:00' },
   jobs: {
     plan: { executor: 'local', atOnce: 1 },
+    lint: { executor: 'local', atOnce: 1 },
     fast: { executor: 'local', atOnce: 1 },
     sql: { executor: 'local', atOnce: 1 },
     components: { executor: 'local', atOnce: 1 },

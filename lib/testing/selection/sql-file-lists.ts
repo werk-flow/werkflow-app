@@ -1,7 +1,7 @@
 // SQL groups whose file lists live here, so each group stays one line under
 // test-groups.ts's line cap (werk-flow/werkflow-planning#502).
 
-/** Work execution boundaries, a project's handover, the customer's decisions on work artifacts and the draft attachment (`sql:work-execution`). */
+/** Work execution boundaries, a project's handover, the customer's decisions on work artifacts, the draft attachment and the handover's time warning (`sql:work-execution`). */
 export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_execution_boundaries.sql',
   'work_handover_project_state.sql',
@@ -9,6 +9,7 @@ export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_artifact_customer_decisions.sql',
   'work_artifact_customer_decision_operations.sql',
   'work_artifact_draft_attach.sql',
+  'handover_time_warning.sql',
 ];
 
 /** Service boundaries, the assigned technician's Anlagen search and the Wartungsverträge (`sql:service`). */
@@ -108,6 +109,20 @@ export const INVOICE_PAYMENT_SQL_FILES: readonly string[] = [
   'invoice_payments.sql',
   'invoice_payments_concurrency.sql',
   'supplier_invoice_payments.sql',
+];
+
+/** Prices of a Leistung and what an offer draws from the catalog (`sql:leistung-prices`). */
+export const LEISTUNG_PRICE_SQL_FILES: readonly string[] = [
+  'leistung_prices.sql',
+  'client_price_conditions.sql',
+  'offer_packages.sql',
+  'offer_text_blocks.sql',
+];
+
+/** The account mapping and the fixed batches for the accountant, also with two sessions at once (`sql:accounting-exports`). */
+export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
+  'accounting_exports.sql',
+  'accounting_exports_concurrency.sql',
 ];
 
 /**

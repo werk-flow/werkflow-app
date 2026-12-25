@@ -3,8 +3,8 @@
 import type { ReactElement } from 'react';
 
 import {
-  EMPLOYEE_INVENTORY_SUBTITLE,
-  EmployeePlaceFrame,
+  EmployeeInventoryFrame,
+  EmployeeStockRow,
   INVENTORY_BUTTONS,
   INVENTORY_TAB_LABELS,
   inventoryCounts,
@@ -14,9 +14,11 @@ import {
 import { InventorySummaryTiles } from '@/components/inventar/inventory-summary-tiles';
 import { INVENTORY_ITEM_COLUMNS } from '@/components/inventar/inventory-table-columns';
 import { useOrganization } from '@/components/organization/organization-context';
+import { ListPageContent } from '@/components/shared/list-page';
 import { ListPaginationSkeleton } from '@/components/shared/list-pagination';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { Section } from '@/components/shared/section';
 import { RoleName } from '@/components/sidebar/role-name';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
@@ -85,24 +87,34 @@ function OfficeSkeleton(): ReactElement {
   );
 }
 
+const STOCK_ROWS = (
+  <div className="divide-y">
+    {Array.from({ length: 7 }, (_, index) => (
+      <EmployeeStockRow
+        key={index}
+        skeleton
+        name={<Skeleton className="my-0.5 h-4 w-2/3" />}
+        quantity={<Skeleton className="my-1 h-3 w-20" />}
+        action={
+          <ButtonSkeleton variant="outline" size="sm">
+            Umlagern
+          </ButtonSkeleton>
+        }
+      />
+    ))}
+  </div>
+);
+
+/** The first Lager; how many follow is unknown. */
 function EmployeeSkeleton(): ReactElement {
   return (
-    <PageShell>
-      <PageHeader title={<RoleName href="/inventar" />} subtitle={EMPLOYEE_INVENTORY_SUBTITLE} />
-      <PageBody className="space-y-4">
-        <EmployeePlaceFrame name={<Skeleton className="h-6 w-40 max-w-full" />}>
-          <SkeletonList className="divide-y space-y-0">
-            <div className="min-w-0 flex-1">
-              <Skeleton className="my-1 h-4 w-2/3" />
-              <Skeleton className="my-0.5 h-4 w-20" />
-            </div>
-            <ButtonSkeleton variant="outline" size="sm">
-              Umlagern
-            </ButtonSkeleton>
-          </SkeletonList>
-          <ListPaginationSkeleton />
-        </EmployeePlaceFrame>
-      </PageBody>
-    </PageShell>
+    <EmployeeInventoryFrame>
+      <ListPageContent
+        results={{
+          kind: 'ready',
+          content: <Section title="Lager" state={{ kind: 'loading', skeleton: STOCK_ROWS }} />,
+        }}
+      />
+    </EmployeeInventoryFrame>
   );
 }

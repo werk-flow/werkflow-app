@@ -1,0 +1,36 @@
+diff --git a/dist/client/components/links.js b/dist/client/components/links.js
+index 1d5a0f8fb702379de9c4e81ded388eabde75e936..edc937a1878a4ae8b2b353b55ac40dfa7b8e90b1 100644
+--- a/dist/client/components/links.js
++++ b/dist/client/components/links.js
+@@ -205,8 +205,13 @@ function handleIntersect(entries) {
+     // and therefore prioritized. The topmost link isn't guaranteed to be the most
+     // important, but as a default heuristic it's more reasonable than prioritizing
+     // whichever link happens to be lowest in the document.
++    // WerkFlow patch: a slow device batches several reports of one link. In reverse the newest comes
++    // first, so an older one must not undo it (werk-flow/werkflow-planning#1266).
++    const reported = new Set();
+     for(let i = entries.length - 1; i >= 0; i--){
+         const entry = entries[i];
++        if (reported.has(entry.target)) continue;
++        reported.add(entry.target);
+         // Some extremely old browsers or polyfills don't reliably support
+         // isIntersecting so we check intersectionRatio instead. (Do we care? Not
+         // really. But whatever this is fine.)
+diff --git a/dist/esm/client/components/links.js b/dist/esm/client/components/links.js
+index 4d515fb0cc18a8c71e12171b10878acb103b3dbc..7d36be2ae4c6e690dd6e7d83eebc4fd7148ee1e0 100644
+--- a/dist/esm/client/components/links.js
++++ b/dist/esm/client/components/links.js
+@@ -160,8 +160,13 @@ function handleIntersect(entries) {
+     // and therefore prioritized. The topmost link isn't guaranteed to be the most
+     // important, but as a default heuristic it's more reasonable than prioritizing
+     // whichever link happens to be lowest in the document.
++    // WerkFlow patch: a slow device batches several reports of one link. In reverse the newest comes
++    // first, so an older one must not undo it (werk-flow/werkflow-planning#1266).
++    const reported = new Set();
+     for(let i = entries.length - 1; i >= 0; i--){
+         const entry = entries[i];
++        if (reported.has(entry.target)) continue;
++        reported.add(entry.target);
+         // Some extremely old browsers or polyfills don't reliably support
+         // isIntersecting so we check intersectionRatio instead. (Do we care? Not
+         // really. But whatever this is fine.)

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { INTERACTIVE_TAB, tabStripClass } from '@/components/ui/page-tab-classes';
@@ -15,10 +15,28 @@ export interface AreaNavItem {
   exact?: boolean;
 }
 
+export function isCurrentArea(pathname: string, item: AreaNavItem): boolean {
+  return pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
+}
+
 // A deep link can open a route outside the visible part of the strip.
 function showInStrip(link: HTMLAnchorElement | null): void {
   link?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
+
+const StripLink = memo(function StripLink({ item, active }: { item: AreaNavItem; active: boolean }) {
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? 'page' : undefined}
+      ref={active ? showInStrip : undefined}
+      data-state={active ? 'active' : undefined}
+      className={INTERACTIVE_TAB}
+    >
+      {item.label}
+    </Link>
+  );
+});
 
 /** Shares the tab row's appearance. Links keep route navigation and its current page. */
 export function AreaNav({
@@ -33,23 +51,9 @@ export function AreaNav({
   return (
     <nav aria-label={ariaLabel}>
       <ScrollRegion name="area-nav" className={cn(tabStripClass(), '[scrollbar-width:none]')}>
-        {items.map((item) => {
-          const active = item.exact
-            ? pathname === item.href
-            : pathname === item.href || pathname.startsWith(`${item.href}/`);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? 'page' : undefined}
-              ref={active ? showInStrip : undefined}
-              data-state={active ? 'active' : undefined}
-              className={INTERACTIVE_TAB}
-            >
-              {item.label}
-            </Link>
-          );
-        })}
+        {items.map((item) => (
+          <StripLink key={item.href} item={item} active={isCurrentArea(pathname, item)} />
+        ))}
       </ScrollRegion>
     </nav>
   );

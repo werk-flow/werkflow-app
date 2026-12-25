@@ -1,6 +1,7 @@
 'use server';
 
 import type { ActionResult } from '@/lib/action-result';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import type { Job } from '@/lib/jobs/types';
 import { logError } from '@/lib/logging';
 import { getOrgMembersForUser } from '@/lib/members/queries';
@@ -46,7 +47,6 @@ import { fileDocumentOriginal } from './filing';
 import {
   documentRowsFromOrdinaryView,
   hydrateDocumentAuditEvents,
-  hydrateDocuments,
   hydrateDocumentsOrNull,
   hydrateDocumentVersions,
   hydrateWrittenDocument,
@@ -62,6 +62,7 @@ import type {
   LinkDocumentsToTargetInput,
   LinkDocumentsToTargetResult,
   ProjectDocumentsOverviewResult,
+  ProjectJobDocumentGroup,
   SignedDocumentUrlResult,
   UpdateDocumentLinksInput,
   UpdateDocumentLinksResult,
@@ -217,23 +218,28 @@ export async function getProjectDocumentsOverview(
   if (!projectResult.success) return projectResult;
 
   // Bounded fan-out: each job read checks its own access and runs several queries.
-  const jobDocumentResults: DocumentListResult[] = [];
+  const jobDocumentGroups: ProjectJobDocumentGroup[] = [];
   for (let start = 0; start < jobs.length; start += JOB_DOCUMENT_READ_CONCURRENCY) {
     const chunk = jobs.slice(start, start + JOB_DOCUMENT_READ_CONCURRENCY);
-    jobDocumentResults.push(...(await Promise.all(chunk.map((job) => getJobDocuments(job.id)))));
-  }
-
-  const jobDocumentGroups = jobs
-    .map((job, index) => {
-      const jobResult = jobDocumentResults[index];
-      return {
+    const reads = await Promise.all(
+      chunk.map(async (job) => ({ job, result: await getJobDocuments(job.id) })),
+    );
+    for (const { job, result } of reads) {
+      if (!result.success) {
+        // A job that is gone or not the caller's is left out. Any other failure would pass for a job
+        // without documents, so the overview reports it.
+        if (result.error === 'job_not_found' || result.error === 'not_authorized') continue;
+        return result;
+      }
+      if (result.documents.length === 0) continue;
+      jobDocumentGroups.push({
         jobId: job.id,
         jobNumber: job.jobNumber,
         jobTitle: job.title,
-        documents: jobResult?.success ? jobResult.documents : [],
-      };
-    })
-    .filter((group) => group.documents.length > 0);
+        documents: result.documents,
+      });
+    }
+  }
 
   return {
     success: true,
@@ -331,17 +337,17 @@ export async function unlinkDocument(rawInput: UnlinkDocumentInput): Promise<Doc
   const manager = requireManager(auth.context);
   if (!manager.success) return manager;
 
-  const { data: link, error: linkLoadError } = await auth.context.admin
-    .from('document_links')
-    .select('*')
-    .eq('id', input.linkId)
-    .eq('organization_id', auth.context.orgId)
-    .maybeSingle();
-
-  if (linkLoadError || !link) {
-    logError('Failed to load document link for unlink', linkLoadError);
-    return { success: false, error: 'link_not_found' };
-  }
+  const { data: link, error: linkError } = await loggedRead(
+    'unlinkDocument: document_links read failed',
+    auth.context.admin
+      .from('document_links')
+      .select('*')
+      .eq('id', input.linkId)
+      .eq('organization_id', auth.context.orgId)
+      .maybeSingle(),
+  );
+  if (linkError) return { success: false, error: 'load_failed' };
+  if (!link) return { success: false, error: 'link_not_found' };
 
   const document = await getManageableDocument(auth.context, link.document_id);
   if (!document.success) return document;
@@ -494,19 +500,18 @@ export async function getDocumentVersionSignedUrl(
   const auth = await getAuthorizedDocumentContext();
   if (!auth.success) return auth;
 
-  const { data: version, error } = await auth.context.admin
-    .from('document_versions')
-    .select('*')
-    .eq('id', versionId)
-    .eq('organization_id', auth.context.orgId)
-    .maybeSingle();
+  const { data: versionRow, error: versionError } = await loggedRead(
+    'getDocumentVersionSignedUrl: document_versions read failed',
+    auth.context.admin
+      .from('document_versions')
+      .select('*')
+      .eq('id', versionId)
+      .eq('organization_id', auth.context.orgId)
+      .maybeSingle(),
+  );
+  if (versionError) return { success: false, error: 'load_failed' };
+  if (!versionRow) return { success: false, error: 'version_not_found' };
 
-  if (error || !version) {
-    logError('Failed to load document version', error);
-    return { success: false, error: 'version_not_found' };
-  }
-
-  const versionRow = version;
   const existing = await getDocumentWithHistory(auth.context, versionRow.document_id, {
     protectedVersionNumber: versionRow.version_number,
   });
@@ -569,10 +574,14 @@ export async function getDocumentDetails(rawDocumentId: string): Promise<Documen
           .limit(50),
   ]);
 
-  const [document] = await hydrateDocuments(auth.context, [existing.document]);
-  if (!document) {
-    return { success: false, error: 'document_not_found' };
-  }
+  // One row hydrates to one document, so only a failed read leaves none.
+  const [document] =
+    (await hydrateDocumentsOrNull(
+      auth.context,
+      [existing.document],
+      'getDocumentDetails: hydration failed',
+    )) ?? [];
+  if (!document) return { success: false, error: 'documents_failed' };
 
   if (versionsResult.error) {
     logError('Failed to load document versions', versionsResult.error);

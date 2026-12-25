@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { expect, test } from '../golden/support/fixtures';
 import { requireEnv } from '../golden/support/env';
 import { testSupabaseClientOptions } from '../golden/support/client-options';
+import { requireDevAccessToken } from '../../lib/security/dev-management-api';
 import { isJsonRecord } from '../../lib/supabase/json';
 import { getDevSecurityProblems } from '../../lib/testing/spec-support/cloud-security';
 import { captureRealtimeBoundaries } from './support/realtime-boundaries';
@@ -9,7 +10,7 @@ import { captureRealtimeBoundaries } from './support/realtime-boundaries';
 // Independent from the timing canary so a known speed failure cannot hide
 // provider security drift. Every invocation owns a fresh disposable DEV world.
 test('C10: Cloud-Berechtigungen bleiben auf die vorgesehenen Rollen beschränkt @CANARY', async () => {
-  expect(await getDevSecurityProblems()).toEqual([]);
+  expect(await getDevSecurityProblems(requireDevAccessToken())).toEqual([]);
 });
 
 test('C11: Realtime verbirgt Änderungen vor fremden und gesperrten Empfängern @CANARY', async ({
