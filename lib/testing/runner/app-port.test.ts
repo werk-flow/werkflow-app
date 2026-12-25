@@ -113,11 +113,11 @@ test('a free port reads as free even when a stall lets every clock run out befor
   }
 });
 
-test('the main checkout keeps the default port and each linked worktree derives its own pair from its path', () => {
+test('the main checkout keeps the default port and a linked worktree derives its pair from its path', () => {
   const directory = temporaryDirectory('werkflow-ports-');
   const main = join(directory, 'main');
   mkdirSync(join(main, '.git'), { recursive: true });
-  const worktrees = ['one', 'two'].map((name) => {
+  const worktrees = ['one', 'two', 'three', 'four', 'five'].map((name) => {
     const root = join(directory, name);
     mkdirSync(root);
     writeFileSync(join(root, '.git'), `gitdir: ${main}/.git/worktrees/${name}\n`);
@@ -125,12 +125,14 @@ test('the main checkout keeps the default port and each linked worktree derives 
   });
   expect(workspacePorts(main)).toEqual({ app: 3000, dev: 3000 });
   expect(workspaceAppOrigin(main)).toBe('http://localhost:3000');
-  const [one, two] = worktrees.map((root) => workspacePorts(root));
-  for (const ports of [one, two]) {
-    expect(ports?.app).toBeGreaterThanOrEqual(20_000);
-    expect(ports?.dev).toBe((ports?.app ?? 0) + 1);
-    expect(ports?.dev).toBeLessThan(30_000);
+  const pairs = worktrees.map((root) => workspacePorts(root));
+  for (const ports of pairs) {
+    expect(ports.app).toBeGreaterThanOrEqual(20_000);
+    expect(ports.dev).toBe(ports.app + 1);
+    expect(ports.dev).toBeLessThan(30_000);
   }
-  expect(one?.app).not.toBe(two?.app);
-  expect(workspacePorts(worktrees[0] ?? '')).toEqual(one ?? { app: 0, dev: 0 });
+  // Two random folder names share one of the 5,000 pairs now and then, so only all five on one
+  // port would mean that the path does not decide.
+  expect(new Set(pairs.map((ports) => ports.app)).size).toBeGreaterThan(1);
+  expect(worktrees.map((root) => workspacePorts(root))).toEqual(pairs);
 });
