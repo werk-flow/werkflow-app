@@ -113,7 +113,9 @@ test("a failed run comments on the PR named by the queue's branch, with the run 
   expect(body).toStartWith(`The merge queue's run of this PR failed: ${RUN_URL}\n`);
   expect(body).toContain('Failed jobs:\n- `Browser 3 @owner`\n- `Build`\n- `Check`\n');
   expect(body).not.toContain('Unit');
-  expect(body).toContain('leave this PR alone');
+  expect(body).toContain(
+    'If this PR is still in the queue and a PR ahead of it fails by itself for the same reason, leave this PR alone',
+  );
   expect(body).toContain('`gh pr merge 442 --squash --auto`');
 });
 

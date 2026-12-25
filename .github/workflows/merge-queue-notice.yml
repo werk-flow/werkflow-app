@@ -81,5 +81,5 @@ jobs:
           Failed jobs:
           $failed
 
-          Classify the failure (docs/technical/testing.md, \"Failures\"). If a PR ahead of this one in the queue caused it, leave this PR alone: the queue tests it again without that PR, and a push or a removal costs its place. Otherwise GitHub takes this PR out of the queue: fix it in a push, and run \`gh pr merge $pr --squash --auto\` again once the merge gate holds. Never use \`--admin\` or another bypass."
+          Classify the failure (docs/technical/testing.md, \"Failures\"). If this PR is still in the queue and a PR ahead of it fails by itself for the same reason, leave this PR alone: the queue tests it again without that PR, and a push or a removal costs its place. Otherwise this PR is out of the queue or about to be: fix it in a push, and run \`gh pr merge $pr --squash --auto\` again once the merge gate holds. Never use \`--admin\` or another bypass."
           gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -f body="$body" > /dev/null
