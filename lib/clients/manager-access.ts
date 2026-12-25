@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
-import { logReadFailure } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 
@@ -14,7 +14,8 @@ export type ClientManagerContext = {
 /**
  * The guard of every write and read on one customer's data: the caller is an
  * admin or Büro member, and the customer belongs to the caller's active
- * organization. A foreign or unknown id answers `client_not_found`.
+ * organization. A foreign or unknown id answers `client_not_found`, a failed
+ * read `load_failed`.
  */
 export async function requireManagerAndClient(
   clientId: string,
@@ -25,14 +26,12 @@ export async function requireManagerAndClient(
   if (!isManagerOrAbove) return { success: false, error: 'not_authorized' };
 
   const admin = createSupabaseAdminClient();
-  const { data: client, error } = await admin
-    .from('clients')
-    .select('id')
-    .eq('id', clientId)
-    .eq('organization_id', orgId)
-    .maybeSingle();
-  if (error) logReadFailure('requireManagerAndClient: client read failed', error);
-  if (error || !client) return { success: false, error: 'client_not_found' };
+  const { data: client, error } = await loggedRead(
+    'requireManagerAndClient: client read failed',
+    admin.from('clients').select('id').eq('id', clientId).eq('organization_id', orgId).maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  if (!client) return { success: false, error: 'client_not_found' };
 
   return { success: true, context: { orgId, userId, admin } };
 }

@@ -1,9 +1,14 @@
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
-import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
-import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
-import { recordedEntry } from '@/lib/testing/time-correction-arbitraries';
+import {
+  endShiftBeforeLastPart,
+  mergeApplicationCorrection,
+  mergeCorrectionProposal,
+} from '@/lib/time-corrections/merge-proposal';
+import { correctedEntriesInWindow, openFactOf } from '@/lib/time-corrections/projection';
+import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
+import { buildTimelineFacts, newTimelineRow } from '@/lib/time-corrections/timeline';
 import {
   correctionTimelineWindow,
   exceedsLongestOpenTime,
@@ -41,6 +46,8 @@ export type LiveTime = {
   /** The clock-outs the clock wrote for older open time when live capture took over. */
   handOvers?: readonly TimeEntry[];
   applications: readonly TimeCorrectionApplicationProjection[];
+  /** The instant that time which still runs is read, corrected and checked at; the end of `WHOLE_TIME` without it. */
+  now?: number;
 };
 
 /** One activity of a session: what was done, and until when; null while it runs. */
@@ -82,9 +89,25 @@ function recordedEntries(time: LiveTime, window: { from: Date; to: Date }): Time
   const live = projectedTransitionEntries(
     time.segments.map((segment) => ({ row, segment })),
     new Map([[LIVE_RECORD, LIVE_USER]]),
-    { ...window, now: window.to },
+    { ...window, now: new Date(time.now ?? window.to) },
   );
   return [...(time.older ?? []), ...(time.handOvers ?? []), ...live];
+}
+
+/** The facts a source of a correction stands for, as the submission records them with it. */
+function replacedFacts(time: LiveTime, { kind, id }: TimeCorrectionSource): readonly TimeCorrectionFact[] {
+  if (kind === 'canonical_segment') return segmentFacts(time, [id]);
+  if (kind === 'correction_application')
+    return time.applications.find(({ applicationId }) => applicationId === id)?.snapshot.facts ?? [];
+  return (time.older ?? [])
+    .filter((entry) => entry.id === id)
+    .map(({ entryType, timestamp, jobId }) =>
+      correctionFact(id, entryType, Date.parse(timestamp), {
+        userId: LIVE_USER,
+        employeeRecordId: LIVE_RECORD,
+        jobId,
+      }),
+    );
 }
 
 /** An approved correction as it is stored, whatever today's submission says to it. */
@@ -103,8 +126,27 @@ export function storeCorrection(
     sourceFingerprint: `fingerprint${index}`,
     snapshot: { schemaVersion: 1, facts },
     sources,
+    before: { schemaVersion: 1, facts: sources.flatMap((source) => replacedFacts(time, source)) },
   };
   return { ...time, applications: [...time.applications, application] };
+}
+
+const runningActivities = (time: LiveTime) =>
+  new Map(
+    time.segments.flatMap(({ id, kind, startedAt, endedAt }) =>
+      endedAt === null ? [[id, { userId: LIVE_USER, kind, startedAt }] as const] : [],
+    ),
+  );
+
+/** The live time once the clock ended what still runs, at `end`; the corrections stay as approved. */
+export function clockOut(time: LiveTime, end: number): LiveTime {
+  const endedAt = new Date(end).toISOString();
+  const ended: LiveTime = {
+    ...time,
+    segments: time.segments.map((segment) => ({ ...segment, endedAt: segment.endedAt ?? endedAt })),
+  };
+  delete ended.now;
+  return ended;
 }
 
 /** Applies a proposal when the submission's own checks accept it; null when they refuse. */
@@ -127,9 +169,16 @@ function approve(
   const refusal = validateCorrectionTimeline({
     organizationId: PERIOD_ORGANIZATION,
     affectedDays: window.affectedDays,
-    entries: recordedEntries(time, WHOLE_TIME),
+    // With a `now`, as the server checks it: time that still runs as if it ended now, and it must run on.
+    entries: recordedEntries(time.now === undefined ? time : clockOut(time, time.now), WHOLE_TIME),
     applications: time.applications,
     candidates: corrected.applications.slice(-1),
+    ...(time.now === undefined ? {} : { running: runningActivities(time) }),
+    correctedOpenTime: new Set(
+      openFactOf(before.facts)
+        ? corrected.applications.slice(-1).map(({ applicationId }) => applicationId)
+        : [],
+    ),
   });
   return refusal ? null : corrected;
 }
@@ -146,7 +195,8 @@ function segmentFacts(time: LiveTime, segmentIds: readonly string[]): TimeCorrec
     const segment = time.segments.find((candidate) => candidate.id === id);
     if (!segment) throw new Error(`no live segment ${id}`);
     const session = time.segments.filter(({ sessionId }) => sessionId === segment.sessionId);
-    return createSegmentCorrectionSnapshot(segment, session, LIVE_USER).facts;
+    const readAt = time.now === undefined ? undefined : new Date(time.now);
+    return createSegmentCorrectionSnapshot(segment, session, LIVE_USER, readAt).facts;
   });
 }
 
@@ -181,14 +231,31 @@ const segmentSource = (id: string): TimeCorrectionSource[] => [
   { kind: 'canonical_segment', id, version: 'v1' },
 ];
 
+/** „Zeit entfernen“ as a step of `corrected`. */
+export const segmentDeletion = (id: string) => (time: LiveTime) => deleteSegment(time, id);
+
 /** The stored deletion of a live segment: its boundaries go, also an end the time before it relied on. */
 export const storeDeletion = (time: LiveTime, segmentId: string): LiveTime =>
   storeCorrection(time, [], segmentSource(segmentId));
 
-/** Deletes a live segment, when the submission accepts it. */
+/** Deletes a live segment, when the submission accepts it; the last part of a shift ends that shift. */
 export function deleteSegment(time: LiveTime, segmentId: string): LiveTime | null {
-  const before: TimeCorrectionSnapshot = { schemaVersion: 1, facts: segmentFacts(time, [segmentId]) };
-  return approve(time, before, { schemaVersion: 1, facts: [] }, segmentSource(segmentId));
+  const sessionId = time.segments.find(({ id }) => id === segmentId)?.sessionId;
+  const session = time.segments.filter((segment) => segment.sessionId === sessionId);
+  const upToDeleted = session.slice(0, session.findIndex(({ id }) => id === segmentId) + 1);
+  const shiftEnd = endShiftBeforeLastPart(
+    upToDeleted.map(({ id }) => ({ id, facts: segmentFacts(time, [id]) })),
+    `deletion${time.applications.length}`,
+  );
+  const changed = shiftEnd?.changed.map(({ id }) => id) ?? [segmentId];
+  // The database applies one correction to a source.
+  if (time.applications.some(({ sources }) => sources.some(({ id }) => changed.includes(id)))) return null;
+  return approve(
+    time,
+    { schemaVersion: 1, facts: shiftEnd?.before ?? segmentFacts(time, [segmentId]) },
+    { schemaVersion: 1, facts: shiftEnd?.proposed ?? [] },
+    changed.flatMap(segmentSource),
+  );
 }
 
 /** „Tätigkeit ändern“ of a live segment to a break, when the submission accepts it. */
@@ -202,6 +269,21 @@ export function reclassifyAsBreak(time: LiveTime, segmentId: string): LiveTime |
     time,
     before,
     mergeCorrectionProposal('reclassify', before, proposed),
+    segmentSource(segmentId),
+  );
+}
+
+/** „Auftrag ändern“ of a live segment, when the submission accepts it. */
+export function reallocate(time: LiveTime, segmentId: string, jobId: string): LiveTime | null {
+  const before: TimeCorrectionSnapshot = { schemaVersion: 1, facts: segmentFacts(time, [segmentId]) };
+  const proposed: TimeCorrectionSnapshot = {
+    schemaVersion: 1,
+    facts: before.facts.map((fact) => ({ ...fact, jobId })),
+  };
+  return approve(
+    time,
+    before,
+    mergeCorrectionProposal('reallocate', before, proposed),
     segmentSource(segmentId),
   );
 }
@@ -223,9 +305,60 @@ export function editLatestCorrection(time: LiveTime, factIndex: number, to: numb
   ]);
 }
 
+/** „Zeit nachtragen“ of activities that adjoin each other, when the submission accepts them. */
+export function addTime(time: LiveTime, start: number, pieces: readonly LivePiece[]): LiveTime | null {
+  let from = start;
+  const segments = pieces.map(({ activity, until }, index) => {
+    const row = newTimelineRow(String(index), {
+      kind: activity.kind,
+      jobId: 'jobId' in activity ? activity.jobId : null,
+      ...('travelRoute' in activity
+        ? { travelRoute: activity.travelRoute, travelRole: activity.travelRole }
+        : {}),
+      ...('standbyContext' in activity ? { standbyContext: activity.standbyContext } : {}),
+      ...('internalType' in activity ? { internalType: activity.internalType } : {}),
+    });
+    const segment = { row, startedAt: new Date(from), endedAt: new Date(until ?? from) };
+    from = until ?? from;
+    return segment;
+  });
+  const facts = buildTimelineFacts(segments, LIVE_RECORD).map((fact) => ({
+    ...fact,
+    userId: LIVE_USER,
+    isManual: true,
+  }));
+  const nothing: TimeCorrectionSnapshot = { schemaVersion: 1, facts: [] };
+  return approve(time, nothing, { schemaVersion: 1, facts }, []);
+}
+
+/** Moves an older clock entry, or deletes it without a time, when the submission accepts that. */
+export function correctOlder(time: LiveTime, entryId: string, to: number | null): LiveTime | null {
+  const source = { kind: 'legacy_entry' as const, id: entryId, version: 'v' };
+  const facts = [...replacedFacts(time, source)];
+  const moved = facts.flatMap((fact) =>
+    to === null ? [] : [{ ...fact, timestamp: new Date(to).toISOString(), isManual: true }],
+  );
+  return approve(time, { schemaVersion: 1, facts }, { schemaVersion: 1, facts: moved }, [source]);
+}
+
+/** An added break inside recorded work, which only a direct submission files; the end names the next job. */
+export function addBreak(
+  time: LiveTime,
+  start: number,
+  end: number,
+  jobs: { before: string | null; after: string | null },
+): LiveTime | null {
+  const who = { userId: LIVE_USER, employeeRecordId: LIVE_RECORD };
+  const facts = [
+    correctionFact('pause', 'break_start', start, { ...who, jobId: jobs.before }),
+    correctionFact('resume', 'break_end', end, { ...who, jobId: jobs.after }),
+  ];
+  return approve(time, { schemaVersion: 1, facts: [] }, { schemaVersion: 1, facts }, []);
+}
+
 type Days = { start: string; endExclusive: string };
 
-function weekEntries(time: LiveTime, days: Days): TimeEntry[] {
+export function weekEntries(time: LiveTime, days: Days): TimeEntry[] {
   const fromMs = berlinMidnightMs(days.start);
   const toMs = berlinMidnightMs(days.endExclusive);
   return correctedEntriesInWindow(
@@ -283,6 +416,32 @@ export function weekSeconds(time: LiveTime, days: Days) {
   return { work: seconds(calculateWorkSessions(entries)), rest: seconds(calculateBreakSessions(entries)) };
 }
 
+/** Work seconds of the person on the days by the job that the week shows; null for time without a job. */
+export function weekSecondsByJob(time: LiveTime, days: Days): Map<string | null, number> {
+  const seconds = new Map<string | null, number>();
+  for (const { jobId, durationMinutes } of calculateWorkSessions(weekEntries(time, days)))
+    seconds.set(jobId, (seconds.get(jobId) ?? 0) + Math.round((durationMinutes ?? 0) * 60));
+  return seconds;
+}
+
+/**
+ * Work minutes by job that the week shows as ended: not a piece of a live segment that runs, nor time
+ * that only a midnight of such a segment ends.
+ */
+export function weekEndedMinutesByJob(time: LiveTime, days: Days): Map<string | null, number> {
+  const running = new Set(time.segments.flatMap(({ id, endedAt }) => (endedAt === null ? [id] : [])));
+  const minutes = new Map<string | null, number>();
+  for (const { jobId, clockIn, clockOut, durationMinutes } of calculateWorkSessions(
+    weekEntries(time, days),
+  )) {
+    const cut = clockOut?.entryType === 'clock_out' ? clockOut : null;
+    if (!clockIn || !clockOut) continue;
+    if ([clockIn, cut].some((edge) => running.has(edge?.canonicalSegmentId ?? ''))) continue;
+    minutes.set(jobId, (minutes.get(jobId) ?? 0) + (durationMinutes ?? 0));
+  }
+  return minutes;
+}
+
 /** A timestamp as the database returns it: without a fraction when it has none. */
 const databaseTimestamp = (instant: string) => instant.replace('.000Z', '+00:00').replace('Z', '+00:00');
 
@@ -300,7 +459,7 @@ export function liveTimeRows(time: LiveTime): InMemoryTables {
       operation_id: time.handOvers?.includes(entry) ? `operation-${entry.id}` : null,
       status: entry.status,
       is_manual: false,
-      job_id: null,
+      job_id: entry.jobId,
       created_at: '2026-01-01T00:00:00+00:00',
       updated_at: '2026-01-01T00:00:00+00:00',
     })),
@@ -330,6 +489,7 @@ export function liveTimeRows(time: LiveTime): InMemoryTables {
       applied_by: application.appliedBy,
       source_fingerprint: application.sourceFingerprint,
       applied_snapshot: application.snapshot,
+      before_snapshot: application.before,
     })),
     time_correction_request_sources: time.applications.flatMap((application) =>
       application.sources.map((source, ordinal) => ({
