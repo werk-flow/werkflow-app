@@ -10,6 +10,7 @@ import type { PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
 import { REQUIREMENT_STATE_LABELS } from '@/lib/personnel/lifecycle';
 
 import { formatLifecycleDate } from './personnel-lifecycle-dates';
+import { LifecycleHeading, LifecycleRow, LifecycleRowActions } from './personnel-lifecycle-overview';
 import type {
   PersonnelLifecyclePlan,
   PersonnelLifecycleRequirements,
@@ -33,43 +34,26 @@ export function PersonnelLifecycleOnboardingList({
   const { setPlanOpen } = plan;
   const { currentPlan, incompleteRequirements, setRequirementOpen } = requirements;
 
+  function openDialog(open: (value: true) => void): void {
+    setError(null);
+    setFieldErrors({});
+    open(true);
+  }
+
   return (
-    <div className="space-y-2 border-t pt-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-medium">Onboarding</h3>
-          <p className="text-xs text-muted-foreground">Fehlende Konfiguration gilt nicht als erledigt.</p>
-        </div>
+    <div>
+      <LifecycleHeading as="h3" title="Onboarding" note="Fehlende Konfiguration gilt nicht als erledigt.">
         {canManage ? (
-          currentPlan ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={mutationDisabled}
-              onClick={() => {
-                setError(null);
-                setFieldErrors({});
-                setRequirementOpen(true);
-              }}
-            >
-              <Plus className="size-4" /> Anforderung
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={mutationDisabled}
-              onClick={() => {
-                setError(null);
-                setFieldErrors({});
-                setPlanOpen(true);
-              }}
-            >
-              <Plus className="size-4" /> Plan anlegen
-            </Button>
-          )
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={mutationDisabled}
+            onClick={() => openDialog(currentPlan ? setRequirementOpen : setPlanOpen)}
+          >
+            <Plus className="size-4" /> {currentPlan ? 'Anforderung' : 'Plan anlegen'}
+          </Button>
         ) : null}
-      </div>
+      </LifecycleHeading>
       {!currentPlan ? (
         <EmptyState
           size="compact"
@@ -85,7 +69,7 @@ export function PersonnelLifecycleOnboardingList({
           done
         />
       ) : (
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y">
           {incompleteRequirements.map((requirement) => (
             <PersonnelLifecycleRequirementRow
               key={requirement.id}
@@ -100,6 +84,12 @@ export function PersonnelLifecycleOnboardingList({
     </div>
   );
 }
+
+const RESOLUTIONS = [
+  { state: 'fulfilled', label: 'Erledigen' },
+  { state: 'waived', label: 'Erlassen' },
+  { state: 'cancelled', label: 'Abbrechen' },
+] as const;
 
 type PersonnelLifecycleRequirementRowProps = {
   requirement: PersonnelLifecycleView['plans'][number]['requirements'][number];
@@ -117,50 +107,39 @@ function PersonnelLifecycleRequirementRow({
   const { mutationDisabled, rowBusy } = lifecycle;
   const { resolveRequirement } = requirements;
 
+  const disabled = mutationDisabled || rowBusy.isBusy(requirement.id);
+  const details = [
+    requirement.isRequired ? 'Erforderlich' : 'Optional',
+    requirement.blocksAccess ? 'blockiert Aktivierung' : null,
+    requirement.dueDate ? `fällig ${formatLifecycleDate(requirement.dueDate)}` : null,
+  ];
+
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 p-3">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium">{requirement.title}</p>
-        <p className="text-xs text-muted-foreground">
-          {requirement.isRequired ? 'Erforderlich' : 'Optional'}
-          {requirement.blocksAccess ? ' · blockiert Aktivierung' : ''}
-          {requirement.dueDate ? ` · fällig ${formatLifecycleDate(requirement.dueDate)}` : ''}
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-1">
-        <InlinePending active={rowBusy.isBusy(requirement.id)} label="Anforderung wird aktualisiert" />
+    <LifecycleRow
+      title={requirement.title}
+      details={details.filter(Boolean).join(' · ')}
+      state={
         <StatusPill domain="requirement" state={requirement.state}>
           {REQUIREMENT_STATE_LABELS[requirement.state]}
         </StatusPill>
-        {canManage ? (
-          <>
+      }
+    >
+      {canManage ? (
+        <LifecycleRowActions>
+          {RESOLUTIONS.map(({ state, label }) => (
             <Button
+              key={state}
               size="sm"
               variant="ghost"
-              onClick={() => void resolveRequirement(requirement, 'fulfilled')}
-              disabled={mutationDisabled || rowBusy.isBusy(requirement.id)}
+              onClick={() => void resolveRequirement(requirement, state)}
+              disabled={disabled}
             >
-              Erledigen
+              {label}
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void resolveRequirement(requirement, 'waived')}
-              disabled={mutationDisabled || rowBusy.isBusy(requirement.id)}
-            >
-              Erlassen
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void resolveRequirement(requirement, 'cancelled')}
-              disabled={mutationDisabled || rowBusy.isBusy(requirement.id)}
-            >
-              Abbrechen
-            </Button>
-          </>
-        ) : null}
-      </div>
-    </li>
+          ))}
+          <InlinePending active={rowBusy.isBusy(requirement.id)} label="Anforderung wird aktualisiert" />
+        </LifecycleRowActions>
+      ) : null}
+    </LifecycleRow>
   );
 }

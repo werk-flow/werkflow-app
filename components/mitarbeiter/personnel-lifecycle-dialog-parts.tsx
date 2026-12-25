@@ -1,16 +1,14 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { DateTimeField } from '@/components/ui/date-time-field';
-import { DialogBody, DialogFooter } from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { mayManageAccessClass } from '@/lib/personnel/lifecycle';
 import { toLocalDateString } from '@/lib/utils';
 
 import {
@@ -21,12 +19,23 @@ import {
   type LifecycleStepOption,
 } from './personnel-lifecycle-options';
 import { PersonnelLifecycleOpenWorkNote } from './personnel-lifecycle-handover';
+import { clearFieldErrors } from './personnel-lifecycle-form';
 import type { PersonnelLifecycleDocuments } from './use-personnel-lifecycle-documents';
 import type { PersonnelLifecycleTransitions } from './use-personnel-lifecycle-transitions';
 import type { PersonnelLifecycleController } from './use-personnel-lifecycle-view';
 
 // The dialogs themselves stay in PersonnelLifecycleSection, which owns their
-// DialogContent and title; these components render the body and the footer.
+// title and submit; these components render the fields.
+
+/** A choice with its whole explanation, which the picker's own option cuts to one line. */
+function DescribedOption({ label, description }: SearchableSelectOption) {
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="font-medium">{label}</p>
+      <p className="text-xs text-muted-foreground">{description}</p>
+    </div>
+  );
+}
 
 type StepFieldProps<Kind extends string> = {
   id: string;
@@ -34,6 +43,7 @@ type StepFieldProps<Kind extends string> = {
   value: Kind | undefined;
   onChange: (value: Kind) => void;
   error: string | undefined;
+  disabled: boolean;
 };
 
 /**
@@ -47,10 +57,18 @@ function LifecycleStepField<Kind extends string>({
   value,
   onChange,
   error,
+  disabled,
 }: StepFieldProps<Kind>) {
   const chosen = options.find((option) => option.value === value);
   return (
-    <Field label="Übergang" htmlFor={id} required error={error} description={chosen?.description}>
+    <Field
+      density="form"
+      label="Übergang"
+      htmlFor={id}
+      required
+      error={error}
+      description={chosen?.description}
+    >
       <SearchableSelect
         options={options}
         value={value ?? ''}
@@ -59,12 +77,8 @@ function LifecycleStepField<Kind extends string>({
           if (nextOption) onChange(nextOption.value);
         }}
         searchPlaceholder="Übergang suchen…"
-        renderOption={(option) => (
-          <div className="min-w-0 flex-1">
-            <p className="font-medium">{option.label}</p>
-            <p className="text-xs text-muted-foreground">{option.description}</p>
-          </div>
-        )}
+        disabled={disabled}
+        renderOption={DescribedOption}
       />
     </Field>
   );
@@ -75,60 +89,78 @@ type PersonnelLifecycleTransitionFieldsProps = {
   transitions: PersonnelLifecycleTransitions;
 };
 
-export function PersonnelLifecycleAccessBody({
+function TransitionReasonField({
+  id,
+  lifecycle,
+  transitions,
+}: PersonnelLifecycleTransitionFieldsProps & { id: 'access-reason' | 'employment-reason' }) {
+  return (
+    <Field density="form" label="Grund" htmlFor={id} required error={lifecycle.fieldErrors[id]}>
+      <Textarea
+        value={transitions.reason}
+        onChange={(event) => {
+          clearFieldErrors(lifecycle, id);
+          transitions.setReason(event.target.value);
+        }}
+        disabled={lifecycle.isPending}
+      />
+    </Field>
+  );
+}
+
+export function PersonnelLifecycleAccessFields({
   lifecycle,
   transitions,
 }: PersonnelLifecycleTransitionFieldsProps) {
-  const { data, isPending, error, fieldErrors } = lifecycle;
-  const { accessKind, setAccessKind, accessAt, setAccessAt, reason, setReason, setAccessOpen, submitAccess } =
-    transitions;
+  const { data, isPending, fieldErrors, setError } = lifecycle;
+  const { accessKind, setAccessKind, accessAt, setAccessAt, setAccessOpen } = transitions;
 
   return (
     <>
-      <DialogBody className="space-y-4 py-1">
-        <LifecycleStepField
-          id="access-transition-kind"
-          options={accessStepOptions(data.steps.access)}
-          value={accessKind}
-          onChange={setAccessKind}
-          error={fieldErrors['access-transition-kind']}
-        />
-        {accessKind && isScheduledAccessTransition(accessKind) && (
-          <Field
-            label="Zeitpunkt"
-            htmlFor="access-transition-date"
-            required
-            error={fieldErrors['access-transition-date']}
-          >
-            <DateTimeField
-              idPrefix="access-transition"
-              value={accessAt}
-              onChange={setAccessAt}
-              disabled={isPending}
-            />
-          </Field>
-        )}
-        <Field label="Grund" htmlFor="access-reason" required error={fieldErrors['access-reason']}>
-          <Textarea value={reason} onChange={(event) => setReason(event.target.value)} disabled={isPending} />
-        </Field>
-        {accessKind === 'end_access' ? (
-          <PersonnelLifecycleOpenWorkNote
-            openWork={data.transitionInventory.openWork}
-            onHandover={() => {
-              // The dialog closes for the handover; its typed reason stays.
-              setAccessOpen(false);
-              transitions.openHandover(getBusinessTodayIso());
-            }}
-          />
-        ) : null}
-        <ErrorText>{error}</ErrorText>
-      </DialogBody>
-      <PersonnelLifecycleDialogFooter
-        lifecycle={lifecycle}
-        submitLabel="Speichern"
-        onCancel={() => setAccessOpen(false)}
-        onSubmit={submitAccess}
+      <LifecycleStepField
+        id="access-transition-kind"
+        options={accessStepOptions(data.steps.access)}
+        value={accessKind}
+        onChange={(kind) => {
+          setError(null);
+          clearFieldErrors(lifecycle, 'access-transition-kind');
+          setAccessKind(kind);
+        }}
+        error={fieldErrors['access-transition-kind']}
+        disabled={isPending}
       />
+      {accessKind && isScheduledAccessTransition(accessKind) && (
+        <Field
+          density="form"
+          label="Zeitpunkt"
+          htmlFor="access-transition-date"
+          required
+          error={fieldErrors['access-transition-date']}
+        >
+          <DateTimeField
+            idPrefix="access-transition"
+            value={accessAt}
+            onChange={(next) => {
+              setError(null);
+              clearFieldErrors(lifecycle, 'access-transition-date');
+              setAccessAt(next);
+            }}
+            disabled={isPending}
+          />
+        </Field>
+      )}
+      <TransitionReasonField id="access-reason" lifecycle={lifecycle} transitions={transitions} />
+      {accessKind === 'end_access' ? (
+        <PersonnelLifecycleOpenWorkNote
+          openWork={data.transitionInventory.openWork}
+          disabled={isPending}
+          onHandover={() => {
+            // The dialog closes for the handover; its typed reason stays.
+            setAccessOpen(false);
+            transitions.openHandover(getBusinessTodayIso());
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -150,61 +182,63 @@ function transitionAway(
   return null;
 }
 
-export function PersonnelLifecycleEmploymentBody({
+export function PersonnelLifecycleEmploymentFields({
   lifecycle,
   transitions,
 }: PersonnelLifecycleTransitionFieldsProps) {
-  const { data, isPending, error, fieldErrors } = lifecycle;
-  const {
-    employmentKind,
-    setEmploymentKind,
-    employmentDate,
-    setEmploymentDate,
-    reason,
-    setReason,
-    setEmploymentOpen,
-    submitEmployment,
-  } = transitions;
+  const { data, isPending, fieldErrors, setError } = lifecycle;
+  const { employmentKind, setEmploymentKind, employmentDate, setEmploymentDate, setEmploymentOpen } =
+    transitions;
   const away = transitionAway(employmentKind, employmentDate);
 
   return (
     <>
-      <DialogBody className="space-y-4 py-1">
-        <LifecycleStepField
-          id="employment-transition-kind"
-          options={employmentStepOptions(data.steps.employment)}
-          value={employmentKind}
-          onChange={setEmploymentKind}
-          error={fieldErrors['employment-transition-kind']}
-        />
-        <Field label="Wirksam am" htmlFor="employment-date" required error={fieldErrors['employment-date']}>
-          <DatePicker
-            value={employmentDate}
-            onChange={setEmploymentDate}
-            disabled={isPending}
-            ariaLabel="Wirksam am"
-          />
-        </Field>
-        <Field label="Grund" htmlFor="employment-reason" required error={fieldErrors['employment-reason']}>
-          <Textarea value={reason} onChange={(event) => setReason(event.target.value)} disabled={isPending} />
-        </Field>
-        {away ? (
-          <PersonnelLifecycleOpenWorkNote
-            openWork={data.transitionInventory.openWork}
-            onHandover={() => {
-              setEmploymentOpen(false);
-              transitions.openHandover(away.from);
-            }}
-          />
-        ) : null}
-        <ErrorText>{error}</ErrorText>
-      </DialogBody>
-      <PersonnelLifecycleDialogFooter
-        lifecycle={lifecycle}
-        submitLabel="Speichern"
-        onCancel={() => setEmploymentOpen(false)}
-        onSubmit={submitEmployment}
+      <LifecycleStepField
+        id="employment-transition-kind"
+        options={employmentStepOptions(data.steps.employment)}
+        value={employmentKind}
+        onChange={(kind) => {
+          setError(null);
+          // Which dates a step takes depends on the step; a missing date stays missing.
+          clearFieldErrors(
+            lifecycle,
+            'employment-transition-kind',
+            ...(employmentDate ? ['employment-date'] : []),
+          );
+          setEmploymentKind(kind);
+        }}
+        error={fieldErrors['employment-transition-kind']}
+        disabled={isPending}
       />
+      <Field
+        density="form"
+        label="Wirksam am"
+        htmlFor="employment-date"
+        required
+        error={fieldErrors['employment-date']}
+      >
+        <DatePicker
+          value={employmentDate}
+          onChange={(date) => {
+            setError(null);
+            clearFieldErrors(lifecycle, 'employment-date');
+            setEmploymentDate(date);
+          }}
+          disabled={isPending}
+          ariaLabel="Wirksam am"
+        />
+      </Field>
+      <TransitionReasonField id="employment-reason" lifecycle={lifecycle} transitions={transitions} />
+      {away ? (
+        <PersonnelLifecycleOpenWorkNote
+          openWork={data.transitionInventory.openWork}
+          disabled={isPending}
+          onHandover={() => {
+            setEmploymentOpen(false);
+            transitions.openHandover(away.from);
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -212,90 +246,86 @@ export function PersonnelLifecycleEmploymentBody({
 type PersonnelLifecycleUploadFieldsProps = {
   lifecycle: PersonnelLifecycleController;
   documents: PersonnelLifecycleDocuments;
+  canAdministerAccess: boolean;
 };
 
-export function PersonnelLifecycleUploadBody({ lifecycle, documents }: PersonnelLifecycleUploadFieldsProps) {
-  const { isPending, error, fieldErrors } = lifecycle;
-  const {
-    file,
-    setFile,
-    documentType,
-    setDocumentType,
-    accessClass,
-    setAccessClass,
-    setUploadOpen,
-    submitUpload,
-  } = documents;
+export function PersonnelLifecycleUploadFields({
+  lifecycle,
+  documents,
+  canAdministerAccess,
+}: PersonnelLifecycleUploadFieldsProps) {
+  const { isPending, fieldErrors, setError } = lifecycle;
+  const { file, setFile, documentType, setDocumentType, accessClass, setAccessClass } = documents;
+  const accessClasses = ACCESS_CLASS_OPTIONS.filter((option) =>
+    mayManageAccessClass(option.value, canAdministerAccess),
+  );
+  // One class is no choice: the chosen one stands as a value that says who may open the file.
+  const fixedClass =
+    accessClasses.length === 1 ? ACCESS_CLASS_OPTIONS.find(({ value }) => value === accessClass) : undefined;
 
   return (
     <>
-      <DialogBody className="space-y-4 py-1">
-        <Field label="Datei" htmlFor="personnel-file" required error={fieldErrors['personnel-file']}>
-          <FileInput
-            buttonLabel="Datei auswählen"
-            fileName={file?.name ?? null}
-            onSelect={setFile}
-            disabled={isPending}
-          />
-        </Field>
-        <Field label="Dokumentart" htmlFor="document-type" required error={fieldErrors['document-type']}>
-          <Input
-            value={documentType}
-            onChange={(event) => setDocumentType(event.target.value)}
-            placeholder="z. B. Arbeitsvertrag"
-          />
-        </Field>
-        <Field label="Zugriffsklasse" htmlFor="personnel-document-access-class">
-          <SearchableSelect
-            options={ACCESS_CLASS_OPTIONS}
-            value={accessClass}
-            onChange={(value) => {
-              const nextClass = ACCESS_CLASS_OPTIONS.find((option) => option.value === value);
-              if (nextClass) setAccessClass(nextClass.value);
-            }}
-            searchPlaceholder="Zugriffsklasse suchen…"
-          />
-        </Field>
-        <p className="text-xs text-muted-foreground">
-          Eine Empfangsbestätigung dokumentiert nur den Erhalt einer konkreten Version. Sie ist keine
-          elektronische Unterschrift.
-        </p>
-        <ErrorText>{error}</ErrorText>
-      </DialogBody>
-      <PersonnelLifecycleDialogFooter
-        lifecycle={lifecycle}
-        submitLabel="Hochladen"
-        onCancel={() => setUploadOpen(false)}
-        onSubmit={submitUpload}
-      />
+      <Field
+        density="form"
+        label="Datei"
+        htmlFor="personnel-file"
+        required
+        error={fieldErrors['personnel-file']}
+      >
+        <FileInput
+          buttonLabel="Datei auswählen"
+          fileName={file?.name ?? null}
+          onSelect={(next) => {
+            setError(null);
+            clearFieldErrors(lifecycle, 'personnel-file');
+            setFile(next);
+          }}
+          disabled={isPending}
+        />
+      </Field>
+      <Field
+        density="form"
+        label="Dokumentart"
+        htmlFor="document-type"
+        required
+        error={fieldErrors['document-type']}
+      >
+        <Input
+          value={documentType}
+          onChange={(event) => {
+            clearFieldErrors(lifecycle, 'document-type');
+            setDocumentType(event.target.value);
+          }}
+          placeholder="z. B. Arbeitsvertrag"
+          disabled={isPending}
+        />
+      </Field>
+      <Field
+        density="form"
+        label="Zugriffsklasse"
+        htmlFor="personnel-document-access-class"
+        description={fixedClass?.description}
+      >
+        <SearchableSelect
+          options={accessClasses}
+          value={accessClass}
+          onChange={(value) => {
+            const nextClass = accessClasses.find((option) => option.value === value);
+            if (!nextClass) return;
+            setError(null);
+            setAccessClass(nextClass.value);
+          }}
+          searchPlaceholder="Zugriffsklasse suchen…"
+          disabled={isPending}
+          readOnly={fixedClass !== undefined}
+          readOnlyLabel={fixedClass?.label}
+          renderOption={DescribedOption}
+        />
+      </Field>
+      <p className="text-xs text-muted-foreground">
+        Eine Empfangsbestätigung dokumentiert nur den Erhalt einer konkreten Version. Sie ist keine
+        elektronische Unterschrift.
+      </p>
     </>
-  );
-}
-
-type PersonnelLifecycleDialogFooterProps = {
-  lifecycle: PersonnelLifecycleController;
-  submitLabel: string;
-  onCancel: () => void;
-  onSubmit: () => Promise<void>;
-};
-
-/** Cancel and command buttons shared by the three command dialogs. */
-function PersonnelLifecycleDialogFooter({
-  lifecycle,
-  submitLabel,
-  onCancel,
-  onSubmit,
-}: PersonnelLifecycleDialogFooterProps) {
-  const { isPending, mutationDisabled } = lifecycle;
-
-  return (
-    <DialogFooter>
-      <Button variant="outline" onClick={onCancel} disabled={isPending}>
-        Abbrechen
-      </Button>
-      <Button pending={isPending} onClick={() => void onSubmit()} disabled={mutationDisabled}>
-        {submitLabel}
-      </Button>
-    </DialogFooter>
   );
 }

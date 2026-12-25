@@ -93,7 +93,7 @@ world.rpc = ({ name, args }) => {
       ? { data: operationId, error: null }
       : refusal('template_not_found');
   }
-  if (name === 'acknowledge_personnel_item') {
+  if (name === 'acknowledge_personnel_item' || name === 'set_personnel_document_release') {
     return inOrganization('personnel_documents', args.p_personnel_document_id, organizationId)
       ? { data: operationId, error: null }
       : refusal('personnel_document_not_found');
@@ -205,13 +205,13 @@ const publishTemplate = (templateId: string | null) =>
     ],
     operationId,
   });
-const documentRelease = (employeeRecordId: string) =>
+const documentRelease = (employeeRecordId: string, release: boolean) =>
   setPersonnelDocumentRelease({
     employeeRecordId,
     personnelDocumentId: foreignPersonnelDocumentId,
     documentVersionNumber: 1,
-    release: true,
-    reason: null,
+    release,
+    reason: release ? null : 'Freigabe zurückgenommen',
     operationId,
   });
 const upload = { fileName: 'nachweis.pdf', operationId };
@@ -248,7 +248,8 @@ assert.deepEqual(await onboardingPlan(colleagueRecordId), notAuthorized);
 assert.deepEqual(await requirement(ownPlanId), notAuthorized);
 assert.deepEqual(await publishTemplate(null), notAuthorized);
 assert.deepEqual(await getPersonnelOnboardingTemplates(), notAuthorized);
-assert.deepEqual(await documentRelease(colleagueRecordId), notAuthorized);
+assert.deepEqual(await documentRelease(colleagueRecordId, true), notAuthorized);
+assert.deepEqual(await documentRelease(colleagueRecordId, false), notAuthorized);
 assert.deepEqual(await exportPersonnelLifecycleManifest(colleagueRecordId), notAuthorized);
 assert.equal(world.adminClientRequests, 0);
 
@@ -278,7 +279,8 @@ assert.deepEqual(await accessTransition(foreignRecordId), recordNotFound);
 assert.deepEqual(await employmentTransition(foreignRecordId), recordNotFound);
 assert.deepEqual(await onboardingPlan(foreignRecordId), recordNotFound);
 assert.deepEqual(await requirement(foreignPlanId), { success: false, error: 'plan_not_found' });
-assert.deepEqual(await documentRelease(foreignRecordId), recordNotFound);
+assert.deepEqual(await documentRelease(foreignRecordId, true), recordNotFound);
+assert.deepEqual(await documentRelease(foreignRecordId, false), recordNotFound);
 assert.deepEqual(await exportPersonnelLifecycleManifest(foreignRecordId), recordNotFound);
 assert.deepEqual(await ticket(foreignRecordId, 'personnel_standard'), notAuthorized);
 assert.deepEqual(await cleanup(foreignRecordId, 'admin_restricted'), notAuthorized);
@@ -297,6 +299,18 @@ assert.deepEqual(
 
 // Publishing over another organization's template is refused by its one call.
 assert.deepEqual(await publishTemplate(foreignTemplateId), { success: false, error: 'template_not_found' });
+
+// A foreign document under the caller's own person is neither released nor withdrawn: its one call refuses it.
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  for (const release of [true, false]) {
+    assert.deepEqual(await documentRelease(colleagueRecordId, release), {
+      success: false,
+      error: 'personnel_document_not_found',
+    });
+    assert.equal(world.rpcCalls.at(-1)?.args.p_release, release);
+  }
+}
 
 // An employee acknowledges no requirement or document of another organization:
 // the requirement is not found before the function, the document by it.
@@ -319,7 +333,7 @@ assert.deepEqual(
   }),
   { success: false, error: 'personnel_document_not_found' },
 );
-assert.equal(world.rpcCalls.length, 2);
+assert.equal(world.rpcCalls.length, 6);
 assertCallerScopedCalls(world);
 assert.deepEqual(storageCalls, []);
 assert.equal(databaseSnapshot(world), initialDatabase, 'no refused call may write');

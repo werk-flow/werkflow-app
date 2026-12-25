@@ -1,15 +1,26 @@
 import type { OwnPersonnelActions, PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
+import { handOverWorkInputSchema } from '@/lib/personnel/open-work';
 
 type PersonnelActions = typeof import('@/lib/personnel/lifecycle-actions');
+type HandoverActions = typeof import('@/lib/personnel/handover-actions');
 type UploadClient = typeof import('@/lib/documents/upload-client');
 
 declare global {
   interface Window {
     /** Set before the bundle loads: what the person's own read answers, instead of one released document. */
     uiContractOwnPersonnel?: { rejectRead: boolean; data?: Partial<OwnPersonnelActions> };
+    /** Set before the bundle loads: another record than the untouched one, seen by another role than Admin. */
+    uiContractPersonnelSetup?: {
+      snapshot?: Partial<PersonnelLifecycleView>;
+      canManage?: boolean;
+      canAdministerAccess?: boolean;
+    };
     uiContractPersonnel: {
       snapshot: PersonnelLifecycleView;
       rejectUpload: boolean;
+      /** The upload waits for `releaseUpload` before it is answered. */
+      holdUpload: boolean;
+      releaseUpload: (() => void) | null;
       rejectRead: boolean;
       holdRead: boolean;
       releaseRead: (() => void) | null;
@@ -21,6 +32,10 @@ declare global {
       employmentSteps: string[];
       /** The next employment save is refused: someone else recorded the exit in between. */
       refuseEmploymentStep: boolean;
+      /** The target per job of each handover the dialog sent, in order. */
+      handovers: Record<string, string>[];
+      /** The next handover is refused: the last open job went to someone else in between. */
+      refuseHandover: boolean;
     };
   }
 }
@@ -56,10 +71,13 @@ export function initializePersonnelBoundary(): PersonnelLifecycleView {
       employment: ['record_notice', 'plan_exit', 'exit', 'mark_inactive'],
     },
     handoverFrom: '2026-10-01',
+    ...window.uiContractPersonnelSetup?.snapshot,
   };
   window.uiContractPersonnel = {
     snapshot,
     rejectUpload: false,
+    holdUpload: false,
+    releaseUpload: null,
     rejectRead: false,
     holdRead: false,
     releaseRead: null,
@@ -69,6 +87,8 @@ export function initializePersonnelBoundary(): PersonnelLifecycleView {
     acknowledgements: 0,
     employmentSteps: [],
     refuseEmploymentStep: false,
+    handovers: [],
+    refuseHandover: false,
   };
   // This independent initial route value never receives refreshed server props.
   return structuredClone(snapshot);
@@ -98,6 +118,11 @@ export async function uploadPersonnelDocumentDirect(
   input: Parameters<UploadClient['uploadPersonnelDocumentDirect']>[0],
 ): ReturnType<UploadClient['uploadPersonnelDocumentDirect']> {
   const state = window.uiContractPersonnel;
+  if (state.holdUpload) {
+    await new Promise<void>((resolveUpload) => {
+      state.releaseUpload = resolveUpload;
+    });
+  }
   if (state.rejectUpload) return { success: false, error: 'not_authorized' };
   if (input.employeeRecordId !== state.snapshot.employeeRecordId)
     throw new Error('Unexpected personnel upload scope.');
@@ -151,6 +176,29 @@ export async function setPersonnelEmploymentTransition(
     return { success: false, error: 'transition_not_allowed' };
   }
   return { success: true, data: { lifecycleId: 'contract-employment-lifecycle' } };
+}
+
+/** Hands the chosen jobs over. A refused handover first takes the last open job away, as a colleague's would. */
+export async function handOverPersonnelWork(
+  input: Parameters<HandoverActions['handOverPersonnelWork']>[0],
+): ReturnType<HandoverActions['handOverPersonnelWork']> {
+  const state = window.uiContractPersonnel;
+  const { rows } = handOverWorkInputSchema.parse(input);
+  state.handovers.push(Object.fromEntries(rows.map((row) => [row.jobId, row.targetEmployeeRecordId])));
+  const refused = state.refuseHandover;
+  state.refuseHandover = false;
+  const { openWork } = state.snapshot.transitionInventory;
+  state.snapshot = {
+    ...state.snapshot,
+    transitionInventory: {
+      ...state.snapshot.transitionInventory,
+      openWork: refused
+        ? openWork.slice(0, -1)
+        : openWork.filter((job) => !rows.some((row) => row.jobId === job.jobId)),
+    },
+  };
+  if (refused) return { success: false, error: 'stale_handover' };
+  return { success: true, data: { handedOver: rows.length } };
 }
 
 export async function acknowledgePersonnelRequirement(): ReturnType<
@@ -209,7 +257,6 @@ export async function acknowledgePersonnelDocument(
 export const createPersonnelOnboardingPlan = unexpectedPersonnelAction;
 export const exportPersonnelLifecycleManifest = unexpectedPersonnelAction;
 export const getPersonnelDocumentSignedUrl = unexpectedPersonnelAction;
-export const handOverPersonnelWork = unexpectedPersonnelAction;
 export const savePersonnelOnboardingRequirement = unexpectedPersonnelAction;
 export const setPersonnelAccessTransition = unexpectedPersonnelAction;
 export const setPersonnelDocumentRelease = unexpectedPersonnelAction;
