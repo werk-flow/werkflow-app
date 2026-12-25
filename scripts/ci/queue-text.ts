@@ -22,20 +22,11 @@ const pull = z
     id: z.string(),
     state: z.string(),
     isDraft: z.boolean(),
-    labels: z.array(z.object({ name: z.string() })),
     headRefOid: z.string(),
     changedFiles: z.number(),
   })
   .parse(
-    read(
-      'pr',
-      'view',
-      number,
-      '--repo',
-      REPOSITORY,
-      '--json',
-      'id,state,isDraft,labels,headRefOid,changedFiles',
-    ),
+    read('pr', 'view', number, '--repo', REPOSITORY, '--json', 'id,state,isDraft,headRefOid,changedFiles'),
   );
 const files = z
   .array(z.array(z.object({ filename: z.string(), previous_filename: z.string().optional() })))

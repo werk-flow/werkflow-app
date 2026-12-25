@@ -4,7 +4,6 @@ import { isTextOnly } from '../selection/fast-tier';
 export type QueueCandidate = {
   state: string;
   isDraft: boolean;
-  labels: readonly { name: string }[];
   changedFiles: number;
   /** Every changed file; a rename names its old path too. */
   files: readonly { filename: string; previous_filename?: string | undefined }[];
@@ -27,8 +26,6 @@ export function jumpRefusal(
   if (pull.files.length !== pull.changedFiles)
     return `GitHub lists ${pull.files.length} of its ${pull.changedFiles} files`;
   if (paths.includes('AGENTS.md')) return 'the owner merges a change to AGENTS.md';
-  if (pull.labels.some(({ name }) => name === 'ci-budget-held'))
-    return 'ci-alert holds it and queues it when its turn comes';
   if (!isTextOnly(paths, tailwindScans)) return 'its diff is not text alone; queue it the ordinary way';
   return undefined;
 }

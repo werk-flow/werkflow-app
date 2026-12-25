@@ -6,7 +6,6 @@ const scans = (file: string): boolean => file.startsWith('components/');
 const pull = (files: QueueCandidate['files'], change: Partial<QueueCandidate> = {}): QueueCandidate => ({
   state: 'OPEN',
   isDraft: false,
-  labels: [],
   changedFiles: files.length,
   files,
   ...change,
@@ -39,10 +38,4 @@ test.each([
   ['beside code', [{ filename: 'AGENTS.md' }, { filename: 'lib/time/clock.ts' }]],
 ])("a change to AGENTS.md %s stays the owner's merge, without a command to queue it", (_name, files) => {
   expect(jumpRefusal(pull(files), scans)).toBe('the owner merges a change to AGENTS.md');
-});
-
-test('a pull request that ci-alert holds may not jump', () => {
-  expect(jumpRefusal(pull([doc], { labels: [{ name: 'ci-budget-held' }] }), scans)).toBe(
-    'ci-alert holds it and queues it when its turn comes',
-  );
 });
