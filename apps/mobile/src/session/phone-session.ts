@@ -1,10 +1,11 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { createFieldSyncClient } from '@/api/field-sync-client';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
+import { createLeaving, type LeavingChoice, type LeavingQuestion } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createAuth } from '@/session/auth';
@@ -21,15 +22,25 @@ import { APP_VARIANTS, supabaseOf } from '@/variant';
 // The one session of this app and its way to the server, on the phone's own parts.
 const device = createDeviceStore(phoneDatabase);
 const dayStore = createDayStore(device);
+const outboxStore = createOutboxStore(device);
 const session = createSession({
   store: clearingDay(createSessionStore(phoneVault), dayStore),
   auth: createAuth(supabaseOf(EMBEDDED_VARIANT)),
 });
 const client = createFieldSyncClient({ session, backendUrl: APP_VARIANTS[EMBEDDED_VARIANT].backendUrl });
 const day = createDay({ session, request: client.request, store: dayStore });
-const outbox = createOutbox({ session, client, store: createOutboxStore(device), createId: randomUUID });
+const outbox = createOutbox({ session, client, store: outboxStore, createId: randomUUID });
+const leaving = createLeaving({ session, store: outboxStore, send: outbox.send });
 
-export const { signOutHere, wipe } = session;
+type Ask = (question: LeavingQuestion) => Promise<LeavingChoice>;
+/** Signs this phone out, after `ask` when time of the person is still unsent. */
+export const signOutHere = (ask: Ask): Promise<boolean> =>
+  leaving({ scope: 'person', ask, leave: session.signOutHere });
+/** Whether the person may leave the organization they are in: nothing of it is unsent, or they go anyway. */
+export const mayLeaveOrganization = (ask: Ask): Promise<boolean> =>
+  leaving({ scope: 'organization', ask, leave: () => undefined });
+
+export const { wipe } = session;
 export const { checkAccess, chooseOrganization } = client;
 export const { reload: reloadDay, startNewStore } = day;
 
@@ -43,6 +54,21 @@ export async function signIn(email: string, password: string): Promise<SignInFai
 
 export const useSessionState = (): SessionState => useSyncExternalStore(session.subscribe, session.state);
 export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
+
+/** Whether this phone holds time that no server has yet, of anybody. It names nobody: the phone may be shared. */
+export function useUnsentTimeWaits(): boolean {
+  const [waits, setWaits] = useState(false);
+  useEffect(() => {
+    let shown = true;
+    // A store that does not answer says nothing, and the sign-in needs no answer.
+    outboxStore.holdsAny().then(
+      (holds) => shown && setWaits(holds),
+      () => undefined,
+    );
+    return () => void (shown = false);
+  }, []);
+  return waits;
+}
 
 /** Who is signed in, as the server last said; null before its first answer. */
 export const useMe = (): FieldSyncMe | null => useSyncExternalStore(session.subscribe, session.me);

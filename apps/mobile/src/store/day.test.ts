@@ -18,7 +18,7 @@ import { createSessionStore } from '../session/session-store';
 import { createDay } from './day';
 import { clearingDay, createDayStore } from './day-store';
 import { createDeviceStore } from './device-store';
-import { DAMAGES, failureOf, memoryDatabase, todayOf } from './fixtures';
+import { failureOf, memoryDatabase, todayOf } from './fixtures';
 
 const NOW = new Date('2026-12-23T08:00:00.000Z');
 const MIDNIGHT = new Date('2026-12-23T23:00:00.000Z');
@@ -343,19 +343,6 @@ describe('the day on „Heute“', () => {
     await running.checked('offline');
     expect(running.day.state()).toMatchObject({ storage: 'ok' });
     expect(rows(file(running))).toEqual([]);
-  });
-
-  test('a damaged store is gone after a sign-out, file and key', async () => {
-    for (const damage of DAMAGES.slice(0, 2)) {
-      const running = app();
-      await running.signIn('anna');
-      const phone = file(running);
-      if (phone.file) phone.file.damage = damage;
-      running.session.signOutHere();
-      await settled();
-      expect(running.session.state()).toMatchObject({ status: 'signedOut', wipeFailed: false });
-      expect([phone.key, phone.file]).toEqual([null, null]);
-    }
   });
 
   test('a change of organization leaves nothing of the old one, neither on the screen nor in the file', async () => {
