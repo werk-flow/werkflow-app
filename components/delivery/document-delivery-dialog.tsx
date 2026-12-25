@@ -107,6 +107,7 @@ function EmailStep({
   form,
   setForm,
   attempt,
+  sentBefore,
   onDone,
   onBack,
 }: {
@@ -115,6 +116,8 @@ function EmailStep({
   form: DeliveryMailDefaults;
   setForm: (form: DeliveryMailDefaults) => void;
   attempt: PayloadAttemptKey;
+  /** What the recipient may already have. It scrolls with the fields, so a short screen keeps room for them. */
+  sentBefore: string | null;
   /** The send's answer: one that went out closes the dialog, a failure returns to the sends. */
   onDone: (state: DeliveryState) => void;
   onBack: () => void;
@@ -145,13 +148,16 @@ function EmailStep({
         sections: [
           {
             fields: (
-              // The fields keep the pressed mail until its answer, so a lost answer is pressed again unchanged.
-              <MailFields
-                density="form"
-                form={form}
-                errors={errors}
-                change={isPending ? () => undefined : change}
-              />
+              <>
+                {sentBefore && <p className="text-sm text-muted-foreground">{sentBefore}</p>}
+                {/* The fields keep the pressed mail until its answer, so a lost answer is pressed again unchanged. */}
+                <MailFields
+                  density="form"
+                  form={form}
+                  errors={errors}
+                  change={isPending ? () => undefined : change}
+                />
+              </>
             ),
           },
         ],
@@ -361,25 +367,6 @@ function DeliverySkeleton(): ReactElement {
   );
 }
 
-/** The document and what the step does; the email step adds what the recipient may already have. */
-function StepDescription({
-  host,
-  shown,
-  delivery,
-}: {
-  host: DocumentDeliveryHost;
-  shown: Step;
-  delivery: DeliveryView | undefined;
-}): ReactElement {
-  const sentBefore = shown === 'email' && delivery ? priorEmailAdvice(delivery.list.entries) : null;
-  return (
-    <DialogDescription>
-      {host.label}. {host.closed ?? host.descriptions[shown] ?? host.descriptions.overview}
-      {sentBefore && ` ${sentBefore}`}
-    </DialogDescription>
-  );
-}
-
 /**
  * What the office typed and the attempt key of each pressed send, kept by the
  * dialog across its steps until the server confirms them.
@@ -449,7 +436,9 @@ export function DocumentDeliveryDialog({
       <DialogContent ref={frameRef} data-pattern="dialog" size="form">
         <DialogHeader data-pattern-region="header" className="pr-8 text-left">
           <DialogTitle>{host.title}</DialogTitle>
-          <StepDescription host={host} shown={shown} delivery={delivery} />
+          <DialogDescription>
+            {host.label}. {host.closed ?? host.descriptions[shown] ?? host.descriptions.overview}
+          </DialogDescription>
         </DialogHeader>
         {shown === 'email' && defaults ? (
           <EmailStep
@@ -458,6 +447,7 @@ export function DocumentDeliveryDialog({
             form={draft ?? defaults}
             setForm={setDraft}
             attempt={emailAttempt}
+            sentBefore={priorEmailAdvice(delivery?.list.entries ?? [])}
             onDone={sent}
             onBack={back}
           />

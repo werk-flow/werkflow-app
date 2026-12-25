@@ -184,3 +184,37 @@ test('a manual record keeps its note and key across „Zurück“ until it is co
   const next = await heldAttemptKey(page, 4);
   expect([first, changed], 'a new record after a confirmed one replayed an earlier one').not.toContain(next);
 });
+
+for (const screen of [
+  { name: 'a phone held sideways', width: 667, height: 375 },
+  { name: 'a small upright phone', width: 375, height: 667 },
+]) {
+  test(`on ${screen.name} the refused email keeps room for its field and its buttons on the screen`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: screen.width, height: screen.height });
+    await openContractFixture(page, 'service-report-delivery', { stylesheet: true });
+    await page.evaluate(() => {
+      window.uiContractDeliveryLong = true;
+    });
+    await page.getByRole('button', { name: 'Versand' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Per E-Mail senden' }).click();
+    await expect(dialog.getByText('Frag am besten beim Kunden nach', { exact: false })).toBeVisible();
+    const recipient = dialog.getByLabel('Empfänger');
+    await dialog.getByRole('button', { name: 'Senden' }).click();
+    await heldAttemptKey(page, 1);
+    await answerHeldWrite(page, 'lost_answer');
+    await expect(
+      dialog.getByText('Die E-Mail konnte nicht versendet werden.', { exact: false }),
+    ).toBeVisible();
+
+    await recipient.scrollIntoViewIfNeeded();
+    await expect(recipient, 'the email’s scroll area cuts its field').toBeInViewport({ ratio: 1 });
+    for (const name of ['Senden', 'Zurück']) {
+      await expect(dialog.getByRole('button', { name }), `„${name}“ lies outside the screen`).toBeInViewport({
+        ratio: 1,
+      });
+    }
+  });
+}
