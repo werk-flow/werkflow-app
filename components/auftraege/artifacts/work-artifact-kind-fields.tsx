@@ -15,8 +15,14 @@ import {
   WORK_ARTIFACT_UNIT_LABELS,
   type MeasurementLineInput,
 } from '@/lib/work-artifacts/types';
+import { DUE_DATE_ID, NEXT_VISIT_DATE_ID } from './work-artifact-early-dates';
 import { measurementLineDescriptionId, measurementLineQuantityId } from './work-artifact-field-errors';
 import { DateField, TextField, type WorkArtifactContentFieldsProps } from './work-artifact-form-fields';
+
+type WorkArtifactMarkedFieldsProps = WorkArtifactContentFieldsProps & {
+  /** The form's errors by control id, for the controls no field rule names. */
+  fieldErrors: Readonly<Record<string, string>>;
+};
 
 export function WorkArtifactSiteDiaryFields({
   content,
@@ -86,7 +92,8 @@ export function WorkArtifactWorkReportFields({
   content,
   patchContent,
   fieldState,
-}: WorkArtifactContentFieldsProps) {
+  fieldErrors,
+}: WorkArtifactMarkedFieldsProps) {
   const start = fieldState('visitStartedAt');
   const end = fieldState('visitEndedAt');
   return (
@@ -130,7 +137,7 @@ export function WorkArtifactWorkReportFields({
         onChange={(value) => patchContent({ materialsSummary: value })}
         textarea
       />
-      <Field label="Nächster Besuch" htmlFor="artifact-next-visit-date">
+      <Field label="Nächster Besuch" htmlFor={NEXT_VISIT_DATE_ID} error={fieldErrors[NEXT_VISIT_DATE_ID]}>
         <DateTimeField
           value={content.nextVisitAt ?? ''}
           onChange={(value) => patchContent({ nextVisitAt: value })}
@@ -141,11 +148,9 @@ export function WorkArtifactWorkReportFields({
   );
 }
 
-type WorkArtifactMeasurementFieldsProps = WorkArtifactContentFieldsProps & {
+type WorkArtifactMeasurementFieldsProps = WorkArtifactMarkedFieldsProps & {
   measurementLines: MeasurementLineInput[];
   setMeasurementLines: (lines: MeasurementLineInput[]) => void;
-  /** The form's errors by control id; a line's description error sits under its id. */
-  fieldErrors: Readonly<Record<string, string>>;
 };
 
 export function WorkArtifactMeasurementFields({
@@ -305,7 +310,8 @@ export function WorkArtifactDefectFields({
   content,
   patchContent,
   fieldState,
-}: WorkArtifactContentFieldsProps) {
+  fieldErrors,
+}: WorkArtifactMarkedFieldsProps) {
   return (
     <div className="space-y-4">
       <TextField
@@ -324,7 +330,8 @@ export function WorkArtifactDefectFields({
         />
         <DefectSeverityField content={content} patchContent={patchContent} fieldState={fieldState} />
         <DateField
-          id="artifact-due-date"
+          id={DUE_DATE_ID}
+          error={fieldErrors[DUE_DATE_ID]}
           label="Fällig am"
           value={content.dueDate}
           onChange={(value) => patchContent({ dueDate: value })}

@@ -23,6 +23,7 @@ import {
   type WorkArtifactContentDraft,
 } from './work-artifact-content';
 import type { RestoredDraft } from './use-device-drafts';
+import { workArtifactEarlyDates } from './work-artifact-early-dates';
 import { WORK_ARTIFACT_CONTROL_IDS, workArtifactFieldErrors } from './work-artifact-field-errors';
 
 type WorkArtifactEditorOptions = {
@@ -99,7 +100,7 @@ export function useWorkArtifactEditor({
   }
 
   const handleMutationFailure = mutationFailureHandler({ detail, load, setError });
-  const fieldMarks = useWorkArtifactFieldMarks(kind, title, content);
+  const fieldMarks = useWorkArtifactFieldMarks(kind, title, capturedAt, content);
 
   return {
     detail,
@@ -156,17 +157,25 @@ function initialContent(
 }
 
 /** The last save attempt and, from then on, the draft's broken rules at their fields as the user edits. */
-function useWorkArtifactFieldMarks(kind: WorkArtifactKind, title: string, content: WorkArtifactContentDraft) {
+function useWorkArtifactFieldMarks(
+  kind: WorkArtifactKind,
+  title: string,
+  capturedAt: string,
+  content: WorkArtifactContentDraft,
+) {
   const [attemptedSave, setAttemptedSave] = useState<{ submit: boolean } | null>(null);
-  const fieldErrors = attemptedSave
-    ? workArtifactFieldErrors(
-        workArtifactFieldIssues({
-          kind,
-          title,
-          submit: attemptedSave.submit,
-          content: contentForKind(kind, content),
-        }),
-      )
+  const fieldErrors: Record<string, string> = attemptedSave
+    ? {
+        ...workArtifactFieldErrors(
+          workArtifactFieldIssues({
+            kind,
+            title,
+            submit: attemptedSave.submit,
+            content: contentForKind(kind, content),
+          }),
+        ),
+        ...workArtifactEarlyDates(kind, capturedAt, content),
+      }
     : {};
   const requiredFields = requiredWorkArtifactFields(kind);
   const fieldState: WorkArtifactFieldState = (field) => {

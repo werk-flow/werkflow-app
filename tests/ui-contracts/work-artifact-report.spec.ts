@@ -41,6 +41,35 @@ test('a submit with an empty Beginn marks Beginn and Ende and focuses Beginn', a
   expect(await page.evaluate(() => window.uiContractWorkArtifacts.saves)).toEqual([]);
 });
 
+test('a draft refuses each date before 1900 at its field and sends nothing', async ({ page }) => {
+  const dialog = await openNewReport(page);
+  const draft = page.getByRole('button', { name: 'Als Entwurf speichern', exact: true });
+  const saves = () => page.evaluate(() => window.uiContractWorkArtifacts.saves);
+  const captured = dialog.getByRole('group', { name: 'Erfassungsdatum', exact: true });
+  // „Nächster Besuch“ is the only date without a name of its own.
+  const nextVisit = dialog.getByRole('group', { name: 'Datum', exact: true });
+  for (const date of [captured, nextVisit]) {
+    await date.focus();
+    await page.keyboard.type('1511202');
+  }
+  await draft.click();
+  await expect(captured).toBeFocused();
+  await expect(captured).toHaveAccessibleDescription('Bitte wähle ein gültiges Datum.');
+  await expect(nextVisit).toHaveAccessibleDescription('Bitte wähle ein gültiges Datum.');
+  expect(await saves()).toEqual([]);
+
+  await page.keyboard.type('15112026');
+  await expect(captured).not.toHaveAccessibleDescription('Bitte wähle ein gültiges Datum.');
+  await draft.click();
+  await expect(nextVisit).toBeFocused();
+  expect(await saves()).toEqual([]);
+
+  await page.keyboard.type('20112026');
+  await draft.click();
+  await expect(page.getByRole('dialog', { name: 'Wartung Heizung', exact: true })).toBeVisible();
+  expect((await saves()).map((save) => save.capturedAt.slice(0, 10))).toEqual(['2026-11-15']);
+});
+
 test("Beginn and Ende come from today's recorded time and show on the submitted report", async ({ page }) => {
   await page.addInitScript(() => {
     window.uiContractRecordedVisit = {

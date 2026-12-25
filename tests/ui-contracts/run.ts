@@ -417,11 +417,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (/on-call-(?:shift|handover)-dialog\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'on-call-service-boundaries.ts') };
             });
-            // The Anlage's page writes through held stand-ins; its documents and its edit and replace forms are outside this contract.
+            // The Anlage's page writes through held stand-ins; its documents and its replace form are outside this contract.
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/installed-equipment\/actions|@\/components\/(?:dokumente\/contextual-documents-section|organization\/organization-context)|\.\/equipment-(?:form-dialog|carry-over))$/,
+                  /^(?:@\/lib\/installed-equipment\/actions|@\/components\/(?:dokumente\/contextual-documents-section|organization\/organization-context)|next\/navigation|\.\/equipment-carry-over)$/,
               },
               (args) => {
                 if (/\/components\/service\/(?:use-)?equipment-/.test(args.importer))

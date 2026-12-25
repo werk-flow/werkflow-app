@@ -11,7 +11,8 @@ import type { DeviceDraftHandle } from './use-device-drafts';
 import type { WorkArtifactEditor } from './use-work-artifact-editor';
 import type { WorkArtifactTarget } from '@/lib/work-artifacts/types';
 import { contentForKind, iso, savedContent } from './work-artifact-content';
-import { workArtifactFieldErrors } from './work-artifact-field-errors';
+import { CAPTURED_DATE_ID, workArtifactEarlyDates } from './work-artifact-early-dates';
+import { WORK_ARTIFACT_CONTROL_IDS, workArtifactFieldErrors } from './work-artifact-field-errors';
 
 type WorkArtifactSaveOptions = WorkArtifactTarget & {
   editor: WorkArtifactEditor;
@@ -85,6 +86,18 @@ function saveThroughDevice(
     await onDevice.discard();
     return { plan, result, keptForm: false };
   });
+}
+
+/** What keeps the form from saving, by control id: the save schema's own field rules and the dates before 1900. */
+function saveErrors({ kind, title, capturedAt, content }: WorkArtifactEditor, submit: boolean) {
+  const issues = workArtifactFieldIssues({ kind, title, submit, content: contentForKind(kind, content) });
+  return {
+    // „Titel“ and „Erfasst am“ stand above the kind's fields, so they take the focus first.
+    [WORK_ARTIFACT_CONTROL_IDS.title]: undefined,
+    [CAPTURED_DATE_ID]: undefined,
+    ...workArtifactFieldErrors(issues),
+    ...workArtifactEarlyDates(kind, capturedAt, content),
+  };
 }
 
 /**
@@ -175,15 +188,12 @@ export function useWorkArtifactSave({
   }
 
   return function save(submit: boolean) {
-    const draftContent = contentForKind(kind, content);
-    // The save schema's own field rules mark and focus the fields before the request.
-    const issues = workArtifactFieldIssues({ kind, title, submit, content: draftContent });
     const reasonError =
       requiresCorrectionReason && correctionReason.trim().length < 3 ? REASON_MIN_3_MESSAGE : undefined;
     editor.setAttemptedSave({ submit });
     editor.setCorrectionReasonError(reasonError ?? null);
-    const errors = { ...workArtifactFieldErrors(issues), 'artifact-correction-reason': reasonError };
-    if (focusFirstInvalidField(errors)) return;
+    if (focusFirstInvalidField({ ...saveErrors(editor, submit), 'artifact-correction-reason': reasonError }))
+      return;
     editor.setError(null);
     void editor.runArtifactTask(submit ? 'submit' : 'draft', () => runSave(submit));
   };

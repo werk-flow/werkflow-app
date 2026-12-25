@@ -102,6 +102,39 @@ test('an Anlage is archived only with a reason, and a refusal keeps the reason u
   await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
+test('an Anlage refuses a year before 1900 in its closed section, opens it and sends nothing', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await openEquipmentAction(page, 'Bearbeiten');
+  const dialog = page.getByRole('dialog', { name: 'Anlagendaten bearbeiten', exact: true });
+  const section = dialog.getByRole('button', { name: 'Installation, Inbetriebnahme und Gewährleistung' });
+  const commissioned = dialog.getByRole('group', { name: 'Inbetriebnahme' });
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await dialog.getByRole('textbox', { name: 'Grund der Änderung' }).fill('Datum nachgetragen');
+  await section.click();
+  await commissioned.focus();
+  await page.keyboard.type('1511202');
+  await section.click();
+  await expect(commissioned).toHaveCount(0);
+
+  await save.click();
+  await expect(commissioned).toBeFocused();
+  await expect(commissioned).toHaveAccessibleDescription('Bitte wähle ein gültiges Datum.');
+  await expect(section).toHaveAttribute('aria-expanded', 'true');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  // The section stays open while the person corrects the year in it.
+  await page.keyboard.type('15112026');
+  await expect(commissioned).toContainText('15.11.2026');
+  await expect(commissioned).not.toHaveAccessibleDescription('Bitte wähle ein gültiges Datum.');
+  await save.click();
+  await expectHeldWrite(page, 'edit');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    commissioningDate: '2026-11-15',
+  });
+});
+
 test('a refused job stands at its field until another is chosen, and a stale Anlage warns through the choice', async ({
   page,
 }) => {

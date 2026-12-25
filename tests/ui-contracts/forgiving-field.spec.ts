@@ -90,16 +90,19 @@ for (const [way, leave] of [
 }
 
 test('a day picked in the calendar replaces a year still being typed', async ({ page }) => {
+  // The calendar opens on today's month or on the typed one: here both are December 2027.
+  await page.clock.setFixedTime(new Date('2027-12-10T10:00:00+01:00'));
   await formDate(page).locator('[data-segment="year"]').click();
-  await page.keyboard.type('19');
+  await page.keyboard.type('27');
   await formDate(page).getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page.getByRole('button', { name: 'Zum nächsten Monat' }).click();
   await page
     .getByRole('grid')
-    .getByRole('button', { name: /17\. Dezember/ })
+    .getByRole('button', { name: /17\. Januar/ })
     .click();
-  await expect(formDate(page)).toContainText('17.12.2026');
+  await expect(formDate(page)).toContainText('17.01.2028');
   await page.getByRole('textbox', { name: 'Telefon' }).click();
-  await expect(formDate(page)).toContainText('17.12.2026');
+  await expect(formDate(page)).toContainText('17.01.2028');
 });
 
 test('Enter in a date picks none of several submit buttons', async ({ page }) => {

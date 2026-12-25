@@ -12,6 +12,7 @@ import type {
   PersonnelEmploymentTransitionKind,
 } from '@/lib/personnel/lifecycle';
 import { employmentDateRefusal } from '@/lib/personnel/lifecycle-steps';
+import { earlyDateError } from '@/lib/ui/date-segments';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { toLocalDateString } from '@/lib/utils';
 
@@ -161,7 +162,10 @@ async function saveEmploymentTransition(
     employmentKind && effectiveOn
       ? employmentDateRefusal(employmentKind, effectiveOn, getBusinessTodayIso())
       : null;
+  // The dialog saves without a form, whose submit a date field with such a year refuses by itself.
+  const earlyDate = earlyDateError(employmentDate);
   if (!effectiveOn) nextErrors['employment-date'] = 'Bitte gib ein Datum an.';
+  else if (earlyDate) nextErrors['employment-date'] = earlyDate;
   else if (dateRefusal) nextErrors['employment-date'] = ERROR_MESSAGES[dateRefusal];
   if (reason.trim().length < 2) nextErrors['employment-reason'] = 'Bitte gib einen Grund an.';
   setFieldErrors(nextErrors);

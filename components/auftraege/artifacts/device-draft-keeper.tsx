@@ -13,6 +13,7 @@ import { WORK_ARTIFACT_DRAFT_PHOTO_LIMIT } from '@/lib/work-artifacts/types';
 import type { DeviceDraftHandle, DraftDevice, RestoredDraft } from './use-device-drafts';
 import type { WorkArtifactEditor } from './use-work-artifact-editor';
 import { contentForKind, iso, savedContent } from './work-artifact-content';
+import { workArtifactEarlyDates } from './work-artifact-early-dates';
 import { PHOTO_CONTROL_ID, WorkArtifactPhotoField } from './work-artifact-photo-field';
 
 // The draft of a new Arbeitsnachweis while its dialog is open (decision
@@ -42,7 +43,7 @@ function draftText({ kind, visibility, title, capturedAt, content }: WorkArtifac
     content: savedContent(kind, content),
     ready:
       workArtifactFieldIssues({ kind, title, submit: false, content: contentForKind(kind, content) })
-        .length === 0,
+        .length === 0 && Object.keys(workArtifactEarlyDates(kind, capturedAt, content)).length === 0,
   };
 }
 
