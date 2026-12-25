@@ -609,7 +609,7 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
   return groups;
 }
 
-/** Static gates run in every plan; each runs its package script. */
+/** Static gates run in every plan, `dependencies` only with changed inputs; each runs its package script. */
 export function staticGates(): (TestGroup & { script: string })[] {
   const gate = (id: string, files: readonly string[], script: string): TestGroup & { script: string } => ({
     id: `static:${id}`,
