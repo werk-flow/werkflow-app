@@ -130,10 +130,6 @@ const exceptions: Record<string, DialogException> = {
     { kind: 'browser', reason: 'Embedded document browser owns separate link/upload/rename operations.' },
   'components/auftraege/work-pack/field-equipment-record-dialog.tsx#FieldEquipmentRecordDialog|Verlauf und Dokumente':
     { kind: 'browser', reason: 'Read-only history and an embedded document browser; nothing to submit.' },
-  'components/service/maintenance-due-action-dialog.tsx#MaintenanceDueActionDialog|Fälligkeit bearbeiten': {
-    kind: 'multiple-actions',
-    reason: 'Schedule/create and skipped/cancelled/superseded transitions have different consequences.',
-  },
   'components/service/maintenance-plan-action-dialog.tsx#MaintenancePlanActionDialog|{title}': {
     kind: 'destructive',
     reason: 'Lifecycle commands include termination; require deliberate confirmation.',

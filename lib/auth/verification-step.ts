@@ -1,6 +1,9 @@
 // The way from the signup, or the login of an unconfirmed account, to the
 // code step. The address goes to `POST /auth/verify-address`, which keeps it
-// in a cookie scoped to `/verify`; the step's URL carries only the invite code.
+// in a cookie scoped to `/verify`; the step's URL carries only the invite code
+// or the page the sign-in returns to.
+
+import { withReturnPath } from '@/lib/auth/return-path';
 
 type Navigation = { replace: (href: string) => void };
 
@@ -27,8 +30,13 @@ export async function openVerificationStep(
   router: Navigation,
   email: string,
   inviteCode: string,
+  returnPath: string | null = null,
 ): Promise<boolean> {
   if (!(await storeVerificationAddress(email))) return false;
-  router.replace(inviteCode ? `/verify?invite_code=${encodeURIComponent(inviteCode)}` : '/verify');
+  router.replace(
+    inviteCode
+      ? `/verify?invite_code=${encodeURIComponent(inviteCode)}`
+      : withReturnPath('/verify', returnPath),
+  );
   return true;
 }

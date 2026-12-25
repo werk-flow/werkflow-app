@@ -1,7 +1,6 @@
-import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { OrgRole } from '@/lib/roles';
-import { formatBerlin } from '@/lib/utils';
+import { recentTimeLabel } from '@/lib/ui/recent-time-label';
 
 // The cards of WerkFlow KI's start (werk-flow/werkflow-planning#862): what
 // each asks, what a tap sends and its line of figures. The server reads the
@@ -42,18 +41,6 @@ export function usualKiStarterLines(role: OrgRole): readonly number[] {
 
 const auftraege = (count: number): string => (count === 1 ? '1 Auftrag' : `${count} Aufträge`);
 
-/** „heute, 08:14“, „gestern, 17:02“, else the date: „12.12., 09:30“, with its year when earlier. */
-function requestReceivedLabel(receivedAt: string, now: Date): string {
-  const today = formatBerlinLocalDate(now);
-  const day = formatBerlinLocalDate(receivedAt);
-  const time = formatBerlin(receivedAt, 'time');
-  // A clock a little ahead counts as today, never as a later day.
-  if (day >= today) return `heute, ${time}`;
-  if (day === addLocalDays(today, -1)) return `gestern, ${time}`;
-  const [year, month, date] = day.split('-');
-  return `${date}.${month}.${year === today.slice(0, 4) ? '' : year}, ${time}`;
-}
-
 export function kiStarterCard(starter: KiStarter, now: Date): KiStarterCard {
   switch (starter.kind) {
     case 'ohne_termin': {
@@ -75,7 +62,7 @@ export function kiStarterCard(starter: KiStarter, now: Date): KiStarterCard {
       return {
         question: starter.customer ? `Fasse die Anfrage von ${starter.customer} zusammen` : message,
         message,
-        meta: requestReceivedLabel(starter.receivedAt, now),
+        meta: recentTimeLabel(starter.receivedAt, now),
       };
     }
   }
