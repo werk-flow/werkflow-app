@@ -1,57 +1,46 @@
 'use client';
 
-import { Archive, ArchiveRestore, MoreVertical, Trash2 } from 'lucide-react';
+import { ArchiveRestore } from 'lucide-react';
+import type { ReactNode } from 'react';
 
-import { Badge, StatusPill } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-
-import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
-import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { DetailColumns } from '@/components/shared/detail-columns';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
+import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
-import { ClientFinancePlaceholder } from '@/components/kunden/client-finance-placeholder';
 import { ClientConditionsSection } from '@/components/kunden/client-conditions-section';
-import { ClientPaymentTermsSection } from '@/components/kunden/client-payment-terms-section';
-import { ClientOffersSection } from '@/components/kunden/client-offers-section';
-import { buildClientMetadataFields } from '@/components/kunden/client-metadata-fields';
+import { ClientHeldRolesSection, heldSiteRoles } from '@/components/kunden/client-held-roles-section';
 import { ClientLinkedWorkSection } from '@/components/kunden/client-linked-work-section';
-import { ClientHeldRolesCard } from '@/components/kunden/client-held-roles-card';
+import { buildClientMetadataFields } from '@/components/kunden/client-metadata-fields';
+import { ClientOffersSection } from '@/components/kunden/client-offers-section';
+import { ClientPaymentTermsSection } from '@/components/kunden/client-payment-terms-section';
+import { clientQuickActions, useClientRecordTools } from '@/components/kunden/client-record-tools';
+import { useClientRelationSections } from '@/components/kunden/client-relation-sections';
+import { ClientRemovalDialog } from '@/components/kunden/client-removal-dialog';
 import { ClientRequestsSection } from '@/components/kunden/client-requests-section';
-import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
-import { CustomerRelationshipWorkspace } from '@/components/kunden/customer-relationship-workspace';
-import { ClientRemovalDialog, type ClientRemoval } from '@/components/kunden/client-removal-dialog';
+import { useCustomerRelationshipSections } from '@/components/kunden/customer-relationship-sections';
 import { useClientRemoval } from '@/components/kunden/use-client-deletion';
 import { useCommunicationContactGuard } from '@/components/kunden/use-communication-contact-guard';
-import type { OfferPage } from '@/lib/offers/list-page';
-import { namesConditionLeistung, type CustomerConditions } from '@/lib/price-catalog/customer-conditions';
-import type { CustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms';
+import { MetadataSection } from '@/components/shared/metadata-section';
+import { RecordPage } from '@/components/shared/record-page';
+import { Section } from '@/components/shared/section';
+import { StatusPill } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-
-import type { ClientContact, ClientSite } from '@/lib/clients/types';
-import type { ClientSiteRole } from '@/lib/clients/site-roles';
 import {
   customerRelatedRecords,
   isCustomerDetailEvent,
   type CustomerRelatedRecords,
 } from '@/lib/clients/detail-refresh';
-import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
-import type { ClientJobs } from '@/lib/jobs/related-job-reads';
-import type { OpenClientRequest } from '@/lib/requests/open-client-requests';
-import type { OrganizationDocument } from '@/lib/documents/types';
-import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
-import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
+import type { ClientSiteRole } from '@/lib/clients/site-roles';
+import type { ClientContact, ClientSite } from '@/lib/clients/types';
 import type { CustomerRelationshipBundle } from '@/lib/customer-relationships/types';
+import type { OrganizationDocument } from '@/lib/documents/types';
 import type { EquipmentListItem } from '@/lib/installed-equipment/types';
+import type { CustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms';
+import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
+import type { ClientJobs } from '@/lib/jobs/related-job-reads';
+import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
+import type { OfferPage } from '@/lib/offers/list-page';
+import { namesConditionLeistung, type CustomerConditions } from '@/lib/price-catalog/customer-conditions';
+import type { OpenClientRequest } from '@/lib/requests/open-client-requests';
 import { formatBerlinDateTime } from '@/lib/utils';
 
 /** Null for a failed read, so the region shows the failure instead of "none". */
@@ -66,8 +55,8 @@ interface KundenDetailContentProps {
   siteRoles: ClientSiteRole[] | null;
   documents: OrganizationDocument[] | null;
   linkedWork: ClientJobs | null;
-  members: OrgMemberOption[];
-  isAdminOrManager: boolean;
+  /** The company's people; null for a failed read. */
+  members: OrgMemberOption[] | null;
   visibleColumns: AuftraegeColumnId[];
   currentUserId: string;
   relationshipBundle: CustomerRelationshipBundle | null;
@@ -82,195 +71,202 @@ interface KundenDetailContentProps {
   requests: OpenClientRequest[] | null;
 }
 
-export function KundenDetailContent({
-  client,
-  archivedAt,
-  sourceNumber,
-  relations,
-  siteRoles,
-  documents,
-  isAdminOrManager,
-  equipment,
-  equipmentLoadFailed,
-  // Linked work, members, columns, history, offers and terms: the activity column's alone.
-  ...activity
-}: KundenDetailContentProps) {
+/** What the sections hold while the read of contacts and sites failed. */
+const NO_RELATIONS: { contacts: ClientContact[]; sites: ClientSite[] } = { contacts: [], sites: [] };
+
+/** One group of the record; its section brings its own heading, state and action. */
+const recordGroup = (id: string, content: ReactNode) => ({ id, state: { kind: 'ready', content } as const });
+const failedGroup = (id: string, title: string, message: string) =>
+  recordGroup(id, <Section title={title} state={{ kind: 'failed', message }} />);
+
+/** The customer as one record, for Admin and Büro: who it is, what runs, what comes next. */
+export function KundenDetailContent(props: KundenDetailContentProps) {
+  const { client, archivedAt, relations, siteRoles, relationshipBundle, conditions } = props;
+  const archived = archivedAt !== null;
   const removal = useClientRemoval(client);
-  const contactGuard = useCommunicationContactGuard({ clientId: client.id });
-
-  const related = customerRelatedRecords(siteRoles, activity.linkedWork?.jobs ?? [], activity.requests ?? []);
-  useKundenDetailRealtime(client.id, related, activity.conditions, removal.isLeaving, removal.isLeavingRef);
-
-  const metadataFields = buildClientMetadataFields(client, sourceNumber, contactGuard);
+  const guard = useCommunicationContactGuard({ clientId: client.id });
+  const related = customerRelatedRecords(siteRoles, props.linkedWork?.jobs ?? [], props.requests ?? []);
+  useKundenDetailRealtime(client.id, related, conditions, removal.isLeaving, removal.isLeavingRef);
+  const { tools, dialogs } = useClientRecordTools({ client, archived, removal });
+  const { contacts, sites } = relations ?? NO_RELATIONS;
+  const relationship = useCustomerRelationshipSections({
+    clientId: client.id,
+    currentUserId: props.currentUserId,
+    contacts,
+    bundle: relationshipBundle,
+  });
+  const relation = useClientRelationSections({
+    clientId: client.id,
+    clientAddress: client.address,
+    contacts,
+    sites,
+    siteRoles: siteRoles?.filter((role) => role.siteClientId === client.id) ?? null,
+    equipment: props.equipment,
+    equipmentLoadFailed: props.equipmentLoadFailed,
+    doNotContact: relationshipBundle?.communicationSettings?.doNotContactInstruction ?? null,
+    onRequestContact: guard.requestContact,
+    isCheckingContact: guard.isCheckingContact,
+  });
 
   return (
-    <PageShell>
-      <KundenDetailHeader
-        client={client}
-        archivedAt={archivedAt}
-        isAdminOrManager={isAdminOrManager}
-        onRemove={removal.openRemoval}
-        onRestore={removal.restore}
+    <>
+      <RecordPage
+        variant="standard"
+        back={{ label: 'Kunden', href: '/kunden' }}
+        number={client.customerNumber || client.name}
+        state={{
+          kind: 'ready',
+          title: client.name,
+          ...(archived && {
+            badges: (
+              <StatusPill domain="archive" state="archived">
+                Archiviert
+              </StatusPill>
+            ),
+          }),
+          customer: CLIENT_TYPE_LABELS[client.clientType],
+          address: client.address,
+          feedback: archived && (
+            <ArchivedClientNotice
+              archivedAt={archivedAt}
+              isRestoring={removal.isRestoring}
+              onRestore={removal.restore}
+            />
+          ),
+          quick: clientQuickActions(client, { contacts, sites }, guard),
+          ...tools,
+          ...relationship.nextStep,
+          facts: factGroups(props, relation, relationship, guard),
+          main: workGroups(props, relationship),
+          side: sideGroups(props),
+          history: relationshipBundle ? [recordGroup('kundenhistorie', relationship.timeline)] : [],
+        }}
       />
-
-      <PageBody>
-        {archivedAt && (
-          <ArchivedClientNotice
-            archivedAt={archivedAt}
-            canRestore={isAdminOrManager}
-            isRestoring={removal.isRestoring}
-            onRestore={removal.restore}
-          />
-        )}
-        <DetailColumns layout="cards-and-table">
-          {/* Left Column: Metadata + Financial Placeholders */}
-          <KundenDetailOverviewColumn
-            client={client}
-            relations={relations}
-            siteRoles={siteRoles}
-            documents={documents}
-            isAdminOrManager={isAdminOrManager}
-            equipment={equipment}
-            equipmentLoadFailed={equipmentLoadFailed}
-            metadataFields={metadataFields}
-            contactGuard={contactGuard}
-          />
-
-          <KundenDetailActivityColumn
-            {...activity}
-            client={client}
-            relations={relations}
-            isAdminOrManager={isAdminOrManager}
-            archived={archivedAt !== null}
-          />
-        </DetailColumns>
-      </PageBody>
-
-      {contactGuard.dialog}
-
+      {relation.dialogs}
+      {relationship.dialog}
+      {guard.dialog}
+      {dialogs}
       <ClientRemovalDialog
         client={client}
-        isArchived={archivedAt !== null}
+        isArchived={archived}
         removal={removal.removal}
         onClose={removal.closeRemoval}
         onRemoved={removal.onRemoved}
       />
-    </PageShell>
+    </>
   );
 }
 
-/** Right column: relationship priorities, history and linked work. */
-function KundenDetailActivityColumn({
-  client,
-  relations,
-  linkedWork,
-  members,
-  isAdminOrManager,
-  visibleColumns,
-  currentUserId,
-  relationshipBundle,
-  offers,
-  archived,
-  conditions,
-  paymentTerms,
-  requests,
-}: Pick<
-  KundenDetailContentProps,
-  | 'offers'
-  | 'conditions'
-  | 'paymentTerms'
-  | 'client'
-  | 'relations'
-  | 'linkedWork'
-  | 'members'
-  | 'isAdminOrManager'
-  | 'visibleColumns'
-  | 'currentUserId'
-  | 'relationshipBundle'
-  | 'requests'
-> & { archived: boolean }) {
-  return (
-    <div className="min-w-0 space-y-8">
-      {relationshipBundle ? (
-        <CustomerRelationshipWorkspace
-          clientId={client.id}
-          currentUserId={currentUserId}
-          contacts={relations?.contacts ?? []}
-          initialBundle={relationshipBundle}
-        />
-      ) : (
-        <RegionLoadError title="Kundenhistorie, Nachfassaktionen und Kontaktvorgaben konnten nicht geladen werden" />
-      )}
+/** Who to talk to, where, under which rules, and the master data. */
+function factGroups(
+  { client, sourceNumber, relations, siteRoles, relationshipBundle }: KundenDetailContentProps,
+  relation: ReturnType<typeof useClientRelationSections>,
+  relationship: ReturnType<typeof useCustomerRelationshipSections>,
+  guard: ReturnType<typeof useCommunicationContactGuard>,
+) {
+  const held = siteRoles && heldSiteRoles(client.id, siteRoles);
+  return [
+    ...(relations
+      ? [recordGroup('ansprechpartner', relation.contacts), recordGroup('einsatzorte', relation.sites)]
+      : [
+          failedGroup(
+            'ansprechpartner',
+            'Ansprechpartner',
+            'Ansprechpartner und Einsatzorte konnten nicht geladen werden',
+          ),
+        ]),
+    ...(relationshipBundle ? [recordGroup('kontaktvorgaben', relationship.preferences)] : []),
+    recordGroup(
+      'kundendetails',
+      <Section
+        title="Kundendetails"
+        density="fact"
+        state={{
+          kind: 'ready',
+          content: (
+            <div className="hyphens-auto">
+              <MetadataSection
+                variant="compact"
+                fields={buildClientMetadataFields(client, sourceNumber, guard)}
+                isEditable
+              />
+            </div>
+          ),
+        }}
+      />,
+    ),
+    // Hidden while empty: most customers hold no role at another customer's Einsatzort.
+    ...(held?.length === 0
+      ? []
+      : [
+          held
+            ? recordGroup('rollen', <ClientHeldRolesSection held={held} />)
+            : failedGroup(
+                'rollen',
+                'Rollen an Einsatzorten',
+                'Die Rollen an Einsatzorten konnten nicht geladen werden',
+              ),
+        ]),
+  ];
+}
 
-      <ClientRequestsSection requests={requests} />
+/** What runs, what the customer asked for, what is to follow up, what was offered. */
+function workGroups(
+  props: KundenDetailContentProps,
+  relationship: ReturnType<typeof useCustomerRelationshipSections>,
+) {
+  const { client, linkedWork, members, visibleColumns, requests, offers } = props;
+  return [
+    recordGroup(
+      'arbeit',
       <ClientLinkedWorkSection
         client={client}
         linkedWork={linkedWork}
         members={members}
-        isAdminOrManager={isAdminOrManager}
         visibleColumns={visibleColumns}
-      />
-      <ClientOffersSection clientId={client.id} offers={offers} />
-      <ClientConditionsSection clientId={client.id} archived={archived} conditions={conditions} />
-      <ClientPaymentTermsSection clientId={client.id} archived={archived} terms={paymentTerms} />
-    </div>
-  );
+      />,
+    ),
+    // Hidden while empty: most customers have no open Anfrage, and the history keeps the finished ones.
+    ...(requests?.length === 0
+      ? []
+      : [recordGroup('anfragen', <ClientRequestsSection requests={requests} />)]),
+    props.relationshipBundle
+      ? recordGroup('nachfassaktionen', relationship.followUps)
+      : failedGroup(
+          'nachfassaktionen',
+          'Nachfassaktionen',
+          'Kundenhistorie, Nachfassaktionen und Kontaktvorgaben konnten nicht geladen werden',
+        ),
+    recordGroup('angebote', <ClientOffersSection clientId={client.id} offers={offers} />),
+  ];
 }
 
-/** Left column: master data, contacts and sites, finance placeholder and documents. */
-function KundenDetailOverviewColumn({
-  client,
-  relations,
-  siteRoles,
-  documents,
-  isAdminOrManager,
-  equipment,
-  equipmentLoadFailed,
-  metadataFields,
-  contactGuard,
-}: Pick<
-  KundenDetailContentProps,
-  | 'client'
-  | 'relations'
-  | 'siteRoles'
-  | 'documents'
-  | 'isAdminOrManager'
-  | 'equipment'
-  | 'equipmentLoadFailed'
-> & {
-  metadataFields: MetadataField[];
-  contactGuard: Pick<ReturnType<typeof useCommunicationContactGuard>, 'requestContact' | 'isCheckingContact'>;
-}) {
-  return (
-    <div className="grid grid-cols-1 gap-6 @3xl/detail:grid-cols-2 @7xl/detail:grid-cols-1">
-      <MetadataSection title="Kundendetails" fields={metadataFields} isEditable={isAdminOrManager} />
-
-      {relations ? (
-        <ClientRelationsSection
-          clientId={client.id}
-          clientAddress={client.address}
-          contacts={relations.contacts}
-          sites={relations.sites}
-          siteRoles={siteRoles?.filter((role) => role.siteClientId === client.id) ?? null}
-          isAdminOrManager={isAdminOrManager}
-          onRequestContact={contactGuard.requestContact}
-          isCheckingContact={contactGuard.isCheckingContact}
-          equipment={equipment}
-          equipmentLoadFailed={equipmentLoadFailed}
-        />
-      ) : (
-        <RegionLoadError title="Ansprechpartner und Einsatzorte konnten nicht geladen werden" />
-      )}
-
-      {siteRoles ? (
-        <ClientHeldRolesCard clientId={client.id} roles={siteRoles} />
-      ) : (
-        <RegionLoadError title="Die Rollen an Einsatzorten konnten nicht geladen werden" />
-      )}
-
-      <KundenDocumentsColumn client={client} documents={documents} isAdminOrManager={isAdminOrManager} />
-    </div>
-  );
+/** Prices and payment share the work's column until a third one fits; the documents close the facts. */
+function sideGroups({ client, archivedAt, conditions, paymentTerms, documents }: KundenDetailContentProps) {
+  const terms = { clientId: client.id, archived: archivedAt !== null };
+  return {
+    afterMain: [
+      recordGroup('konditionen', <ClientConditionsSection {...terms} conditions={conditions} />),
+      recordGroup('zahlungsbedingungen', <ClientPaymentTermsSection {...terms} terms={paymentTerms} />),
+    ],
+    afterFacts: [
+      documents
+        ? recordGroup(
+            'dokumente',
+            <ContextualDocumentsSection
+              title="Dokumente"
+              description="Verträge, Angebote, Rechnungen und weitere Kundendokumente."
+              documents={documents}
+              documentTarget={{ kind: 'client', clientId: client.id }}
+              contextLabel={client.name}
+              canUpload
+              canManage
+              emphasizeUpload={false}
+            />,
+          )
+        : failedGroup('dokumente', 'Dokumente', 'Die Kundendokumente konnten nicht geladen werden'),
+    ],
+  };
 }
 
 /** Colleagues' contact/site/master-data changes, and a Leistung the conditions name, appear without a reload. */
@@ -308,149 +304,29 @@ function useKundenDetailRealtime(
   });
 }
 
-function KundenDetailHeader({
-  client,
-  archivedAt,
-  isAdminOrManager,
-  onRemove,
-  onRestore,
-}: Pick<KundenDetailContentProps, 'client' | 'archivedAt' | 'isAdminOrManager'> & {
-  onRemove: (removal: ClientRemoval) => void;
-  onRestore: () => void;
-}) {
-  const breadcrumbs = [{ label: 'Kunden', href: '/kunden' }, { label: client.name }];
-
-  return (
-    <DetailPageHeader
-      breadcrumbs={breadcrumbs}
-      title={client.name}
-      subtitle={client.email ?? undefined}
-      badges={
-        <>
-          <Badge variant="secondary" className="text-xs">
-            {CLIENT_TYPE_LABELS[client.clientType]}
-          </Badge>
-          {archivedAt && (
-            <StatusPill domain="archive" state="archived">
-              Archiviert
-            </StatusPill>
-          )}
-        </>
-      }
-      actions={
-        isAdminOrManager ? (
-          <div className="flex items-center gap-2">
-            {/* An archived customer takes no new invoice. */}
-            {archivedAt === null && (
-              <CreateInvoiceButton preset={{ client: { id: client.id, name: client.name }, work: null }} />
-            )}
-            <KundenDetailActionsMenu
-              isArchived={archivedAt !== null}
-              onRemove={onRemove}
-              onRestore={onRestore}
-            />
-          </div>
-        ) : undefined
-      }
-    />
-  );
-}
-
-function KundenDetailActionsMenu({
-  isArchived,
-  onRemove,
-  onRestore,
-}: {
-  isArchived: boolean;
-  onRemove: (removal: ClientRemoval) => void;
-  onRestore: () => void;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" label="Aktionen öffnen">
-          <MoreVertical className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {isArchived ? (
-          <DropdownMenuItem onClick={onRestore}>
-            <ArchiveRestore className="size-4" />
-            Kunde wiederherstellen
-          </DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem onClick={() => onRemove('archive')}>
-            <Archive className="size-4" />
-            Kunde archivieren
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="text-destructive focus:text-destructive"
-          onClick={() => onRemove('delete')}
-        >
-          <Trash2 className="size-4" />
-          Kunde löschen
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 /** An archived customer says so above its details and offers to restore it. */
 function ArchivedClientNotice({
   archivedAt,
-  canRestore,
   isRestoring,
   onRestore,
 }: {
   archivedAt: string;
-  canRestore: boolean;
   isRestoring: boolean;
   onRestore: () => void;
 }) {
   return (
     <div
       role="status"
-      className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-panel px-4 py-3"
+      className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-panel p-4"
     >
-      <p className="text-sm text-muted-foreground">
+      <p className="text-action text-muted-foreground">
         Archiviert am {formatBerlinDateTime(archivedAt)}. Der Kunde fehlt in der Kundenliste und in der
         Kundenauswahl für neue Arbeit. Seine Aufträge und sein Verlauf bleiben erhalten.
       </p>
-      {canRestore && (
-        <Button variant="outline" size="sm" pending={isRestoring} onClick={onRestore}>
-          <ArchiveRestore className="size-4" />
-          Wiederherstellen
-        </Button>
-      )}
-    </div>
-  );
-}
-
-/** The finance placeholder and the customer's documents. */
-function KundenDocumentsColumn({
-  client,
-  documents,
-  isAdminOrManager,
-}: Pick<KundenDetailContentProps, 'client' | 'documents' | 'isAdminOrManager'>) {
-  return (
-    <div className="space-y-3">
-      <ClientFinancePlaceholder />
-
-      {documents ? (
-        <ContextualDocumentsSection
-          title="Dokumente"
-          description="Verträge, Angebote, Rechnungen und weitere Kundendokumente."
-          documents={documents}
-          documentTarget={{ kind: 'client', clientId: client.id }}
-          contextLabel={client.name}
-          canUpload={isAdminOrManager}
-          canManage={isAdminOrManager}
-        />
-      ) : (
-        <RegionLoadError title="Die Kundendokumente konnten nicht geladen werden" />
-      )}
+      <Button variant="outline" size="sm" pending={isRestoring} onClick={onRestore}>
+        <ArchiveRestore className="size-4" />
+        Wiederherstellen
+      </Button>
     </div>
   );
 }

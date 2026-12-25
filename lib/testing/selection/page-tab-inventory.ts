@@ -54,6 +54,12 @@ export const PAGE_TAB_SETS = [
     tabs: ['aktiv', 'archiviert'],
   },
   {
+    component: 'components/kunden/customer-timeline-section.tsx',
+    route: '/kunden/[clientId]',
+    role: 'admin',
+    tabs: ['all', 'work', 'documents', 'internal'],
+  },
+  {
     component: 'components/mitarbeiter/mitarbeiter-tabs-bar.tsx',
     route: '/mitarbeiter',
     role: 'admin',

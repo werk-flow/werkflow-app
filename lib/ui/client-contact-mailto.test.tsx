@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { ClientContactsCard } from '@/components/kunden/client-contacts-card';
+import { ClientContactsSection } from '@/components/kunden/client-contacts-section';
 import { buildClientMetadataFields } from '@/components/kunden/client-metadata-fields';
+import { clientQuickActions } from '@/components/kunden/client-record-tools';
+import type { ContactRequestHandler } from '@/components/kunden/contact-link';
+import { RecordButton } from '@/components/shared/record-actions';
 import { contactMailtoHref } from '@/lib/clients/contact-email';
 import type { ClientContact } from '@/lib/clients/types';
+import type { Client } from '@/lib/jobs/types';
 
 const createdAt = '2026-10-01T08:00:00.000Z';
 
@@ -28,20 +32,37 @@ function contactWith(email: string, phone: string | null = null): ClientContact 
   };
 }
 
-/** The contacts card as the server sends it. */
-function renderedCard(contact: ClientContact): string {
+const customer: Client = {
+  id: 'client-1',
+  organizationId: 'organization-1',
+  name: 'Familie Pohl',
+  clientType: 'privat',
+  customerNumber: null,
+  invoiceEmail: null,
+  invoiceDelivery: 'email',
+  email: 'familie@example.de',
+  phone: '030 555 0199',
+  address: null,
+  notes: null,
+  createdAt,
+  updatedAt: createdAt,
+};
+
+/** The contacts as the server sends them. */
+function renderedContacts(contact: ClientContact): string {
   return renderToStaticMarkup(
-    <ClientContactsCard
+    <ClientContactsSection
       sites={[]}
       activeContacts={[contact]}
       inactiveContacts={[]}
-      isAdminOrManager
+      doNotContact={null}
+      error={null}
       isPendingRow={() => false}
       onRequestContact={() => {}}
       isCheckingContact={() => false}
       onAddContact={() => {}}
       onEditContact={() => {}}
-      onToggleContactActive={() => {}}
+      onRestoreContact={() => {}}
     />,
   );
 }
@@ -70,34 +91,42 @@ describe('a contact mail link opens only for one address, and addresses exactly 
     'kein Postfach',
   ])('stored text %p that is not one address shows as text without a mail link', (email) => {
     expect(contactMailtoHref(email)).toBeNull();
-    expect(renderedCard(contactWith(email))).toContain(email.replaceAll('&', '&amp;'));
+    expect(renderedContacts(contactWith(email))).toContain(email.replaceAll('&', '&amp;'));
   });
 });
 
 test("the server's HTML shows a customer's and a contact's number and e-mail without a link past the check", () => {
-  const fields = buildClientMetadataFields(
-    {
-      id: 'client-1',
-      organizationId: 'organization-1',
-      name: 'Familie Pohl',
-      clientType: 'privat',
-      customerNumber: null,
-      invoiceEmail: null,
-      invoiceDelivery: 'email',
-      email: 'familie@example.de',
-      phone: '030 555 0199',
-      address: null,
-      notes: null,
-      createdAt,
-      updatedAt: createdAt,
-    },
-    null,
-    { requestContact: () => {}, isCheckingContact: () => false },
-  );
+  const fields = buildClientMetadataFields(customer, null, {
+    requestContact: () => {},
+    isCheckingContact: () => false,
+  });
   const html =
-    renderedCard(contactWith('petra.pohl@example.de', '030 555 0100')) +
+    renderedContacts(contactWith('petra.pohl@example.de', '030 555 0100')) +
     renderToStaticMarkup(fields.map(({ label, value }) => <div key={label}>{value}</div>));
   for (const text of ['petra.pohl@example.de', '030 555 0100', 'familie@example.de', '030 555 0199'])
     expect(html).toContain(text);
   expect(html).not.toMatch(/tel:|mailto:/);
 });
+
+test.each([
+  ['030 555 0100', 'Hauptkontakt Petra Pohl anrufen', 'contact-1', 'Petra Pohl', 'tel:0305550100'],
+  // No single number to dial, so the call goes to the customer, and so does the check.
+  ['030 555 0100 / 0171 2345678', 'Familie Pohl anrufen', null, 'Familie Pohl', 'tel:0305550199'],
+  [null, 'Familie Pohl anrufen', null, 'Familie Pohl', 'tel:0305550199'],
+])(
+  'with the main contact at %p „Anrufen“ is named %p and checks the one it dials',
+  (phone, name, contactId, contactName, href) => {
+    const requests: Parameters<ContactRequestHandler>[0][] = [];
+    const [call] = clientQuickActions(
+      customer,
+      { contacts: [contactWith('petra.pohl@example.de', phone)], sites: [] },
+      { requestContact: (request) => requests.push(request), isCheckingContact: () => false },
+    );
+    if (!call) throw new Error('no „Anrufen“');
+    expect(renderToStaticMarkup(<RecordButton item={call} place="quick" />)).toContain(
+      `aria-label="${name}"`,
+    );
+    call.onClick?.();
+    expect(requests).toEqual([{ contactId, contactName, channel: 'phone', href }]);
+  },
+);
