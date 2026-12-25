@@ -29,7 +29,6 @@ Wochenzahlen
 MK
 Martin Krämer
 Admin
-Einstellungen
 Persönlich
 Profil
 Name und Profilbild
@@ -57,6 +56,10 @@ Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
 Kunden
+Kundenverwaltung und Defaults
+Datenexport
+Alle Daten herunterladen
+Einstellungen
 Profil
 Persönliche Angaben, die appweit als Anzeigename verwendet werden.
 Persönliche Einstellungen

@@ -40,7 +40,6 @@ export type EquipmentDetailActions = {
   setReason: (value: string) => void;
   reasonError: string | undefined;
   attempted: EquipmentActionScope | null;
-  setAttempted: (scope: EquipmentActionScope | null) => void;
   setError: (error: EquipmentActionError | null) => void;
   errorFor: (scope: EquipmentActionScope) => string | null;
   pageError: string | null;
@@ -133,7 +132,6 @@ export function useEquipmentDetailActions(initial: EquipmentDetail): EquipmentDe
     setReason,
     reasonError,
     attempted,
-    setAttempted,
     setError,
     errorFor,
     pageError,

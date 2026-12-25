@@ -3,6 +3,7 @@ Großhändler
 Kalender
 Zeiterfassung
 Mitarbeiter
+Kunden
 Mitarbeiter
 Zeigt, wer Freigaben verantwortet und wer diese Verantwortung zeitlich begrenzt vertritt.
 Gilt für Haustechnik Krämer GmbH
