@@ -1,11 +1,13 @@
 // SQL groups whose file lists live here, so each group stays one line under
 // test-groups.ts's line cap (werk-flow/werkflow-planning#502).
 
-/** Work execution boundaries, a project's handover, the customer's decisions on work artifacts, the draft attachment and the handover's time warning (`sql:work-execution`). */
+/** Work execution boundaries, a project's handover and its state from its jobs, the customer's decisions on work artifacts, the draft attachment and the handover's time warning (`sql:work-execution`). */
 export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_execution_boundaries.sql',
   'work_handover_project_state.sql',
   'work_handover_project_state_concurrency.sql',
+  'project_state_from_jobs.sql',
+  'project_state_from_jobs_concurrency.sql',
   'work_artifact_customer_decisions.sql',
   'work_artifact_customer_decision_operations.sql',
   'work_artifact_draft_attach.sql',
