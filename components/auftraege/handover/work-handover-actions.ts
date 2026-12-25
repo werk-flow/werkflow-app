@@ -257,7 +257,7 @@ export function createWorkHandoverActions(
   };
 }
 
-export type WorkHandoverActions = ReturnType<typeof createWorkHandoverActions>;
+type WorkHandoverActions = ReturnType<typeof createWorkHandoverActions>;
 
 /** What each section of the review is built from. */
 export type WorkHandoverParts = WorkHandoverWriteContext & { actions: WorkHandoverActions };
