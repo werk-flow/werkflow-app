@@ -1,5 +1,6 @@
 'use client';
 
+import { Check } from 'lucide-react';
 import { useState, type FormEvent, type MouseEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -84,7 +85,8 @@ function NamedPhotoNotice({ photo, disabled }: { photo: NamedPhoto; disabled: bo
           Das Foto „{photo.title}“ ist nicht angekommen.
         </ErrorText>
         {photo.arrived && (
-          <p role="status" className="text-sm">
+          <p role="status" className="flex items-center gap-2 text-sm">
+            <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
             Das Foto „{photo.title}“ ist jetzt da.
           </p>
         )}

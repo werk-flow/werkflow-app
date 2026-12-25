@@ -641,7 +641,8 @@ const answerPhoto = (page: Page, id: string, error: string | null) =>
     error,
   });
 
-test('„Absenden“ also waits for an upload that starts again while it waits', async ({ page }) => {
+/** Leads to the last step while the first two photos upload, and gives back their ids. */
+async function uploadTwo(page: Page): Promise<[string, string]> {
   await openPhotos(page);
   await choosePhoto(page, 200);
   await expectHeldWrite(page, 'open', 'storePhoto');
@@ -651,12 +652,17 @@ test('„Absenden“ also waits for an upload that starts again while it waits',
   await press(page, 'Weiter');
   await press(page, 'Trotzdem weiter');
   await press(page, 'Trotzdem weiter');
+  const [first = '', second = ''] = (await photoCalls(page)).map(([, id]) => id);
+  return [first, second];
+}
+
+test('„Absenden“ also waits for an upload that starts again while it waits', async ({ page }) => {
+  const [first, second] = await uploadTwo(page);
   await page.getByRole('textbox', { name: 'Straße und Hausnummer' }).fill('Musterweg 5');
   await page.getByRole('textbox', { name: 'Postleitzahl' }).fill('12345');
   await page.getByRole('textbox', { name: 'Ort', exact: true }).fill('Musterstadt');
   await page.getByRole('textbox', { name: 'Telefon' }).fill('0170 5550109');
   await press(page, 'Absenden');
-  const [first = '', second = ''] = (await photoCalls(page)).map(([, id]) => id);
   await answerPhoto(page, first, 'unavailable');
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto');
@@ -700,6 +706,32 @@ test('the last step names a photo only at a press, and nothing on it moves by it
   expect(await places()).toEqual(named);
   await press(page, 'Trotzdem senden');
   await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
+});
+
+test('of two named photos each line changes on its own, and every button keeps its place', async ({
+  page,
+}) => {
+  const [first, second] = await uploadTwo(page);
+  await answerPhoto(page, first, 'unavailable');
+  await answerPhoto(page, second, 'unavailable');
+  await press(page, 'Absenden');
+  const lost = (title: string) => visibleText(page, `Das Foto „${title}“ ist nicht angekommen.`);
+  const arrived = page.getByRole('status').filter({ hasText: 'ist jetzt da.' });
+  await expect(lost('Ganzes Gerät')).toBeVisible();
+  await expect(lost('Typenschild')).toBeVisible();
+  // Both „Zum Foto“ count, so the places are a list, not one for each name.
+  const places = async () =>
+    Promise.all((await page.getByRole('main').getByRole('button').all()).map((button) => boxOf(button)));
+  const before = await places();
+  expect(before).toHaveLength(5);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto', 'storePhoto');
+  await answerPhoto(page, first, null);
+  await expect(arrived).toHaveText('Das Foto „Ganzes Gerät“ ist jetzt da.');
+  await expect(arrived.locator('svg')).toBeVisible();
+  await expect(lost('Ganzes Gerät')).toBeHidden();
+  await expect(lost('Typenschild')).toBeVisible();
+  expect(await places()).toEqual(before);
 });
 
 test('the focus goes to the next main button when the pressed one is gone, and the page stays put', async ({
