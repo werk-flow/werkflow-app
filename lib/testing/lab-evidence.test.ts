@@ -179,7 +179,7 @@ describe('lab evidence', () => {
         expect(judge(start(files, 690_000))).toContain('script#encodedBytes is grew: 690000');
     });
 
-    test('one request more or fewer beside the files still fails, also when the total stays the same', () => {
+    test('two requests more or fewer beside the files still fail, also when the total stays the same', () => {
       expect(judge(start(34, 668_600, 16))).toContain('requests is regressed: 16 against reference 14');
       expect(judge(start(38, 668_600, 12))).toContain('requests fell to 12');
     });

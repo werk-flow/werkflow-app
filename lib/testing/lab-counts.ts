@@ -665,6 +665,8 @@ export function acceptLabChange(input: {
 /**
  * The gated shapes whose request count in this observation differs from the
  * reference's, a shape on one side only included. A prefetch shape never gates.
+ * Script files stay out: `requests` does not count them and their bytes are judged
+ * at any count, so they are accepted with `--target script`.
  */
 export function staleLabShapes(reference: LabStepReference, observation: LabObservation): string[] {
   const shapes = new Set([
@@ -672,7 +674,7 @@ export function staleLabShapes(reference: LabStepReference, observation: LabObse
     ...Object.keys(reference.payloads),
   ]);
   return [...shapes]
-    .filter((shape) => !shape.startsWith('prefetch:'))
+    .filter((shape) => shape !== SCRIPT && !shape.startsWith('prefetch:'))
     .filter(
       (shape) =>
         (observation.payloads.find((payload) => payload.shape === shape)?.requests ?? 0) !==
