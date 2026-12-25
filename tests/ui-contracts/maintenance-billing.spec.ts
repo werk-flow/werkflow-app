@@ -10,18 +10,18 @@ const shownRow = (page: Page) =>
 async function openBillingFixture(
   page: Page,
   fixture: Window['uiContractFixture'],
-  answered: Promise<void> = Promise.resolve(),
+  answered: Promise<void> | ((settled: boolean) => Promise<void>) = Promise.resolve(),
   changed: Partial<MaintenanceBillingRow> = {},
 ) {
   await page.route('http://localhost/api/background-read?**', async (route) => {
-    await answered;
     const encoded = new URL(route.request().url()).searchParams.get('input');
     const input: unknown = JSON.parse(encoded ?? 'null');
     const query = billingQuerySchema.parse(input);
-    const result = await page.evaluate(
-      (includeRows) => window.maintenanceBillingAccess.read(includeRows),
-      query.includeRows,
-    );
+    await (typeof answered === 'function' ? answered(query.settled) : answered);
+    const result = await page.evaluate((asked) => window.maintenanceBillingAccess.read(asked), {
+      includeRows: query.includeRows,
+      settled: query.settled,
+    });
     if (result.success) result.page.rows = result.page.rows.map((row) => ({ ...row, ...changed }));
     await route.fulfill({
       status: result.success ? 200 : result.error === 'load_failed' ? 500 : 403,
@@ -204,6 +204,44 @@ test('the billing table keeps its headers where they are when the rows arrive, a
   const number = await middle('AUF-2037-42');
   for (const text of ['ANL-2037-1', 'Erledigt', 'In Sykasoft abgerechnet', 'Nicht abrechnen'])
     expect(Math.abs((await middle(text)) - number), `„${text}“ left the row's first line`).toBeLessThan(2);
+});
+
+test('open visits whose first read answers after the switch to „Erledigt“ never appear there', async ({
+  page,
+}) => {
+  const open = Promise.withResolvers<void>();
+  const settled = Promise.withResolvers<void>();
+  const asked: boolean[] = [];
+  await openBillingFixture(page, 'maintenance-billing', (wantsSettled) => {
+    asked.push(wantsSettled);
+    return (wantsSettled ? settled : open).promise;
+  });
+  await expect.poll(() => asked).toEqual([false]);
+  // An open visit offers its decision. The observer also sees one that shows for a single frame.
+  await page.evaluate(() => {
+    const seen = () => {
+      const under = document.querySelector('[aria-label="Abrechnungsstand"] [aria-pressed="true"]');
+      const visit = document.querySelector('[data-focus-key*=":nicht_abzurechnen:"]');
+      if (under?.textContent === 'Erledigt' && visit) document.body.dataset.openUnderSettled = 'true';
+    };
+    new MutationObserver(seen).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['aria-pressed'],
+    });
+  });
+  // The switch aborts the first read; without that, its late answer arrives.
+  const ended = Promise.race([page.waitForEvent('requestfailed'), page.waitForEvent('requestfinished')]);
+  await page.getByRole('button', { name: 'Erledigt', exact: true }).click();
+  await expect.poll(() => asked).toEqual([false, true]);
+  open.resolve();
+  await ended;
+  settled.resolve();
+  await expect(shownRow(page).getByRole('button', { name: 'Zurücknehmen', exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.body.dataset.openUnderSettled),
+    'an open visit stood under „Erledigt“',
+  ).toBeUndefined();
 });
 
 for (const [screen, width] of [
