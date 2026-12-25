@@ -14,7 +14,7 @@ export type ContactRequestHandler = (input: {
   href: string;
 }) => void;
 
-const CONTACT_CLASS = 'inline-flex items-center gap-1 wrap-anywhere';
+const CONTACT_CLASS = 'inline-flex items-center gap-1 wrap-anywhere hyphens-none text-primary-text';
 
 /**
  * A stored phone number or e-mail as a link whose press goes through the contact check; other text stays
@@ -54,7 +54,7 @@ export function ContactLink({
   return (
     <a
       href={href}
-      className={`${CONTACT_CLASS} hover:text-foreground`}
+      className={`${CONTACT_CLASS} hover:underline`}
       onClick={requestContact}
       onAuxClick={(event) => {
         // The middle button fires no click, and would open the link in a new tab.
