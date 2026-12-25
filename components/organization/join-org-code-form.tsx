@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 
-import { StandaloneActions, StandaloneFields } from '@/components/shared/standalone-form';
+import { StandaloneActions } from '@/components/shared/standalone-actions';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useReportPending } from '@/hooks/use-report-pending';
@@ -65,7 +65,7 @@ export function JoinOrgCodeForm({
 
   return (
     <form onSubmit={(event) => void handleSubmit(event)} noValidate>
-      <StandaloneFields>
+      <div data-pattern-region="fields">
         <Field
           density="form"
           label="Organisationscode"
@@ -82,7 +82,7 @@ export function JoinOrgCodeForm({
             autoComplete="off"
           />
         </Field>
-      </StandaloneFields>
+      </div>
       <StandaloneActions error={error}>{renderActions(join.isPending)}</StandaloneActions>
     </form>
   );
