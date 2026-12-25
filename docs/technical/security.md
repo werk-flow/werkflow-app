@@ -1,6 +1,6 @@
 # Security control map
 
-Every rule here is hard; `AGENTS.md` virtue 3 names two exceptions.
+Every rule here is hard, even where only review enforces it; `AGENTS.md` virtue 3 names two exceptions.
 
 ## How to work
 
@@ -23,12 +23,12 @@ Wrong turn: a policy checking membership but not role lets every member read man
 3. Establish the caller through `lib/org/action-context.ts`: `resolveActionContext` for the active organization, `resolveActionContextFor` for an organization from a parsed argument or a loaded row. Use `lib/org/self-service-context.ts` for a person's own records. Call it unconditionally and check its failure before the first admin call or write. Take user, organization and role from it.
 4. Check the role with its predicate (`lib/ui/role-prechecks.ts`). Load the target in the caller's organization; check object permission and lifecycle.
 5. An operation that sends mail, redeems a capability or activates billing calls `consumeRateLimit` from `lib/security/rate-limit.ts` first and checks its verdict.
-6. Write. Rows that change together change in one database function call ([write related rows](code-quality.md#write-related-rows)). Return `ActionResult` with a stable code.
+6. Write. Rows that change together change in one database function call ([write related rows](code-quality.md#write-related-rows)). Return `ActionResult` with a stable code. Log a failure through `logError`.
 7. A route handler gets its entry in `lib/security/route-inventory.test.ts`. A handler that sets cookies or redeems a capability from a request body calls `verifySameOriginJsonRequest` first. A GET handler redeems nothing from a query string.
 8. Write the boundary test: copy `lib/testing/fixtures/join-request-boundaries.ts`, which runs the real actions on `action-boundary-world.ts`. Expect a refusal for a foreign organization's id and for a lower role.
 9. Run `bun run test:unit lib/security lib/conventions/server-action-input.test.ts` and the new boundary test.
 
-Wrong turn: trusting the UI. Every export is a public POST endpoint.
+Wrong turn: trusting an id because the UI offered it. Every export is a public POST endpoint.
 
 ### Add a privileged function
 
@@ -38,7 +38,7 @@ Wrong turn: trusting the UI. Every export is a public POST endpoint.
 4. An `app_private` function reading tenant rows takes `p_organization_id` or a tenant row, or `security_boundaries.sql` exempts it.
 5. Run step 2 of [Verify your work](#verify-your-work) and `effective-member-checks.test.ts`.
 
-Wrong turn: granting `authenticated`, so the browser runs it past every policy.
+Wrong turn: granting `authenticated`, so the browser runs the function past every policy as its owner.
 
 ### Add a storage path
 
@@ -75,8 +75,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - RLS checks effective personnel access wherever a policy or its helper reads `organization_members`, `job_assignments` or `employee_records`.
 - **Project lead.** `app_private.work_lead_scope` alone decides who leads which work. A lead reads Arbeitsnachweise (`authorizeWorkArtifactRead`) and priceless order scope (`readWorkScope`, `offer-prices.spec.ts`), writes none.
 - Client roles write no table directly, except a user's own name and avatar.
-- **Photo links.** The database holds a link's token and code only as hashes, the code's keyed. The token stands after the `#`, so no server log receives it. The browser roles read nothing about the customer. Only WerkFlow writes `automation_releases`; without a row nothing answers ([spec](../features/automations.md)).
-- Grant the sequence privileges each insert needs: the service role bypasses only RLS.
+- Grant the sequence privileges each insert needs. The service role bypasses RLS, not SQL privileges.
 - A ledger table refuses direct UPDATE and DELETE, also for privileged roles, with a real denial and a permitted-cleanup assertion. Cascade or reference-nulling follows the domain's retention rule.
 - **Closed periods.** A closed period freezes its month's recorded time for every writer, service role included. Triggers raise SQLSTATE `WFP01`; `isPeriodClosedError` maps it to `period_closed`. Absence writes lock it and pass. An open session begun before its end refuses the close (`period_open_sessions`).
 - **Account and email change.** Transitions stay atomic and server-only. One service-only RPC serializes every challenge transition per account. Per-mailbox send windows survive a wizard reset. A completion claim permits one Auth update. Client roles read neither state table.
@@ -119,7 +118,7 @@ An exception matching no finding on an unchanged tree passes with a note: remove
 - Call `signOut()` without an explicit scope.
 - Write the production project ref outside `scripts/`.
 - Render a string as HTML or evaluate it as code.
-- Log personal data, codes, provider bodies or a raw error object, or log through `console`.
+- Log personal data, codes, provider bodies or a raw error object. Log through `logError`, never `console`.
 - Cache a permission fact across requests, or an authenticated response at the CDN.
 - Add a retry or a cookie fallback that turns a failed identity check into access.
 - Write to PROD outside the `release` and `rollback` workflows.
@@ -134,7 +133,7 @@ An exception matching no finding on an unchanged tree passes with a note: remove
 2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the table's or function's SQL group. Then `bun run migrations:check` and `bun run types:check -- --local`.
 3. For a dependency change: `bun run security:dependencies`. A network failure proves nothing.
 4. `staging.yml` checks DEV's live grants, publication and deletion triggers per merge; failure opens `CI alert: staging`. Before releases, the [cloud canary](testing.md#commands) adds mail authorization and Realtime delivery to foreign or removed receivers.
-5. In the commit body, record which permission check guards each new operation and why it fits, and every residual exposure with the owner's acceptance.
+5. Record which permission check guards each new operation and why it fits, and every residual exposure with the owner's acceptance, in the slice record or the commit body.
 
 ## Known residual exposure
 
@@ -145,7 +144,7 @@ Owner-accepted, until closed.
 - The deletion transport lets current members receive a deleted row's identity, never its content.
 - The code step keeps the address up to one hour in an httpOnly cookie scoped to `/verify`.
 - The `health` edge function has no rate limit; a constant-time 64-hex token bounds it.
-- Member removal refuses a target with recorded time; `P1-33` owns offboarding.
+- Member removal refuses a target with recorded time; `P1-33` owns offboarding and asset return.
 - Organization deletion removes stored files after the rows; a file whose delete fails or cannot be rechecked stays under its prefix, logged, unreachable through the app.
 - The dev-tool advisories in `lib/security/dependency-exceptions.json`.
 - A coworker's Arbeitsnachweis detail hides the customer signer's name; an exported report, a job or project document, shows it to all its readers (owner decision, werk-flow/werkflow-planning#241).
@@ -161,7 +160,7 @@ Owner-accepted, until closed.
 | Consumer | Enforcement and limit |
 | --- | --- |
 | Privileged server reads and actions | Identity, membership, role, object and lifecycle rules load again per request and render. Scheduled restrictions apply at read time. |
-| Direct database clients | RLS consults current membership and effective personnel access. |
+| Direct database clients | RLS consults current membership and effective personnel access. A valid JWT alone grants no organization access. |
 | Realtime | As [Realtime](#realtime) says. Freshness inside one organization is no evidence of tenant denial. |
 | Signed file URLs already issued | Revocation stops signing. Bearer URLs work until expiry. Field-sync job downloads last 60 seconds (`FIELD_JOB_DOCUMENT_URL_EXPIRES_SECONDS`). |
 | Auth sessions | [Supabase sign-out](https://supabase.com/docs/guides/auth/signout) lets an issued access token live until expiry. In an incident, suspend operational access ([runbook](recovery-and-incidents.md)). |
@@ -171,14 +170,14 @@ Owner-accepted, until closed.
 | Data | Purpose and access | Retention |
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Organization operations, restricted by role and assignment. | Keep history, trash and versions. Before client data is imported, the owner sets contractual retention and deletion; guess no period. |
-| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
-| Refused phone operations | Refused phone work without free text, for Admin and Büro ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). | 90 days after settlement; erased with the person's account. |
-| Photo cases | A caller's name and phone number, for Admin and Büro. | [Until the office deletes it](../features/automations.md#current-limits). |
-| Mail | Invitations, codes and the office's business documents. | The provider keeps mail metadata. A delivery stays with its document. |
+| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is a copy outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
+| Photo cases | Caller's name and phone; Admin and Büro. | [Spec](../features/automations.md#current-limits). |
+| Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
+| Mail | Invitations, codes and the office's business documents. | The provider keeps its own mail metadata. A delivery stays with its document. |
 | Logs, traces, test artifacts | Diagnosis and test evidence. Fixtures are synthetic. | Limit access; remove secrets from exported evidence. Ignored files are neither encrypted nor auto-purged. |
 | Backups and retained file versions | Recovery. Database backups hold no file bytes. | [The runbook](recovery-and-incidents.md) records coverage and accepted loss. Deleting a live record does not erase a backup. |
 
-Before client data is imported, the owner retains the providers' data-processing agreements ([Supabase](https://supabase.com/legal/customer-resources/data-processing-addendum), [Vercel](https://vercel.com/legal/dpa), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/), [Resend](https://resend.com/legal/dpa), [PostHog](https://posthog.com/dpa)), defines responsibilities and confirms the setup. Per-person analytics or session replay needs owner approval.
+Before client data is imported, the owner retains the providers' data-processing agreements ([Supabase](https://supabase.com/legal/customer-resources/data-processing-addendum), [Vercel](https://vercel.com/legal/dpa), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/), [Resend](https://resend.com/legal/dpa), [PostHog](https://posthog.com/dpa)), defines responsibilities and retention, and confirms the setup. EU locations alone do not establish GDPR compliance. Per-person analytics or session replay needs owner approval.
 
 ## Read-request authorization reuse
 

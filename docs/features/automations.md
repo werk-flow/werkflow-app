@@ -12,13 +12,13 @@ Admin and Büro of a released organization give a customer a photo link and foll
 - **Stage.** A case stores when each stage was reached, never the stage. It stands at the furthest one it reached, so a skipped check holds nobody back.
 - **„Neuer Link“.** The office enters the customer's name and, if it has one, the phone number. „Link erstellen“ stores the case and shows the finished message once. A repeat after a lost answer adds no second customer; it gives the same one a fresh link.
 - **Handing on.** WerkFlow sends nothing. WhatsApp, E-Mail and, on a phone, SMS open the office's own app with the message; „Kopieren“ copies it. For a call there is a short address with a code to read out. The message says „Sie“, names the business and its phone number from the document profile, and does not name the customer.
-- **Link and code.** A link holds for 14 days. A code has 8 signs without look-alikes and holds for 24 hours. A further link never ends an earlier one. The app cannot show a link or a code a second time.
+- **Link and code.** A link holds for 14 days. A code has 8 signs without look-alikes and holds for 24 hours. A further link never ends an earlier one. The database holds both only as hashes, the code's keyed, so the app cannot show one a second time. The link's secret stands after the `#` of its address, so no server log and no link preview receives it.
 - **„Erinnern“.** A customer who has sent no photo two days after the latest link gets the button „Erinnern“: a further link with a message that asks again. Before that, „Neuer Link“ stands in the row's menu. A customer who has sent everything gets no further link.
 - **„Löschen“.** The office deletes a case for good, with its links and codes, as long as no Anfrage came out of it.
 - **Limits.** One organization creates 500 links a day; the refusal says so.
 - **Organization export.** It holds the cases, never the release or a link's hash.
 
-[Security](../technical/security.md#database) owns who reads the tables and how links are stored.
+The browser learns only that a case changed. The server reads the customer, after it checked role, organization and release.
 
 ### Current limits
 
