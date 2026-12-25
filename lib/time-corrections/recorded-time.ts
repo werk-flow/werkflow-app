@@ -44,7 +44,7 @@ type RecordedTime = {
 };
 
 /** The people's recorded time in the window; null when a read fails, which is never taken for no time. */
-export async function readRecordedTime(
+export async function readRecordedTimeWindow(
   admin: AdminClient,
   scope: {
     organizationId: string;

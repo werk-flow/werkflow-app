@@ -1,5 +1,5 @@
 // Time added to a day that already holds time (werk-flow/werkflow-planning#1156), in the world of
-// time-correction-day-world.ts: a Zeitkorrektur, „Zeit nachtragen“, their approval and the calendar's
+// running-time-correction-world.ts: a Zeitkorrektur, „Zeit nachtragen“, their approval and the calendar's
 // deletion, through the real actions. Prints the answers and the minutes of every case as JSON.
 import assert from 'node:assert/strict';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
@@ -14,7 +14,6 @@ import {
   at,
   boundary,
   clock,
-  emptyDay,
   endAt,
   goTo,
   minutes,
@@ -24,12 +23,13 @@ import {
   onTheWeb,
   rowsOf,
   startAt,
+  startCase,
   text,
   weekEntries,
   workerId,
   world,
   type Submission,
-} from './time-correction-day-world';
+} from './running-time-correction-world';
 
 const { addManualEntry, deleteEntriesBatch } = await import('@/lib/time-tracking/entry-write-actions');
 const { reviewEntries } = await import('@/lib/time-tracking/review-actions');
@@ -458,7 +458,7 @@ function dayWithMissingEnds(count: number): string[] {
 
 const results: Record<string, unknown> = {};
 async function play(name: string, run: Case): Promise<void> {
-  world.tables = emptyDay();
+  startCase();
   const answer = (await run()) ?? null;
   const { week, zeitkonto, blockedBy } = await minutes();
   // The former clock wrote a second start one millisecond late, which no screen shows.
@@ -469,9 +469,9 @@ for (const [name, run] of Object.entries(cases)) await play(name, run);
 
 const repairs: Record<string, unknown> = {};
 for (const count of [1, 2, 3]) {
-  world.tables = emptyDay();
+  startCase();
   for (const order of orders(dayWithMissingEnds(count))) {
-    world.tables = emptyDay();
+    startCase();
     dayWithMissingEnds(count);
     const steps = [];
     for (const end of order) {
@@ -490,14 +490,14 @@ for (const [name, submission] of Object.entries({
   'five minutes ahead': work('12:00', '13:05'),
   'more than five minutes ahead': work('12:00', '13:06'),
 })) {
-  world.tables = emptyDay();
+  startCase();
   goTo('13:00');
   as('employee');
   const web = await onTheWeb(submission);
-  world.tables = emptyDay();
+  startCase();
   goTo('13:00');
   const phone = await onThePhone(submission);
-  world.tables = emptyDay();
+  startCase();
   goTo('18:00');
   as('employee');
   assert.equal(await onTheWeb(submission), 'accepted');
@@ -506,10 +506,10 @@ for (const [name, submission] of Object.entries({
   goTo('18:00');
   ahead[name] = { web, phone, early, later: early === 'approved' ? early : await approveLatest() };
 }
-world.tables = emptyDay();
+startCase();
 await shiftSince('06:00');
 ahead['beside running work, within the tolerance'] = await file('13:00', work('13:02', '13:04'));
-world.tables = emptyDay();
+startCase();
 older(['clock_in', '08:00'], ['clock_out', '17:00']);
 ahead['a kept end that is still to come'] = await correctAt('13:00', ['clock_in', '08:00'], startAt('07:30'));
 

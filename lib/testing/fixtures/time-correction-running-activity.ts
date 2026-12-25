@@ -1,39 +1,38 @@
 // A Zeitkorrektur of an activity that still runs, approved before the clock-out
-// (werk-flow/werkflow-planning#1178), in the world of time-correction-day-world.ts. Prints the minutes
-// of every case, the running clock just before each clock-out (werk-flow/werkflow-planning#1189) and
-// the answer to every refused correction as JSON.
+// (werk-flow/werkflow-planning#1178), in the world of `running-time-correction-world.ts`. Prints the
+// minutes of every case, the running clock just before each clock-out
+// (werk-flow/werkflow-planning#1189) and the answer to every refused correction as JSON.
 import assert from 'node:assert/strict';
 import {
-  workerId,
-  workerRecordId,
   adminRecordId,
-  emptyDay,
-  world,
-  rowsOf,
-  text,
-  factsOf,
-  goTo,
-  openRow,
-  fileRequest,
+  approveLatest,
   approveRequest,
   as,
-  onTheWeb,
-  onThePhone,
-  clock,
   boundary,
-  runningSource,
-  approveLatest,
+  clock,
+  clockOuts,
   correct,
-  correctRunning,
-  weekEntries,
   correctListed,
-  minutes,
-  startAt,
+  correctRunning,
   endAt,
-  takeClockOuts,
-  type Submission,
+  factsOf,
+  fileRequest,
+  goTo,
+  minutes,
+  onThePhone,
+  onTheWeb,
+  openRow,
+  rowsOf,
+  runningSource,
+  startAt,
+  startCase,
+  text,
+  weekEntries,
+  workerId,
+  workerRecordId,
   type Row,
-} from './time-correction-day-world';
+  type Submission,
+} from './running-time-correction-world';
 
 /** The request for a deletion of the running activity, as it was stored before this rule. */
 function fileDeletionOfRunning(facts?: Row[]): Row {
@@ -209,16 +208,16 @@ const cases: Record<string, () => Promise<void>> = {
 };
 
 const counts: Record<string, unknown> = {};
-const running: Record<string, ReturnType<typeof takeClockOuts>> = {};
+const running: Record<string, typeof clockOuts> = {};
 for (const [name, play] of Object.entries(cases)) {
-  world.tables = emptyDay();
+  startCase();
   await play();
-  running[name] = takeClockOuts();
+  running[name] = clockOuts;
   counts[name] = await minutes();
 }
 
 // Work made a break before midnight stays one after it, in a view that starts on the next day.
-world.tables = emptyDay();
+startCase();
 await clock('20:00', 'start', 'work');
 await clock('23:00', 'switch', 'work on the job');
 await correct('23:10', {
@@ -256,7 +255,7 @@ const stopping: Record<string, () => Submission> = {
   }),
 };
 async function workAfterBreak(): Promise<void> {
-  world.tables = emptyDay();
+  startCase();
   await clock('07:00', 'start', 'work');
   await clock('07:30', 'switch', 'break');
   await clock('08:00', 'switch', 'work');
@@ -274,7 +273,7 @@ for (const [name, submission] of Object.entries(stopping)) {
 }
 
 // A deletion in the same millisecond as the start, or by a server whose clock is behind the database's.
-world.tables = emptyDay();
+startCase();
 await clock('08:00', 'start', 'work');
 as('employee');
 const removal: Submission = { kind: 'delete', source: runningSource(), proposedFacts: [] };
@@ -284,7 +283,7 @@ refusals['a deletion of work that starts now'] = {
 };
 
 // In that same millisecond a start moved over midnight is refused as at any later time.
-world.tables = emptyDay();
+startCase();
 await clock('24:05', 'start', 'work');
 as('employee');
 const overMidnight: Submission = { ...startAt('23:55'), source: runningSource() };
@@ -294,7 +293,7 @@ refusals['a start over midnight of work that starts now'] = {
 };
 
 // So is one of work that starts at midnight itself, whose start looks like a continuation.
-world.tables = emptyDay();
+startCase();
 await clock('24:00', 'start', 'work');
 goTo('24:15');
 as('employee');
@@ -305,7 +304,7 @@ refusals['a start before the midnight it was recorded at'] = {
 };
 
 // A deletion stored without any time, as that instant once allowed.
-world.tables = emptyDay();
+startCase();
 await clock('08:00', 'start', 'work');
 fileDeletionOfRunning([]);
 goTo('09:00');

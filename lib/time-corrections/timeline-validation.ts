@@ -1,7 +1,7 @@
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkflow/domain/berlin';
 import type { RunningActivity } from '@/lib/time-tracking/segments';
-import { resumesAtBreakEnd } from '@/lib/time-tracking/transition-pairs';
+import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import { applyApprovedTimeCorrections, openFactOf, replacedSegmentIds } from './projection';
 import { isOpenTooLong } from './shift-end';

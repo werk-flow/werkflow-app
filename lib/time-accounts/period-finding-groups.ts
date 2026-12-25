@@ -104,12 +104,13 @@ export type PeriodFindingFix = {
   /** What fixes it, as a to-do that reads right for the fixer and for whoever asks them. */
   instruction: string;
   fixedBy: FindingFixer;
-  /** One screen for the whole group, or each person's own page. */
-  target: { href: string; label: string } | 'person';
+  /** One screen for the whole group, or each person's own page under this link text. */
+  target: { href: string; label: string } | { personLabel: string };
 };
 
 const TIME_ACCOUNT_RULES = { href: '/zeiterfassung/einstellungen', label: 'Zu den Zeitkonto-Regeln' };
 const TIME_HISTORY = { href: '/zeiterfassung?tab=history', label: 'Zum Verlauf' };
+const PERSONNEL_RECORD = { personLabel: 'Personalakte öffnen' };
 
 /** The fix of each kind the period page can point to; a kind decided here or only informing has none. */
 export const PERIOD_FINDING_FIXES: Partial<Record<TimeFindingKind, PeriodFindingFix>> = {
@@ -126,17 +127,29 @@ export const PERIOD_FINDING_FIXES: Partial<Record<TimeFindingKind, PeriodFinding
   missing_schedule: {
     instruction: 'Wochenplan im Arbeitszeitmodell der Person hinterlegen.',
     fixedBy: 'office',
-    target: 'person',
+    target: { personLabel: 'Arbeitszeitmodell öffnen' },
   },
   missing_clock: {
     instruction: 'Fehlende Buchung im Verlauf ergänzen.',
-    fixedBy: 'manager',
+    fixedBy: 'office',
     target: TIME_HISTORY,
   },
   overlap: {
     instruction: 'Überlappende Zeiten im Verlauf korrigieren.',
-    fixedBy: 'manager',
+    fixedBy: 'office',
     target: TIME_HISTORY,
+  },
+  time_outside_employment: {
+    instruction:
+      'Stimmt das Eintritts- oder Austrittsdatum nicht, ändere es in der Personalakte. Ist die Zeit falsch, korrigiere sie im Verlauf.',
+    fixedBy: 'office',
+    target: PERSONNEL_RECORD,
+  },
+  left_since_close: {
+    instruction:
+      'Im letzten Abschluss noch enthalten. Mit der Freigabe zählt die Person in diesem Monat nicht mehr mit. Gib nur frei, wenn Eintritts- und Austrittsdatum stimmen.',
+    fixedBy: 'manager',
+    target: PERSONNEL_RECORD,
   },
   pending_correction: {
     instruction: 'Offene Zeitkorrektur entscheiden.',
@@ -165,13 +178,20 @@ export function canFixFinding(fix: PeriodFindingFix, viewer: FindingViewer): boo
   return true;
 }
 
+/** The text of the link to each person's own page, for a viewer who may open it. */
+export function personLinkLabel(fix: PeriodFindingFix | undefined, viewer: FindingViewer): string | null {
+  return fix && 'personLabel' in fix.target && (viewer.isAdmin || viewer.isOffice)
+    ? fix.target.personLabel
+    : null;
+}
+
 /** Who to ask when the viewer cannot fix the kind. */
 export const FINDING_FIXER_LABELS: Readonly<Record<Exclude<FindingFixer, 'manager'>, string>> = {
   admin: 'Nur Admin',
   office: 'Nur Admin und Büro',
 };
 
-const unallocatedTimeExplanationSchema = z.object({
+const recordedTimeExplanationSchema = z.object({
   minutes: z.number(),
   entries: z.array(
     z.object({
@@ -184,14 +204,14 @@ const unallocatedTimeExplanationSchema = z.object({
   ),
 });
 
-export type UnallocatedTimeExplanation = z.infer<typeof unallocatedTimeExplanationSchema>;
+export type RecordedTimeExplanation = z.infer<typeof recordedTimeExplanationSchema>;
 
 /**
- * The entries of a „Zeit ohne Zuordnung“ finding; null for a calculation
+ * The entries of a finding that lists recorded time; null for a calculation
  * prepared before the entries were stored.
  */
-export function readUnallocatedTime(explanation: Record<string, unknown>): UnallocatedTimeExplanation | null {
-  const parsed = unallocatedTimeExplanationSchema.safeParse(explanation);
+export function readRecordedTime(explanation: Record<string, unknown>): RecordedTimeExplanation | null {
+  const parsed = recordedTimeExplanationSchema.safeParse(explanation);
   return parsed.success ? parsed.data : null;
 }
 

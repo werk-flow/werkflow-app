@@ -1,6 +1,6 @@
 import 'server-only';
 import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
-import { readRecordedTime } from '@/lib/time-corrections/recorded-time';
+import { readRecordedTimeWindow } from '@/lib/time-corrections/recorded-time';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import { mapInWindows } from '@/lib/supabase/query-batches';
 import type { AdminClient } from '@/lib/supabase/admin';
@@ -24,7 +24,7 @@ type DayWindow = {
 
 async function readWindow(admin: AdminClient, window: DayWindow): Promise<TimeEntry[] | null> {
   const { organizationId, userIds, fromMs, toMs } = window;
-  const recorded = await readRecordedTime(admin, {
+  const recorded = await readRecordedTimeWindow(admin, {
     organizationId,
     userIds,
     from: new Date(fromMs).toISOString(),

@@ -4,7 +4,7 @@ import 'server-only';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { openFactOf } from './projection';
-import { readRecordedTime, setsFutureTime } from './recorded-time';
+import { readRecordedTimeWindow, setsFutureTime } from './recorded-time';
 import { correctionTimelineWindow, validateCorrectionTimeline } from './timeline-validation';
 import { isTimeCorrectionSnapshot, type TimeCorrectionSnapshot, type TimeCorrectionSource } from './types';
 
@@ -64,7 +64,7 @@ export async function checkCorrectionTimeline(
   if (candidates.some(({ before, proposed }) => setsFutureTime(before.facts, proposed.facts)))
     return { success: false, error: 'future_timestamp' };
   const { affectedDays, from, to, userIds } = window;
-  const recorded = await readRecordedTime(createSupabaseAdminClient(), {
+  const recorded = await readRecordedTimeWindow(createSupabaseAdminClient(), {
     organizationId,
     userIds,
     from,

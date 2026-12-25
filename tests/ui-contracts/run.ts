@@ -323,7 +323,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^(next\/link|next\/navigation)$/ }, (args) => {
-              if (args.importer.endsWith('sidebar-link.tsx'))
+              if (
+                args.importer.endsWith('sidebar-link.tsx') ||
+                args.importer.endsWith('document-work-context-row-parts.tsx')
+              )
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
             // The sidebar fit contract renders the real app shell outside a Next.js app. The shell only carries the
@@ -350,6 +353,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('parkplatz-panel.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
+                args.importer.endsWith('billing-row.tsx') ||
                 args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
                 args.importer.endsWith('record-actions.tsx') ||
@@ -359,6 +363,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('settings-nav.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
+                args.importer.endsWith('invoices-list.tsx') ||
                 args.importer.endsWith('list-result-frame.tsx') ||
                 args.importer.endsWith('record-rows.tsx') ||
                 args.importer.endsWith('entity-link-card.tsx') ||
@@ -692,7 +697,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('today-refresh-on-start.tsx'))
                 return { path: join(import.meta.dir, 'today-refresh-service-boundaries.ts') };
             });
-            builder.onResolve({ filter: /^@\/lib\/time-accounts\/actions$/ }, () => ({
+            builder.onResolve({ filter: /^@\/lib\/time-accounts\/(decision-)?actions$/ }, () => ({
               path: join(import.meta.dir, 'time-account-boundaries.ts'),
             }));
             // The standby rule's save waits in the write gate until the spec answers it.

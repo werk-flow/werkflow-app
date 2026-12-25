@@ -774,21 +774,24 @@ test(
   async ({ page }) => {
     const section = page.getByRole('region', { name: 'Laufende Anfrage' });
     await section.getByRole('button', { name: 'Zuweisung öffnen' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Zuweisung', exact: true });
-    const save = dialog.getByRole('button', { name: 'Speichern' });
-    const note = dialog.getByRole('textbox', { name: 'Notiz' });
+    // The open warning hides the parent dialog from assistive technology; the listener goes on then.
+    const dialog = page.getByRole('dialog', { name: 'Zuweisung', exact: true, includeHidden: true });
+    const save = dialog.getByRole('button', { name: 'Speichern', includeHidden: true });
+    const note = dialog.getByRole('textbox', { name: 'Notiz', includeHidden: true });
     await save.focus();
+    await page.keyboard.press('Enter');
+    const warning = page.getByRole('dialog', { name: 'Zuweisung prüfen' });
+    await expect(warning).toBeVisible();
+    await expect.poll(() => warning.evaluate((root) => root.contains(document.activeElement))).toBe(true);
     // When focus returns to the save button, the next control takes it in the same task,
     // as a fast click does while the return still waits for its stable frames.
+    // Only from here on: the end of the save gives the button the focus once before the warning opens.
     await save.evaluate(
       (button, field) => {
         button.addEventListener('focus', () => queueMicrotask(() => field.focus()), { once: true });
       },
       await note.elementHandle(),
     );
-    await page.keyboard.press('Enter');
-    const warning = page.getByRole('dialog', { name: 'Zuweisung prüfen' });
-    await expect(warning).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(warning).toBeHidden();
     // The return holds its target for three frames before it ends; six frames outlast it.

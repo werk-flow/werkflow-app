@@ -1,7 +1,7 @@
 import type { RecordedEntry } from '@/lib/time-corrections/corrected-sessions';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
-import { resumesAtBreakEnd } from '@/lib/time-tracking/transition-pairs';
+import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { TimeActivityInterval } from './types';
 

@@ -61,15 +61,12 @@ function declaredTiming(files: readonly string[]): GroupTimingRequirements {
   const requireReadiness = files.some((file) => readinessSources[file] !== undefined);
   const requiredScenarios = scenariosForFiles(files).map((scenario) => scenario.id);
   const requiredLabSteps = labStepsForFiles(files).map((step) => step.id);
-  // Both keep the checkout's KI organization for the whole run. A neighbour's first KI test replaces it.
-  const ki = files.some((file) => /audit\/visual\/(acceptance-company|references)\.spec\.ts$/.test(file));
   return {
     requireFreshness,
     requireReadiness,
     requiredScenarios,
     requiredLabSteps,
-    exclusive:
-      requireFreshness || requireReadiness || ki || requiredScenarios.length + requiredLabSteps.length > 0,
+    exclusive: requireFreshness || requireReadiness || requiredScenarios.length + requiredLabSteps.length > 0,
   };
 }
 
@@ -494,6 +491,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'client_read_boundaries.sql',
       'equipment_field_documents.sql',
       'equipment_signal_concurrency.sql',
+      'field_contact_signals.sql',
       'email_change_boundaries.sql',
     ],
     ['*'],
