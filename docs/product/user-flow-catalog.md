@@ -126,7 +126,7 @@ This catalog lists the user flows that a test, a golden journey in `lib/testing/
 - `P1-13-F01` — Büro/Admin: öffnen **Arbeitsvorlagen**, sehen in einer Organisation ohne Vorlagen den leeren Zustand „Erste Arbeitsvorlage anlegen“ und erhalten keine automatisch angelegten Produktvorlagen.
 - `P1-13-F02` — Büro/Admin: legen einen Entwurf für Aufträge oder Projekte mit Name und optionaler Beschreibung an; zum Veröffentlichen ist mindestens ein gültiger Arbeitsschritt erforderlich.
 - `P1-13-F03` — Büro/Admin: suchen Vorlagen nach Name oder Beschreibung, filtern nach Zielart und Status und sehen archivierte Vorlagen erst nach bewusstem Einblenden.
-- `P1-13-F04` — Büro/Admin: ergänzen, bearbeiten, sortieren und entfernen Arbeitsschritte, kennzeichnen sie als erforderlich oder optional und gruppieren sie bei Bedarf.
+- `P1-13-F04` — Büro/Admin: ergänzen, bearbeiten, sortieren und entfernen Arbeitsschritte der Art „Aufgabe“ oder „Checkliste“, kennzeichnen sie als erforderlich oder optional und gruppieren sie bei Bedarf.
 - `P1-13-F05` — Büro/Admin: hinterlegen an einem Punkt erwartete Nachweise mit Dokumentkategorie und Beschreibung; dabei entstehen weder Datei, Freigabe noch Unterschrift.
 - `P1-13-F06` — Büro/Admin: planen Material mit Menge, optionalem Lager, Abrechenbarkeit und Notiz und können fehlendes Material oder Lager im Auswahlablauf anlegen; dadurch ändern sich weder Bestand noch Reservierung.
 - `P1-13-F07` — Büro/Admin: planen Fähigkeiten oder Zertifikate aus dem Organisationswortschatz, können fehlende Begriffe im Auswahlablauf anlegen und fordern bei Zertifikaten optional eine Bestätigung.
