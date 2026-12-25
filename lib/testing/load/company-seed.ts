@@ -159,10 +159,18 @@ insert into public.time_entries(organization_id, user_id, entry_type, timestamp,
 select org, user_id, type, pg_temp.at(d, at), 'approved', true, pg_temp.at(d, '17 hours')
 from ids, days, workers, (values ('clock_in', interval '7 hours'), ('clock_out', interval '16 hours')) entry(type, at)
 where n < ${HISTORY_DAYS} and n % 20 = 0;
-insert into public.time_periods(organization_id, period_start_date, period_end_date, state, prepared_by)
-select org, month::date, (month + interval '1 month - 1 day')::date, 'closed', owner
-from ids, generate_series(date_trunc('month', (now() at time zone 'Europe/Berlin') - interval '${HISTORY_DAYS} days'),
+create temp table months as
+select (to_char(month, 'YYYYMM'))::bigint m, month::date starts, (month + interval '1 month - 1 day')::date ends
+from generate_series(date_trunc('month', (now() at time zone 'Europe/Berlin') - interval '${HISTORY_DAYS} days'),
   date_trunc('month', now() at time zone 'Europe/Berlin') - interval '2 months', interval '1 month') month;
+insert into public.time_periods(id, organization_id, period_start_date, period_end_date, state, version, current_close_version_id, prepared_by)
+select pg_temp.id('period', m), org, starts, ends, 'closed', 2, pg_temp.id('close', m), owner from ids, months;
+-- A closed month names the version that closed it. Its calculation is left out: no step reads it.
+insert into public.time_period_close_versions(id, organization_id, period_id, calculation_id, version, source_fingerprint,
+  opening_balance_total_minutes, period_delta_total_minutes, closing_balance_total_minutes, closed_by, closed_at)
+select pg_temp.id('close', m), org, pg_temp.id('period', m), pg_temp.id('calculation', m), 1, md5('a' || m) || md5('b' || m), 0, 0, 0, owner,
+  pg_temp.at(ends, interval '40 hours')
+from ids, months;
 -- Open jobs hold files, never photos: the page would ask the storage for pictures that do not exist.
 insert into public.documents(id, organization_id, storage_path, original_file_name, display_name, mime_type, category, size_bytes, uploaded_by, created_at)
 select pg_temp.id('document', x), org, org || '/seed/' || x, 'datei-' || x, 'Datei ' || lpad(x::text, 6, '0'),
@@ -195,6 +203,7 @@ end $$;
 export const SEEDED_TABLES = [
   'document_links',
   'documents',
+  'time_period_close_versions',
   'time_periods',
   'time_entries',
   'time_segment_events',

@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import {
@@ -98,6 +98,9 @@ function present<Value>(value: Value | null | undefined, name: string): Value {
 }
 
 const evidencePath = (name: string): string => resolve(runDirectory(currentRunKey()), name);
+
+/** Kept in the run's folder: what a test prints stays on the Boat machine. */
+const note = (text: string): void => appendFileSync(evidencePath('morning-notes.log'), `${text}\n`);
 
 function save(): void {
   const { results, limits, counts, recording } = state;
@@ -207,7 +210,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
   test.describe.configure({ mode: 'serial' });
 
   test.afterEach(({}, testInfo) => {
-    console.log(`[morning] ${testInfo.title}: ${Math.round(testInfo.duration / 1000)} s, ${testInfo.status}`);
+    note(`${testInfo.title}: ${Math.round(testInfo.duration / 1000)} s, ${testInfo.status}`);
   });
 
   // After a failure too: five years of rows on a database of Micro's size would hold up the world's
@@ -228,7 +231,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
   test('the company has 40 people with their own sign-ins', async ({ world }) => {
     requireBoatMachine();
     // Before the seed: a run on another stack than the one it was cleared for proves nothing.
-    console.log(`[morning] stack ${JSON.stringify(await stackVersions())}`);
+    note(`stack ${JSON.stringify(await stackVersions())}`);
     state.users = await createPeople(world, berlinDateAtOffset(-5 * 365 - 1));
     expect(state.users.office.length + state.users.field.length).toBe(40);
   });
@@ -243,7 +246,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
     requireBoatMachine();
     await psql(timeSql(world.orgId, world.users.admin.id, world.users.employee.id));
     state.counts = await psql(countsSql(world.orgId));
-    console.log(`[morning] rows and megabytes per table\n${state.counts}`);
+    note(`rows and megabytes per table\n${state.counts}`);
     save();
   });
 
@@ -251,7 +254,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
     requireBoatMachine();
     const users = present(state.users, 'the people');
     state.limits = await limitDatabase();
-    console.log(`[morning] limits ${JSON.stringify(state.limits)}`);
+    note(`limits ${JSON.stringify(state.limits)}`);
     state.app = await startApp(APP_PROCESSES);
     const numbers = await psql(
       `select job_number, id from public.jobs where organization_id = '${world.orgId}' and job_number ~ '^AUF-\\d{1,2}$';`,
@@ -300,7 +303,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
       onlyReplay: surplus(replayRequests, browserRequests),
       unknownRsc: state.recording.unknownRsc,
     };
-    console.log(`[morning] browser and replay at the gateway ${JSON.stringify(difference, null, 1)}`);
+    note(`browser and replay at the gateway ${JSON.stringify(difference, null, 1)}`);
     writeFileSync(
       evidencePath('morning-replay-check.json'),
       JSON.stringify({ difference, journey }, null, 1),
@@ -349,7 +352,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
   test('the numbers stand in the run', async ({}, testInfo) => {
     requireBoatMachine();
     const table = reportTable(state.results, present(state.limits, 'the limits'));
-    console.log(`[morning] ${table}`);
+    note(`${table}`);
     writeFileSync(evidencePath('morning-clock-in.md'), table);
     await testInfo.attach('morning-clock-in.md', { body: table, contentType: 'text/markdown' });
     await testInfo.attach('morning-clock-in.json', {
