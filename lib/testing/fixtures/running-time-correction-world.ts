@@ -35,8 +35,9 @@ export const otherJobId = id(6);
 const accessToken = 'fixture-access-token';
 const DAY = '2026-11-04';
 
-/** The instant of a Berlin wall time; hours from 24 on belong to the next day. */
+/** The instant of a Berlin wall time; hours from 24 on belong to the next day. An instant stays as it is. */
 export function at(time: string): string {
+  if (time.includes('T')) return time;
   const [hours = 0, minutes = 0, seconds = 0] = time.split(':').map(Number);
   const date = addLocalDays(DAY, Math.floor(hours / 24));
   const wall = `${String(hours % 24).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
@@ -590,11 +591,11 @@ export const correctRunning = (
   );
 
 /** The entries of the day and the next one, or of the next one alone, as the person's own week lists them. */
-export async function weekEntries(from = '00:00') {
+export async function weekEntries(from = '00:00', until = '48:00') {
   as('employee');
   const window = await readTimeEntriesWindow(
     { userId: workerId, orgId: ORGANIZATION_A, role: 'employee', isManagerOrAbove: false },
-    { fromTimestamp: Date.parse(at(from)), toTimestamp: Date.parse(at('48:00')) - 1, userId: workerId },
+    { fromTimestamp: Date.parse(at(from)), toTimestamp: Date.parse(at(until)) - 1, userId: workerId },
   );
   assert.ok(window.success);
   return window.entries;
