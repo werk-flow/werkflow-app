@@ -75,9 +75,15 @@ test('without a stored login Büro learns who sets it up, with no link', async (
 });
 
 test('the choices show a skeleton while they load and a retry when they fail', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
   const loading = await openShop(page, { role: 'admin', choices: 'held' }, 'job');
   await expect(loading.locator('[aria-busy="true"]')).toBeVisible();
   await expect(loading.getByRole('button', { name: 'Shop öffnen' })).toHaveCount(0);
+  // The way out stands on a phone too, before anything has arrived.
+  await expect(loading.getByRole('button', { name: 'Abbrechen', exact: true })).toBeVisible();
+  // The Auftrag is fixed, so only the wholesaler is asked, here and once the choices arrive.
+  await expect(loading.getByText('Großhändler', { exact: true })).toBeVisible();
+  await expect(loading.getByText('Bestellen für', { exact: true })).toHaveCount(0);
 
   const failed = await openShop(page, { role: 'admin', choices: 'failed' }, 'job');
   await expect(failed.getByText('Die Großhändler konnten nicht geladen werden')).toBeVisible();
