@@ -229,7 +229,7 @@ test('an assertion counts only where it must run and must see something', () => 
 });
 
 // A phone's keyboard can drop letters. Unchecked, the run fails some steps later and names a step that is fine.
-const TYPES_ADDRESS = /inputText: (\S+@example\.com)\n(?: *#.*\n)*(.*)/g;
+const TYPES_ADDRESS = /inputText: "?([^\s"]+@example\.com).*\n(?: *#.*\n)*(.*)/g;
 const uncheckedAddresses = (source: string): string[] =>
   [...source.matchAll(TYPES_ADDRESS)].flatMap(([, address = '', next = '']) =>
     next.trim() === `- assertVisible: (?-i:${address})` ? [] : [address],
@@ -242,14 +242,16 @@ test('every address a flow types is checked before the next step', () => {
   );
   expect(sources.flatMap(uncheckedAddresses)).toEqual([]);
   expect(sources.join('').match(TYPES_ADDRESS)?.length).toBeGreaterThan(1);
-  expect(uncheckedAddresses('- inputText: a@example.com\n- pressKey: Enter\n')).toEqual(['a@example.com']);
+  for (const typed of ['a@example.com', '"a@example.com\\n"', 'a@example.com # typed'])
+    expect(uncheckedAddresses(`- inputText: ${typed}\n- pressKey: Enter\n`)).toEqual(['a@example.com']);
 });
 
 // "CI ran it on both platforms" needs no report: Maestro gets the whole folder on each platform, and
 // its failure ends the job. These lines of run.ts carry that; a filter or a lost platform changes one.
 const RUNS_EVERY_FLOW = [
   "await logged( name, MAESTRO, [ ...['--device', id, 'test', '--test-output-dir', results], ...['-e', `APP_ID=${applicationId}`], ...(checks ? [join(import.meta.dir, 'steps/keyboard-ready.yaml')] : []), ...files, ],",
-  '} catch (error) { if (!checks || says().includes(KEYBOARD_PASSED)) throw error;',
+  '} catch (error) { const driver = driverErrors(',
+  'if (!checks || !KEYBOARD_FAILED.test(says())) throw error;',
   "const folder = join(import.meta.dir, 'flows');",
   'const flows = readdirSync(folder).map((name) => join(folder, name));',
   'const runFlows = (name: string): Promise<void> => maestro(name, flow ? [resolve(flow)] : flows);',

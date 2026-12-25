@@ -39,6 +39,7 @@ tags:
 - pressKey: Enter
 - waitForAnimationToEnd
 - inputText: Richtig-2026
+- assertVisible: •+.?
 - pressKey: Enter
 - runFlow: ../steps/signed-in.yaml
 - tapOn: Mehr
