@@ -123,10 +123,6 @@ describe('runningActivity', () => {
     kind: 'break',
     allocationKind: 'none',
     jobId: null,
-    internalType: null,
-    travelRoute: null,
-    travelRole: null,
-    standbyContext: null,
     startedAt: '2026-09-01T20:00:00.000Z',
     endedAt: null,
   };
