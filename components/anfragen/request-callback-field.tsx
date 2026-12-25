@@ -32,7 +32,7 @@ export function RequestCallbackField({
   disabled,
 }: RequestCallbackFieldProps) {
   return (
-    <Field label="Rückruf bis" htmlFor={`${idPrefix}-callback-date`} error={error}>
+    <Field density="form" label="Rückruf bis" htmlFor={`${idPrefix}-callback-date`} error={error}>
       <div className="grid gap-2">
         <div className="flex flex-wrap gap-2">
           {CALLBACK_CHOICES.map((choice) => (

@@ -26,7 +26,7 @@ import {
   typeIntoDatePicker,
   visibleText,
 } from './shared';
-import { settledBeforeTimeout } from './interaction';
+import { dismissDialog, settledBeforeTimeout } from './interaction';
 import { getEmployeeRecordById, type PersistedEmployeeRecord } from '../db/personnel';
 
 /**
@@ -404,8 +404,7 @@ export async function editConditionWeeklyHours(
   weeklyHours: string,
 ): Promise<void> {
   const row = conditionRow(page, validFromLabel).first();
-  await conditionActionsButton(row, validFromLabel).click();
-  await page.getByRole('menuitem', { name: SHARED_COPY.action.edit }).click();
+  await row.getByRole('button', { name: `Kondition vom ${validFromLabel} bearbeiten`, exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Kondition bearbeiten' })).toBeVisible();
   await page.locator('#condition-weekly-hours').fill(weeklyHours);
   await page.getByRole('dialog').getByRole('button', { name: SHARED_COPY.action.save, exact: true }).click();
@@ -584,6 +583,44 @@ export async function addWorkScheduleViaDialog(
       throw error;
     }
   }
+}
+
+/** Opening a stored week and correcting a field must leave its original values untouched on Escape. */
+export async function inspectScheduleEditor(page: Page, validFrom: string): Promise<void> {
+  const edit = page.getByRole('button', {
+    name: `Wochenplan ab ${isoToGermanDate(validFrom)} bearbeiten`,
+    exact: true,
+  });
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: 'Wochenplan bearbeiten' });
+  const monday = dialog.getByLabel('Montag', { exact: true });
+  const sunday = dialog.getByLabel('Sonntag', { exact: true });
+  await expect(monday).toHaveValue('8');
+  await expect(sunday).toHaveValue('0');
+  await monday.fill('6,5');
+  await expect(dialog).toContainText('Summe: 38 Std. 30 Min. pro Woche.');
+  await sunday.fill('25');
+  const save = dialog.getByRole('button', { name: SHARED_COPY.action.save, exact: true });
+  await save.click();
+  await expect(sunday).toBeFocused();
+  await expect(sunday).toHaveAttribute('aria-invalid', 'true');
+  const error = dialog.getByRole('alert');
+  await expect(error).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        error.evaluate((message) => {
+          const body = message.closest('[data-slot="dialog-body"]')?.getBoundingClientRect();
+          const bounds = message.getBoundingClientRect();
+          return body && bounds.top >= body.top && bounds.bottom <= body.bottom;
+        }),
+      { message: 'The entire Sunday error stays inside the scrolling form above Save' },
+    )
+    .toBe(true);
+  await expect(monday).toHaveValue('6,5');
+  await dismissDialog(dialog);
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeFocused();
 }
 
 /** The holiday-region select on the time settings. */

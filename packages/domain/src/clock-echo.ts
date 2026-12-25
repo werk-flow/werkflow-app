@@ -1,6 +1,6 @@
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { LiveClockState } from './clock-state';
-import { liveMinutes } from './live-minutes';
+import { liveMinutes, todayRunningSince } from './live-minutes';
 import { isUncountedStandby } from './standby-working-time';
 
 /** What an accepted transition says about the clock, as far as the echo needs it. */
@@ -31,7 +31,10 @@ export function applyTransitionEcho(
 ): LiveClockState {
   if (result.outcome !== 'active' && result.outcome !== 'ended') return previous;
   const now = at.toISOString();
-  const elapsedMinutes = liveMinutes(0, previous.isClockedIn ? previous.statusStartedAt : null, at.getTime());
+  const runningSince = previous.isClockedIn
+    ? todayRunningSince(previous.statusStartedAt, at.getTime())
+    : null;
+  const elapsedMinutes = liveMinutes(0, runningSince, at.getTime());
   const wasBreak = previous.status === 'on_break';
   const previousKind = previous.currentActivity?.kind;
   const countIf = (kind: typeof previousKind) => (previousKind === kind ? elapsedMinutes : 0);

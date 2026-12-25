@@ -3,6 +3,7 @@ import type { TurnEvent } from '@/components/ki/turn-client';
 import type { AiThreadSummary } from '@/lib/ai/thread-types';
 import type { KiStarter } from '@/lib/ui/ki-starters';
 import { KI_DISCLAIMER, KI_LEAD } from '@/lib/ui/ki-notes';
+import { kiComposer } from '../golden/support/steps/ki';
 import { openContractFixture } from './open-fixture';
 
 // The WerkFlow KI start (werk-flow/werkflow-planning#862): the greeting goes by the Berlin hour and the
@@ -344,6 +345,7 @@ test('while the page loads, the start draws all that needs no read and holds pla
   const field = main.locator('textarea');
   await expect(field).toHaveAttribute('placeholder', 'Frag etwas oder beschreib, was ich vorbereiten soll …');
   expect(await field.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
+  await expect(kiComposer(page), 'a journey types only into the live composer').toHaveCount(0);
   // Nothing else of the conversation waits: its visible placeholders are the questions' only.
   const visibleSkeletons = (scope: Locator) =>
     scope.locator('[data-slot="skeleton"]').filter({ visible: true }).count();

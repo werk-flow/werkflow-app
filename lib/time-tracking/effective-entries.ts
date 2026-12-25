@@ -7,6 +7,11 @@ type EffectiveEntryOptions = {
   sameLocalDayOnly?: boolean;
 };
 
+/** Whether the entry counts as time: neither a rejected one nor one whose deletion waits for approval. */
+export function countsAsTime({ status }: Pick<TimeEntry, 'status'>): boolean {
+  return status !== 'rejected' && status !== 'pending_delete';
+}
+
 /** Time entries in their canonical order (compareTimeEntries), as a new array. */
 export function sortTimeEntries(entries: TimeEntry[]): TimeEntry[] {
   return [...entries].sort(compareTimeEntries);
@@ -17,7 +22,7 @@ export function getEffectiveTimeEntries(entries: TimeEntry[], options?: Effectiv
 
   return sortTimeEntries(
     entries.filter((entry) => {
-      if (entry.status === 'rejected' || entry.status === 'pending_delete') {
+      if (!countsAsTime(entry)) {
         return false;
       }
 

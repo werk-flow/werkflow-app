@@ -50,6 +50,8 @@ Phone work that starts without signal syncs through versioned JSON route handler
 
 Keep field-sync handlers as adapters: parse the request, resolve the caller, call a domain core and map its result. The web page and Server Action call the same cores as the v1 handler. Tier 2: `field-sync/core-only` in `eslint-rules/field-sync-rules.mjs` rejects imports from `lib/supabase/`, `@supabase/*` and modules with a top-level `'use server'` directive anywhere under `app/api/field-sync/`. It checks static imports, re-exports and literal dynamic imports or `require` calls, resolving local aliases and relative paths.
 
+Start every v1 handler with `refuseOutdatedApp` (`lib/field-sync/app-version.ts`), which asks a phone app below its platform's minimum version to update. Tier 2: `lib/field-sync/app-version-http.test.ts` walks the route files and fails on a handler without it. A `HEAD` handler of its own answers only `405`. Never decide access by an app's version: a request without the headers passes.
+
 ### Never
 
 Do not put database access or domain rules in a field-sync handler.
@@ -94,7 +96,8 @@ netcup has no `/dev/kvm` and is no Mac, so it runs neither emulator. There, run 
 - **One flow.** `bun apps/mobile/e2e/run.ts <android|ios> --no-build apps/mobile/e2e/flows/<flow>.yaml` runs it on the app you built last. Run `bun apps/mobile/e2e/tools.ts maestro` once before, which installs the pinned Maestro; it needs Java 17.
 - **The device.** An attached Android device or emulator, or a booted simulator, is used as it is. Otherwise Android boots the pinned emulator (`bun apps/mobile/e2e/tools.ts emulator`, x64 Linux with `/dev/kvm`) and iOS the first iPhone of the newest runtime. The pinned emulator counts a touch as a long press only after 1.5 s, so a tap that a slow start holds for less stays a tap; on your own device Android's setting holds. It also runs offline, so no update of Google's disturbs a flow; your own device keeps its network. A device the job started gets one check before the first flow (`apps/mobile/e2e/steps/keyboard-ready.yaml`): it types into the email field until the text stands there, because a new phone's keyboard drops letters while it sets itself up.
 - **The stand-in server** (`apps/mobile/e2e/stand-in.ts`) plays Supabase Auth and the day read. Each made-up person gets one answer, such as `gesperrt@example.com` a `forbidden`. Its answers pass the schemas of `@werkflow/contracts`, and `apps/mobile/src/stand-in.test.ts` runs the app's session against it without a device. To use the test app by hand, start it with `bun apps/mobile/e2e/stand-in.ts` and, on Android, run `adb reverse tcp:4698 tcp:4698`.
-- **A flow** finds screens by `testID` and controls by accessibility label, never by position or colour. Its one tag is the id of the user flow it covers.
+- **A flow** finds screens by `testID` and controls by accessibility label, never by position or colour.
+- **Add a flow (Tier 2).** Name its file and each screen it needs in a row of `apps/mobile/e2e/field-flows.ts`, and tag the file with that row's id only. Every flow file and every screen of the app needs a row. On Android and on iOS the file asserts something visible, and one of the row's files asserts each screen, outside the shared steps. `lib/conventions/field-flows.test.ts` names what is missing.
 - **Permissions (Tier 2).** The job fails when the built app asks for an Android permission or holds an iOS usage description that `apps/mobile/e2e/permissions.ts` does not name with a reason, and when the list names one the app lost.
 - **Logs** are in `.agent-logs/mobile/<platform>/`, and in the job's evidence when it fails.
 
@@ -103,7 +106,7 @@ CI runs both platforms once per landing, in the integration run, as the jobs `an
 - **What selects them** (`lib/testing/selection/device-selection.ts`): the app, a workspace package it imports, a `bun.lock` change in its installed tree, and the jobs' own workflows, actions and scripts. `app/api/field-sync/**`, `lib/field-sync/**`, `lib/org/action-context.ts` and `supabase/migrations/**` do not select them, because the flows talk to the stand-in: what both sides promise lies in the contracts package.
 - **A phone failure never blocks a web release.** The full run leaves both jobs out. The nightly's `Phone app` job runs them on `main` instead and reaches its alert (`.github/workflows/mobile.yml`). Only that job saves the compiler caches a landing restores.
 - **A runner without a phone** (the stand-in and the mirror) fails a run that selects them. It never reports them passed.
-- To prove a change of the jobs before it lands, push a temporary branch whose workflow calls `mobile.yml`, and delete the branch afterwards.
+- To prove a change on a phone before it lands, push a temporary branch whose workflow calls `mobile.yml`, and delete the branch afterwards. While you diagnose, pass `platform: android` or `platform: ios`. For pictures of a passed run pass `keep_evidence: true`, never a second job that builds the app again. Run both phones once, on the finished head.
 
 ### Native changes
 

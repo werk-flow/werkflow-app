@@ -13,7 +13,7 @@ import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { toTimeEntries } from './types';
 import { deriveCurrentClockState } from './helpers';
 import { loadPersonCorrections } from '@/lib/time-corrections/person-corrections';
-import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
+import { correctedEntriesInWindow, correctionsReadFrom } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import {
   buildCanonicalClockState,
@@ -191,7 +191,7 @@ async function readTodaysCorrections(
       organizationId: input.organizationId,
       userId: input.userId,
       employeeRecordId: getOwnEmployeeRecordId(input.userId, input.organizationId),
-      from: input.dayStart.toISOString(),
+      from: correctionsReadFrom(input.dayStart.toISOString()),
       to: input.dayEnd.toISOString(),
     });
   } catch (error) {
@@ -247,6 +247,7 @@ export async function getCurrentClockState(
           totals,
           session: canonicalDay.openSession,
           day: canonicalDay,
+          applications,
           now,
         })
       : await buildLegacyClockState(admin, { organizationId, currentState: legacyState, totals, now });

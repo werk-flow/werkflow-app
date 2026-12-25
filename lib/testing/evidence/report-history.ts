@@ -24,12 +24,14 @@ const historyReportSchema = z.object({
   target: z.enum(['local', 'cloud']),
   status: z.enum(['running', 'passed', 'failed']),
   scope: z.enum(['selected-groups', 'all-required-groups']),
+  /** Absent in a report written before 2026-12-24. */
+  mergeBase: z.string().optional(),
   selected: z.array(z.string()),
   results: z.array(groupResultSchema),
 });
 export type HistoryReport = z.infer<typeof historyReportSchema> & { snapshot: InputSnapshot };
 
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const DIGEST = /^[a-f0-9]{64}$/;
 const cacheSchema = z.object({
   version: z.literal(CACHE_VERSION),

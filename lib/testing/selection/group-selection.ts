@@ -1,5 +1,6 @@
 import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { DEPENDENCY_GATE_INPUTS } from '../publication/dependency-audit';
+import { reportsOnBase } from './branch-changes';
 import type { ChangeTrigger } from './change-triggers';
 import { scopeEntryOwns, TEST_SCOPE_PREFIXES, type TestGroup } from './test-groups';
 
@@ -187,12 +188,22 @@ function browserSelection(input: ReturnType<typeof browserInput>, group: Indexed
  * support, permission groups by declared scope, the core table, and any group
  * whose own test code changed. When a browser group's latest result
  * failed or was blocked, it selects those browser groups and the groups whose
- * own test code changed instead (repair mode).
+ * own test code changed instead (repair mode), unless the merge base is new.
  */
 type GroupSelectionRequest = {
   mode: 'change' | 'release';
   changedFiles: readonly string[];
+  /**
+   * The changed registries whose change stays inside their rows (`REGISTRY_ROWS`, ci-plan.ts). Such a
+   * change selects the runner pilots and no group that merely imports the registry.
+   */
+  rowChanges?: readonly string[];
   unresolvedGroupIds: readonly string[];
+  /**
+   * No automatic plan ran on the current merge base with main, so no plan covers the rest of the
+   * branch there: the unresolved groups run beside the change's own groups, never instead of them.
+   */
+  newBase?: boolean;
 };
 
 export function groupSelections(
@@ -226,21 +237,25 @@ function selectGroups(
   sharedSupport: ReadonlySet<string>,
 ): Map<string, GroupSelection> {
   const selections = new Map<string, GroupSelection>();
-  const repairing = groups.some(
-    (group) =>
-      isBrowser(group) && group.trigger !== 'release-only' && input.unresolvedGroupIds.includes(group.id),
-  );
-  const browserInputs = input.changedFiles.map((file) => browserInput(file, sharedSupport));
+  const rowChanges = input.rowChanges ?? [];
+  const contentChanges = input.changedFiles.filter((file) => !rowChanges.includes(file));
+  const repairing =
+    !input.newBase &&
+    groups.some(
+      (group) =>
+        isBrowser(group) && group.trigger !== 'release-only' && input.unresolvedGroupIds.includes(group.id),
+    );
+  const browserInputs = contentChanges.map((file) => browserInput(file, sharedSupport));
   const runnerChanges = browserInputs.filter((file) => file.runner).map((file) => file.file);
   for (const group of groups) {
     if (input.mode === 'release') {
       selections.set(group.id, { reason: 'Release coverage', changedFiles: [] });
     } else if (group.trigger === 'release-only') {
       // The author of a sweep or a capture gets feedback on the change; a wall-clock group never runs in it.
-      const testChanges = ownTestChanges(group, input.changedFiles);
+      const testChanges = ownTestChanges(group, contentChanges);
       // A layout sweep also runs when a page, tab or dialog it audits, or a file only a few sweeps render,
       // changed; the visual references when any file but test code, docs and tooling changed.
-      const surfaceChanges = input.changedFiles.filter((file) =>
+      const surfaceChanges = contentChanges.filter((file) =>
         group.id === VISUAL_REFERENCE_GROUP
           ? !isTestInput(file) && !RENDERS_NOTHING.test(file)
           : group.rendered.has(file),
@@ -276,17 +291,23 @@ function selectGroups(
     } else if (repairing) {
       // A repair absorbs shared product changes into its baseline, but never a group's own test code:
       // until 2026-10-16 a spec rewritten during a repair became baseline without ever running.
-      const testChanges = ownTestChanges(group, input.changedFiles);
+      const testChanges = ownTestChanges(group, contentChanges);
       if (testChanges.length)
         selections.set(group.id, { reason: 'Test execution dependency changed', changedFiles: testChanges });
-    } else if (RUNNER_PILOTS.has(group.id) && runnerChanges.length) {
-      selections.set(group.id, { reason: 'Runner integration pilot', changedFiles: runnerChanges });
     } else {
-      const reasons = browserInputs
-        .map((file) => ({ file: file.file, reason: browserSelection(file, group) }))
-        .filter(({ reason }) => reason !== undefined);
-      const first = reasons[0]?.reason;
-      if (first) selections.set(group.id, { reason: first, changedFiles: reasons.map(({ file }) => file) });
+      // A pilot also ran on the rows, whatever else selects it: `passedSinceSelection` compares both.
+      const pilot = RUNNER_PILOTS.has(group.id);
+      const selecting =
+        pilot && runnerChanges.length
+          ? runnerChanges.map((file) => ({ file, reason: 'Runner integration pilot' }))
+          : browserInputs.flatMap((file) => {
+              const reason = browserSelection(file, group);
+              return reason === undefined ? [] : [{ file: file.file, reason }];
+            });
+      if (pilot) selecting.push(...rowChanges.map((file) => ({ file, reason: 'Runner integration pilot' })));
+      const [first] = selecting;
+      if (first)
+        selections.set(group.id, { reason: first.reason, changedFiles: selecting.map(({ file }) => file) });
     }
   }
   return selections;
@@ -333,6 +354,8 @@ export function measuredGroupsForChange(
 type BaselineReport = {
   status: 'running' | 'passed' | 'failed';
   scope: 'selected-groups' | 'all-required-groups';
+  /** The merge base with origin/main the report ran on. */
+  mergeBase?: string | undefined;
   selected: readonly string[];
   results: readonly { groupId: string; status: 'passed' | 'failed' | 'blocked' }[];
 };
@@ -341,14 +364,16 @@ type BaselineReport = {
  * The report whose snapshot the next change is compared with: the latest
  * passing automatic plan, or the explicit run that passed the last group an
  * automatic plan left unresolved. A verified repair is a new baseline, so
- * groups that share the repaired code are not selected again.
+ * groups that share the repaired code are not selected again. Only reports on the current merge
+ * base count, the plan an explicit run completes included.
  */
 export function selectionBaseline<Report extends BaselineReport>(
   history: readonly Report[],
+  mergeBase: string | undefined,
 ): Report | undefined {
   let baseline: Report | undefined;
   let pending = new Set<string>();
-  for (const report of history) {
+  for (const report of reportsOnBase(history, mergeBase)) {
     const passed = new Set(
       report.results.filter((result) => result.status === 'passed').map((result) => result.groupId),
     );

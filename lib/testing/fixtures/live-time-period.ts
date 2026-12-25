@@ -24,7 +24,7 @@ function creditRules() {
 }
 
 /** November 2026 of one person with this live time: a policy, an account and a job; `rows` replace tables. */
-function seedLiveTimePeriod(time: LiveTime, userId: string | null, rows: InMemoryTables): void {
+export function seedLiveTimePeriod(time: LiveTime, userId: string | null, rows: InMemoryTables): void {
   seedPeriodWorld(
     {
       month: berlinMonth(2026, 11),

@@ -3,7 +3,7 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 // The week views under a break rule that changed midweek: the Zeiterfassung
 // week chart and the Mitarbeiter detail read the week on the client and must
 // resolve each day against the rule version that applied to it.
-import { WeeklyHoursChart } from '@/components/zeiterfassung/weekly-hours-chart';
+import { WeekChart } from '@/components/shared/week-chart';
 import { HoursDisplay } from '@/components/mitarbeiter/hours-display';
 import { MitarbeiterDetailTimeCards } from '@/components/mitarbeiter/mitarbeiter-detail-time-cards';
 import { useMitarbeiterDetailLiveTime } from '@/components/mitarbeiter/use-mitarbeiter-detail-live-time';
@@ -213,7 +213,7 @@ function ZeiterfassungWeek({ breakPolicy, label }: { breakPolicy: BreakPolicy; l
   });
   return (
     <section aria-label={label}>
-      <WeeklyHoursChart
+      <WeekChart
         weekData={weekData}
         todayIndex={todayIndex}
         weekLabel={weekLabel}
@@ -270,7 +270,7 @@ function ZeiterfassungWeekLive() {
       <button type="button" onClick={() => void refetch()}>
         Woche neu laden
       </button>
-      <WeeklyHoursChart
+      <WeekChart
         weekData={weekData}
         todayIndex={todayIndex}
         weekLabel={weekLabel}

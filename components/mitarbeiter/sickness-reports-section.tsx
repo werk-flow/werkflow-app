@@ -71,17 +71,20 @@ export function SicknessReportsSection({ recordId }: { recordId: string }) {
   const sorted = [...(view.data ?? [])].sort((a, b) => b.startDate.localeCompare(a.startDate));
 
   return (
-    <section className="space-y-3" data-testid="sickness-reports-section">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle icon={<Thermometer className="size-4" />}>Krankmeldungen</SectionTitle>
+    <section className="min-w-0" data-testid="sickness-reports-section">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle className="text-foreground" icon={<Thermometer className="size-4" />}>
+          Krankmeldungen
+        </SectionTitle>
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="gap-1.5"
+          aria-label="Krankmeldung erfassen"
           onClick={() => setDialogState({ mode: 'record' })}
         >
-          <Plus className="size-3.5" />
-          Krankmeldung erfassen
+          <Plus className="size-4" />
+          <span className="hidden sm:inline">Krankmeldung erfassen</span>
+          <span className="sm:hidden">Erfassen</span>
         </Button>
       </div>
 
@@ -99,7 +102,7 @@ export function SicknessReportsSection({ recordId }: { recordId: string }) {
               nextStep="Eine Meldung trägst du über „Krankmeldung erfassen“ ein."
             />
           ) : (
-            <ul className="grid gap-2">
+            <ul className="divide-y">
               {sorted.map((report) => (
                 <SicknessReportRow key={report.id} report={report} setDialogState={setDialogState} />
               ))}
@@ -131,7 +134,7 @@ function SicknessReportRow({
   setDialogState: (state: DialogState) => void;
 }) {
   return (
-    <li className="rounded-md border px-3 py-2.5" data-sickness-report={report.id}>
+    <li className="py-2.5" data-sickness-report={report.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

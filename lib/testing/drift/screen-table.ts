@@ -19,13 +19,14 @@ type Mockup =
   | 'ki-start';
 
 /** The part a screen renders as its root (#998). */
-type PagePattern = 'list-page' | 'record-page' | 'form' | 'chat-page' | 'chat-panel';
+type PagePattern = 'list-page' | 'record-page' | 'form' | 'dialog' | 'chat-page' | 'chat-panel';
 
 /** A screen without a mockup of its own takes its pattern's. */
 const PATTERN_MOCKUP: Readonly<Record<PagePattern, Mockup>> = {
   'list-page': 'auftraege',
   'record-page': 'auftrag',
   form: 'formular',
+  dialog: 'formular',
   'chat-page': 'ki-chat',
   'chat-panel': 'ki-start',
 };
@@ -54,6 +55,7 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-kalender': list('kalender'),
   'employee-kalender': list('kalender'),
   'admin-auftraege': list('auftraege'),
+  'dialog-auftrag-erstellen': { pattern: 'dialog' },
   'employee-auftraege': list('auftraege'),
   'admin-auftrag': record('auftrag'),
   'employee-auftrag': record('einsatz'),
