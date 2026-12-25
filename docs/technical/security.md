@@ -61,11 +61,11 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - **Auth links.** No browser client reads a URL session (`auth-url-session.spec.ts`). A GET redeems an invite only after a code exchange in that request; a reset hash waits in an httpOnly cookie for the reset page's click (`lib/auth/recovery-link.ts`).
 - **Email in URLs.** No URL carries a provider message or email address. The next step reads the address from an httpOnly cookie scoped to its page (`lib/auth/address-cookies.ts`), the invite row, or the session.
 - **Page routing.** `proxy.ts` sends sessionless visitors away from every authenticated area; route new ones there. `app/(app)/layout.tsx` rechecks the session and is the authority.
-- **Identity failure.** An identity check that cannot complete is a failure, never a signed-out caller and never access: a page shows the error page, a route handler a private 500 or 503, the auth callback `/auth/unavailable`. The proxy passes the request on. `lib/auth/identity-errors.ts` classifies Auth failures for proxy and server.
+- **Identity failure.** An identity check that cannot complete is a failure, never a signed-out caller and never access: a page shows the error page, a route handler a private 500 or 503, the auth callback `/auth/unavailable`. The proxy passes the request on. `lib/auth/identity-errors.ts` classifies Auth failures.
 - **Phone sessions.** The app encrypts its tokens, the key only in the Keychain or Android's Keystore, and binds each request to person, organization and sign-in. Only Auth's or the server's refusal ends a session. No request follows a redirect. A sign-out offline or with an ended access token leaves the session at Auth ([architecture](architecture.md#sign-in-and-session)).
 - **Redirects.** A return destination goes through `resolveSafeReturnPath` (same-origin path), after sign-in (`?next=`) through `readReturnPath`. An invite code is a UUID before the app echoes it.
 - **Organization.** The cookie and `X-WerkFlow-Organization` are hints; the server selects only a current membership ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header)).
-- **Joining.** Join codes are cryptographically random and create only a join request; an Admin or Büro approval in that organization creates the membership, in one database function.
+- **Joining.** Join codes are cryptographically random and create only a join request; an Admin or Büro approval there creates the membership in one database function.
 - **Cross-organization writes.** Check organization and applicable person against the caller. Validated same-organization operations with mismatched `actorUserId` write nothing (`retry` `unauthenticated`).
 - **Abuse limits.** Each action of `lib/security/rate-limit.ts` passes a limit per subject. A limiter that cannot decide refuses; the health check proceeds. A subject reaches the database only as a keyed hash.
 
@@ -142,12 +142,12 @@ Owner-accepted, until closed.
 
 - The script policy allows `'unsafe-inline'`, so injected inline scripts run: `cacheComponents` rules out a per-request nonce. The `htmlSinkSelectors` lint set keeps product code free of injection points.
 - No edge rate limit covers every request (the owner's Vercel plan decision); the app and Supabase Auth limit only their own operations.
-- The deletion transport lets current members receive a deleted row's identity, never its content.
-- The code step keeps the address up to one hour in an httpOnly cookie scoped to `/verify`.
+- The deletion transport gives current members a deleted row's identity, never its content.
+- The code step keeps the address up to one hour in an httpOnly `/verify` cookie.
 - The `health` edge function has no rate limit; a constant-time 64-hex token bounds it.
 - Member removal refuses a target with recorded time; `P1-33` owns offboarding and asset return.
-- Organization deletion removes stored files after the rows; a file whose delete fails or cannot be rechecked stays under its prefix, logged, unreachable through the app.
-- The dev-tool advisories in `lib/security/dependency-exceptions.json`.
+- Organization deletion removes stored files after the rows; a file whose delete or recheck fails stays under its prefix, logged, unreachable through the app.
+- Dev-tool advisories in `lib/security/dependency-exceptions.json`.
 - A coworker's Arbeitsnachweis detail hides the customer signer's name; an exported report, a job or project document, shows it to all its readers (owner decision, werk-flow/werkflow-planning#241).
 - Unverified without a stronger read token: the R2 buckets' CORS rules and the Vercel environment scopes.
 - In the owner's production session, only the read hook guards `.env.live-backup`'s PROD keys in a checkout. An agent's [bypass secret](machine-setup.md#agent-keys) also opens PROD's protected deployment links, past some of Vercel's firewall and bot protection (werk-flow/werkflow-planning#564).
@@ -171,8 +171,9 @@ Owner-accepted, until closed.
 | Data | Purpose and access | Retention |
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Organization operations, restricted by role and assignment. | Keep history, trash and versions. Before client data is imported, the owner sets contractual retention and deletion; guess no period. |
-| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is a copy outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
-| Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
+| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export leaves the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
+| Account deletion requests | Who, where, when; Admin only. | Until withdrawal or ended access. |
+| Refused phone operations | Refused phone work ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
 | Mail | Invitations, codes and the office's business documents. | The provider keeps its own mail metadata. A delivery stays with its document. |
 | Logs, traces, test artifacts | Diagnosis and test evidence. Fixtures are synthetic. | Limit access; remove secrets from exported evidence. Ignored files are neither encrypted nor auto-purged. |
 | Backups and retained file versions | Recovery. Database backups hold no file bytes. | [The runbook](recovery-and-incidents.md) records coverage and accepted loss. Deleting a live record does not erase a backup. |

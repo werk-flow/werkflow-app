@@ -25,6 +25,10 @@ export const SETTINGS_CARDS = {
     description:
       'Bestätige zuerst dein aktuelles Passwort und hinterlege danach ein neues. Wenn du dein aktuelles Passwort nicht mehr kennst, kannst du den bestehenden Zurücksetzen-Flow verwenden.',
   },
+  accountDeletion: {
+    title: 'Konto löschen',
+    description: 'So läuft es ab, wenn du dein Konto bei WerkFlow löschen lassen willst.',
+  },
   jobColumns: {
     title: 'Sichtbare Spalten',
     description: 'Entscheide pro Organisation selbst, welche Spalten deine Aufträge-Tabelle zeigen soll.',

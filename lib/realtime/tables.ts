@@ -19,6 +19,7 @@ export const REALTIME_TABLES = [
   'organization_exports',
   'organization_invites',
   'organization_join_requests',
+  'account_deletion_requests',
   'organization_members',
   'organization_settings',
   'ai_organization_settings',

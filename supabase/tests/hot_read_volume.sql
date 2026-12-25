@@ -26,7 +26,9 @@ lock table public.clients, public.projects, public.jobs, public.job_assignments,
   public.personnel_documents, public.time_entries, public.planning_occurrences,
   public.planning_occurrence_assignments, public.maintenance_due_work,
   public.time_correction_applications, public.time_correction_application_spans,
-  public.ai_organization_settings, public.ai_thread_items, public.ai_approvals in share row exclusive mode;
+  public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
+  public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
+  public.account_deletion_requests in share row exclusive mode;
 create temp table hot_ids as select gen_random_uuid() run, gen_random_uuid() owner,
   gen_random_uuid() large_org, gen_random_uuid() small_org, gen_random_uuid() large_worker, gen_random_uuid() small_worker;
 grant select on hot_ids to service_role;
@@ -200,20 +202,48 @@ create function pg_temp.seed_corrections() returns void language plpgsql as $$ b
   where application.organization_id in (select large_org from hot_ids union all select small_org from hot_ids);
 end $$;
 -- WerkFlow KI is on in both; each worker has one card that waits. The history's cards expired
--- unanswered or were decided.
+-- unanswered or were decided. The entry that waits is stored last: a walk through its thread stops there,
+-- and would look like one row if it came first.
 create function pg_temp.seed_ki() returns void language sql as $$
   insert into public.ai_organization_settings(organization_id,enabled) select pg_temp.org(o),true from generate_series(1,2) o;
   insert into public.ai_threads(id,organization_id,user_id) select pg_temp.id('thread',o,1),pg_temp.org(o),pg_temp.worker(o)
   from generate_series(1,2) o;
   insert into public.ai_thread_items(organization_id,thread_id,sequence,kind,status,idempotency_key,body)
   select pg_temp.org(o),pg_temp.id('thread',o,1),c,'tool_call','complete','hot:tool:'||c,'{"approval":{"title":"Neue Anfrage"}}'
-  from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
+  from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1) order by c desc;
   insert into public.ai_approvals(organization_id,thread_id,user_id,item_key,tool_call_id,tool_name,arguments,arguments_hash,
     status,created_at,expires_at,decided_at)
   select pg_temp.org(o),pg_temp.id('thread',o,1),pg_temp.worker(o),'hot:tool:'||c,'call-'||c,'anfrage_anlegen','{}',
     md5(c::text)||md5(c::text),case when c%2=0 then 'executed' else 'pending' end::public.ai_approval_status,
     now()-(c-1)*interval '1 day',now()-(c-1)*interval '1 day'+interval '1 day',case when c%2=0 then now() end
   from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
+$$;
+-- What waits in Aufgaben for the worker and the office: a vacation decision and a sickness report of last week,
+-- an Arbeitsnachweis to review and a defect that is due (number 0), and the worker's account deletion request.
+-- The history's vacations were taken or rejected, and the rest was reported, approved and resolved long ago. The
+-- worker's own dispatches have none: their read grows with that person's past, which attention_pending_sets.sql
+-- pins to the row.
+create function pg_temp.seed_attention() returns void language sql as $$
+  insert into public.vacation_requests(organization_id,employee_record_id,requested_by,start_date,end_date,status,decided_by,decided_at)
+  select record.organization_id,record.id,record.user_id,current_date-200-n,current_date-200-n,
+    case when n%2=0 then 'rejected' else 'approved' end,owner,
+    now()-case when n=0 then interval '2 days' else interval '200 days' end
+  from hot_ids, generate_series(1,2) o join public.employee_records record on record.organization_id=pg_temp.org(o) and record.user_id=pg_temp.worker(o),
+    generate_series(0,300) n where (o=1 or n=0);
+  insert into public.sickness_reports(organization_id,employee_record_id,start_date,end_date,status,reported_by,updated_at)
+  select record.organization_id,record.id,current_date-600-n,current_date-600-n,'reported',record.user_id,
+    now()-case when n=0 then interval '1 day' else interval '200 days' end
+  from generate_series(1,2) o join public.employee_records record on record.organization_id=pg_temp.org(o) and record.user_id=pg_temp.worker(o),
+    generate_series(0,300) n where (o=1 or n=0);
+  insert into public.work_artifacts(id,organization_id,job_id,kind,status,current_revision_id,created_by)
+  select pg_temp.id('artifact',o,n),pg_temp.org(o),pg_temp.id('job',o,2000),'defect',
+    case when n=0 then 'submitted' else 'approved' end::public.work_artifact_status,pg_temp.id('evidence',o,n),pg_temp.worker(o)
+  from generate_series(1,2) o, generate_series(0,300) n where (o=1 or n=0);
+  insert into public.work_artifact_defect_details(revision_id,organization_id,description,severity,location,due_date,state,resolution_summary)
+  select pg_temp.id('evidence',o,n),pg_temp.org(o),'Tropft','high','Bad',current_date-1-n,
+    case when n=0 then 'open' else 'resolved' end::public.work_artifact_defect_state,case when n>0 then 'Abgedichtet' end
+  from generate_series(1,2) o, generate_series(0,300) n where (o=1 or n=0);
+  insert into public.account_deletion_requests(organization_id,user_id) select pg_temp.org(o),pg_temp.worker(o) from generate_series(1,2) o;
 $$;
 -- The worker's visits of jobs. Every open job has one that is over and one still to come, in both; the
 -- history's finished jobs had one each. None lies in the measured week.
@@ -257,6 +287,40 @@ select run,run||'/hot-read/trash/'||d,'datei.pdf','Datei '||d,1,owner,now() from
 insert into public.time_entries(organization_id,user_id,entry_type,timestamp,status,is_manual)
 select pg_temp.id('young-company',c,0),pg_temp.id('young-clerk',c,0),'clock_in','2025-11-02T07:00:00Z'::timestamptz+(n*36+c%36)*interval '1 day',
   case when n<=2 then 'pending' else 'approved' end::public.time_entry_status,true from generate_series(1,500) c, generate_series(1,10) n;
+-- Every other measured table as well, one row that waits and nine of the past per thread, plan, job and person.
+-- Statistics that know one row of each make those as selective as the waiting row itself, and the planner may
+-- walk the whole past of a thread or a plan to find it (werk-flow/werkflow-planning#1273).
+create temp table young on commit drop as
+select pg_temp.id('young-company',c,0) company, pg_temp.id('young-clerk',c,0) person, pg_temp.id('young-thread',c,0) thread,
+  pg_temp.id('young-plan',c,0) plan, pg_temp.id('young-row',c,n) id, n, n=1 waits, current_date-n*30 as day, now()-n*interval '30 days' as at
+from generate_series(1,500) c, generate_series(1,10) n;
+insert into public.ai_thread_items(organization_id,thread_id,sequence,kind,status,idempotency_key,body)
+select company,thread,n,'tool_call','complete','hot:tool:'||n,'{}' from young;
+insert into public.ai_approvals(organization_id,thread_id,user_id,item_key,tool_call_id,tool_name,arguments,arguments_hash,
+  status,created_at,expires_at,decided_at)
+select company,thread,person,'hot:tool:'||n,'call-'||n,'anfrage_anlegen','{}',md5(n::text)||md5(n::text),
+  case when waits then 'pending' else 'executed' end::public.ai_approval_status,at,at+interval '1 day',case when not waits then at end from young;
+insert into public.maintenance_due_work(id,organization_id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,
+  due_date,window_start_date,window_end_date,status,scope_outcome,completed_on,created_by,updated_by)
+select id,company,plan,plan,day,day,day-7,day+7,case when waits then 'open' else 'completed' end::public.maintenance_due_status,
+  case when not waits then 'complete'::public.maintenance_scope_outcome end,case when not waits then day end,person,person from young;
+insert into public.vacation_requests(organization_id,employee_record_id,start_date,end_date,status,decided_at)
+select company,person,day,day,case when waits then 'pending' else 'approved' end,case when not waits then at end from young;
+insert into public.sickness_reports(organization_id,employee_record_id,start_date,end_date,updated_at) select company,person,day,day,at from young;
+insert into public.work_artifacts(id,organization_id,job_id,kind,status,current_revision_id,created_by)
+select id,company,plan,'defect',case when waits then 'submitted' else 'approved' end::public.work_artifact_status,id,person from young;
+insert into public.work_artifact_defect_details(revision_id,organization_id,description,severity,location,due_date,state,resolution_summary)
+select id,company,'Tropft','high','Bad',day,case when waits then 'open' else 'resolved' end::public.work_artifact_defect_state,
+  case when not waits then 'Abgedichtet' end from young;
+insert into public.time_correction_applications(id,organization_id,request_id,revision,applied_by,operation_id,source_fingerprint,
+  before_snapshot,applied_snapshot,responsibility_snapshot)
+select id,company,id,1,person,id,md5(n::text)||md5(n::text),'{}','{}','{}' from young;
+insert into public.time_correction_application_spans(application_id,organization_id,snapshot,user_id,span)
+select id,company,'after',person,tstzrange(at,at+interval '8 hours') from young;
+insert into public.personnel_documents(organization_id,employee_record_id,document_id,document_type,access_class)
+select company,person,id,'contract','personnel_standard' from young;
+-- An account deletion request has no past: it goes when it is settled.
+insert into public.account_deletion_requests(organization_id,user_id) select company,person from young where waits;
 -- One visit of one person: a company and a person look as selective as a week, so a planner that is
 -- offered an index of either walks its whole past.
 create function pg_temp.seed_young_visits(p_from integer, p_to integer, p_start timestamptz) returns void language sql as $$
@@ -276,11 +340,23 @@ analyze public.job_assignments;
 analyze public.clients;
 analyze public.documents;
 analyze public.document_links;
+analyze public.ai_thread_items;
+analyze public.ai_approvals;
+analyze public.maintenance_due_work;
+analyze public.vacation_requests;
+analyze public.sickness_reports;
+analyze public.work_artifacts;
+analyze public.work_artifact_defect_details;
+analyze public.time_correction_applications;
+analyze public.time_correction_application_spans;
+analyze public.personnel_documents;
+analyze public.account_deletion_requests;
 -- 40 more in the measured week after the statistics, so a read that forgets the organization shows.
 select pg_temp.seed_young_visits(2,41,'2026-10-05T06:00:00Z');
 select pg_temp.seed_ki();
 select pg_temp.seed_maintenance();
 select pg_temp.seed_corrections();
+select pg_temp.seed_attention();
 select pg_temp.seed_job_visits();
 set local session_replication_role = origin;
 
@@ -320,6 +396,9 @@ do $$ declare
   -- the statistics; every history in the seed is at least ten times larger.
   probe_noise constant integer := 10;
   job_query constant text := '{"page":1,"pageSize":50,"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","sort":"datum","direction":"desc","enabled":true}';
+  -- The first read of Aufgaben for the worker, %s: whether they do office work.
+  first_sets constant text := $q$select public.read_attention_first_sets(%%1$L,%%3$L,%s,(now() at time zone 'Europe/Berlin')::date,
+    now()-interval '60 days',now()+interval '90 days',10000)$q$;
   -- Each read: the tables it bounds by organization, and its statement, where %1$L is the
   -- organization, %2$L its owner and %3$L its worker.
   reads constant jsonb := jsonb_build_object(
@@ -339,10 +418,13 @@ do $$ declare
       and status='pending' order by created_at desc, id limit 1000$q$),
     -- Aufgaben: the handover candidates (lib/attention/handover-tasks.ts).
     'aufgaben-handover-candidates', jsonb_build_array('{jobs,projects}', 'select * from public.list_handover_candidate_projects(%1$L)'),
-    -- Aufgaben: the office's pending sets with the jobs to plan, the due maintenance and the caller's
-    -- waiting WerkFlow KI changes (lib/attention/manager-sets.ts).
-    'aufgaben-office-sets', jsonb_build_array('{jobs,planning_occurrences,maintenance_due_work,ai_approvals}',
-      'select public.read_office_attention_sets(%1$L, %3$L, 10000)'),
+    -- Aufgaben: what waits for the office, the work to hand over, the due maintenance and the caller's own
+    -- WerkFlow KI changes among it (lib/attention/first-sets.ts, readAttentionFirstSets).
+    'aufgaben-office-sets', jsonb_build_array(
+      '{jobs,projects,planning_occurrences,maintenance_due_work,ai_approvals,time_entries,vacation_requests,sickness_reports,work_artifacts,account_deletion_requests}',
+      format(first_sets, 'true')),
+    -- Aufgaben: the same read for a field worker whom nobody named as an approver.
+    'aufgaben-worker-sets', jsonb_build_array('{sickness_reports,work_artifacts}', format(first_sets, 'false')),
     -- Aufträge: the first page of active and of parked work for a manager and an employee
     -- (lib/jobs/list-server.ts). The page also counts the archive, which grows with it by design.
     'auftraege-manager', jsonb_build_array('{jobs,projects}',

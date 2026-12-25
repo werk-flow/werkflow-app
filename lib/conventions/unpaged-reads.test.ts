@@ -45,6 +45,7 @@ const SMALL_ORGANIZATION_TABLES = new Set([
   'organization_members',
   'organization_invites',
   'organization_join_requests',
+  'account_deletion_requests',
   'organization_capabilities',
   'organization_closure_days',
   'organization_qualification_settings',
@@ -98,7 +99,6 @@ const ONE_USER_DAY = "one person's time rows of one day or one open session";
 const REVIEWED_UNPAGED_READS: Readonly<Record<string, string>> = {
   'app/(app)/anfragen/[requestId]/page.tsx::AnfrageDetailPage::client_request_events':
     'the history of one customer request',
-  'lib/attention/actions.ts::deriveOwnNotifications::vacation_requests': `${ONE_EMPLOYEE}, inside the 60-day notification window`,
   'lib/dispatch/server.ts::loadEmployeeDispatchCards::planning_dispatches':
     'the active dispatches of one job',
   'lib/documents/actions.ts::getDocumentDetails::document_versions': 'the versions of one document',

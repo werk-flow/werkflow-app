@@ -40,6 +40,36 @@ export type Database = {
   };
   public: {
     Tables: {
+      account_deletion_requests: {
+        Row: {
+          id: string;
+          organization_id: string;
+          requested_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          organization_id: string;
+          requested_at?: string;
+          user_id: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          requested_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "account_deletion_requests_member_fkey";
+            columns: ["user_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organization_members";
+            referencedColumns: ["user_id", "organization_id"];
+          },
+        ];
+      };
       accounting_export_events: {
         Row: {
           actor_id: string;
@@ -26446,6 +26476,18 @@ export type Database = {
           p_approval_ids: string[];
           p_organization_id: string;
           p_thread_id: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
+      read_attention_first_sets: {
+        Args: {
+          p_follow_ups_until: string;
+          p_is_office: boolean;
+          p_limit: number;
+          p_notices_from: string;
+          p_organization_id: string;
+          p_today: string;
           p_user_id: string;
         };
         Returns: Json;
