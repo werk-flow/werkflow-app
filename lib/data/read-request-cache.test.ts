@@ -3,6 +3,35 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
+import { memoizeRequestRead, withReadRequest } from './read-request-cache';
+
+test('a provided value answers its own arguments in its own GET only, and never replaces a value', async () => {
+  const read = memoizeRequestRead(
+    async (organization: string, day: string) => `read ${organization} ${day}`,
+    {
+      outsideRequest: 'fresh',
+    },
+  );
+  const inGet = <Result>(run: () => Promise<Result>) =>
+    withReadRequest(new Request('http://localhost/api/attention-counts'), run);
+
+  await inGet(async () => {
+    read.provide('provided', 'A', '2026-11-08');
+    expect(await read('A', '2026-11-08')).toBe('provided');
+    expect(await read('B', '2026-11-08')).toBe('read B 2026-11-08');
+    expect(await read('A', '2026-11-09')).toBe('read A 2026-11-09');
+    read.provide('second', 'A', '2026-11-08');
+    read.provide('second', 'B', '2026-11-08');
+    expect(await read('A', '2026-11-08')).toBe('provided');
+    expect(await read('B', '2026-11-08')).toBe('read B 2026-11-08');
+  });
+  expect(await inGet(() => read('A', '2026-11-08'))).toBe('read A 2026-11-08');
+
+  // Outside a GET every read stays fresh, so an action sees its own writes.
+  read.provide('provided', 'A', '2026-11-08');
+  expect(await read('A', '2026-11-08')).toBe('read A 2026-11-08');
+  expect(await inGet(() => read('A', '2026-11-08'))).toBe('read A 2026-11-08');
+});
 
 // Security Tier 2: widening an authorization snapshot's lifetime needs review.
 const root = resolve(import.meta.dir, '../..');
