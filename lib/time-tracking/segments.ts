@@ -128,6 +128,13 @@ function invalidSegmentShape(row: SegmentRow): never {
   throw new Error(`Invalid canonical time segment shape: ${row.id}`);
 }
 
+/** The same activity without its job. */
+export function withoutJob(activity: TimeActivitySelection): TimeActivitySelection {
+  return activity.allocationKind === 'job'
+    ? { ...activity, allocationKind: 'unallocated', jobId: null }
+    : activity;
+}
+
 export function toTimeActivitySelection(segment: TimeSegmentFact): TimeActivitySelection {
   switch (segment.kind) {
     case 'work':
