@@ -6,8 +6,11 @@ import {
   ACCEPTED,
   CLOCKED_OUT_STATE,
   holdDeviceStore,
+  keepLateChain,
   mountClock,
   recorded,
+  recordReplacedSegment,
+  RUNNING_SINCE_SEVEN,
   setNetwork,
   startWithoutNetwork,
   unsentBadge,
@@ -250,49 +253,6 @@ test('a late event shows „Korrektur nötig“, opens the correction with its c
   expect(recorded(server)).toHaveLength(1);
 });
 
-/** Keeps `chain` on the phone as kept clock actions on `base`, its first expecting `base`'s session, and goes online. */
-async function keepLateChain(
-  page: Page,
-  base: typeof RUNNING_CLOCK_STATE,
-  chain: Array<[action: 'switch' | 'end', capturedAt: string]>,
-): Promise<void> {
-  await page.evaluate(
-    ({ userId, organizationId, base, chain }) => {
-      chain.forEach(([action, capturedAt], index) => {
-        const operationId = `50000000-0000-4000-8000-00000000030${index}`;
-        localStorage.setItem(
-          `werkflow:unsent:clock:${String(Date.parse(capturedAt)).padStart(15, '0')}:1:${operationId}`,
-          JSON.stringify({
-            userId,
-            organizationId,
-            operationId,
-            action,
-            selection: action === 'end' ? null : { kind: 'break', allocationKind: 'none' },
-            expectedSessionId: base.sessionId,
-            expectedVersion: base.sessionVersion,
-            capturedAt,
-            triedOnline: false,
-            version: 1,
-            wipeGeneration: '',
-            base: index === 0 ? base : null,
-            readAt: index === 0 ? '2026-11-09T08:59:00.000Z' : null,
-          }),
-        );
-      });
-      window.dispatchEvent(new Event('online'));
-    },
-    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID, base, chain },
-  );
-}
-
-const RUNNING_SINCE_SEVEN = {
-  ...RUNNING_CLOCK_STATE,
-  // The segment the kept clock shows running when the late chain begins.
-  currentSegmentId: 'recovered-segment',
-  clockInTime: '2026-11-09T07:00:00.000Z',
-  statusStartedAt: '2026-11-09T07:00:00.000Z',
-};
-
 test('a late chain without an end on a session the server still holds open offers no correction: the person keeps the times, deletes them, ends the session, then corrects', async ({
   page,
 }) => {
@@ -414,37 +374,12 @@ test('a late chain of a session the server still holds open is settled by one gu
   expect(await unsentOnDevice(page)).toHaveLength(1);
 
   // The recovered segment: its end, recorded the next day, is what the correction replaces.
-  await page.evaluate(
-    ({ userId, organizationId }) => {
-      const piece = (entryType: 'clock_in' | 'clock_out', timestamp: string) => ({
-        id: `piece-${entryType}-${timestamp}`,
-        userId,
-        organizationId,
-        entryType,
-        timestamp,
-        isManual: false,
-        jobId: null,
-        status: 'approved' as const,
-        reviewedBy: null,
-        reviewedAt: null,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-        sourceKind: 'canonical_segment' as const,
-        canonicalSegmentId: 'recovered-segment',
-      });
-      window.clockReplacement = {
-        entries: [
-          piece('clock_in', '2026-11-09T07:00:00.000Z'),
-          piece('clock_out', '2026-11-09T23:00:00.000Z'),
-          piece('clock_in', '2026-11-09T23:00:00.000Z'),
-          piece('clock_out', '2026-11-10T10:00:00.000Z'),
-        ],
-        readFails: false,
-        reads: 0,
-      };
-    },
-    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID },
-  );
+  await recordReplacedSegment(page, [
+    ['clock_in', '2026-11-09T07:00:00.000Z'],
+    ['clock_out', '2026-11-09T23:00:00.000Z'],
+    ['clock_in', '2026-11-09T23:00:00.000Z'],
+    ['clock_out', '2026-11-10T10:00:00.000Z'],
+  ]);
   await correct.click();
   await expect(form.getByLabel('Vorbelegung')).toHaveText(
     'recovered-segment | clock_out | 2026-11-09T15:00:00.000Z',
@@ -509,35 +444,10 @@ test('a guided correction filed as another kind than an edit leaves the recorded
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await page.evaluate(
-    ({ userId, organizationId }) => {
-      const piece = (entryType: 'clock_in' | 'clock_out', timestamp: string) => ({
-        id: `piece-${entryType}-${timestamp}`,
-        userId,
-        organizationId,
-        entryType,
-        timestamp,
-        isManual: false,
-        jobId: null,
-        status: 'approved' as const,
-        reviewedBy: null,
-        reviewedAt: null,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-        sourceKind: 'canonical_segment' as const,
-        canonicalSegmentId: 'recovered-segment',
-      });
-      window.clockReplacement = {
-        entries: [
-          piece('clock_in', '2026-11-09T07:00:00.000Z'),
-          piece('clock_out', '2026-11-10T10:00:00.000Z'),
-        ],
-        readFails: false,
-        reads: 0,
-      };
-    },
-    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID },
-  );
+  await recordReplacedSegment(page, [
+    ['clock_in', '2026-11-09T07:00:00.000Z'],
+    ['clock_out', '2026-11-10T10:00:00.000Z'],
+  ]);
   await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
   await expect(clockStatus(page)).toHaveText('Nicht eingestempelt');
   await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();

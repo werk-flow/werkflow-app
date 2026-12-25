@@ -245,7 +245,10 @@ if ! bun scripts/boat/result-files.ts "$HOME/evidence-new.txt" "$HOME/results.li
   printf '[boat] choosing the result files failed; every new evidence folder comes back whole.\n'
   tr '\n' '\0' < "$HOME/evidence-new.txt" > "$HOME/results.list"
 fi
-tar --create --gzip --file "$HOME/results.tgz" --null --files-from "$HOME/results.list"
+if ! tar --create --gzip --file "$HOME/results.tgz" --null --files-from "$HOME/results.list"; then
+  printf '[boat] packing the results failed, so the run fails.\n'
+  code=1
+fi
 # The last line: the workstation goes on with this exit code even when Boat misses the end (boat-machine.ts).
 printf '[boat] done, exit %s\n' "$code"
 exit "$code"

@@ -18,6 +18,8 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 type SiteAccessContractState = {
   /** The open proposal as the customer page read it. */
   review: SiteAccessReview;
+  /** The customer page could not read the proposal. */
+  unread?: boolean;
   /** What the field work pack rendered of the latest proposal. */
   stateKey: string;
 };
@@ -107,14 +109,18 @@ function useSiteAccessProps(): SiteAccessContractState {
 
 /** The office review the customer page opens for `?zugang=`. */
 export function SiteAccessReviewContractFixture(): React.JSX.Element {
-  const { review } = useSiteAccessProps();
+  const { review, unread } = useSiteAccessProps();
   const [open, setOpen] = useState(false);
   return (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
         <Button onClick={() => setOpen(true)}>Zugangshinweis prüfen</Button>
-        <SiteAccessReviewDialog open={open} onOpenChange={setOpen} read={{ state: 'open', review }} />
+        <SiteAccessReviewDialog
+          open={open}
+          onOpenChange={setOpen}
+          read={unread ? 'failed' : { state: 'open', review }}
+        />
       </main>
     </BannerProvider>
   );
