@@ -4,22 +4,11 @@ import { Eye, X } from 'lucide-react';
 import { useRef, useState, type ReactElement } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
 
 // The preview beside a list of `/inventar` on a wide screen. It shows what the row was read with, so it opens
 // without a request, and it is closed until somebody asks for it: the table then has the whole width.
-
-/** The column of the button that opens a row's preview, where the preview has room. */
-export const PREVIEW_COLUMN_CLASS = 'max-2xl:hidden';
-export const PREVIEW_COLUMN: SkeletonColumn = {
-  id: 'preview',
-  header: hiddenHeader('Vorschau'),
-  action: true,
-  className: PREVIEW_COLUMN_CLASS,
-  skeleton: null,
-};
 
 /**
  * Which row's preview is open. Another tab, page or company, a row that left the list and a narrower window
