@@ -32,7 +32,6 @@ import {
   prepareAndRun,
   rebuiltTreeProblem,
   runOnBoat,
-  withSecondMachine,
   tarPackArguments,
   unavailable,
   unpackResults,
@@ -552,23 +551,6 @@ test('a Ctrl-C during the cleanup after a failed setup never falls back', async 
       async () => undefined,
     ),
   ).toBeUndefined();
-});
-
-test('a setup that ran out of time gets one more machine, and any other end none', async () => {
-  const run = async (...ends: (number | { unavailable: string } | 'setup timed out')[]) => {
-    const outcome = await withSecondMachine(async () => ends.shift() ?? { unavailable: 'a third machine' });
-    return { outcome, unused: ends.length };
-  };
-  expect(await run('setup timed out', 0)).toEqual({ outcome: 0, unused: 0 });
-  expect(await run('setup timed out', 'setup timed out', 0)).toEqual({
-    outcome: { unavailable: 'the setup ran out of time on two Boat machines.' },
-    unused: 1,
-  });
-  expect(await run(1, 0)).toEqual({ outcome: 1, unused: 1 });
-  expect(await run({ unavailable: 'no key.' }, 0)).toEqual({
-    outcome: { unavailable: 'no key.' },
-    unused: 1,
-  });
 });
 
 test('an import never writes through a destination hard link and writes nothing when one file conflicts', () => {

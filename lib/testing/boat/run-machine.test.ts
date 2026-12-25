@@ -9,7 +9,7 @@ import { temporaryDirectory } from '../temporary-directory';
 import { boatClient } from './boat-api';
 import { BoatBudgetRefusal } from './boat-budget';
 import { BOAT_RUNS_FILE, readBoatRuns } from './boat-runs';
-import { acquireMachine, withMachine } from './run-machine';
+import { acquireMachine, withMachine, withSecondMachine } from './run-machine';
 
 function fakeBoat(deleteMs = 0) {
   const calls: string[] = [];
@@ -263,4 +263,21 @@ test("a run's cost record names the commit packing read, though HEAD moved or th
     packed,
   );
   expect(readBoatRuns(join(checkout, BOAT_RUNS_FILE))).toMatchObject([{ head: packed }]);
+});
+
+test('a setup that ran out of time gets one more machine, and any other end none', async () => {
+  const run = async (...ends: (number | { unavailable: string } | 'setup timed out')[]) => {
+    const attempt = async () => ends.shift() ?? { unavailable: 'a third machine' };
+    return { outcome: await withSecondMachine(() => undefined, attempt), unused: ends.length };
+  };
+  expect(await run('setup timed out', 0)).toEqual({ outcome: 0, unused: 0 });
+  expect(await run('setup timed out', 'setup timed out', 0)).toEqual({
+    outcome: { unavailable: 'the setup ran out of time on two Boat machines.' },
+    unused: 1,
+  });
+  expect(await run(1, 0)).toEqual({ outcome: 1, unused: 1 });
+  expect(await run({ unavailable: 'no key.' }, 0)).toEqual({
+    outcome: { unavailable: 'no key.' },
+    unused: 1,
+  });
 });

@@ -38,7 +38,7 @@ import { runScript, shellQuote, type Machine } from './boat-machine';
 import { testedCommit } from './boat-runs';
 import { boatArguments } from './boat-arguments';
 import { gitEnvironment } from './git-environment';
-import { acquireMachine, runLife, withMachine } from './run-machine';
+import { acquireMachine, runLife, withMachine, withSecondMachine } from './run-machine';
 import { groupSecondsOf, readGroupDurations } from '../selection/group-durations';
 
 // `bun run test:verify` runs on a short-lived Boat machine when this workstation has a Boat key
@@ -723,21 +723,6 @@ async function startMachine(
   }
 }
 
-/**
- * Some Boat machines read their disk many times slower than others, so a setup that ran out of time
- * gets one more machine before the run gives Boat up (werk-flow/werkflow-planning#1264).
- */
-export async function withSecondMachine(
-  attempt: () => Promise<BoatOutcome | 'setup timed out'>,
-): Promise<BoatOutcome> {
-  const first = await attempt();
-  if (first !== 'setup timed out') return first;
-  say('Setup ran out of time on this machine; the run starts once more on a new one.');
-  const second = await attempt();
-  if (second !== 'setup timed out') return second;
-  return { unavailable: 'the setup ran out of time on two Boat machines.' };
-}
-
 export async function runOnBoat(input: {
   args: readonly string[];
   repository: string;
@@ -760,7 +745,7 @@ export async function runOnBoat(input: {
   // packRun read the repository with git, so its .git entry exists.
   const form = lstatSync(join(repository, '.git')).isFile() ? 'linked' : 'main';
   const client = retryingStart(boatClient(input.key, boatBudget(input.use)), { signal, log: say });
-  return withSecondMachine(async () => {
+  return withSecondMachine(say, async () => {
     const machine = await startMachine(client, repository, signal);
     if ('unavailable' in machine) return machine;
     return withMachine(
