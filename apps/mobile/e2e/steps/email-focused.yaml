@@ -1,5 +1,5 @@
-# Waits until the email field has the cursor, where the app sets it itself. A busy iPhone simulator can take
-# the keyboard away again, and what is typed then goes nowhere. Only this field's keyboard has a „next“ key.
+# Waits until the email field has the cursor: what is typed without one goes nowhere. On the iPhone only this
+# field's keyboard has a „next“ key.
 appId: ${APP_ID}
 ---
 - runFlow:
