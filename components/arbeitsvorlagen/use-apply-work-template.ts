@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { lazyQualificationWarningDialog } from '@/components/auftraege/shared/qualification-warning';
+import { lazyQualificationWarningDialog } from '@/components/auftraege/shared/qualification-warning-dialog-lazy';
 import { useBanner } from '@/components/ui/banner';
 import { useClientRead, type ReadFailure } from '@/hooks/use-client-read';
 import { usePendingTask } from '@/hooks/use-server-action';

@@ -12,7 +12,7 @@ import {
   type DispatchOverview,
   type DispatchOverviewOccurrence,
 } from '@/lib/dispatch/types';
-import type { usePlanningWarningConfirmation } from './use-planning-warning-confirmation';
+import type { usePlanningWarningConfirmation } from './use-planning-warning-dialog';
 
 export type DispatchPanelBatchPreview = {
   itemCount: number;

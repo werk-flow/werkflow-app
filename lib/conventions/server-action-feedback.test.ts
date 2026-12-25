@@ -3,6 +3,7 @@ import ts from 'typescript';
 import { parseProductSource } from './product-sources';
 import {
   actionImports,
+  componentModule,
   FEEDBACK_OWNER_HOOKS,
   findClientModules,
   isImmediatelyInvoked,
@@ -214,4 +215,24 @@ test('the scan rejects pending state raised by hand before a write and accepts r
       `${state} return async () => { await updateJob('j', {}); setIsSaving(false); }; }`,
     ),
   ).toEqual([]);
+});
+
+test('a lazy dialog stands for the module it downloads, declared in the page or imported', () => {
+  const plant = (name: string, body: string): string => {
+    const file = `components/fixtures/${name}.tsx`;
+    parsedSources.set(file, parseProductSource(file, body));
+    return file;
+  };
+  const dialog = plant('form-dialog', 'export const FormDialog = () => null;');
+  const lazy = `export const lazyForm = lazyDialog(() => import('./form-dialog').then((mod) => mod.FormDialog));`;
+  const opener = plant('opener', lazy);
+  const page = 'components/fixtures/page.tsx';
+  expect(componentModule('lazyForm.Dialog', { file: opener, imports: new Map() })).toBe(dialog);
+  expect(componentModule('lazyForm.Dialog', { file: page, imports: new Map([['lazyForm', opener]]) })).toBe(
+    dialog,
+  );
+  expect(componentModule('FormDialog', { file: page, imports: new Map([['FormDialog', dialog]]) })).toBe(
+    dialog,
+  );
+  expect(componentModule('Local', { file: opener, imports: new Map() })).toBe(opener);
 });

@@ -46,8 +46,11 @@ function resolveModule(importer: string, specifier: string): string | null {
       ? resolve(repositoryRoot, dirname(importer), specifier)
       : null;
   if (base === null) return null;
-  const found = MODULE_EXTENSIONS.map((extension) => `${base}${extension}`).find((path) => existsSync(path));
-  return found === undefined ? null : relative(repositoryRoot, found).replaceAll('\\', '/');
+  const file = relative(repositoryRoot, base).replaceAll('\\', '/');
+  const candidates = MODULE_EXTENSIONS.map((extension) => `${file}${extension}`);
+  return (
+    candidates.find((path) => parsedSources.has(path) || existsSync(resolve(repositoryRoot, path))) ?? null
+  );
 }
 
 /** Parsed sources by file; a scan's probes plant fixture modules here. */
@@ -94,6 +97,42 @@ export function moduleImports(file: string, withTypes = false): ModuleImport[] {
     }
   }
   return imports;
+}
+
+/** `const lazyFormDialog = lazyDialog(() => import('./form-dialog')...)`: the module behind each top-level name. */
+function downloadedModules(file: string): Map<string, string> {
+  const downloads = new Map<string, string>();
+  for (const statement of sourceOf(file).statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const { name, initializer } of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(name) || !initializer) continue;
+      const visit = (node: ts.Node): void => {
+        const [specifier] = ts.isCallExpression(node) ? node.arguments : [];
+        if (
+          ts.isCallExpression(node) &&
+          node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+          specifier &&
+          ts.isStringLiteral(specifier)
+        ) {
+          const target = resolveModule(file, specifier.text);
+          if (target !== null) downloads.set(name.text, target);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(initializer);
+    }
+  }
+  return downloads;
+}
+
+/** The module of a JSX tag; `<lazyFormDialog.Dialog>` is the module that the lazy dialog downloads. */
+export function componentModule(
+  tag: string,
+  { file, imports }: { file: string; imports: ReadonlyMap<string, string> },
+): string {
+  const [name = tag, member] = tag.split('.');
+  const declaredIn = imports.get(name) ?? file;
+  return member === 'Dialog' ? (downloadedModules(declaredIn).get(name) ?? declaredIn) : declaredIn;
 }
 
 /** 'use client' modules and the directive-free product modules they reach. */

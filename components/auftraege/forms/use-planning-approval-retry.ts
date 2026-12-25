@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 import {
   usePlanningWarningConfirmation,
   type PlanningWarningSource,
-} from '@/components/kalender/use-planning-warning-confirmation';
+} from '@/components/kalender/use-planning-warning-dialog';
 import { saveUntilPlanningSettled, type RetryWithPlanningApproval } from './planning-warning-result';
 
 /**

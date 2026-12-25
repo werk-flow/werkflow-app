@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode, type RefObject } from 'react';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
-import { lazyQualificationWarningDialog } from '../shared/qualification-warning';
+import { lazyQualificationWarningDialog } from '../shared/qualification-warning-dialog-lazy';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { knownProjectOption } from '../forms/job-form-options';
 import type { OrgMemberOption } from '../shared/employee-multi-select';

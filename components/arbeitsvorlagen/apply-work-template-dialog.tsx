@@ -2,7 +2,7 @@
 
 import { type ReactElement } from 'react';
 
-import { lazyQualificationWarningDialog } from '@/components/auftraege/shared/qualification-warning';
+import { lazyQualificationWarningDialog } from '@/components/auftraege/shared/qualification-warning-dialog-lazy';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';

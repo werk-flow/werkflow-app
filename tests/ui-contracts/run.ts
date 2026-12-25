@@ -449,7 +449,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 const writes =
                   /(?:use-job-detail-(?:assignments|metadata-fields)|job-detail-(?:relation|delete)-dialogs?|use-edit-project-submit|job-actions-menu)\.tsx?$/;
                 const reads = /job-detail-assign-dialog-sections\.tsx$/;
-                const warnings = /(?:shared\/qualification-warning|use-planning-warning-confirmation)\.tsx$/;
+                const warnings = /(?:qualification-warning-dialog-lazy|use-planning-warning-dialog)\.tsx$/;
                 const importers = args.path.endsWith('/lazy-dialog')
                   ? warnings
                   : args.path.endsWith('/actions')

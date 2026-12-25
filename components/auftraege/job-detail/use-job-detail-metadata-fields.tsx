@@ -18,7 +18,7 @@ import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
 import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import type { AssignmentApproval } from '@/lib/qualifications/types';
-import { useQualificationWarningConfirmation } from '../shared/qualification-warning';
+import { useQualificationWarningConfirmation } from '../shared/qualification-warning-dialog-lazy';
 import { isPlanningWarning } from '../forms/planning-warning-result';
 import { usePlanningApprovalRetry } from '../forms/use-planning-approval-retry';
 import { formatDurationOrDash, formatPlannedTime } from './job-detail-format';

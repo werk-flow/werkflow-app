@@ -4,13 +4,13 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { useBanner } from '@/components/ui/banner';
-import { usePlanningWarningConfirmation } from '@/components/kalender/use-planning-warning-confirmation';
+import { usePlanningWarningConfirmation } from '@/components/kalender/use-planning-warning-dialog';
 import { updateJobAssignments } from '@/lib/jobs/actions';
 import type { Job, JobWithDetails, UpdateJobAssignmentsResult } from '@/lib/jobs/types';
 import type { PlanningConflictApproval } from '@/lib/planning/conflict-acknowledgement';
 import type { AssignmentApproval, AssignmentEvaluation } from '@/lib/qualifications/types';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
-import { lazyQualificationWarningDialog } from '../shared/qualification-warning';
+import { lazyQualificationWarningDialog } from '../shared/qualification-warning-dialog-lazy';
 import {
   appendOptimisticJobAssignments,
   removeJobAssignment,
