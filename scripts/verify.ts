@@ -87,6 +87,7 @@ import { ensureRealtimeHealthy } from '../lib/testing/local-stack/realtime-healt
 import { formatCampaignSummary, summarizeCampaign } from '../lib/testing/evidence/campaign-summary';
 import { runPlaywrightPreflight } from './playwright-preflight';
 import { branchBase, branchInputChanges, reportsOnBase } from '../lib/testing/selection/branch-changes';
+import { branchRowChanges } from '../lib/testing/selection/row-changes';
 import { lastCommitTime, readCampaignReports } from './campaign-summary';
 import { probeRealtimeReadiness, restartLocalRealtimeContainer } from './realtime-probe';
 import { requireEnv } from '../tests/golden/support/env';
@@ -358,6 +359,7 @@ async function main(): Promise<void> {
       renderedFiles: rendered.get(entry.group.id),
     })),
     changedFiles: changed,
+    rowChanges: branchRowChanges(repository, changed, mergeBase),
     unresolvedGroupIds: unresolved,
     newBase,
   });
