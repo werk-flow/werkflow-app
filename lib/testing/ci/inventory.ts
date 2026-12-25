@@ -13,7 +13,7 @@ import { CI_EVENTS, CI_JOBS, type CiEvent, type CiJob } from './dag';
  * The job that runs each kind of test group: the fast tier's selection (fast-tier.ts) and the
  * browser plan (ci-plan.ts) fill these jobs. A kind CI never runs names why instead.
  */
-export const GROUP_KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | { outside: string }>> = {
+const GROUP_KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | { outside: string }>> = {
   static: 'fast',
   unit: 'fast',
   sql: 'sql',
@@ -25,6 +25,10 @@ export const GROUP_KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | { outsi
       'The cloud canary runs against DEV with its credentials, a local release check (docs/technical/testing.md, "CI").',
   },
 };
+
+/** The job that runs a test group: Lint has its own, every other group goes by its kind. */
+export const groupJob = (group: Pick<TestGroup, 'id' | 'kind'>): CiJob | { outside: string } =>
+  group.id === 'static:lint' ? 'lint' : GROUP_KIND_JOBS[group.kind];
 
 /** One `on.schedule` entry of a workflow, as written there: GitHub's clock. */
 type WorkflowCron = { workflow: string; cron: string; timezone?: typeof BERLIN_TIME_ZONE };
