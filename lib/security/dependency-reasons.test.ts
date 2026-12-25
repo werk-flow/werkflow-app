@@ -24,6 +24,8 @@ function committedManifests(commit: string): Manifests {
 }
 
 test('every direct dependency added since the merge base with main names its reason', () => {
+  // The two folders this file reads: a new workspace root fails here until it is read too.
+  expect(JSON.parse(read('package.json'))).toMatchObject({ workspaces: ['packages/*', 'apps/*'] });
   const paths = ['package.json', ...new Bun.Glob('{apps,packages}/*/package.json').scanSync(repositoryRoot)];
   expect(
     dependencyReasonProblems({
