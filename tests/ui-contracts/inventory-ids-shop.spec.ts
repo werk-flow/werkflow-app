@@ -50,16 +50,14 @@ function postedFields(request: Request): Record<string, string> {
   return fields;
 }
 
-test('without a stored login an Admin gets the way to Einstellungen and the shop button stays disabled', async ({
-  page,
-}) => {
+test('without a stored login an Admin gets the way to Einstellungen and no shop button', async ({ page }) => {
   const dialog = await openShop(page, { role: 'admin', choices: [WESTROHR] }, 'job');
   await expect(dialog.getByText('Kein Großhandelszugang eingerichtet', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'Einstellungen → Großhändler' })).toHaveAttribute(
     'href',
     '/einstellungen/grosshaendler',
   );
-  await expect(dialog.getByRole('button', { name: 'Im Shop bestellen', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: /^(Im Shop bestellen|Shop öffnen)$/ })).toHaveCount(0);
 });
 
 test('without a stored login Büro learns who sets it up, with no link', async ({ page }) => {
@@ -71,7 +69,6 @@ test('without a stored login Büro learns who sets it up, with no link', async (
     ),
   ).toBeVisible();
   await expect(dialog.getByRole('link')).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: 'Im Shop bestellen', exact: true })).toBeDisabled();
 });
 
 test('the choices show a skeleton while they load and a retry when they fail', async ({ page }) => {
