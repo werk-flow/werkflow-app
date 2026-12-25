@@ -14,7 +14,6 @@ appId: ${APP_ID}
 - inputText: ${PERSON}@example.com
 # The keyboard's own button leads to the password and then sends the form.
 - pressKey: Enter
-# The next field has the cursor once the page stands still.
-- waitForAnimationToEnd
+- runFlow: password-focused.yaml
 - inputText: ${PASSWORD || 'Richtig-2026'}
 - pressKey: Enter

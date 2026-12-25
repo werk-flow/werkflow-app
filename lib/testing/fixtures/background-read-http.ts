@@ -424,7 +424,7 @@ for (const bad of [
   request('time-entries', '{not json'),
   request('job-dispatch-cards', { jobId: 'not-a-uuid' }),
   request('work-template-detail', { templateId: 'not-a-uuid' }),
-  // The unsearched office page would set up inventory defaults, a write.
+  // The unsearched office page comes with the page render.
   request('inventory-picker-page', { search: '' }),
   request('dispatch-readiness', { jobId, occurrenceId: jobId }),
   request('service-case-page', { organizationId, search: '', status: 'archived', page: 1 }),
