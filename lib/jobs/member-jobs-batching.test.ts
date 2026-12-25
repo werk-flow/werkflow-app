@@ -40,6 +40,7 @@ const admin = {
     const query = {
       select: () => query,
       eq: () => query,
+      or: () => query,
       order: () => query,
       in: (column: string, ids: readonly string[]) => {
         state.column = column;
@@ -117,7 +118,7 @@ test.skipIf(!ISOLATED)('member jobs are read completely and in gateway-safe id b
   if (!result.success) throw new Error(result.error);
   expect(result.jobs).toHaveLength(MEMBER_JOB_COUNT);
   expect(Object.keys(result.jobAssignmentMap)).toHaveLength(MEMBER_JOB_COUNT);
-  for (const key of ['jobs.id', 'job_assignments.job_id']) {
+  for (const key of ['jobs.id', 'job_assignments.job_id', 'planning_occurrences.job_id']) {
     const sizes = batchSizes[key] ?? [];
     expect(Math.max(...sizes), key).toBeLessThanOrEqual(ID_BATCH_SIZE);
     // A full page triggers one more range read of the same batch, so count distinct batches.

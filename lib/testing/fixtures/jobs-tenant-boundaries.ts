@@ -28,6 +28,7 @@ const instructionItem = (id: string, organizationId: string, jobId: string) => (
   sort_order: 0,
 });
 const ownClientId = '8a000000-0000-4000-8000-000000000010';
+const ownMemberId = '8a000000-0000-4000-8000-000000000015';
 const visitedJobId = '8a000000-0000-4000-8000-000000000011';
 const nextJobId = '8a000000-0000-4000-8000-000000000012';
 const endedJobId = '8a000000-0000-4000-8000-000000000013';
@@ -37,6 +38,8 @@ const ownClientJob = (id: string, status = 'nicht_begonnen') => ({
   organization_id: ORGANIZATION_A,
   client_id: ownClientId,
   project_id: null,
+  planned_date: null,
+  created_at: '2026-10-01T08:00:00.000Z',
   status,
 });
 const visit = (jobId: string, times: Record<string, string>, overrides: Record<string, string> = {}) => ({
@@ -81,6 +84,12 @@ const world = installActionWorld({
   ],
   projects: [{ id: foreignProjectId, organization_id: ORGANIZATION_B, client_id: foreignClientId }],
   job_assignments: [
+    ...[visitedJobId, nextJobId, endedJobId, finishedJobId].map((jobId) => ({
+      id: crypto.randomUUID(),
+      organization_id: ORGANIZATION_A,
+      job_id: jobId,
+      user_id: ownMemberId,
+    })),
     {
       id: '8a000000-0000-4000-8000-000000000008',
       organization_id: ORGANIZATION_B,
@@ -127,7 +136,14 @@ const itemDetails = (itemId: string) =>
     evidence: [],
     predecessorItemIds: [],
   });
-const relatedNothing = { success: true, jobs: [], projects: [], clientMap: {}, jobAssignmentMap: {} };
+const relatedNothing = {
+  success: true,
+  jobs: [],
+  projects: [],
+  clientMap: {},
+  jobAssignmentMap: {},
+  nextVisits: {},
+};
 
 // A caller without an organization gets no job number.
 signInAs(world, null);
@@ -159,11 +175,14 @@ assert.deepEqual(await getParkedJobs(), { success: true, jobs: [] });
 
 // A Büro manager of organization A reaches no client, member, project, job or item of organization B.
 signInAs(world, 'buero');
-assert.deepEqual(await getJobsForClient(foreignClientId), { ...relatedNothing, nextVisits: {} });
+assert.deepEqual(await getJobsForClient(foreignClientId), relatedNothing);
 assert.deepEqual(await getJobsForMember(foreignUserId), relatedNothing);
-// Each unfinished job of an own customer names its nearest visit, one under way included.
+// Each unfinished job of an own customer or member names its nearest visit, one under way included.
 const ownWork = await getJobsForClient(ownClientId);
 assert.ok(ownWork.success);
+const memberWork = await getJobsForMember(ownMemberId);
+assert.ok(memberWork.success);
+assert.deepEqual(memberWork.nextVisits, ownWork.nextVisits);
 assert.deepEqual(ownWork.nextVisits, {
   [visitedJobId]: {
     date: '2026-12-10',
@@ -178,6 +197,10 @@ const withoutVisits = await getJobsForClient(ownClientId);
 assert.ok(withoutVisits.success);
 assert.equal(withoutVisits.nextVisits, null);
 assert.equal(withoutVisits.jobs.length, 4);
+const memberWithoutVisits = await getJobsForMember(ownMemberId);
+assert.ok(memberWithoutVisits.success);
+assert.equal(memberWithoutVisits.nextVisits, null);
+assert.equal(memberWithoutVisits.jobs.length, 4);
 world.failingTables.clear();
 assert.deepEqual(await getProjectInstructionItems(foreignProjectId), {
   success: false,

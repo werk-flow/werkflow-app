@@ -15,6 +15,7 @@ import {
   type UnifiedListEntry,
 } from '@/lib/jobs/unified-list';
 import { resolveAuftraegeSortColumn, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
+import { sortByShownDate, type NextVisits } from '@/lib/jobs/shown-date';
 import { applyDropdownFilters } from '@/lib/jobs/dropdown-filters';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 
@@ -25,6 +26,7 @@ interface EmbeddedAuftraegeEntriesInput {
   initialProjects: ProjectWithDetails[];
   clientMap: Record<string, string>;
   initialJobAssignmentMap: Record<string, string[]>;
+  nextVisits: NextVisits | undefined;
   hideEmptyProjects: boolean;
   visibleColumns: AuftraegeColumnId[];
 }
@@ -85,7 +87,20 @@ interface EmbeddedAuftraegeSectionsInput {
   rawArchived: UnifiedListEntry[];
   clientMap: Record<string, string>;
   jobAssignmentMap: Record<string, string[]>;
+  nextVisits: NextVisits | undefined;
   visibleColumns: AuftraegeColumnId[];
+}
+
+/** A list of its section in the chosen order; the date is the one its rows show. */
+function sortSection(
+  entries: UnifiedListEntry[],
+  column: SortColumn,
+  direction: 'asc' | 'desc',
+  { clientMap, nextVisits }: Pick<EmbeddedAuftraegeSectionsInput, 'clientMap' | 'nextVisits'>,
+) {
+  return column === 'datum'
+    ? sortByShownDate(entries, direction, nextVisits)
+    : sortUnifiedEntries(entries, column, direction, clientMap);
 }
 
 /** The active section's entries after its status, search and dropdown filters, in its sort order. */
@@ -101,6 +116,7 @@ function useEmbeddedAuftraegeFilteredActive(
     rawActive,
     clientMap,
     jobAssignmentMap,
+    nextVisits,
     visibleColumns,
   }: Omit<EmbeddedAuftraegeSectionsInput, 'rawParked' | 'rawArchived'>,
 ) {
@@ -114,7 +130,7 @@ function useEmbeddedAuftraegeFilteredActive(
       result = result.filter((e) => matchesSearch(e, activeSearch, clientMap));
     }
     result = applyDropdownFilters(result, activeFilters, jobAssignmentMap);
-    return sortUnifiedEntries(result, effectiveSortColumn, activeSortDir, clientMap);
+    return sortSection(result, effectiveSortColumn, activeSortDir, { clientMap, nextVisits });
   }, [
     rawActive,
     activeStatusFilter,
@@ -124,6 +140,7 @@ function useEmbeddedAuftraegeFilteredActive(
     activeSortDir,
     clientMap,
     jobAssignmentMap,
+    nextVisits,
     visibleColumns,
   ]);
 }
@@ -137,6 +154,7 @@ function useEmbeddedAuftraegeFilteredSections(
     rawArchived,
     clientMap,
     jobAssignmentMap,
+    nextVisits,
     visibleColumns,
   }: EmbeddedAuftraegeSectionsInput,
 ) {
@@ -155,6 +173,7 @@ function useEmbeddedAuftraegeFilteredSections(
     rawActive,
     clientMap,
     jobAssignmentMap,
+    nextVisits,
     visibleColumns,
   });
 
@@ -165,7 +184,7 @@ function useEmbeddedAuftraegeFilteredSections(
       result = result.filter((e) => matchesSearch(e, parkplatzSearch, clientMap));
     }
     result = applyDropdownFilters(result, parkplatzFilters, jobAssignmentMap);
-    return sortUnifiedEntries(result, effectiveSortColumn, parkplatzSortDir, clientMap);
+    return sortSection(result, effectiveSortColumn, parkplatzSortDir, { clientMap, nextVisits });
   }, [
     rawParked,
     parkplatzSearch,
@@ -174,6 +193,7 @@ function useEmbeddedAuftraegeFilteredSections(
     parkplatzSortDir,
     clientMap,
     jobAssignmentMap,
+    nextVisits,
     visibleColumns,
   ]);
 
@@ -184,7 +204,7 @@ function useEmbeddedAuftraegeFilteredSections(
       result = result.filter((e) => matchesSearch(e, archiveSearch, clientMap));
     }
     result = applyDropdownFilters(result, archiveFilters, jobAssignmentMap);
-    return sortUnifiedEntries(result, effectiveSortColumn, archiveSortDir, clientMap);
+    return sortSection(result, effectiveSortColumn, archiveSortDir, { clientMap, nextVisits });
   }, [
     rawArchived,
     archiveSearch,
@@ -193,6 +213,7 @@ function useEmbeddedAuftraegeFilteredSections(
     archiveSortDir,
     clientMap,
     jobAssignmentMap,
+    nextVisits,
     visibleColumns,
   ]);
 
@@ -207,6 +228,7 @@ export function useEmbeddedAuftraegeEntries(
     initialProjects,
     clientMap,
     initialJobAssignmentMap,
+    nextVisits,
     hideEmptyProjects,
     visibleColumns,
   }: EmbeddedAuftraegeEntriesInput,
@@ -251,6 +273,7 @@ export function useEmbeddedAuftraegeEntries(
       rawArchived,
       clientMap,
       jobAssignmentMap,
+      nextVisits,
       visibleColumns,
     },
   );

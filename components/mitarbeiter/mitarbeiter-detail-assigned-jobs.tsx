@@ -2,6 +2,7 @@
 
 import { EmbeddedAuftraegeSection } from '@/components/shared/embedded-auftraege-section';
 import type { MemberDetail } from '@/lib/members/actions';
+import type { NextVisits } from '@/lib/jobs/shown-date';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
@@ -14,6 +15,7 @@ type MitarbeiterDetailAssignedJobsProps = {
   projects: ProjectWithDetails[];
   clientMap: Record<string, string>;
   jobAssignmentMap: Record<string, string[]>;
+  nextVisits: NextVisits | null;
   members: OrgMemberOption[];
   isAdminOrManager: boolean;
   visibleColumns: AuftraegeColumnId[];
@@ -26,6 +28,7 @@ export function MitarbeiterDetailAssignedJobs({
   projects,
   clientMap,
   jobAssignmentMap,
+  nextVisits,
   members,
   isAdminOrManager,
   visibleColumns,
@@ -42,6 +45,7 @@ export function MitarbeiterDetailAssignedJobs({
       projects={projects}
       clientMap={clientMap}
       jobAssignmentMap={jobAssignmentMap}
+      nextVisits={nextVisits}
       members={members}
       listOf="employee"
       defaultEmployeeIds={[member.userId]}

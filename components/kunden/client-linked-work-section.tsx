@@ -2,10 +2,9 @@
 
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { EmbeddedAuftraegeSection } from '@/components/shared/embedded-auftraege-section';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Section } from '@/components/shared/section';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
-import type { ClientJobs } from '@/lib/jobs/related-job-reads';
+import type { RelatedJobs } from '@/lib/jobs/related-job-reads';
 import type { Client } from '@/lib/jobs/types';
 
 /** The jobs and projects linked to the customer. */
@@ -17,7 +16,7 @@ export function ClientLinkedWorkSection({
 }: {
   client: Client;
   /** Null for a failed read. A failed visit read leaves the rows their planned dates. */
-  linkedWork: ClientJobs | null;
+  linkedWork: RelatedJobs | null;
   /** The company's people, whom the rows and the create dialog name; null for a failed read. */
   members: OrgMemberOption[] | null;
   visibleColumns: AuftraegeColumnId[];
@@ -36,18 +35,11 @@ export function ClientLinkedWorkSection({
   return (
     <EmbeddedAuftraegeSection
       title={title}
-      notice={
-        linkedWork.nextVisits === null && (
-          <RegionLoadError title="Die nächsten Einsätze konnten nicht geladen werden" className="mb-4">
-            Die Liste zeigt stattdessen das geplante Datum.
-          </RegionLoadError>
-        )
-      }
       jobs={linkedWork.jobs}
       projects={linkedWork.projects}
       clientMap={linkedWork.clientMap}
       jobAssignmentMap={linkedWork.jobAssignmentMap}
-      nextVisits={linkedWork.nextVisits ?? undefined}
+      nextVisits={linkedWork.nextVisits}
       members={members}
       listOf="client"
       hideClientColumn

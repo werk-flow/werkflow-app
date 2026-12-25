@@ -16,6 +16,7 @@ import type { PersonnelDetail } from '@/lib/personnel/actions';
 import type { MemberDetail } from '@/lib/members/actions';
 import type { OrgRole } from '@/lib/roles';
 import type { BreakPolicy } from '@/lib/time-tracking/settings';
+import type { NextVisits } from '@/lib/jobs/shown-date';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
@@ -52,6 +53,7 @@ const DETAIL_REFRESH_TABLES: readonly RealtimeTable[] = [
   'organization_responsibility_delegations',
   'personnel_access_lifecycles',
   'personnel_onboarding_requirements',
+  'planning_occurrences',
 ];
 
 /** The live status and week cards of one member. */
@@ -71,6 +73,8 @@ interface MitarbeiterDetailContentProps {
   projects: ProjectWithDetails[];
   clientMap: Record<string, string>;
   jobAssignmentMap: Record<string, string[]>;
+  /** `null` when the visits failed to load. */
+  nextVisits: NextVisits | null;
   members: OrgMemberOption[];
   organizationId: string;
   currentUserId: string;
@@ -95,6 +99,7 @@ type MitarbeiterDetailCardsProps = Omit<
   | 'projects'
   | 'clientMap'
   | 'jobAssignmentMap'
+  | 'nextVisits'
   | 'members'
   | 'currentUserId'
   | 'currentUserRole'
@@ -174,11 +179,31 @@ function MitarbeiterDetailCards({
   );
 }
 
+/** Others' changes to the page's records appear without a reload, and so does a holder's access that starts or ends. */
+function useDetailRefresh(
+  jobs: Job[] | null,
+  responsibilitySettings: ResponsibilitySettingsData | null,
+): void {
+  const scheduleRefresh = useRealtimeRouterRefresh({
+    tables: DETAIL_REFRESH_TABLES,
+    // The company plans all day; only a visit of a listed job changes this page.
+    eventFilter: ({ table, new: after, old: before }) => {
+      const jobId = table === 'planning_occurrences' ? (after ?? before)?.job_id : undefined;
+      return typeof jobId !== 'string' || (jobs ?? []).some((job) => job.id === jobId);
+    },
+  });
+
+  const nextHolderAccessChangeAt = responsibilitySettings?.nextHolderAccessChangeAt ?? null;
+  const deadlineMs = nextHolderAccessChangeAt === null ? null : Date.parse(nextHolderAccessChangeAt);
+  useDeadlineRefresh(deadlineMs === null ? [] : [deadlineMs], scheduleRefresh);
+}
+
 export function MitarbeiterDetailContent({
   jobs,
   projects,
   clientMap,
   jobAssignmentMap,
+  nextVisits,
   members,
   currentUserId,
   currentUserRole,
@@ -198,11 +223,7 @@ export function MitarbeiterDetailContent({
     responsibilitySettings,
   });
 
-  const scheduleRefresh = useRealtimeRouterRefresh({ tables: DETAIL_REFRESH_TABLES });
-
-  const nextHolderAccessChangeAt = responsibilitySettings?.nextHolderAccessChangeAt ?? null;
-  const deadlineMs = nextHolderAccessChangeAt === null ? null : Date.parse(nextHolderAccessChangeAt);
-  useDeadlineRefresh(deadlineMs === null ? [] : [deadlineMs], scheduleRefresh);
+  useDetailRefresh(jobs, responsibilitySettings);
 
   const {
     removalBlockedMessage,
@@ -237,6 +258,7 @@ export function MitarbeiterDetailContent({
             projects={projects}
             clientMap={clientMap}
             jobAssignmentMap={jobAssignmentMap}
+            nextVisits={nextVisits}
             members={members}
             isAdminOrManager={isAdminOrManager}
             visibleColumns={visibleColumns}

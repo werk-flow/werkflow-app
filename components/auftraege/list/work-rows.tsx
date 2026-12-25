@@ -8,6 +8,7 @@ import { LiveDot } from '@/components/ui/live-dot';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { NextJobVisit } from '@/lib/jobs/next-visits';
+import { firstVisit, type NextVisits } from '@/lib/jobs/shown-date';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import {
   getJobDisplayTitle,
@@ -33,8 +34,6 @@ import { useAuftraegeRowSettings } from './use-auftraege-row-settings';
 
 /** One list for every row without people, so its memo holds. */
 const NOBODY: string[] = [];
-
-export type NextVisits = Readonly<Record<string, NextJobVisit>>;
 
 type SharedRowProps = {
   isAdminOrManager: boolean;
@@ -244,9 +243,7 @@ const ProjectRow = memo(
       list.memberLookup,
       done,
     );
-    const visit = childJobs
-      .flatMap((job) => nextVisits?.[job.id] ?? [])
-      .toSorted((a, b) => (a.startAt ?? a.date).localeCompare(b.startAt ?? b.date))[0];
+    const visit = firstVisit(childJobs, nextVisits);
     return (
       <>
         <RecordRow

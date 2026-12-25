@@ -6,7 +6,9 @@ import type { ComponentProps } from 'react';
 import { WorkRows } from '@/components/auftraege/list/work-rows';
 import { ClientRequestsSection } from '@/components/kunden/client-requests-section';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
-import type { Job } from '@/lib/jobs/types';
+import { sortByShownDate } from '@/lib/jobs/shown-date';
+import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
+import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
 import type { OpenClientRequest } from '@/lib/requests/open-client-requests';
 
 const text = (markup: string) =>
@@ -94,6 +96,49 @@ test('a work row shows its people and only the parts the company and the page ke
   expect(workRow(job('none', { status: 'fertig' }))).toStartWith('— Pumpe tauschen AUF-none Nicht begonnen');
   expect(workRow(job('none'), { isArchive: true })).toStartWith('— Pumpe tauschen AUF-none Nicht begonnen');
   expect(workRow(job('timed'), { visibleColumns: ['nr'] })).toBe('AUF-timed');
+});
+
+test('the work stands in the order of the date its rows show', () => {
+  const single = (id: string, values?: Partial<Job>): UnifiedListEntry => ({
+    type: 'standalone-job',
+    job: job(id, values),
+  });
+  const project = (id: string, childJobs: Job[], plannedEndDate: string | null = null): UnifiedListEntry => {
+    const { organizationId, clientId, description, executionVersion, siteId, contactId, createdBy } = job(id);
+    const details: ProjectWithDetails = {
+      ...{ id, organizationId, clientId, description, executionVersion, siteId, contactId, createdBy },
+      createdAt: now,
+      updatedAt: now,
+      name: id,
+      projectNumber: `PRJ-${id}`,
+      statusOverride: null,
+      executionStateOverride: null,
+      executionOverrideReason: null,
+      plannedStartDate: null,
+      plannedEndDate,
+      client: null,
+      jobCount: childJobs.length,
+      completedJobCount: 0,
+      inProgressJobCount: 0,
+      parkedJobCount: 0,
+    };
+    return { type: 'project', project: details, childJobs };
+  };
+  const entries = [
+    single('10'),
+    single('9'),
+    project('ends', [], '2026-12-20'),
+    // Its visit is on the 10th, whatever the plan says.
+    single('timed', { plannedDate: '2026-12-24' }),
+    single('planned', { plannedDate: '2026-12-10', plannedTime: '07:00' }),
+    project('visited', [job('all-day'), job('timed')]),
+  ];
+  const order = (direction: 'asc' | 'desc', visits: typeof NEXT_VISITS | undefined = NEXT_VISITS) =>
+    sortByShownDate(entries, direction, visits).map((entry) =>
+      entry.type === 'project' ? entry.project.id : entry.job.id,
+    );
+  expect(order('asc')).toEqual(['visited', 'planned', 'timed', 'ends', '9', '10']);
+  expect(order('desc')).toEqual(['ends', 'timed', 'planned', 'visited', '9', '10']);
 });
 
 test('open Anfragen name the late callback before their state', () => {

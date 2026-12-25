@@ -34,7 +34,7 @@ import type { OrganizationDocument } from '@/lib/documents/types';
 import type { EquipmentListItem } from '@/lib/installed-equipment/types';
 import type { CustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
-import type { ClientJobs } from '@/lib/jobs/related-job-reads';
+import type { RelatedJobs } from '@/lib/jobs/related-job-reads';
 import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
 import type { OfferPage } from '@/lib/offers/list-page';
 import { namesConditionLeistung, type CustomerConditions } from '@/lib/price-catalog/customer-conditions';
@@ -51,7 +51,7 @@ interface KundenDetailContentProps {
   /** Roles on the customer's Einsatzorte and roles it holds elsewhere; null for a failed read. */
   siteRoles: ClientSiteRole[] | null;
   documents: OrganizationDocument[] | null;
-  linkedWork: ClientJobs | null;
+  linkedWork: RelatedJobs | null;
   /** The company's people; null for a failed read. */
   members: OrgMemberOption[] | null;
   visibleColumns: AuftraegeColumnId[];

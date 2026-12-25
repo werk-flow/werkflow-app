@@ -27,10 +27,9 @@ export type RelatedJobs = {
   projects: ProjectWithDetails[];
   clientMap: Record<string, string>;
   jobAssignmentMap: Record<string, string[]>;
+  /** Each unfinished job's next visit; null when those could not be read. */
+  nextVisits: Record<string, NextJobVisit> | null;
 };
-
-/** A client's work also names each unfinished job's next visit; null when those could not be read. */
-export type ClientJobs = RelatedJobs & { nextVisits: Record<string, NextJobVisit> | null };
 
 type JobPlanOrderRow = Pick<JobRow, 'planned_date' | 'created_at' | 'id'>;
 
@@ -120,6 +119,14 @@ async function readClientJobRows(
   return { jobRows: [...jobRows.values()], projects: allProjects.data, projectJobs: projectJobs.data };
 }
 
+/** The next visit of each job that still waits for one. */
+const readVisitsOfUnfinished = (admin: AdminClient, orgId: string, jobs: readonly Job[]) =>
+  readNextVisits(
+    admin,
+    orgId,
+    jobs.flatMap((job) => (job.status === 'fertig' ? [] : [job.id])),
+  );
+
 /**
  * All jobs and projects associated with one client: the jobs directly linked
  * to the client and the jobs of the projects linked to the client.
@@ -128,7 +135,7 @@ export async function readJobsOfClient(
   admin: AdminClient,
   orgId: string,
   clientId: string,
-): Promise<ActionResult<ClientJobs>> {
+): Promise<ActionResult<RelatedJobs>> {
   const rows = await readClientJobRows(admin, orgId, clientId);
   if (!rows) return { success: false, error: 'fetch_failed' };
   const jobs = rows.jobRows.map(toJob);
@@ -159,11 +166,7 @@ export async function readJobsOfClient(
           LIST_ROW_CAP,
         ),
     ),
-    readNextVisits(
-      admin,
-      orgId,
-      jobs.flatMap((job) => (job.status === 'fertig' ? [] : [job.id])),
-    ),
+    readVisitsOfUnfinished(admin, orgId, jobs),
   ]);
   if (clients.error || assignments.error || assignments.data.length > LIST_ROW_CAP * 4) {
     logReadErrors('getJobsForClient: read failed', clients.error, assignments.error);
@@ -338,6 +341,7 @@ export async function readJobsOfMember(
       projects: [],
       clientMap: {},
       jobAssignmentMap: {},
+      nextVisits: {},
     };
   }
 
@@ -355,7 +359,10 @@ export async function readJobsOfMember(
   }
 
   const jobs = jobRows.sort(compareJobRowsByPlan).map(toJob);
-  const related = await readMemberJobRelations(admin, orgId, { jobs, jobRows, assignedJobIds });
+  const [related, nextVisits] = await Promise.all([
+    readMemberJobRelations(admin, orgId, { jobs, jobRows, assignedJobIds }),
+    readVisitsOfUnfinished(admin, orgId, jobs),
+  ]);
   if (!related) return { success: false, error: 'fetch_failed' };
 
   const jobAssignmentMap: Record<string, string[]> = {};
@@ -369,5 +376,6 @@ export async function readJobsOfMember(
     projects: related.projects,
     clientMap: Object.fromEntries(related.clientRows.map((client) => [client.id, client.name])),
     jobAssignmentMap,
+    nextVisits,
   };
 }

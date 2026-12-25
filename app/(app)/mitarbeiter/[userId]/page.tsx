@@ -180,6 +180,7 @@ function memberSectionProps({
         projects: jobsResult.projects,
         clientMap: jobsResult.clientMap,
         jobAssignmentMap: jobsResult.jobAssignmentMap,
+        nextVisits: jobsResult.nextVisits,
       }
     : null;
   return {
@@ -187,6 +188,7 @@ function memberSectionProps({
     projects: jobsData?.projects ?? [],
     clientMap: jobsData?.clientMap ?? {},
     jobAssignmentMap: jobsData?.jobAssignmentMap ?? {},
+    nextVisits: jobsData?.nextVisits ?? null,
     visibleColumns: organizationUserPreferences.visibleColumns,
     documents: documentsResult.success ? documentsResult.documents : null,
     breakPolicy: breakPolicyOf(organizationSettings),

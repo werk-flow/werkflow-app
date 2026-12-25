@@ -1,17 +1,17 @@
 'use client';
 
 import { Plus } from 'lucide-react';
-import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { CreateJobDialog } from '@/components/auftraege/forms/create-job-dialog';
 import { CreateAuftragProjectDialog } from '@/components/auftraege/forms/create-auftrag-project-dialog';
+import type { NextVisits } from '@/lib/jobs/shown-date';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import type { ClientSelectItem } from '@/components/auftraege/shared/client-select-with-create';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import type { ListOwner } from '@/components/auftraege/list/filter-bar-fields';
-import type { NextVisits } from '@/components/auftraege/list/work-rows';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Section } from '@/components/shared/section';
 import { EmbeddedAuftraegeLists } from '@/components/shared/embedded-auftraege-lists';
 import { useEmbeddedAuftraegeMutations } from '@/components/shared/use-embedded-auftraege-mutations';
@@ -22,14 +22,12 @@ import {
 
 interface EmbeddedAuftraegeSectionProps {
   title: string;
-  /** Stands above the list, such as a part that could not load. */
-  notice?: ReactNode;
   jobs: Job[];
   projects: ProjectWithDetails[];
   clientMap: Record<string, string>;
   jobAssignmentMap?: Record<string, string[]>;
-  /** The next visit of each job. Without it a row shows its planned date. */
-  nextVisits?: NextVisits | undefined;
+  /** Null for a failed read; a row then shows its planned date. */
+  nextVisits: NextVisits | null;
   members: OrgMemberOption[];
   isAdminOrManager: boolean;
   /** Whose list this is; the filter then has no field for it. */
@@ -101,20 +99,26 @@ const rowChanges = (mutations: ReturnType<typeof useEmbeddedAuftraegeMutations>)
   onProjectDeleted: mutations.handleProjectDelete,
 });
 
+const VisitsUnread = () => (
+  <RegionLoadError title="Die nächsten Einsätze konnten nicht geladen werden" className="mb-4">
+    Die Liste zeigt stattdessen das geplante Datum.
+  </RegionLoadError>
+);
+
 /** The work of one customer or one person: the unfinished, the parked and the archived. */
 export function EmbeddedAuftraegeSection({
   title,
-  notice,
   jobs: initialJobs,
   projects: initialProjects,
   jobAssignmentMap: initialJobAssignmentMap = {},
-  nextVisits,
+  nextVisits: visits,
   listOf,
   hideClientColumn,
   hideEmptyProjects = false,
   ...props
 }: EmbeddedAuftraegeSectionProps) {
   const { clientMap, members, isAdminOrManager, visibleColumns, hideProjectCreation } = props;
+  const nextVisits = visits ?? undefined;
   const listState = useEmbeddedAuftraegeListState();
   const entries = useEmbeddedAuftraegeEntries(listState, {
     initialJobs,
@@ -123,6 +127,7 @@ export function EmbeddedAuftraegeSection({
     initialJobAssignmentMap,
     hideEmptyProjects,
     visibleColumns,
+    nextVisits,
   });
   const mutations = useEmbeddedAuftraegeMutations(
     entries.setJobs,
@@ -135,7 +140,7 @@ export function EmbeddedAuftraegeSection({
   );
   const lists = (
     <>
-      {notice}
+      {!nextVisits && <VisitsUnread />}
       <EmbeddedAuftraegeLists
         listState={listState}
         entries={entries}
