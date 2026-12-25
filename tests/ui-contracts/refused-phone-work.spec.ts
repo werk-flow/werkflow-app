@@ -61,7 +61,8 @@ async function openAufgaben(
 ): Promise<void> {
   await page.addInitScript(
     (answer) => {
-      if (answer.tasks) window.uiContractAttentionRead = { rejectRead: answer.rejectRead, tasks: answer.tasks };
+      if (answer.tasks)
+        window.uiContractAttentionRead = { rejectRead: answer.rejectRead, tasks: answer.tasks };
       // The person has no own personnel actions, so their section stays away.
       window.uiContractOwnPersonnel = { rejectRead: false, data: { documents: [] } };
     },
