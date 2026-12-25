@@ -45,7 +45,7 @@ export const ownClockSchema = z.strictObject({
   statusStartedAt: instantSchema.nullable(),
   currentActivity: timeActivitySelectionSchema.nullable(),
   currentJob: clockJobSchema.nullable(),
-  /** What the end of a break goes on with; equals the current activity outside a break. */
+  /** What the next step goes on with: the interrupted activity in a break, else the current one. Without its job when the person may not clock on it. */
   resumeActivity: timeActivitySelectionSchema.nullable(),
   resumeJob: clockJobSchema.nullable(),
   /**

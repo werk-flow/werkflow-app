@@ -224,6 +224,7 @@ export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
   'open_session_past_day_addition.sql',
   'late_chain_replacement.sql',
   'time_correction_shift_end.sql',
+  'clock_switch_after_correction.sql',
   'job_delete_recorded_time.sql',
   'job_delete_recorded_time_concurrency.sql',
 ];
