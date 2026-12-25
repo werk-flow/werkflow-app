@@ -248,17 +248,14 @@ function WorkArtifactsSectionHeader({
     <div className="flex items-start justify-between gap-3">
       <div>
         {/* In the icon's place: a sign with room of its own would move „Neu“ or the sections below. */}
-        <SectionTitle
-          icon={
-            isRefreshing ? (
-              <InlinePending active label="Arbeitsnachweise werden aktualisiert" />
-            ) : (
-              <ClipboardList className="size-4" />
-            )
-          }
-        >
-          Arbeitsnachweise
-        </SectionTitle>
+        <div className="flex items-center gap-1.5 text-muted-foreground">
+          {isRefreshing ? (
+            <InlinePending active label="Arbeitsnachweise werden aktualisiert" />
+          ) : (
+            <ClipboardList className="size-4" />
+          )}
+          <SectionTitle>Arbeitsnachweise</SectionTitle>
+        </div>
         <p className="mt-1 text-xs text-muted-foreground">
           Bautagebuch, Arbeitsbericht, Aufmaß, Mangel und Regiearbeit versionssicher erfassen.
         </p>

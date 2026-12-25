@@ -122,6 +122,7 @@ test('the list reads again without moving „Neu“ or the sections below', asyn
   const refreshing = section.getByRole('status', { name: 'Arbeitsnachweise werden aktualisiert' });
   await page.waitForFunction(() => window.uiContractWorkArtifacts.releaseList !== undefined);
   await expect.soft(refreshing).toBeVisible();
+  await expect(section.getByRole('heading', { name: 'Arbeitsnachweise', exact: true })).toBeVisible();
   const during = await layouts();
 
   await page.evaluate(() => window.uiContractWorkArtifacts.releaseList?.());
