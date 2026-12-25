@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 import { SectionTitle } from '@/components/shared/section-title';
 import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
-import { BackButton } from './back-button';
+import { BackToPhotoLinkButton } from './back-button';
 
 export const metadata: Metadata = { title: 'Datenschutz', robots: { index: false, follow: false } };
 
@@ -40,7 +40,7 @@ export default function PhotoPrivacyPage() {
             <p className="text-sm">{text}</p>
           </section>
         ))}
-        <BackButton />
+        <BackToPhotoLinkButton />
       </div>
     </StandaloneScreen>
   );
