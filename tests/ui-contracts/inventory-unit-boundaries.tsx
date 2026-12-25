@@ -4,7 +4,9 @@ import type { StockDialogState } from '@/components/inventar/inventory-form-stat
 import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
 import type { ArticleTermWrites } from '@/components/inventar/use-article-terms';
 import { itemToForm } from '@/components/inventar/inventory-form-state';
+import { InventoryItemPreview } from '@/components/inventar/inventory-item-preview';
 import { InventoryItemCells, InventoryItemPhoneRow } from '@/components/inventar/inventory-item-row-parts';
+import { useRowPreview } from '@/components/inventar/row-preview';
 import { LocationsView } from '@/components/inventar/inventory-locations-view';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableRow } from '@/components/ui/table';
@@ -93,6 +95,8 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [stock, setStock] = useState<StockDialogState>(null);
   const [form, setForm] = useState(() => itemToForm(legacyItem));
+  const preview = useRowPreview('all', [legacyItem, listedItem]);
+  const shown = [legacyItem, listedItem].find(({ id }) => id === preview.openId);
   return (
     <main className="space-y-4 p-4">
       <h1>Komponentenverträge</h1>
@@ -107,11 +111,29 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
         <TableBody>
           {[legacyItem, listedItem].map((item) => (
             <TableRow key={item.id} aria-label={`Zeile ${item.name}`}>
-              <InventoryItemCells locations={[]} item={item} busy={false} onEdit={noop} onAdjust={noop} />
+              <InventoryItemCells
+                locations={[]}
+                item={item}
+                busy={false}
+                onEdit={noop}
+                onAdjust={noop}
+                preview={preview}
+              />
             </TableRow>
           ))}
         </TableBody>
       </Table>
+      {shown && (
+        <aside aria-label="Vorschau">
+          <InventoryItemPreview
+            item={shown}
+            locations={places}
+            onEdit={() => setOpen(true)}
+            onAdjust={noop}
+            onClose={preview.close}
+          />
+        </aside>
+      )}
       <LocationsView
         locations={places}
         transferLocations={places}

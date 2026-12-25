@@ -51,6 +51,25 @@ test('a narrow table keeps type and reserved amount without their columns', asyn
   await expect(reserved).toHaveCount(0);
 });
 
+test('the preview names the article, its amounts and its places, and offers the steps of its row', async ({
+  page,
+}) => {
+  await openUnitFixture(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.getByRole('button', { name: LISTED, exact: true }).click();
+  const preview = page.getByRole('complementary', { name: 'Vorschau' });
+  await expect(preview.getByRole('heading', { name: LISTED })).toBeVisible();
+  await expect(preview.getByRole('definition')).toHaveText(['4 Meter', '0 Meter', '0 Meter', '4 Meter']);
+  await expect(preview.getByRole('region', { name: 'Lager' })).toContainText('Hauptlager');
+  await expect(preview.getByRole('button', { name: 'Bestand ändern' })).toBeVisible();
+
+  await page.getByRole('button', { name: LEGACY, exact: true }).click();
+  await expect(preview.getByRole('heading', { name: LEGACY })).toBeVisible();
+  await expect(preview.getByText('Einheit prüfen')).toBeVisible();
+  await preview.getByRole('button', { name: 'Bearbeiten' }).click();
+  await expect(page.getByRole('dialog', { name: 'Artikel bearbeiten' })).toBeVisible();
+});
+
 test('a Lager keeps a short amount on one line and offers a count only while it is active', async ({
   page,
 }) => {

@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import type { PendingItemDraft } from './inventory-form-state';
 import { ITEM_COLUMN_CLASS } from './inventory-table-columns';
 import { InventoryTransferDialog } from './inventory-transfer-dialog';
+import { PreviewRowTitle, type RowPreview } from './row-preview';
 
 type ItemRowActions = {
   onEdit: (item: InventoryOverviewItem) => void;
@@ -41,7 +42,7 @@ type ItemRowProps = ItemRowActions & {
 };
 
 /** Marks an article saved before the unit list with a unit outside it; its edit asks for a unit. */
-function UnitCheckBadge({ unit }: { unit: string }) {
+export function UnitCheckBadge({ unit }: { unit: string }) {
   if (isInventoryUnitCode(unit)) return null;
   return (
     <StatusPill domain="articleUnit" state="check">
@@ -51,7 +52,7 @@ function UnitCheckBadge({ unit }: { unit: string }) {
 }
 
 /** What names an article beside its name; what it lacks is left out. */
-function itemIdentifiers(item: InventoryOverviewItem): string[] {
+export function itemIdentifiers(item: InventoryOverviewItem): string[] {
   return [
     item.internalSku && `SKU ${item.internalSku}`,
     item.primaryBarcode && `Barcode ${item.primaryBarcode}`,
@@ -59,7 +60,7 @@ function itemIdentifiers(item: InventoryOverviewItem): string[] {
   ].filter((value): value is string => Boolean(value));
 }
 
-function StockStatusPill({ item }: { item: InventoryOverviewItem }) {
+export function StockStatusPill({ item }: { item: InventoryOverviewItem }) {
   return (
     <StatusPill domain="stock" state={item.stockStatus}>
       {INVENTORY_STOCK_STATUS_LABELS[item.stockStatus]}
@@ -147,13 +148,20 @@ export function PendingItemPhoneRow({ item, label }: { item: PendingItemDraft; l
 }
 
 /** The desktop table cells of a stored item, in column order. */
-export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: ItemRowProps) {
+export function InventoryItemCells({
+  item,
+  busy,
+  onEdit,
+  onAdjust,
+  locations,
+  preview,
+}: ItemRowProps & { preview: RowPreview }) {
   const identifiers = itemIdentifiers(item);
   return (
     <>
       <TableCell identity>
         <div className="flex items-center gap-2">
-          <p className="font-semibold wrap-anywhere leading-tight">{item.name}</p>
+          <PreviewRowTitle id={item.id} name={item.name} preview={preview} />
           <InlinePending active={busy} />
           <UnitCheckBadge unit={item.unit} />
         </div>
@@ -290,6 +298,19 @@ export function ItemActionsMenu({
   );
 }
 
+/** Only counted stock of an active article leaves an active place. */
+export function canTransfer(
+  item: Pick<InventoryOverviewItem, 'isActive' | 'trackQuantity'>,
+  locationId: string,
+  locations: readonly InventoryLocation[],
+): boolean {
+  return (
+    item.isActive &&
+    item.trackQuantity &&
+    locations.some((location) => location.id === locationId && location.isActive)
+  );
+}
+
 /** A stock row presets its own place, while every active place remains a destination. */
 export function TransferStockButton({
   item,
@@ -349,11 +370,9 @@ function StockPlaces({
               </span>
             )}
           </span>
-          {item.isActive &&
-            item.trackQuantity &&
-            locations.some((location) => location.id === stock.locationId && location.isActive) && (
-              <TransferStockButton item={item} locations={locations} fromLocationId={stock.locationId} />
-            )}
+          {canTransfer(item, stock.locationId, locations) && (
+            <TransferStockButton item={item} locations={locations} fromLocationId={stock.locationId} />
+          )}
         </div>
       ))}
     </div>

@@ -9,6 +9,7 @@ import { ListResultFrame } from '@/components/shared/list-result-frame';
 import { Section, type RegionState } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { TableActionsCell } from '@/components/ui/row-actions';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -20,7 +21,9 @@ import { cn, formatGermanDate } from '@/lib/utils';
 import { IdsWaitingBasketList } from './ids-basket-list';
 import { FactLine, TAB_CONTENT_CLASS, WholeNumbers } from './inventory-parts';
 import { PURCHASE_ORDER_COLUMNS } from './order-columns';
+import { orderHref } from './order-preview';
 import { orderTitle, positionCount, PurchaseOrderStateBadge, PurchaseOrderTarget } from './order-state-badge';
+import { PREVIEW_COLUMN_CLASS, PreviewButton, type RowPreview } from './row-preview';
 
 /** The orders of `/inventar`: newest first, 50 to a page, below the baskets that wait. */
 export function PurchaseOrderListView({
@@ -28,8 +31,10 @@ export function PurchaseOrderListView({
   waitingBaskets,
   page,
   busy,
+  preview,
   ...empty
 }: {
+  preview: RowPreview;
   orders: PurchaseOrderPage;
   waitingBaskets: IdsWaitingBaskets;
   page: number;
@@ -50,7 +55,7 @@ export function PurchaseOrderListView({
             page > lastListPage(orders.total) ? null : orders.rows.length === 0 ? (
               <OrdersEmptyState {...empty} />
             ) : (
-              <OrderRows rows={orders.rows} />
+              <OrderRows rows={orders.rows} preview={preview} />
             ),
         };
   return (
@@ -95,7 +100,7 @@ function OrdersEmptyState({
   );
 }
 
-function OrderRows({ rows }: { rows: PurchaseOrderListRow[] }) {
+function OrderRows({ rows, preview }: { rows: PurchaseOrderListRow[]; preview: RowPreview }) {
   return (
     <>
       <ListPageRows composed>
@@ -112,7 +117,7 @@ function OrderRows({ rows }: { rows: PurchaseOrderListRow[] }) {
           <ColumnsTableHeader columns={PURCHASE_ORDER_COLUMNS} />
           <TableBody>
             {rows.map((row) => (
-              <OrderTableRow key={row.id} row={row} />
+              <OrderTableRow key={row.id} row={row} preview={preview} />
             ))}
           </TableBody>
         </Table>
@@ -120,8 +125,6 @@ function OrderRows({ rows }: { rows: PurchaseOrderListRow[] }) {
     </>
   );
 }
-
-const orderHref = (id: string): string => `/inventar/bestellungen/${id}`;
 
 function OrderPhoneRow({ row }: { row: PurchaseOrderListRow }) {
   return (
@@ -148,13 +151,15 @@ function OrderPhoneRow({ row }: { row: PurchaseOrderListRow }) {
   );
 }
 
-function OrderTableRow({ row }: { row: PurchaseOrderListRow }) {
+/** The title is the way to the order. The rest of the row shows its preview where that has room. */
+function OrderTableRow({ row, preview }: { row: PurchaseOrderListRow; preview: RowPreview }) {
   const router = useRouter();
   const href = orderHref(row.id);
   return (
     <TableRow
       interactive
-      onClick={() => router.push(href)}
+      open={preview.openId === row.id}
+      onClick={() => (preview.wide ? preview.toggle(row.id) : router.push(href))}
       {...rowIntentPrefetch(() => router.prefetch(href))}
     >
       <TableCell identity className="wrap-anywhere">
@@ -175,6 +180,9 @@ function OrderTableRow({ row }: { row: PurchaseOrderListRow }) {
         <PurchaseOrderStateBadge state={row.state} />
       </TableCell>
       <TableCell className="tabular-nums">{formatGermanDate(row.createdAt)}</TableCell>
+      <TableActionsCell className={PREVIEW_COLUMN_CLASS}>
+        <PreviewButton id={row.id} name={orderTitle(row)} preview={preview} />
+      </TableActionsCell>
     </TableRow>
   );
 }

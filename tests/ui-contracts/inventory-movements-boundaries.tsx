@@ -6,6 +6,8 @@ import {
 import { inventoryMovementFilters } from '@/components/inventar/inventory-filter-bar';
 import { InventoryMovementsView } from '@/components/inventar/inventory-movements-view';
 import { PurchaseOrderListView } from '@/components/inventar/order-list-view';
+import { OrderPreview } from '@/components/inventar/order-preview';
+import { useRowPreview } from '@/components/inventar/row-preview';
 import type { InventoryFilters } from '@/components/inventar/use-inventory-filters';
 import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
 import { ListFilterChips } from '@/components/shared/list-filters';
@@ -268,9 +270,14 @@ function OrdersFixture({
   baskets?: IdsWaitingBaskets;
   busy?: boolean;
 }): React.JSX.Element {
+  const rows = orders.status === 'loaded' ? orders.rows : [];
+  const preview = useRowPreview('orders', rows);
+  const open = rows.find(({ id }) => id === preview.openId);
   return (
     <section aria-label={name} className="p-4">
+      {open && <OrderPreview order={open} onClose={preview.close} />}
       <PurchaseOrderListView
+        preview={preview}
         orders={orders}
         waitingBaskets={baskets}
         page={1}

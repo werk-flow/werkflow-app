@@ -17,7 +17,7 @@ import {
 } from '@/lib/inventory/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
-import { TransferStockButton } from './inventory-item-row-parts';
+import { canTransfer, TransferStockButton } from './inventory-item-row-parts';
 import { LocationsFrame, StockRow } from './inventory-parts';
 import { useStockCountStartButton } from './stock-count-start-button';
 
@@ -162,6 +162,31 @@ function LocationSection({
   );
 }
 
+/** One article's stock at one place, with the way to move it, named by whichever of the two is not known yet. */
+export function PlaceStockRow({
+  name,
+  item,
+  stock,
+  locations,
+}: {
+  name: string;
+  item: InventoryOverviewItem;
+  stock: InventoryOverviewItem['stockByLocation'][number];
+  locations: InventoryLocation[];
+}): ReactElement {
+  return (
+    <StockRow
+      name={name}
+      quantity={<PlaceQuantity stock={stock} unit={item.unit} />}
+      action={
+        canTransfer(item, stock.locationId, locations) && (
+          <TransferStockButton item={item} locations={locations} fromLocationId={stock.locationId} />
+        )
+      }
+    />
+  );
+}
+
 /** The server sends six articles per Lager; the count is complete. */
 function PlacePreview({
   location,
@@ -183,17 +208,12 @@ function PlacePreview({
   return (
     <div className="divide-y">
       {stocked.map(({ item, stock }) => (
-        <StockRow
+        <PlaceStockRow
           key={item.id}
           name={item.name}
-          quantity={<PlaceQuantity stock={stock} unit={item.unit} />}
-          action={
-            item.isActive &&
-            item.trackQuantity &&
-            location.isActive && (
-              <TransferStockButton item={item} locations={transferLocations} fromLocationId={location.id} />
-            )
-          }
+          item={item}
+          stock={stock}
+          locations={transferLocations}
         />
       ))}
       {further > 0 && (
