@@ -11,6 +11,18 @@ on:
         description: Keep the compiler caches this run filled. Only main's are readable by a queue run
         type: boolean
         default: false
+      platform:
+        description: The phone a proof needs, android or ios. Empty runs both
+        type: string
+        default: ''
+      flows:
+        description: The flow files of a proof, with commas between them. Empty runs all
+        type: string
+        default: ''
+      keep_evidence:
+        description: Upload the logs and pictures of a passed run too, so a proof never builds twice for them
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,8 +30,9 @@ permissions:
 jobs:
   android:
     name: Android app
+    if: inputs.platform != 'ios'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup
@@ -28,8 +41,10 @@ jobs:
         with:
           platform: android
       - name: Build the app and run its flows
-        run: bun apps/mobile/e2e/run.ts android
-      - if: failure()
+        env:
+          FLOWS: ${{ inputs.flows }}
+        run: bun apps/mobile/e2e/run.ts android $FLOWS
+      - if: failure() || (success() && inputs.keep_evidence)
         uses: ./.github/actions/upload-evidence
         with:
           name: mobile-android
@@ -42,8 +57,9 @@ jobs:
 
   ios:
     name: iOS app
+    if: inputs.platform != 'android'
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup
@@ -52,8 +68,10 @@ jobs:
         with:
           platform: ios
       - name: Build the app and run its flows
-        run: bun apps/mobile/e2e/run.ts ios
-      - if: failure()
+        env:
+          FLOWS: ${{ inputs.flows }}
+        run: bun apps/mobile/e2e/run.ts ios $FLOWS
+      - if: failure() || (success() && inputs.keep_evidence)
         uses: ./.github/actions/upload-evidence
         with:
           name: mobile-ios

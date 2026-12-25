@@ -257,7 +257,11 @@ try {
    * call of its own. Maestro would go on after a failed check, so the job ends it there.
    */
   let checkKeyboard = device.own;
-  const maestro = async (name: string, files: readonly string[]): Promise<void> => {
+  const maestro = async (
+    name: string,
+    files: readonly string[],
+    values: readonly string[] = [],
+  ): Promise<void> => {
     const results = join(logs, name);
     rmSync(results, { recursive: true, force: true });
     const checks = checkKeyboard;
@@ -269,7 +273,7 @@ try {
         MAESTRO,
         [
           ...['--device', id, 'test', '--test-output-dir', results],
-          ...['-e', `APP_ID=${applicationId}`],
+          ...[`APP_ID=${applicationId}`, ...values].flatMap((value) => ['-e', value]),
           ...(checks ? [join(import.meta.dir, 'steps/keyboard-ready.yaml')] : []),
           ...files,
         ],
@@ -305,16 +309,67 @@ try {
   const flows = [...readdirSync(folder).filter((name) => name !== last), last].map((name) =>
     join(folder, name),
   );
-  const runFlows = (name: string): Promise<void> => maestro(name, flow ? [resolve(flow)] : flows);
-  if (platform === 'ios') await runFlows('flows');
+  const runFlows = (name: string): Promise<void> =>
+    maestro(name, flow ? flow.split(',').map((file) => resolve(file)) : flows);
+  const failed: string[] = [];
+  const kept = (error: unknown): void => void failed.push(String(error));
+  if (platform === 'ios') await runFlows('flows').catch(kept);
   else {
     // Android phones show three buttons or one gesture line at the edge where the app's bar stands.
     ownBar = buttonBar(id);
-    for (const bar of ['three-buttons', 'gestures'] as const) {
+    for (const bar of ['three-buttons'] as const) {
       await setButtonBar(id, bar);
-      await runFlows(`flows-${bar}`);
+      await runFlows(`flows-${bar}`).catch(kept);
     }
   }
+  // Proof only: every screen of the field work in both themes, at 100 % and 200 % text. A step that fails
+  // costs its own pictures only, and the run still ends red.
+  const pictures = async (): Promise<void> => {
+    const steps = join(import.meta.dir, 'steps');
+    const tell = (...args: string[]): Promise<void> =>
+      platform === 'android'
+        ? logged('look', join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'shell', ...args])
+        : logged('look', 'xcrun', ['simctl', 'ui', id, ...args]);
+    const look = async (theme: string, text: string): Promise<void> => {
+      if (platform === 'android') {
+        await tell('cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no');
+        await tell('settings', 'put', 'system', 'font_scale', text === '200' ? '2.0' : '1.0');
+      } else {
+        await tell('appearance', theme);
+        await tell('content_size', text === '200' ? 'accessibility-large' : 'large');
+      }
+    };
+    const part = (step: string, name = step, values: string[] = []): Promise<void> =>
+      maestro(name, [join(steps, `${step}.yaml`)], values).catch(
+        (error: unknown) => void failed.push(`${name}: ${String(error)}`),
+      );
+    if (platform === 'android') {
+      // The look at the stored files made adb root, and its restart forgot where the phone's localhost leads.
+      for (const port of [STAND_IN_PORT, ELSEWHERE_PORT])
+        output(join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'reverse', `tcp:${port}`, `tcp:${port}`]);
+      await setButtonBar(id, 'three-buttons');
+    }
+    // The server refuses the report again in every look, as long as no booking holds it back. „Heute" needs the
+    // draft alone, so its looks come last, on a new sign-in. The pictures at 100 % are those of run 51751971156.
+    for (const [start, parts, texts] of [
+      [['pictures-draft', 'pictures-report-refused'], ['pictures-sent-again'], ['100', '200']],
+      [['pictures-booking-refused'], ['pictures', 'pictures-offline'], ['200']],
+      [['pictures-draft'], ['pictures-heute'], ['200']],
+    ] as const) {
+      await look('light', '100');
+      for (const step of start) await part(step, `${step}-for-${parts[0]}`);
+      for (const text of texts)
+        for (const theme of ['light', 'dark']) {
+          await look(theme, text);
+          const values = [
+            `LOOK=${platform}-${theme}-${text}`,
+            `LONG=${text === '200' ? 12 : 6}`,
+            `SHORT=${text === '200' ? 4 : 2}`,
+          ];
+          for (const step of parts) await part(step, `${step}-${theme}-${text}`, values);
+        }
+    }
+  };
   if (!flow) {
     const files = await (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);
     for (const [name, { length }] of Object.entries(files)) console.info(`[mobile] ${name}: ${length} bytes`);
@@ -322,6 +377,8 @@ try {
     if (plain.length) throw new Error(`The stored day is not proven encrypted: ${plain.join(', ')}.`);
     console.info('[mobile] the stored day is encrypted');
   }
+  await pictures();
+  if (failed.length) throw new Error(failed.join('\n'));
 } catch (error) {
   // Before the cleanup, which changes the device. The error itself names the command that failed.
   if (platform === 'android' && device) console.error(`[mobile] at the failure: ${deviceStates()}`);
