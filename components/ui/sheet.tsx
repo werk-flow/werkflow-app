@@ -86,7 +86,8 @@ const SheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.C
             className={plainButtonClassName(
               cn(
                 'absolute rounded-sm text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none data-[state=open]:bg-secondary',
-                size === 'filter' ? 'top-3 right-3 size-11 grid place-items-center' : 'right-4 top-4',
+                size && 'grid size-11 place-items-center',
+                size === 'filter' ? 'top-3 right-3' : size === 'panel' ? 'top-1 right-1' : 'right-4 top-4',
               ),
             )}
           >

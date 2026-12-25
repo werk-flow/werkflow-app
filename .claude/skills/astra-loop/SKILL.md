@@ -7,7 +7,7 @@ Adapted for WerkFlow from t3dotgg/tstack (MIT, [license](../LICENSE-tstack)).
 
 # astra-loop
 
-You own the change. GPT Astra reviews it in rounds until you agree or the budget ends; Claude Opus steps in while every Codex account is at its limit. Answer each real finding with the smallest change. Push back on scope creep with evidence.
+You own the change. An outside reviewer, called Astra in this skill whichever model runs it, reviews it in rounds until you agree or the budget ends. Answer each real finding with the smallest change. Push back on scope creep with evidence.
 
 ## Budget
 
@@ -24,23 +24,23 @@ A reviewer told to find problems always finds some, so more rounds never mean a 
 ## 1. Scope
 
 1. Run `git status --short`. Leave unrelated changes out. If they do not separate cleanly, ask.
-2. Run `git fetch origin`. The base is `git merge-base HEAD origin/main`.
+2. Run `git fetch origin`. The base is `git merge-base HEAD origin/main`. For a PR built on an unmerged PR it is `git merge-base HEAD origin/<that PR's branch>`, so the review reads only this PR's changes. After that PR landed, [the comparison](#4-next-round) shows whether another round is due.
 3. Commit locally. Astra's worktree starts from your last commit.
 4. Run `bun run check:changed` and the focused tests ([run checks while you work](../../../docs/technical/testing.md#run-checks-while-you-work)). The full `test:verify` waits until the reviews are done ([finished](../../../docs/technical/boat-budget.md)), so tell Astra it has not run; for a PR that fixes a defect, `bun run test:fails-first` too. Note any failure in the brief.
 5. Before round 1, push and open the PR as a draft (the `file-pr` skill). Never push while a round runs.
 
 ## 2. Start a round
 
-1. Call `orchestrator_capabilities`. The reviewer is always `gpt-6.3-astra` of the Codex provider with `reasoningEffort: "high"`, unless the owner names another model for this PR. Never pick a newer or older Astra, or another effort, by yourself. Only a usage limit changes the model (step 6).
-2. Call `delegate_task` with `role: "review"`, `mode: "async"`, `isolation: "worktree"`, the netcup VM as `target.environmentId`, the Codex `providerInstanceId`, the model, and `clientRequestId: "astra-loop-<branch>-r<round>"`.
-3. End your turn and wait for the round's completion notice. Do not poll, and do not edit the scoped files while a round runs. Only a delegated round wakes you this way; a shell run never does ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)).
-4. A timeout, an error or silence is not approval. Cancel with `task_cancel`, confirm with `task_status`, and restart the round. A Codex usage limit follows step 6.
-5. A missing `gpt-6.3-astra` in `orchestrator_capabilities` is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)). Never substitute another model.
-6. A round that fails on a Codex usage limit restarts at once: the same round and brief, the pushed head, `-retry` at the end of the `clientRequestId`. Never wait for a reset:
-   1. Start it with Astra on a linked machine whose Codex login is another account, with that machine's checkout in the brief.
-   2. Only when every account is at its limit now, start it in a fresh thread with `claude-opus-5-6` of the Claude provider and `effort: "high"`. The budget, the proof rule and the stop rules stay, and what this skill says about Astra holds for Opus.
+1. Before every round, read `ops/models.md` in `werk-flow/werkflow-planning`. It names the reviewer's model, effort and machine, and says how to notice and get past a Codex usage limit, which T3 does not report:
 
-   Every new round tries Astra first again. A lead runs one round at a time.
+   ```bash
+   git -C ~/code/werkflow-planning fetch -q origin && git -C ~/code/werkflow-planning show origin/main:ops/models.md
+   ```
+
+   Then call `orchestrator_capabilities`.
+2. Call `delegate_task` with `role: "review"`, `mode: "async"`, `isolation: "worktree"`, the `target` that `ops/models.md` names, and `clientRequestId: "astra-loop-<branch>-r<round>"`.
+3. End your turn and wait for the round's completion notice. Do not poll beyond the one look that `ops/models.md` asks for, and do not edit the scoped files while a round runs. Only a delegated round wakes you this way; a shell run never does ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)).
+4. A timeout, an error or silence is not approval. Cancel with `task_cancel`, confirm with `task_status`, and restart the round. At a Codex usage limit, follow `ops/models.md`.
 
 Round 1 brief:
 

@@ -13,7 +13,7 @@ The private `werk-flow/werkflow-planning` clone sits beside the main checkout. N
 
 1. Read the brief, `AGENTS.md`, [the docs index](../../../docs/README.md), and the feature spec's **Current Product Baseline**.
 2. Split the work into child PRs, one problem each. A child merges within one working day and stays under about 1,500 changed lines: larger PRs pull `main` into their branch again and again. Each child ships the product caller of its code, so slices are vertical and pass the dead-code checks. Give each a [review level](../../../docs/technical/coderabbit.md#choose-the-review-level) and a merge mode: "full send", or "full stop" where the owner must read the diff.
-3. Order the children in stages. A stage runs in parallel and starts after the previous one merged. A child that changes a shared check or helper goes first, alone. Stack a child on an unmerged branch only when their files do not overlap; otherwise it waits a stage. A dependency on another epic is a stage on both epics. A lead that waits on an issue or PR it does not own in `werkflow-app` or `werkflow-planning` comments `Waiting: <its threadId>` on it (`$T3CODE_THREAD_ID`), at plan approval for a cross-epic stage and whenever a blocker turns up; [the notifier](../../../docs/technical/machine-setup.md#keep-the-agents-moving) wakes it once when that closes or merges. It searches only those two repositories: check a blocker elsewhere at each wake.
+3. Order the children in stages. A stage runs in parallel and starts after the previous one's reviews approved it. A child that changes a shared check or helper goes first, alone. A child that needs an unmerged PR starts on that PR's branch once its review has approved it, and gets its own review there at once ([the base](../astra-loop/SKILL.md#1-scope)). Its PR leaves draft only after the first one has landed and `origin/main` is merged in: queued earlier, it would land the first PR's changes with it. A dependency on another epic is a stage on both epics. A lead that waits on an issue or PR it does not own in `werkflow-app` or `werkflow-planning` comments `Waiting: <its threadId>` on it (`$T3CODE_THREAD_ID`), at plan approval for a cross-epic stage and whenever a blocker turns up; [the notifier](../../../docs/technical/machine-setup.md#keep-the-agents-moving) wakes it once when that closes or merges. It searches only those two repositories: check a blocker elsewhere at each wake.
 4. List every scope question and every kind-1 and kind-3 decision of [Decide or ask](../../../AGENTS.md#decide-or-ask) that the work can reach, each with your recommendation: where each child's code lives (public `werkflow-app` or a private repo) and whether its data is licensed, scope edges, money, new personal data, a design direction with real alternatives, a residual exposure, a Willert question. Read the specs and the code until no child would have to stop for one: a question asked after building leaves a finished PR waiting.
 5. Open the epic issue: goal, targets, a table of children (stage, issue, level, merge mode), the listed decisions, done-when, and the state and the three lists of [section 4](#4-keep-the-three-lists), empty.
 6. Open one issue per child: "Part of <epic>. Stage <s>, level <l>, <merge mode>." Then **Do** (the scope, with file paths) and **Done when** (the commands that must pass, what the PR body reports, the product caller, and under about 1,500 changed lines).
@@ -30,19 +30,13 @@ Never ask about the breakdown or scope again. From here, [Decide or ask](../../.
 
 ## 3. Start children
 
-### Choose models
+### Choose the model and the machine
 
-The lead and its subagents use the models that the coordinator's brief or latest message names.
+Before each start, fix rounds included, read `ops/models.md` in `werk-flow/werkflow-planning`. It says which model and effort a child gets, which machine has room for it, and what to do at a Codex usage limit.
 
-### Choose the machine
-
-Choose again before each start, fix rounds included (`astra-loop` picks its reviewer's machine); without a choice every child lands on your own machine. Call `t3_environment_read` for your machine and for each one `t3_environment_links` lists. A machine has room when every `pressure` is `none`, `cpuUsedPercent` is under 70 and `memoryAvailableGb` is at least 5. Take the first that fits and pass its id as `target.environmentId`:
-
-1. The PC, for any child, when it has room.
-2. The Mac, for the phone app or another small job, when it has room.
-3. The netcup VM otherwise. Its child-start hook still measures.
-
-`orchestrator_capabilities` with that `environmentId` shows whether your model runs there (`canRunChildTask`). A child elsewhere sees only pushed commits and leaves its worktree and logs there, so its hand-back is the pushed branch. A running thread stays where it is; an even split is no goal.
+```bash
+git -C ~/code/werkflow-planning fetch -q origin && git -C ~/code/werkflow-planning show origin/main:ops/models.md
+```
 
 ### Write the prompt
 

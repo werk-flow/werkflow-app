@@ -90,7 +90,7 @@ test('a tooling input takes every group of the kinds its CI jobs run, and select
   ).toEqual(EVERY_GATE);
 });
 
-test('a diff of documentation alone runs the gates that read it, the dependency audit, Lint and the unit suite, and no component or SQL group', () => {
+test('a diff of text alone runs only the gates that read text, and leaves the unit suite, Lint and the build out', () => {
   const docs = [
     'docs/technical/testing.md',
     'AGENTS.md',
@@ -98,13 +98,32 @@ test('a diff of documentation alone runs the gates that read it, the dependency 
     'docs/media/flow.png',
   ];
   expect(docs.every(isDocsFile)).toBe(true);
-  expect(selected(plan(docs))).toEqual({
+  const text = plan(docs);
+  expect(text.textOnly).toBe(true);
+  expect(selected(text)).toEqual({
     components: [],
-    unit: ['unit:all'],
+    unit: [],
     sql: [],
-    static: ['static:docs', 'static:coverage', 'static:dependencies'],
-    lint: ['static:lint'],
+    static: ['static:docs', 'static:coverage'],
+    lint: [],
   });
+  // One file of code, a file Tailwind scans, an unknown scan or a tooling reason runs the whole tier.
+  for (const mixed of [
+    plan([...docs, 'lib/jobs/status.ts']),
+    plan([...docs, '.github/workflows/ci.yml']),
+    plan([...docs, 'packages/database-types/database.types.ts']),
+    plan([...docs, 'components/README.md']),
+    plan(docs, { tailwindScans: undefined }),
+    plan(docs, { everyGroupOf: { static: 'Lint or type packages moved' } }),
+    plan(docs, { fullReason: 'Nightly run' }),
+    plan(undefined),
+    plan([]),
+  ]) {
+    expect(mixed.textOnly).toBe(false);
+    expect(mixed.unit).toEqual(['unit:all']);
+    expect(mixed.static).toEqual(EVERY_GATE);
+    expect(mixed.lint).toEqual(['static:lint']);
+  }
   // Code under docs/ or .claude/ is no documentation, nor is anything a formatter or build reads.
   expect(plan(['docs/examples.jsonc']).static).toEqual(EVERY_GATE);
   for (const file of [

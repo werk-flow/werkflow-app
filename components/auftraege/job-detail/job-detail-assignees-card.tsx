@@ -9,6 +9,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import type { JobAssignmentWithProfile } from '@/lib/jobs/types';
+import { lazyAssignJobDialog } from './job-detail-content-dialogs';
 import { PersonAvatar, getSessionPersonName } from './job-detail-person';
 import { SectionTitle } from '@/components/shared/section-title';
 
@@ -32,7 +33,14 @@ export function JobDetailAssigneesCard({
       <div className="mb-3 flex items-center justify-between">
         <SectionTitle icon={<Users className="size-4" />}>Zugewiesene Mitarbeiter</SectionTitle>
         {isAdminOrManager && (
-          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={openAssignDialog}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1 text-xs"
+            onClick={openAssignDialog}
+            onPointerEnter={lazyAssignJobDialog.preload}
+            onFocus={lazyAssignJobDialog.preload}
+          >
             <UserPlus className="size-3" />
             Zuweisen
           </Button>

@@ -6,10 +6,11 @@
 // document id; the first ticket claims it for one person and the server
 // derives its one key. A renewed ticket signs the same key and never replaces
 // the bytes; a ticket and a state read for another person's id, a foreign job
-// or after a revoked membership are refused; a registration before the upload
-// writes nothing; the staged bytes stay until the database answered; a
-// document id registers once and a resend answers replayed, also after the
-// document was deleted, and also when the deletion lands while the resend runs.
+// or after a revoked membership are refused; a registration under a revoked or
+// suspended membership and a registration before the upload write nothing;
+// the staged bytes stay until the database answered; a document id registers
+// once and a resend answers replayed, also after the document was deleted, and
+// also when the deletion lands while the resend runs.
 import assert from 'node:assert/strict';
 import { S3Client, S3ServiceException } from '@aws-sdk/client-s3';
 import { setSystemTime, spyOn } from 'bun:test';
@@ -679,6 +680,46 @@ assert.deepEqual(await ticket({ ...coworkerPhoto }), { status: 403, body: forbid
 // Two retryable answers, the registration, the id taken elsewhere, the lost answer, the raced send
 // and its refused resend, and the coworker's.
 assert.equal(registrations().length, 8);
+
+// A revoked or suspended membership refuses a registration as a whole, before any operation runs,
+// also when the request names the organization: the photo is staged and the person assigned, yet no
+// document is written, nothing is recorded and the bytes wait. The membership back, the same
+// operation registers.
+const afterRevocation = await stagedPhoto();
+const revokedRegistration = register({ documentId: afterRevocation });
+const verdictsBefore = world.fieldSyncVerdictCalls.length;
+for (const memberships of [
+  [],
+  [{ orgId: ORGANIZATION_A, role: 'employee', accessState: 'suspended' }],
+] as const) {
+  world.memberships = [...memberships];
+  const response = await postOperations(
+    new Request('http://localhost/api/field-sync/v1/operations', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${callerToken}`,
+        'x-werkflow-organization': ORGANIZATION_A,
+      },
+      body: JSON.stringify({ operations: [revokedRegistration] }),
+    }),
+  );
+  assert.deepEqual(await answerOf(response), { status: 403, body: forbidden });
+}
+assert.equal(registrations().length, 8, 'a registration without a current membership reached the database');
+assert.equal(
+  tableOf('documents').some((row) => row.id === afterRevocation),
+  false,
+  'a registration without a current membership wrote a document',
+);
+assert.equal(world.fieldSyncVerdictCalls.length, verdictsBefore, 'a request refused as a whole was recorded');
+assert.deepEqual(bucket.get(stagingKey(CALLER_ID, afterRevocation)), photoBytes);
+signInAsPerson(CALLER_ID, 'employee');
+assert.deepEqual(await send(revokedRegistration), {
+  operationId: revokedRegistration.operationId,
+  outcome: 'accepted',
+  code: 'accepted',
+});
 
 // A read that cannot complete is a retry, never a state or a refusal, and the staged bytes wait.
 failStorage(2);

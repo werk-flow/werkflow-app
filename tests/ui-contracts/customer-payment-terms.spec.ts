@@ -1,9 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
+import { expectRow } from './form-row';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 const openDialog = async (page: Page) => {
   await openContractFixture(page, 'customer-payment-terms');
+  return openOwnTerms(page);
+};
+
+const openOwnTerms = async (page: Page) => {
   await page.getByRole('button', { name: 'Zahlungsbedingungen ändern', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Zahlungsbedingungen' });
   await dialog.getByRole('checkbox', { name: /Eigene Zahlungsbedingungen/ }).click();
@@ -33,6 +38,25 @@ test('a Skonto past the Zahlungsziel marks its field and sends nothing', async (
 
 // A save holds the dialog; a refusal keeps the typed values and waits for no refresh; an accepted
 // save closes the dialog and the section settles once the page's render carries the new terms.
+test('the three terms share a row on desktop and stack on phones', async ({ page }) => {
+  await openContractFixture(page, 'customer-payment-terms', { stylesheet: true });
+  for (const [width, layout] of [
+    [1280, 'side by side'],
+    [375, 'stacked'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 812 });
+    const dialog = await openOwnTerms(page);
+    await expectRow(
+      ['Zahlungsziel in Tagen', 'Skonto in %', 'Skontofrist in Tagen'].map((name) =>
+        dialog.getByRole('textbox', { name }),
+      ),
+      layout,
+    );
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
 test('a save holds the dialog, keeps its values after a refusal and settles once the page shows the terms', async ({
   page,
 }) => {

@@ -48,6 +48,12 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/boat/finished-groups.ts',
+    coveredBy: [
+      { module: 'lib/testing/boat/finished-groups.ts', test: 'lib/testing/boat/finished-groups.test.ts' },
+    ],
+  },
+  {
     path: 'scripts/boat/machine-speed.ts',
     coveredBy: [
       { module: 'lib/testing/boat/machine-speed.ts', test: 'lib/testing/boat/machine-speed.test.ts' },
@@ -456,11 +462,21 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     tests: ['lib/testing/local-stack/wait-for-edge-runtime.test.ts'],
   },
   {
+    path: '.github/actions/local-stack/wait-for-free-ports.sh',
+    tests: ['lib/testing/local-stack/wait-for-free-ports.test.ts'],
+  },
+  {
     path: '.github/actions/playwright/system-packages.sh',
     tests: ['lib/testing/playwright-system-packages.test.ts'],
   },
   { path: '.github/vercel/ignored-build-step.sh', tests: ['lib/testing/vercel-build-step.test.ts'] },
   { path: 'scripts/ci/schedule.ts', tests: ['lib/testing/ci/schedule.test.ts'] },
+  {
+    path: 'scripts/ci/text-tests.ts',
+    coveredBy: [
+      { module: 'lib/testing/runner/changed-check.ts', test: 'lib/testing/runner/changed-check.test.ts' },
+    ],
+  },
   { path: '.github/scripts/health-check.sh', tests: ['lib/testing/health-check.test.ts'] },
   {
     path: '.github/scripts/credential-expiry.py',

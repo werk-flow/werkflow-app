@@ -1,13 +1,21 @@
 import { useEffect, useState } from 'react';
-import { KundenContent } from '@/components/kunden/kunden-content';
+import { KundenActions, KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, PressFeedback, useBanner } from '@/components/ui/banner';
 import { ClientActionsMenu, type ClientRowActions } from '@/components/kunden/client-actions-menu';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { clientCreations, CreateClientDialog } from '@/components/kunden/create-client-dialog';
+import { CommunicationPreferencesSection } from '@/components/kunden/communication-preferences-section';
 import { EditClientDialog } from '@/components/kunden/edit-client-dialog';
+import { useCommunicationContactGuard } from '@/components/kunden/use-communication-contact-guard';
+import { usePendingTask } from '@/hooks/use-server-action';
+import { customerListViewSchema } from '@/lib/clients/list-page';
+import type { ClientContact } from '@/lib/clients/types';
+import type { CustomerRelationshipBundle } from '@/lib/customer-relationships/types';
 import type { Client } from '@/lib/jobs/types';
+import { parseListPage } from '@/lib/ui/list-pagination';
+import { useSearchParams } from './list-navigation-service-boundaries';
 
 const organizationId = '10000000-0000-4000-8000-000000000001';
 export function customerContractRow(name: string): Client {
@@ -47,7 +55,18 @@ function RevertDraftButton(): React.JSX.Element {
 }
 
 export function CustomerContractFixture(): React.JSX.Element {
-  const [clients, setClients] = useState([customerContractRow('Ausgangsstand')]);
+  const committed = useSearchParams();
+  const [clients, setClients] = useState<Client[] | null>(() =>
+    new URLSearchParams(window.location.search).has('failed')
+      ? null
+      : [
+          {
+            ...customerContractRow('Ausgangsstand'),
+            phone: '+49 30 12345678 123',
+            email: 'kunde@example.com',
+          },
+        ],
+  );
   return (
     <BannerProvider>
       <RealtimeProvider>
@@ -105,15 +124,17 @@ export function CustomerContractFixture(): React.JSX.Element {
         <button onClick={() => setClients([customerContractRow('Alter Serverstand')])}>
           Serverantwort liefern
         </button>
-        <KundenContent
-          scopeKey="contract"
-          organizationId={organizationId}
-          clients={clients}
-          page={2}
-          total={61}
-          searchQuery="Kontakt"
-          view="aktiv"
-        />
+        <button onClick={() => setClients(null)}>Serverantwort fehlgeschlagen</button>
+        <KundenActions>
+          <KundenContent
+            scopeKey="contract"
+            organizationId={organizationId}
+            snapshot={{ clients, total: 61 }}
+            page={parseListPage(committed.get('page') ?? '2')}
+            searchQuery={committed.get('q') ?? 'Kontakt'}
+            view={customerListViewSchema.catch('aktiv').parse(committed.get('ansicht'))}
+          />
+        </KundenActions>
       </RealtimeProvider>
     </BannerProvider>
   );
@@ -198,6 +219,94 @@ export function CustomerMenuEditContractFixture(): React.JSX.Element {
         <MenuInDialog />
       </main>
     </BannerProvider>
+  );
+}
+
+const COMMUNICATION_CONTACTS: ClientContact[] = [
+  { id: 'contract-contact-anna', name: 'Anna Ansprechpartnerin', isActive: true },
+  { id: 'contract-contact-emil', name: 'Emil Ehemalig', isActive: false },
+].map((contact) => ({
+  ...contact,
+  organizationId,
+  clientId: 'contract-client',
+  role: null,
+  email: null,
+  phone: '+49 30 5550100',
+  notes: null,
+  siteId: null,
+  siteRole: null,
+  isPrimary: false,
+  createdBy: null,
+  createdAt: '',
+  updatedAt: '',
+}));
+
+const COMMUNICATION_BUNDLE: CustomerRelationshipBundle = {
+  timeline: { items: [], nextCursor: null },
+  followUps: [],
+  followUpOwners: [],
+  communicationSettings: {
+    id: 'contract-settings',
+    clientId: 'contract-client',
+    preferredContactId: 'contract-contact-emil',
+    preferredChannel: 'phone',
+    doNotContactInstruction: 'Nur nach Rücksprache anrufen.',
+    contactTimeNote: 'ab 16 Uhr',
+    languageNote: 'Deutsch',
+    accessibilityNote: null,
+    sourceNote: 'Kundengespräch',
+    updatedBy: 'contract-admin',
+    updatedAt: '',
+  },
+  communicationPreferences: [],
+};
+
+/** A customer's „Kontaktvorgaben“ with both dialogs, and a contact link the contact guard stops. */
+export function CustomerCommunicationContractFixture(): React.JSX.Element {
+  return (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <CommunicationDialogs />
+      </main>
+    </BannerProvider>
+  );
+}
+
+function CommunicationDialogs(): React.JSX.Element {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [preferenceOpen, setPreferenceOpen] = useState(false);
+  const { run, isPending } = usePendingTask();
+  const guard = useCommunicationContactGuard({ clientId: 'contract-client' });
+  return (
+    <>
+      <Button
+        onClick={() =>
+          guard.requestContact({
+            contactId: 'contract-contact-anna',
+            contactName: 'Anna Ansprechpartnerin',
+            channel: 'phone',
+            href: 'tel:+49305550100',
+          })
+        }
+      >
+        Anna anrufen
+      </Button>
+      <CommunicationPreferencesSection
+        clientId="contract-client"
+        contacts={COMMUNICATION_CONTACTS}
+        bundle={COMMUNICATION_BUNDLE}
+        settingsOpen={settingsOpen}
+        preferenceOpen={preferenceOpen}
+        isPending={isPending}
+        isSettling={false}
+        onSettingsOpenChange={setSettingsOpen}
+        onPreferenceOpenChange={setPreferenceOpen}
+        onSaved={() => undefined}
+        runTask={run}
+      />
+      {guard.dialog}
+    </>
   );
 }
 

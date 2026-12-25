@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { textInDom } from '../golden/support/steps/shared';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The access proposal's form and its office review (werk-flow/werkflow-planning#329).
@@ -89,6 +90,48 @@ test('a decision whose answer is lost keeps the review open with the choice', as
   );
   await expect(dialog.getByRole('combobox')).toContainText('Ersetzt Herr Alt');
   await expect(accept).toBeEnabled();
+});
+
+test('rejecting asks for a reason, and no action is left while the answer is out', async ({ page }) => {
+  const dialog = await openReview(page);
+  const reject = dialog.getByRole('button', { name: 'Ablehnen', exact: true });
+  await reject.click();
+  await reject.click();
+  const reason = dialog.getByRole('textbox', { name: /Begründung/ });
+  await expect(reason).toBeFocused();
+  await expect(dialog.getByText('Bitte gib eine Begründung mit mindestens 3 Zeichen an.')).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  await reason.fill('Herr Alt bleibt zuständig.');
+  await reject.click();
+  await expectHeldWrite(page, 'reject-site-access');
+  await expect(reject).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Zurück', exact: true })).toBeDisabled();
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('a review that could not be read offers a retry and shows the proposal after it', async ({ page }) => {
+  await openContractFixture(page, 'site-access-review');
+  const setUnread = (unread: boolean) =>
+    page.evaluate((value) => {
+      window.uiContractSiteAccess.unread = value;
+    }, unread);
+  await setUnread(true);
+  await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
+  await page.getByRole('button', { name: 'Zugangshinweis prüfen', exact: true }).click();
+  const unread = page.getByRole('dialog', { name: 'Zugangshinweis', exact: true });
+  await expect(unread.getByText('Der Zugangshinweis konnte gerade nicht geladen werden')).toBeVisible();
+  await expect(unread.getByRole('button', { name: 'Übernehmen', exact: true })).toHaveCount(0);
+
+  await setUnread(false);
+  await unread.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  const review = page.getByRole('dialog', { name: 'Zugang zu Haus Lindenstraße prüfen' });
+  await expect(review.getByText('Neu: Seiteneingang über den Hof', { exact: true })).toBeVisible();
+  await expect(
+    review.getByRole('combobox'),
+    'several contacts: the office still has to choose',
+  ).toContainText('Bitte wählen');
 });
 
 async function openProposal(page: Page): Promise<Locator> {

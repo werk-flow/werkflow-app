@@ -124,16 +124,10 @@ const exceptions: Record<string, DialogException> = {
     kind: 'command',
     reason: 'Readiness warning overrides need deliberate acknowledgement.',
   },
-  'components/kunden/use-communication-contact-guard.tsx#useCommunicationContactGuard|Kontaktvorgabe prüfen':
-    { kind: 'command', reason: 'Contact-policy override requires an explicit reasoned confirmation.' },
   'components/service/maintenance-coverage-documents-dialog.tsx#MaintenanceCoverageDocumentsDialog|Dokumente zu {coverage.coverageNumber}':
     { kind: 'browser', reason: 'Embedded document browser owns separate link/upload/rename operations.' },
   'components/auftraege/work-pack/field-equipment-record-dialog.tsx#FieldEquipmentRecordDialog|Verlauf und Dokumente':
     { kind: 'browser', reason: 'Read-only history and an embedded document browser; nothing to submit.' },
-  'components/service/maintenance-plan-action-dialog.tsx#MaintenancePlanActionDialog|{title}': {
-    kind: 'destructive',
-    reason: 'Lifecycle commands include termination; require deliberate confirmation.',
-  },
   'components/problem-reports/screenshot-redaction-view.tsx#ScreenshotRedactionView|Screenshot schwärzen': {
     kind: 'widget',
     reason:
@@ -166,7 +160,7 @@ const longDialogOwners = new Set([
   'components/service/maintenance-plan-dialog.tsx#MaintenancePlanDialog',
   'components/service/maintenance-coverage-dialog.tsx#MaintenanceCoverageDialog',
   'components/service/maintenance-coverage-documents-dialog.tsx#MaintenanceCoverageDocumentsDialog',
-  'components/service/equipment-detail-content.tsx#EquipmentDetailContent',
+  'components/service/equipment-detail-content.tsx#EquipmentStateDialog',
   'components/service/service-case-detail-dialogs.tsx#RelationDialog',
   'components/service/service-case-detail-dialogs.tsx#ServiceCaseEvidenceDialog',
   'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection',
