@@ -10,7 +10,7 @@ import { PlainButton } from '@/components/ui/plain-button';
 import type { TimelineItem } from '@/lib/customer-relationships/types';
 import type { TimelineFilter } from './use-customer-timeline';
 import type { FollowUpSource } from './use-follow-up-editor';
-import { formatBerlinDateTime } from '@/lib/utils';
+import { formatBerlin, formatBerlinTime } from '@/lib/utils';
 
 const TIMELINE_LABELS: Record<TimelineItem['kind'], string> = {
   customer_created: 'Kunde angelegt',
@@ -171,7 +171,11 @@ function CustomerTimelineEntry({
   const followUpSource = sourceForTimelineItem(item);
   return (
     <li data-timeline-key={item.stableKey}>
-      <RecordRow kind="history" date={formatBerlinDateTime(item.occurredAt)}>
+      <RecordRow
+        kind="history"
+        date={formatBerlin(item.occurredAt, 'date')}
+        time={formatBerlinTime(item.occurredAt)}
+      >
         <p>
           <span className="font-semibold">{TIMELINE_LABELS[item.kind]}</span> · <span>{item.reference}</span>
         </p>

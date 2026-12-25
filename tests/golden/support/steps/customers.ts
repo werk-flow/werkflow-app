@@ -275,7 +275,8 @@ function factRow(group: Locator, label: string): Locator {
     has: group
       .page()
       .getByRole('term')
-      .filter({ hasText: new RegExp(`^${label}$`) }),
+      // A shortened label („Kundennr.“) stands before the full word that screen readers get.
+      .filter({ hasText: new RegExp(`(?:^|\\.)${label}$`) }),
   });
 }
 
