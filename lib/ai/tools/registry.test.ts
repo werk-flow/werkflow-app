@@ -105,6 +105,12 @@ test('every tool with a tool row says what it does while it runs', () => {
   expect(rowTools.filter((tool) => !tool.doing).map((tool) => tool.name)).toEqual([]);
 });
 
+test('the model summarizes job results the chat already lists', () => {
+  expect(AI_TOOLS.find((tool) => tool.name === 'auftraege_finden')?.description).toContain(
+    'Fasse sie kurz zusammen, ohne sie aufzuzählen.',
+  );
+});
+
 test('read checks name their subject', () => {
   for (const tool of AI_TOOLS)
     if (tool.control === 'read' && !tool.shows) expect(tool.label).not.toMatch(/ (lesen|finden)$/);

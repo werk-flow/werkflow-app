@@ -102,6 +102,22 @@ for (const width of [375, 1280]) {
       await expect(loading).toHaveCSS('height', width === 375 ? '45px' : '39px');
     });
 
+    test('the loading list action keeps the ready button width and padding', async () => {
+      const primary = page
+        .getByRole('region', { name: 'Seitenaufbau' })
+        .locator(
+          '[data-pattern="list-page"]:has([data-pattern-region="filters"]) [data-pattern-region="primary"]:visible',
+        );
+      const measure = (control: Locator) =>
+        control.evaluate((element) => ({
+          width: element.getBoundingClientRect().width,
+          padding: getComputedStyle(element).paddingInline,
+        }));
+      const ready = await measure(primary.locator('button'));
+      expect(ready.width).toBeGreaterThan(0);
+      expect(await measure(primary.locator('[data-slot="skeleton"] > span'))).toEqual(ready);
+    });
+
     test('filter placeholders fit on the same line as the ready controls', async () => {
       const lists = page
         .getByRole('region', { name: 'Seitenaufbau' })
@@ -413,6 +429,10 @@ for (const width of [375, 1280, 1920]) {
     const root = main.locator(':scope > [data-pattern="form"]');
     await expect(root).toHaveCount(1);
     await expect(root.getByRole('link', { name: 'Anfragen' })).toHaveAttribute('href', '/anfragen');
+    await expect(root.getByRole('link', { name: 'Anfragen' }).locator('svg')).toHaveCSS(
+      'width',
+      width === 375 ? '22px' : '16px',
+    );
     await expect(root.getByRole('heading', { level: 2 })).toHaveText(['Kontakt', 'Gespräch']);
     const headings = root.getByRole('heading', { level: 2 });
     const dimensions = await headings.evaluateAll((nodes) =>
@@ -439,6 +459,8 @@ for (const width of [375, 1280, 1920]) {
       .getByText('Ergänze die Angaben für das Telefonat.');
     if (width === 375) await expect(description).toBeHidden();
     else await expect(description).toBeVisible();
+    const source = root.getByRole('combobox', { name: 'Eingang über' });
+    await expect(source).toHaveCSS('height', width === 375 ? '44px' : '36px');
     const first = root.getByRole('textbox', { name: 'Name' });
     const second = root.getByRole('textbox', { name: 'Betrieb' });
     const note = root.getByRole('textbox', { name: 'Notiz' });
@@ -470,6 +492,8 @@ for (const width of [375, 1280, 1920]) {
     await note.fill('Rückruf morgen');
     await first.press('Enter');
     await expect(save).toBeDisabled();
+    await expect(source).toBeDisabled();
+    await expect(source).toHaveClass(/\bbg-muted\b/);
     await note.fill('Rückruf morgen vormittags');
     await answerHeldWrite(page, 'lost');
     await expect(root.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeVisible();
@@ -866,6 +890,27 @@ for (const width of [375, 700, 1280]) {
 }
 
 for (const width of [375, 1280]) {
+  test(`at ${width} px the picker icon and taller phone controls apply only at form density`, async ({
+    page,
+  }) => {
+    await openFoundation(page, width);
+    const plain = page.getByLabel('SelectWithCreate');
+    await expect(plain.locator('svg')).toHaveCount(1);
+    await expect(plain).toHaveCSS('padding-left', '12px');
+    await expect(plain).toHaveCSS('height', '36px');
+    await expect(page.getByLabel('DatePicker', { exact: true })).toHaveCSS('height', '36px');
+    await expect(page.getByLabel('TimeInput', { exact: true })).toHaveCSS('height', '36px');
+    await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const height = width === 375 ? '44px' : '36px';
+    await expect(page.getByRole('group', { name: 'Geplantes Datum' })).toHaveCSS('height', height);
+    await expect(page.getByRole('group', { name: 'Geplante Uhrzeit' })).toHaveCSS('height', height);
+    await page.getByRole('button', { name: 'Planung öffnen' }).click();
+    const picker = page.getByRole('combobox', { name: 'Kontakt' });
+    await expect(picker.locator('svg')).toHaveCount(2);
+    await expect(picker).toHaveCSS('padding-left', '10px');
+    await expect(picker).toHaveCSS('height', height);
+  });
+
   test(`at ${width} px the tabbed dialog submits only its available form and keeps focus inside while saving`, async ({
     page,
   }) => {
@@ -917,12 +962,17 @@ for (const width of [375, 1280]) {
     await expect(minus).toHaveCSS('width', width === 375 ? '44px' : '34px');
     await minus.click();
     const duration = body.getByRole('textbox', { name: 'Geschätzte Dauer' });
-    await expect(duration).toHaveValue('15.5');
+    await expect(duration).toHaveValue('15,5');
     await duration.fill('1,5');
     await duration.press('ArrowUp');
     await expect(duration).toHaveValue('2');
     await body.getByRole('button', { name: /erhöhen/ }).click();
-    await expect(duration).toHaveValue('2.5');
+    await expect(duration).toHaveValue('2,5');
+    await duration.clear();
+    await duration.pressSequentially('2,5');
+    await duration.blur();
+    await expect(duration).toHaveValue('2,5');
+    await expect(duration).toHaveAttribute('data-minutes', '150');
 
     const note = dialog.getByRole('tab', { name: 'Notiz' });
     await note.click();

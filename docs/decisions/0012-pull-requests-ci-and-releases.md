@@ -115,3 +115,19 @@ The owner decided: "then we will drop greptile for now and stick to coderabbit a
 ## Amendment 2026-12-23: The daily CI limit slows merges down before it stops them
 
 The owner raised the limit of about 9,000 job-minutes a day and refused a stop until midnight as its effect. No merge is held below a forecast of 15,000. Above it held PRs merge one at a time, and only 16,000 used minutes stop merges. GitHub names no limit: 16,091 minutes in 24 hours on 2026-11-26 and 27 passed, and the block of 2026-11-14 followed days of 18,000 and more. A line above 16,091 needs the owner. `ops/ci-alert.py` in `werk-flow/werkflow-planning` holds the lines (werk-flow/werkflow-planning#503).
+
+## Amendment 2026-12-25: The CI minutes limit slows merges down, never stops them, and rises step by step
+
+This replaces the amendment of 2026-12-23. It held merges at 15,000 job-minutes a Berlin day and stopped them at 16,000. On 2026-12-24 finished pull requests waited for hours until midnight. The owner decided: "I want to gradually increase those ceilings, because we will keep hitting the ones that we currently have, and it's genuinely an unacceptable bottleneck if we just say to ourselves that we mustn't exceed those ceilings just because of fear of getting banned." And: "I thought like once we hit the ceiling we just slow down merging and don't just stop it at all."
+
+- **No stop.** Past the line, held PRs keep merging one at a time, each once the merge queue is empty.
+- **The line counts the last 24 hours**, not the Berlin day. Two busy half-days no longer add up unseen, and midnight no longer releases everything at once.
+- **It starts at 18,000 job-minutes.** GitHub names no limit. The block of 2026-11-14 followed days of 18,000 and more, but the 24 hours before 15:00 Berlin on 2026-12-24 held 21,483 without a block.
+- **The CI lead raises it by 2,000 after every three days without trouble from GitHub**: refused or long-queued jobs, a warning mail or disabled Actions. On trouble it goes back to the last line that worked, and the CI lead tells the owner. A step needs no owner question.
+- **Nobody holds a push because of the minutes.** Avoiding waste stays right: one push per review round, no needless proof branch.
+
+`BUDGET_LINE` in `ops/ci-alert.py` (`werk-flow/werkflow-planning`) holds the current line and the steps so far (werk-flow/werkflow-planning#503).
+
+## Amendment 2026-12-25: Claude Opus reviews while every Codex account is at its limit
+
+The owner decided: "just always try astra across both accounts first and if both of them are currently empty then go for opus 5.6 on high as the reviewer". The instructions, budget and stop rules stay the same, and no kind of PR is split off. Before, review rounds waited for a usage reset. The [`astra-loop` skill](../../.claude/skills/astra-loop/SKILL.md) owns the order.

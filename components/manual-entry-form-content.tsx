@@ -2,7 +2,7 @@
 
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { useReportPending } from '@/hooks/use-report-pending';
-import dynamic from 'next/dynamic';
+import { CorrectionTimelineSection } from '@/components/zeiterfassung/zeiterfassung-lazy-sections';
 import { useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -22,7 +22,6 @@ import { isBeforeToday } from '@/components/manual-entry-submission';
 import { useManualEntryMembers } from '@/components/use-manual-entry-form-members';
 import { useManualEntrySubmit, type ManualEntrySuccess } from '@/components/use-manual-entry-form-submit';
 import { useClosedTimePeriods } from '@/components/zeiterfassung/use-closed-time-periods';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { CorrectionTimelineHandle } from '@/components/zeiterfassung/time-correction-dialog-timeline-section';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
@@ -201,17 +200,6 @@ function useManualEntryForm({
   };
   return { ...form, ...submit, ...members, jobSearch, isOwnBueroEntry, timeline };
 }
-
-// Only an earlier day shows the timeline, so it loads when it does, not with
-// every page that offers „Zeit nachtragen“.
-const CorrectionTimelineSection = dynamic(
-  () =>
-    import('@/components/zeiterfassung/time-correction-dialog-timeline-section').then(
-      (mod) => mod.CorrectionTimelineSection,
-    ),
-  // The box of one activity while the section loads.
-  { loading: () => <Skeleton className="h-72 w-full rounded-lg" /> },
-);
 
 /** Own time of an earlier day: its timeline and the reason an approver reads. */
 function EarlierDayFields({ form }: { form: ReturnType<typeof useManualEntryForm> }) {
