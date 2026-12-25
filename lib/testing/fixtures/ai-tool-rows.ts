@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { CALLER_ID, ORGANIZATION_B, signInAs, tableRows } from './action-boundary-world';
 import { OTHER_USER_ID, THREAD_ID, postTurn, resetAiTables, toolCallOutcomes } from './ai-turn-world';
-import { installAiToolWorld } from './ai-tool-world';
+import { callTool, IDS, installAiToolWorld } from './ai-tool-world';
 
 const world = await installAiToolWorld();
 const { getAiThreadWindow, getAiToolDetail } = await import('@/lib/ai/thread-reads');
@@ -93,6 +93,106 @@ const organizationId = () => world.memberships[0]?.orgId ?? '';
     { success: false, error: 'not_a_member' },
     "another organization's id is refused before any read",
   );
+}
+
+// Saved and live rows share the tool's screen projection. The model still gets its original result.
+{
+  const { aiThreadRowSchema, jobMatches } = await import('@/lib/ai/thread-rows');
+  async function jobRows() {
+    const window = await getAiThreadWindow({ organizationId: organizationId(), threadId: THREAD_ID });
+    assert.ok(window.success);
+    const saved = window.window.messages.find((row) => row.role === 'tool');
+    assert.ok(saved?.role === 'tool' && saved.jobs);
+    const live = aiThreadRowSchema.parse(liveRows().at(-1));
+    assert.deepEqual(live, saved);
+    return saved.jobs.rows;
+  }
+  signInAs(world, 'admin');
+  const job = tableRows(world, 'jobs').find((row) => row.id === IDS.coworkerJob);
+  assert.ok(job);
+  // The cut before the ellipsis would bisect the emoji. PostgreSQL rejects a lone surrogate.
+  const prefix = 'Testort'.padEnd(78, 'a');
+  job.location = prefix + '🔧B';
+  job.job_number = null;
+  job.created_at = '2026-10-24T22:30:00Z';
+  const { output } = await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
+  const matches = await jobRows();
+  assert.deepEqual(
+    await getAiThreadWindow({ organizationId: ORGANIZATION_B, threadId: THREAD_ID }),
+    { success: false, error: 'not_a_member' },
+    'a foreign organization cannot read the saved matches',
+  );
+  const waiting = matches.find((row) => row.planningId === IDS.coworkerJob);
+  assert.equal(matches.find((row) => row.label === 'Heizung Müller warten')?.place, 'Stuttgart');
+  assert.equal(waiting?.place, prefix + '…');
+  assert.equal(waiting?.href, '/auftraege');
+  assert.equal(waiting?.waitingSince, '2026-10-25');
+  assert.equal(
+    matches.some((row) => row.customer.includes('Fremdfirma')),
+    false,
+  );
+  for (const field of ['Testort', 'Stuttgart', '2026-10-25', IDS.coworkerJob])
+    assert.equal(
+      JSON.stringify(output).includes(field),
+      false,
+      'screen data stays out of the provider result',
+    );
+  const { getJobDetails } = await import('@/lib/jobs/actions');
+  const orgId = organizationId();
+  signInAs(world, 'employee');
+  const savedId = (await jobRows()).find((row) => row.planningId)?.planningId;
+  assert.equal(savedId, IDS.coworkerJob);
+  assert.deepEqual(
+    await getJobDetails(savedId),
+    { success: false, error: 'not_authorized' },
+    'the dialog read checks assignment again after a role change',
+  );
+  signInAs(world, null);
+  assert.deepEqual(
+    await getAiThreadWindow({ organizationId: orgId, threadId: THREAD_ID }),
+    { success: false, error: 'not_a_member' },
+    'a former member cannot reopen the snapshot',
+  );
+  signInAs(world, 'admin');
+  job.job_number = 'A 42';
+  await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
+  assert.equal((await jobRows()).find((row) => row.number === 'A 42')?.href, '/auftraege');
+  for (const href of ['/auftraege/A%2042', '//example.org', '/auftraege/A-1?q=2', '/auftraege/../anderes'])
+    assert.equal(jobMatches.safeParse({ total: 1, rows: [{ ...waiting, href }] }).success, false);
+  resetAiTables(world);
+  signInAs(world, 'admin');
+  world.failingTables.add('client_sites');
+  await turn('[replay:werkzeug] {"name":"auftraege_finden","input":{"suche":"Heizung"}}');
+  assert.deepEqual(
+    (await jobRows()).map((row) => row.place),
+    ['', ''],
+  );
+  world.failingTables.delete('client_sites');
+  const [site] = tableRows(world, 'client_sites');
+  assert.ok(site);
+  const originalOrg = site.organization_id;
+  site.organization_id = ORGANIZATION_B;
+  await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
+  assert.equal(
+    (await jobRows()).find((row) => row.label === 'Heizung Müller warten')?.place,
+    '',
+    'a foreign site contributes no city',
+  );
+  site.organization_id = originalOrg;
+  // Simulate the signed-in site read returning no row under RLS.
+  const sites = world.tables.client_sites;
+  assert.ok(sites);
+  world.tables.client_sites = [];
+  signInAs(world, 'employee');
+  await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
+  const own = await jobRows();
+  assert.deepEqual(
+    own.map((row) => row.label),
+    ['Heizung Müller warten'],
+  );
+  assert.equal(own[0]?.planningId, undefined);
+  assert.equal(own[0]?.place, '', 'an assigned job stays visible without the hidden site');
+  world.tables.client_sites = sites;
 }
 
 // A question ends the turn without another model step; the next turn's model reads it back.
