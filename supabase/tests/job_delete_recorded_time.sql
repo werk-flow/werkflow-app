@@ -144,7 +144,12 @@ begin
 
   -- The second correction moves the day to another job. Both stay named by an approved correction.
   v_first := pg_temp.decide(pg_temp.file(13, pg_temp.job('replaced')), 'approve');
-  perform pg_temp.decide(pg_temp.file(13, pg_temp.job('replacing'), v_first), 'approve');
+  v_request := pg_temp.decide(pg_temp.file(13, pg_temp.job('replacing'), v_first), 'approve');
+  if not exists (
+    select 1 from public.time_correction_applications replacing
+    join public.time_correction_applications replaced on replaced.id = replacing.previous_application_id
+    where replacing.request_id = v_request and replaced.request_id = v_first
+  ) then raise exception 'the second correction did not replace the first'; end if;
 
   perform pg_temp.file(14, pg_temp.job('waiting'));
   -- The same id in another spelling a uuid allows names the same job.

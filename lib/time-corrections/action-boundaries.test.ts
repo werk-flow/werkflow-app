@@ -22,3 +22,7 @@ test("time-correction actions refuse a lower role and a foreign organization's i
 test("the correction request list and „Vorgemerkte Zeit“ show no request of a person's removed employee record", async () => {
   await runFixture('correction-list-removed-record');
 });
+
+test('time whose job was deleted stays correctable, and a correction brings in no other missing or foreign job', async () => {
+  await runFixture('time-correction-deleted-job');
+});
