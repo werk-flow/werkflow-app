@@ -15,7 +15,6 @@ Qualifikationen
 KS
 Kevin Schmid
 Handwerker/in
-Einstellungen
 Persönlich
 Profil
 Name und Profilbild
@@ -26,6 +25,7 @@ Persönliche Tabellenansicht
 Organisation
 Mitarbeiter
 Freigaben und Vertretungen
+Einstellungen
 Profil
 Persönliche Angaben, die appweit als Anzeigename verwendet werden.
 Persönliche Einstellungen

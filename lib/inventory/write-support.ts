@@ -3,7 +3,6 @@ import 'server-only';
 import { revalidatePath } from 'next/cache';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
-import type { AuthContext } from '@/lib/jobs/auth';
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@werkflow/database-types';
@@ -36,17 +35,6 @@ export function normalizePrice(value: number | null | undefined): number | null 
 
 export function invalidateInventory(): void {
   revalidatePath('/inventar');
-}
-
-export async function ensureInventoryDefaults(admin: AdminClient, context: AuthContext): Promise<void> {
-  const { error } = await admin.rpc('ensure_inventory_defaults', {
-    p_org_id: context.orgId,
-    p_actor_id: context.userId,
-  });
-
-  if (error) {
-    logError('Error ensuring inventory defaults:', error);
-  }
 }
 
 // The refusals of save_inventory_item, import_inventory_row (migration
