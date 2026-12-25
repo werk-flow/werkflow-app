@@ -9,13 +9,7 @@ import type { TimeAllocationKind, TimeSegmentKind, TimeEntryType } from './types
 import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
 
 export { createActivitySelection } from '@werkflow/domain/activity-selection';
-
-/**
- * A session open longer than this is unusually long: live capture asks for its
- * recovery, and a time correction refuses open time over midnight beyond it.
- * The database's segment transition holds the same 24 hours.
- */
-export const UNUSUALLY_LONG_SESSION_MS = 24 * 60 * 60 * 1000;
+export { UNUSUALLY_LONG_SESSION_MS } from '@werkflow/domain/kept-clock';
 
 export type TimeSegmentFact = TimeActivitySelection & {
   id: string;
@@ -126,6 +120,13 @@ export function toTimeSegmentFact(row: SegmentRow): TimeSegmentFact {
 
 function invalidSegmentShape(row: SegmentRow): never {
   throw new Error(`Invalid canonical time segment shape: ${row.id}`);
+}
+
+/** The same activity without its job. */
+export function withoutJob(activity: TimeActivitySelection): TimeActivitySelection {
+  return activity.allocationKind === 'job'
+    ? { ...activity, allocationKind: 'unallocated', jobId: null }
+    : activity;
 }
 
 export function toTimeActivitySelection(segment: TimeSegmentFact): TimeActivitySelection {

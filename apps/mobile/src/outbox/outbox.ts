@@ -12,7 +12,7 @@ import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
 
 /** The clock as the screen showed it when the person tapped, and when the phone asked the server for it. */
-type SeenClock = { state: LiveClockState; readAt: Date | null } | null;
+export type SeenClock = { state: LiveClockState; readAt: Date | null } | null;
 
 /** One tap on the clock. Its id and time belong to the press: saving it again never makes a second event. */
 export type ClockTap = {
@@ -53,6 +53,16 @@ export function createOutbox({
   let pass: Promise<void> | null = null;
   let again = false;
   let seen = '';
+  /** Deletions that wait for the send in flight or run. The pass sends nothing more before they are done. */
+  let deletions = 0;
+  /** The end of the last pass or deletion: they run one after the other. */
+  let line: Promise<unknown> = Promise.resolve();
+
+  function inLine<T>(work: () => Promise<T>): Promise<T> {
+    const done = line.then(work);
+    line = done.catch(() => undefined);
+    return done;
+  }
 
   async function sendEvent(binding: Binding, event: StoredTimeEvent): Promise<TimeEventResponse | null> {
     // The app sends nothing from the background, also when it was left while the store still read.
@@ -89,7 +99,10 @@ export function createOutbox({
     const owner = binding && ownerOf(binding);
     if (!binding || !owner) return;
     await sendTimeChain({
-      head: async () => (await store.read(owner)).next,
+      head: async () => {
+        const { next } = await store.read(owner);
+        return deletions === 0 ? next : undefined;
+      },
       // The binding the rows were read for: the client sends nothing once that session or organization is over.
       send: (event) => sendEvent(binding, event),
       settle: (event, answer) =>
@@ -106,7 +119,18 @@ export function createOutbox({
   /** One pass. A call during a pass asks for one more after it, so nothing tapped meanwhile waits for the next trigger. */
   function send(): Promise<void> {
     again = true;
-    return (pass ??= run());
+    return (pass ??= inLine(run));
+  }
+  /**
+   * Runs `work`, which deletes events, after the send in flight and before the next one: the server may still
+   * record what is on its way (decision 0010, invariant 6). What stays is sent afterwards.
+   */
+  function betweenSends(work: () => Promise<void>): Promise<void> {
+    deletions += 1;
+    return inLine(work).finally(() => {
+      deletions -= 1;
+      void send();
+    });
   }
   async function run(): Promise<void> {
     while (again) {
@@ -169,5 +193,5 @@ export function createOutbox({
     return 'on_device';
   }
 
-  return { tap, save, send };
+  return { tap, save, send, betweenSends };
 }

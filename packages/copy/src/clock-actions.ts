@@ -152,15 +152,17 @@ function onBreakActions(state: LiveClockState): ClockAction[] {
 }
 
 function travelActions(state: LiveClockState): ClockAction[] {
-  const activeJobId = state.activeJobId;
+  const { activeJobId } = state;
+  // The job the next action may carry: none when the person may not clock on it.
+  const jobId = state.resumeActivity?.jobId;
   return [
-    activeJobId
+    jobId
       ? {
           id: 'arrive',
           kind: 'transition',
-          label: `Arbeit an ${clockJobLabel(state.activeJobInfo)}`,
+          label: `Arbeit an ${clockJobLabel(state.resumeJobInfo)}`,
           icon: 'work',
-          selection: createActivitySelection('work', activeJobId),
+          selection: createActivitySelection('work', jobId),
         }
       : {
           id: 'arrive',
@@ -191,7 +193,7 @@ function workActions(state: LiveClockState): ClockAction[] {
       kind: 'transition',
       label: 'Fahrt starten',
       icon: 'travel',
-      selection: createActivitySelection('travel', activeJobId),
+      selection: createActivitySelection('travel', state.resumeActivity?.jobId),
     },
     activeJobId
       ? { id: 'switch-job', kind: 'picker', label: 'Auftrag wechseln …', icon: 'job', pickerMode: 'switch' }

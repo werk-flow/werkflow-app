@@ -94,6 +94,13 @@ export function createFieldSyncClient({
     }
   }
 
+  /** The token for a request, a new one where the server refused `refused`. None without signal is no signal too. */
+  async function tokenOf(binding: Binding, refused?: string) {
+    const access = await session.accessToken(binding, refused);
+    if (access.kind === 'offline') onOffline?.();
+    return access;
+  }
+
   /** `organizationId` is the one of `binding`, except where a choice asks for another. */
   async function ask<T>(
     binding: Binding,
@@ -101,12 +108,11 @@ export function createFieldSyncClient({
     asked: FieldSyncRequest,
     schema: z.ZodType<T>,
   ): Promise<Answer<T>> {
-    let access = await session.accessToken(binding);
-    if (access.kind === 'offline') onOffline?.();
+    let access = await tokenOf(binding);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
-      access = await session.accessToken(binding, access.token);
+      access = await tokenOf(binding, access.token);
       if (access.kind !== 'token') return access;
       answer = await call(access.token, binding, organizationId, asked);
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');

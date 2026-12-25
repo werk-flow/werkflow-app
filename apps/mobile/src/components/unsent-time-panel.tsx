@@ -17,7 +17,6 @@ import {
   UNSENT_TITLE,
 } from '@/clock-messages';
 import { confirmDeletion } from '@/components/questions';
-import { RetryBanner } from '@/components/retry-banner';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/status-pill';
@@ -26,7 +25,6 @@ import { openTimeOnWeb } from '@/components/web-pages';
 import {
   deleteUnsentTime,
   resendUnsentTime,
-  retryClock,
   sendUnsentTime,
   useClock,
   useUnsentTime,
@@ -123,9 +121,8 @@ function Chain({ view }: { view: ClockDeviceView }) {
 
 /** The clock's section for what the phone holds unsent. Nothing while it holds none for the signed-in person. */
 export function UnsentTimePanel() {
-  const { view, failed } = useUnsentTime();
-  if (view) return <Chain view={view} />;
-  return failed ? <RetryBanner tone="error" message={STORAGE_FAILED} retry={retryClock} /> : null;
+  const { view } = useUnsentTime();
+  return view && <Chain view={view} />;
 }
 
 const styles = StyleSheet.create({

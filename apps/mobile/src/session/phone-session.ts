@@ -45,7 +45,7 @@ const outbox = createOutbox({ session, client, store: outboxStore, createId: ran
 const unsentTime = createUnsentTime({
   session,
   store: outboxStore,
-  send: outbox.send,
+  outbox,
   confirmed: () => clock.confirmed(),
 });
 const clock = createClock({
@@ -79,7 +79,13 @@ export const { reload: reloadDay } = day;
 export const startNewStore = (): Promise<void> => day.startNewStore().then(unsentTime.refresh);
 export const { send: sendUnsentTime } = outbox;
 export const { resend: resendUnsentTime, remove: deleteUnsentTime } = unsentTime;
-export const { act: actOnClock, saveAgain: saveTapAgain, refresh: refreshClock, retry: retryClock } = clock;
+export const {
+  act: actOnClock,
+  saveAgain: saveTapAgain,
+  refresh: refreshClock,
+  retry: retryClock,
+  watch: watchClock,
+} = clock;
 
 /** Signs in and asks the server for the person's access. Returns why it failed, or null. */
 export async function signIn(email: string, password: string): Promise<SignInFailure | null> {

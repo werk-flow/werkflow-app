@@ -1,9 +1,9 @@
-import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { storedClockFacts } from '@werkflow/domain/stored-clock-facts';
 import { outboxWithoutEvents } from '@werkflow/domain/time-outbox';
 import type { StoredTimeEvent, TimeOutbox } from '@werkflow/domain/time-outbox-record';
 import { storedHolderClockSchema, storedTimeEventSchema } from '@werkflow/domain/time-outbox-schema';
 import { z } from '@werkflow/contracts/zod';
+import type { SeenClock } from '@/outbox/outbox';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
@@ -14,7 +14,10 @@ type UnreadableEvent = { operationId: string; capturedAt: string };
 export type KeptTime = {
   outbox: TimeOutbox;
   unreadable: UnreadableEvent[];
-  /** Whether this version reads every record of theirs, the clock's too. If not, nothing is sent and no stored row changes. */
+  /**
+   * Whether this version reads every record of theirs, the clock's too. If not, nothing is sent and no stored
+   * row changes, but for a stop the server just answered and the person's own „Erneut senden“ and „Löschen“.
+   */
   readable: boolean;
   /** The event that is sent next. */
   next: StoredTimeEvent | undefined;
@@ -27,6 +30,8 @@ const eventRows = z.array(
   z.object({ operation_id: z.string(), captured_at: z.string(), record: z.string() }),
 );
 const DELETE_EVENT = 'DELETE FROM time_events WHERE operation_id = ? AND user_id = ? AND organization_id = ?';
+const DELETE_OTHER_CLOCKS = `DELETE FROM time_clocks WHERE (user_id, organization_id) <> (?, ?)
+  AND (user_id, organization_id) NOT IN (SELECT user_id, organization_id FROM time_events)`;
 const clockRow = z.object({ record: z.string() }).nullable();
 const countRow = z.object({ here: z.number(), elsewhere: z.number() });
 
@@ -130,24 +135,37 @@ export function createOutboxStore(device: DeviceStore) {
 
   /**
    * Deletes exactly the events `operationIds` names, at their person's wish, the ones this version cannot
-   * read included. What stays goes on from `resume`, the clock the server confirmed; null when unknown.
+   * read included. What stays goes on from `resume`, the clock the server confirmed, or from what the chain
+   * left since that was read; null when unknown.
    */
-  const remove = (
-    owner: Owner,
-    operationIds: readonly string[],
-    resume: LiveClockState | null,
-  ): Promise<void> =>
+  const remove = (owner: Owner, operationIds: readonly string[], resume: SeenClock): Promise<void> =>
     transact(owner, async (database, { unreadable }) => {
       for (const { operationId } of unreadable)
         if (operationIds.includes(operationId))
           await database.run(DELETE_EVENT, [operationId, owner.userId, owner.organizationId]);
       const held = await readRows(database, owner);
-      const next = outboxWithoutEvents(held.outbox, owner, operationIds, resume, 'deleted');
+      const readAt = resume?.readAt ?? null;
+      const next = outboxWithoutEvents(
+        held.outbox,
+        owner,
+        operationIds,
+        resume?.state ?? null,
+        'deleted',
+        readAt,
+      );
       if (next) await write(database, owner, held, next, true);
     });
 
   return {
-    read: (owner: Owner): Promise<KeptTime> => device.use((database) => readRows(database, owner)),
+    /**
+     * What the phone holds of `owner`. Each read deletes every other clock no unsent time stands on: the phone
+     * keeps one. No reader gets another's, so a deletion that fails holds nothing up, and the next read repeats it.
+     */
+    read: (owner: Owner): Promise<KeptTime> =>
+      device.use(async (database) => {
+        await database.run(DELETE_OTHER_CLOCKS, [owner.userId, owner.organizationId]).catch(() => undefined);
+        return readRows(database, owner);
+      }),
     change,
     remove,
     /** Calls `listener` after each change of any person's events. Answers the call that ends it. */

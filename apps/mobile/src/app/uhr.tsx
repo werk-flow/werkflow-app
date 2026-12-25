@@ -21,6 +21,7 @@ import {
   NEEDS_REVIEW,
   OPEN_ON_WEB,
   pickerHeading,
+  STORAGE_FAILED,
   TAP_NOT_SAVED,
   WITHOUT_JOB,
   WRONG_CLOCK,
@@ -44,6 +45,8 @@ import {
   saveTapAgain,
   useClock,
   useDay,
+  useUnsentTime,
+  watchClock,
 } from '@/session/phone-session';
 
 const SYMBOLS: Record<ClockActionIcon, SymbolName> = {
@@ -152,8 +155,12 @@ export default function ClockSheet() {
   const router = useRouter();
   const { shown, ready, failed, unsaved, wrongClock } = useClock();
   const { day } = useDay();
+  const { failed: storeFailed } = useUnsentTime();
   const [mode, setMode] = useState<ClockPickerMode | null>(null);
-  useEffect(() => void refreshClock(), []);
+  useEffect(() => {
+    void refreshClock();
+    return watchClock();
+  }, []);
 
   const clock = shown.state && withJobNames(shown.state, day);
   const visits = day?.assignments ?? [];
@@ -199,7 +206,13 @@ export default function ClockSheet() {
               />
             )}
             <UnsentTimePanel />
-            {failed && <RetryBanner tone="error" message={CLOCK_FAILED} retry={retryClock} />}
+            {failed && (
+              <RetryBanner
+                tone="error"
+                message={storeFailed ? STORAGE_FAILED : CLOCK_FAILED}
+                retry={retryClock}
+              />
+            )}
             {!clock && !failed && <Text tone="quiet">{CLOCK_LOADING}</Text>}
             {clock && needsReview(clock) && <Review />}
             {clock && !needsReview(clock) && (

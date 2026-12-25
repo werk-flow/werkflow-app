@@ -1,9 +1,9 @@
-import { describe, expect, jest, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createSessionStore } from '../session/session-store';
 import { DAMAGES, failureOf } from '../store/fixtures';
-import { accepted, app, ben, BREAK, clockOf, quiet, type Reply } from './fixtures';
+import { accepted, app, ben, BREAK, clockOf, CONFIRMED, quiet, type Reply } from './fixtures';
 import {
   createLeaving,
   type LeavingQuestion,
@@ -20,6 +20,9 @@ type UnsavedChoice = Awaited<ReturnType<LeavingQuestions['askUnsaved']>>;
 const askRunning = async (): Promise<RunningChoice> => 'leave';
 const nothingToAsk = () => Promise.reject(new Error('Nothing to ask.'));
 const askUnsaved = nothingToAsk;
+
+beforeEach(() => void setSystemTime(CONFIRMED));
+afterEach(() => void setSystemTime());
 
 /** Anna with one unsent event, and a person who answers each question by `choices` in turn. */
 async function leavingPhone(...choices: (LeavingChoice | (() => LeavingChoice | Promise<LeavingChoice>))[]) {
@@ -493,18 +496,25 @@ describe('a tap the phone did not store', () => {
   }
 
   test('is asked about before a sign-out and a change of organization, and „Abbrechen“ keeps it', async () => {
-    const { signsOut, changes, questions, clock, session } = await unsavedBreak('stay', 'stay');
+    const { signsOut, changes, questions, clock, session, signIn } = await unsavedBreak('stay', 'stay');
     expect(await signsOut()).toBe(false);
     expect(await changes()).toBe(false);
     expect(questions).toEqual([{ canSave: true }, { canSave: true }]);
-    expect(clock.state().unsaved).not.toBeNull();
-    expect(session.state().status).toBe('signedIn');
+    const tap = clock.state().unsaved;
+    expect(tap).not.toBeNull();
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    session.end(binding, 'expired');
+    await signIn('anna');
+    expect(clock.state().unsaved).toBe(tap);
   });
 
-  test('a tap on the organization the person is in asks nothing', async () => {
-    const { changes, questions } = await unsavedBreak();
+  test('a tap on the organization the person is in asks nothing and keeps it', async () => {
+    const { changes, questions, client, clock } = await unsavedBreak();
     expect(await changes(ORGANIZATION)).toBe(true);
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
     expect(questions).toEqual([]);
+    expect(clock.state().unsaved).not.toBeNull();
   });
 
   test('its question waits for the return to the app', async () => {
@@ -518,6 +528,118 @@ describe('a tap the phone did not store', () => {
     expect(questions).toEqual([{ canSave: true }]);
   });
 
+  test('no question comes on the return when the tap was saved meanwhile', async () => {
+    const { questions, session, clock, disk, leaving } = await unsavedBreak();
+    session.setForeground(false);
+    const unsent: LeavingQuestion[] = [];
+    const left = leaving({
+      scope: 'person',
+      askRunning,
+      askUnsaved,
+      ask: async (question) => (unsent.push(question), 'stay'),
+      leave: session.signOutHere,
+    });
+    await quiet();
+    disk.meddle = () => undefined;
+    expect(await clock.saveAgain()).toBe(true);
+    session.setForeground(true);
+    expect(await left).toBe(false);
+    expect([questions.length, unsent.length]).toEqual([0, 1]);
+  });
+
+  test('is gone once its person left in spite of the question, and not before', async () => {
+    const { signsOut, changes, client, clock, signIn } = await unsavedBreak('leave', 'leave');
+    expect(await changes()).toBe(true);
+    expect(clock.state().unsaved).not.toBeNull();
+    for (const organization of [OTHER_ORGANIZATION, ORGANIZATION])
+      expect(await client.chooseOrganization(organization)).toBe('chosen');
+    await quiet();
+    expect(clock.state()).toMatchObject({ unsaved: null, ready: true });
+
+    await clock.act(BREAK);
+    expect(await signsOut()).toBe(true);
+    await signIn('anna');
+    await quiet();
+    expect(clock.state()).toMatchObject({ unsaved: null, ready: true });
+  });
+
+  test('stays when its person gave it up, but did not leave after all', async () => {
+    const stays: Record<string, (phone: Awaited<ReturnType<typeof unsavedBreak>>) => Promise<void>> = {
+      'back at the next question': async ({ leaving, session, store }) => {
+        const count = store.count;
+        store.count = async () => ({ here: 1, elsewhere: 0 });
+        const asks = { ask: async () => 'stay' as const, askUnsaved: async () => 'leave' as const };
+        expect(await leaving({ scope: 'person', ...asks, askRunning, leave: session.signOutHere })).toBe(
+          false,
+        );
+        store.count = count;
+      },
+      'the server did not answer': async ({ changes, client, server }) => {
+        expect(await changes()).toBe(true);
+        server.me = () => Promise.reject(new Error('cut'));
+        expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('offline');
+      },
+      'back to their own organization': async ({ changes, client }) => {
+        expect(await changes()).toBe(true);
+        expect(await changes(ORGANIZATION)).toBe(true);
+        expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+      },
+      '„Abbrechen“ at a sign-out while the server is asked for the change': async (phone) => {
+        const { changes, signsOut, client, server } = phone;
+        expect(await changes()).toBe(true);
+        const { me } = server;
+        const asked = Promise.withResolvers<void>();
+        server.me = async (...person) => (await asked.promise, me(...person));
+        const chosen = client.chooseOrganization(OTHER_ORGANIZATION);
+        await quiet();
+        expect(await signsOut()).toBe(false);
+        asked.resolve();
+        expect(await chosen).toBe('chosen');
+      },
+    };
+    for (const [name, stay] of Object.entries(stays)) {
+      const phone = await unsavedBreak('leave', 'stay');
+      const { clock, server, session, signIn } = phone;
+      const { me } = server;
+      const tap = clock.state().unsaved;
+      await stay(phone);
+      server.me = me;
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      session.end(binding, 'expired');
+      await signIn('anna');
+      expect(tap, name).not.toBeNull();
+      expect(clock.state().unsaved, name).toBe(tap);
+    }
+  });
+
+  test('stays for the return when it was made while the server was asked for the chosen organization', async () => {
+    const { client, server, clock, disk, changes } = await unsavedBreak();
+    disk.meddle = () => undefined;
+    expect(await clock.saveAgain()).toBe(true);
+    await quiet();
+    expect(await changes()).toBe(true);
+    const { me } = server;
+    const asked = Promise.withResolvers<void>();
+    server.me = async (...about) => {
+      await asked.promise;
+      return me(...about);
+    };
+    const chosen = client.chooseOrganization(OTHER_ORGANIZATION);
+    disk.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events')) throw new Error('disk full');
+    };
+    expect(await clock.act(null)).toBe(false);
+    const tap = clock.state().unsaved;
+    asked.resolve();
+    expect(await chosen).toBe('chosen');
+    expect(clock.state().unsaved).toBeNull();
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+    await quiet();
+    expect(tap).not.toBeNull();
+    expect(clock.state().unsaved).toBe(tap);
+  });
+
   test('„Erneut versuchen“ asks again while the phone still fails, then sends it before the person goes', async () => {
     const { signsOut, questions, server, session } = await unsavedBreak('save', 'leave');
     expect(await signsOut()).toBe(true);
@@ -528,6 +650,87 @@ describe('a tap the phone did not store', () => {
     works.disk.meddle = () => undefined;
     expect(await works.signsOut()).toBe(true);
     expect(works.server.sent.map(({ payload }) => payload.action)).toEqual(['switch']);
+  });
+
+  test.each(['while „Jetzt senden“ waits', 'behind the open question'] as const)(
+    'is asked about too when it was made %s, and only once',
+    async (when) => {
+      const phone = app();
+      const reply = Promise.withResolvers<Reply>();
+      phone.server.reply = () => reply.promise;
+      await phone.signIn('anna');
+      await quiet();
+      expect(await phone.clock.act(BREAK)).toBe(true);
+      const tapInVain = async () => {
+        phone.phone.database.phone.meddle = (sql) => {
+          if (sql.includes('INSERT INTO time_events')) throw new Error('disk full');
+        };
+        expect(await phone.clock.act(null)).toBe(false);
+      };
+      const asked: string[] = [];
+      const waits = when === 'while „Jetzt senden“ waits';
+      const left = phone.leaving({
+        scope: 'person',
+        askRunning,
+        ask: async () => {
+          asked.push('unsent');
+          if (waits) return 'send';
+          if (asked.length === 1) await tapInVain();
+          return 'leave';
+        },
+        askUnsaved: async () => {
+          asked.push('unsaved');
+          return 'leave';
+        },
+        leave: phone.session.signOutHere,
+      });
+      await quiet();
+      if (waits) {
+        await tapInVain();
+        reply.resolve(accepted(4));
+      }
+      expect(await left).toBe(true);
+      expect(asked).toEqual(waits ? ['unsent', 'unsaved'] : ['unsent', 'unsaved', 'unsent']);
+      expect(phone.session.state().status).toBe('signedOut');
+    },
+  );
+
+  test('is asked about too when the phone still tried to store it as the sign-out began', async () => {
+    const phone = app();
+    await phone.signIn('anna');
+    await quiet();
+    phone.phone.database.phone.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events')) throw new Error('disk full');
+    };
+    const questions: UnsavedQuestion[] = [];
+    const saved = phone.clock.act(BREAK);
+    const left = phone.leaving({
+      scope: 'person',
+      askRunning,
+      ask: nothingToAsk,
+      askUnsaved: async (question) => (questions.push(question), 'stay'),
+      leave: phone.session.signOutHere,
+    });
+    expect(await Promise.all([saved, left])).toEqual([false, false]);
+    expect(questions).toEqual([{ canSave: true }]);
+  });
+
+  test('„Erneut versuchen“ holds nobody when the store never answers: it asks again after three seconds', async () => {
+    const { signsOut, questions, store } = await unsavedBreak('save', 'stay');
+    store.change = () => new Promise<never>(() => undefined);
+    jest.useFakeTimers({ now: CONFIRMED });
+    try {
+      const left = signsOut();
+      await quiet();
+      jest.advanceTimersByTime(2999);
+      await quiet();
+      expect(questions).toHaveLength(1);
+      jest.advanceTimersByTime(1);
+      expect(await left).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(questions).toHaveLength(2);
   });
 
   test('is not offered for saving while the server would refuse it for the phone’s clock', async () => {

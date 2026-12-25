@@ -5,8 +5,10 @@ import {
   withUnreadable,
   type ClockDeviceView,
 } from '@werkflow/domain/time-outbox';
+import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
+import type { createOutbox, SeenClock } from '@/outbox/outbox';
 import type { OutboxStore } from '@/outbox/outbox-store';
-import type { AppSession, Binding } from '@/session/session';
+import type { AppSession } from '@/session/session';
 
 export type UnsentTimeState = {
   /** What the signed-in person's clock holds unsent in their organization; null when nothing is. */
@@ -44,17 +46,17 @@ const NOTHING: UnsentTimeState = { view: null, failed: false, answeredAt: null, 
 export function createUnsentTime({
   session,
   store,
-  send,
+  outbox: { send, betweenSends },
   confirmed,
 }: {
   session: AppSession;
   store: OutboxStore;
-  send: () => Promise<void>;
+  outbox: Pick<ReturnType<typeof createOutbox>, 'send' | 'betweenSends'>;
   /** The clock the server last confirmed; null when the phone does not know it. */
-  confirmed: () => LiveClockState | null;
+  confirmed: () => SeenClock;
 }) {
   let state = NOTHING;
-  let shownFor: Binding | null = null;
+  let shownFor = '';
   let seen = '';
   const listeners = new Set<() => void>();
 
@@ -83,7 +85,7 @@ export function createUnsentTime({
     if (!held) return;
     // The store answers its reads in their order. Each one counts: the clock must see that time was unsent.
     const current = (): boolean => session.isLive(held.binding);
-    try {
+    const show = async (): Promise<void> => {
       const { outbox, unreadable, readable } = await store.read(held.owner);
       const stops = unreadable.map(({ operationId: key, capturedAt }) => ({
         key,
@@ -98,6 +100,10 @@ export function createUnsentTime({
           answeredAt: performance.now(),
           kept: outbox.clock?.base ?? null,
         });
+    };
+    try {
+      // An answer after the limit still counts, and takes the failure back.
+      await inTime(show(), STORE_WAIT_MS);
     } catch {
       if (current()) set({ ...state, failed: true });
     }
@@ -106,11 +112,13 @@ export function createUnsentTime({
   /** Another person or organization starts with nothing. A return to the app reads again: seven days may have passed. */
   function follow(): void {
     const binding = session.binding();
-    if (binding !== shownFor) {
-      shownFor = binding;
+    // Not the binding itself: a new name of the person makes another one of the same session.
+    const whose = [binding?.generation, binding?.organizationId].join();
+    if (whose !== shownFor) {
+      shownFor = whose;
       set(NOTHING);
     }
-    const now = [binding?.generation, binding?.organizationId, session.visit()].join();
+    const now = [whose, session.visit()].join();
     if (now === seen) return;
     seen = now;
     void refresh();
@@ -119,11 +127,11 @@ export function createUnsentTime({
   store.subscribe(() => void refresh());
 
   /** Changes the person's events, then sends what may go now. Answers whether the phone's store did it. */
-  async function settle(work: (owner: NonNullable<ReturnType<typeof holder>>['owner']) => Promise<void>) {
+  async function settle(work: (held: NonNullable<ReturnType<typeof holder>>) => Promise<void>) {
     const held = holder();
     if (!held) return false;
     try {
-      await work(held.owner);
+      await work(held);
     } catch {
       return false;
     }
@@ -140,15 +148,16 @@ export function createUnsentTime({
     refresh,
     settled,
     /** „Erneut senden“: the refused first event goes again, unchanged. */
-    resend: (): Promise<boolean> => settle((owner) => store.change(owner, outboxWithRetry, true)),
+    resend: (): Promise<boolean> => settle(({ owner }) => store.change(owner, outboxWithRetry, true)),
     /** „Löschen“: exactly the events the question showed. One tapped meanwhile stays, and a note's stays a note. */
     remove: (events: ClockDeviceView['events']): Promise<boolean> =>
-      settle((owner) =>
-        store.remove(
-          owner,
-          events.map(({ operationId }) => operationId),
-          confirmed(),
-        ),
+      settle(({ binding, owner }) =>
+        betweenSends(async () => {
+          // The wait may outlast the session, and `confirmed` is then another person's clock.
+          if (!session.isLive(binding)) throw new Error('The session ended first.');
+          const operationIds = events.map(({ operationId }) => operationId);
+          await store.remove(owner, operationIds, confirmed());
+        }),
       ),
   };
 }

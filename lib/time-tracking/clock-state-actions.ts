@@ -116,7 +116,7 @@ export async function getCurrentClockState(
     const organizationId = parsed.data;
     const caller = await resolveActionContextFor(organizationId);
     if (!caller.success) return caller;
-    return await readCurrentClockState({ organizationId, userId: caller.context.userId });
+    return await readCurrentClockState(caller.context);
   } catch (error) {
     logError('Unexpected error in getCurrentClockState:', error);
     return { success: false, error: 'unexpected_error' };

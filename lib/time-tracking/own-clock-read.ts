@@ -22,7 +22,7 @@ export async function readOwnClock(
   context: ActionContext,
 ): Promise<ActionResult<{ clock: OwnClock }, 'read_failed'>> {
   const { orgId: organizationId, userId } = context;
-  const read = await readCurrentClockState({ organizationId, userId });
+  const read = await readCurrentClockState(context);
   if (!read.success) return { success: false, error: 'read_failed' };
   const { state } = read;
   const content = {
