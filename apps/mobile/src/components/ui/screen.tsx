@@ -7,6 +7,7 @@ import {
   type ScrollViewInstance,
   type ViewInstance,
 } from 'react-native';
+import { PageNotices } from '@/components/notices';
 import { CLOCK_OVERLAP } from '@/components/ui/bar-buttons';
 import { useParts } from '@/components/ui/show-part';
 import { useRoleColor } from '@/role-color';
@@ -67,6 +68,7 @@ export function Screen({
         contentContainerStyle={footer ? styles.contentOverFooter : styles.content}
       >
         <View ref={content}>
+          <PageNotices />
           <ShowPart value={show}>{children}</ShowPart>
         </View>
       </ScrollView>

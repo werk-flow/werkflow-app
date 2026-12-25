@@ -27,6 +27,7 @@ People set their phone's text up to 200 % and beyond, and the app follows.
 
 - A box around a text takes a minimum height, never a fixed one. A text wraps instead of being cut off.
 - What stands side by side stacks when the text needs the width, as the bar does.
+- The notices under the header (`apps/mobile/src/components/notices.tsx`) stand at the head of the page in a large text and scroll with it, because two of them would leave the page no room. The screen reader then reads out one that comes, since the person may be further down.
 - A symbol keeps its size. A screen reader skips it, so a word or a label names what it stands for.
 
 ### Edges and the keyboard
