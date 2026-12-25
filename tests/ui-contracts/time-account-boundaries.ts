@@ -103,7 +103,25 @@ export async function submitTimeAccountAdjustment(
   return refusal === null ? { success: true } : { success: false, error: 'adjustment_failed' };
 }
 
+export async function assignEmployeeTimePolicy(
+  formData: FormData,
+): Promise<TimeAccountActionResult<'assignPolicy'>> {
+  const refusal = await holdWrite('assign-policy', Object.fromEntries(formData));
+  return refusal === null ? { success: true } : { success: false, error: 'assignment_failed' };
+}
+
 /** The rules form shares the adjustment module; no contract submits it. */
 export async function createStarterTimePolicy(): Promise<TimeAccountActionResult<'createPolicy'>> {
   throw new Error('createStarterTimePolicy is outside the time-account contracts');
+}
+
+/** The individual rules share a module with the decisions on adjustments; no contract decides one. */
+export async function decideTimeAccountAdjustment(): Promise<TimeAccountActionResult<'decideAdjustment'>> {
+  throw new Error('decideTimeAccountAdjustment is outside the time-account contracts');
+}
+
+export async function withdrawTimeAccountAdjustment(): Promise<
+  TimeAccountActionResult<'withdrawAdjustment'>
+> {
+  throw new Error('withdrawTimeAccountAdjustment is outside the time-account contracts');
 }

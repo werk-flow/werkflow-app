@@ -24,6 +24,7 @@ import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { OpeningDateCorrections } from '@/components/zeiterfassung/time-account-opening-corrections';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
 import { AdjustmentRequestForms } from '@/components/zeiterfassung/time-account-settings-forms';
+import { EmployeeTimePolicyAssignmentCard } from '@/components/zeiterfassung/time-account-settings-sections';
 import { TimeCorrectionRequests } from '@/components/zeiterfassung/time-correction-requests';
 import { CorrectionTimelineFields } from '@/components/zeiterfassung/time-correction-dialog-timeline';
 import { useCorrectionTimeline } from '@/components/zeiterfassung/time-correction-dialog-timeline-state';
@@ -35,6 +36,7 @@ import {
 import type { ClientRequest } from '@/lib/requests/types';
 import type { ServiceCaseDetail } from '@/lib/service-cases/types';
 import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
+import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import type { StandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { clientRelationContractId } from './client-relation-boundaries';
@@ -61,6 +63,7 @@ const FEEDBACK_FIXTURES = [
   'time-account-opening',
   'time-account-bulk-opening',
   'time-account-adjustment',
+  'time-account-individual-rule',
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
@@ -150,6 +153,25 @@ function TimeAccountAdjustmentHost(): React.JSX.Element {
   const accounts = useRouteProps(readTimeAccounts);
   return <AdjustmentRequestForms accounts={accounts} canOpenAccounts today="2026-11-02" />;
 }
+
+/** The organization's rule and one exception, so each person's row has a single rule button. */
+const ONE_EXCEPTION_RULE: TimeAccountSettingsData = {
+  policies: [
+    { id: 'contract-rule', name: 'Organisationsregel', isDefault: true, version: 1, versions: [] },
+    { id: 'contract-exception', name: 'Teilzeit', isDefault: false, version: 1, versions: [] },
+  ],
+  employeeCount: 1,
+  openAccountCount: 1,
+  payrollMapping: null,
+  payrollCodes: {},
+  suggestedStartDate: '2026-09-01',
+  missingAccounts: [],
+  employees: [
+    { employeeRecordId: 'contract-worker-record', employeeName: 'Kevin Kontrakt', assignedPolicyId: null },
+  ],
+  accounts: [],
+  pendingAdjustments: [],
+};
 
 const readOpeningSettings = () => ({
   missingAccounts: structuredClone(window.uiContractMissingAccounts),
@@ -487,6 +509,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <TimeAccountBulkOpeningHost />;
     case 'time-account-adjustment':
       return <TimeAccountAdjustmentHost />;
+    case 'time-account-individual-rule':
+      return <EmployeeTimePolicyAssignmentCard settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
     case 'correction-timeline':
       return <CorrectionTimelineHost />;
     case 'work-artifact-report':

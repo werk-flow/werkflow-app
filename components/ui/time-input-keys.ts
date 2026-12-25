@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import { submitOnEnter } from '@/components/ui/submit-on-enter';
 
 export const TIME_SEGMENTS = ['hours', 'minutes'] as const;
 export type TimeSegment = (typeof TIME_SEGMENTS)[number];
@@ -80,12 +81,17 @@ function typeTimeSegmentDigit(digit: number, context: TimeSegmentKeyContext): vo
   }
 }
 
-/** Arrow, Tab, digit and delete keys of the active `TimeInput` segment. */
+/** Enter, arrow, Tab, digit and delete keys of the active `TimeInput` segment. */
 export function handleTimeSegmentKeyDown(
   e: React.KeyboardEvent<HTMLDivElement>,
   context: TimeSegmentKeyContext,
 ): void {
   const { activeSegment, hours, minutes, updateValue, setActiveSegment } = context;
+
+  if (e.key === 'Enter') {
+    submitOnEnter(e);
+    return;
+  }
 
   // Arrow up/down - increment/decrement
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {

@@ -84,6 +84,16 @@ test('a second press reads the Berlin day again and saves the Berlin times', asy
   await expect(page.getByRole('alert')).toContainText('Antrag wurde zur Genehmigung eingereicht.');
 });
 
+test('Enter in a time field saves the form once, also while the key is held', async ({ page }) => {
+  const dialog = await openTypedForm(page, []);
+  await expect(dialog.getByRole('group', { name: 'Ausstempeln' })).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expectHeldWrite(page, 'manual-entry');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
+});
+
 for (const timezoneId of ['America/New_York', 'Pacific/Kiritimati']) {
   test.describe(`on a device in ${timezoneId}`, () => {
     test.use({ timezoneId });

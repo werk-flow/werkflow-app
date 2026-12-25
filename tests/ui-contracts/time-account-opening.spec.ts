@@ -44,3 +44,17 @@ test('an accepted correction shows the new date and the history line', async ({ 
   await expect(row).toContainText('Korrigiert von 29.10.2026 auf 01.09.2026 · Konto ab September führen');
   await expect(row.getByRole('button', { name: 'Datum korrigieren' })).toBeEnabled();
 });
+
+test('Enter in the opening date sends the correction as typed', async ({ page }) => {
+  const row = page.getByRole('row').filter({ hasText: 'Kevin Kontrakt' });
+  await row
+    .getByRole('textbox', { name: 'Korrekturgrund des Eröffnungsdatums für Kevin Kontrakt', exact: true })
+    .fill('Konto ab August führen');
+  await row.getByRole('group', { name: 'Neues Eröffnungsdatum für Kevin Kontrakt' }).focus();
+  await page.keyboard.type('15082026');
+  await page.keyboard.press('Enter');
+  await expectHeldWrite(page, 'correct-opening-date');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toMatchObject([
+    { input: { openedOn: '2026-08-15', reason: 'Konto ab August führen' } },
+  ]);
+});

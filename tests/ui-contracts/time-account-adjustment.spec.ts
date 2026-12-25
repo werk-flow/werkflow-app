@@ -219,3 +219,30 @@ test('a refusal keeps the draft version even when the hours were emptied while i
     expectedVersion: '1',
   });
 });
+
+test('Enter in the date chooses no kind and sends nothing', async ({ page }) => {
+  await fillReason(page);
+  await hours(page).fill('+1:00');
+  await dateGroup(page).focus();
+  await page.keyboard.press('Enter');
+  // A click after it is the first and only write, so the Enter before it sent none.
+  await kind(page, 'Auszahlung').click();
+  await expectHeldWrite(page, 'submit-adjustment');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
+});
+
+test('Enter in the date assigns no individual rule, even when only one is offered', async ({ page }) => {
+  await openContractFixture(page, 'time-account-individual-rule');
+  await row(page).getByRole('group', { name: 'Regel gültig ab für Kevin Kontrakt' }).focus();
+  await page.keyboard.type('01122026');
+  await page.keyboard.press('Enter');
+  const rule = row(page).getByRole('button', { name: 'Teilzeit · V1', exact: true });
+  await expect(rule).toBeEnabled();
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+
+  await rule.click();
+  await expectHeldWrite(page, 'assign-policy');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toMatchObject([
+    { input: { policyId: 'contract-exception', validFrom: '2026-12-01' } },
+  ]);
+});
