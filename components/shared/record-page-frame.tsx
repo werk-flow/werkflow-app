@@ -15,7 +15,7 @@ import {
   type RecordTools,
   ToolsPlaceholder,
 } from './record-actions';
-import { RecordContent, type RecordGroups } from './record-groups';
+import { RecordContent, RecordDock, recordStep, type RecordGroups } from './record-groups';
 
 type Crumb = { label: string; href: string };
 type StandardState =
@@ -90,6 +90,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
   const { back, crumbs = [], number, state } = props;
   const fallback = props.number === undefined ? props.fallback : (props.fallback ?? props.number);
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
+  const step = state.kind === 'loading' || state.kind === 'ready' ? recordStep(state) : undefined;
   return (
     <PageShell pattern="record-page">
       <PageBody className="p-0 sm:p-0">
@@ -116,6 +117,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
           )}
         </div>
       </PageBody>
+      {step && !('region' in step) && <RecordDock step={step} />}
     </PageShell>
   );
 }
