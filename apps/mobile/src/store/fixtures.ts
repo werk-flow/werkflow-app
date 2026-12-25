@@ -76,9 +76,11 @@ export function memoryDatabase() {
       phone.meddle(sql);
       const given = /^PRAGMA key = "x'(.*)'"$/.exec(sql)?.[1];
       if (given) key = given;
-      else if (phone.cipher && sql !== 'PRAGMA cipher_version') {
-        file.key ??= key;
-        if (file.key !== key || failed) throw new Error('Error code 26: file is not a database');
+      else if (sql !== 'PRAGMA cipher_version') {
+        // SQLite without SQLCipher ignores a key, and takes an encrypted file for no database.
+        if (phone.cipher) file.key ??= key;
+        if (file.key !== (phone.cipher ? key : null) || failed)
+          throw new Error('Error code 26: file is not a database');
         failed = file.damage !== undefined && /^(SELECT|INSERT|DELETE|PRAGMA quick_check)/.test(sql);
         if (failed && file.damage !== 'zeros' && !sql.startsWith('PRAGMA')) throw new Error(file.damage);
       }

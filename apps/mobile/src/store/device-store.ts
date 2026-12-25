@@ -64,6 +64,8 @@ const saysUnreadable = (error: unknown): boolean =>
  * error` or even well. From then on the connection takes its own file for no database, and that is asked here.
  */
 async function meaningOf(error: unknown, database: Database): Promise<unknown> {
+  // Without SQLCipher every encrypted file looks damaged, and the right build still reads it.
+  if (error instanceof StoreRefusedError) return error;
   const unreadable =
     saysUnreadable(error) || (await database.first('PRAGMA user_version').then(() => false, saysUnreadable));
   return unreadable ? new StoreRefusedError('unreadable') : error;
@@ -164,7 +166,10 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
       if (!(error instanceof StoreRefusedError) || error.reason !== 'unreadable') throw error;
       return instead();
     });
-  /** If only one of the two goes, the store stays unreadable, and the next try deletes the other. */
+  /**
+   * If the file goes and the key does not, a repeated wipe finds no file and leaves the key. The next reader
+   * then hears once that the store is unreadable, and the person's tap deletes the key.
+   */
   async function discard(): Promise<void> {
     await parts.deleteFile();
     await parts.deleteKey();

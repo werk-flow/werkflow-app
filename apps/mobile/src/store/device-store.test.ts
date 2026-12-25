@@ -28,6 +28,20 @@ test('a database without SQLCipher is refused before anything is written, and no
   expect(phone.connections).toBe(0);
 });
 
+test('a build without SQLCipher never calls an encrypted store unreadable, and deletes nothing of it', async () => {
+  const { phone, parts } = await phoneWithNote();
+  phone.cipher = false;
+  const before = { key: phone.key, file: phone.file };
+  const store = createDeviceStore(parts, FIRST);
+  const wipe = store.wipe((database) => database.exec('DELETE FROM notes'));
+  for (const work of [store.use(notes), wipe, store.replace()])
+    expect(await failureOf(work)).toEqual(refused('unencrypted'));
+  expect(phone.key).toBe(before.key);
+  expect(phone.file).toBe(before.file);
+  phone.cipher = true;
+  expect(await createDeviceStore(parts, FIRST).use(notes)).toEqual({ count: 1 });
+});
+
 describe('a store nobody can read', () => {
   const damages: Record<string, (phone: Phone) => void> = {
     'a restored backup has no key': (phone) => (phone.key = null),
