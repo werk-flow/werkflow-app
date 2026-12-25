@@ -2,20 +2,28 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { getManageableDocument, type AuthorizedDocumentContext } from '@/lib/documents/access';
-import { revalidateDocuments } from '@/lib/documents/write-support';
+import { documentUploadPath } from '@/lib/documents/upload-core';
+import {
+  acceptUploadedObject,
+  discardStagedUpload,
+  getAvailableDisplayName,
+  isRefusedFile,
+  revalidateDocuments,
+} from '@/lib/documents/write-support';
 import { logError } from '@/lib/logging';
-import { readStorageObject } from '@/lib/storage/r2';
+import { discardStorageObjects, readStorageObject, uploadStagingPath } from '@/lib/storage/r2';
 import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { isConfirmedWriteRefusal, writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { z } from '@/lib/zod';
 
 import type { InvoiceFinding, RuleCheck } from './model';
 import { readOriginal } from './read-original';
 
 /**
- * What register_supplier_invoice refuses for a reason the caller can act on. `invalid_input` is
+ * What receive_supplier_invoice refuses for a reason the caller can act on. `invalid_input` is
  * missing: the reader keeps to the database's bounds, so it would be a fault of the server.
  */
 const refusal = writeRefusalFor(
@@ -27,7 +35,7 @@ const refusal = writeRefusalFor(
     'document_filed',
     'document_is_supplier_invoice',
     'protected_document_boundary',
-    'supplier_invoice_duplicate',
+    'already_finalized',
     'read_committed_required',
   ]),
 );
@@ -40,34 +48,125 @@ export type ReceivedInvoice = {
   findings: InvoiceFinding[];
 };
 
+/** An invoice of the organization with the same file, or of the same supplier with the same number. */
+const knownInvoiceSchema = z
+  .object({
+    id: z.string(),
+    state: z.string(),
+    registered_at: z.string(),
+    supplier_name: z.string().nullable(),
+    invoice_number: z.string().nullable(),
+    gross_cents: z.number().nullable(),
+  })
+  .transform((known) => ({
+    id: known.id,
+    state: known.state,
+    registeredAt: known.registered_at,
+    supplierName: known.supplier_name,
+    invoiceNumber: known.invoice_number,
+    grossCents: known.gross_cents,
+  }));
+const answerSchema = z.union([
+  z.object({ supplier_invoice_id: z.string() }),
+  z.object({ known_invoices: z.array(knownInvoiceSchema) }),
+]);
+
+type DuplicateRefusal = ActionFailure<'supplier_invoice_duplicate'> & {
+  knownInvoices: z.output<typeof knownInvoiceSchema>[];
+};
+type ReceiveResult = ActionResult<{ received: ReceivedInvoice }> | DuplicateRefusal;
+
+type ReceiveRequest = {
+  documentId: string;
+  attemptKey: string;
+  /** The name of an uploaded file whose ticket this document id came from and that no finalize registered. */
+  fileName?: string | undefined;
+  /** The person takes the invoice although these are known, for this reason. */
+  duplicateOf?: { invoiceIds: string[]; reason: string } | undefined;
+};
+
+/** The file of an upload: the ticket's key, and what storage says about the copy only this attempt wrote. */
+type UploadedFile = {
+  uploadPath: string;
+  fileName: string;
+  sizeBytes: number;
+  contentType: string;
+};
+
 /**
- * Registers a stored document of the library as a supplier invoice, with the
- * values its structured data states. A finding never stops it. The findings
- * are stored with the registration. The same request again, under the same
- * attempt key, answers the first invoice as it was registered, also when the
- * reader takes other values from the file since. Its findings are those of a
- * new read of the original; the stored ones stay the first.
+ * Registers a supplier invoice with the values its structured data states: a
+ * document of the library, or with `fileName` an upload that becomes one in
+ * the same database call. A finding never stops it. The findings are stored
+ * with the registration. The same request again, under the same attempt key,
+ * answers the first invoice as it was registered, also when the reader takes
+ * other values from the file since. Its findings are those of a new read of
+ * the original; the stored ones stay the first.
+ *
+ * A refused duplicate names the known invoices. Its upload becomes no
+ * document, and its staged file waits for the purge, so the same request with
+ * `duplicateOf` needs no second upload. A document that was in the library
+ * before stays there.
  */
 export async function receiveSupplierInvoice(
   context: AuthorizedDocumentContext,
-  { documentId, attemptKey }: { documentId: string; attemptKey: string },
-): Promise<ActionResult<{ received: ReceivedInvoice }>> {
-  const existing = await getManageableDocument(context, documentId);
-  if (!existing.success) return existing;
-  const storagePath = existing.document.storage_path;
+  request: ReceiveRequest,
+): Promise<ReceiveResult> {
+  const stored = await getManageableDocument(context, request.documentId);
+  if (stored.success) return register(context, request, stored.document.storage_path, null);
+  if (request.fileName === undefined || stored.error !== 'document_not_found') return stored;
+
+  const received = await receiveUpload(context, request, request.fileName.trim() || 'Dokument');
+  if (received.success || !['file_missing', 'already_finalized'].includes(received.error)) return received;
+  // An earlier try of this upload may have registered it since the read above.
+  const since = await getManageableDocument(context, request.documentId);
+  return since.success ? register(context, request, since.document.storage_path, null) : received;
+}
+
+async function receiveUpload(
+  context: AuthorizedDocumentContext,
+  request: ReceiveRequest,
+  fileName: string,
+): Promise<ReceiveResult> {
+  const uploadPath = documentUploadPath(context, request.documentId, fileName);
+  const copy = await acceptUploadedObject({
+    organizationId: context.orgId,
+    storagePath: uploadPath,
+    failureLabel: 'receiveSupplierInvoice: uploaded file check failed',
+  });
+  if (!copy.success) {
+    if (isRefusedFile(copy.error)) await discardStagedUpload(context.orgId, uploadPath);
+    return copy;
+  }
+  const { storagePath, sizeBytes, contentType } = copy;
+  return register(context, request, storagePath, { uploadPath, fileName, sizeBytes, contentType });
+}
+
+async function register(
+  context: AuthorizedDocumentContext,
+  { documentId, attemptKey, duplicateOf }: ReceiveRequest,
+  storagePath: string,
+  upload: UploadedFile | null,
+): Promise<ReceiveResult> {
+  const discardCopy = async () => {
+    if (upload) await discardStorageObjects({ organizationId: context.orgId, paths: [storagePath] });
+  };
+  const discardStaged = async () => {
+    if (upload) await discardStagedUpload(context.orgId, upload.uploadPath);
+  };
 
   let bytes: Uint8Array;
   try {
     bytes = await readStorageObject({ organizationId: context.orgId, path: storagePath });
   } catch (error) {
     logError('receiveSupplierInvoice: original read failed', error);
+    await discardCopy();
     return { success: false, error: 'load_failed' };
   }
 
   const { values, ruleCheck, findings } = await readOriginal(bytes);
   const { data, error } = await context.admin.rpc(
-    'register_supplier_invoice',
-    rpcArgs('register_supplier_invoice', {
+    'receive_supplier_invoice',
+    rpcArgs('receive_supplier_invoice', {
       p_actor_id: context.userId,
       p_organization_id: context.orgId,
       p_attempt_key: attemptKey,
@@ -76,18 +175,46 @@ export async function receiveSupplierInvoice(
       p_content_hash: createHash('sha256').update(bytes).digest('hex'),
       p_value_source: values && 'structured',
       p_values: values,
+      p_duplicate_of_ids: duplicateOf?.invoiceIds ?? [],
+      p_duplicate_reason: duplicateOf?.reason ?? null,
       p_reading: toJson({ rule_check: ruleCheck, findings }),
+      p_upload: upload && {
+        original_file_name: upload.fileName,
+        display_name: await getAvailableDisplayName({
+          admin: context.admin,
+          orgId: context.orgId,
+          preferredName: upload.fileName,
+        }),
+        mime_type: upload.contentType,
+        size_bytes: upload.sizeBytes,
+        staging_path: uploadStagingPath(context.orgId, upload.uploadPath),
+      },
     }),
   );
-  if (error || !data) return refusal(error, 'save_failed', 'receiveSupplierInvoice: registration failed');
+  if (error) {
+    // After an unknown outcome both objects stay: the registration may still commit.
+    if (isConfirmedWriteRefusal(error)) {
+      await discardCopy();
+      await discardStaged();
+    }
+    return refusal(error, 'save_failed', 'receiveSupplierInvoice: registration failed');
+  }
+  const answer = answerSchema.parse(data);
+  if ('known_invoices' in answer) {
+    // The database queued the staged file for the purge.
+    await discardCopy();
+    return { success: false, error: 'supplier_invoice_duplicate', knownInvoices: answer.known_invoices };
+  }
+  await discardStaged();
 
   // The registration filed the document.
   revalidateDocuments();
+  const supplierInvoiceId = answer.supplier_invoice_id;
   const first = await context.admin
     .from('supplier_invoice_revisions')
     .select('id')
     .eq('organization_id', context.orgId)
-    .eq('supplier_invoice_id', data)
+    .eq('supplier_invoice_id', supplierInvoiceId)
     .eq('version', 1)
     .maybeSingle();
   if (first.error) {
@@ -96,6 +223,6 @@ export async function receiveSupplierInvoice(
   }
   return {
     success: true,
-    received: { supplierInvoiceId: data, hasValues: first.data !== null, ruleCheck, findings },
+    received: { supplierInvoiceId, hasValues: first.data !== null, ruleCheck, findings },
   };
 }

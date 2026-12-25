@@ -43,6 +43,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   get_invoice_with_line_sources: 'get_invoice_with_billing_positions',
   get_offer_decisions: 'get_offer_with_revisions',
   get_offer_with_costs: 'get_offer_with_revisions',
+  register_supplier_invoice: 'receive_supplier_invoice',
   replace_job_assignments_with_assessment: 'replace_job_assignments_with_visit_assessment',
   generate_maintenance_due_work: 'app_private.generate_due_work_for_active_plan',
   get_user_admin_or_manager_org_ids: 'RLS policies',

@@ -3,7 +3,8 @@
 // original. An employee, a signed-out caller, a foreign organization's document
 // and a cross-site post are refused before a byte is read or a row is written.
 // The values come from the stored bytes, never from the body, and no answer or
-// log carries text of the file.
+// log carries text of the file. An upload becomes a document only with its
+// invoice: a refused duplicate names the known one and leaves none.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spyOn } from 'bun:test';
@@ -27,6 +28,7 @@ const FOREIGN = '8f106400-0000-4000-8000-000000000003';
 const RESTRICTED = '8f106400-0000-4000-8000-000000000004';
 const MISSING_FILE = '8f106400-0000-4000-8000-000000000005';
 const TRASHED = '8f106400-0000-4000-8000-000000000006';
+const UPLOADED = '8f106400-0000-4000-8000-000000000007';
 const ATTEMPT = '8f106400-0000-4000-8000-0000000000aa';
 const INVOICE = '8f106400-0000-4000-8000-0000000000ff';
 
@@ -35,6 +37,8 @@ const document = (id: string, organizationId = ORGANIZATION_A, deletedAt: string
   id,
   organization_id: organizationId,
   storage_path: pathOf(id, organizationId),
+  display_name: `${id}.xml`,
+  folder_id: null,
   deleted_at: deletedAt,
 });
 
@@ -71,7 +75,8 @@ bucket.set(pathOf(FOREIGN, ORGANIZATION_B), { body: xml, contentType: 'text/xml'
 bucket.set(pathOf(PHOTO), { body: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' });
 
 const logged = spyOn(console, 'error').mockImplementation(() => {});
-const { readStorageObject } = await import('@/lib/storage/r2');
+const { readStorageObject, uploadStagingPath } = await import('@/lib/storage/r2');
+const { documentUploadPath } = await import('@/lib/documents/upload-core');
 assert.ok((await readStorageObject({ organizationId: ORGANIZATION_A, path: pathOf(OWN) })).length > 0);
 const { S3Client } = await import('@aws-sdk/client-s3');
 const storageCalls = () => {
@@ -118,7 +123,7 @@ async function expectRefusal(status: number, error: string, body: unknown = own,
 
 world.rpc = ({ args }) => {
   registeredWith(args.p_values);
-  return { data: INVOICE, error: null };
+  return { data: { supplier_invoice_id: INVOICE }, error: null };
 };
 
 // Signed out, an employee, an employee who names another organization, and no membership.
@@ -127,6 +132,7 @@ await expectRefusal(401, 'not_authenticated');
 signInAs(world, 'employee');
 await expectRefusal(403, 'not_authorized');
 await expectRefusal(403, 'not_authorized', { ...own, documentId: FOREIGN });
+await expectRefusal(403, 'not_authorized', { ...own, documentId: UPLOADED, fileName: 'beleg.xml' });
 world.activeOrganizationCookie = ORGANIZATION_B;
 await expectRefusal(403, 'not_authorized', { ...own, documentId: FOREIGN });
 
@@ -139,6 +145,8 @@ for (const role of ['admin', 'buero'] as const) {
   await expectRefusal(400, 'invalid_input', { ...own, organizationId: ORGANIZATION_B });
   await expectRefusal(400, 'invalid_input', { ...own, values: { gross_cents: 1 } });
   await expectRefusal(400, 'invalid_input', { documentId: 'x', attemptKey: ATTEMPT });
+  // Only a reason takes a duplicate anyway.
+  await expectRefusal(400, 'invalid_input', { ...own, duplicateOf: { invoiceIds: [INVOICE], reason: ' ' } });
   await expectRefusal(403, 'forbidden_origin', own, { ...sameOrigin, 'sec-fetch-site': 'cross-site' });
 }
 // Büro reads no Admin-only personnel file, not even through this route.
@@ -152,7 +160,7 @@ assert.deepEqual(received, {
   answer: { supplierInvoiceId: INVOICE, hasValues: true, ruleCheck: 'passed', findings: [] },
 });
 const [call] = world.rpcCalls;
-assert.equal(call?.name, 'register_supplier_invoice');
+assert.equal(call?.name, 'receive_supplier_invoice');
 const { p_values: values, ...registered } = call?.args ?? {};
 assert.deepEqual(registered, {
   p_actor_id: CALLER_ID,
@@ -162,7 +170,10 @@ assert.deepEqual(registered, {
   p_storage_path: pathOf(OWN),
   p_content_hash: createHash('sha256').update(xml).digest('hex'),
   p_value_source: 'structured',
+  p_duplicate_of_ids: [],
+  p_duplicate_reason: null,
   p_reading: { rule_check: 'passed', findings: [] },
+  p_upload: null,
 });
 assert.ok(isJsonRecord(values) && values.invoice_number === 'RE-2026-0002');
 // An absent supplier lets the database propose one; a null would forbid it.
@@ -199,7 +210,7 @@ assert.deepEqual(
 assert.equal((await post(own)).answer.ruleCheck, 'passed');
 
 // A retry answers what the first request registered, not what the reader takes from the file since.
-world.rpc = () => ({ data: INVOICE, error: null });
+world.rpc = () => ({ data: { supplier_invoice_id: INVOICE }, error: null });
 registeredWith(null);
 assert.equal((await post(own)).answer.hasValues, false);
 registeredWith({});
@@ -214,7 +225,6 @@ const refusals = {
   document_filed: 409,
   document_is_supplier_invoice: 409,
   protected_document_boundary: 409,
-  supplier_invoice_duplicate: 409,
   attempt_changed: 409,
   read_committed_required: 503,
 };
@@ -235,6 +245,95 @@ assert.deepEqual(await post({ documentId: MISSING_FILE, attemptKey: ATTEMPT }), 
   answer: { error: 'load_failed' },
 });
 assert.deepEqual(world.rpcCalls, []);
+
+// An upload that is no document yet. The browser put its bytes under the ticket's staging key.
+const upload = { documentId: UPLOADED, attemptKey: ATTEMPT, fileName: ' beleg.xml ' };
+const stagedBy = (userId: string) =>
+  uploadStagingPath(
+    ORGANIZATION_A,
+    documentUploadPath({ orgId: ORGANIZATION_A, userId }, UPLOADED, 'beleg.xml'),
+  );
+const staged = stagedBy(CALLER_ID);
+/** The keys of the upload that are left in the bucket, the staging key by its name. */
+const uploadedKeys = () =>
+  [...bucket.keys()].filter((key) => key.includes(UPLOADED)).map((key) => (key === staged ? 'staged' : key));
+const known = {
+  id: INVOICE,
+  state: 'approved',
+  registered_at: '2026-12-01T08:00:00+00:00',
+  supplier_name: 'Rohrhandel Muster',
+  invoice_number: 'GA-5498',
+  gross_cents: 119500,
+};
+const knownAnswer = {
+  error: 'supplier_invoice_duplicate',
+  knownInvoices: [
+    {
+      id: INVOICE,
+      state: 'approved',
+      registeredAt: '2026-12-01T08:00:00+00:00',
+      supplierName: 'Rohrhandel Muster',
+      invoiceNumber: 'GA-5498',
+      grossCents: 119500,
+    },
+  ],
+};
+
+// Another person's upload is not found under one's own name.
+bucket.set(stagedBy('30000000-0000-4000-8000-000000000002'), { body: xml, contentType: 'text/xml' });
+assert.deepEqual(await post(upload), { status: 404, answer: { error: 'file_missing' } });
+bucket.delete(stagedBy('30000000-0000-4000-8000-000000000002'));
+
+// A refused duplicate names the known invoice. Its bytes wait under the staging key, its copy is gone.
+bucket.set(staged, { body: xml, contentType: 'text/xml' });
+world.rpcCalls.length = 0;
+world.rpc = () => ({ data: { known_invoices: [known] }, error: null });
+assert.deepEqual(await post(upload), { status: 409, answer: knownAnswer });
+assert.deepEqual(uploadedKeys(), ['staged']);
+assert.deepEqual(world.rpcCalls[0]?.args.p_upload, {
+  original_file_name: 'beleg.xml',
+  display_name: 'beleg.xml',
+  mime_type: 'text/xml',
+  size_bytes: Buffer.byteLength(xml),
+  staging_path: staged,
+});
+
+// A call the database refused for another reason ends the upload; one without an answer keeps both files.
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
+assert.equal((await post(upload)).answer.error, 'attempt_changed');
+assert.deepEqual(uploadedKeys(), []);
+bucket.set(staged, { body: xml, contentType: 'text/xml' });
+world.rpc = () => ({ data: null, error: { message: 'fetch failed' } });
+assert.equal((await post(upload)).answer.error, 'save_failed');
+assert.equal(uploadedKeys().length, 2);
+for (const key of [...bucket.keys()]) if (key.includes(UPLOADED) && key !== staged) bucket.delete(key);
+
+// The person takes it anyway: the same upload, with the known invoice and the reason.
+world.rpcCalls.length = 0;
+world.rpc = ({ args }) => {
+  world.tables.documents?.push({ ...document(UPLOADED), storage_path: args.p_storage_path });
+  registeredWith(args.p_values);
+  return { data: { supplier_invoice_id: INVOICE }, error: null };
+};
+const anyway = { ...upload, duplicateOf: { invoiceIds: [INVOICE], reason: ' Zweite Lieferung ' } };
+assert.equal((await post(anyway)).status, 200);
+const taken = world.rpcCalls[0]?.args;
+assert.deepEqual([taken?.p_duplicate_of_ids, taken?.p_duplicate_reason], [[INVOICE], 'Zweite Lieferung']);
+assert.deepEqual(uploadedKeys(), [taken?.p_storage_path], 'the registered copy alone is left');
+
+// Its retry finds the document and sends the same file, not an upload.
+world.rpcCalls.length = 0;
+world.rpc = () => ({ data: { supplier_invoice_id: INVOICE }, error: null });
+assert.equal((await post(anyway)).status, 200);
+assert.deepEqual(
+  [world.rpcCalls[0]?.args.p_storage_path, world.rpcCalls[0]?.args.p_upload],
+  [taken?.p_storage_path, null],
+);
+
+// A document of the library stays when it is refused as a duplicate.
+world.rpc = () => ({ data: { known_invoices: [known] }, error: null });
+assert.deepEqual(await post(own), { status: 409, answer: knownAnswer });
+assert.ok(bucket.has(pathOf(OWN)));
 
 const log = JSON.stringify(logged.mock.calls);
 assert.ok(

@@ -24,13 +24,13 @@ insert into public.jobs (id, organization_id, title, job_number, status, created
 insert into public.job_assignments (organization_id, job_id, user_id, assigned_by) values
   ('10630000-0000-4000-8000-000000000010', '10630000-0000-4000-8000-000000000050',
     '10630000-0000-4000-8000-000000000003', '10630000-0000-4000-8000-000000000001');
--- Documents 101 to 146 as the library's upload stores them; 201 belongs to the other organization.
+-- Documents 101 to 147 as the library's upload stores them; 201 belongs to the other organization.
 insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, category,
   mime_type, size_bytes, uploaded_by)
 select ('10630000-0000-4000-8000-000000000' || n)::uuid, org, org || '/' || n || '/beleg.pdf', 'beleg.pdf',
   'Beleg ' || n, 'invoice', 'application/pdf', 10, uploader
 from (select n, '10630000-0000-4000-8000-000000000010'::uuid, '10630000-0000-4000-8000-000000000002'::uuid
-    from generate_series(101, 146) n
+    from generate_series(101, 147) n
   union all select 201, '10630000-0000-4000-8000-000000000011', '10630000-0000-4000-8000-000000000004'
 ) stored(n, org, uploader);
 
@@ -617,7 +617,10 @@ begin
   -- An earlier invoice with the VAT id but no supplier hides neither the supplier nor the duplicate. Without
   -- the presort an aggregate meets the rows as they come, the empty supplier first.
   perform set_config('enable_presorted_aggregate', 'off', true);
-  invoice := pg_temp.register(140, 'v1', pg_temp.values_of('V1', '{"seller_vat_id":"DE 999999999","supplier_id":null}'));
+  -- It is disputed, so that the next one's supplier is not proposed to it.
+  perform pg_temp.decide(pg_temp.register(147, 'v0', pg_temp.values_of('V0',
+    '{"seller_vat_id":"DE 999999999","supplier_id":null}')), 1, 'dispute', 'Menge falsch');
+  invoice := pg_temp.register(140, 'v1', pg_temp.values_of('V1', '{"supplier_id":null}'));
   perform pg_temp.register(141, 'v2', pg_temp.values_of('V2', '{"seller_vat_id":"DE 999999999"}'));
   perform pg_temp.refused('a duplicate behind an empty supplier', format('select pg_temp.register(142, ''v3'', %L)',
     pg_temp.values_of('V2', '{"seller_vat_id":"DE999999999"}') - 'supplier_id'), 'supplier_invoice_duplicate');
