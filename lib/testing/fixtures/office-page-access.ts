@@ -98,7 +98,6 @@ const { default: KundenDetailPage } = await import('@/app/(app)/kunden/[clientId
 const { default: DokumentePage } = await import('@/app/(app)/dokumente/page');
 const { default: InventoryPage } = await import('@/app/(app)/inventar/(page)/page');
 const { EmployeeInventoryContent } = await import('@/components/inventar/employee-inventory-content');
-const { ListPageContent } = await import('@/components/shared/list-page');
 const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
 const { getJobByNumber } = await import('@/lib/jobs/actions');
 const { navItemsFor } = await import('@/components/sidebar/sidebar-nav-items');
@@ -163,7 +162,7 @@ world.rpc = ({ name }) =>
         error: null,
       }
     : { data: null, error: null };
-/** What the field worker's page hands to the browser: the stock, or the failure in its place. */
+/** What the field worker's page hands to the browser: the stock, or no stock and the failure. */
 async function employeeInventory(params: typeof searchParams) {
   const elements = await renderTree(() => InventoryPage({ searchParams: params }));
   assert.ok(
@@ -176,15 +175,12 @@ async function employeeInventory(params: typeof searchParams) {
       'props',
       ...path,
     );
-  return {
-    stock: propOf(EmployeeInventoryContent, 'stock'),
-    failure: propOf(ListPageContent, 'results', 'message'),
-  };
+  const stock = propOf(EmployeeInventoryContent, 'stock');
+  return stock === null ? { stock, failure: propOf(EmployeeInventoryContent, 'failure') } : { stock };
 }
 for (const tab of ['all', 'planned', 'locations', 'movements'])
   assert.deepEqual(await employeeInventory(Promise.resolve({ tab })), {
     stock: employeeStock,
-    failure: undefined,
   });
 assert.ok(
   world.rpcCalls.every((call) => call.name === 'list_employee_inventory_stock'),
@@ -218,7 +214,7 @@ assert.equal(field((await employeeInventory(searchParams)).stock, 'locations', '
 world.rpc = () => ({ data: null, error: { code: 'XX000', message: 'Fixture read failure' } });
 assert.deepEqual(
   await employeeInventory(searchParams),
-  { stock: undefined, failure: 'Die Bestände konnten nicht geladen werden.' },
+  { stock: null, failure: 'Die Bestände konnten nicht geladen werden.' },
   'a failed stock read must not render empty stock',
 );
 world.rpc = () => ({ data: stockPage, error: null });
@@ -231,7 +227,7 @@ world.tables.inventory_locations = Array.from({ length: 10001 }, (_, index) => (
 assert.deepEqual(
   await employeeInventory(searchParams),
   {
-    stock: undefined,
+    stock: null,
     failure:
       'Es gibt zu viele aktive Lager. Bitte das Büro, die Lager zu prüfen, und lade die Seite danach neu.',
   },

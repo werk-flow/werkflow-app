@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   EmployeeInventoryContent,
   EmployeeInventoryFrame,
@@ -7,6 +7,7 @@ import { InventoryMovementsView } from '@/components/inventar/inventory-movement
 import { PurchaseOrderListView } from '@/components/inventar/order-list-view';
 import type { InventoryFilters } from '@/components/inventar/use-inventory-filters';
 import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
+import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
 import type { InventoryLocation } from '@/lib/inventory/types';
 
 // The movement history of /inventar without a row: an organization that has
@@ -17,6 +18,7 @@ declare global {
   interface Window {
     uiContractInventoryHistoryResets: number;
     uiContractStockPageChanges: Record<string, string | number | null>[];
+    uiContractAnswerStockRead: (answer: 'loaded' | 'failed' | 'other-page-failed') => void;
   }
 }
 
@@ -81,8 +83,10 @@ const BUS = { id: 'b0000000-0000-4000-8000-000000000001', name: 'Bus 1' };
 const STORE = { id: 'b0000000-0000-4000-8000-000000000002', name: 'Lager Werkstraße' };
 const TRAILER = { id: 'b0000000-0000-4000-8000-000000000003', name: 'Anhänger' };
 
+const FAILED_STOCK = 'Die Bestände konnten nicht geladen werden.';
+
 /** One place with articles, one past its last page and one that holds nothing. */
-export function EmployeeStockContractFixture(): React.JSX.Element {
+function employeeStock(): EmployeeInventoryStock {
   const rows = [
     {
       id: 'siphon',
@@ -92,21 +96,33 @@ export function EmployeeStockContractFixture(): React.JSX.Element {
     },
     { id: 'pipe', quantity: 7.125, name: 'Kupferrohr 15 mm', unit: 'meter' },
   ].map(({ id, quantity, name, unit }) => ({ id, quantity, item: { id, name, unit } }));
+  return {
+    placePage: 1,
+    placeTotal: 13,
+    places: [
+      { ...BUS, page: 1, total: 2, rows },
+      { ...STORE, page: 99, total: 120, rows: [] },
+      { ...TRAILER, page: 1, total: 0, rows: [] },
+    ],
+    locations: [BUS, STORE, TRAILER].map((place) => ({ ...place, isActive: true })),
+  };
+}
+
+/** The field worker's stock, whose next read fails, succeeds again or answers for another page. */
+export function EmployeeStockContractFixture(): React.JSX.Element {
+  const [stock, setStock] = useState<EmployeeInventoryStock | null>(employeeStock);
+  const [readKey, setReadKey] = useState('first-page');
+  // The dialog covers the page, so the spec answers the reads from outside it.
+  useEffect(() => {
+    window.uiContractAnswerStockRead = (answer) => {
+      setStock(answer === 'loaded' ? employeeStock() : null);
+      if (answer === 'other-page-failed') setReadKey('second-page');
+    };
+  }, []);
   return (
     <main className="px-4">
       <h1>Komponentenverträge</h1>
-      <EmployeeInventoryContent
-        stock={{
-          placePage: 1,
-          placeTotal: 13,
-          places: [
-            { ...BUS, page: 1, total: 2, rows },
-            { ...STORE, page: 99, total: 120, rows: [] },
-            { ...TRAILER, page: 1, total: 0, rows: [] },
-          ],
-          locations: [BUS, STORE, TRAILER].map((place) => ({ ...place, isActive: true })),
-        }}
-      />
+      <EmployeeInventoryContent readKey={readKey} stock={stock} failure={FAILED_STOCK} />
     </main>
   );
 }
@@ -126,6 +142,8 @@ export function EmployeeStockLoadingContractFixture(): React.JSX.Element {
         {loaded ? (
           <EmployeeInventoryFrame>
             <EmployeeInventoryContent
+              readKey="first-page"
+              failure={FAILED_STOCK}
               stock={{
                 placePage: 1,
                 placeTotal: 1,

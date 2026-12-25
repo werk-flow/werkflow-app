@@ -37,6 +37,7 @@ import { InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
+import { useLastRead } from './use-last-read';
 
 // The history's code (date range, people, links, retry) loads only when its tab
 // opens, so the office's other tabs and every other page carry none of it.
@@ -126,17 +127,19 @@ type Filters = ReturnType<typeof useInventoryFilters>;
 export function InventoryContent({
   readKey,
   overview,
-  ...tabReads
+  history,
+  orders,
+  waitingBaskets,
 }: Omit<InventoryContentProps, 'overview'> & {
   /** Null when the read failed. */
   overview: InventoryOverview | null;
-  /** The caller and the query of the read: another one never shows this one's lists. */
   readKey: string;
 }) {
-  const read = overview && { ...tabReads, overview };
-  const [last, setLast] = useState({ readKey, read });
-  if (last.readKey !== readKey || (read && last.read?.overview !== read.overview)) setLast({ readKey, read });
-  const shown = read ?? (last.readKey === readKey ? last.read : null);
+  const read = useMemo(
+    () => overview && { overview, history, orders, waitingBaskets },
+    [overview, history, orders, waitingBaskets],
+  );
+  const shown = useLastRead(readKey, read);
   if (!shown)
     return (
       <ListPage {...OFFICE_INVENTORY}>

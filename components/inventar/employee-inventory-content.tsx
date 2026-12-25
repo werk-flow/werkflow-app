@@ -5,8 +5,10 @@ import type { ReactElement, ReactNode } from 'react';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { Section, type RegionState } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
@@ -14,6 +16,7 @@ import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { TransferStockButton } from './inventory-item-row-parts';
 import { EMPLOYEE_INVENTORY, StockRow } from './inventory-parts';
+import { useLastRead } from './use-last-read';
 
 const PLACES_PER_PAGE = 12;
 
@@ -24,7 +27,27 @@ export function EmployeeInventoryFrame({ children }: { children: ReactNode }): R
   return <ListPage {...EMPLOYEE_INVENTORY}>{children}</ListPage>;
 }
 
-export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventoryStock }) {
+/**
+ * The field worker's stock. A refresh that fails keeps the last places and an open transfer with
+ * its entries; only a page that never loaded shows the failure alone.
+ */
+export function EmployeeInventoryContent({
+  readKey,
+  stock,
+  failure,
+}: {
+  readKey: string;
+  /** Null when the read failed. */
+  stock: EmployeeInventoryStock | null;
+  failure: string;
+}): ReactElement {
+  const shown = useLastRead(readKey, stock);
+  if (!shown) return <ListPageContent results={{ kind: 'failed', message: failure }} />;
+  return <LoadedStock stock={shown} stale={!stock} />;
+}
+
+function LoadedStock({ stock, stale }: { stock: EmployeeInventoryStock; stale: boolean }) {
+  const { refresh, isPending } = useRouterRefresh();
   const navigation = useListNavigation();
   useRealtimeRouterRefresh({
     tables: ['inventory_locations', 'inventory_items', 'inventory_stock_levels', 'inventory_page_signals'],
@@ -40,7 +63,11 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
     // „Zurück“ from a page that no longer exists leads to the last one that does.
     onPageChange: (page: number) => navigation.navigate({ stock_places_page: Math.min(page, lastPage) }),
   };
-  return <ListPageContent results={placesState(stock, navigation)} {...(pagination && { pagination })} />;
+  return (
+    <StaleRegion stale={stale} onRetry={async () => refresh()} retryPending={isPending}>
+      <ListPageContent results={placesState(stock, navigation)} {...(pagination && { pagination })} />
+    </StaleRegion>
+  );
 }
 
 function placesState(stock: EmployeeInventoryStock, navigation: Navigation): RegionState {
