@@ -340,8 +340,9 @@ class Listings {
     if (this.failures.has(file)) return;
     const below = recursive ? this.foldersUnder(path, within, excluded) : [];
     const missed = this.missed(file, path, namesFile, below);
-    if (missed === undefined || (missed !== '' && this.isIgnored(missed))) return;
-    if (this.productWalkerOnStack()) return;
+    if (missed === undefined || this.productWalkerOnStack()) return;
+    // Last, because git answers for each folder in a process of its own.
+    if (missed !== '' && this.isIgnored(missed)) return;
     const shown = path === '' ? '.' : path;
     const where = missed === path ? '' : ` at ${missed}`;
     const glob = path === '' ? '**' : `${path}/**`;

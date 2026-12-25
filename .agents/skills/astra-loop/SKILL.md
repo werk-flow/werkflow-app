@@ -7,7 +7,7 @@ Adapted for WerkFlow from t3dotgg/tstack (MIT, [license](../LICENSE-tstack)).
 
 # astra-loop
 
-You own the change. GPT Astra reviews it in rounds until you agree or the budget ends. Answer each real finding with the smallest change. Push back on scope creep with evidence.
+You own the change. GPT Astra reviews it in rounds until you agree or the budget ends; Claude Opus steps in while every Codex account is at its limit. Answer each real finding with the smallest change. Push back on scope creep with evidence.
 
 ## Budget
 
@@ -31,22 +31,16 @@ A reviewer told to find problems always finds some, so more rounds never mean a 
 
 ## 2. Start a round
 
-1. Call `orchestrator_capabilities`. The reviewer is always `gpt-6.3-astra` of the Codex provider with `reasoningEffort: "high"`, unless the owner names another model for this PR. Never pick a newer or older Astra, or another effort, by yourself.
-2. Call `delegate_task` with `role: "review"`, `mode: "async"`, `isolation: "worktree"`, [the machine with room](../run-epic/SKILL.md#choose-the-machine) as `target.environmentId`, the Codex `providerInstanceId`, the model, and `clientRequestId: "astra-loop-<branch>-r<round>"`.
+1. Call `orchestrator_capabilities`. The reviewer is always `gpt-6.3-astra` of the Codex provider with `reasoningEffort: "high"`, unless the owner names another model for this PR. Never pick a newer or older Astra, or another effort, by yourself. Only a usage limit changes the model (step 6).
+2. Call `delegate_task` with `role: "review"`, `mode: "async"`, `isolation: "worktree"`, the netcup VM as `target.environmentId`, the Codex `providerInstanceId`, the model, and `clientRequestId: "astra-loop-<branch>-r<round>"`.
 3. End your turn and wait for the round's completion notice. Do not poll, and do not edit the scoped files while a round runs. Only a delegated round wakes you this way; a shell run never does ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)).
-4. A timeout, an error or silence is not approval. Cancel with `task_cancel`, confirm with `task_status`, and restart the round. A Codex usage limit waits first (step 6).
+4. A timeout, an error or silence is not approval. Cancel with `task_cancel`, confirm with `task_status`, and restart the round. A Codex usage limit follows step 6.
 5. A missing `gpt-6.3-astra` in `orchestrator_capabilities` is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)). Never substitute another model.
-6. A round that fails on a Codex usage limit gets one automatic retry:
-   1. Read the reset time from the error. Write it as ISO 8601 with an offset, such as `2026-11-13T15:40:00+01:00`; turn a relative time ("try again in 2 hours") into one from now.
-   2. Start one notified wait until a minute after it ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)). It exits 2 when the time does not parse:
+6. A round that fails on a Codex usage limit restarts at once: the same round and brief, the pushed head, `-retry` at the end of the `clientRequestId`. Never wait for a reset:
+   1. Start it with Astra on a linked machine whose Codex login is another account, with that machine's checkout in the brief.
+   2. Only when every account is at its limit now, start it in a fresh thread with `claude-opus-5-6` of the Claude provider and `effort: "high"`. The budget, the proof rule and the stop rules stay, and what this skill says about Astra holds for Opus.
 
-      ```bash
-      bun scripts/run-notified.ts --began "[astra-loop] waiting until" -- bun -e 'const until = Date.parse(process.argv[1]); if (Number.isNaN(until)) process.exit(2); console.log(`[astra-loop] waiting until ${process.argv[1]}`); await Bun.sleep(Math.max(until - Date.now(), 0) + 60_000)' '<reset time>'
-      ```
-
-   3. Wait as that section says: a lead ends its turn after `began work`, a delegated child polls with the printed command. Never sleep in the foreground.
-   4. When the wait ends with exit code 0, restart the round with the same brief and `clientRequestId: "astra-loop-<branch>-r<round>-retry"`. The retry is the same round and uses no extra budget.
-   5. A second usage limit in the same round, an error without a reset time, or a wait that ends with another code, is an owner item. Never substitute another model.
+   Every new round tries Astra first again. A lead runs one round at a time.
 
 Round 1 brief:
 
@@ -103,4 +97,4 @@ Put this line in the PR description:
 
 `Reviewed with astra-loop: <N> rounds with <model>. Astra verdict: <approved|not approved>.`
 
-Write "not approved" whenever Astra did not approve the final diff.
+Name the model that really reviewed, and each one with its rounds when they differ. Write "not approved" whenever the last reviewer did not approve the final diff.
