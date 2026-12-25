@@ -14,7 +14,7 @@ import type { ReviewRead } from './billing-review-content';
 import { BillingHeldPositions } from './billing-row';
 import type { StepSave } from './billing-step-form';
 
-const STALE_REASON = 'Die Korrektur speicherst du, sobald die Angaben wieder aktuell sind.';
+const STALE_REASON = 'Du kannst die Korrektur speichern, sobald die Angaben wieder aktuell sind.';
 
 type HeldPosition = { position: BillingStep['positions'][number]; thousandths: number };
 

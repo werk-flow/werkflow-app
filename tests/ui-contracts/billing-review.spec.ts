@@ -366,7 +366,7 @@ test('a correction open while a refresh fails keeps its entry and saves once a r
     .dispatchEvent('click');
   await expect(submit).toBeDisabled();
   await expect(
-    dialog.getByText('Die Korrektur speicherst du, sobald die Angaben wieder aktuell sind.'),
+    dialog.getByText('Du kannst die Korrektur speichern, sobald die Angaben wieder aktuell sind.'),
   ).toBeVisible();
   expect(await writes(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
