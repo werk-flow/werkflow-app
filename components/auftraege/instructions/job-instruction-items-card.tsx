@@ -12,7 +12,7 @@ import type {
   JobInstructionItemWithDetails,
 } from '@/lib/jobs/types';
 import { JobInstructionDraftRow } from './job-instruction-draft-row';
-import { InstructionItemDetailsDialog } from './job-instruction-item-details-dialog';
+import { lazyInstructionItemDetailsDialog } from './job-instruction-item-details-lazy';
 import { JobInstructionItemRow } from './job-instruction-item-row';
 import { createJobInstructionRowActions, type JobInstructionRowActions } from './job-instruction-row-actions';
 import { useJobInstructionDraft } from './use-job-instruction-draft';
@@ -97,17 +97,20 @@ export function JobInstructionItemsCard({
           setDetailsItem={setDetailsItem}
         />
       </div>
-      <InstructionItemDetailsDialog
-        key={detailsItem?.id ?? 'closed'}
-        item={detailsItem}
-        allItems={items}
-        onClose={() => setDetailsItem(null)}
-        onSaved={(item) => {
-          replaceItem(item);
-          setDetailsItem(null);
-          showBanner({ variant: 'success', message: 'Eintragsdetails gespeichert.' });
-        }}
-      />
+      {detailsItem && (
+        <lazyInstructionItemDetailsDialog.Dialog
+          key={detailsItem.id}
+          open
+          onOpenChange={(open) => !open && setDetailsItem(null)}
+          item={detailsItem}
+          allItems={items}
+          onSaved={(item) => {
+            replaceItem(item);
+            setDetailsItem(null);
+            showBanner({ variant: 'success', message: 'Eintragsdetails gespeichert.' });
+          }}
+        />
+      )}
     </>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,7 +27,7 @@ const REASON_MISSING_MESSAGE = 'Bitte gib eine kurze Begründung ein.';
 const CONFIRM_FAILED_MESSAGE =
   'Die begründete Zuweisung konnte nicht gespeichert werden. Bitte versuche es erneut.';
 
-type QualificationWarningDialogProps = {
+export type QualificationWarningDialogProps = {
   evaluation: AssignmentEvaluation | null;
   isSubmitting?: boolean;
   /** Failure of the last confirm attempt, shown inside the still-open dialog. */
@@ -191,48 +191,4 @@ function QualificationWarningNotes({ evaluation }: { evaluation: AssignmentEvalu
       )}
     </>
   );
-}
-
-export function useQualificationWarningConfirmation(): {
-  requestApproval: (evaluation: AssignmentEvaluation) => Promise<AssignmentApproval | null>;
-  warningDialog: React.ReactNode;
-} {
-  const [evaluation, setEvaluation] = useState<AssignmentEvaluation | null>(null);
-  const resolverRef = useRef<((approval: AssignmentApproval | null) => void) | null>(null);
-
-  const requestApproval = useCallback(
-    (nextEvaluation: AssignmentEvaluation) =>
-      new Promise<AssignmentApproval | null>((resolve) => {
-        resolverRef.current?.(null);
-        resolverRef.current = resolve;
-        setEvaluation(nextEvaluation);
-      }),
-    [],
-  );
-
-  const finish = useCallback((approval: AssignmentApproval | null) => {
-    const resolve = resolverRef.current;
-    resolverRef.current = null;
-    setEvaluation(null);
-    resolve?.(approval);
-  }, []);
-
-  useEffect(
-    () => () => {
-      resolverRef.current?.(null);
-      resolverRef.current = null;
-    },
-    [],
-  );
-
-  return {
-    requestApproval,
-    warningDialog: (
-      <QualificationWarningDialog
-        evaluation={evaluation}
-        onCancel={() => finish(null)}
-        onConfirm={(approval) => finish(approval)}
-      />
-    ),
-  };
 }

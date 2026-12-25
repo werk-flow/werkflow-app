@@ -99,6 +99,7 @@ declare global {
       | 'sidebar-fit'
       | 'app-shell-skeleton'
       | 'lazy-dialog'
+      | 'warning-download'
       | 'clock'
       | 'clock-overview'
       | 'entry-history-admin'

@@ -34,7 +34,7 @@ import {
   shownHeaderRecipient,
   type HeaderRecipientChoice,
 } from '@/lib/offers/header-recipient';
-import { parseSkontoTierForms, skontoTierForms, type SkontoTierForm } from '@/lib/offers/skonto-tiers';
+import { parseSkontoTierForms, skontoTierForms, type SkontoTierForm } from '@/lib/offers/skonto-tier-form';
 import type { OfferDetail } from '@/lib/offers/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';

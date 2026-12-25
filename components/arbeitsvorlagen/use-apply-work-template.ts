@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { lazyQualificationWarningDialog } from '@/components/auftraege/shared/qualification-warning';
 import { useBanner } from '@/components/ui/banner';
 import { useClientRead, type ReadFailure } from '@/hooks/use-client-read';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -26,17 +27,18 @@ const APPLY_ERROR_MESSAGES = {
   work_template_version_unavailable: 'Die Vorlage ist nicht mehr verfügbar.',
 } satisfies Record<string, string>;
 
+const APPLY_FAILED = 'Die Arbeitsvorlage konnte nicht angewendet werden.';
 const VERSION_REQUIRED = 'Bitte wähle zuerst eine Arbeitsvorlage.';
 
 type ApplyWorkTemplateInput = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   targetType: WorkTemplateTargetType;
   targetId: string;
   onApplied?: (() => void) | undefined;
 };
 
 type ApplyWorkTemplateState = {
-  open: boolean;
-  setOpen: (open: boolean) => void;
   /** Null until the published templates are read. */
   options: PublishedWorkTemplateOption[] | null;
   optionsFailure: ReadFailure | null;
@@ -53,7 +55,6 @@ type ApplyWorkTemplateState = {
   previewPending: boolean;
   selectVersion: (versionId: string) => void;
   submit: (approval?: AssignmentApproval) => void;
-  openDialog: () => void;
 };
 
 type ApplyFailure = Exclude<Awaited<ReturnType<typeof applyWorkTemplate>>, { success: true }>;
@@ -62,7 +63,7 @@ type ApplyFailure = Exclude<Awaited<ReturnType<typeof applyWorkTemplate>>, { suc
 function applyFailureFeedback(
   result: ApplyFailure | null,
 ): { kind: 'warning'; evaluation: AssignmentEvaluation } | { kind: 'error'; message: string } {
-  if (!result) return { kind: 'error', message: 'Die Arbeitsvorlage konnte nicht angewendet werden.' };
+  if (!result) return { kind: 'error', message: APPLY_FAILED };
   if (
     (result.error === 'qualification_warning' || result.error === 'stale_evaluation') &&
     'evaluation' in result &&
@@ -82,11 +83,7 @@ function applyFailureFeedback(
   }
   return {
     kind: 'error',
-    message: describeFailure(
-      result.error,
-      APPLY_ERROR_MESSAGES,
-      'Die Arbeitsvorlage konnte nicht angewendet werden.',
-    ),
+    message: describeFailure(result.error, APPLY_ERROR_MESSAGES, APPLY_FAILED),
   };
 }
 
@@ -148,11 +145,12 @@ function useApplyTemplateReads({
 
 /** Option loading, preview and application of a published work template onto one job or project. */
 export function useApplyWorkTemplate({
+  open,
+  onOpenChange,
   targetType,
   targetId,
   onApplied,
 }: ApplyWorkTemplateInput): ApplyWorkTemplateState {
-  const [open, setOpen] = useState(false);
   const [versionId, setVersionId] = useState('');
   const [allowAdditional, setAllowAdditional] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -185,12 +183,18 @@ export function useApplyWorkTemplate({
       ).catch(() => null);
       if (!result?.success) {
         const feedback = applyFailureFeedback(result);
-        if (feedback.kind === 'warning') setQualificationWarning(feedback.evaluation);
-        else setError(feedback.message);
+        if (feedback.kind === 'error') {
+          setError(feedback.message);
+          return;
+        }
+        // The warning downloads while the application still shows as running; a failed download is a failed one.
+        await lazyQualificationWarningDialog.load().then(
+          () => setQualificationWarning(feedback.evaluation),
+          () => setError(APPLY_FAILED),
+        );
         return;
       }
-      setOpen(false);
-      setVersionId('');
+      onOpenChange(false);
       // applyWorkTemplate's response renders the route with the new planning.
       onApplied?.();
       showBanner({
@@ -198,11 +202,6 @@ export function useApplyWorkTemplate({
         message: 'Arbeitsvorlage wurde als bearbeitbare Planung übernommen.',
       });
     });
-  }
-
-  function openDialog(): void {
-    selectVersion('');
-    setOpen(true);
   }
 
   function selectVersion(value: string): void {
@@ -215,8 +214,6 @@ export function useApplyWorkTemplate({
   }
 
   return {
-    open,
-    setOpen,
     options,
     optionsFailure: templates.failure,
     versionId,
@@ -232,6 +229,5 @@ export function useApplyWorkTemplate({
     previewPending,
     selectVersion,
     submit,
-    openDialog,
   };
 }

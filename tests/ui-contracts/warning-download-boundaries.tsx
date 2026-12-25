@@ -1,0 +1,163 @@
+// The job page's saves that the server refuses with a warning, whose dialog downloads only then:
+// the contract fails that download and looks for the entered data afterwards.
+import { useState, type ComponentType, type ReactElement } from 'react';
+
+import {
+  JobDetailContentDialogs,
+  useJobDetailDialogVisibility,
+} from '@/components/auftraege/job-detail/job-detail-content-dialogs';
+import { useJobDetailAssignments } from '@/components/auftraege/job-detail/use-job-detail-assignments';
+import { useJobDetailMetadataFields } from '@/components/auftraege/job-detail/use-job-detail-metadata-fields';
+import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
+import * as shared from '@/components/shared/lazy-dialog';
+import { MetadataSection } from '@/components/shared/metadata-section';
+import { BannerProvider } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import type { updateJobAssignments as serverUpdateJobAssignments } from '@/lib/jobs/actions';
+import type { UpdateJobAssignmentsResult, UpdateJobResult } from '@/lib/jobs/types';
+import type { AssignmentEvaluation } from '@/lib/qualifications/types';
+import { job } from './edit-job-boundaries';
+import { unexpectedWrite } from './held-write-boundary';
+
+declare global {
+  interface Window {
+    uiContractWarnings?: {
+      /** What the server refuses the save for until it carries a reason. */
+      warning: 'planning' | 'qualification';
+      /** Every warning download fails while true. */
+      offline: boolean;
+      /** The reason of each save, null for one without. */
+      reasons: (string | null)[];
+    };
+  }
+}
+
+function contract(): NonNullable<Window['uiContractWarnings']> {
+  if (!window.uiContractWarnings) throw new Error('The warning contract is not set up.');
+  return window.uiContractWarnings;
+}
+
+/** `lazyDialog` as the two warnings load through it. */
+export function lazyDialog<P extends { open: boolean; onOpenChange: (open: boolean) => void }>(
+  load: () => Promise<ComponentType<P>>,
+): shared.LazyDialog<P> {
+  return shared.lazyDialog(() =>
+    contract().offline ? Promise.reject(new Error('chunk download failed')) : load(),
+  );
+}
+
+const MEMBER = '9a000000-0000-4000-8000-000000000201';
+
+const evaluation: AssignmentEvaluation = {
+  jobId: job.id,
+  assessedForDate: '2026-11-02',
+  selectedUserIds: [MEMBER],
+  selectedEmployeeRecordIds: [],
+  requirementCoverage: [],
+  apprenticeWarning: { status: 'apprentices_only', apprenticeNames: ['Jonas Weber'] },
+  requiresOverride: true,
+  fingerprint: 'qualification-1',
+};
+
+type Approvals = {
+  assignmentApproval?: { reason: string } | null | undefined;
+  planningApproval?: { reason: string } | null | undefined;
+};
+
+/** The refusal of a save without its reason, or null once it carries one. */
+function refusal({ assignmentApproval, planningApproval }: Approvals) {
+  const { warning, reasons } = contract();
+  const approval = warning === 'planning' ? planningApproval : assignmentApproval;
+  reasons.push(approval?.reason ?? null);
+  if (approval) return null;
+  if (warning === 'qualification')
+    return { success: false as const, error: 'qualification_warning' as const, evaluation };
+  return {
+    success: false as const,
+    error: 'planning_warning' as const,
+    fingerprint: 'planning-1',
+    conflicts: [
+      {
+        kind: 'overlap' as const,
+        severity: 'warning' as const,
+        employeeRecordId: null,
+        employeeName: 'Jonas Weber',
+        localDate: '2026-11-02',
+        message: 'Ist schon eingeplant.',
+        details: {},
+      },
+    ],
+  };
+}
+
+export async function updateJob(
+  _jobId: string,
+  { assignmentApproval, planningApproval, ...changes }: Approvals & Partial<typeof job>,
+): Promise<UpdateJobResult> {
+  return refusal({ assignmentApproval, planningApproval }) ?? { success: true, job: { ...job, ...changes } };
+}
+
+export async function updateJobAssignments(
+  ...[, , assignmentApproval, , planningApproval]: Parameters<typeof serverUpdateJobAssignments>
+): Promise<UpdateJobAssignmentsResult> {
+  return refusal({ assignmentApproval, planningApproval }) ?? { success: true, assignments: [] };
+}
+
+/** The job page's other writes, which this contract never reaches. */
+export const deleteJob = unexpectedWrite;
+export const updateProject = unexpectedWrite;
+
+export const useOrganization = () => ({ activeOrgId: job.organizationId });
+
+/** Who the assign dialog marks as not plannable: nobody. */
+export const readInBackground = () => Promise.resolve({ success: true, notes: [] });
+
+const members: OrgMemberOption[] = [
+  { userId: MEMBER, firstName: 'Jonas', lastName: 'Weber', role: 'employee' },
+];
+
+function JobPage(): ReactElement {
+  const [liveJob, setLiveJob] = useState(job);
+  const dialogs = useJobDetailDialogVisibility();
+  const assignment = useJobDetailAssignments({
+    liveJob,
+    setLiveJob,
+    dialogMembers: members,
+    setShowAssignDialog: dialogs.setShowAssignDialog,
+  });
+  const { metadataFields, inlineEditWarningDialog } = useJobDetailMetadataFields({
+    job,
+    liveJob,
+    displayTitle: job.title,
+    isAdminOrManager: true,
+    applyLiveJobPatch: (patch) => setLiveJob((current) => ({ ...current, ...patch })),
+  });
+  return (
+    <main>
+      <h1>Komponentenverträge</h1>
+      <Button onClick={assignment.openAssignDialog}>Zuweisen</Button>
+      <MetadataSection title="Details" fields={metadataFields} isEditable />
+      <JobDetailContentDialogs
+        dialogs={dialogs}
+        liveJob={liveJob}
+        parentProject={undefined}
+        projectInfo={null}
+        displayTitle={job.title}
+        members={members}
+        assignment={assignment}
+        applyLiveJobPatch={() => undefined}
+        isDeletingRef={{ current: false }}
+        suppressRefreshRef={{ current: false }}
+        inlineEditWarningDialog={inlineEditWarningDialog}
+      />
+    </main>
+  );
+}
+
+export function WarningDownloadContractFixture(): ReactElement {
+  return (
+    <BannerProvider>
+      <JobPage />
+    </BannerProvider>
+  );
+}

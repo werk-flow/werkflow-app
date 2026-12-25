@@ -34,12 +34,8 @@ import {
   type ChargingBasisKind,
   type OrderChannel,
 } from '@/lib/orders/charging-basis';
-import {
-  parseSkontoTierForms,
-  skontoTierForms,
-  type SkontoTier,
-  type SkontoTierForm,
-} from '@/lib/offers/skonto-tiers';
+import { parseSkontoTierForms, skontoTierForms, type SkontoTierForm } from '@/lib/offers/skonto-tier-form';
+import type { SkontoTier } from '@/lib/offers/skonto-tiers';
 import { recordWorkChargingBasis } from '@/lib/orders/charging-basis-actions';
 import { parseEuroCents } from '@/lib/price-catalog/money';
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';

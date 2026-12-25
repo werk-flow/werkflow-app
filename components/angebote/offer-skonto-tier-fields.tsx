@@ -5,7 +5,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { MAX_SKONTO_TIERS, skontoTierFieldIds, type SkontoTierForm } from '@/lib/offers/skonto-tiers';
+import { skontoTierFieldIds, type SkontoTierForm } from '@/lib/offers/skonto-tier-form';
+import { MAX_SKONTO_TIERS } from '@/lib/offers/skonto-tiers';
 
 /**
  * „Skonto für Anzahlung“ in the offer's header: each tier a share paid in

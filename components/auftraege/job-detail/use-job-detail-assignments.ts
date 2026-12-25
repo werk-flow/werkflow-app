@@ -4,12 +4,13 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { useBanner } from '@/components/ui/banner';
-import { usePlanningWarningConfirmation } from '@/components/kalender/planning-warning-dialog';
+import { usePlanningWarningConfirmation } from '@/components/kalender/use-planning-warning-confirmation';
 import { updateJobAssignments } from '@/lib/jobs/actions';
 import type { Job, JobWithDetails, UpdateJobAssignmentsResult } from '@/lib/jobs/types';
 import type { PlanningConflictApproval } from '@/lib/planning/conflict-acknowledgement';
 import type { AssignmentApproval, AssignmentEvaluation } from '@/lib/qualifications/types';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
+import { lazyQualificationWarningDialog } from '../shared/qualification-warning';
 import {
   appendOptimisticJobAssignments,
   removeJobAssignment,
@@ -66,7 +67,9 @@ function useJobDetailAssignmentOverrides({
   const { run: runOverride, isPending: isQualificationOverrideSaving } =
     useServerAction(updateJobAssignments);
 
-  const requestQualificationOverride = (nextIds: string[], evaluation: AssignmentEvaluation) => {
+  // The warning downloads while the save still shows as running; a failed download is a failed save.
+  const requestQualificationOverride = async (nextIds: string[], evaluation: AssignmentEvaluation) => {
+    await lazyQualificationWarningDialog.load();
     setPendingAssignmentIds(nextIds);
     setQualificationWarning(evaluation);
   };
@@ -131,7 +134,7 @@ type JobDetailAssignmentsInput = {
   setShowAssignDialog: (open: boolean) => void;
 };
 
-type RequestQualificationOverride = (nextIds: string[], evaluation: AssignmentEvaluation) => void;
+type RequestQualificationOverride = (nextIds: string[], evaluation: AssignmentEvaluation) => Promise<void>;
 
 type SaveJobDetailAssignmentsInput = Pick<
   JobDetailAssignmentsInput,
@@ -179,7 +182,9 @@ async function saveJobDetailAssignments({
       (result.error === 'qualification_warning' || result.error === 'stale_evaluation') &&
       'evaluation' in result
     ) {
-      requestQualificationOverride(nextIds, result.evaluation);
+      await requestQualificationOverride(nextIds, result.evaluation).catch(() =>
+        setAssignError('Die Zuweisung konnte nicht gespeichert werden.'),
+      );
     } else {
       setAssignError(
         assignmentFailureMessage(result.error, 'Die Zuweisung konnte nicht gespeichert werden.'),
@@ -228,7 +233,10 @@ async function unassignJobDetailEmployee({
     (result.error === 'qualification_warning' || result.error === 'stale_evaluation') &&
     'evaluation' in result
   ) {
-    requestQualificationOverride(nextIds, result.evaluation);
+    const { evaluation } = result;
+    await runUnassign(userId, () => requestQualificationOverride(nextIds, evaluation)).catch(() =>
+      showBanner({ variant: 'error', message: 'Die Zuweisung konnte nicht gespeichert werden.' }),
+    );
     return;
   }
   if (!result.success) {

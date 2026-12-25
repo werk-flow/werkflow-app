@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback } from 'react';
-import { usePlanningWarningConfirmation } from '@/components/kalender/planning-warning-dialog';
+import {
+  usePlanningWarningConfirmation,
+  type PlanningWarningSource,
+} from '@/components/kalender/use-planning-warning-confirmation';
 import { saveUntilPlanningSettled, type RetryWithPlanningApproval } from './planning-warning-result';
 
 /**
@@ -9,11 +12,11 @@ import { saveUntilPlanningSettled, type RetryWithPlanningApproval } from './plan
  * the manager confirms them with a reason for that exact assessment in the
  * calendar's warning dialog and the save runs again.
  */
-export function usePlanningApprovalRetry(): {
+export function usePlanningApprovalRetry(source?: PlanningWarningSource): {
   retryWithPlanningApproval: RetryWithPlanningApproval;
   planningWarningDialog: React.ReactNode;
 } {
-  const { requestApproval, warningDialog } = usePlanningWarningConfirmation();
+  const { requestApproval, warningDialog } = usePlanningWarningConfirmation(source);
   const retryWithPlanningApproval: RetryWithPlanningApproval = useCallback(
     (save) => saveUntilPlanningSettled(save, requestApproval),
     [requestApproval],

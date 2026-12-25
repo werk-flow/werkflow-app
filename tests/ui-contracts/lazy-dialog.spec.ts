@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { loadContractBundle } from './open-fixture';
 
-async function openFixture(page: Page): Promise<void> {
+async function openContractPage(page: Page): Promise<void> {
   assertWorkspaceTestLock();
   await page.route('http://localhost/ui-contracts**', (route) =>
     route.fulfill({
@@ -11,6 +11,10 @@ async function openFixture(page: Page): Promise<void> {
     }),
   );
   await page.goto('http://localhost/ui-contracts');
+}
+
+async function openFixture(page: Page): Promise<void> {
+  await openContractPage(page);
   await page.evaluate(() => {
     window.uiContractFixture = 'lazy-dialog';
   });
@@ -137,3 +141,79 @@ test('a failed download closes the open with an error, and the next open retries
   await answer(page, true);
   await expect(page.getByRole('dialog', { name: 'Geladener Dialog' })).toBeVisible();
 });
+
+/** A manager's job page whose save the server refuses with a warning that cannot download. */
+async function openWarnedJob(page: Page, warning: 'planning' | 'qualification'): Promise<void> {
+  await openContractPage(page);
+  await page.evaluate((value) => {
+    window.uiContractFixture = 'warning-download';
+    window.uiContractWarnings = { warning: value, offline: true, reasons: [] };
+  }, warning);
+  await loadContractBundle(page);
+}
+
+const reconnect = (page: Page) =>
+  page.evaluate(() => {
+    if (window.uiContractWarnings) window.uiContractWarnings.offline = false;
+  });
+const savedReasons = (page: Page) => page.evaluate(() => window.uiContractWarnings?.reasons);
+
+const WARNINGS = [
+  {
+    warning: 'planning',
+    title: 'Planungshinweise prüfen',
+    confirm: 'Mit Begründung speichern',
+  },
+  {
+    warning: 'qualification',
+    title: 'Zuweisung prüfen',
+    confirm: 'Trotz Hinweis zuweisen',
+  },
+] as const;
+
+for (const { warning, title, confirm } of WARNINGS) {
+  test(`a ${warning} warning that cannot download leaves the typed value unsaved in its field, and the next save asks`, async ({
+    page,
+  }) => {
+    await openWarnedJob(page, warning);
+    const field = page.getByRole('group', { name: 'Geschätzte Dauer' });
+    await field.getByRole('button', { name: 'Geschätzte Dauer bearbeiten' }).click();
+    await field.getByRole('textbox').fill('2,5');
+    await field.getByRole('button', { name: 'Speichern' }).click();
+    await expect(field.getByText('Die Änderung konnte nicht gespeichert werden.')).toBeVisible();
+    await expect(field.getByRole('textbox')).toHaveValue('2,5');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await reconnect(page);
+    await field.getByRole('button', { name: 'Speichern' }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    await dialog.getByRole('textbox', { name: 'Kurze Begründung' }).fill('Mit dem Team abgestimmt');
+    await dialog.getByRole('button', { name: confirm }).click();
+    await expect(field.getByRole('textbox')).toHaveCount(0);
+    await expect(field).toContainText('2 Std. 30 Min.');
+    expect(await savedReasons(page)).toEqual([null, null, 'Mit dem Team abgestimmt']);
+  });
+
+  test(`a ${warning} warning that cannot download keeps the chosen crew, and the next save asks`, async ({
+    page,
+  }) => {
+    await openWarnedJob(page, warning);
+    await page.getByRole('button', { name: 'Zuweisen' }).click();
+    const assign = page.getByRole('dialog', { name: 'Mitarbeiter zuweisen' });
+    await assign.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Jonas Weber' }).click();
+    await assign.getByRole('heading', { name: 'Mitarbeiter zuweisen' }).click();
+    await assign.getByRole('button', { name: 'Speichern' }).click();
+    await expect(assign.getByText('Die Zuweisung konnte nicht gespeichert werden.')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(assign).toContainText('1 Mitarbeiter');
+
+    await reconnect(page);
+    await assign.getByRole('button', { name: 'Speichern' }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    await dialog.getByRole('textbox', { name: 'Kurze Begründung' }).fill('Mit dem Team abgestimmt');
+    await dialog.getByRole('button', { name: confirm }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await savedReasons(page)).toEqual([null, null, 'Mit dem Team abgestimmt']);
+  });
+}

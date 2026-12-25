@@ -200,9 +200,10 @@ export const DIALOG_INVENTORY = {
   'components/anfragen/request-detail-content.tsx#RequestDetailContent|Kunden zuordnen': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.assign-customer' }],
   },
-  'components/arbeitsvorlagen/apply-work-template-card.tsx#ApplyWorkTemplateCard|Arbeitsvorlage anwenden': {
-    audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'templates.apply' }],
-  },
+  'components/arbeitsvorlagen/apply-work-template-dialog.tsx#ApplyWorkTemplateDialog|Arbeitsvorlage anwenden':
+    {
+      audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'templates.apply' }],
+    },
   'components/arbeitsvorlagen/create-work-template-dialog.tsx#CreateTemplateDialog|Arbeitsvorlage erstellen':
     {
       audits: [{ route: '/arbeitsvorlagen', role: 'admin', opener: 'templates.create' }],
@@ -377,7 +378,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/kalender', role: 'admin', opener: 'calendar.occurrence-edit' }],
     },
-  'components/kalender/planning-warning-dialog.tsx#usePlanningWarningConfirmation|Planungshinweise prüfen': {
+  'components/kalender/planning-warning-dialog.tsx#PlanningWarningDialog|Planungshinweise prüfen': {
     audits: [{ route: '/kalender', role: 'admin', opener: 'calendar.planning-warning' }],
   },
   'components/kalender/schedule-parked-dialog.tsx#ScheduleParkedDialog|Auftrag einplanen': {

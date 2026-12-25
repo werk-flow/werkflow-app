@@ -45,6 +45,7 @@ import { ClockStateProvider } from '@/components/clock-state-provider';
 import { SidebarContractFixture } from './sidebar-boundaries';
 import { AppShellSkeletonContractFixture, SidebarFitContractFixture } from './sidebar-fit-boundaries';
 import { initializeLazyDialogBoundary, LazyDialogContractFixture } from './lazy-dialog-boundaries';
+import { WarningDownloadContractFixture } from './warning-download-boundaries';
 import {
   CalendarBoardContractFixture,
   CalendarDayContractFixture,
@@ -959,6 +960,8 @@ createRoot(root).render(
     <AppShellSkeletonContractFixture />
   ) : window.uiContractFixture === 'lazy-dialog' ? (
     <LazyDialogContractFixture />
+  ) : window.uiContractFixture === 'warning-download' ? (
+    <WarningDownloadContractFixture />
   ) : window.uiContractFixture === 'organization' ? (
     <OrganizationContractFixture />
   ) : window.uiContractFixture === 'organization-export' ? (

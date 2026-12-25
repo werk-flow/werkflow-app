@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode, type RefObject } from 'react';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
-import { QualificationWarningDialog } from '../shared/qualification-warning-dialog';
+import { lazyQualificationWarningDialog } from '../shared/qualification-warning';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { knownProjectOption } from '../forms/job-form-options';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
@@ -121,13 +121,17 @@ export function JobDetailContentDialogs({
         onSuccess={assignment.handleJobEdited}
       />
 
-      <QualificationWarningDialog
-        evaluation={assignment.qualificationWarning}
-        isSubmitting={assignment.isAssigning || assignment.isQualificationOverrideSaving}
-        error={assignment.qualificationOverrideError}
-        onCancel={assignment.cancelQualificationWarning}
-        onConfirm={assignment.handleQualificationOverride}
-      />
+      {assignment.qualificationWarning && (
+        <lazyQualificationWarningDialog.Dialog
+          open
+          onOpenChange={(open) => !open && assignment.cancelQualificationWarning()}
+          evaluation={assignment.qualificationWarning}
+          isSubmitting={assignment.isAssigning || assignment.isQualificationOverrideSaving}
+          error={assignment.qualificationOverrideError}
+          onCancel={assignment.cancelQualificationWarning}
+          onConfirm={assignment.handleQualificationOverride}
+        />
+      )}
       {assignment.planningWarningDialog}
       {inlineEditWarningDialog}
     </>

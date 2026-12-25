@@ -439,6 +439,26 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('offer-acceptance-dialog.tsx'))
                 return { path: join(import.meta.dir, 'offers-service-boundaries.ts') };
             });
+            // The job page's saves answer with a warning, whose download the contract can fail.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(lib\/(?:jobs|projects)\/actions|lib\/data\/background-read-client|components\/organization\/organization-context|components\/shared\/lazy-dialog)$/,
+              },
+              (args) => {
+                const writes =
+                  /(?:use-job-detail-(?:assignments|metadata-fields)|job-detail-(?:relation|delete)-dialogs?|use-edit-project-submit|job-actions-menu)\.tsx?$/;
+                const reads = /job-detail-assign-dialog-sections\.tsx$/;
+                const warnings = /(?:shared\/qualification-warning|use-planning-warning-confirmation)\.tsx$/;
+                const importers = args.path.endsWith('/lazy-dialog')
+                  ? warnings
+                  : args.path.endsWith('/actions')
+                    ? writes
+                    : reads;
+                if (importers.test(args.importer))
+                  return { path: join(import.meta.dir, 'warning-download-boundaries.tsx') };
+              },
+            );
             // The job edit dialog's save, which its focus contract never reaches,
             // and the job header's handle on the lazily loaded dialog.
             builder.onResolve(

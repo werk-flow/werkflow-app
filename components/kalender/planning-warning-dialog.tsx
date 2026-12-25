@@ -2,7 +2,7 @@
 
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { REASON_MIN_8_MESSAGE } from '@/lib/ui/planning-field-validation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -19,7 +19,12 @@ import { Textarea } from '@/components/ui/textarea';
 import type { PlanningConflict } from '@/lib/planning/types';
 import { formatGermanDate } from '@/lib/utils';
 
-type PlanningApproval = { fingerprint: string; reason: string };
+export type PlanningWarningDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  conflicts: PlanningConflict[];
+  onConfirm: (reason: string) => void;
+};
 
 /** The warnings the approval answers. */
 function PlanningWarningList({ conflicts }: { conflicts: PlanningConflict[] }): React.JSX.Element {
@@ -71,80 +76,45 @@ function PlanningWarningReasonField({
   );
 }
 
-export function usePlanningWarningConfirmation(): {
-  requestApproval: (conflicts: PlanningConflict[], fingerprint: string) => Promise<PlanningApproval | null>;
-  warningDialog: React.ReactNode;
-} {
-  const [request, setRequest] = useState<{
-    conflicts: PlanningConflict[];
-    fingerprint: string;
-  } | null>(null);
+/** Asks for the reason that saves a change in spite of its planning conflicts. */
+export function PlanningWarningDialog({
+  open,
+  onOpenChange,
+  conflicts,
+  onConfirm,
+}: PlanningWarningDialogProps): React.JSX.Element {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
-  const resolverRef = useRef<((approval: PlanningApproval | null) => void) | null>(null);
-
-  const requestApproval = useCallback(
-    (conflicts: PlanningConflict[], fingerprint: string) =>
-      new Promise<PlanningApproval | null>((resolve) => {
-        resolverRef.current?.(null);
-        resolverRef.current = resolve;
-        setReason('');
-        setReasonError(null);
-        setRequest({ conflicts, fingerprint });
-      }),
-    [],
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <AlertTriangle className="size-4 text-warning-text" />
+            Planungshinweise prüfen
+          </DialogTitle>
+          <DialogDescription>
+            Die Änderung bleibt möglich. WerkFlow dokumentiert eine bewusste Abweichung mit ihrer Begründung.
+          </DialogDescription>
+        </DialogHeader>
+        <PlanningWarningList conflicts={conflicts} />
+        <PlanningWarningReasonField reason={reason} reasonError={reasonError} onReasonChange={setReason} />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Änderung zurücknehmen
+          </Button>
+          <Button
+            onClick={() => {
+              const nextReasonError = reason.trim().length < 8 ? REASON_MIN_8_MESSAGE : undefined;
+              setReasonError(nextReasonError ?? null);
+              if (focusFirstInvalidField({ 'planning-warning-reason': nextReasonError })) return;
+              onConfirm(reason.trim());
+            }}
+          >
+            Mit Begründung speichern
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
-  const finish = useCallback((approval: PlanningApproval | null) => {
-    const resolve = resolverRef.current;
-    resolverRef.current = null;
-    setRequest(null);
-    resolve?.(approval);
-  }, []);
-  useEffect(
-    () => () => {
-      resolverRef.current?.(null);
-      resolverRef.current = null;
-    },
-    [],
-  );
-
-  return {
-    requestApproval,
-    warningDialog: request ? (
-      <Dialog open onOpenChange={(open) => !open && finish(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="size-4 text-warning-text" />
-              Planungshinweise prüfen
-            </DialogTitle>
-            <DialogDescription>
-              Die Änderung bleibt möglich. WerkFlow dokumentiert eine bewusste Abweichung mit ihrer
-              Begründung.
-            </DialogDescription>
-          </DialogHeader>
-          <PlanningWarningList conflicts={request.conflicts} />
-          <PlanningWarningReasonField reason={reason} reasonError={reasonError} onReasonChange={setReason} />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => finish(null)}>
-              Änderung zurücknehmen
-            </Button>
-            <Button
-              onClick={() => {
-                const nextReasonError = reason.trim().length < 8 ? REASON_MIN_8_MESSAGE : undefined;
-                setReasonError(nextReasonError ?? null);
-                if (focusFirstInvalidField({ 'planning-warning-reason': nextReasonError })) return;
-                finish({
-                  fingerprint: request.fingerprint,
-                  reason: reason.trim(),
-                });
-              }}
-            >
-              Mit Begründung speichern
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    ) : null,
-  };
 }

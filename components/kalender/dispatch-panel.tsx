@@ -33,7 +33,7 @@ import {
   DispatchPanelTravelNotes,
   DispatchPanelUnscheduledJobs,
 } from './dispatch-panel-sections';
-import { usePlanningWarningConfirmation } from './planning-warning-dialog';
+import { usePlanningWarningConfirmation } from './use-planning-warning-confirmation';
 import { CALENDAR_LAYER_CLASS } from './surface/layers';
 import { useDispatchPanelBatch } from './use-dispatch-panel-batch';
 import { useDispatchPanelFocus } from './use-dispatch-panel-focus';

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { usePlanningWarningConfirmation } from '@/components/kalender/planning-warning-dialog';
+import { usePlanningWarningConfirmation } from '@/components/kalender/use-planning-warning-confirmation';
 import { usePlanningOptions } from '@/hooks/use-planning-options';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';

@@ -54,11 +54,13 @@ const FAILED = 'Die Reservierung konnte nicht gespeichert werden. Versuche es no
  * the booking, and frees the line's reservation at a Lager with „Freigeben“.
  */
 export function JobMaterialReservationDialog({
+  open,
   line,
   locations,
   onOpenChange,
   reserve,
 }: {
+  open: boolean;
   line: JobMaterialLine;
   locations: InventoryLocation[];
   onOpenChange: (open: boolean) => void;
@@ -67,7 +69,7 @@ export function JobMaterialReservationDialog({
   const places = reservationPlaces(line, locations);
   const form = useReservationForm({ line, places, onOpenChange, reserve });
   return (
-    <Dialog open onOpenChange={onOpenChange} pending={form.isPending}>
+    <Dialog open={open} onOpenChange={onOpenChange} pending={form.isPending}>
       <DialogContent size="sm">
         <form onSubmit={form.submit} noValidate className="contents">
           <DialogHeader>

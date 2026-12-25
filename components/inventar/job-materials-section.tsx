@@ -19,8 +19,7 @@ import type {
   JobMaterialLine,
   ProjectMaterialSummary,
 } from '@/lib/inventory/types';
-import { MaterialLineRow } from './job-material-line-row';
-import { JobMaterialReservationDialog } from './job-material-reservation-dialog';
+import { lazyMaterialReservationDialog, MaterialLineRow } from './job-material-line-row';
 import { MaterialSelectionDialog } from './job-material-selection-dialog';
 import { JobMaterialsHeader } from './job-materials-header';
 import { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
@@ -269,7 +268,8 @@ function JobMaterialLineList({
         />
       ))}
       {reservingLine && (
-        <JobMaterialReservationDialog
+        <lazyMaterialReservationDialog.Dialog
+          open
           line={reservingLine}
           locations={locations}
           onOpenChange={(open) => {
