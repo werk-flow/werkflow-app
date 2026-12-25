@@ -307,9 +307,25 @@ assert.deepEqual(
   queue.page.entries.map((entry) => entry.filedForCaller),
   [false, false, false, true],
 );
+// A page past the end is no failure: it answers no rows with the filter's own total. A read that
+// really failed still says so, on that page as on the first.
+assert.deepEqual(await support.listSupportProblemReports({ status: 'alle', bucket: 'alle', page: 100_000 }), {
+  success: true,
+  page: { total: 4, entries: [] },
+});
+world.failingTables.add('problem_reports');
+for (const page of [1, 100_000])
+  assert.deepEqual(await support.listSupportProblemReports({ status: 'alle', bucket: 'alle', page }), {
+    success: false,
+    error: 'load_failed',
+  });
+world.failingTables.delete('problem_reports');
 const open = await support.listSupportProblemReports({ status: 'offen', bucket: 'ohne', page: 1 });
 assert.ok(open.success);
 assert.ok(open.page.entries.every((entry) => entry.id !== deletedReportId));
+const pastOpen = await support.listSupportProblemReports({ status: 'offen', bucket: 'ohne', page: 2 });
+assert.ok(pastOpen.success);
+assert.deepEqual(pastOpen.page, { total: open.page.total, entries: [] });
 assert.deepEqual(await support.listSupportProblemReports({ status: 'alle', bucket: 'alle', page: 0 }), {
   success: false,
   error: 'invalid_input',
