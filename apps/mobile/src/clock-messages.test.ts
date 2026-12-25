@@ -73,8 +73,9 @@ test('times behind a clock nobody can read are never said to go out, and never t
   const running = { ...WORKING, sessionId: '30000000-0000-4000-8000-000000000001' };
   const held = viewOf({ ...BREAK, expected: { sessionId: running.sessionId, version: 3 } }, BREAK);
   expect(chainStatus(held)).toBe('unreadable');
-  expect(chainReason(held)).toContain('Aktualisiere die App');
-  expect(chainReason(held)).not.toContain('sobald es Netz hat');
+  expect(chainReason(held)).toBe(
+    'Die gespeicherte Uhr auf diesem Gerät stammt aus einer anderen App-Version. Deine Zeiten bleiben gespeichert und werden erst nach dem Update gesendet. Aktualisiere die App.',
+  );
   expect(chainSteps(held, running)).toBeNull();
 });
 

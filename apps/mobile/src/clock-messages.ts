@@ -106,7 +106,7 @@ export function chainReason(view: ClockDeviceView): string {
   // New words: the web can reload itself and set the record aside, the phone updates the app. Behind a
   // record in front of notes nothing is sent once it is gone: the notes are settled next.
   if (view.events[0]?.status === 'held')
-    return 'Die gespeicherte Uhr auf diesem Gerät stammt aus einer anderen App-Version. Deine Zeiten bleiben gespeichert und warten dahinter. Aktualisiere die App.';
+    return 'Die gespeicherte Uhr auf diesem Gerät stammt aus einer anderen App-Version. Deine Zeiten bleiben gespeichert und werden erst nach dem Update gesendet. Aktualisiere die App.';
   if (status === 'unreadable')
     return chainIsOnlyNotes(view)
       ? 'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Aktualisiere die App. Bleibt die Zeit stehen, lösche sie hier. Danach siehst du, was du mit den übrigen Zeiten tun kannst.'
