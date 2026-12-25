@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
+import { appFonts } from './app-fonts';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 
 // „Versand“ of a Servicebericht ("Sending a Servicebericht"): a send whose
@@ -114,7 +115,7 @@ test('on a phone only the X closes the dialog; from the tablet on the footer doe
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'service-report-delivery', { stylesheet: true });
+  await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
   await page.getByRole('button', { name: 'Versand' }).click();
   const dialog = page.getByRole('dialog');
   const close = dialog.getByRole('button', { name: 'Schließen', exact: true });
@@ -128,7 +129,7 @@ test('on a phone a retried read of the sends leaves the focus on a button the ph
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'service-report-delivery', { stylesheet: true });
+  await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
   await page.evaluate(() => {
     window.uiContractDeliveryReadFails = true;
   });
@@ -198,7 +199,7 @@ for (const screen of [
     page,
   }) => {
     await page.setViewportSize({ width: screen.width, height: screen.height });
-    await openContractFixture(page, 'service-report-delivery', { stylesheet: true });
+    await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
     await page.evaluate(() => {
       window.uiContractDeliveryLong = true;
     });
@@ -207,10 +208,17 @@ for (const screen of [
     await dialog.getByRole('button', { name: 'Per E-Mail senden' }).click();
     const recipient = dialog.getByLabel('Empfänger');
     await expect(recipient).toBeFocused();
-    await expect(
-      dialog.getByText('Frag am besten beim Kunden nach', { exact: false }),
-      'the focus scrolled the note about the earlier email away',
-    ).toBeInViewport({ ratio: 0.5 });
+    const note = dialog.getByText('Frag am besten beim Kunden nach', { exact: false });
+    await expect(note).toBeInViewport();
+    const opening = await note.evaluate((element) => {
+      const body = element.closest('[data-slot="dialog-body"]');
+      if (!body) throw new Error('The note stands outside the scrolling body.');
+      const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+      const shown = body.getBoundingClientRect().bottom - element.getBoundingClientRect().top;
+      return { scrolled: body.scrollTop, shownLines: Math.floor(shown / lineHeight) };
+    });
+    expect(opening.scrolled, 'the focus scrolled the note about the earlier email away').toBe(0);
+    expect(opening.shownLines, 'the note does not start in view').toBeGreaterThanOrEqual(2);
     await expect(recipient, 'the note is not read with its field').toHaveAccessibleDescription(
       /ist unklar\. Frag am besten beim Kunden nach/,
     );
@@ -235,7 +243,7 @@ test('the field’s problem is read with the note about an earlier email, and a 
   page,
 }) => {
   await page.setViewportSize({ width: 640, height: 360 });
-  await openContractFixture(page, 'service-report-delivery', { stylesheet: true });
+  await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
   await page.evaluate(() => {
     window.uiContractDeliveryLong = true;
   });

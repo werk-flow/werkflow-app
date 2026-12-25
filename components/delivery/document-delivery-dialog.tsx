@@ -432,8 +432,8 @@ export function DocumentDeliveryDialog({
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()} pending={pending}>
       <DialogContent ref={frameRef} data-pattern="dialog" size="form">
-        <DialogHeader data-pattern-region="header" className="pr-8 text-left">
-          <DialogTitle>{host.title}</DialogTitle>
+        <DialogHeader data-pattern-region="header" className="text-left">
+          <DialogTitle className="pr-8">{host.title}</DialogTitle>
           <DialogDescription>
             {host.label}. {host.closed ?? host.descriptions[shown] ?? host.descriptions.overview}
           </DialogDescription>
