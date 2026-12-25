@@ -3,8 +3,13 @@
 // walks that batch backwards and lets "hidden" cancel the preload. After an update of next: when this
 // passes without the patch, delete the patch and this file.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { z } from 'zod';
 
 type Report = { target: object; intersectionRatio: number };
+
+const linksModule = z.object({
+  mountLinkInstance: z.custom<(...values: unknown[]) => void>((value) => typeof value === 'function'),
+});
 
 /** The links whose preload stands. */
 const preloads = new Set<object>();
@@ -58,7 +63,7 @@ test.each(['next/dist/client/components/links.js', 'next/dist/esm/client/compone
   '%s preloads a link by its newest visibility report',
   async (path) => {
     preloads.clear();
-    const { mountLinkInstance } = await import(path);
+    const { mountLinkInstance } = linksModule.parse(await import(path));
     const mount = (href: string): object => {
       const target = {};
       mountLinkInstance(target, href, null, null, true, () => undefined, null);
