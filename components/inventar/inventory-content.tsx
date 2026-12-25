@@ -36,7 +36,7 @@ import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
-import { useInventoryFilters } from './use-inventory-filters';
+import { filtersItems, useInventoryFilters } from './use-inventory-filters';
 import { useLastRead } from './use-last-read';
 
 // The history's code (date range, people, links, retry) loads only when its tab
@@ -162,7 +162,7 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
   return (
     <ListPage
       {...OFFICE_INVENTORY}
-      {...inventorySummary(overview, filters.itemsFiltered)}
+      {...inventorySummary(overview)}
       menu={<RecordToolsMenu menu={rareActions(layers, overview.omdOffered)} />}
       primary={{
         ...inventoryPrimary(filters.tab),
@@ -316,20 +316,23 @@ function rareActions(layers: Layers, omdOffered: boolean): NonNullable<RecordToo
   ];
 }
 
-/** How many articles the filters leave, where neither a pager nor an empty state says it. */
-function filteredCount({ page }: InventoryOverview, filtered: boolean): ReactElement | null {
+/**
+ * How many articles the filters leave, where neither a pager nor an empty state says it. The filters
+ * are those of the read: a filter just set has not counted anything yet.
+ */
+function filteredCount({ page }: InventoryOverview): ReactElement | null {
   const listsItems = page.query.tab === 'all' || page.query.tab === 'planned';
   const oneFilledPage = page.query.page === 1 && page.total > 0 && lastListPage(page.total) === 1;
-  return listsItems && filtered && oneFilledPage ? <ListRange total={page.total} /> : null;
+  return listsItems && filtersItems(page.query) && oneFilledPage ? <ListRange total={page.total} /> : null;
 }
 
 /** The organization's totals. On a phone one line: the figure below names the planned articles. */
-function inventorySummary(
-  overview: InventoryOverview,
-  filtered: boolean,
-): { summary: ReactElement; phoneSummary: ReactElement } {
+function inventorySummary(overview: InventoryOverview): {
+  summary: ReactElement;
+  phoneSummary: ReactElement;
+} {
   const { summary, locations } = overview;
-  const count = filteredCount(overview, filtered);
+  const count = filteredCount(overview);
   const totals = `${summary.totalItems} Artikel · ${locations.length} Lager`;
   return {
     summary: (

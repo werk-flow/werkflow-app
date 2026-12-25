@@ -87,6 +87,17 @@ test('the retry of a failed refresh stays busy until its read answers', async ({
   }
 });
 
+test('the header names no filtered count before the filtered read answers', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  const count = page.getByRole('status', { name: 'Eintragsanzahl' });
+  await expect(count).toHaveCount(0);
+  await page.getByRole('button', { name: /^Typ: Alle/ }).click();
+  await page.getByRole('radio', { name: 'Werkzeug', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /^Typ: Alle/ })).toHaveCount(0);
+  await expect(count).toHaveCount(0);
+});
+
 test('a narrow table keeps type and reserved amount without their columns', async ({ page }) => {
   await openUnitFixture(page);
   const row = page.getByLabel(`Zeile ${LISTED}`);
