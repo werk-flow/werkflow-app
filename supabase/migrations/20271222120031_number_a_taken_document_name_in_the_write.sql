@@ -82,9 +82,9 @@ revoke all on function app_private.free_document_name(uuid, uuid, text)
 
 -- The five functions keep their signature, grants and refusals. Each stores
 -- the free name and looks again only when another document took it meanwhile.
--- Lock order: a function locks its document first, by id or by row (a copy its
--- source), and
--- only then waits for a name at the unique index. The lookups take no lock.
+-- Lock order: a function locks its document first, by id or by row (a copy
+-- locks its source), and only then waits for a name at the unique index. The
+-- lookups take no lock.
 
 create or replace function public.finalize_document_upload(
   p_actor_id uuid,
