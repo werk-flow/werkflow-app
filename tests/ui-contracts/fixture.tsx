@@ -54,7 +54,7 @@ import {
   CalendarMonthContractFixture,
 } from './calendar-views-boundaries';
 import { OptionContractFixture } from './option-boundaries';
-import { DocumentRowsFixture } from './document-rows-fixture';
+import { DocumentRowsFixture, DocumentWorkContextFixture } from './document-rows-fixture';
 import { DocumentSearchFixture, ListNavigationFixture } from './list-navigation-boundaries';
 import {
   DocumentArchiveContractFixture,
@@ -63,6 +63,8 @@ import {
 import {
   DocumentUploadContractFixture,
   DocumentVersionUploadContractFixture,
+  JobFilesContractFixture,
+  OfficeFilesContractFixture,
 } from './document-upload-boundaries';
 import { OrganizationContractFixture } from './organization-boundaries';
 import { MemberRoleContractFixture } from './member-role-boundaries';
@@ -1053,6 +1055,8 @@ createRoot(root).render(
     <DocumentLinksContractFixture />
   ) : window.uiContractFixture === 'document-rows' ? (
     <DocumentRowsFixture />
+  ) : window.uiContractFixture === 'document-work-context' ? (
+    <DocumentWorkContextFixture />
   ) : window.uiContractFixture === 'document-search' ? (
     <DocumentSearchFixture />
   ) : window.uiContractFixture === 'document-viewer' ? (
@@ -1063,6 +1067,12 @@ createRoot(root).render(
     <DocumentUploadContractFixture />
   ) : window.uiContractFixture === 'document-version-upload' ? (
     <DocumentVersionUploadContractFixture />
+  ) : window.uiContractFixture === 'job-files' ? (
+    <JobFilesContractFixture />
+  ) : window.uiContractFixture === 'office-files' ? (
+    <OfficeFilesContractFixture />
+  ) : window.uiContractFixture === 'project-files' ? (
+    <OfficeFilesContractFixture project />
   ) : window.uiContractFixture === 'options' ? (
     <OptionContractFixture />
   ) : window.uiContractFixture === 'calendar' ? (

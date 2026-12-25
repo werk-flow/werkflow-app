@@ -6,7 +6,10 @@
   "sideEffects": false,
   "exports": {
     "./action-messages": "./src/action-messages.ts",
-    "./field-sync": "./src/field-sync.ts"
+    "./berlin-labels": "./src/berlin-labels.ts",
+    "./field-sync": "./src/field-sync.ts",
+    "./time-account": "./src/time-account.ts",
+    "./time-entries": "./src/time-entries.ts"
   },
   "dependencies": {
     "@werkflow/contracts": "workspace:*",
