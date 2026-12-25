@@ -93,7 +93,7 @@ export function InvoiceFromStepButton({ stepId, disabled }: { stepId: string; di
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {CHOICES.map((choice) => (
-            <DropdownMenuItem key={choice.kind} onSelect={() => create(choice.kind)}>
+            <DropdownMenuItem key={choice.kind} disabled={disabled} onSelect={() => create(choice.kind)}>
               {choice.label}
             </DropdownMenuItem>
           ))}

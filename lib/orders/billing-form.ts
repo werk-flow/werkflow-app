@@ -401,8 +401,9 @@ export function parseCorrectionForm(
   const parsed: { positionId: string; quantity: string }[] = [];
   for (const position of step.positions) {
     const text = handBack[position.id]?.trim() ?? '';
-    if (!text) continue;
     const held = heldBalance(steps, step, position).thousandths;
+    // What another correction took back meanwhile has no field any more, so its entry counts nothing.
+    if (!text || held === 0) continue;
     const quantity = parseQuantityInput(text);
     // A hand-back moves toward zero, at most by what the position still holds.
     if (quantity === null || !fitsRemaining(quantity, held)) {

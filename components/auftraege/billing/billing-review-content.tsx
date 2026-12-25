@@ -26,7 +26,7 @@ const lazyCorrectionDialog = lazyDialog(() =>
 const SAVE_FAILED = 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.';
 const SAVE_UNCLEAR =
   'Ob der Schritt gespeichert ist, ist unklar. Versuche es erneut: Doppelt gespeichert wird er nicht.';
-/** The refusals of a save the server looked up and did not find: under its key nothing is saved. */
+/** The refusals of a save: this press saved nothing, an earlier one under its key still may. */
 const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
   billing_changed: 'Inzwischen wurde ein anderer Abrechnungsschritt gespeichert. Lade die Seite neu.',
   time_changed: 'Gerade wurde Zeit erfasst oder korrigiert. Speichere den Schritt noch einmal.',
@@ -42,18 +42,25 @@ const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
 /** A press the page knows no outcome of. */
 type OpenPress = {
   key: string;
-  /** What the office had typed. */
-  typed: string;
+  /** What the office had typed; null once a later press was refused, so `repeat` sends nothing old again. */
+  typed: string | null;
   step: StepValues;
-  /** An earlier press under the same key held something else. */
+  /** The presses under this key did not all hold the same step. */
   changed: boolean;
 };
 
+/** What a press asks to save, prefilled rows included. */
+const contentOf = ({ positions, correction, expectedBasisVersion }: StepValues) =>
+  JSON.stringify([positions, correction, expectedBasisVersion]);
+
 /**
- * Saves one step. After a lost answer the step may be saved, so every press
- * keeps the key until the server says so: whatever a refresh brought or the
- * office typed since, the key saves at most one step. The form stays pending
- * until the page shows it. The save lives above the forms, which leave with
+ * Saves one step. After a lost answer the step may be saved or still on its
+ * way, so every press keeps the key until the server names the saved step:
+ * whatever a refresh brought, the office typed or a later press was refused
+ * for, the key saves at most one step. Which of several different presses it
+ * was, only the saved step tells, so the page points there and the form starts
+ * afresh: kept entries could bill the same again. The form stays pending until
+ * the page shows the step. The save lives above the forms, which leave with
  * the saved step, so its banner outlives them.
  */
 function useStepSave(review: BillingReview, onSaved: () => void): StepSave {
@@ -69,7 +76,7 @@ function useStepSave(review: BillingReview, onSaved: () => void): StepSave {
       const typed = JSON.stringify(input);
       const step = { expectedSteps: review.steps.length, ...values };
       const key = open?.key ?? crypto.randomUUID();
-      const changed = open !== null && (open.changed || open.typed !== typed);
+      const changed = open !== null && (open.changed || contentOf(open.step) !== contentOf(step));
       setOpen({ key, typed, step, changed });
       // The save's stamp marks the Realtime echo of its billing review signal as this tab's own write.
       const result = await ownWrites
@@ -82,7 +89,7 @@ function useStepSave(review: BillingReview, onSaved: () => void): StepSave {
         )
         .catch(() => null);
       if (!result?.success) {
-        if (result && result.error in REFUSAL_MESSAGES) setOpen(null);
+        if (result && result.error in REFUSAL_MESSAGES) setOpen(open && { ...open, typed: null });
         setError(result ? describeFailure(result.error, REFUSAL_MESSAGES, SAVE_FAILED) : SAVE_UNCLEAR);
         return;
       }
@@ -90,14 +97,13 @@ function useStepSave(review: BillingReview, onSaved: () => void): StepSave {
       // After a lost answer a refresh may have brought the step before this one.
       const shown =
         review.steps.some(({ id }) => id === result.stepId) || (await settle.confirmChange(since));
-      // Only a step this press saved returns its signal: here an earlier press had saved other values.
-      if (changed && !result.signalId) {
-        setError(
-          `Deine vorige Eingabe ist schon als Schritt ${result.number} gespeichert, deine Änderung noch nicht. Prüfe sie und speichere sie als neuen Schritt.`,
-        );
-        return;
-      }
-      if (shown)
+      // Only a step this press saved returns its signal: here an earlier press had saved one.
+      if (changed && !result.signalId)
+        showBanner({
+          variant: 'error',
+          message: `Schritt ${result.number} ist schon gespeichert, vielleicht ohne deine letzte Änderung. Prüfe ihn unter „Abrechnungsschritte“ und erfasse nur, was dort fehlt.`,
+        });
+      else if (shown)
         showBanner({ variant: 'success', message: `Abrechnungsschritt ${result.number} ist gespeichert.` });
       onSaved();
     });
@@ -227,6 +233,7 @@ export function BillingReviewContent({ review, read }: { review: BillingReview; 
           steps={steps}
           step={correcting}
           stepSave={correctionSave}
+          read={read}
         />
       )}
     </>

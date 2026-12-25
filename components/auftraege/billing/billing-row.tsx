@@ -140,6 +140,11 @@ export function BillingPosition({
   );
 }
 
+/** What a correction can hand back: one position's facts and field below the other, spaced like form fields. */
+export function BillingHeldPositions({ children }: { children: ReactNode }) {
+  return <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">{children}</div>;
+}
+
 /** Figures in one muted line. It breaks between two of them, never inside an amount and its unit. */
 export function BillingFigures({ figures }: { figures: readonly string[] }) {
   return figures.map((figure, index) => (
