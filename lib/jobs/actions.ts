@@ -51,7 +51,6 @@ import { readParkedCalendarJobs } from './parked-job-reads';
 import { readJobsOfClient, readJobsOfMember, type RelatedJobs } from './related-job-reads';
 import type { JobVisitPlan } from './visit-schedule';
 import { logError } from '@/lib/logging';
-import { timeWriteFailure } from '@/lib/time-tracking/closed-periods';
 import { CUSTOMER_REFERENCE_REFUSALS, jobPlanWriteFailure } from './write-refusals';
 import { prepareJobUpdate } from './update-preparation';
 import { JOB_CREATION_REFUSALS, prepareJobCreation } from './creation';
@@ -301,8 +300,8 @@ export async function deleteJob(rawJobId: string): Promise<DeleteJobResult> {
     if (error) {
       // A take booked after the check: the ledger keeps it, so the delete is refused.
       if (isMaterialHistoryRefusal(error)) return { success: false, error: MATERIAL_HISTORY_EXISTS };
-      // Lifecycle events, blockers, dependencies, Arbeitsnachweise, requests or a Projektleitung
-      // (app_private.prevent_historic_work_delete): the history stays, so the job does.
+      // Lifecycle events, blockers, dependencies, Arbeitsnachweise, requests, a Projektleitung or recorded
+      // time (app_private.prevent_historic_work_delete): the history stays, so the job does.
       // A wholesaler order names the work and keeps it (migration 20271020140001).
       if (
         error.message === 'work_with_history_cannot_be_deleted' ||
@@ -310,8 +309,8 @@ export async function deleteJob(rawJobId: string): Promise<DeleteJobResult> {
       ) {
         return { success: false, error: 'work_history_exists' };
       }
-      // Deleting a job clears time_entries.job_id; a closed period refuses that write.
-      return { success: false, error: timeWriteFailure('Error deleting job:', error, 'delete_failed') };
+      logError('Error deleting job:', error);
+      return { success: false, error: 'delete_failed' };
     }
 
     revalidatePath('/auftraege', 'layout');
