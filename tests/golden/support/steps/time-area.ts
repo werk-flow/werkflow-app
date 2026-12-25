@@ -1,0 +1,54 @@
+import type { Locator, Page } from '@playwright/test';
+
+/**
+ * The parts of the time area that every audit group reads (docs/technical/testing.md,
+ * "Write a spec that stands alone"): a change here selects nearly all of them. A feature's
+ * own journeys live in `time-clock.ts`, `time-activities.ts`, `time-entries.ts`, `time-corrections.ts`,
+ * `time-accounts.ts` and `time-periods.ts`.
+ */
+
+/** The time area's header: title, subpage navigation and the time account subpage heading. */
+export const TIME_AREA_HEADER = {
+  title: 'Zeiterfassung',
+  navigation: 'Arbeitszeitmanagement',
+  subpageHeading: 'Zeitkonto',
+} as const;
+
+/** Copy of the period list and of the monthly results. */
+export const PERIOD_COPY = {
+  heading: 'Abrechnungsperioden',
+  open: 'Öffnen',
+  month: 'Monat',
+  preparePeriod: 'Periode vorbereiten',
+  monthlyResults: 'Monatswerte',
+} as const;
+
+/** The heading of the period list. */
+export function periodListHeading(content: Locator): Locator {
+  return content.getByRole('heading', { name: PERIOD_COPY.heading, exact: true });
+}
+
+/** The links that open one period of the list. */
+export function periodOpenLinks(content: Locator): Locator {
+  return content.getByRole('link', { name: PERIOD_COPY.open, exact: true });
+}
+
+/** The time area's navigation links that depend on responsibility and role. */
+export function timeAccountNavigation(page: Page): { periods: Locator; rules: Locator } {
+  return {
+    periods: page.getByRole('link', { name: 'Perioden' }),
+    rules: page.getByRole('link', { name: 'Regeln & Export' }),
+  };
+}
+
+/** The main region of /zeiterfassung/einstellungen, proven by its title. */
+export function timeAccountSettings(page: Page): Locator {
+  return page
+    .getByRole('main')
+    .filter({ has: page.getByRole('heading', { name: 'Zeitregeln & Lohnexport' }) });
+}
+
+/** The open dialog with this heading. */
+export function dialogWithHeading(page: Page, heading: string | RegExp): Locator {
+  return page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: heading }) });
+}
