@@ -4,7 +4,7 @@ import { withRunTemporaryFolder } from '../lib/testing/runner/run-temporary-fold
 import { partOf, partUnitFiles } from '../lib/testing/ci/dag';
 import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
 import { runWatchedUnitTests } from '../lib/testing/runner/unit-run-watchdog';
-import { isBroadUnitRun, selectedUnitFiles } from '../lib/testing/runner/unit-run-weight';
+import { isBroadUnitRun, selectedUnitFiles, unitRunParts } from '../lib/testing/runner/unit-run-weight';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
 import { UNIT_PROGRESS_DEADLINE_MS, UNIT_RUN_DEADLINE_MS, UNIT_TEST_TIMEOUT_MS } from './unit-test-timeout';
 
@@ -13,10 +13,11 @@ import { UNIT_PROGRESS_DEADLINE_MS, UNIT_RUN_DEADLINE_MS, UNIT_TEST_TIMEOUT_MS }
 // Both fire inside the test process, so synchronous work outlives them; the
 // watchdog (lib/testing/runner/unit-run-watchdog.ts) bounds the run from here.
 //
-// One process runs every file, and a `mock.module` stays registered for the
+// A process runs many files, and a `mock.module` stays registered for the
 // files after it, so the order of the files is part of the result. Bun takes
 // directory order from the file system, which differs between ext4, APFS and
-// NTFS; the whole suite therefore runs in one sorted order on every machine.
+// NTFS; the whole suite therefore runs in the same two processes, each in
+// sorted order, on every machine (unitRunParts): at once in CI, in turn elsewhere.
 //
 // The run gets its own TMPDIR and fails when it leaves anything there
 // (lib/testing/runner/run-temporary-folder.ts).
@@ -40,18 +41,25 @@ const selected = selectedUnitFiles(
 );
 if (isBroadUnitRun(selected)) (await acquireHeavySlot('test:unit'))?.enterUnitPhase();
 await withWorkspaceTestLock({ operation: 'unit suite' }, async () => {
+  const runStartedAt = Date.now();
   const { exitCode, leftovers } = await withRunTemporaryFolder(async () => {
-    const { exitCode: testExit, stopped } = await runWatchedUnitTests(
-      [
-        '--timeout',
-        String(UNIT_TEST_TIMEOUT_MS),
-        ...(argumentsToRun.length ? argumentsToRun : sortedTestFiles()),
-      ],
-      { runMs: UNIT_RUN_DEADLINE_MS, progressMs: UNIT_PROGRESS_DEADLINE_MS },
-      repositoryRoot,
-    );
-    if (stopped !== null) console.error(`[unit-watchdog] Stopped: ${stopped}`);
-    return testExit;
+    const runTests = async (testArguments: readonly string[]): Promise<number> => {
+      const { exitCode: testExit, stopped } = await runWatchedUnitTests(
+        ['--timeout', String(UNIT_TEST_TIMEOUT_MS), ...testArguments],
+        { runMs: UNIT_RUN_DEADLINE_MS, progressMs: UNIT_PROGRESS_DEADLINE_MS },
+        repositoryRoot,
+        runStartedAt,
+      );
+      if (stopped !== null) console.error(`[unit-watchdog] Stopped: ${stopped}`);
+      return testExit;
+    };
+    if (argumentsToRun.length) return runTests(argumentsToRun);
+    const parts = unitRunParts(sortedTestFiles());
+    if (!parts.length) throw new Error('The unit suite holds no test file.');
+    const exits: number[] = [];
+    if (process.env.CI === 'true') exits.push(...(await Promise.all(parts.map(runTests))));
+    else for (const part of parts) exits.push(await runTests(part));
+    return exits.find((code) => code !== 0) ?? 0;
   });
   if (leftovers.length)
     console.error(

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactElement } from 'react';
+import { createElement, type ReactElement } from 'react';
 import { File, Folder } from 'lucide-react';
 
 import { getFileIcon } from './document-library-file-labels';
@@ -16,33 +16,28 @@ type DocumentLibraryTableDragBadgeProps = {
   dragPosition: { x: number; y: number };
 };
 
-/** The pill that follows the pointer while rows are dragged. */
+/** What the pointer carries while rows are dragged: the kinds and how many. */
 export function DocumentLibraryTableDragBadge({
   draggedItem,
   draggedSelection,
   dragPosition,
 }: DocumentLibraryTableDragBadgeProps): ReactElement {
+  const hasFolders = draggedSelection.folderIds.length > 0;
+  const hasDocuments = draggedSelection.documentIds.length > 0;
+  // Only a drag of documents alone shows the grabbed file's own glyph.
+  const documentIcon =
+    draggedItem.kind === 'document' && !hasFolders ? getFileIcon(draggedItem.document) : File;
   return (
     <div
-      className="pointer-events-none fixed z-50 inline-flex max-w-70 items-center gap-1.5 truncate rounded-full border bg-popover px-2.5 py-1 text-xs font-medium text-popover-foreground shadow-float"
+      className="pointer-events-none fixed z-50 flex items-center gap-2 rounded-md bg-popover px-3 py-2 text-action font-semibold whitespace-nowrap text-popover-foreground shadow-float ring-1 ring-border"
       style={{
         left: dragPosition.x + 14,
         top: dragPosition.y + 14,
       }}
     >
-      {draggedSelection.folderIds.length > 0 && <Folder className="size-3.5 shrink-0" />}
-      {draggedSelection.documentIds.length > 0 &&
-        (draggedSelection.folderIds.length > 0 ? (
-          <File className="size-3.5 shrink-0" />
-        ) : draggedItem.kind === 'document' ? (
-          (() => {
-            const DragIcon = getFileIcon(draggedItem.document);
-            return <DragIcon className="size-3.5 shrink-0" />;
-          })()
-        ) : (
-          <File className="size-3.5 shrink-0" />
-        ))}
-      <span className="truncate">{getDragSelectionLabel(draggedSelection)}</span>
+      {hasFolders && <Folder className="size-4 shrink-0 text-muted-foreground" />}
+      {hasDocuments && createElement(documentIcon, { className: 'size-4 shrink-0 text-muted-foreground' })}
+      {getDragSelectionLabel(draggedSelection)}
     </div>
   );
 }

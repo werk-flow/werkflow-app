@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One open issue per alert title, for health.yml, nightly.yml, release.yml and the recovery rehearsal: a failure opens
+# One open issue per alert title, for health.yml, nightly.yml, release.yml, staging.yml and the recovery rehearsal: a failure opens
 # it or updates it, and the next green run closes it. It only reports; no release decision
 # reads it. docs/technical/recovery-and-incidents.md#monitoring says who picks it up.
 #

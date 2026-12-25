@@ -19,7 +19,7 @@ import {
 } from '@/lib/testing/fixtures/recorded-days';
 import { MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
-import { openFactOf } from '@/lib/time-corrections/projection';
+import { correctedStart, openFactOf } from '@/lib/time-corrections/projection';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
@@ -389,6 +389,24 @@ describe('A correction of the activity that runs', () => {
               activityKind,
             ]);
           expect(counted(clockedOut({ ...during, now }))).toEqual(counted(after));
+        },
+      ),
+    );
+  });
+
+  test('leaves the running clock counting from the start the last correction gave it', () => {
+    fc.assert(
+      fc.property(
+        runningTimeArbitrary,
+        fc.array(fc.integer({ min: -90, max: 90 }), { minLength: 1, maxLength: 3 }),
+        (running, starts) => {
+          const activity = running.segments.find(({ endedAt }) => endedAt === null);
+          if (!activity) throw new Error('The last activity runs.');
+          const changes = starts.map((minutes): StartChange => ({ kind: 'edit', minutes }));
+          const corrected = changeStart(running, activity, changes);
+          if (!corrected) return;
+          const last = Date.parse(activity.startedAt) + (starts.at(-1) ?? 0) * MINUTE_MS;
+          expect(correctedStart(activity, corrected.applications)).toBe(new Date(last).toISOString());
         },
       ),
     );
