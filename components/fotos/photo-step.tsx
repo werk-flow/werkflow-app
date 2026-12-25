@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, RotateCw } from 'lucide-react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 
 import { phoneHref } from '@/components/on-call/on-call-labels';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import { shrinkPhoto } from '@/lib/photo-cases/shrink-photo';
 import { cn } from '@/lib/utils';
 import { GuestFrame, StepActions } from './guest-frame';
 import { PhotoExample } from './photo-example';
+import { useFocusOnMain } from './use-focus-on-main';
 
 /** The customer's own photo, from the bytes on the phone. */
 function TakenPhoto({ picture, title }: { picture: Blob; title: string }) {
@@ -91,20 +92,6 @@ type PhotoWays = {
   onNext: () => void;
   onBack: () => void;
 };
-
-/** The button a keyboard pressed can vanish or lock: the focus then goes to the main one, and the page stays put. */
-function useFocusOnMain(photo: CustomerPhoto | undefined) {
-  const main = useRef<HTMLButtonElement>(null);
-  const shown = useRef(photo);
-  useEffect(() => {
-    if (shown.current === photo) return;
-    shown.current = photo;
-    const { activeElement, body } = document;
-    if (!activeElement || activeElement === body || activeElement.matches(':disabled'))
-      main.current?.focus({ preventScroll: true });
-  }, [photo]);
-  return main;
-}
 
 /**
  * What helps stands filled on top, what concerns the photo below it, then the ways on and back. An upload ends while a
@@ -247,7 +234,7 @@ export function GuidedPhoto({
         key={slot}
         motif={motif}
         photo={photos.photoOf({ topic, slot })}
-        undeleted={photos.progressOf({ topic, slot }) === 'undeleted'}
+        undeleted={photos.undeletedOf({ topic, slot })}
         phone={business.phone}
         onChoose={(file) => photos.choose({ topic, slot }, () => shrinkPhoto(file))}
         onRetry={(photo) => photos.retry(photo)}

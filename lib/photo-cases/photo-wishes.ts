@@ -16,6 +16,8 @@ export type CustomerPhoto = CustomerPhotoName & {
   error?: string | undefined;
   /** What helps after a failure. It stays with its reason during another try, so nothing on the page moves. */
   remedy?: PhotoRemedy | undefined;
+  /** When it failed on this page, on the clock of `performance.now()`. Unset when a reload interrupted it. */
+  failedAt?: number;
 };
 
 type Motif = Pick<CustomerPhotoName, 'topic' | 'slot'>;
@@ -26,6 +28,8 @@ type Wish = {
   held: readonly CustomerPhotoName[];
   /** Why the last call to remove a photo failed: the server still holds it. */
   undeleted?: string | undefined;
+  /** Whether a call to remove a photo runs. */
+  removing?: boolean;
 };
 
 const keyOf = ({ topic, slot }: Motif): string => `${topic}/${slot}`;
@@ -87,18 +91,38 @@ export class PhotoWishes {
   photoOf(motif: Motif): CustomerPhoto | undefined {
     return this.wishOf(keyOf(motif)).photo;
   }
+  /** Whether the customer took a photo back and the last call to remove it failed. */
+  undeletedOf(motif: Motif): boolean {
+    return this.wishOf(keyOf(motif)).undeleted !== undefined;
+  }
   /** Where the motif's photo stands; without one, whether the server still holds what the customer took back. */
   progressOf(motif: Motif): PhotoProgress {
-    const { photo, held, undeleted } = this.wishOf(keyOf(motif));
+    const { photo, held, undeleted, removing } = this.wishOf(keyOf(motif));
     if (photo) return photo.state;
     if (held.length === 0) return 'none';
-    return undeleted === undefined ? 'removing' : 'undeleted';
+    return undeleted === undefined || removing ? 'removing' : 'undeleted';
   }
   /** The photos of the topic the customer wants and the server has not confirmed. */
   missingOf(topic: PhotoTopic): CustomerPhoto[] {
     return [...this.wishes.values()].flatMap(({ photo }) =>
       photo?.topic === topic && photo.state !== 'stored' ? [photo] : [],
     );
+  }
+
+  /** The photos of the topic that failed before the moment. */
+  lostBefore(topic: PhotoTopic, moment: number): CustomerPhoto[] {
+    return this.missingOf(topic).filter(
+      ({ state, failedAt }) => state === 'failed' && (failedAt === undefined || failedAt <= moment),
+    );
+  }
+  /** Whether nothing can be sent as things stand: a photo is lost that is not in `left`, or a removal failed. */
+  isHeldBack(topic: PhotoTopic, left: readonly string[]): boolean {
+    return [...this.wishes].some(([key, { photo, undeleted, removing }]) => {
+      if (!key.startsWith(`${topic}/`) || photo?.state === 'uploading') return false;
+      return (
+        (undeleted !== undefined && !removing) || (photo?.state === 'failed' && !left.includes(photo.id))
+      );
+    });
   }
 
   choose(motif: Motif, read: () => Promise<Blob | null>): void {
@@ -161,9 +185,11 @@ export class PhotoWishes {
     }
     const [unwanted] = withoutPhoto(held, photo?.id);
     if (!unwanted) return;
+    this.change(key, { removing: true });
     const answer = await this.actions.removePhoto(this.token, unwanted.id);
-    if (answer.success) this.change(key, { held: withoutPhoto(held, unwanted.id), undeleted: undefined });
-    else this.change(key, { undeleted: answer.error });
+    if (answer.success)
+      this.change(key, { held: withoutPhoto(held, unwanted.id), undeleted: undefined, removing: false });
+    else this.change(key, { undeleted: answer.error, removing: false });
     if (answer.success || this.wishOf(key).photo?.state === 'uploading') await this.work(key);
   }
 
@@ -174,7 +200,9 @@ export class PhotoWishes {
     };
     const picture = photo.picture ?? (await photo.read?.());
     if (!wanted()) return;
-    if (!picture) return show({ state: 'failed', ...photoFailure('photo_unreadable', false) });
+    const failed = (code: string, again: boolean) =>
+      ({ state: 'failed', failedAt: performance.now(), ...photoFailure(code, again) }) as const;
+    if (!picture) return show(failed('photo_unreadable', false));
     show({ picture });
     const name = photoNameOf(photo);
     this.change(key, { held: [...withoutPhoto(this.wishOf(key).held, name.id), name] });
@@ -183,6 +211,6 @@ export class PhotoWishes {
       // The server put it in the place of the motif's last one.
       this.change(key, { held: [name], undeleted: undefined });
       show({ picture, state: 'stored', error: undefined, remedy: undefined });
-    } else show({ picture, state: 'failed', ...photoFailure(answer.error, photo.remedy === 'retry') });
+    } else show({ picture, ...failed(answer.error, photo.remedy === 'retry') });
   }
 }

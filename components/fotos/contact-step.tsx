@@ -16,6 +16,7 @@ import { PHONE_KIND, POSTAL_CODE_KIND } from '@/lib/ui/forgiving-input';
 import { inputKind, type InputKind } from '@/lib/ui/input-kind';
 import { cn } from '@/lib/utils';
 import { StepActions } from './guest-frame';
+import { useFocusOnMain } from './use-focus-on-main';
 
 /** The shared kind's rule in this page's words: its own sentence says „du“. */
 const inOwnWords = (
@@ -76,7 +77,7 @@ const contactOf = (contact: Contact): Contact => ({
   phone: contactValue('phone', contact.phone).value,
 });
 
-type PhotoLine = { title: string; progress: PhotoProgress; onShow: () => void };
+export type PhotoLine = { title: string; progress: PhotoProgress; onShow: () => void };
 
 const PHOTO_WORDS: Readonly<Record<PhotoProgress, string>> = {
   uploading: 'wird noch übertragen.',
@@ -121,11 +122,7 @@ function PhotoLineNotice({ line, disabled }: { line: PhotoLine; disabled: boolea
           <PhotoSentence key={state} title={title} progress={state} />
         ))}
       >
-        {/* The page repeats a removal while it sends. */}
-        <PhotoSentence
-          title={title}
-          progress={progress === 'undeleted' && disabled ? 'removing' : progress}
-        />
+        <PhotoSentence title={title} progress={progress} />
       </RoomFor>
       <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onShow}>
         Zum Foto
@@ -134,22 +131,21 @@ function PhotoLineNotice({ line, disabled }: { line: PhotoLine; disabled: boolea
   );
 }
 
-const KEEP_OPEN = 'Bitte lassen Sie die Seite offen.';
-/** The longest reason why sending failed: it takes the place of the waiting line. */
+/** The longest text its place can hold. */
 const LONGEST_REASON = describeSendFailure('unavailable');
 
 /**
  * What the last press started, in one live region: the press is announced once, then each result. The place of the
- * waiting line stays after the wait, so nothing moves when the buttons unlock.
+ * notice stays when its text ends, so nothing moves when the buttons unlock.
  */
 function SendProgress({
   lines,
-  sending,
+  notice,
   isPending,
   error,
 }: {
   lines: readonly PhotoLine[];
-  sending: boolean;
+  notice: string | null;
   isPending: boolean;
   error: string | null;
 }) {
@@ -158,16 +154,9 @@ function SendProgress({
       {lines.map((line) => (
         <PhotoLineNotice key={line.title} line={line} disabled={isPending} />
       ))}
-      {sending && (
+      {notice !== null && (
         <RoomFor texts={<p>{LONGEST_REASON}</p>}>
-          {isPending && (
-            <p>
-              {lines.length > 0
-                ? `Danach wird alles abgesendet. ${KEEP_OPEN}`
-                : `Ihre Angaben werden gesendet. ${KEEP_OPEN}`}
-            </p>
-          )}
-          <ErrorText>{error}</ErrorText>
+          {error ? <ErrorText>{error}</ErrorText> : notice && <p>{notice}</p>}
         </RoomFor>
       )}
     </div>
@@ -209,7 +198,7 @@ const keepFocus = (event: MouseEvent): void => event.preventDefault();
 export function ContactStep({
   draft,
   lines,
-  sending,
+  notice,
   isPending,
   error,
   onChange,
@@ -219,8 +208,8 @@ export function ContactStep({
   draft: CustomerDraft;
   /** The photos that were not settled at the last press. */
   lines: readonly PhotoLine[];
-  /** Whether the last press sent, or named what is missing. */
-  sending: boolean;
+  /** What becomes of the entry. Null when nothing needs the place, '' when only the place is kept. */
+  notice: string | null;
   isPending: boolean;
   error: string | null;
   onChange: (changes: Partial<Contact>) => void;
@@ -229,6 +218,7 @@ export function ContactStep({
   onBack: () => void;
 }) {
   const [attempted, setAttempted] = useState(false);
+  const main = useFocusOnMain(isPending);
   const problems = contactProblems(draft);
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -255,9 +245,17 @@ export function ContactStep({
         {field('city')}
       </div>
       {field('phone')}
-      <SendProgress lines={lines} sending={sending} isPending={isPending} error={error} />
+      <SendProgress lines={lines} notice={notice} isPending={isPending} error={error} />
       <StepActions>
-        <Button type="submit" size="form-submit" pending={isPending} onMouseDown={keepFocus}>
+        <Button
+          ref={main}
+          type="submit"
+          size="form-submit"
+          // Beside each other the buttons keep their places when the spinner comes and goes.
+          className="md:min-w-32"
+          pending={isPending}
+          onMouseDown={keepFocus}
+        >
           Absenden
         </Button>
         {attempted && incomplete && (

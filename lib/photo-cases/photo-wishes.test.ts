@@ -122,3 +122,43 @@ test('a removal the returning connection repeated while sending waits is no reas
   await answer(1 - removal, { success: true });
   expect(await settled).toBeNull();
 });
+
+test('a lost photo counts as read only from the moment it failed on', async () => {
+  const { photos, answer } = open([], [{ ...PLATE, id: 'interrupted', wanted: true }]);
+  photos.choose(DEVICE, picture);
+  await flush();
+  const before = performance.now();
+  expect(photos.lostBefore('heizung', before)).toMatchObject([{ id: 'interrupted' }]);
+  await answer(0, LOST);
+  expect(photos.lostBefore('heizung', before)).toHaveLength(1);
+  expect(photos.lostBefore('heizung', performance.now())).toHaveLength(2);
+  // Another try starts the time anew.
+  photos.reconnect();
+  await answer(1, LOST);
+  const [lost] = photos.lostBefore('heizung', performance.now()).filter(({ slot }) => slot === DEVICE.slot);
+  expect(lost?.failedAt).toBeGreaterThan(before);
+});
+
+test('sending is held back by a lost photo nobody left behind, and by a removal from its failure to its repeat', async () => {
+  const { photos, answer } = open([stored]);
+  photos.choose(PLATE, picture);
+  await flush();
+  expect(photos.isHeldBack('heizung', [])).toBe(false);
+  await answer(0, LOST);
+  const id = photos.photoOf(PLATE)?.id ?? '';
+  expect(photos.isHeldBack('heizung', [])).toBe(true);
+  expect(photos.isHeldBack('heizung', [id])).toBe(false);
+  expect(photos.isHeldBack('bad', [])).toBe(false);
+
+  photos.remove(DEVICE);
+  expect(photos.isHeldBack('heizung', [id])).toBe(false);
+  expect(photos.progressOf(DEVICE)).toBe('removing');
+  await answer(1, LOST);
+  expect(photos.isHeldBack('heizung', [id])).toBe(true);
+  expect(photos.progressOf(DEVICE)).toBe('undeleted');
+  photos.reconnect();
+  expect(photos.isHeldBack('heizung', [id])).toBe(false);
+  expect(photos.progressOf(DEVICE)).toBe('removing');
+  // The photo step goes on saying that it is not removed yet.
+  expect(photos.undeletedOf(DEVICE)).toBe(true);
+});
