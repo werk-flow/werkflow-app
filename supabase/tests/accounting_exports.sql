@@ -111,7 +111,7 @@ create function pg_temp.problems(replaces uuid default null, splits jsonb defaul
   cross join unnest(line.problems) problem;
 $$;
 create function pg_temp.batch(batch uuid) returns jsonb language sql as $$
-  select app_private.get_accounting_export('10670000-0000-4000-8000-000000000002', '10670000-0000-4000-8000-000000000010', batch);
+  select public.get_accounting_export('10670000-0000-4000-8000-000000000002', '10670000-0000-4000-8000-000000000010', batch);
 $$;
 -- The bookings as "account contra key side cents", sorted, for one kind.
 create function pg_temp.bookings(batch uuid, wanted text) returns text language sql as $$
@@ -640,13 +640,13 @@ begin
     $q$select app_private.write_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', null, null)$q$,
     $q$select app_private.record_accounting_export_state(%1$L, %2$L, %3$L, gen_random_uuid(), 'handed_over')$q$,
     $q$select app_private.write_accounting_export_state(%1$L, %2$L, %3$L, 'handed_over', null)$q$,
-    $q$select app_private.get_accounting_export(%1$L, %2$L, %3$L)$q$
+    $q$select public.get_accounting_export(%1$L, %2$L, %3$L)$q$
   ] loop
     foreach actor in array array['10670000-0000-4000-8000-000000000003', other_admin] loop
       perform pg_temp.refused(call, format(call, actor, org, batch), 'not_authorized');
     end loop;
   end loop;
-  perform pg_temp.refused('a foreign batch', format('select app_private.get_accounting_export(%L, %L, %L)', other_admin,
+  perform pg_temp.refused('a foreign batch', format('select public.get_accounting_export(%L, %L, %L)', other_admin,
     other, batch), 'accounting_export_not_found');
   perform pg_temp.refused('a foreign state', format('select app_private.record_accounting_export_state(%L, %L, %L,
     gen_random_uuid(), ''handed_over'')', other_admin, other, batch), 'accounting_export_not_found');
@@ -675,7 +675,7 @@ begin
     join public.accounting_exports e on e.organization_id = f.organization_id and e.number = 1
     where f.organization_id = %L and f.invoice_id is not null limit 1', org), '23505');
   foreach client in array array['anon', 'authenticated'] loop
-    if exists (select 1 from pg_proc where pronamespace = 'app_private'::regnamespace
+    if exists (select 1 from pg_proc where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
         and proname ~ '^(.*_accounting_.*|accounting_.*|lock_accounting|invoice_tax_cases|fits_datev_text)$'
         and has_function_privilege(client, oid, 'EXECUTE'))
       or exists (select 1 from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'

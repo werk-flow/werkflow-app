@@ -1,0 +1,12 @@
+{
+  "area": "Accounting files",
+  "rule": "a booking's amount, side, accounts and date in the DATEV-format file, the file's sums and the batch's control totals",
+  "roots": ["lib/datev"],
+  "covered": ["lib/datev/booking-batch.ts", "lib/datev/export-files.ts"],
+  "exempt": {
+    "lib/datev/columns.ts": "The headings of both files in DATEV's order; no amount.",
+    "lib/datev/format.ts": "The header, the encoding and the refusals both files share; booking-batch.property.test.ts runs it.",
+    "lib/datev/personal-accounts.ts": "Customers' and suppliers' names and addresses; no amount.",
+    "lib/datev/read-export.ts": "Server module: reads the batch and logs a fault; the files come from export-files.ts."
+  }
+}
