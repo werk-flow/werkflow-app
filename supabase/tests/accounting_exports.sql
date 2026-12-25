@@ -32,7 +32,7 @@ insert into public.documents (id, organization_id, storage_path, original_file_n
 select ('10670000-0000-4000-8000-000000000' || n)::uuid, '10670000-0000-4000-8000-000000000010',
   '10670000-0000-4000-8000-000000000010/' || n, 'beleg.pdf', 'Beleg ' || n, 'invoice', 'application/pdf', 10,
   '10670000-0000-4000-8000-000000000002'
-from generate_series(201, 204) n;
+from generate_series(201, 205) n;
 
 -- 101 has two tax rates and a private customer, 104 is the Schlussrechnung of 102 and 103, 105 is cancelled below,
 -- 106 is a credit, 107 is cancelled and corrected after its batch, 108 has VAT of 28.5 and -3.5 cents, 109 is of 0.
@@ -128,9 +128,9 @@ create function pg_temp.pay(invoice uuid, kind text, cents bigint, day date defa
   select app_private.record_invoice_payment('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', invoice, gen_random_uuid(), kind, cents, day, 'Notiz');
 $$;
-create function pg_temp.pay_supplier(invoice uuid, kind text, cents bigint) returns uuid language sql as $$
+create function pg_temp.pay_supplier(invoice uuid, kind text, cents bigint, day date default pg_temp.today()) returns uuid language sql as $$
   select app_private.record_supplier_invoice_payment('10670000-0000-4000-8000-000000000002',
-    '10670000-0000-4000-8000-000000000010', invoice, gen_random_uuid(), kind, cents, pg_temp.today(), 'Notiz');
+    '10670000-0000-4000-8000-000000000010', invoice, gen_random_uuid(), kind, cents, day, 'Notiz');
 $$;
 create function pg_temp.undo(payment uuid) returns uuid language sql as $$
   select app_private.reverse_invoice_payment('10670000-0000-4000-8000-000000000002',
@@ -598,6 +598,27 @@ begin
   perform pg_temp.expect('the second correction in the next batch', pg_temp.bookings(pg_temp.close(), 'supplier_invoice'),
     '70009 3200 9 credit 35700, 70009 3200 9 debit 23800 storno');
   perform pg_temp.expect_open_items('after the second correction');
+
+  -- An entry typed with a wrong date in the future is reversed today, so its reversal is handed over first. The entry
+  -- follows that booking, although its account changed and its invoice became a credit note, which turns Skonto's sign.
+  invoice := pg_temp.register(205, 10000);
+  perform pg_temp.decide(invoice, 'approve');
+  perform pg_temp.undo(typed.id) from (values (pg_temp.pay_supplier(invoice, 'skonto', 238, pg_temp.month_end() + 1)),
+    (pg_temp.pay_supplier(invoice, 'payment', 1000, pg_temp.month_end() + 1)),
+    (pg_temp.pay(pg_temp.id(104), 'payment', 100, pg_temp.month_end() + 1))) typed (id);
+  replaced := pg_temp.close();
+  perform pg_temp.expect('the reversals first', concat_ws(', ', pg_temp.bookings(replaced, 'customer_payment'),
+    pg_temp.bookings(replaced, 'supplier_payment')),
+    '10007 1200 debit 100 storno, 70009 1200 credit 1000 storno, 70009 3736 credit 238 storno');
+  perform pg_temp.correct(invoice, 205, 10000, '{"kind":"credit_note"}');
+  perform pg_temp.partner(pg_temp.id(20), null, 2, '{"account_number":"10008","holder_kind":"company"}');
+  perform pg_temp.partner(null, pg_temp.id(30), 2, '{"account_number":"70010","holder_kind":"company"}');
+  perform pg_temp.close();
+  replaced := pg_temp.close(day_from => pg_temp.month_end() + 1, day_to => pg_temp.month_end() + 1);
+  perform pg_temp.expect('the entries after their reversals', concat_ws(', ', pg_temp.bookings(replaced, 'customer_payment'),
+    pg_temp.bookings(replaced, 'supplier_payment')),
+    '10007 1200 credit 100, 70009 1200 debit 1000, 70009 3736 debit 238');
+  perform pg_temp.expect_open_items('after the entries');
 end $$;
 
 -- Another role and another organization reach nothing.

@@ -473,11 +473,12 @@ create type app_private.accounting_export_line as (
 -- Every line of the planned batch, in the order of the file. A new batch takes each fact of its kinds that stands in
 -- no batch. A replacement takes the facts of the batch it replaces and what corrects them inside the period.
 --
--- What takes back a fact that stands in another batch mirrors its bookings there, so both meet on the same accounts,
--- whatever changed since. For the same reason a replacement repeats the bookings of a fact that another batch took
--- back. Skonto and reductions bring an invoice's amount towards zero, never past it, as its balance does; an entry
--- past it stops the batch until the office reverses it. They correct the VAT of the invoice as it was booked, so they
--- need its approval in the books, and what takes the invoice back stops while another batch holds one.
+-- A fact and what takes it back meet on the same booking, whatever changed since: when one of the two stands in
+-- another batch, the other repeats its bookings there with the opposite sign and its own date.
+--
+-- Skonto and reductions bring an invoice's amount towards zero, never past it, as its balance does; an entry past it
+-- stops the batch until the office reverses it. They correct the VAT of the invoice as it was booked, so they need
+-- its approval in the books, and what takes the invoice back stops while another batch holds one.
 --
 -- p_tax_splits names, for a Skonto or reduction on an invoice with several tax cases, the gross amount per tax case
 -- as the server computed it: [{source_id, tax_category, tax_rate_basis_points, amount_cents}]. The sum must equal
@@ -560,18 +561,7 @@ begin
     ) turn
     where e.organization_id = p_plan.organization_id and e.event_type = 'approved'
   ), chosen as (
-    select f.*, held.source_id is not null as is_held, case
-      when f.is_reversal and corrected.export_id is distinct from p_plan.replaces_export_id then corrected.export_id
-      when held.source_id is not null and not f.is_reversal and exists (
-        select 1 from (
-          select f.source_id as id
-          union all select i.id from public.invoices i where i.cancels_invoice_id = f.source_id
-          union all select undo.id from public.invoice_payments undo where undo.reverses_payment_id = f.source_id
-        ) taken_back
-        join public.accounting_export_facts standing on standing.source_id = taken_back.id and standing.is_reversal
-        where standing.export_id <> held.export_id
-          and app_private.accounting_export_state(p_plan.organization_id, standing.export_id) <> 'rejected'
-      ) then held.export_id end as mirrored_export_id,
+    select f.*, held.source_id is not null as is_held,
       -- The invoice whose Skonto and reductions can stop this fact: for a Storno, the one it cancels.
       case when f.kind = 'customer_invoice' then f.corrects
         else coalesce(f.about_invoice, f.about_supplier_invoice) end as deducted_from
@@ -587,18 +577,34 @@ begin
         f.document_date is null or f.document_date between f.since and p_plan.period_to
       else (corrected.export_id = p_plan.replaces_export_id or f.source_id in (select id from corrections))
         and (f.document_date is null or f.document_date between p_plan.period_from and p_plan.period_to) end
+  -- The other half of each pair that stands in another batch. What was taken back does not follow a rejected batch,
+  -- whose replacement will follow it.
+  ), paired as (
+    select c.*, other.source_id as mirrored_source_id, other.export_id as mirrored_export_id
+    from chosen c
+    left join lateral (
+      select half.source_id, half.export_id from (
+        select case when c.is_reversal then c.corrects else c.source_id end as id
+        union all select i.id from public.invoices i where i.cancels_invoice_id = c.source_id
+        union all select undo.id from public.invoice_payments undo where undo.reverses_payment_id = c.source_id
+      ) related
+      join public.accounting_export_facts half on half.source_id = related.id and half.is_reversal <> c.is_reversal
+      where half.export_id is distinct from p_plan.replaces_export_id and (c.is_reversal
+        or app_private.accounting_export_state(p_plan.organization_id, half.export_id) <> 'rejected')
+    ) other on true
   ), mirrored_partners as materialized (
     select jsonb_object_agg(concat_ws(' ', c.export_id, c.account_number), to_jsonb(c)) as given
     from public.accounting_export_partners c
-    where c.export_id = any (array(select distinct chosen.mirrored_export_id from chosen))
+    where c.export_id = any (array(select distinct paired.mirrored_export_id from paired))
   -- What a payment entry says about a supplier invoice comes from the approval that stands in the books once this
   -- batch is closed: one in this batch (place 2), else one in another (1), and neither taken back. Where none stands
   -- (0), from the last approval, and from the newest values where nobody approved any. Read once per invoice.
   ), bills as materialized (
     select jsonb_object_agg(bill.id, to_jsonb(approval)) as given
     from (
-      select c.about_supplier_invoice as id, array_agg(c.approved_version) filter (where not c.is_reversal) as added,
-        array_agg(c.approved_version) filter (where c.is_reversal) as undone
+      select c.about_supplier_invoice as id,
+        array_agg(c.approved_version) filter (where c.approved_version is not null and not c.is_reversal) as added,
+        array_agg(c.approved_version) filter (where c.approved_version is not null and c.is_reversal) as undone
       from chosen c where c.about_supplier_invoice is not null group by c.about_supplier_invoice
     ) bill
     cross join lateral (
@@ -665,7 +671,7 @@ begin
           else c.payment_kind in ('skonto', 'reduction') and not c.is_reversal and not exists (
             select 1 from public.invoice_payments undo where undo.reverses_payment_id = c.source_id) end
         then deductions.given -> c.deducted_from::text end as deducted
-    from chosen c cross join deductions cross join bills
+    from paired c cross join deductions cross join bills
     cross join lateral (select coalesce(c.approved_version,
       (bills.given -> c.about_supplier_invoice::text ->> 'version')::integer) as version) approval
     left join public.invoices i on i.id = c.about_invoice and i.organization_id = p_plan.organization_id
@@ -727,13 +733,13 @@ begin
       ) live where d.mirrored_export_id is null
       union all
       select item.purpose, item.tax_category, item.tax_rate_basis_points,
-        case when ((item.side = 'debit') = (item.kind like 'customer%')) = d.is_reversal then -1 else 1 end
+        case when (item.side = 'debit') = (item.kind like 'customer%') then -1 else 1 end
           * item.amount_cents::numeric,
         item.account_number, item.contra_account_number, item.tax_key, item.document_number
       from (
         -- offset 0 keeps the batch out of the lookup, which would read the whole batch for every document.
         select i.* from public.accounting_export_items i
-        where i.source_id = case when d.is_reversal then d.corrects else d.source_id end and not i.is_reversal offset 0
+        where i.source_id = d.mirrored_source_id and i.is_reversal <> d.is_reversal offset 0
       ) item where item.export_id = d.mirrored_export_id
     ) part on true
   )
