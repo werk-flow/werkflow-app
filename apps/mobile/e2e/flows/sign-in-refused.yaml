@@ -15,7 +15,7 @@ tags:
 - assertVisible: •+
 # Only the password has to be typed again, and what stands in the fields is what is sent.
 - tapOn: Passwort, Pflichtfeld
-- waitForAnimationToEnd
+- runFlow: ../steps/password-focused.yaml
 - eraseText: 10
 - inputText: Richtig-2026
 - pressKey: Enter

@@ -1,7 +1,4 @@
 {
-  "pills": [
-    "components/dokumente/document-library-table-drag-badge.tsx:630b394a28a94bb2:1",
-    "components/kalender/entry-details-break-card.tsx:59ce064cff11bc11:1"
-  ],
+  "pills": ["components/kalender/entry-details-break-card.tsx:59ce064cff11bc11:1"],
   "darkColors": []
 }

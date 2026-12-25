@@ -6,7 +6,6 @@ import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 import { logReadFailure, logReadErrors } from '@/lib/data/read-request-cache';
-import { logError } from '@/lib/logging';
 import { toJob, type UpdateJobResult } from '@/lib/jobs/types';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { jobPlanWriteFailure } from '@/lib/jobs/write-refusals';
@@ -32,7 +31,7 @@ import {
   type WorkLifecycleSnapshot,
   type WorkTargetType,
 } from './types';
-import { mapWorkError } from './read-errors';
+import { knownWorkError, mapWorkError } from './read-errors';
 import { readWorkLifecycleSnapshot } from './snapshot-read';
 import {
   transitionInputSchema,
@@ -233,7 +232,11 @@ export async function clearProjectWorkExecutionOverride(input: {
     p_expected_version: parsed.data.expectedVersion,
     p_reason: parsed.data.reason,
   });
-  if (error) return { success: false as const, error: mapWorkError(error) };
+  if (error)
+    return {
+      success: false as const,
+      error: mapWorkError('clearProjectWorkExecutionOverride: write failed', error),
+    };
   revalidateWork();
   return { success: true as const, version: data };
 }
@@ -279,7 +282,7 @@ export async function saveWorkBlocker(input: {
     }),
   );
   if (error || !data) {
-    return { success: false as const, error: mapWorkError(error) };
+    return { success: false as const, error: mapWorkError('saveWorkBlocker: write failed', error) };
   }
   revalidateWork();
   if (!parsed.data.blockerId) captureUsage(auth.context.orgId, 'blocker', 'started');
@@ -303,7 +306,8 @@ export async function setWorkBlockerResolved(input: {
     p_state: 'resolved',
     p_note: parsed.data.resolutionNote,
   });
-  if (error) return { success: false as const, error: mapWorkError(error) };
+  if (error)
+    return { success: false as const, error: mapWorkError('setWorkBlockerResolved: write failed', error) };
   revalidateWork();
   captureUsage(auth.context.orgId, 'blocker', 'completed');
   return { success: true as const, version: data };
@@ -324,10 +328,14 @@ export async function reopenWorkBlocker(input: {
     .select('reason, details, responsible_employee_record_id, next_review_date')
     .eq('organization_id', auth.context.orgId)
     .eq('id', parsed.data.blockerId)
-    .single();
-  if (blockerError || !blocker) {
-    return { success: false as const, error: mapWorkError(blockerError) };
+    .maybeSingle();
+  if (blockerError) {
+    return {
+      success: false as const,
+      error: mapWorkError('reopenWorkBlocker: blocker read failed', blockerError),
+    };
   }
+  if (!blocker) return { success: false as const, error: 'work_action_failed' };
   if (!blocker.reason || !blocker.responsible_employee_record_id || !blocker.next_review_date) {
     return { success: false as const, error: 'work_blocker_invalid_input' };
   }
@@ -346,7 +354,8 @@ export async function reopenWorkBlocker(input: {
       p_next_review_date: blocker.next_review_date,
     }),
   );
-  if (error) return { success: false as const, error: mapWorkError(error) };
+  if (error)
+    return { success: false as const, error: mapWorkError('reopenWorkBlocker: write failed', error) };
   revalidateWork();
   return { success: true as const, version: data };
 }
@@ -378,10 +387,8 @@ export async function parkWorkTarget(input: {
       p_next_review_date: parsed.data.nextReviewDate,
     }),
   );
-  if (error || !data) {
-    logError('Failed to park work target', error);
-    return { success: false as const, error: mapWorkError(error) };
-  }
+  if (error || !data)
+    return { success: false as const, error: mapWorkError('parkWorkTarget: write failed', error) };
   revalidateWork();
   return { success: true as const, blockerId: data };
 }
@@ -404,18 +411,15 @@ export async function unparkWorkTarget(input: {
     p_expected_blocker_version: parsed.data.blockerVersion,
     p_reason: parsed.data.reason,
   });
-  if (error) return { success: false as const, error: mapWorkError(error) };
+  if (error) return { success: false as const, error: mapWorkError('unparkWorkTarget: write failed', error) };
   revalidateWork();
   return { success: true as const, version: data };
 }
 
 /** A refusal of the unpark keeps its work code; a refusal of the schedule write is the job edit's. */
 function unparkScheduleFailure(error: { message: string }): ActionFailure {
-  const workCode = mapWorkError(error);
-  if (workCode !== 'work_action_failed') return { success: false, error: workCode };
-  if (error.message.startsWith('work_')) {
-    logError('Failed to unpark job into schedule', error);
-    return { success: false, error: workCode };
+  if (knownWorkError(error) || error.message.startsWith('work_')) {
+    return { success: false, error: mapWorkError('Failed to unpark job into schedule', error) };
   }
   return jobPlanWriteFailure('Failed to unpark job into schedule', error, ['job_not_found'], 'update_failed');
 }
@@ -493,7 +497,8 @@ export async function saveWorkDependency(input: {
     p_effect: parsed.data.effect,
   });
   const { data, error } = await createSupabaseAdminClient().rpc('upsert_work_dependency', args);
-  if (error || !data) return { success: false as const, error: mapWorkError(error) };
+  if (error || !data)
+    return { success: false as const, error: mapWorkError('saveWorkDependency: write failed', error) };
   revalidateWork();
   return { success: true as const, dependency: data };
 }
@@ -522,7 +527,11 @@ export async function setDeclaredWorkDependencyState(input: {
     p_state: parsed.data.state,
     p_reason: parsed.data.reason,
   });
-  if (error || !data) return { success: false as const, error: mapWorkError(error) };
+  if (error || !data)
+    return {
+      success: false as const,
+      error: mapWorkError('setDeclaredWorkDependencyState: write failed', error),
+    };
   revalidateWork();
   return { success: true as const, dependency: data };
 }
@@ -628,7 +637,8 @@ export async function linkWorkDependencyArtifactApproval(input: {
     p_action_id: parsed.data.actionId,
     p_reason: parsed.data.reason,
   });
-  if (error || !data) return { success: false, error: mapWorkError(error) };
+  if (error || !data)
+    return { success: false, error: mapWorkError('linkWorkDependencyArtifactApproval: write failed', error) };
   revalidateWork();
   return { success: true, dependency: data };
 }
@@ -649,7 +659,8 @@ export async function removeWorkDependency(input: {
     p_expected_version: parsed.data.expectedVersion,
     p_reason: parsed.data.reason,
   });
-  if (error) return { success: false as const, error: mapWorkError(error) };
+  if (error)
+    return { success: false as const, error: mapWorkError('removeWorkDependency: write failed', error) };
   revalidateWork();
   return { success: true as const, version: data };
 }

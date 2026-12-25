@@ -24,6 +24,7 @@ import {
   type ClosedTimePeriod,
 } from '@/lib/time-tracking/closed-period-dates';
 import type { TimeEntry } from '@/lib/time-tracking/types';
+import { getLocalDayEnd } from '@werkflow/domain/berlin';
 import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import {
   canChooseEntryCorrectionKind,
@@ -51,11 +52,27 @@ const secondsArbitrary = fc.oneof(
   fc.constantFrom(60, 90, 120),
   fc.integer({ min: 1, max: 300 }).map((minutes) => minutes * 60),
 );
+/** A forgotten clock: around the 24 and 48 hours that a correction and its two pieces may stay open. */
+const forgottenSecondsArbitrary = fc.oneof(
+  fc.integer({ min: 20 * 60, max: 75 * 60 }).map((minutes) => minutes * 60),
+  fc
+    .tuple(fc.constantFrom(24, 48), fc.integer({ min: -90, max: 90 * 60 }))
+    .map(([hours, seconds]) => hours * 3600 + seconds),
+);
 const shiftArbitrary: fc.Arbitrary<Shift> = fc.record({
   gap: fc.constantFrom(1, 30, 120),
   // A shift starts with work; two works in a row are a switch without a break, two breaks are one.
   pieces: fc
-    .array(fc.record({ isBreak: fc.boolean(), seconds: secondsArbitrary }), { minLength: 1, maxLength: 5 })
+    .array(
+      fc.record({
+        isBreak: fc.boolean(),
+        seconds: fc.oneof(
+          { arbitrary: secondsArbitrary, weight: 12 },
+          { arbitrary: forgottenSecondsArbitrary, weight: 1 },
+        ),
+      }),
+      { minLength: 1, maxLength: 5 },
+    )
     .map((pieces) =>
       pieces
         .map((piece, index) => (index === 0 ? { ...piece, isBreak: false } : piece))
@@ -157,26 +174,41 @@ function boundsOf(time: RecordedTime, entry: TimeEntry, interval: SplitInterval 
 
 function accepted(time: RecordedTime, entry: TimeEntry, kind: Kind, interval: SplitInterval | null) {
   const { start, end } = boundsOf(time, entry, interval);
-  // The dialog names a time to the minute: the first one after the start fits when any does.
-  const splitAt = (Math.floor(start / MINUTE_MS) + 1) * MINUTE_MS;
   // Whose day is free: the dialog cannot know what the chosen person recorded.
   const other = `other-${time.applications.length}`;
-  const proposed = {
-    delete: [],
-    split: [
-      boundary('clock_in', start),
-      boundary('clock_out', splitAt),
-      boundary('clock_in', splitAt),
-      boundary('clock_out', end),
-    ],
-    reassign: [
+  const answerTo = (proposed: ReturnType<typeof boundary>[]) =>
+    acceptedOf(time, { kind, source: sourceOf(time, entry), proposed });
+  if (kind === 'delete') return answerTo([]);
+  if (kind === 'reassign')
+    return answerTo([
       boundary(entry.entryType, Date.parse(entry.timestamp), {
         userId: other,
         employeeRecordId: `${other}-record`,
       }),
-    ],
-  }[kind];
-  return acceptedOf(time, { kind, source: sourceOf(time, entry), proposed });
+    ]);
+  for (const splitAt of splitTimes(start, end)) {
+    const answer = answerTo([
+      boundary('clock_in', start),
+      boundary('clock_out', splitAt),
+      boundary('clock_in', splitAt),
+      boundary('clock_out', end),
+    ]);
+    if (answer) return answer;
+  }
+  return null;
+}
+
+/**
+ * The times to try a split at, to the minute as the dialog names them: the first one, which fits when
+ * any does, and for time over 24 hours the last one a day after the start and each midnight.
+ */
+function splitTimes(start: number, end: number): number[] {
+  const minuteOf = (instant: number) => Math.floor(instant / MINUTE_MS) * MINUTE_MS;
+  const midnights: number[] = [];
+  for (let at = start; at < end; at = midnights.at(-1) ?? end)
+    midnights.push(getLocalDayEnd(new Date(at)).getTime() + 1);
+  const later = end - start > 1440 * MINUTE_MS ? [minuteOf(start + 1440 * MINUTE_MS), ...midnights] : [];
+  return [minuteOf(start) + MINUTE_MS, ...later].filter((at) => start < at && at < end);
 }
 
 /** The entry moved by a minute: a correction of any part of a shift, made before the next one. */

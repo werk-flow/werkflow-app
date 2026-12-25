@@ -6,15 +6,7 @@ import { useRouter } from 'next/navigation';
 import { UserPlus } from 'lucide-react';
 
 import { PageActionButton, usePageAction } from '@/components/shared/page-action';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -86,7 +78,7 @@ export function InviteDialog() {
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <>
       <PageActionButton className="gap-2">
         <UserPlus className="size-4" />
         <span className="sr-only sm:not-sr-only">Mitarbeiter einladen</span>
@@ -94,30 +86,35 @@ export function InviteDialog() {
           Einladen
         </span>
       </PageActionButton>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Mitarbeiter einladen</DialogTitle>
-          <DialogDescription>
-            Gib die E-Mail-Adresse der Person ein, die du einladen möchtest. Sie erhält eine E-Mail mit einem
-            Einladungslink.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="grid gap-4 py-4">
-            <InviteDialogFields
-              email={email}
-              setEmail={setEmail}
-              emailError={hasAttemptedSubmit ? emailError : undefined}
-              selectedRole={selectedRole}
-              setSelectedRole={setSelectedRole}
-            />
-          </div>
-          <DialogFooter>
-            <Button type="submit">Einladung senden</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <DialogLayout
+        open={open}
+        onOpenChange={handleOpenChange}
+        size="md"
+        title="Mitarbeiter einladen"
+        description="Gib die E-Mail-Adresse der Person ein, die du einladen möchtest. Sie erhält eine E-Mail mit einem Einladungslink."
+        state={{
+          kind: 'form',
+          form: {
+            kind: 'ready',
+            onSubmit: (event) => void handleSubmit(event),
+            submit: { label: 'Einladung senden', pending: false },
+            sections: [
+              {
+                fields: (
+                  <InviteDialogFields
+                    email={email}
+                    setEmail={setEmail}
+                    emailError={hasAttemptedSubmit ? emailError : undefined}
+                    selectedRole={selectedRole}
+                    setSelectedRole={setSelectedRole}
+                  />
+                ),
+              },
+            ],
+          },
+        }}
+      />
+    </>
   );
 }
 
@@ -176,7 +173,7 @@ function InviteDialogFields({
 }: InviteDialogFieldsProps) {
   return (
     <>
-      <Field label="E-Mail-Adresse" htmlFor="email" required error={emailError}>
+      <Field density="form" label="E-Mail-Adresse" htmlFor="email" required error={emailError}>
         <Input
           type="text"
           inputMode="email"
@@ -187,6 +184,7 @@ function InviteDialogFields({
         />
       </Field>
       <Field
+        density="form"
         label="Rolle"
         htmlFor="role"
         description="Die Rolle, die die Person nach Annahme der Einladung erhält."

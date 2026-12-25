@@ -238,7 +238,7 @@ mock.module('@/lib/data/cached', () => ({
 const responsibilities = await import('@/lib/responsibilities/server');
 mock.module('@/lib/responsibilities/server', () => ({
   ...responsibilities,
-  authorizeResponsibilityForTargets: async () => ({ success: true }),
+  authorizeResponsibilityForTargets: () => ({ success: true }),
 }));
 const { addManualEntry, deleteEntry, deleteEntriesBatch, updateEntry, withdrawPendingSubmission } =
   await import('@/lib/time-tracking/entry-write-actions');
@@ -362,9 +362,12 @@ assert.equal(statusOf(ownPending), 'pending');
 // A failed read of the entries or of their people is a load failure, never
 // "not found", and nothing is reviewed.
 rpcCalls.length = 0;
-for (const table of ['time_entries', 'organization_members']) {
+for (const [table, error] of [
+  ['time_entries', 'fetch_failed'],
+  ['organization_members', 'responsibility_load_failed'],
+] as const) {
   failingReadTable = table;
-  assert.deepEqual(await reviewEntries([ownPending], 'approved'), { success: false, error: 'fetch_failed' });
+  assert.deepEqual(await reviewEntries([ownPending], 'approved'), { success: false, error });
 }
 failingReadTable = null;
 assert.deepEqual(rpcCalls, []);

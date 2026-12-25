@@ -63,6 +63,7 @@ import {
   openMaintenancePlanAction,
   openMaintenancePlanDialog,
 } from '../../golden/support/steps/service';
+import { pressKey } from '../../golden/support/steps/interaction';
 import { SHARED_COPY, selectFromSearchable, testData } from '../../golden/support/steps/shared';
 import { artifactsDirectory, type TestWorld } from '../../golden/support/world';
 
@@ -291,16 +292,24 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
       equipmentName: names.equipment,
     });
     await maintenancePlanSubmit(dialog).click();
-    await expect(dialog.getByRole('alert')).toContainText(
-      expectDefined(
-        MAINTENANCE_PLAN_ERROR_MESSAGES.maintenance_overlap_reason_required,
-        'the overlap-reason message',
-      ),
+    const overlapMessage = expectDefined(
+      MAINTENANCE_PLAN_ERROR_MESSAGES.maintenance_overlap_reason_required,
+      'the overlap-reason message',
     );
+    await expect(dialog.getByRole('alert')).toContainText(overlapMessage);
 
+    await expect(maintenancePlanOverlapReason(dialog)).toBeFocused();
+    // The dialog says it once; no banner over the page repeats it.
+    await expect(
+      adminPage
+        .getByRole('alert', { includeHidden: true })
+        .filter({ hasText: overlapMessage })
+        .filter({ visible: true }),
+    ).toHaveCount(1);
     await maintenancePlanOverlapReason(dialog).fill(
       'Zweite Fachwartung deckt einen getrennten Anlagenumfang ab.',
     );
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
     await maintenancePlanSubmit(dialog).click();
     await expect(dialog).toHaveCount(0);
     const planNumbers = await getMaintenancePlanNumbersByClient(world.orgId, customer.clientId);
@@ -531,6 +540,56 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
       },
     );
     await documentsDialog.getByRole('button', { name: SHARED_COPY.action.close }).click();
+  });
+
+  test('pausing requires a reason, keeps Enter for its text and sends one request', async ({
+    adminPage,
+    world,
+    businessDate,
+  }) => {
+    const { plan } = await seedMaintenanceOwners(world, 'pause', businessDate, { plan: true });
+    const planNumber = expectDefined(plan, 'the seeded plan').planNumber;
+    const dialog = await openMaintenancePlanAction(adminPage, planNumber, 'pause');
+    const reason = maintenancePlanActionReason(dialog);
+    const submit = maintenancePlanActionSubmit(dialog, 'pause');
+    const { promise, resolve: release } = Promise.withResolvers<void>();
+    let writes = 0;
+    const holdPause = async (route: Route) => {
+      if (route.request().headers()['next-action']) {
+        writes++;
+        await promise;
+      }
+      await route.continue();
+    };
+    await adminPage.route('**/service/wartung*', holdPause);
+    try {
+      await submit.click();
+      await expect(reason).toBeFocused();
+      await expect(reason).toHaveAttribute('aria-invalid', 'true');
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await reason.fill(' ab ');
+      await submit.click();
+      await expect(reason).toBeFocused();
+      await expect(reason).toHaveAttribute('aria-invalid', 'true');
+      expect(writes).toBe(0);
+      await reason.fill('Anlage wird ausgetauscht');
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await pressKey(reason, 'Enter', { into: reason });
+      await expect(reason).toHaveValue('Anlage wird ausgetauscht\n');
+      expect(writes).toBe(0);
+      await submit.click();
+      await expect(submit).toBeDisabled();
+      await expect.poll(() => writes).toBe(1);
+      // The field keeps the focus while the form is busy, and Enter there sends no second request.
+      await expect(reason).toBeFocused();
+      await pressKey(reason, 'Enter', { into: reason });
+      await expect(submit).toBeDisabled();
+    } finally {
+      release();
+    }
+    await expect(dialog).toHaveCount(0);
+    await adminPage.unroute('**/service/wartung*', holdPause);
+    expect(writes).toBe(1);
   });
 
   test('rejects a stale pause from a second manager', async ({

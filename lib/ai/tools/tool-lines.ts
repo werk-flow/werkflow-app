@@ -7,7 +7,7 @@ import { isUuid } from '@/lib/validation/uuid';
  * The line under a finished read's label, such as „3 Aufträge gefunden“, and the page of the record it read.
  * The tool read that record with the caller's context, so the caller may open its page.
  */
-export type AiToolShown = { summary: string; source?: AiPageLink };
+export type AiToolShown = { summary: string; source?: AiPageLink; jobs?: AiToolRow['jobs'] };
 
 /**
  * A running phrase that names its object when the input carries a readable one, never a bare id: the panel

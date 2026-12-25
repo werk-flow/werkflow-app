@@ -2,7 +2,7 @@ import type { DialogInventoryEntry } from './dialog-inventory';
 
 /** Service dialogs and their rendered audit paths, including replacement follow-up forms. */
 export const SERVICE_DIALOG_INVENTORY = {
-  'components/service/equipment-detail-content.tsx#EquipmentDetailContent|': {
+  'components/service/equipment-detail-content.tsx#EquipmentStateDialog|Zustand ändern': {
     audits: [
       { route: '/service/anlagen/[equipmentNumber]', role: 'admin', opener: 'service.equipment-state' },
     ],

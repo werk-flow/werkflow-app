@@ -11,6 +11,7 @@ import {
   BROAD_LINT_FILES,
   heavyCommandRefusal,
   lintedFileCount,
+  lintLanes,
   lintRuns,
   WHOLE_LINT_PARTS,
   withHeavyNodeHeap,
@@ -235,6 +236,11 @@ test('a whole-repository lint runs in parts under a lower heap ceiling; any othe
   // A formatter, an output file, a warning limit, own ignores or stdin keep eslint's one-run meaning.
   for (const args of [['components'], ['-f', 'json'], ['--max-warnings', '5'], ['--no-ignore'], ['--stdin']])
     expect([args, lintRuns(args)]).toEqual([args, { runs: [args], heapMb: 4096 }]);
+});
+
+test('CI lints two parts at a time, a shared machine one', () => {
+  expect(lintLanes({ CI: 'true' })).toBe(2);
+  expect(lintLanes({})).toBe(1);
 });
 
 test('every path falls into exactly one part of a whole-repository lint', async () => {

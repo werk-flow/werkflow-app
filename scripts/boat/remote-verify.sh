@@ -128,6 +128,10 @@ bun scripts/boat/check-tree.ts "$HOME/changed.json" || setup_failed "the rebuilt
 phase "loading the stack images"
 setup_step "docker info" "$service_limit" "$HOME/docker.log" \
   bash -c 'until docker info > /dev/null; do sleep 1; done' || setup_failed "docker info"
+# A started container adds a network interface. Once that interface gives itself an IPv6 address,
+# Chromium aborts the open requests of every page on the machine (net::ERR_NETWORK_CHANGED), and a
+# visual group starts its container while other groups run. New interfaces therefore get none.
+sudo sysctl -q -w net.ipv6.conf.default.disable_ipv6=1 || setup_failed "IPv6 on new interfaces"
 setup_step "docker load" "$load_limit" "$HOME/load.log" \
   docker load --quiet --input "$HOME/supabase-images.tar" || setup_failed "docker load"
 phase "starting the stack"
@@ -241,7 +245,10 @@ if ! bun scripts/boat/result-files.ts "$HOME/evidence-new.txt" "$HOME/results.li
   printf '[boat] choosing the result files failed; every new evidence folder comes back whole.\n'
   tr '\n' '\0' < "$HOME/evidence-new.txt" > "$HOME/results.list"
 fi
-tar --create --gzip --file "$HOME/results.tgz" --null --files-from "$HOME/results.list"
+if ! tar --create --gzip --file "$HOME/results.tgz" --null --files-from "$HOME/results.list"; then
+  printf '[boat] packing the results failed, so the run fails.\n'
+  code=1
+fi
 # The last line: the workstation goes on with this exit code even when Boat misses the end (boat-machine.ts).
 printf '[boat] done, exit %s\n' "$code"
 exit "$code"

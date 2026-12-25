@@ -1,8 +1,10 @@
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
+import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 import { getLocalDayStart } from '@werkflow/domain/berlin';
 
+import { snapshotSegments } from './snapshot-segments';
 import {
   correctionFactToEntry,
   type TimeCorrectionApplicationProjection,
@@ -74,6 +76,26 @@ export function recordedAfterOpenFact(
  */
 export function correctionsReadFrom(viewStart: string): string {
   return getLocalDayStart(new Date(Date.parse(viewStart) - 1)).toISOString();
+}
+
+/**
+ * When the segment that runs starts with the corrections applied: the time that its correction left
+ * open, from the evening before when that goes on at midnight.
+ */
+export function correctedStart(
+  running: Pick<TimeSegmentFact, 'id' | 'startedAt'>,
+  applications: readonly TimeCorrectionApplicationProjection[],
+): string {
+  const correctedIds = new Set(applications.flatMap(({ sources }) => sources.map(({ id }) => id)));
+  const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
+  const inForce = applications.find(
+    (application) =>
+      !correctedIds.has(application.applicationId) &&
+      replacedSegmentIds(application, applicationById).includes(running.id),
+  );
+  const open = snapshotSegments(inForce?.snapshot.facts ?? []).find(({ endedAt }) => endedAt === null);
+  // The clock still counts work whose deletion was approved while it ran.
+  return open?.startedAt ?? running.startedAt;
 }
 
 /** What `recordedAfterOpenFact` keeps for one correction. A deletion has no fact and hides everything. */

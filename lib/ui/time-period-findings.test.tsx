@@ -71,7 +71,13 @@ const FINDINGS: Finding[] = [
 function render(viewer: { isAdmin: boolean; isOffice: boolean }): string {
   return renderToStaticMarkup(
     <BannerProvider>
-      <TimePeriodFindings periodId={PERIOD_ID} findings={FINDINGS} liveSessions={[]} viewer={viewer} />
+      <TimePeriodFindings
+        periodId={PERIOD_ID}
+        findings={FINDINGS}
+        liveSessions={[]}
+        absenceDifferences={[]}
+        viewer={viewer}
+      />
     </BannerProvider>,
   );
 }
@@ -143,6 +149,7 @@ describe('period findings', () => {
             startedAt: '2026-09-30T06:00:00.000Z',
             status: 'open' as const,
           }))}
+          absenceDifferences={undefined}
           viewer={{ isAdmin: true, isOffice: true }}
         />
       </BannerProvider>,
@@ -160,6 +167,62 @@ describe('period findings', () => {
     const reasonId = `period-finding-reason-${FINDINGS[6]?.id}`;
     expect(unallocated).toMatch(new RegExp(`<label[^>]*for="${reasonId}"[^>]*>.*Begründung`));
     expect(unallocated).toContain(`id="${reasonId}"`);
+  });
+});
+
+describe('absences a closed month misses', () => {
+  const TITLE = 'Abwesenheit weicht vom Abschluss ab';
+  const DIFFERENCES = [1, 0].map((index) => ({
+    employeeRecordId: PEOPLE[index]?.id ?? '',
+    employeeName: PEOPLE[index]?.name ?? '',
+    dates: ['2026-09-10', '2026-09-11'],
+  }));
+  const closed = (
+    absenceDifferences: TimePeriodDetail['absenceDifferences'],
+    isAdmin: boolean,
+    findings: Finding[] = [],
+  ) =>
+    renderToStaticMarkup(
+      <BannerProvider>
+        <TimePeriodFindings
+          periodId={PERIOD_ID}
+          findings={findings}
+          liveSessions={[]}
+          absenceDifferences={absenceDifferences}
+          viewer={{ isAdmin, isOffice: true }}
+        />
+      </BannerProvider>,
+    );
+
+  test('one card names each person with the days, before the other findings', () => {
+    const markup = closed(DIFFERENCES, true, FINDINGS);
+    const absences = card(markup, TITLE);
+    expect(absences).toContain('2 Personen');
+    for (const { employeeName } of DIFFERENCES) expect(absences).toContain(employeeName);
+    expect(absences).toContain('10.09.2026, 11.09.2026');
+    expect(markup.indexOf(`aria-label="${TITLE}"`)).toBeLessThan(
+      markup.indexOf('aria-label="Arbeitszeitregel fehlt"'),
+    );
+    expect(closed(DIFFERENCES, true)).not.toContain('Keine Prüfhinweise');
+  });
+
+  test('an Admin reads how to reopen the month, Büro whom to ask', () => {
+    const admin = card(closed(DIFFERENCES, true), TITLE);
+    const office = card(closed(DIFFERENCES, false), TITLE);
+    expect(admin).toContain('Öffne dann diesen Monat wieder und bereite ihn für den Abschluss neu vor.');
+    expect(admin).not.toContain('Bitte einen Admin');
+    expect(office).toContain('Bitte einen Admin, den Monat wieder zu öffnen.');
+    expect(office).not.toContain('Öffne dann diesen Monat wieder');
+    // Closing takes the time approval, which neither role has by itself.
+    for (const text of [admin, office]) expect(text).not.toContain('schließe');
+  });
+
+  test('without a difference, or for a viewer who is not told, there is no card', () => {
+    for (const differences of [[], undefined]) {
+      const markup = closed(differences, false);
+      expect(markup).not.toContain(TITLE);
+      expect(markup).toContain('Keine Prüfhinweise.');
+    }
   });
 });
 

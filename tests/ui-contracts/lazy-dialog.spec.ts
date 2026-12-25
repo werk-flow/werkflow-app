@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { loadContractBundle } from './open-fixture';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 
 async function openFixture(page: Page): Promise<void> {
   assertWorkspaceTestLock();
@@ -109,6 +109,19 @@ test('opening a loaded dialog closes an edit still waiting for its download', as
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('a page that renders again keeps a dialog waiting that opened from a loaded one', async ({ page }) => {
+  await openFixture(page);
+  await page.getByRole('button', { name: 'Verschachtelt' }).click();
+  await page.getByRole('dialog', { name: 'Äußerer Dialog' }).getByRole('button', { name: 'Weiter' }).click();
+  const waiting = page.getByRole('dialog', { name: 'Formular wird geladen' });
+  await expect(waiting).toBeVisible();
+
+  await page.evaluate(() => window.uiContractLazyDialog.renderPage?.());
+  await expect(waiting).toBeVisible();
+  await page.evaluate(() => window.uiContractLazyDialog.answerOtherMenu?.());
+  await expect(page.getByRole('dialog', { name: 'Innerer Dialog' })).toBeVisible();
+});
+
 test('a failed download closes the open with an error, and the next open retries', async ({ page }) => {
   await openFixture(page);
   const create = page.getByRole('button', { name: 'Neu', includeHidden: true });
@@ -124,3 +137,29 @@ test('a failed download closes the open with an error, and the next open retries
   await answer(page, true);
   await expect(page.getByRole('dialog', { name: 'Geladener Dialog' })).toBeVisible();
 });
+
+for (const name of ['Urlaubsanträge', 'Freigaben', 'Verlauf', 'Zeitachse'])
+  test(`the time area's „${name}“ loads on the retry once the signal is back, without a reload`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.uiContractLazySections = { signal: false, loads: 0 };
+    });
+    await openContractFixture(page, 'lazy-sections');
+    const downloads = () => page.evaluate(() => window.uiContractLazySections.loads);
+    const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+    await page.getByRole('button', { name }).click();
+    await expect(page.getByRole('alert')).toContainText('Diese Seite konnte nicht geladen werden');
+    expect(await downloads(), 'the failed section asks once, not in a loop').toBe(1);
+
+    await retry.click();
+    await expect.poll(downloads).toBe(2);
+    await expect(retry).toBeEnabled();
+
+    await page.evaluate(() => {
+      window.uiContractLazySections.signal = true;
+    });
+    await retry.click();
+    await expect(page.getByRole('main').getByText('Bereich geladen')).toBeVisible();
+    expect(await downloads()).toBe(3);
+  });
