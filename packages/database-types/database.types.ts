@@ -24886,6 +24886,14 @@ export type Database = {
       };
       generate_project_number: { Args: { p_org_id: string }; Returns: string };
       generate_request_number: { Args: { p_org_id: string }; Returns: string };
+      get_accounting_export: {
+        Args: {
+          p_actor_id: string;
+          p_export_id: string;
+          p_organization_id: string;
+        };
+        Returns: Json;
+      };
       get_artifact_extra_state: {
         Args: { p_artifact_id: string; p_organization_id: string };
         Returns: Json;
