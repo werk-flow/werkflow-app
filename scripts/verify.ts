@@ -458,11 +458,13 @@ async function main(): Promise<void> {
       `${entry.reusable ? 'REUSE' : 'RUN  '} ${entry.group.id} | ${automatic ? (selections.get(entry.group.id)?.reason ?? 'Explicit selection') : 'Explicit selection'} | ${entry.inputs.length} proof inputs | ${proof}`,
     );
   }
-  // Every worktree shares one local stack; a local plan that reads it names any migration drift first.
+  // Every worktree shares one local stack; a local plan that reads it, or that waits for Boat because
+  // the stack lacks a migration, names any migration drift first.
   const fresh = planning
     .filter((entry) => !entry.reusable && !heldBack.has(entry.group.id))
     .map((entry) => entry.group.id);
-  const drift = options.target === 'local' ? localDriftNotice(repository, fresh) : undefined;
+  const reading = stackLacksMigration ? [...fresh, ...heldBack] : fresh;
+  const drift = options.target === 'local' ? localDriftNotice(repository, reading) : undefined;
   if (drift) console.log(`[verify] ${drift}`);
   // A schema change committed outside the sync is invisible to the ledger: no local plan reads that stack.
   const altered = options.target === 'local' ? localSchemaChangeRefusal(fresh) : undefined;
