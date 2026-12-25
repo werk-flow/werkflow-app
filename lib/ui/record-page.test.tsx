@@ -1,7 +1,10 @@
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import type { ComponentProps } from 'react';
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ArrowRight, Pencil } from 'lucide-react';
 import { RecordPage } from '@/components/shared/record-page';
+import { inertRouter } from '@/lib/testing/inert-router';
 
 const frame = { number: 'AN-1', back: { href: '/anfragen', label: 'Anfragen' } };
 const section = { title: 'Details', state: { kind: 'loading' } } as const;
@@ -238,4 +241,37 @@ test('the standard record pairs actions with inert placeholders and keeps real l
   expect(ready).toContain('aria-label="Büro anrufen"');
   expect(ready).toContain('href="#details"');
   expect(ready).toContain('id="details" tabindex="-1"');
+});
+
+test('a record outside the shell names its area, reads itself again and holds the form its step works on', () => {
+  const outside = { ...standard, eyebrow: 'Werkstatt', refresh: 'Anfrage aktualisieren' } as const;
+  const render = (state: Extract<ComponentProps<typeof RecordPage>, { variant: 'standard' }>['state']) =>
+    renderToStaticMarkup(
+      <AppRouterContext.Provider value={inertRouter}>
+        <RecordPage {...outside} state={state} />
+      </AppRouterContext.Provider>,
+    );
+  const form = <form aria-label="Bearbeitung" />;
+  const image = { src: 'https://example.com/private?token=1', alt: 'Bild der Anfrage' };
+  const blocks = [<p key="a">Eins</p>, <p key="b">Zwei</p>];
+  const ready = render({
+    kind: 'ready',
+    title: 'Rückruf',
+    next: { title: 'Anfrage', content: form },
+    main: [
+      { id: 'bild', image },
+      { ...work, stacked: true, state: { kind: 'ready', content: blocks } },
+    ],
+  });
+  const loading = render({ kind: 'loading', next: { content: form }, main: [work] });
+  const failed = render({ kind: 'failed', message: 'Lesen fehlgeschlagen', retry: () => undefined });
+  for (const page of [ready, loading, failed]) expect(page).toMatch(/>Werkstatt<\/p><h1\b/);
+  for (const page of [ready, loading])
+    expect(page).toMatch(/data-pattern-region="next".*<form aria-label="Bearbeitung"/);
+  expect(ready).toContain('aria-label="Anfrage aktualisieren"');
+  // The placeholder reads nothing, and a failed read offers its own retry only.
+  for (const page of [loading, failed]) expect(page).not.toContain('Anfrage aktualisieren');
+  // A signed address goes to the reader's browser as it is, past any optimizer.
+  expect(ready).toContain(`<img src="${image.src}" alt="${image.alt}"`);
+  expect(ready).toMatch(/<div class="space-y-4"><p>Eins<\/p><p>Zwei<\/p><\/div>/);
 });

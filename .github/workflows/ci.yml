@@ -77,6 +77,11 @@ env:
   # The PR this run serves, or the queue ref that names the last PR in an integration plan.
   CI_PRS: ${{ github.event.pull_request.number || github.event.merge_group.head_ref || '' }}
   CI_RUN_ATTEMPT: ${{ github.run_attempt }}
+  # Not an input of job.ts: git gives up on an open connection that sends nothing for a minute, and
+  # actions/checkout then fetches again. On 2026-12-25 GitHub left several fetches unanswered: each
+  # job hung until its limit, and #1426 lost its place in the queue. A fetch takes about 6 seconds.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:
   plan:

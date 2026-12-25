@@ -209,6 +209,27 @@ function useEquipmentFormOptions(
   return { clientSearch, clientOption, siteOptions, parentOptions };
 }
 
+/** The fields whose values must be unique: a serial number per manufacturer, an operator number per organization. */
+const UNIQUE_IDENTIFIER_FIELDS = ['manufacturer', 'serialNumber', 'operatorNumber'] as const;
+
+/** Why the last save failed. A used number is answered once its fields differ from the refused save's. */
+function useEquipmentSaveFailure(
+  form: EquipmentFormState,
+  carryOver: EquipmentCarryOverController | undefined,
+) {
+  const [failure, setFailure] = useState<{ code: string; refused: EquipmentFormState } | null>(null);
+  const answered =
+    failure?.code === 'installed_equipment_duplicate_identifier' &&
+    UNIQUE_IDENTIFIER_FIELDS.some((field) => form[field] !== failure.refused[field]);
+  return {
+    error:
+      failure && !answered
+        ? (carryOver?.errorMessage(failure.code) ?? equipmentErrorMessage(failure.code))
+        : null,
+    setFailure,
+  };
+}
+
 /** Form state, dependent option lists and the create/edit/replace submit of the equipment dialog. */
 export function useEquipmentForm({
   onOpenChange,
@@ -224,10 +245,10 @@ export function useEquipmentForm({
   const { run: runUpdate, isPending: isUpdating } = useServerAction(updateInstalledEquipment);
   const { run: runReplace, isPending: isReplacing } = useServerAction(replaceInstalledEquipment);
   const [form, setForm] = useState<EquipmentFormState>(() => initialEquipmentForm(mode, initial));
-  const [error, setError] = useState<string | null>(null);
+  const { error, setFailure } = useEquipmentSaveFailure(form, carryOver);
   const [attempted, setAttempted] = useState(false);
 
-  const { clientSearch, clientOption, siteOptions, parentOptions } = useEquipmentFormOptions(form, initial);
+  const options = useEquipmentFormOptions(form, initial);
   const isPending = isCreating || isUpdating || isReplacing;
   const missingFields = missingEquipmentFields(form, mode);
   const fieldErrors = attempted ? missingFields : {};
@@ -239,7 +260,7 @@ export function useEquipmentForm({
   }
 
   async function handleSubmit(): Promise<void> {
-    setError(null);
+    setFailure(null);
     setAttempted(true);
     if (focusFirstInvalidField(submitErrorsById(missingFields, mode === 'replace' ? carryOver : undefined))) {
       return;
@@ -249,7 +270,7 @@ export function useEquipmentForm({
     if (mode === 'create' && onSubmitted) {
       const equipmentId = crypto.randomUUID();
       onSubmitted({
-        draft: pendingEquipmentDraft(equipmentId, form, clientSearch.options, siteOptions),
+        draft: pendingEquipmentDraft(equipmentId, form, options.clientSearch.options, options.siteOptions),
         result: equipmentSubmissionResult(
           runCreate({ ...payload, equipmentId, idempotencyKey, effectiveAt }),
         ),
@@ -266,9 +287,9 @@ export function useEquipmentForm({
       effectiveAt,
       carryOver: carryOver?.input ?? { plans: [], components: [] },
       runners: { runCreate, runUpdate, runReplace },
-    });
+    }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
-      setError(carryOver?.errorMessage(result.error) ?? equipmentErrorMessage(result.error));
+      setFailure({ code: result.error, refused: form });
       return;
     }
     if (mode === 'replace' && onReplaced?.(result.equipment, idempotencyKey)) return;
@@ -289,10 +310,7 @@ export function useEquipmentForm({
     fieldErrors,
     attempted,
     isPending,
-    clientSearch,
-    clientOption,
-    siteOptions,
-    parentOptions,
+    ...options,
     handleSubmit,
   };
 }
