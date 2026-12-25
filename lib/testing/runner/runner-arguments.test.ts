@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { temporaryDirectory } from '../temporary-directory';
 import { parseRunnerArguments } from './runner-arguments';
 import {
   backendOriginFromUrl,
@@ -41,6 +44,20 @@ describe('runner argument and evidence boundaries', () => {
     expect(() => parseRunnerArguments('group', ['--group=golden:gg-00', '--grep=x'])).toThrow(
       'Group acceptance requires --group',
     );
+  });
+  test.each([
+    ['scripts/run-playwright.ts iteration audit --grep @ACCEPT --help', 'Unsupported runner argument --help'],
+    ['scripts/boat/build-snapshot.ts --help', 'boat:snapshot takes no arguments'],
+  ])('%s is refused before Boat is asked', (command, refusal) => {
+    // An empty home holds no Boat key, so a run that got as far as Boat would name the missing key.
+    const { CI: _ci, WERKFLOW_BOAT_MACHINE: _machine, ...env } = process.env;
+    const { status, stderr } = spawnSync(process.execPath, command.split(' '), {
+      cwd: join(import.meta.dir, '../../..'),
+      encoding: 'utf8',
+      env: { ...env, HOME: temporaryDirectory('no-boat-key-') },
+    });
+    expect(status).toBe(1);
+    expect(stderr).toContain(refusal);
   });
   test('requires exact execution once per selected identity', () => {
     const outcome = { id: 'scenario-a', status: 'passed' as const, durationMilliseconds: 10 };
