@@ -340,7 +340,11 @@ test('a machine without git, or with one that would ignore the key, fails before
     'git is not installed',
   );
   const answer = (version: string): void => {
-    const script = `[ "$1" = version ] && echo '${version}' && exit\nPATH='${PATH}'\nexec git "$@"`;
+    // Git 3 plans SHA-256 as its default, which cannot fetch a SHA-1 commit.
+    const script = `[ "$1" = version ] && echo '${version}' && exit
+export GIT_DEFAULT_HASH=sha256
+PATH='${PATH}'
+exec git "$@"`;
     executable(join(folder, 'git'), script);
   };
   for (const [version, found] of [
@@ -375,35 +379,53 @@ test('a GitHub that never answers fails the install, and no process that holds t
   for (const group of groups()) expect(await groupGone(group, 1_000)).toBe(true);
 });
 
-test('Ctrl+C during a fetch leaves no process that holds the key', async () => {
-  const { path, groups } = groupRecorder();
-  const install = JSON.stringify({ root: checkout(), source: github('silent/reader') });
+/** Installs in a process of its own, whose real environment is this one's with `env` on top. */
+function installProcess(
+  options: { root: string; source: ReturnType<typeof github> },
+  env: Record<string, string>,
+) {
   const installer = JSON.stringify(join(import.meta.dir, 'wholesaler-reader-install.ts'));
   const script = `const { installWholesalerReader } = await import(${installer});
-await installWholesalerReader({ ...${install}, env: process.env });`;
-  // The interrupted run's temporary folder goes with this one.
-  const TMPDIR = temporaryDirectory('werkflow-reader-interrupted-');
+await installWholesalerReader({ ...${JSON.stringify(options)}, env: process.env });`;
   const run = spawn(process.execPath, ['-e', script], {
-    env: { ...process.env, PATH: path, TMPDIR, WERKFLOW_DATANORM_TOKEN: KEY },
+    env: { ...process.env, ...env, WERKFLOW_DATANORM_TOKEN: KEY },
     stdio: 'ignore',
   });
-  const ended = Promise.withResolvers<NodeJS.Signals | null>();
-  run.once('exit', (_code, signal) => ended.resolve(signal));
-  await unanswered.promise;
-  run.kill('SIGINT');
-  expect(await ended.promise).toBe('SIGINT');
-  for (const group of groups()) expect(await groupGone(group, 1_000)).toBe(true);
+  const ended = Promise.withResolvers<number | NodeJS.Signals | null>();
+  run.once('exit', (code, signal) => ended.resolve(signal ?? code));
+  return { run, ended: ended.promise };
+}
+
+test('an install stopped from outside leaves no process that holds the key', async () => {
+  for (const [signal, withinMs] of [
+    ['SIGINT', 1_000],
+    ['SIGTERM', 1_000],
+    ['SIGHUP', 1_000],
+    // Nothing can pass this one on: git ends by itself once it got no data for twice the time limit.
+    ['SIGKILL', 20_000],
+  ] as const) {
+    unanswered = Promise.withResolvers<void>();
+    const { path, groups } = groupRecorder();
+    // The interrupted run's temporary folder goes with this one.
+    const TMPDIR = temporaryDirectory('werkflow-reader-interrupted-');
+    const source = { ...github('silent/reader'), timeoutMs: signal === 'SIGKILL' ? 3_000 : 60_000 };
+    const { run, ended } = installProcess({ root: checkout(), source }, { PATH: path, TMPDIR });
+    await unanswered.promise;
+    run.kill(signal);
+    expect(await ended).toBe(signal);
+    for (const group of groups()) expect(await groupGone(group, withinMs)).toBe(true);
+  }
 });
 
 test("the key reaches git in its environment only, and the machine's own git settings play no part", async () => {
   const record = temporaryDirectory('werkflow-reader-git-record-');
   const machine = temporaryDirectory('werkflow-reader-machine-');
-  // Records each git call's arguments and the folder it leaves behind.
+  // Records each git call's arguments, the commands it starts and the folder it leaves behind.
   executable(
     join(machine, 'git'),
     `call="$(mktemp -d '${record}/call-XXXXXX')"
 printf '%s\\n' "$@" > "$call/arguments"
-PATH='${PATH}' git "$@"
+GIT_TRACE2_EVENT="$call/trace" PATH='${PATH}' git "$@"
 status=$?
 cp -R . "$call/folder"
 exit $status`,
@@ -412,24 +434,29 @@ exit $status`,
   const helper = executable(join(machine, 'helper'), `touch '${asked}'; echo username=x; echo password=x`);
   writeFileSync(join(machine, '.gitconfig'), `[credential]\n\thelper = ${helper}\n`);
   writeFileSync(join(machine, '.netrc'), 'machine 127.0.0.1 login x password x\n');
+  const TMPDIR = temporaryDirectory('werkflow-reader-temporary-');
   const env = {
     PATH: `${machine}:${PATH}`,
     HOME: machine,
+    TMPDIR,
     GIT_ASKPASS: helper,
     GIT_CONFIG_GLOBAL: join(machine, '.gitconfig'),
-    WERKFLOW_DATANORM_TOKEN: KEY,
+    GIT_TRACE_CURL: join(machine, 'curl-trace'),
+    GIT_TRACE_REDACT: '0',
   };
 
   const root = checkout();
-  await installWholesalerReader({ root, env, source: github() });
-  await failure(installWholesalerReader({ root, env, source: github('status/401') }));
+  expect(await installProcess({ root, source: github() }, env).ended).toBe(0);
+  expect(await installProcess({ root, source: github('status/401') }, env).ended).toBe(1);
+  // The folder git worked in is gone after a success and after a failure.
+  expect(readdirSync(TMPDIR)).toEqual([]);
 
   expect(requests.length).toBeGreaterThan(2);
   for (const { authorization } of requests) expect(authorization).toBe(`basic ${BASIC}`);
   expect(existsSync(asked)).toBe(false);
   const calls = readdirSync(record);
   expect(calls.length).toBeGreaterThan(4);
-  const files = [record, root].flatMap((folder) =>
+  const files = [record, root, machine].flatMap((folder) =>
     readdirSync(folder, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => join(entry.parentPath, entry.name)),
@@ -438,6 +465,8 @@ exit $status`,
   for (const file of files) {
     const content = readFileSync(file, 'latin1');
     for (const secret of [KEY, BASIC]) expect(content).not.toContain(secret);
+    // Git's own maintenance would outlive the fetch, outside the process group a stop reaches.
+    if (file.endsWith('trace')) expect(content).not.toContain('"maintenance"');
   }
 });
 

@@ -108,10 +108,12 @@ async function fetchReader(
     const environment = gitEnvironment(folder, path);
     const run = { folder, environment, source };
     await requireKeyConfiguration(run);
-    await git(run, ['init', '--quiet', '--bare', '--template=']);
-    await git({ ...run, environment: { ...environment, ...keyConfiguration(token, source.origin) } }, [
+    await git(run, ['init', '--quiet', '--bare', '--template=', '--object-format=sha1']);
+    await git({ ...run, environment: { ...environment, ...keyConfiguration(token, source) } }, [
       'fetch',
       '--quiet',
+      // Maintenance would leave git's process group, with the key in its environment.
+      '--no-auto-maintenance',
       '--no-tags',
       '--depth=1',
       `${source.origin}/${repository}`,
@@ -159,13 +161,16 @@ async function requireKeyConfiguration(run: GitRun): Promise<void> {
 }
 
 /** The key as a header for `origin` alone, in git's environment as .github/workflows/ci.yml passes it. */
-function keyConfiguration(token: string, origin: string): Record<string, string> {
+function keyConfiguration(token: string, { origin, timeoutMs }: ReaderSource): Record<string, string> {
   const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
   const entries = [
     [`http.${origin}/.extraheader`, `AUTHORIZATION: basic ${basic}`],
     // An empty value clears every helper, also one built into the machine's git.
     ['credential.helper', ''],
     ['http.followRedirects', 'false'],
+    // An installer that was killed stops nothing, so a git that gets no data ends by itself.
+    ['http.lowSpeedLimit', '1'],
+    ['http.lowSpeedTime', String(Math.ceil((2 * timeoutMs) / 1000))],
   ];
   const configuration: Record<string, string> = { GIT_CONFIG_COUNT: String(entries.length) };
   for (const [index, [key = '', value = '']] of entries.entries()) {
