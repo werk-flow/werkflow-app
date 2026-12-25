@@ -407,7 +407,7 @@ async function isolatedTests(): Promise<void> {
       await setAsideShownStop(stop);
       const aside = keyAt('2026-11-11T07:00:00.000Z', 'from-a-newer-version', 'werkflow:unsent:clock-aside:');
 
-      await removeShownTimeEvents(WORKER, [aside], CLOCKED_OUT);
+      await removeShownTimeEvents(WORKER, [aside], CLOCKED_OUT, 'deleted');
 
       expect(storage.has(aside)).toBe(false);
     });
