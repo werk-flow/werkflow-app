@@ -271,7 +271,7 @@ function assessmentArgs(
   };
 }
 
-/** The code of a refused occurrence update: a newer version, an occurrence that already started, or another failure. */
+/** The code of a refused visit or series save: a visit changed meanwhile, one that already started, or another failure. */
 function occurrenceUpdateFailure(message: string): string {
   if (message.includes('stale_planning_occurrence')) return 'stale_occurrence';
   if (message.includes('started_planning_occurrence_immutable')) return 'started_occurrence';
@@ -306,6 +306,7 @@ export async function updatePlanningCalendarEntry(
     return { success: false as const, error: 'not_found' };
   }
   // After the version, never beside it: people read before a newer version would pass its check and undo a change.
+  // A team edit changes them without a new version, so the save also names the people it read.
   const [{ data: currentAssignments, error: assignmentError }, selection] = await Promise.all([
     admin
       .from('planning_occurrence_assignments')
@@ -347,7 +348,10 @@ export async function updatePlanningCalendarEntry(
       p_actor_id: auth.context.userId,
       p_occurrence_id: occurrenceId,
       p_expected_version: occurrence.version,
-      p_occurrence: edit.materialized,
+      p_occurrence: {
+        ...edit.materialized,
+        expectedEmployeeRecordIds: currentAssignments.map((assignment) => assignment.employee_record_id),
+      },
       p_assignments: assignments,
       ...assessmentArgs(assessment, input.overrideReason),
     }),
@@ -393,6 +397,8 @@ async function resolveSeriesRescheduleAssignments(
 ): Promise<
   ActionResult<{
     people: ReturnType<typeof splitSourceAssignments>;
+    /** The people on the visit as read, which the save must still find there. */
+    expectedEmployeeRecordIds: string[];
     /** The selected people's records, when the edit selects them. */
     records: AssessedRecord[] | undefined;
   }>
@@ -415,6 +421,7 @@ async function resolveSeriesRescheduleAssignments(
     people: selection.selected
       ? { teamIds: [], directAssignments: selection.selected.assignments }
       : splitSourceAssignments(assignmentRows),
+    expectedEmployeeRecordIds: assignmentRows.map((assignment) => assignment.employee_record_id),
     records: selection.selected?.records,
   };
 }
@@ -503,6 +510,7 @@ export async function reschedulePlanningSeries(
       p_series: {
         ...plan.draft,
         generatedThroughLocal: occurrences.at(-1)?.identityOriginalStartLocal ?? null,
+        expectedEmployeeRecordIds: resolution.expectedEmployeeRecordIds,
       },
       p_occurrences: occurrences,
       p_assignments: assignments,
@@ -511,7 +519,7 @@ export async function reschedulePlanningSeries(
   );
   if (error) {
     logError('Failed to reschedule planning series', error);
-    return { success: false as const, error: 'update_failed' };
+    return { success: false as const, error: occurrenceUpdateFailure(error.message) };
   }
   return { success: true as const, occurrenceIds: data ?? [] };
 }
