@@ -562,6 +562,35 @@ if (hasFlock()) {
     expect(await printed(uncounted, 'uncounted waits: ps')).not.toContain('took');
   });
 
+  // werk-flow/werkflow-app#1473: two lints of a few files ran beside a Next build and stalled the PC.
+  test('bun run lint of one file waits for the slot of a heavy command where the machine has no room for both', async () => {
+    const directory = slotDirectory();
+    await held(directory, 0, owner().pid);
+    const watch = join(directory, 'watch.py');
+    const room = { available: 4.9 * GIB, floor: 0.96 * GIB, blocked: null, alerted: false, watching: true };
+    // The load line is out of reach, so memory alone decides on any machine that runs this test.
+    writeFileSync(watch, `CLEAR_LOAD_PER_CORE = 1000000\nprint(${JSON.stringify(JSON.stringify(room))})\n`);
+    // With --version a lint that does not wait ends at once instead of loading the whole program.
+    const lint = spawn(
+      process.execPath,
+      ['scripts/lint.ts', '--version', 'lib/testing/runner/error-code.ts'],
+      {
+        cwd: resolve(import.meta.dir, '../../..'),
+        env: {
+          ...process.env,
+          CI: '',
+          [HEAVY_SLOT_VARIABLE]: '',
+          WERKFLOW_HEAVY_SLOT_DIR: directory,
+          WERKFLOW_LOAD_WATCH: watch,
+        },
+        stdio: ['ignore', 'pipe', 'inherit'],
+      },
+    );
+    processes.push(lint);
+    const ended = exited(lint).then((code) => `the lint ended with ${code} and did not wait`);
+    expect(await Promise.race([printed(lint, '[heavy-slot] '), ended])).toContain(' waits: ');
+  });
+
   test('a stale slot file that names the waiter itself does not block it', async () => {
     const directory = slotDirectory();
     const count = heavySlotCount(totalmem(), UNWATCHED);
