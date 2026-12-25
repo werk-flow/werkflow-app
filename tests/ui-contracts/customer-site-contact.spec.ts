@@ -131,9 +131,17 @@ test('a lost answer keeps the Kontaktvorgaben and the Kontaktpräferenz open for
     await answerHeldWrite(page, null);
     await expect(dialog).toHaveCount(0);
   }
-  const inputs = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
-  expect(inputs[1], 'the repeat sends the same settings').toEqual(inputs[0]);
-  expect(inputs[3], 'the repeat sends the same preference').toEqual(inputs[2]);
+  const sent = await page.evaluate(() =>
+    window.uiContractWrites.calls.map(({ input }) =>
+      Array.isArray(input)
+        ? { values: JSON.stringify(input.slice(0, -1)), repeat: input.at(-1) === true }
+        : null,
+    ),
+  );
+  expect(sent[1]?.values, 'the repeat sends the same settings').toBe(sent[0]?.values);
+  expect(sent[3]?.values, 'the repeat sends the same preference').toBe(sent[2]?.values);
+  // A repeat says so, and the server then writes no second history entry.
+  expect(sent.map((call) => call?.repeat)).toEqual([false, true, false, true]);
 });
 
 const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
