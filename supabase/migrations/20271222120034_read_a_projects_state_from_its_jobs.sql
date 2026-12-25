@@ -21,6 +21,7 @@
 -- also writes the open jobs, so it takes the stronger lock at once: raising a share
 -- lock later waits for a visit or a time entry that refers to the job, while that
 -- save waits for the share lock.
+-- It holds the responsible person before that, as the clock does.
 --
 -- A project with its own state and one without jobs keep their behaviour. An old
 -- status no longer outvotes the jobs of a project without its own state.
@@ -278,11 +279,13 @@ begin
     where m.organization_id = p_organization_id and m.user_id = p_actor_id
       and m.role in ('admin', 'buero')
   ) then raise exception 'work_parking_not_authorized'; end if;
-  if not exists (
-    select 1 from public.employee_records e
-    where e.id = p_responsible_employee_record_id
-      and e.organization_id = p_organization_id and e.user_id is not null
-  ) then raise exception 'work_blocker_owner_invalid'; end if;
+  -- Held before the project and its jobs, because the blockers below refer to this
+  -- person: the clock locks the person first and then the job.
+  perform 1 from public.employee_records e
+  where e.id = p_responsible_employee_record_id
+    and e.organization_id = p_organization_id and e.user_id is not null
+  for key share;
+  if not found then raise exception 'work_blocker_owner_invalid'; end if;
 
   if p_target_type = 'job' then
     select * into v_job from public.jobs j

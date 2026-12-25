@@ -16,14 +16,14 @@ import {
 // 2. A function that writes and compares execution_state_override with a state.
 //    A trigger compares its own row, and a list may sort by the column.
 // 3. A function that writes and compares projects.status_override with a status.
-//    Setting the column is no comparison.
+// What an update sets is no comparison. A value copied into a variable first, or
+// compared with another column, passes: review holds that.
 const RULE = 'app_private.resolve_project_execution_state';
 const OLD_STATUS_RULE = 'app_private.resolve_legacy_project_execution_state';
-const OWN_STATE_COMPARED =
-  /\bexecution_state_override\s*(?:=|<>|!=|(?:not\s+)?in\s*\(|is\s+(?:not\s+)?distinct\s+from)\s*'/;
-
-const OLD_STATUS_COMPARED =
-  /(?<!\bset\s+)\bstatus_override\s*(?:=|<>|!=|(?:not\s+)?in\s*\(|is\s+(?:not\s+)?distinct\s+from)\s*'/;
+const UPDATE_SET = /\bupdate\s+[\w.]+(?:\s+\w+)?\s+set\b[^;]*?(?=\bwhere\b|\bfrom\b|;)/g;
+// The column, a cast, the end of a coalesce with a default, then the comparison.
+const COMPARED =
+  /\b(?:execution_state|status)_override(?:::[\w.]+)?(?:\s*,\s*'\w*'(?:::[\w.]+)?\s*\))?\s*(?:(?:=|<>|!=|(?:not\s+)?in\s*\(|is\s+(?:not\s+)?distinct\s+from)\s*'|when\s+')/;
 
 /** Reads past the rule until its own fix (werk-flow/werkflow-planning#1326). */
 const KNOWN_BREACHES = [/^public\.apply_work_template_unserialized\(/];
@@ -36,7 +36,7 @@ function readsPastTheRule(functions: readonly DatabaseFunction[]): string[] {
         name !== RULE &&
         name !== OLD_STATUS_RULE &&
         (body.includes('resolve_legacy_project_execution_state') ||
-          (!isTrigger && !isReadOnly && (OWN_STATE_COMPARED.test(body) || OLD_STATUS_COMPARED.test(body)))),
+          (!isTrigger && !isReadOnly && COMPARED.test(body.replace(UPDATE_SET, '')))),
     )
     .map(({ signature }) => signature)
     .sort();
@@ -79,6 +79,9 @@ describe("a project's work state has one rule", () => {
       `v_project.execution_state_override is not distinct from 'cancelled'`,
       `v_project.status_override is not distinct from 'abgeschlossen'`,
       `v_project.status_override = 'abgeschlossen'`,
+      `v_project.execution_state_override::text = 'cancelled'`,
+      `coalesce(v_project.execution_state_override, 'not_started') = 'cancelled'`,
+      `case v_project.status_override when 'abgeschlossen' then true else false end`,
     ])
       expect(findings(read)).toEqual(['public.probe(uuid)']);
     // The old status misleads a read-only function as well.
@@ -93,5 +96,10 @@ describe("a project's work state has one rule", () => {
   test('the rule itself and a check for an own state pass', () => {
     expect(findings(`app_private.resolve_project_execution_state(v_project.id) = 'cancelled'`)).toEqual([]);
     expect(findings('v_project.execution_state_override is null')).toEqual([]);
+    expect(
+      findings(`true then
+        update public.projects set updated_at = now(), status_override = 'geparkt',
+          execution_state_override = 'cancelled' where id = p_project_id; end if; if false`),
+    ).toEqual([]);
   });
 });

@@ -6,6 +6,8 @@
 -- 2. A row that only refers to a job is being added: the reservation and the
 --    order go through at once. Parking writes the job too, so it is refused at
 --    once instead of waiting for that row.
+-- 3. The clock holds the responsible person and goes on to a job: parking waits
+--    for the person and holds no job meanwhile.
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -140,6 +142,8 @@ declare
   v_call text;
   v_connection text;
   v_failure text;
+  v_job_pid integer;
+  v_call_pid integer;
 begin
   -- 1. The cancellation of the last open job has not committed yet.
   perform dblink_exec('state_job', 'begin');
@@ -180,6 +184,36 @@ begin
     end if;
   end loop;
   perform dblink_exec('state_job', 'rollback');
+
+  -- 3. The clock takes the person first, then the job.
+  perform dblink_exec('state_job', 'begin');
+  perform * from dblink('state_job', $person$
+    select id::text from public.employee_records
+    where organization_id = '12551000-0000-4000-8000-000000000010'
+      and user_id = '12551000-0000-4000-8000-000000000001' for update
+  $person$) as person(id text);
+  select pid into v_job_pid from dblink('state_job', 'select pg_backend_pid()') as session(pid integer);
+  select pid into v_call_pid from dblink('state_call', 'select pg_backend_pid()') as session(pid integer);
+  perform dblink_exec('state_call', 'begin');
+  perform dblink_send_query('state_call', pg_temp.call_statement('parking'));
+  while not v_job_pid = any(pg_blocking_pids(v_call_pid)) loop
+    if dblink_is_busy('state_call') = 0 then
+      raise exception 'the parking did not wait for the responsible person';
+    end if;
+  end loop;
+  -- Fails at once when parking already holds the job.
+  perform * from dblink('state_job', $job$
+    select id::text from public.jobs
+    where id = '12551000-0000-4000-8000-000000000052' for no key update nowait
+  $job$) as job(id text);
+  perform dblink_exec('state_job', 'rollback');
+  perform * from dblink_get_result('state_call', false) as result(answer text);
+  v_end := dblink_error_message('state_call');
+  perform * from dblink_get_result('state_call', false) as result(answer text);
+  perform dblink_exec('state_call', 'rollback');
+  if v_end is distinct from 'OK' then
+    raise exception 'the parking after the clock was refused: %', v_end;
+  end if;
 
   -- Control: with no session in the way the change by hand goes through too.
   v_end := pg_temp.end_of_call('change by hand');
