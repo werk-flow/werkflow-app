@@ -30,9 +30,8 @@ test("@AUDIT-LAYOUT-SKELETON job a navigation never shows a parent route's skele
 }) => {
   const page = await rolePage('buero');
   const job = await surfaceDestination('/auftraege/[jobNumber]', page, world, businessDate);
-  const handover = await surfaceDestination('/auftraege/[jobNumber]/uebergabe', page, world, businessDate);
   for (const { parent, child } of [
-    { parent: job.route, child: handover.route },
+    { parent: job.route, child: `${job.route}/uebergabe` },
     { parent: '/auftraege', child: job.route },
   ]) {
     await expectNoParentSkeleton(page, { parent, child });

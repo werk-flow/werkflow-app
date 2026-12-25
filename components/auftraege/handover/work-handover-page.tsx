@@ -1,15 +1,15 @@
 import type { ReactElement } from 'react';
 import { redirect } from 'next/navigation';
 
-import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { phoneHref } from '@/components/on-call/on-call-labels';
+import { RecordPage } from '@/components/shared/record-page';
 import type { ActionFailure } from '@/lib/action-result';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
+import { workHandoverFacts } from './work-handover-facts';
 import { workHandoverGatesOf } from './work-handover-gates';
 import { WorkHandoverNextStep } from './work-handover-next-step';
-import { WorkHandoverSection } from './work-handover-review';
+import { WorkHandoverReviewContent } from './work-handover-review';
 
 // The handover is not there for this caller: a bad route value, a missing target,
 // no handover review responsibility, or no session or organization.
@@ -21,7 +21,7 @@ const HANDOVER_ABSENT_CODES: ReadonlySet<string> = new Set([
   'no_active_org',
 ]);
 
-/** A handover route: the workspace, the job list for a missing handover, or the failed read with retry. */
+/** A handover route: the review, the job list for a missing one, or the failed read with the way back and a retry. */
 export function WorkHandoverPage({
   result,
 }: {
@@ -29,7 +29,14 @@ export function WorkHandoverPage({
 }): ReactElement {
   if (!result.success) {
     if (HANDOVER_ABSENT_CODES.has(result.error)) redirect('/auftraege');
-    return <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />;
+    return (
+      <RecordPage
+        variant="standard"
+        back={{ label: 'Aufträge', href: '/auftraege' }}
+        number="Übergabe"
+        state={{ kind: 'failed', message: 'Die Übergabe konnte nicht geladen werden' }}
+      />
+    );
   }
   const { workspace } = result;
   const { targetType, targetId, targetSnapshot } = workspace;
@@ -38,22 +45,18 @@ export function WorkHandoverPage({
     targetType === 'job'
       ? jobDetailHref({ id: targetId, jobNumber: targetSnapshot.number })
       : projectDetailHref({ id: targetId, projectNumber: targetSnapshot.number });
+  const { contactPhone, siteAddress } = targetSnapshot;
   return (
-    <PageShell>
-      <DetailPageHeader
-        breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }, { label: 'Übergabeprüfung' }]}
-        title={workspace.targetSnapshot.title}
-        subtitle={
-          workspace.targetSnapshot.number ? `Übergabe ${workspace.targetSnapshot.number}` : 'Übergabeprüfung'
-        }
-      />
-      <PageBody maxWidth="wide">
-        <WorkHandoverSection
-          initialWorkspace={workspace}
-          gates={workHandoverGatesOf(workspace.gateSnapshot)}
-          nextStep={<WorkHandoverNextStep targetType={targetType} href={workHref} />}
-        />
-      </PageBody>
-    </PageShell>
+    <WorkHandoverReviewContent
+      initialWorkspace={workspace}
+      gates={workHandoverGatesOf(workspace.gateSnapshot)}
+      facts={workHandoverFacts(workspace)}
+      nextStep={<WorkHandoverNextStep targetType={targetType} href={workHref} />}
+      links={{
+        work: workHref,
+        call: contactPhone && phoneHref(contactPhone),
+        route: siteAddress && `geo:0,0?q=${encodeURIComponent(siteAddress)}`,
+      }}
+    />
   );
 }

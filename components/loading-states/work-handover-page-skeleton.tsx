@@ -1,59 +1,69 @@
+'use client';
+
 import type { ReactElement } from 'react';
-import { Save } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Eye, Navigation, Phone, Save } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 
-import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Section } from '@/components/shared/section';
-import { Card } from '@/components/ui/card';
-import { ListRow } from '@/components/ui/list-row';
-import { Skeleton } from '@/components/ui/skeleton';
+import {
+  HandoverChecksSkeleton,
+  HandoverCustomerSkeleton,
+  HandoverHintsSkeleton,
+  HandoverLinesSkeleton,
+  HandoverNoteSkeleton,
+  HandoverSourcesSkeleton,
+} from '@/components/auftraege/handover/work-handover-skeletons';
+import { RecordPage } from '@/components/shared/record-page';
 
-/** Route loading state of every handover page: the shell, header and section card of `WorkHandoverPage`. */
+const loading = (id: string, title: string, skeleton: ReactElement) => ({
+  id,
+  title,
+  state: { kind: 'loading' as const, skeleton },
+});
+
+/** Route loading state of every handover page: the frame and the sections of `WorkHandoverReviewContent`. */
 export function WorkHandoverPageSkeleton(): ReactElement {
+  // A loading file receives no params; its path tells the job from the project.
+  const project = /\/uebergaben\/projekt\/|\/projekt\/[^/]+\/uebergabe$/.test(usePathname());
   return (
-    <PageShell>
-      <DetailPageHeader
-        breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }, { label: 'Übergabeprüfung' }]}
-        title={<Skeleton className="h-7 w-64 max-w-full" />}
-        subtitle="Übergabeprüfung"
-      />
-      <PageBody maxWidth="wide">
-        <Card className="gap-0 border py-0" role="status" aria-label="Übergabe wird geladen">
-          <div className="space-y-5 p-4 sm:p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-semibold">Übergabe an das Büro</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Kundenfähige Inhalte auswählen, prüfen und als unveränderliche Freigabe sichern.
-                </p>
-              </div>
-              <Skeleton className="h-5 w-20 rounded-full" />
-            </div>
-            <Section
-              title="Inhalte der nächsten Freigabe"
-              count={null}
-              action={{ label: 'Entwurf speichern', icon: Save, onClick: () => undefined }}
-              note="Arbeitsnachweise sind intern freigegeben. Dokumente müssen für das Kundenpaket bewusst ausgewählt werden."
-              state={{
-                kind: 'loading',
-                skeleton: (
-                  <div className="divide-y">
-                    {Array.from({ length: 4 }).map((_, index) => (
-                      <ListRow key={index} variant="record" skeleton className="flex items-start gap-3">
-                        <Skeleton className="size-4.5" />
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <Skeleton className="h-4 w-56 max-w-full" />
-                          <Skeleton className="h-4 w-80 max-w-full" />
-                        </div>
-                      </ListRow>
-                    ))}
-                  </div>
-                ),
-              }}
-            />
-          </div>
-        </Card>
-      </PageBody>
-    </PageShell>
+    <RecordPage
+      variant="standard"
+      back={{ label: 'Aufträge', href: '/auftraege' }}
+      number="Übergabe"
+      state={{
+        kind: 'loading',
+        badges: true,
+        customer: true,
+        address: true,
+        action: { label: project ? 'Projekt öffnen' : 'Auftrag öffnen', icon: ExternalLink },
+        quick: [
+          { label: 'Anrufen', icon: Phone },
+          { label: 'Route', icon: Navigation },
+        ],
+        next: {
+          action: { label: 'Freigeben und übergeben', icon: CheckCircle2 },
+          detail: 'Kundenfähige Inhalte auswählen, prüfen und als unveränderliche Freigabe sichern.',
+          hint: 'Wähle unten mindestens einen Inhalt aus. Dann öffnest du die Vorschau und gibst frei.',
+          secondary: [{ label: 'Vorschau öffnen', icon: Eye }],
+        },
+        facts: [
+          loading('kunde', 'Kunde', <HandoverCustomerSkeleton />),
+          loading('einsatzort', 'Einsatzort', <HandoverLinesSkeleton widths={['w-1/2', 'w-3/4']} />),
+          loading('arbeit', project ? 'Projekt' : 'Auftrag', <HandoverLinesSkeleton widths={['w-2/3']} />),
+        ],
+        main: [
+          loading('pruefungen', 'Abschlussprüfungen', <HandoverChecksSkeleton />),
+          {
+            ...loading('inhalte', 'Inhalte der nächsten Freigabe', <HandoverSourcesSkeleton />),
+            count: null,
+            note: 'Arbeitsnachweise sind intern freigegeben. Dokumente müssen für das Kundenpaket bewusst ausgewählt werden.',
+            action: { label: 'Entwurf speichern', icon: Save, onClick: () => undefined, disabled: true },
+          },
+          loading('freigabe', 'Freigabe', <HandoverNoteSkeleton />),
+        ],
+        side: {
+          afterMain: [loading('hinweise', 'Hinweise', <HandoverHintsSkeleton />)],
+        },
+      }}
+    />
   );
 }

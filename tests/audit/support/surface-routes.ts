@@ -8,9 +8,11 @@ import {
   periodOpenLinks,
   TIME_ACCOUNT_COPY,
 } from '../../golden/support/steps/time-tracking';
+import { getJobIdByNumber } from '../../golden/support/db/work';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
+import { AUDIT_HANDOVER, ensureAuditHandover } from './handover-fixtures';
 import { ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
@@ -41,6 +43,30 @@ const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
 
 function isDynamicRoute(route: InventoriedRoute): route is DynamicPhoneRoute {
   return DYNAMIC_ROUTES.has(route);
+}
+
+/** Each way into a handover review, on finished work that the office can review. */
+async function handoverDestination(
+  pattern: Extract<DynamicPhoneRoute, `${string}/uebergabe` | `/auftraege/uebergaben/${string}`>,
+  world: TestWorld,
+): Promise<{ route: string; heading: string }> {
+  await ensureAuditHandover(world);
+  const { job, nestedJob, project } = AUDIT_HANDOVER;
+  switch (pattern) {
+    case '/auftraege/[jobNumber]/uebergabe':
+      return { route: `/auftraege/${job.number}/uebergabe`, heading: job.title };
+    case '/auftraege/projekt/[projectNumber]/uebergabe':
+      return { route: `/auftraege/projekt/${project.number}/uebergabe`, heading: project.name };
+    case '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe':
+      return {
+        route: `/auftraege/projekt/${project.number}/${nestedJob.number}/uebergabe`,
+        heading: nestedJob.title,
+      };
+    case '/auftraege/uebergaben/[targetType]/[targetId]': {
+      const jobId = await getJobIdByNumber(world.orgId, job.number);
+      return { route: `/auftraege/uebergaben/auftrag/${jobId}`, heading: job.title };
+    }
+  }
 }
 
 /** Resolves an inventoried route or detail pattern to the page the audit opens in this world. */
@@ -123,20 +149,11 @@ export async function detailDestination(
       return { route: `/service/faelle/${details.caseNumber}`, heading: names.serviceCase };
     case '/auftraege/[jobNumber]':
       return { route: `/auftraege/${details.jobNumber}`, heading: names.job };
-    case '/auftraege/[jobNumber]/uebergabe':
-      return { route: `/auftraege/${details.jobNumber}/uebergabe`, heading: names.job };
     case '/auftraege/projekt/[projectNumber]':
       return { route: `/auftraege/projekt/${details.projectNumber}`, heading: names.project };
-    case '/auftraege/projekt/[projectNumber]/uebergabe':
-      return { route: `/auftraege/projekt/${details.projectNumber}/uebergabe`, heading: names.project };
     case '/auftraege/projekt/[projectNumber]/[jobNumber]':
       return {
         route: `/auftraege/projekt/${details.projectNumber}/${details.nestedJobNumber}`,
-        heading: names.nestedJob,
-      };
-    case '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe':
-      return {
-        route: `/auftraege/projekt/${details.projectNumber}/${details.nestedJobNumber}/uebergabe`,
         heading: names.nestedJob,
       };
     case '/angebote/[offerId]':
@@ -144,8 +161,11 @@ export async function detailDestination(
     case '/rechnungen/[invoiceId]':
       // A draft has no number: its page is titled „Rechnungsentwurf“.
       return { route: `/rechnungen/${details.invoiceId}`, heading: 'Rechnungsentwurf' };
+    case '/auftraege/[jobNumber]/uebergabe':
+    case '/auftraege/projekt/[projectNumber]/uebergabe':
+    case '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe':
     case '/auftraege/uebergaben/[targetType]/[targetId]':
-      return { route: `/auftraege/uebergaben/auftrag/${details.jobId}`, heading: names.job };
+      return handoverDestination(pattern, world);
     case '/auftraege/abrechnung/[targetType]/[targetId]':
       return { route: `/auftraege/abrechnung/auftrag/${details.jobId}`, heading: names.job };
   }

@@ -10,7 +10,7 @@ const SECTION_OWNERS: Record<string, { path: string; helper: string }> = {
     path: 'tests/golden/support/spec-helpers/work-artifact-dialog.ts',
     helper: 'workArtifactsSection',
   },
-  'work-handover-section': { path: 'tests/golden/support/steps/work.ts', helper: 'workHandoverSection' },
+  'work-handover-next': { path: 'tests/golden/support/steps/work.ts', helper: 'workHandoverSection' },
   'job-dispatch-section': { path: 'tests/golden/support/steps/dispatch.ts', helper: 'jobDispatchSection' },
   'work-lifecycle-card': { path: 'tests/golden/support/steps/work.ts', helper: 'workLifecycleCard' },
 };
@@ -360,7 +360,7 @@ test('artifact locator guard rejects positive raw selectors and filtered privacy
     `await expect(outsiderPage.getByTestId('work-artifacts-section').filter({visible:true})).toHaveCount(0);`,
     `await expect(page.getByRole('main').getByTestId('work-artifacts-section')).toHaveCount(0);`,
     `{ const pack = page.getByTestId('field-work-pack'); pack.getByTestId('work-artifacts-section'); }`,
-    `await page.getByTestId('work-handover-section').getByRole('button').click();`,
+    `await page.getByTestId('work-handover-next').getByRole('button').click();`,
     `await expect(page.getByTestId('job-dispatch-section')).toBeVisible();`,
   ])
     expect(unownedArtifactLocators(source)).toEqual([1]);
@@ -370,7 +370,7 @@ test('artifact locator guard preserves explicit whole-DOM privacy absence and sh
   expect(
     unownedArtifactLocators(`
     await expect(outsiderPage.getByTestId('work-artifacts-section')).toHaveCount(0);
-    await expect(outsiderPage.getByTestId('work-handover-section')).toHaveCount(0);
+    await expect(outsiderPage.getByTestId('work-handover-next')).toHaveCount(0);
     await expect(outsiderPage.getByTestId('job-dispatch-section')).toHaveCount(0);
     await workArtifactsSection(employeePage).getByRole('button', {name:'Neu'}).click();
     {

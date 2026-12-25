@@ -125,8 +125,12 @@ type LifecycleRefusal = Parameters<typeof workLifecycleErrorMessage>[0];
 /** States from which a button moves the work into execution. */
 const INTO_EXECUTION_ORIGINS = ['not_started', 'interrupted', 'execution_complete'] as const;
 
+/** The loaded handover review: its state, next step, sections, fields and answers. The page before it can stay hidden in the same main. */
 export function workHandoverSection(page: Page): Locator {
-  return page.getByRole('main').getByTestId('work-handover-section');
+  return page
+    .getByRole('main')
+    .getByTestId('work-handover-next')
+    .locator('xpath=ancestor::*[@data-pattern="record-page"]');
 }
 
 export function workLifecycleCard(page: Page): Locator {
@@ -1235,7 +1239,7 @@ export async function fillJobNumber(field: Locator, jobNumber: string): Promise<
 }
 
 // ---------------------------------------------------------------------------
-// Handover review (P1-17): the section on the Übergabe page and the summary
+// Handover review (P1-17): the Übergabe page and the summary
 // card on the work page.
 
 const HANDOVER_COPY = {

@@ -27,6 +27,41 @@
     "components/auftraege/forms/create-job-form-content.tsx",
     "components/auftraege/forms/create-job-form-sections.tsx"
   ],
+  "buero-uebergabe-auftrag": [
+    "app/(app)/auftraege/uebergaben/[targetType]/[targetId]/page.tsx",
+    "app/(app)/auftraege/uebergaben/[targetType]/[targetId]/loading.tsx",
+    "components/auftraege/handover/work-handover-page.tsx",
+    "components/auftraege/handover/work-handover-review.tsx",
+    "components/loading-states/work-handover-page-skeleton.tsx"
+  ],
+  "buero-uebergabe-projekt": [
+    "app/(app)/auftraege/uebergaben/[targetType]/[targetId]/page.tsx",
+    "app/(app)/auftraege/uebergaben/[targetType]/[targetId]/loading.tsx",
+    "components/auftraege/handover/work-handover-page.tsx",
+    "components/auftraege/handover/work-handover-review.tsx",
+    "components/loading-states/work-handover-page-skeleton.tsx"
+  ],
+  "admin-auftrag-uebergabe": [
+    "app/(app)/auftraege/(uebergabe)/[jobNumber]/uebergabe/page.tsx",
+    "app/(app)/auftraege/(uebergabe)/[jobNumber]/uebergabe/loading.tsx",
+    "components/auftraege/handover/work-handover-page.tsx",
+    "components/auftraege/handover/work-handover-review.tsx",
+    "components/loading-states/work-handover-page-skeleton.tsx"
+  ],
+  "admin-projekt-uebergabe": [
+    "app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/uebergabe/page.tsx",
+    "app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/uebergabe/loading.tsx",
+    "components/auftraege/handover/work-handover-page.tsx",
+    "components/auftraege/handover/work-handover-review.tsx",
+    "components/loading-states/work-handover-page-skeleton.tsx"
+  ],
+  "admin-projektauftrag-uebergabe": [
+    "app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/[jobNumber]/uebergabe/page.tsx",
+    "app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/[jobNumber]/uebergabe/loading.tsx",
+    "components/auftraege/handover/work-handover-page.tsx",
+    "components/auftraege/handover/work-handover-review.tsx",
+    "components/loading-states/work-handover-page-skeleton.tsx"
+  ],
   "admin-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-auftrag": ["components/ki/ki-panel.tsx"],
   "admin-ki-fehler": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],

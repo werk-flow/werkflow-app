@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 
+import { workHandoverFacts } from '@/components/auftraege/handover/work-handover-facts';
 import type { WorkHandoverGates } from '@/components/auftraege/handover/work-handover-gates';
 import { WorkHandoverNextStep } from '@/components/auftraege/handover/work-handover-next-step';
-import { WorkHandoverSection } from '@/components/auftraege/handover/work-handover-review';
+import { WorkHandoverReviewContent } from '@/components/auftraege/handover/work-handover-review';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 
 declare global {
@@ -30,12 +31,12 @@ function firstOpenWorkspace(withSources: boolean): WorkHandoverWorkspace {
       number: 'AUF-2026-163',
       title: 'Thermostat tauschen',
       customerName: 'Familie Muster',
-      contactName: null,
-      contactRole: null,
+      contactName: 'Erika Muster',
+      contactRole: 'Hausverwaltung',
       contactEmail: null,
-      contactPhone: null,
-      siteName: null,
-      siteAddress: null,
+      contactPhone: '+49 561 5550142',
+      siteName: 'Wohnhaus',
+      siteAddress: 'Musterweg 1, 34117 Kassel',
     },
     executionState: 'execution_complete',
     executionVersion: 3,
@@ -87,10 +88,12 @@ export function WorkHandoverContractFixture(): React.JSX.Element {
   return (
     <main>
       <h1>Komponentenverträge</h1>
-      <WorkHandoverSection
+      <WorkHandoverReviewContent
         initialWorkspace={workspace}
         gates={gates}
+        facts={workHandoverFacts(workspace)}
         nextStep={<WorkHandoverNextStep targetType={workspace.targetType} href="/auftraege/AUF-2026-163" />}
+        links={{ work: '/auftraege/AUF-2026-163', call: 'tel:+495615550142', route: 'geo:0,0?q=Musterweg' }}
       />
     </main>
   );

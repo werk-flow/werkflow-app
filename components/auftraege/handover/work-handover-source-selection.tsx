@@ -3,21 +3,13 @@
 import type { ReactElement } from 'react';
 import { Save } from 'lucide-react';
 
-import { Section } from '@/components/shared/section';
 import { Label } from '@/components/ui/label';
 import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { ListRow } from '@/components/ui/list-row';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkHandoverReview } from './use-work-handover-review';
-import type { WorkHandoverActions } from './work-handover-actions';
-import { FeedbackText } from './work-handover-feedback';
-
-type WorkHandoverSourceSelectionProps = {
-  initialWorkspace: WorkHandoverWorkspace;
-  nextStep: ReactElement;
-  review: WorkHandoverReview;
-  actions: WorkHandoverActions;
-};
+import type { WorkHandoverParts, WorkHandoverSection } from './work-handover-actions';
+import { FeedbackText, StaleSourceNotice } from './work-handover-feedback';
 
 /** The approved contents as a checklist; the whole label toggles its row. */
 function WorkHandoverSourceList({
@@ -60,38 +52,38 @@ function WorkHandoverSourceList({
 }
 
 /** What the next release contains, with the draft's own save beside the heading. */
-export function WorkHandoverSourceSelection({
+export function sourceSection({
   initialWorkspace,
   nextStep,
   review,
   actions,
-}: WorkHandoverSourceSelectionProps) {
+}: WorkHandoverParts & { nextStep: ReactElement }): WorkHandoverSection {
   const { isBusy, anyBusy, feedbackFor } = review;
   const { availableSources, staleSourceCount } = initialWorkspace;
   const hasSources = availableSources.length > 0;
-  return (
-    <Section
-      title="Inhalte der nächsten Freigabe"
-      note="Arbeitsnachweise sind intern freigegeben. Dokumente müssen für das Kundenpaket bewusst ausgewählt werden."
-      {...(hasSources && { count: availableSources.length })}
-      {...((hasSources || staleSourceCount > 0) && {
-        action: {
-          label: 'Entwurf speichern',
-          icon: Save,
-          onClick: actions.saveDraft,
-          pending: isBusy('draft'),
-          disabled: anyBusy,
-        },
-      })}
-      state={{
-        kind: 'ready',
-        content: (
-          <>
-            <FeedbackText feedback={feedbackFor('draft')} />
-            {hasSources ? <WorkHandoverSourceList sources={availableSources} review={review} /> : nextStep}
-          </>
-        ),
-      }}
-    />
-  );
+  return {
+    id: 'inhalte',
+    title: 'Inhalte der nächsten Freigabe',
+    note: 'Arbeitsnachweise sind intern freigegeben. Dokumente müssen für das Kundenpaket bewusst ausgewählt werden.',
+    ...(hasSources && { count: availableSources.length }),
+    ...((hasSources || staleSourceCount > 0) && {
+      action: {
+        label: 'Entwurf speichern',
+        icon: Save,
+        onClick: actions.saveDraft,
+        pending: isBusy('draft'),
+        disabled: anyBusy,
+      },
+    }),
+    state: {
+      kind: 'ready',
+      content: (
+        <>
+          <StaleSourceNotice count={staleSourceCount} />
+          <FeedbackText feedback={feedbackFor('draft')} />
+          {hasSources ? <WorkHandoverSourceList sources={availableSources} review={review} /> : nextStep}
+        </>
+      ),
+    },
+  };
 }

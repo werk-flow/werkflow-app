@@ -1,5 +1,6 @@
 'use client';
 
+import type { RecordGroups } from '@/components/shared/record-groups';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 import {
   previewWorkHandover,
@@ -94,26 +95,31 @@ function createHandoverPreview(context: WorkHandoverWriteContext): void {
     documentLinkId: crypto.randomUUID(),
   };
   void runHandoverTask('preview', async () => {
-    const savedVersion = needsDraftSave ? await persistHandoverDraft(context, 'preview') : packageVersion;
-    if (savedVersion === null) {
+    try {
+      const savedVersion = needsDraftSave ? await persistHandoverDraft(context, 'preview') : packageVersion;
+      if (savedVersion === null) {
+        previewWindow.close();
+        return;
+      }
+      const result = await previewWorkHandover({
+        targetType: initialWorkspace.targetType,
+        targetId: initialWorkspace.targetId,
+        packageId: initialWorkspace.packageId,
+        expectedPackageVersion: savedVersion,
+        releaseId: identity.releaseId,
+      });
+      if (!result.success) {
+        previewWindow.close();
+        failWithCode('preview', result.error);
+        return;
+      }
+      setPreview({ ...identity, contentHash: result.contentHash, packageVersion: savedVersion });
+      renderHtmlPreview(previewWindow, result.html);
+      succeed('preview', 'Vorschau erstellt. Prüfe das geöffnete Dokument vor der Freigabe.');
+    } catch (unanswered) {
       previewWindow.close();
-      return;
+      throw unanswered;
     }
-    const result = await previewWorkHandover({
-      targetType: initialWorkspace.targetType,
-      targetId: initialWorkspace.targetId,
-      packageId: initialWorkspace.packageId,
-      expectedPackageVersion: savedVersion,
-      releaseId: identity.releaseId,
-    });
-    if (!result.success) {
-      previewWindow.close();
-      failWithCode('preview', result.error);
-      return;
-    }
-    setPreview({ ...identity, contentHash: result.contentHash, packageVersion: savedVersion });
-    renderHtmlPreview(previewWindow, result.html);
-    succeed('preview', 'Vorschau erstellt. Prüfe das geöffnete Dokument vor der Freigabe.');
   });
 }
 
@@ -219,7 +225,7 @@ function downloadHandoverReleaseDocument(review: WorkHandoverReview, documentId:
   });
 }
 
-/** The writes of the handover card, bound to the current render's review state. */
+/** The writes of the handover review, bound to the current render's review state. */
 export function createWorkHandoverActions(
   initialWorkspace: WorkHandoverWorkspace,
   review: WorkHandoverReview,
@@ -249,3 +255,7 @@ export function createWorkHandoverActions(
 }
 
 export type WorkHandoverActions = ReturnType<typeof createWorkHandoverActions>;
+
+/** What each section of the review is built from. */
+export type WorkHandoverParts = WorkHandoverWriteContext & { actions: WorkHandoverActions };
+export type WorkHandoverSection = NonNullable<RecordGroups['main']>[number];

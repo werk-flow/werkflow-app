@@ -4,10 +4,13 @@ import { classifyRouteRequest, type RouteRequestKind } from '../../../lib/testin
 import { settled } from '../../golden/support/steps/interaction';
 import { observed, watchInFlight } from './acceptance-in-flight';
 import { ALL_REQUESTS } from './acceptance-interception';
-import { isTreePrefetch, navigationStart } from './acceptance-state-plan';
+import { isTreePrefetch } from './acceptance-state-plan';
 import { appRouter } from './acceptance-states';
 import { nextFrames } from './layout-measure';
 import { openSurface } from './surface-routes';
+
+/** Links no job. One prefetched record gives the router the loading page of every record, and nothing is left to hold. */
+const START = '/kunden';
 
 function kindOf(route: Route): RouteRequestKind {
   const { method, headers } = observed(route.request());
@@ -44,7 +47,7 @@ export async function expectNoParentSkeleton(
   const inFlight = watchInFlight(page);
   await page.route(ALL_REQUESTS, hold);
   try {
-    await openSurface(page, { route: navigationStart(child) });
+    await openSurface(page, { route: START });
     await settled(page);
     const { origin } = new URL(page.url());
     await appRouter(page, 'prefetch', parent);

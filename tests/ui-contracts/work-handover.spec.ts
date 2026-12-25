@@ -23,7 +23,7 @@ test('a first-opened handover shows the checks, the Übergabevermerk and the rel
   await expect(main.getByText('Harte Prüfung')).toBeVisible();
   await expect(main.getByLabel('Übergabevermerk')).toBeVisible();
   await expect(main.getByRole('button', { name: 'Freigeben und übergeben' })).toBeVisible();
-  await expect(main.getByText('Wähle oben mindestens einen Inhalt aus.', { exact: false })).toBeVisible();
+  await expect(main.getByText('Wähle unten mindestens einen Inhalt aus.', { exact: false })).toBeVisible();
 });
 
 test('the first preview saves the selection as the draft, then previews that draft', async ({ page }) => {
@@ -119,6 +119,8 @@ const RELEASES = [2, 1].map((number) => ({
 
 // Named fields: the whole workspace holds JSON, whose type Playwright's argument type cannot resolve.
 type HandoverPatch = {
+  targetType?: 'project';
+  executionState?: 'in_progress' | 'execution_complete';
   packageVersion: number;
   packageState: WorkHandoverPackageState;
   selectedSourceKeys?: string[];
@@ -173,6 +175,53 @@ test('a refused release keeps the exception, its reason and the note as typed', 
   await expect(main.getByText('Mängel offen: 2')).toBeVisible();
 });
 
+test('a project release refused because a job changed keeps the reasons through the new checks', async ({
+  page,
+}) => {
+  const project = { targetType: 'project', packageVersion: 1, packageState: 'draft' } as const;
+  const selection = { selectedSourceKeys: [SOURCE] };
+  const missingHandover = {
+    key: 'incompleteChildHandovers',
+    label: 'Untergeordnete Übergaben fehlen',
+    count: 1,
+  };
+  await openHandover(page, false);
+  await serverRender(page, { ...project, ...selection }, { overrideable: [missingHandover] });
+  const main = page.getByRole('main');
+  const exception = main.getByLabel('Begründung der Ausnahme');
+  const note = main.getByLabel('Übergabevermerk');
+  const popup = page.waitForEvent('popup');
+  await main.getByRole('button', { name: 'Vorschau öffnen' }).click();
+  await popup;
+  await expectHeldWrite(page, 'preview');
+  await answerHeldWrite(page, null);
+  await exception.fill('Die Übergabe des Teilauftrags folgt.');
+  await note.fill('Alle Leitungen gespült und geprüft.');
+  await main.getByRole('button', { name: 'Freigeben und übergeben' }).click();
+  await expectHeldWrite(page, 'preview', 'release');
+  await answerHeldWrite(page, 'work_handover_gate_stale');
+  const refusal = main.getByRole('alert');
+  await expect(refusal).toHaveText('Die Abschlussprüfung hat sich geändert. Bitte prüfe sie erneut.');
+
+  const openDefects = { key: 'openDefects', label: 'Mängel offen', count: 1 };
+  await serverRender(page, { ...project, ...selection }, { overrideable: [missingHandover, openDefects] });
+  await expect(main.getByText('Mängel offen: 1')).toBeVisible();
+  await expect(refusal, 'the refreshed checks do not hide why the release was refused').toBeVisible();
+  await expect(exception).toHaveValue('Die Übergabe des Teilauftrags folgt.');
+  await expect(note).toHaveValue('Alle Leitungen gespült und geprüft.');
+
+  // A job back in execution closes the review; the reasons return with it.
+  await serverRender(page, { ...project, ...selection, executionState: 'in_progress' });
+  await expect(note).toHaveCount(0);
+  await serverRender(
+    page,
+    { ...project, ...selection, executionState: 'execution_complete' },
+    { overrideable: [missingHandover] },
+  );
+  await expect(exception).toHaveValue('Die Übergabe des Teilauftrags folgt.');
+  await expect(note).toHaveValue('Alle Leitungen gespült und geprüft.');
+});
+
 for (const [state, field, action, kind] of [
   ['released', 'Grund für die Rücknahme', 'Übergabe zurücknehmen', 'withdraw'],
   ['reopened', 'Ausführung erneut öffnen', 'Zur Korrektur in Ausführung geben', 'correction'],
@@ -203,6 +252,118 @@ for (const [state, field, action, kind] of [
     ).toHaveText([/^Freigabe 2/, /^Freigabe 1/]);
   });
 }
+
+const REOPENINGS = {
+  withdraw: ['released', 'Grund für die Rücknahme', 'Übergabe zurücknehmen'],
+  correction: ['reopened', 'Ausführung erneut öffnen', 'Zur Korrektur in Ausführung geben'],
+} as const;
+
+for (const [kind, message] of [
+  ['withdraw', 'Ob die Übergabe zurückgenommen wurde, ist unklar. Versuche es erneut.'],
+  ['correction', 'Ob die Ausführung zur Korrektur geöffnet wurde, ist unklar. Versuche es erneut.'],
+] as const) {
+  test(`a ${kind} whose answer is lost says so until the page knows more`, async ({ page }) => {
+    const [state, field, action] = REOPENINGS[kind];
+    await openHandover(page, false);
+    await serverRender(page, { packageVersion: 4, packageState: state, releases: RELEASES });
+    const main = page.getByRole('main');
+    await main.getByLabel(field).fill('Seriennummer fehlt im Bericht.');
+    await main.getByRole('button', { name: action }).click();
+    await expectHeldWrite(page, kind);
+    await answerHeldWrite(page, 'lost');
+    await expect(main.getByRole('alert')).toHaveText(message);
+    await expect(main.getByLabel(field)).toHaveValue('Seriennummer fehlt im Bericht.');
+    await expect(main.getByRole('button', { name: action })).toBeEnabled();
+    // The next page data shows what the server did, so the doubt ends.
+    await serverRender(page, { packageVersion: 5, packageState: 'reopened', releases: RELEASES });
+    await expect(main.getByRole('alert')).toHaveCount(0);
+  });
+}
+
+test('a draft, a preview and a release whose answer is lost say so and keep everything typed', async ({
+  page,
+}) => {
+  await openHandover(page, false);
+  const main = page.getByRole('main');
+  const note = main.getByLabel('Übergabevermerk');
+  const content = main.getByLabel('Arbeitsbericht Thermostat');
+  const release = main.getByRole('button', { name: 'Freigeben und übergeben' });
+  const openPreview = main.getByRole('button', { name: 'Vorschau öffnen' });
+  await content.check();
+  await note.fill('Heizkreis entlüftet und geprüft.');
+
+  await main.getByRole('button', { name: 'Entwurf speichern' }).click();
+  await expectHeldWrite(page, 'save-draft');
+  await answerHeldWrite(page, 'lost');
+  await expect(
+    main.getByRole('region', { name: 'Inhalte der nächsten Freigabe' }).getByRole('alert'),
+  ).toHaveText('Ob der Entwurf gespeichert wurde, ist unklar. Versuche es erneut.');
+
+  const popup = page.waitForEvent('popup');
+  await openPreview.click();
+  const previewTab = await popup;
+  await expectHeldWrite(page, 'save-draft', 'save-draft');
+  await answerHeldWrite(page, 'lost');
+  await expect(main.getByRole('alert')).toHaveText(
+    'Die Vorschau konnte nicht erstellt werden. Versuche es erneut.',
+  );
+  await expect.poll(() => previewTab.isClosed(), 'the empty preview window closes').toBe(true);
+
+  await serverRender(page, { packageVersion: 1, packageState: 'draft', selectedSourceKeys: [SOURCE] });
+  await openPreview.click();
+  await expectHeldWrite(page, 'save-draft', 'save-draft', 'preview');
+  await answerHeldWrite(page, null);
+  await release.click();
+  await expectHeldWrite(page, 'save-draft', 'save-draft', 'preview', 'release');
+  await answerHeldWrite(page, 'lost');
+  await expect(main.getByRole('alert')).toHaveText(
+    'Ob die Übergabe freigegeben wurde, ist unklar. Versuche es erneut.',
+  );
+  await release.click();
+  await expectHeldWrite(page, 'save-draft', 'save-draft', 'preview', 'release', 'release');
+  const [first, repeat] = await page.evaluate(() =>
+    window.uiContractWrites.calls.slice(-2).map((call) => JSON.stringify(call.input)),
+  );
+  expect(repeat, 'the repeat is the same release, so the server never releases twice').toBe(first);
+  await answerHeldWrite(page, null);
+  await expect(content).toBeChecked();
+  await expect(note).toHaveValue('Heizkreis entlüftet und geprüft.');
+});
+
+test('on the phone the next step comes first and its buttons are as wide as the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    window.uiContractHandoverWithoutSources = false;
+  });
+  await openContractFixture(page, 'work-handover', { stylesheet: true });
+  await serverRender(
+    page,
+    { packageVersion: 1, packageState: 'draft', selectedSourceKeys: [SOURCE], releases: RELEASES },
+    {
+      overrideable: [{ key: 'openDefects', label: 'Mängel offen', count: 2 }],
+      warnings: ['Keine Zeitbuchung vorhanden'],
+    },
+  );
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText([
+    'Übergabe an das Büro',
+    'Abschlussprüfungen',
+    'Inhalte der nächsten Freigabe',
+    'Offene Prüfpunkte',
+    'Freigabe',
+    'Hinweise',
+    'Kunde',
+    'Einsatzort',
+    'Auftrag',
+    'Freigabeverlauf',
+  ]);
+  const widths = await main
+    .locator('[data-pattern-region="next"]')
+    .getByRole('button')
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
+  // The panel's 16 px on both sides, inside the page's.
+  expect(widths).toEqual([311, 311]);
+});
 
 test('on the phone a long content wraps in its row, and its whole label toggles it', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });

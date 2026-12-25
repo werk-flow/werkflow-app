@@ -112,6 +112,14 @@ const documentDesktop = {
   components: { ...documentControls, tools: ['input'], filters: ['popover-trigger'] },
 } as const;
 
+/** The five handover reviews share one page: a job or a project, by its number or its id. */
+const handoverReview = {
+  pattern: 'record-page',
+  375: { rows: ['header', 'quick', 'main', 'facts'], inside: { main: ['next'] } },
+  1280: { rows: ['header', ['facts', 'main']], inside: { main: ['next'] } },
+  1920: { rows: ['header', ['facts', 'main', 'side']], inside: { main: ['next'] } },
+} satisfies Layout;
+
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
@@ -138,6 +146,11 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     1280: documentDesktop,
     1920: documentDesktop,
   },
+  'buero-uebergabe-auftrag': handoverReview,
+  'buero-uebergabe-projekt': handoverReview,
+  'admin-auftrag-uebergabe': handoverReview,
+  'admin-projekt-uebergabe': handoverReview,
+  'admin-projektauftrag-uebergabe': handoverReview,
 };
 
 /** The arrangement a screen shows at a width. */

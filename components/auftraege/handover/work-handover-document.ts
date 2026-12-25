@@ -8,8 +8,8 @@ export async function openDocument(documentId: string): Promise<string | null> {
     return 'Der Browser hat das Fenster blockiert. Erlaube Pop-ups und versuche es erneut.';
   }
   documentWindow.opener = null;
-  const result = await getDocumentSignedUrl(documentId);
-  if (!result.success) {
+  const result = await getDocumentSignedUrl(documentId).catch(() => null);
+  if (!result?.success) {
     documentWindow.close();
     return 'Das Übergabedokument konnte nicht geöffnet werden.';
   }

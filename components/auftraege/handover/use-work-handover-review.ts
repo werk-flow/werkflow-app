@@ -38,6 +38,17 @@ const ERROR_MESSAGES = {
   work_handover_action_failed: 'Die Übergabe konnte nicht gespeichert werden.',
 } satisfies Record<string, string>;
 
+// The call broke off. The server may have done the step, so no sentence says that nothing happened. A
+// repeat is safe: every write names the version it expects.
+const UNANSWERED_MESSAGES: Readonly<Record<HandoverOperation, string>> = {
+  draft: 'Ob der Entwurf gespeichert wurde, ist unklar. Versuche es erneut.',
+  preview: 'Die Vorschau konnte nicht erstellt werden. Versuche es erneut.',
+  release: 'Ob die Übergabe freigegeben wurde, ist unklar. Versuche es erneut.',
+  withdraw: 'Ob die Übergabe zurückgenommen wurde, ist unklar. Versuche es erneut.',
+  correction: 'Ob die Ausführung zur Korrektur geöffnet wurde, ist unklar. Versuche es erneut.',
+  document: 'Das Übergabedokument konnte nicht geöffnet werden.',
+};
+
 // Server props are the authority. A release, a withdrawal or a changed
 // closing check in another session reloads them; the reset in the hook keeps
 // the reviewer's selection unless the package itself changed.
@@ -88,7 +99,17 @@ function handoverFeedbackHelpers(
     fail(operation, describeFailure(code, ERROR_MESSAGES, ERROR_MESSAGES.work_handover_action_failed));
     if (code.includes('stale')) refreshRoute();
   };
-  return { feedbackFor, succeed, fail, failWithCode };
+  const failUnanswered = (operation: HandoverOperation): void =>
+    setFeedback({ operation, tone: 'error', message: UNANSWERED_MESSAGES[operation], unanswered: true });
+  return { feedbackFor, succeed, fail, failWithCode, failUnanswered };
+}
+
+/** A refused withdrawal or correction answers at its own button while that still stands. */
+function reopenFailureOf(
+  feedback: HandoverFeedback | null,
+  operation: HandoverOperation,
+): HandoverFeedback | null {
+  return feedback?.tone === 'error' && feedback.operation === operation ? feedback : null;
 }
 
 /** The reviewer's selection, reasons, preview and per-operation feedback over the authoritative workspace props. */
@@ -107,7 +128,10 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace, g
   const [attempted, setAttempted] = useState<'release' | 'withdraw' | 'correction' | null>(null);
   const [preview, setPreview] = useState<WorkHandoverPreview | null>(null);
   const [feedback, setFeedback] = useState<HandoverFeedback | null>(null);
-  const { run: runHandoverTask, isBusy, anyBusy } = useBusyIds<HandoverOperation>();
+  const { run, isBusy, anyBusy } = useBusyIds<HandoverOperation>();
+  const { failUnanswered, ...feedbackHelpers } = handoverFeedbackHelpers(feedback, setFeedback, refreshRoute);
+  const runHandoverTask = (operation: HandoverOperation, task: () => Promise<void>): Promise<void> =>
+    run(operation, task).catch(() => failUnanswered(operation));
   useRealtimeRouterRefresh({ tables: HANDOVER_REALTIME_TABLES });
   const workspaceAuthorityIdentity = workspaceAuthorityIdentityOf(initialWorkspace);
   // Adopted during render, never in an effect (realtime-and-caching checklist).
@@ -128,6 +152,8 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace, g
     setPreview((current) =>
       current && current.packageVersion === initialWorkspace.packageVersion ? current : null,
     );
+    // The fresh props say what the server did, so „ist unklar“ is answered.
+    setFeedback((current) => (current?.unanswered ? null : current));
     // This key represents every authoritative prop read above. Keeping typed
     // reasons outside the reset avoids losing reviewer input on refresh.
   }
@@ -139,6 +165,9 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace, g
   const canEdit =
     initialWorkspace.executionState === 'execution_complete' && initialWorkspace.packageState !== 'released';
   const canPreview = canEdit && selectedKeys.length > 0;
+  const canCorrect =
+    initialWorkspace.executionState === 'execution_complete' && initialWorkspace.packageState === 'reopened';
+  const reopening = initialWorkspace.packageState === 'released' ? 'withdraw' : 'correction';
 
   return {
     refreshRoute,
@@ -167,7 +196,9 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace, g
     packageVersion,
     canEdit,
     canPreview,
-    ...handoverFeedbackHelpers(feedback, setFeedback, refreshRoute),
+    canCorrect,
+    reopenFailure: reopening === 'withdraw' || canCorrect ? reopenFailureOf(feedback, reopening) : null,
+    ...feedbackHelpers,
   };
 }
 
