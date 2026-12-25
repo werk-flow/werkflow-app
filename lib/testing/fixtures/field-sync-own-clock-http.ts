@@ -2,7 +2,7 @@
 // handler over the in-memory database: who gets an answer, and that the answer
 // is the caller's own clock as the web's clock reads it, field by field, while
 // nothing runs, live time runs, a break runs, the office corrected the running
-// time, a session needs its recovery, and time from before live capture runs.
+// time or its job, the person lost the job, a session needs its recovery, and time from before live capture runs.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
 import { ownClockSchema } from '@werkflow/contracts/own-clock';
@@ -18,7 +18,7 @@ import {
 
 const id = (suffix: number) => `12040000-0000-4000-8000-${String(suffix).padStart(12, '0')}`;
 const [OTHER_ID, callerRecord, otherRecord, foreignRecord] = [id(1), id(2), id(3), id(4)];
-const [jobId, otherJobId] = [id(5), id(6)];
+const [jobId, otherJobId, correctedJobId] = [id(5), id(6), id(7)];
 const [session, firstPart, secondPart] = [id(10), id(11), id(12)];
 const [otherSession, otherPart, foreignSession, foreignPart] = [id(13), id(14), id(15), id(16)];
 
@@ -80,7 +80,7 @@ const record = (recordId: string, organizationId: string, userId: string) => ({
   personnel_access_lifecycles: [],
   personnel_onboarding_requirements: [],
 });
-const jobRow = (rowId: string, title: string) => ({
+const jobRow = (rowId: string, title: string, assignedTo: string) => ({
   id: rowId,
   organization_id: ORGANIZATION_A,
   title,
@@ -89,6 +89,7 @@ const jobRow = (rowId: string, title: string) => ({
   status: 'in_bearbeitung',
   project_id: id(20),
   client_id: id(21),
+  job_assignments: [{ user_id: assignedTo }],
 });
 
 const world = installActionWorld({
@@ -97,7 +98,11 @@ const world = installActionWorld({
     record(otherRecord, ORGANIZATION_A, OTHER_ID),
     record(foreignRecord, ORGANIZATION_B, CALLER_ID),
   ],
-  jobs: [jobRow(jobId, 'Heizungswartung'), jobRow(otherJobId, 'COWORKER-JOB')],
+  jobs: [
+    jobRow(jobId, 'Heizungswartung', CALLER_ID),
+    jobRow(correctedJobId, 'Rohrbruch', CALLER_ID),
+    jobRow(otherJobId, 'COWORKER-JOB', OTHER_ID),
+  ],
   projects: [{ id: id(20), organization_id: ORGANIZATION_A, name: 'PROJECT-NAME' }],
   clients: [{ id: id(21), organization_id: ORGANIZATION_A, name: 'CUSTOMER-NAME' }],
   time_entries: [],
@@ -281,8 +286,36 @@ const corrected = await readClock();
 assert.deepEqual([corrected.clockInTime, corrected.statusStartedAt], [at('10:00'), at('09:30')]);
 assert.deepEqual([corrected.sessionId, corrected.currentSegmentId], [session, secondPart]);
 assert.notEqual(corrected.version, uncorrected.version, 'the correction answers a new version');
+
+// A correction to another job: the clock names that job and goes on with it.
+const workOnCorrectedJob = { ...workOnJob, jobId: correctedJobId };
+const onCorrectedJob = { ...earlierStart, jobId: correctedJobId, activity: workOnCorrectedJob };
+world.tables.time_correction_applications = world.tables.time_correction_applications.map((row) => ({
+  ...row,
+  applied_snapshot: { schemaVersion: 1, facts: [onCorrectedJob] },
+}));
+const otherJob = await readClock();
+assert.deepEqual(
+  [otherJob.currentActivity, otherJob.resumeActivity],
+  [workOnCorrectedJob, workOnCorrectedJob],
+);
+assert.deepEqual(otherJob.currentJob, { id: correctedJobId, title: 'Rohrbruch' });
 world.tables.time_correction_applications = [];
 world.tables.time_correction_request_sources = [];
+
+// An employee goes on without a job they are no longer assigned to; what runs keeps its job.
+const jobs = tableRows(world, 'jobs');
+world.tables.jobs = jobs.map((row) => ({ ...row, job_assignments: [] }));
+const lostJob = await readClock();
+assert.deepEqual([lostJob.currentActivity, lostJob.currentJob], [workOnJob, jobLabel]);
+assert.deepEqual(
+  [lostJob.resumeActivity, lostJob.resumeJob],
+  [{ kind: 'work', allocationKind: 'unallocated', jobId: null }, null],
+);
+asBearer('buero');
+assert.deepEqual((await readClock()).resumeActivity, workOnJob, 'Büro may clock on every job');
+asBearer('employee');
+world.tables.jobs = jobs;
 
 // A session that ends only through recovery says so: one the database marked, one open over a day.
 const marked = { status: 'recovery_required', recovery_reason: 'open_segment_missing' };
