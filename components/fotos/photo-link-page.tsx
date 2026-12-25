@@ -103,6 +103,7 @@ function QuestionsStep({
       {PHOTO_TOPIC_QUESTIONS[topic].map((question) => (
         <Field key={question.id} density="form" label={question.label}>
           <RadioGroup
+            stacked="phone"
             options={question.options}
             value={answers[question.id] ?? ''}
             onChange={(value) => change({ answers: { ...answers, [question.id]: value } })}

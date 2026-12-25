@@ -156,6 +156,27 @@ for (const width of [375, 1280]) {
     expect(await boxOf(foot)).toEqual(footBox);
   });
 
+  test(`the choices of a question stand ${width === 375 ? 'one per row' : 'in one row'} at ${width} px`, async ({
+    page,
+  }) => {
+    await openLink(page, null, width);
+    await press(page, 'Los geht’s');
+    await press(page, 'Heizung');
+    for (const question of ['Was geht nicht?', 'Seit wann ist das so?', 'Zeigt das Gerät eine Meldung an?']) {
+      const group = page.getByRole('radiogroup', { name: question, exact: true });
+      const column = await boxOf(group);
+      const choices = await Promise.all((await group.locator('label').all()).map(boxOf));
+      expect(choices).toHaveLength(3);
+      const rows = new Set(choices.map(({ y }) => Math.round(y)));
+      expect(rows.size, question).toBe(width === 375 ? 3 : 1);
+      if (width !== 375) continue;
+      for (const { width: wide, height } of choices) {
+        expect(height).toBeGreaterThanOrEqual(44);
+        expect(wide).toBeGreaterThanOrEqual(column.width);
+      }
+    }
+  });
+
   test(`the buttons that end a step stand equally far apart at ${width} px`, async ({ page }) => {
     await openLink(page, null, width);
     await press(page, 'Los geht’s');
