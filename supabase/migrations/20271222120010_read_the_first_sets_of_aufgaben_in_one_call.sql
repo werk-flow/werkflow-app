@@ -14,10 +14,12 @@
 --   connection plans it once instead of on every call. The visits, events and parked work of a
 --   reported job are found by that job: by organization, the plan could walk every visit.
 --
--- The plan must not depend on statistics, which are young on a new stack and after an import: the reused
--- plan is made without parameter values, sequential scans are off, and an index that bounds a set holds the
--- organization in its key only for the rows of that set, so no other index of the organization offers itself.
--- `is not distinct from` checks the organization without offering such an index.
+-- Statistics are young on a new stack and after an import, so the plan leans on them as little as it can: the
+-- reused plan is made without parameter values, sequential scans are off, and an index that bounds a set holds
+-- the organization in its key only for the rows of that set, so no other index of the organization offers itself.
+-- `is not distinct from` checks the organization without offering such an index. Where two indexes serve a read,
+-- statistics still choose: the waiting WerkFlow KI cards and the due maintenance walk a whole thread or plan
+-- while the statistics know one row of each (werk-flow/werkflow-planning#1273).
 --
 -- The handover indexes leave updated_at out: with it, no update of a job or project could stay heap-only.
 --

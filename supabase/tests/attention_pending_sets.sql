@@ -769,8 +769,8 @@ do $$ begin
     or not has_function_privilege('service_role', 'public.read_attention_first_sets(uuid,uuid,boolean,date,timestamptz,timestamptz,integer)', 'execute')
     then raise exception 'read_attention_first_sets is not service-role only'; end if;
 end $$;
--- A later `create or replace` that leaves out a setting drops it without an error, and the plan follows young
--- statistics again (migration 20271222120010 says why each is there). So a rewrite carries all three on.
+-- A later `create or replace` that leaves out a setting drops it without an error, and sequential scans or a plan
+-- per call come back (migration 20271222120010 says why each is there). So a rewrite carries all three on.
 do $$ declare
   losing constant text := (select string_agg(name, ', ') from unnest(array['read_attention_first_sets','read_office_attention_sets',
     'read_manager_attention_sets','read_open_absences','list_pending_dispatch_recipients']) name
