@@ -148,7 +148,8 @@ rollback;
 -- answers stale_calculation until the month is prepared again. That holds for
 -- an approved Zeitkorrektur that only takes time out of the month, for one on
 -- the evening before that runs into it, and for the end at the month's last
--- midnight, which counts for the day it ends.
+-- midnight, which counts for the day it ends. A month prepared before a break end
+-- stopped ending work is stale too, although none of its entries changed.
 begin;
 
 insert into auth.users (
@@ -220,14 +221,16 @@ returns uuid language sql as $$
   where entry.id = any (select ('11730000-0000-4000-8000-0000000000' || suffix)::uuid from unnest(p_suffixes) suffix);
 $$;
 
--- Prepares June from its current sources and returns the period.
-create function pg_temp.prepare_june() returns uuid language plpgsql as $$
+-- Prepares a month from its current sources and returns the period.
+create function pg_temp.prepare_month(p_start date, p_findings jsonb default '[]')
+returns uuid language plpgsql as $$
 declare
+  v_end constant date := p_start + interval '1 month - 1 day';
   v_calculation uuid;
 begin
   v_calculation := public.prepare_time_period(
-    '11730000-0000-4000-8000-000000000001', '11730000-0000-4000-8000-000000000010', '2026-06-01', '2026-06-30',
-    app_private.compute_p1_23_source_fingerprint('11730000-0000-4000-8000-000000000010', '2026-06-01', '2026-06-30'),
+    '11730000-0000-4000-8000-000000000001', '11730000-0000-4000-8000-000000000010', p_start, v_end,
+    app_private.compute_p1_23_source_fingerprint('11730000-0000-4000-8000-000000000010', p_start, v_end),
     (select jsonb_agg(jsonb_build_object(
       'id', gen_random_uuid(), 'employee_record_id', record.id,
       'policy_version_id', null, 'previous_balance_minutes', 0, 'target_minutes', 0,
@@ -236,9 +239,33 @@ begin
       'overtime_candidate_minutes', 0, 'closing_balance_minutes', 0, 'authoritative_targets', false))
       from public.employee_records record
       where record.organization_id = '11730000-0000-4000-8000-000000000010'),
-    '[]', '[]', '[]', gen_random_uuid(), repeat('c', 64));
+    '[]', '[]', p_findings, gen_random_uuid(), repeat('c', 64));
   return (select period_id from public.time_period_calculations where id = v_calculation);
 end;
+$$;
+
+-- Closes the prepared month. Returns the refusal, or 'closed'.
+create function pg_temp.close_month(p_period uuid) returns text language plpgsql as $$
+begin
+  perform public.close_time_period('11730000-0000-4000-8000-000000000001',
+    '11730000-0000-4000-8000-000000000010', p_period, gen_random_uuid(), repeat('d', 64));
+  return 'closed';
+exception when others then
+  return sqlerrm;
+end;
+$$;
+
+-- July's fingerprint as 20270111100007 built it, for a month without school days and standby rules.
+create function pg_temp.july_fingerprint_before() returns text language sql as $$
+  select encode(extensions.digest(jsonb_build_object(
+    'period_sources', app_private.compute_p1_23_source_fingerprint_base(
+      '11730000-0000-4000-8000-000000000010', '2026-07-01', '2026-07-31'),
+    'holiday_settings', coalesce((
+      select jsonb_build_object('holiday_region', holiday_region, 'holiday_region_history', holiday_region_history)
+      from public.organization_settings where organization_id = '11730000-0000-4000-8000-000000000010'
+    ), '{}'::jsonb),
+    'closure_days', '[]'::jsonb
+  )::text, 'sha256'), 'hex');
 $$;
 grant execute on all functions in schema pg_temp to service_role;
 
@@ -266,7 +293,7 @@ begin
     -- Each case is rolled back: its answer leaves the block as the error.
     begin
       v_request := pg_temp.file_request(v_case.suffixes, v_case.shift);
-      v_period := pg_temp.prepare_june();
+      v_period := pg_temp.prepare_month('2026-06-01');
       perform public.decide_time_correction(v_request, '11730000-0000-4000-8000-000000000001',
         gen_random_uuid(), 1, 'approve', null, pg_temp.timeline_fence());
       perform public.close_time_period('11730000-0000-4000-8000-000000000001',
@@ -282,7 +309,7 @@ begin
 
   -- An edit of the recorded end itself, without a correction.
   begin
-    v_period := pg_temp.prepare_june();
+    v_period := pg_temp.prepare_month('2026-06-01');
     update public.time_entries set timestamp = '2026-07-01 06:00+02'
     where id = '11730000-0000-4000-8000-000000000025';
     perform public.close_time_period('11730000-0000-4000-8000-000000000001',
@@ -300,7 +327,7 @@ begin
     v_request := pg_temp.file_request('{22,23}', null);
     perform public.decide_time_correction(v_request, '11730000-0000-4000-8000-000000000001',
       gen_random_uuid(), 1, 'approve', null, pg_temp.timeline_fence());
-    v_period := pg_temp.prepare_june();
+    v_period := pg_temp.prepare_month('2026-06-01');
     perform public.close_time_period('11730000-0000-4000-8000-000000000001',
       '11730000-0000-4000-8000-000000000010', v_period, gen_random_uuid(), repeat('d', 64));
     raise exception 'closed';
@@ -317,7 +344,7 @@ begin
     v_request := pg_temp.file_request('{32,33}', null);
     perform public.decide_time_correction(v_request, '11730000-0000-4000-8000-000000000001',
       gen_random_uuid(), 1, 'approve', null, pg_temp.timeline_fence());
-    v_period := pg_temp.prepare_june();
+    v_period := pg_temp.prepare_month('2026-06-01');
     perform set_config('app.time_capture_write', 'true', true);
     insert into public.time_sessions (id, organization_id, employee_record_id, user_id, status, started_at, ended_at)
     select '11730000-0000-4000-8000-000000000040', organization_id, id, user_id, 'closed',
@@ -340,6 +367,100 @@ begin
 
   if cardinality(v_wrong) > 0 then
     raise exception '%', array_to_string(v_wrong, '; ');
+  end if;
+end;
+$$;
+
+-- An older approved break end in the month or on the day before it changes the
+-- month's fingerprint. A month without one keeps the fingerprint it had.
+do $$
+declare
+  v_case record;
+  v_is_same boolean;
+  v_wrong text[] := '{}';
+begin
+  if app_private.compute_p1_23_source_fingerprint('11730000-0000-4000-8000-000000000010', '2026-07-01', '2026-07-31')
+    is distinct from pg_temp.july_fingerprint_before() then
+    v_wrong := v_wrong || 'July without a break end has another fingerprint than before'::text;
+  end if;
+  for v_case in select * from (values
+    ('an approved break end in July', 'break_end', '2026-07-20 23:30+02'::timestamptz, 'approved', false),
+    ('an approved break end on 30 June', 'break_end', '2026-06-30 10:00+02', 'approved', false),
+    ('an approved break end on 29 June', 'break_end', '2026-06-29 10:00+02', 'approved', true),
+    ('a refused break end in July', 'break_end', '2026-07-20 23:30+02', 'rejected', true),
+    ('an approved break start in July', 'break_start', '2026-07-20 23:30+02', 'approved', true)
+  ) as cases(label, entry_type, recorded_at, status, expected_same) loop
+    begin
+      insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
+      values ('11730000-0000-4000-8000-000000000002', '11730000-0000-4000-8000-000000000010',
+        v_case.entry_type, v_case.recorded_at, true, v_case.status::public.time_entry_status);
+      v_is_same := app_private.compute_p1_23_source_fingerprint(
+        '11730000-0000-4000-8000-000000000010', '2026-07-01', '2026-07-31') = pg_temp.july_fingerprint_before();
+      raise exception 'rolled back';
+    exception when others then
+      if sqlerrm <> 'rolled back' then raise; end if;
+    end;
+    if v_is_same is distinct from v_case.expected_same then
+      v_wrong := v_wrong || format('%s: the fingerprint is the one from before: %s', v_case.label, v_is_same);
+    end if;
+  end loop;
+  if cardinality(v_wrong) > 0 then
+    raise exception '%', array_to_string(v_wrong, '; ');
+  end if;
+end;
+$$;
+
+-- July holds work before a break whose start was refused, and was prepared before
+-- a break end stopped ending work: the close refuses until it is prepared and
+-- approved again. A July that was already closed reopens, then asks for the same.
+do $$
+declare
+  v_findings constant jsonb := jsonb_build_array(jsonb_build_object(
+    'employee_record_id', null, 'local_date', null, 'finding_kind', 'positive_overtime',
+    'severity', 'approval_required', 'source_fingerprint', repeat('e', 64), 'explanation', '{"minutes":60}'::jsonb));
+  v_period uuid;
+  v_answers text[] := '{}';
+begin
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
+  select '11730000-0000-4000-8000-000000000002', '11730000-0000-4000-8000-000000000010',
+    entry.entry_type, entry.recorded_at::timestamptz, true, entry.status::public.time_entry_status
+  from (values
+    ('clock_in', '2026-07-20 21:00+02', 'approved'), ('break_start', '2026-07-20 23:00+02', 'rejected'),
+    ('break_end', '2026-07-20 23:30+02', 'approved'), ('clock_out', '2026-07-20 23:50+02', 'approved')
+  ) as entry(entry_type, recorded_at, status);
+
+  for v_round in 1..2 loop
+    -- Round 1 reads an open July, round 2 the July that round 1 closed.
+    if v_round = 1 then
+      v_period := pg_temp.prepare_month('2026-07-01', v_findings);
+    end if;
+    -- A calculation is immutable, so only its owner without the triggers can put
+    -- the fingerprint from before the change on it.
+    set local role postgres;
+    set local session_replication_role = replica;
+    update public.time_period_calculations set source_fingerprint = pg_temp.july_fingerprint_before()
+    where id = (select current_calculation_id from public.time_periods where id = v_period);
+    set local session_replication_role = origin;
+    set local role service_role;
+    if v_round = 2 then
+      perform public.reopen_time_period('11730000-0000-4000-8000-000000000001',
+        '11730000-0000-4000-8000-000000000010', v_period, 'Nachtrag', gen_random_uuid(), repeat('f', 64));
+      v_answers := v_answers || (select state::text from public.time_periods where id = v_period);
+    end if;
+    v_answers := v_answers || pg_temp.close_month(v_period);
+    v_period := pg_temp.prepare_month('2026-07-01', v_findings);
+    v_answers := v_answers || pg_temp.close_month(v_period);
+    perform public.decide_time_period_finding('11730000-0000-4000-8000-000000000001',
+      '11730000-0000-4000-8000-000000000010', finding.id, 'approved', 'Geprüft', gen_random_uuid())
+    from public.time_period_findings finding
+    where finding.calculation_id = (select current_calculation_id from public.time_periods where id = v_period);
+    v_answers := v_answers || pg_temp.close_month(v_period);
+  end loop;
+  if v_answers is distinct from array[
+    'stale_calculation', 'approval_required_finding', 'closed',
+    'reopened', 'stale_calculation', 'approval_required_finding', 'closed'
+  ] then
+    raise exception 'July prepared before the change answered %', v_answers;
   end if;
 end;
 $$;

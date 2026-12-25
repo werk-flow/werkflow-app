@@ -6,7 +6,7 @@
 -- preparation also reads the day before the month, and an end at 00:00 closes
 -- the day before it (werk-flow/werkflow-planning#1172).
 --
--- Two parts join the fingerprint, each only where the month has such a
+-- Three parts join the fingerprint, each only where the month has such a
 -- source. Every other month keeps its fingerprint and stays prepared. Closed
 -- months keep their stored calculation.
 
@@ -46,7 +46,10 @@ revoke all on function app_private.time_correction_touches_days(jsonb, jsonb, da
 --     the 1st reads that day's last corrected end. A second copy of the pairing
 --     here could let a month close with old hours; a preparation too many
 --     cannot;
---   last_midnight_ends: the ends at the month's last 00:00.
+--   last_midnight_ends: the ends at the month's last 00:00;
+--   older_break_ends: approved break ends from before live capture. Such an end
+--     no longer ends work whose break start is missing, so a month prepared
+--     before that rule holds other minutes over the same entries.
 create or replace function app_private.compute_p1_23_source_fingerprint(
   p_organization_id uuid,
   p_period_start_date date,
@@ -125,6 +128,15 @@ returns text language sql stable security definer set search_path = '' as $$
     where entry.organization_id = p_organization_id
       and entry.entry_type in ('clock_out', 'break_end')
       and entry.timestamp = ((p_period_end_date + 1)::timestamp at time zone 'Europe/Berlin')
+    having count(*) > 0
+  ), '{}'::jsonb) || coalesce((
+    select jsonb_build_object('older_break_ends', jsonb_agg(entry.id order by entry.id))
+    from public.time_entries entry
+    where entry.organization_id = p_organization_id
+      and entry.entry_type = 'break_end'
+      and entry.status = 'approved'
+      and entry.timestamp >= ((p_period_start_date - 1)::timestamp at time zone 'Europe/Berlin')
+      and entry.timestamp < ((p_period_end_date + 1)::timestamp at time zone 'Europe/Berlin')
     having count(*) > 0
   ), '{}'::jsonb))::text, 'sha256'), 'hex');
 $$;
