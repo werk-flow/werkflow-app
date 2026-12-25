@@ -487,7 +487,7 @@ test('a release-only group other than the visual references runs in a change pla
   ]);
 });
 
-test('every product, migration or dependency change runs both lab groups; a docs or test change runs them only for their own test code', () => {
+test('every product, migration or dependency change runs both lab groups; a docs or test change runs them only for their own test code and gate', () => {
   const labs = [
     browser('audit:lab:office', 'product', ['work', 'planning'], ['tests/audit/lab/office.spec.ts']),
     browser(

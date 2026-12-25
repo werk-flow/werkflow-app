@@ -191,7 +191,7 @@ function browserSelection(input: ReturnType<typeof browserInput>, group: Indexed
  * mode selects the cheap gates and the browser groups each `changeTrigger`
  * names: the critical journeys for any product, migration, dependency or
  * shared test support change, the lab groups for the same except shared test
- * support, permission groups by declared scope, the core table, and any group
+ * support and for their own gate, permission groups by declared scope, the core table, and any group
  * whose own test code changed. When a browser group's latest result
  * failed or was blocked, it selects those browser groups and the groups whose
  * own test code changed instead (repair mode), unless the merge base is new.

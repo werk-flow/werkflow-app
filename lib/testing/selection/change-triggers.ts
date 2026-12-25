@@ -20,7 +20,7 @@ function isReleaseOnlySpec(file: string): boolean {
  * 2026-10-29 and 2026-11-08, group-selection.ts). Every trigger also selects a
  * group whose own spec or test support changed.
  * - `critical`: any product file, migration, dependency or shared test support.
- * - `product`: the lab groups; what selects `critical`, except shared test support.
+ * - `product`: the lab groups; what selects `critical`, except shared test support, and their gate.
  * - `scope`: a product file under one of its declared scopes, until stage 4 moves its denials below the browser.
  * - `own-test`: its own spec or test support only; nightly and release runs take the rest.
  * - `release-only`: like `own-test`, except a wall-clock group never runs in a change plan.
