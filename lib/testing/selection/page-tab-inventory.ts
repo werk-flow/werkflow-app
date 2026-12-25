@@ -83,4 +83,10 @@ export const PAGE_TAB_SETS = [
 /** The in-page tab sets of the screens outside the app shell. No audit opens these tabs yet. */
 export const STANDALONE_TAB_SETS: readonly (Pick<PageTabSet, 'component' | 'tabs'> & {
   route: StandaloneRoute;
-})[] = [];
+})[] = [
+  {
+    component: 'components/support/support-queue-columns.tsx',
+    route: '/support',
+    tabs: ['offen', 'eingegangen', 'in_bearbeitung', 'erledigt', 'abgelehnt', 'alle'],
+  },
+];

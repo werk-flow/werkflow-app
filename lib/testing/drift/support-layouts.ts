@@ -15,7 +15,28 @@ const triage = {
   components: { header: ['button'] },
 } as const;
 
+const queueControls = {
+  tabs: ['tabs-list', 'tabs-trigger'],
+  tools: ['button'],
+  primary: ['button'],
+} as const;
+const queueDesktop = {
+  rows: ['header', ['tabs', 'tools'], 'filters', 'results'],
+  inside: { header: ['primary'] },
+  components: { ...queueControls, results: ['badge'] },
+} as const;
+
 export const SUPPORT_LAYOUTS = {
+  'support-meldungen': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'tools', 'tabs', 'results', 'primary'],
+      docked: ['primary'],
+      components: { ...queueControls, results: ['list-row', 'badge'] },
+    },
+    1280: queueDesktop,
+    1920: queueDesktop,
+  },
   'support-meldung': {
     pattern: 'record-page',
     375: { rows: ['header', 'main', 'facts'], ...triage },

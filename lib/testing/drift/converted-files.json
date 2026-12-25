@@ -47,6 +47,11 @@
   ],
   "employee-ki-start-leer": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
+  "support-meldungen": [
+    "app/(support)/support/(page)/page.tsx",
+    "app/(support)/support/(page)/loading.tsx",
+    "components/loading-states/support-queue-page-skeleton.tsx"
+  ],
   "support-meldung": [
     "app/(support)/support/meldungen/[reportId]/page.tsx",
     "app/(support)/support/meldungen/[reportId]/loading.tsx",
