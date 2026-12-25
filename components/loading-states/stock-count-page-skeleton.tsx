@@ -1,49 +1,85 @@
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ClipboardCheck, Trash2 } from 'lucide-react';
 
-// Mirrors `StockCountView`'s entry step: the place and its state, the search
-// and „Artikel hinzufügen“, then one row per article with its count field.
-export function StockCountContentSkeleton() {
+import { FormPair } from '@/components/shared/form-pair';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { ListRow } from '@/components/ui/list-row';
+import { Skeleton } from '@/components/ui/skeleton';
+import { STOCK_COUNT_CRUMB } from '@/lib/inventory/stock-count-crumb';
+
+const LOADING_LINES = [0, 1, 2, 3, 4, 5];
+
+/** A labelled field, drawn without the form parts: they are client code this page would load before the count. */
+function LoadingField({ label }: { label: string }) {
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          <Skeleton className="h-6 w-40" />
-          <Skeleton className="h-4 w-20" />
-        </div>
-        <Skeleton className="h-[22px] w-16" />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-end">
-        <Skeleton className="h-9 w-full" />
-        <div className="grid gap-2">
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-9 w-full" />
-        </div>
-      </div>
-      <div className="divide-y rounded-lg border">
-        {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3">
-            <div className="min-w-0 flex-1 basis-48 space-y-1">
-              <Skeleton className="h-5 w-48 max-w-full" />
-              <Skeleton className="h-4 w-32" />
+    <div className="grid gap-1.5">
+      <p className="text-action leading-normal font-medium">{label}</p>
+      <Skeleton className="h-11 md:h-9" />
+    </div>
+  );
+}
+
+/** The two searches and one row per article with its count field. */
+function CountEntrySkeleton() {
+  return (
+    <div className="space-y-3" inert>
+      <FormPair>
+        <LoadingField label="Artikel in der Zählung suchen" />
+        <LoadingField label="Artikel hinzufügen" />
+      </FormPair>
+      <div className="divide-y">
+        {LOADING_LINES.map((line) => (
+          <ListRow
+            key={line}
+            skeleton
+            variant="record"
+            className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:gap-4"
+          >
+            <div className="min-w-0 sm:flex-1">
+              <div className="flex h-5 items-center">
+                <Skeleton className="h-3.5 w-3/4" />
+              </div>
+              <div className="flex h-4 items-center">
+                <Skeleton className="h-3 w-1/2" />
+              </div>
             </div>
-            <Skeleton className="h-12 w-28" />
-            <Skeleton className="h-4 w-16" />
-          </div>
+            <div className="w-full sm:w-60">
+              <Skeleton className="h-11 md:h-9" />
+            </div>
+          </ListRow>
         ))}
       </div>
     </div>
   );
 }
 
+/** A count while it loads, as an open one stands that is being counted. */
 export function StockCountPageSkeleton() {
   return (
-    <PageShell>
-      <PageHeader title="Zählung" breadcrumbs={[{ label: 'Lager', href: '/inventar?tab=locations' }]} />
-      <PageBody>
-        <StockCountContentSkeleton />
-      </PageBody>
-    </PageShell>
+    <RecordPageFrame
+      variant="standard"
+      back={STOCK_COUNT_CRUMB}
+      number="Zählung"
+      state={{
+        kind: 'loading',
+        titleLines: 1,
+        badges: true,
+        customer: true,
+        next: {
+          action: { label: 'Differenzen prüfen', icon: ClipboardCheck },
+          detail: true,
+          secondary: [{ label: 'Zählung verwerfen', icon: Trash2 }],
+          docked: true,
+        },
+        main: [
+          {
+            id: 'artikel',
+            title: 'Artikel',
+            count: null,
+            state: { kind: 'loading', skeleton: <CountEntrySkeleton /> },
+          },
+        ],
+        facts: [{ id: 'typ', title: 'Typ', state: { kind: 'loading' } }],
+      }}
+    />
   );
 }

@@ -12,8 +12,9 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { bookGoodsReceipt } from '@/lib/inventory/goods-receipt-actions';
 import type { PurchaseOrderDetail } from '@/lib/inventory/order-schemas';
+import { QuantityRow } from './quantity-row';
 import type { ReceivableLine } from './use-goods-receipt';
-import { formatInventoryQuantity, getInventoryUnitLabel } from '@/lib/inventory/types';
+import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
 
 /** The named refusals; an article that cannot go into a Lager is offered the work, where the order has one. */
@@ -279,39 +280,17 @@ function ReceiptHeadFields({ order, form }: { order: PurchaseOrderDetail; form: 
 function ReceiptLineRow({ line, form }: { line: ReceivableLine; form: ReceiptFormState }) {
   const id = `receipt-quantity-${line.id}`;
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:gap-4">
-      <div className="min-w-0 text-sm wrap-anywhere sm:flex-1">
-        <p className="font-semibold">
-          {line.position}. {line.shortText}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Offen: {formatInventoryQuantity(line.open, line.baseUnit, 3)}
-        </p>
-      </div>
-      <Field
-        density="form"
-        label={`Eingegangene Menge von ${line.shortText}`}
-        htmlFor={id}
-        error={form.attempted ? form.errors[id] : undefined}
-        className="w-full sm:w-48"
-        hideLabel
-      >
-        <div className="flex items-center gap-2">
-          <Input
-            id={id}
-            inputMode="decimal"
-            className="text-right tabular-nums"
-            disabled={form.isPending}
-            value={form.quantities[line.id] ?? ''}
-            onChange={(event) => form.setQuantity(line.id, event.target.value)}
-          />
-          {/* Short units take the same room, so the quantities stand under each other. */}
-          <span className="shrink-0 text-sm text-muted-foreground" style={{ minWidth: 48 }}>
-            {getInventoryUnitLabel(line.baseUnit)}
-          </span>
-        </div>
-      </Field>
-    </li>
+    <QuantityRow
+      id={id}
+      name={`${line.position}. ${line.shortText}`}
+      detail={`Offen: ${formatInventoryQuantity(line.open, line.baseUnit, 3)}`}
+      label={`Eingegangene Menge von ${line.shortText}`}
+      error={form.attempted ? form.errors[id] : undefined}
+      unit={line.baseUnit}
+      disabled={form.isPending}
+      value={form.quantities[line.id] ?? ''}
+      onChange={(event) => form.setQuantity(line.id, event.target.value)}
+    />
   );
 }
 
