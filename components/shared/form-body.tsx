@@ -49,6 +49,8 @@ type Edit = {
   stale?: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
   feedback?: ReactNode;
   error?: string | null;
+  /** The form posts itself: `onSubmit` checks it, then calls the form element's own `submit()`. */
+  post?: { action: string; target?: '_blank'; values: Readonly<Record<string, string>> };
 };
 type Loading = {
   kind: 'loading';
@@ -141,6 +143,8 @@ function FormActions({
             Abbrechen
           </ButtonSkeleton>
         )}
+        {/* It needs nothing from the read, such as a dialog's way out. */}
+        {secondaryAction}
         <ButtonSkeleton {...look}>
           {glyph}
           {state.submit.label}
@@ -228,11 +232,18 @@ function FormAnswer({
   );
 }
 
+function HiddenValues({ values }: { values: Readonly<Record<string, string>> }) {
+  return Object.entries(values).map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ));
+}
+
 /** Read failures replace fields. Save failures keep the same form, its draft and its retry action. */
 export function FormBody({ header, cancel, dialog, state }: Frame) {
   const reasonId = useId();
   const loading = state.kind === 'loading' || (state.kind === 'notice' && state.loading);
   const read = state.kind === 'ready' ? state.stale : undefined;
+  const post = state.kind === 'ready' ? state.post : undefined;
   const docked = dialog?.fullSubmit && (state.kind === 'ready' || state.kind === 'loading');
   const fields = (
     <div data-pattern-region="fields" inert={loading} className={docked ? 'pb-5' : undefined}>
@@ -266,7 +277,9 @@ export function FormBody({ header, cancel, dialog, state }: Frame) {
       aria-busy={loading || undefined}
       noValidate
       onSubmit={(event) => submitForm(event, state, read?.stale)}
+      {...(post && { method: 'post', action: post.action, target: post.target })}
     >
+      {post && <HiddenValues values={post.values} />}
       {dialog ? (
         // The scroll area starts higher, so it does not clip the first label's target (`Field`).
         <DialogBody className="-mt-3 pt-4 pb-2">
