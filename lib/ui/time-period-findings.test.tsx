@@ -250,6 +250,7 @@ describe('people outside the period by their entry and exit date', () => {
             finding(1, 'left_since_close', 'approval_required'),
           ]}
           liveSessions={[]}
+          absenceDifferences={undefined}
           viewer={viewer}
         />
       </BannerProvider>,

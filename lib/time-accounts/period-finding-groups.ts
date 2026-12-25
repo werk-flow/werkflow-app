@@ -145,8 +145,7 @@ export const PERIOD_FINDING_FIXES: Partial<Record<TimeFindingKind, PeriodFinding
     target: PERSONNEL_RECORD,
   },
   left_since_close: {
-    instruction:
-      'War im letzten Abschluss dabei, gehört nach Eintritts- und Austrittsdatum aber nicht mehr zum Monat. Nur freigeben, wenn beide Daten stimmen.',
+    instruction: 'War im letzten Abschluss dabei. Nur freigeben, wenn Eintritts- und Austrittsdatum stimmen.',
     fixedBy: 'manager',
     target: PERSONNEL_RECORD,
   },
