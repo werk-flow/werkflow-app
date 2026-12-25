@@ -5,6 +5,7 @@
 // registry. The lead approves every change to an entry.
 
 import { DIALOG_LAYOUTS } from './dialog-layouts';
+import { INVENTORY_LAYOUTS } from './inventory-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 
 /** The regions each part marks (`data-pattern-region`), named by #998 in the werkflow-design skill. */
@@ -108,6 +109,7 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     1280: customerDesktop,
     1920: customerDesktop,
   },
+  ...INVENTORY_LAYOUTS,
 };
 
 /** The arrangement a screen shows at a width. */
