@@ -85,6 +85,7 @@ declare
   key constant uuid := '13333000-0000-4000-8000-000000000901';
   first_set_off constant text := format('select id::text from public.supplier_credit_set_offs where attempt_key = %L', key);
   take_back text;
+  step text;
   answer text;
 begin
   answer := pg_temp.race(pg_temp.set_off(106, 101, key), pg_temp.set_off(106, 101, key));
@@ -133,13 +134,17 @@ begin
   if answer like 'ERROR:%' then raise exception 'a set-off must go on once the invoice is free: %', answer; end if;
 
   -- Under another isolation level a wait would end with the old snapshot and miss what the first session left.
-  perform dblink_exec('item_second', 'begin isolation level repeatable read');
-  perform * from dblink('item_second', pg_temp.set_off(106, 101), false) as refused(value text);
-  answer := split_part(dblink_error_message('item_second'), E'\n', 1);
-  perform dblink_exec('item_second', 'rollback');
-  if answer is distinct from 'ERROR:  read_committed_required' then
-    raise exception 'a set-off from an old snapshot must be refused: %', answer;
-  end if;
+  -- The check of an issued invoice alone would let the payment through to "invoice_not_found".
+  foreach step in array array[pg_temp.set_off(106, 101), pg_temp.step('record_payment_with_rest',
+    'gen_random_uuid(), null, 98, ''2037-01-15'', 100, ''skonto''')] loop
+    perform dblink_exec('item_second', 'begin isolation level repeatable read');
+    perform * from dblink('item_second', step, false) as refused(value text);
+    answer := split_part(dblink_error_message('item_second'), E'\n', 1);
+    perform dblink_exec('item_second', 'rollback');
+    if answer is distinct from 'ERROR:  read_committed_required' then
+      raise exception 'a call from an old snapshot must be refused: % for %', answer, step;
+    end if;
+  end loop;
 end $$;
 
 select dblink_exec('item_first', statement) from item_cleanup;

@@ -118,10 +118,11 @@ begin
     public.get_invoice_next_number(org, pg_temp.id(104)) ->> 'nextInvoiceNumber', pg_temp.today());
   -- L-201 grants Skonto for 7 days, that of L-203 has passed on the fifth, L-207 states no due day, L-205 and L-206
   -- are not approved, and L-208 is rejected after a payment. The supplier's last digit is the fourth column.
-  for given in select * from (values (201, 'invoice', 10000, 0, 20, 7, 'approve'), (202, 'invoice', 20000, 0, 6, null, 'approve'),
+  for given in select * from (values (208, 'invoice', 1000, 1, 1, null, 'approve'),
+      (201, 'invoice', 10000, 0, 20, 7, 'approve'), (202, 'invoice', 20000, 0, 6, null, 'approve'),
       (203, 'invoice', 3000, 0, 30, 2, 'approve'), (204, 'credit_note', 4000, 0, null, null, 'approve'),
       (205, 'invoice', 10000, 0, 1, null, null), (206, 'invoice', 10000, 0, 1, null, 'dispute'),
-      (207, 'invoice', 1000, 1, null, null, 'approve'), (208, 'invoice', 1000, 1, 1, null, 'approve'))
+      (207, 'invoice', 1000, 1, null, null, 'approve'))
     bill (n, kind, net, supplier, due, skonto, decision) loop
     perform public.register_supplier_invoice(office, org, gen_random_uuid(), pg_temp.id(given.n), org || '/' || given.n,
       encode(sha256(given.n::text::bytea), 'hex'), 'typed', jsonb_build_object('kind', given.kind,
@@ -131,11 +132,15 @@ begin
         'taxes', jsonb_build_array(jsonb_build_object('tax_category', 'S', 'tax_rate_basis_points', 1900,
           'net_cents', given.net, 'tax_cents', given.net * 19 / 100))));
     if given.decision is not null then perform pg_temp.decide(given.n, given.decision); end if;
+    if given.n = 208 then
+      perform app_private.record_supplier_invoice_payment(office, org, pg_temp.bill(208), gen_random_uuid(), 'payment', 500,
+        pg_temp.today());
+      perform pg_temp.decide(208, 'reopen');
+      perform pg_temp.decide(208, 'reject');
+      perform pg_temp.expect('a company whose one approved invoice was rejected later', pg_temp.page('supplier', 0) - 'rows',
+        '{"total":1,"has_any":true}');
+    end if;
   end loop;
-  perform app_private.record_supplier_invoice_payment(office, org, pg_temp.bill(208), gen_random_uuid(), 'payment', 500,
-    pg_temp.today());
-  perform pg_temp.decide(208, 'reopen');
-  perform pg_temp.decide(208, 'reject');
   perform app_private.expect_supplier_credit(office, org, gen_random_uuid(), pg_temp.bill(201), 2, 1000, 'Preis');
 end $$;
 

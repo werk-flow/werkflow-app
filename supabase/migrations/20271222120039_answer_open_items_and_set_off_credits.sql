@@ -232,8 +232,8 @@ grant execute on function app_private.reverse_supplier_credit_set_off(uuid, uuid
 -- issued or on a supplier invoice. p_expected_open_cents is the open amount the caller saw; the rest is what is left
 -- of it, so the invoice is settled afterwards. Answers the payment's entry. Refusals: not_authorized, attempt_changed,
 -- invalid_input (also for a rest above what the invoice is still over: after a refund whose payment bounced, more can
--- be open, and Skonto settles none of that), open_amount_changed, and those of record_invoice_payment and
--- record_supplier_invoice_payment.
+-- be open, and Skonto settles none of that), read_committed_required, open_amount_changed, and those of
+-- record_invoice_payment and record_supplier_invoice_payment.
 create function app_private.record_payment_with_rest(
   p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_invoice_id uuid, p_supplier_invoice_id uuid,
   p_amount_cents bigint, p_payment_date date, p_expected_open_cents bigint, p_rest_kind text, p_rest_note text default null
@@ -255,7 +255,9 @@ begin
     and isfinite(p_payment_date)) is not true then
     raise exception 'invalid_input';
   end if;
-  -- The entry's check locks the invoice, so the rest is read after every payment before this one.
+  -- The entry's check locks the invoice, so the rest is read after every payment before this one. An older snapshot
+  -- would miss them, and the check of an issued invoice does not refuse one.
+  if current_setting('transaction_isolation') <> 'read committed' then raise exception 'read_committed_required'; end if;
   insert into public.invoice_payments (organization_id, invoice_id, supplier_invoice_id, kind, amount_cents,
     payment_date, recorded_by, attempt_key)
   values (p_organization_id, p_invoice_id, p_supplier_invoice_id, 'payment', p_amount_cents, p_payment_date, p_actor_id,
@@ -439,8 +441,8 @@ begin
       'has_any', case p_side
         when 'customer' then exists (select 1 from public.invoices i
           where i.organization_id = p_organization_id and i.status in ('ausgestellt', 'storniert'))
-        else exists (select 1 from public.supplier_invoices i
-          where i.organization_id = p_organization_id and i.state = 'approved') end,
+        else exists (select 1 from public.supplier_invoice_events e
+          where e.organization_id = p_organization_id and e.event_type = 'approved') end,
       'rows', coalesce((
         select jsonb_agg(jsonb_build_object('id', page.id, 'number', page.number, 'kind', page.kind, 'status', page.status,
           'customer_name', page.customer_name, 'recipient_name', page.recipient_name, 'supplier_name', page.supplier_name,
