@@ -28,15 +28,14 @@ import {
   calendarTimeCorrectionDialog,
   expectNoTimeCorrectionCard,
   fillOwnPastTime,
-  manualEntryDialog,
   openOwnTimeDialog,
   submitCalendarTimeCorrection,
   TIME_CORRECTION_COPY,
   timeCorrectionCard,
   timeCorrectionSaveButton,
   timeCorrectionStatus,
-  timeHistoryTab,
-} from './support/steps/time-tracking';
+} from './support/steps/time-corrections';
+import { manualEntryDialog, timeHistoryTab } from './support/steps/time-entries';
 
 // The browser walks the correction as a user does. Applications, revisions,
 // events, source preservation, batch atomicity and tenant isolation are proven

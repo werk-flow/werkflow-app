@@ -315,6 +315,32 @@ export async function uploadDocumentVersionDirect({
   }
 }
 
+/** Finalize failures that leave open whether the upload is registered. */
+const UNSETTLED_PERSONNEL_FAILURES: ReadonlySet<string> = new Set([
+  'load_failed',
+  'upload_failed',
+  'mutation_failed',
+]);
+
+/**
+ * Registers a transferred personnel document. The dialogs start every try as
+ * a new upload, so a finalize whose outcome is unknown is repeated here,
+ * once: the repeat of the same operation answers with the document the first
+ * call registered, or registers it.
+ */
+async function finalizePersonnelUpload(
+  request: Parameters<typeof finalizePersonnelDocumentUpload>[0],
+): ReturnType<typeof finalizePersonnelDocumentUpload> {
+  const first = await finalizePersonnelDocumentUpload(request).catch((error: unknown) => {
+    logError('Personnel document finalize answer lost', error);
+    return null;
+  });
+  if (first && (first.success || !UNSETTLED_PERSONNEL_FAILURES.has(first.error))) return first;
+  const repeat = await finalizePersonnelDocumentUpload(request);
+  // The first call was a refusal that discarded the upload: its failure says why.
+  return first && !repeat.success && repeat.error === 'file_missing' ? first : repeat;
+}
+
 export async function uploadPersonnelDocumentDirect({
   employeeRecordId,
   file,
@@ -350,7 +376,7 @@ export async function uploadPersonnelDocumentDirect({
       cleanupToken: ticket.data.cleanupToken,
     };
     await putFileWithProgress(ticket.data.uploadUrl, file, onProgress);
-    const finalized = await finalizePersonnelDocumentUpload({
+    const finalized = await finalizePersonnelUpload({
       employeeRecordId,
       documentId: ticket.data.documentId,
       fileName: file.name,

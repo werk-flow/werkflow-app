@@ -19,7 +19,7 @@ import {
 } from '@/lib/testing/fixtures/recorded-days';
 import { MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
-import { correctedStart, openFactOf } from '@/lib/time-corrections/projection';
+import { openFactOf, runningActivity } from '@/lib/time-corrections/projection';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
@@ -406,9 +406,34 @@ describe('A correction of the activity that runs', () => {
           const corrected = changeStart(running, activity, changes);
           if (!corrected) return;
           const last = Date.parse(activity.startedAt) + (starts.at(-1) ?? 0) * MINUTE_MS;
-          expect(correctedStart(activity, corrected.applications)).toBe(new Date(last).toISOString());
+          expect(runningActivity(corrected.segments, corrected.applications)?.startedAt).toBe(
+            new Date(last).toISOString(),
+          );
         },
       ),
     );
+  });
+
+  test('is not taken for the activity before it, whose correction left its end open', () => {
+    const start = berlinMidnightMs('2026-11-04') + 8 * 60 * MINUTE_MS;
+    const [until, now] = [start + 60 * MINUTE_MS, start + 120 * MINUTE_MS];
+    const working = liveShift('running', start, [{ kind: 'work', until: null }], until);
+    const activity = working.segments[0];
+    const corrected = activity && changeStart(working, activity, [{ kind: 'edit', minutes: -30 }]);
+    if (!corrected) throw new Error('The submission takes the correction.');
+    const { segments } = liveShift(
+      'running',
+      start,
+      [
+        { kind: 'work', until },
+        { kind: 'work', until: null },
+      ],
+      now,
+    );
+    const removed = candidateFor({ ...corrected, segments, now }, { kind: 'delete', source: 'running-1' });
+    if (!removed) throw new Error('The deletion names the running activity.');
+    // A deletion of running work, as it could be approved before the rule against it.
+    const { applications } = approved({ ...corrected, segments, now }, removed);
+    expect(runningActivity(segments, applications)).toBeNull();
   });
 });

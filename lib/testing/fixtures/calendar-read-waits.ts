@@ -2,10 +2,18 @@
 // save: the real window and board readers over the in-memory database. The
 // memberships come with the identity check, the board's chains run side by
 // side, a read that failed fails the board, and an employee's board still asks
-// for nobody else's visits.
+// for nobody else's visits. A job with more material lines than one answer holds
+// hides no other job's material.
 import { spyOn } from 'bun:test';
 import assert from 'node:assert/strict';
-import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+} from './action-boundary-world';
 import { installRequestWaits } from './request-waits';
 
 const id = (kind: number, index: number) =>
@@ -197,6 +205,28 @@ for (const role of ['buero', 'employee'] as const)
       { success: false, error: 'load_failed' },
       `${role} without ${read}`,
     );
+
+// One job alone fills a whole answer with its lines, and the job after it still shows its material.
+// A job whose line plans nothing shows none, nor does one whose line is another organization's.
+const [secondJob, unplannedJob, foreignLineJob] = [id(4, 2), id(4, 3), id(4, 4)];
+signInAs(world, 'buero');
+waits.reset();
+world.tables = {
+  ...seed(),
+  planning_occurrences: [job, secondJob, unplannedJob, foreignLineJob].map((jobId, index) => ({
+    ...visitOf(id(3, index + 1), [own]),
+    job_id: jobId,
+  })),
+  job_material_lines: [
+    ...Array.from({ length: ROW_PAGE_SIZE + 100 }, () => ({ ...inA, job_id: job, planned_quantity: 1 })),
+    { ...inA, job_id: secondJob, planned_quantity: 3 },
+    { ...inA, job_id: unplannedJob, planned_quantity: 0 },
+    { organization_id: ORGANIZATION_B, job_id: foreignLineJob, planned_quantity: 1 },
+  ],
+};
+const crowded = await getCalendarBoardContext(dates);
+assert.ok(crowded.success, 'a job with more lines than one answer holds does not fail the board');
+assert.deepEqual(crowded.materialDemandJobIds, [job, secondJob], 'every job with planned material shows it');
 
 /** Reads the calendar window in a fresh world, with these requests failing. */
 async function calendarWindow(failing: string[] = []) {

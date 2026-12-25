@@ -28,7 +28,7 @@ import {
   signOutViaUi,
 } from './support/steps/organization';
 import { testData, visibleText, textInDom } from './support/steps/shared';
-import { clockInOnJob, clockOut } from './support/steps/time-tracking';
+import { clockInOnJob, clockOut } from './support/steps/time-clock';
 import { createJob } from './support/steps/work';
 import { artifactsDirectory, type TestWorld } from './support/world';
 import { expectLiveWithin, realtimeSubscribed } from './support/live';
