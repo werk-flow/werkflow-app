@@ -1,5 +1,6 @@
 -- Two sessions on supplier invoices at once (werk-flow/werkflow-planning#1063). The second call of each pair
--- reaches the first one's lock before the first commits, then answers from what the first left.
+-- reaches the first one's lock before the first commits, then answers from what the first left. Payments of a supplier
+-- invoice take the same lock (werk-flow/werkflow-planning#1065).
 \connect postgres supabase_admin
 begin;
 set local search_path = public, extensions, pg_temp;
@@ -69,13 +70,15 @@ end $$;
 
 do $$
 declare
-  register constant text := $q$select app_private.register_supplier_invoice('10631000-0000-4000-8000-000000000001',
+  register constant text := $q$select public.register_supplier_invoice('10631000-0000-4000-8000-000000000001',
     '10631000-0000-4000-8000-000000000010', gen_random_uuid(), '10631000-0000-4000-8000-000000000%1$s',
     '10631000-0000-4000-8000-000000000010/%1$s', encode(sha256('%1$s'), 'hex'), 'typed', '{"kind":"invoice",
       "supplier_id":"10631000-0000-4000-8000-000000000020","invoice_number":"%2$s","net_cents":100,"tax_cents":19,
       "gross_cents":119,"taxes":[{"tax_category":"S","tax_rate_basis_points":1900,"net_cents":100,"tax_cents":19}]}')::text$q$;
   decide constant text := $q$select app_private.decide_supplier_invoice('10631000-0000-4000-8000-000000000001',
     '10631000-0000-4000-8000-000000000010', %L, 1, gen_random_uuid(), %L, 'Grund')::text$q$;
+  pay constant text := $q$select app_private.record_supplier_invoice_payment('10631000-0000-4000-8000-000000000001',
+    '10631000-0000-4000-8000-000000000010', %L, gen_random_uuid(), %L, %s, '2037-01-15')::text$q$;
   link constant text := $q$insert into public.document_links (organization_id, document_id, job_id, created_by)
     values ('10631000-0000-4000-8000-000000000010', '10631000-0000-4000-8000-000000000%s',
       '10631000-0000-4000-8000-000000000050', '10631000-0000-4000-8000-000000000001') returning id::text$q$;
@@ -119,8 +122,16 @@ begin
     raise exception 'two decisions at once must leave the first alone: %', answer;
   end if;
 
+  -- 100 cents were paid too much, and two people record 70 as paid back: the second meets the credit the first left.
+  perform * from dblink('supplier_first', format(pay, invoice, 'payment', 219)) as paid(id text);
+  answer := pg_temp.race(format(pay, invoice, 'refund', 70), format(pay, invoice, 'refund', 70));
+  if answer is distinct from 'ERROR:  refund_exceeds_credit' then
+    raise exception 'two refunds must not both use one credit: %', answer;
+  end if;
+
   -- Under another isolation level a wait would end with the old snapshot and miss what the first session left.
-  foreach step in array array[format(register, 102, 'R 9'), format(link, 102), format(decide, invoice, 'reopen')] loop
+  foreach step in array array[format(register, 102, 'R 9'), format(link, 102), format(decide, invoice, 'reopen'),
+    format(pay, invoice, 'payment', 1)] loop
     perform dblink_exec('supplier_second', 'begin isolation level repeatable read');
     perform * from dblink('supplier_second', step, false) as refused(value text);
     answer := split_part(dblink_error_message('supplier_second'), E'\n', 1);
@@ -143,6 +154,14 @@ begin
       raise exception 'a change of the actor''s role must wait for the step: %', answer;
     end if;
   end loop;
+
+  -- The invoice is to check again, at version 4. A payment that meets the dispute reads the state the dispute left.
+  answer := pg_temp.race(format($q$select app_private.decide_supplier_invoice('10631000-0000-4000-8000-000000000001',
+    '10631000-0000-4000-8000-000000000010', %L, 4, gen_random_uuid(), 'dispute', 'Grund')::text$q$, invoice),
+    format(pay, invoice, 'payment', 1));
+  if answer ~ '^[0-9a-f-]{36}$' is not true then
+    raise exception 'a payment that met a dispute must read the disputed state: %', answer;
+  end if;
 end $$;
 
 select dblink_exec('supplier_first', statement) from supplier_cleanup;

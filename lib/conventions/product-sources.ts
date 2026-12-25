@@ -37,13 +37,23 @@ function readProductSource(file: string): string {
   return readFileSync(resolve(repositoryRoot, file), 'utf8');
 }
 
-/** The file parsed with parent pointers, as TSX when its extension says so. */
+const parsedSources = new Map<string, ts.SourceFile>();
+
+/**
+ * The file parsed with parent pointers, as TSX when its extension says so. The convention tests share
+ * one process, and about thirty of them each read the whole product tree: the parse of a file is
+ * kept until a caller passes another text for it. Nobody may change the tree it returns.
+ */
 export function parseProductSource(file: string, text: string = readProductSource(file)): ts.SourceFile {
-  return ts.createSourceFile(
+  const known = parsedSources.get(file);
+  if (known?.text === text) return known;
+  const parsed = ts.createSourceFile(
     file,
     text,
     ts.ScriptTarget.Latest,
     true,
     file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
+  parsedSources.set(file, parsed);
+  return parsed;
 }

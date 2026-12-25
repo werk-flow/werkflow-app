@@ -50,6 +50,34 @@ test('a file outside lib/ runs the unit tests that name it or its folder by path
   expect(plan(['tests/golden/p1-01.spec.ts', 'docs/README.md'])).toEqual([]);
 });
 
+test('a changed file selects the unit tests that replace it with mock.module', () => {
+  const sources = new Map([
+    ['lib/a/alias.test.ts', "mock.module('@/lib/rules/entries', () => ({}));"],
+    ['lib/rules/relative.test.ts', "mock.module(\n  './entries', () => ({}));"],
+    ['lib/a/resolved.test.ts', "mock.module(resolve(root, 'lib/rules/entries.ts'), () => ({}));"],
+    ['lib/a/other.test.ts', "mock.module('@/lib/rules/entries-page', () => ({}));"],
+    ['lib/a/importer.test.ts', "import { entries } from '@/lib/rules/entries';"],
+  ]);
+  expect(changedCheckPlan(['lib/rules/entries.ts'], () => false, sources).unitTests).toEqual([
+    './lib/a/alias.test.ts',
+    './lib/a/resolved.test.ts',
+    './lib/rules/relative.test.ts',
+  ]);
+});
+
+test('a changed file selects the unit tests whose spawned fixture replaces it with mock.module', () => {
+  // werk-flow/werkflow-app#1306: the replacement lacked an export the change added.
+  const sources = new Map([
+    ['lib/a/http.test.ts', "Bun.spawn(['bun', 'lib/testing/fixtures/entries-http.ts']);"],
+    ['lib/a/other-http.test.ts', "Bun.spawn(['bun', 'lib/testing/fixtures/other-http.ts']);"],
+    ['lib/testing/fixtures/entries-http.ts', "mock.module('@/lib/rules/entries', () => ({}));"],
+    ['lib/testing/fixtures/other-http.ts', "mock.module('@/lib/rules/other', () => ({}));"],
+  ]);
+  expect(changedCheckPlan(['lib/rules/entries.ts'], () => false, sources).unitTests).toEqual([
+    './lib/a/http.test.ts',
+  ]);
+});
+
 test('a tracked unit test deleted before it is staged is not read', () => {
   const read = (file: string): string => {
     if (file === 'lib/a/gone.test.ts') throw new Error(`ENOENT: ${file}`);

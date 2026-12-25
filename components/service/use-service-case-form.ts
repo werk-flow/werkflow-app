@@ -2,7 +2,7 @@
 
 import type { ActionFailure } from '@/lib/action-result';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useJobEntityOptions, type JobEntityOptionsState } from '@/hooks/use-job-entity-options';
@@ -52,7 +52,7 @@ export type ServiceCaseFormController = {
   form: ServiceCaseFormState;
   setForm: Dispatch<SetStateAction<ServiceCaseFormState>>;
   error: string | null;
-  fieldErrors: Partial<Record<ServiceCaseRequiredField, string>>;
+  fieldErrors: Partial<Record<ServiceCaseRequiredField | 'jobId' | 'status' | 'equipmentIds', string>>;
   isPending: boolean;
   clientOption: ReturnType<typeof useClientOption>;
   client: ServiceCaseClientOption | null;
@@ -145,6 +145,37 @@ function useServiceCaseJobSearch(
   );
 }
 
+type SaveFailure = { code: string; submitted: ServiceCaseFormState };
+
+/** A version conflict survives edits. A rejected choice only applies while the choice is unchanged. */
+function useSaveErrors(form: ServiceCaseFormState, editing: boolean, hasEquipment: boolean) {
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const fields: ServiceCaseFormController['fieldErrors'] = {};
+  let error = null;
+  if (failure) {
+    const { code, submitted } = failure;
+    const message = describeFailure(code, SERVICE_CASE_ERRORS, GENERIC_SERVICE_CASE_ERROR);
+    if (editing && code === 'service_case_job_mismatch') {
+      if (form.jobId === submitted.jobId) fields.jobId = message;
+    } else if (editing && code === 'service_case_duplicate_relation_required') {
+      if (form.status === submitted.status) fields.status = message;
+    } else if (hasEquipment && code === 'service_case_equipment_mismatch') {
+      if (form.equipmentIds === submitted.equipmentIds) fields.equipmentIds = message;
+    } else {
+      error = message;
+    }
+  }
+  const { jobId, status, equipmentIds } = fields;
+  useEffect(() => {
+    focusFirstInvalidField({
+      'service-status': status,
+      'service-job': jobId,
+      'service-equipment': equipmentIds,
+    });
+  }, [jobId, status, equipmentIds]);
+  return { error, fields, setFailure };
+}
+
 /** Form state, the chosen customer's options and the create/update submit of the service case dialog. */
 export function useServiceCaseForm({
   onOpenChange,
@@ -157,14 +188,24 @@ export function useServiceCaseForm({
   const [form, setForm] = useState<ServiceCaseFormState>(() =>
     initial ? fromDetail(initial) : EMPTY_SERVICE_CASE_FORM,
   );
-  const [error, setError] = useState<string | null>(null);
+  // Sites, contacts and equipment of the chosen customer only.
+  const clientOption = useClientOption(form.clientId, preloadedClient);
+  const client = clientOption.client;
+  const site = client?.sites.find((item) => item.id === form.siteId);
+  const { error, fields, setFailure } = useSaveErrors(
+    form,
+    Boolean(initial),
+    Boolean(site?.equipment.length),
+  );
   const [attempted, setAttempted] = useState(false);
   const { run, isPending } = useServerAction(async () => {
-    const result = initial
-      ? await updateServiceCase(serviceCaseUpdateInput(initial, form))
-      : await createServiceCase(serviceCaseCreateInput(form, crypto.randomUUID()));
-    if (!result.success) {
-      setError(describeFailure(result.error, SERVICE_CASE_ERRORS, GENERIC_SERVICE_CASE_ERROR));
+    const result = await (
+      initial
+        ? updateServiceCase(serviceCaseUpdateInput(initial, form))
+        : createServiceCase(serviceCaseCreateInput(form, crypto.randomUUID()))
+    ).catch(() => null);
+    if (!result?.success) {
+      setFailure({ code: result?.error ?? 'unexpected_error', submitted: form });
       return;
     }
     onOpenChange(false);
@@ -175,17 +216,13 @@ export function useServiceCaseForm({
       onSaved();
     }
   });
-  // Sites, contacts and equipment of the chosen customer only.
-  const clientOption = useClientOption(form.clientId, preloadedClient);
-  const client = clientOption.client;
-  const site = client?.sites.find((item) => item.id === form.siteId);
   const jobSearch = useServiceCaseJobSearch(form, initial);
   const terminal = ['resolved', 'closed_without_visit', 'duplicate'].includes(form.status);
   const missingFields = missingServiceCaseFields(form, Boolean(initial), terminal);
-  const fieldErrors = attempted ? missingFields : {};
+  const fieldErrors = attempted ? { ...missingFields, ...fields } : {};
 
   function submit(): void {
-    setError(null);
+    setFailure(null);
     setAttempted(true);
     const errorsById = Object.fromEntries(
       SERVICE_CASE_REQUIRED_FIELD_IDS.map(([key, id]) => [id, missingFields[key]]),

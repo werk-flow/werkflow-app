@@ -90,7 +90,8 @@ for (const width of [375, 1280]) {
     const email = dialog.getByLabel('E-Mail', { exact: true });
     await phone.press('Tab');
     await expect(email).toBeFocused();
-    const layout = await dialog.evaluate((root) => {
+    const layout = await dialog.evaluate(async (root) => {
+      await Promise.all(root.getAnimations().map((animation) => animation.finished));
       const form = root.querySelector('form');
       if (!form) throw new Error('Missing customer form');
       const bounds = form.getBoundingClientRect();

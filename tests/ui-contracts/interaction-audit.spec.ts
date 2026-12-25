@@ -53,6 +53,59 @@ test('a control removed between arming and the press is judged itself, not the s
   expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
 });
 
+// Runs a change right after the audit has read the banner's control for its press.
+const AFTER_READING_CONTROL = `<script>const set = Reflect.set; Reflect.set = (target, key, value) => { const done = set(target, key, value); if (key === Symbol.for('werkflow.interaction-audit-root')) value.closest('#banner')?.remove(); return done; };</script>`;
+
+for (const [moment, change] of [
+  [
+    'while the pointer moves to it',
+    `<script>banner.addEventListener('mousemove', () => banner.remove());</script>`,
+  ],
+  ['while its press is armed', AFTER_READING_CONTROL],
+] as const) {
+  test(`a control removed ${moment}, like a banner that dismisses itself, is no press breach`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setContent(
+      `<style>button {width:100px;height:44px;background:white}</style><aside id="banner"><button aria-label="Hinweis schließen">×</button></aside><button onpointerdown="this.style.background='black'">Speichern</button>${change}`,
+    );
+    expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+    await expect(page.getByRole('button')).toHaveCount(1);
+  });
+}
+
+const REDRAW = 'this.replaceWith(this.cloneNode(true));';
+for (const { change, width = 1280, hover = '', script = '', cover = '' } of [
+  { change: 'stays while a banner before it leaves', hover: 'banner.remove()' },
+  { change: 'is drawn anew on every pointer move', hover: REDRAW },
+  {
+    change: 'is drawn anew under an overlay',
+    hover: `${REDRAW} document.querySelector('aside').hidden = false`,
+    cover: ' — covered by fixed aside',
+  },
+  {
+    change: 'is drawn anew on a phone after it was found',
+    width: 375,
+    script: `<script>save.scrollIntoView = () => queueMicrotask(() => save.replaceWith(save.cloneNode(true)));</script>`,
+  },
+]) {
+  test(`a control that ${change} is not skipped`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.setContent(
+      `<style>button {width:100px;height:44px;background:white;border:0;outline:none} aside {position:fixed;inset:0}</style><div id="banner" style="position:fixed;right:0"><button onpointerdown="this.style.background='black'">Hinweis schließen</button></div><div><button id="save" onmousemove="${hover}">Speichern</button></div><aside hidden></aside>${script}`,
+    );
+    expect(await measureInteractions(page, { ...identity, width })).toEqual([
+      `press|employee|contract|${width}|light|:scope > div:nth-of-type(2) > button:nth-of-type(1)${cover}`,
+    ]);
+  });
+}
+
+test('a capture whose root is missing still fails', async ({ page }) => {
+  await page.setContent('<button>Los</button>');
+  await expect(interactionTargets(page.getByRole('dialog'))).rejects.toThrow('exactly one root');
+});
+
 test('a control whose own press makes it inert still needs press feedback', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.setContent(

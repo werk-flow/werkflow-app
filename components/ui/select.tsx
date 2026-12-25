@@ -7,11 +7,14 @@ import * as React from 'react';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 
-import { useFieldContext } from '@/components/ui/field';
+import { formControlClass, useFieldContext } from '@/components/ui/field';
 import { cn } from '@/lib/utils';
 
-/** The label of the item the controlled value selects, for `SelectValue` to render. */
-const SelectedItemLabel = React.createContext<React.ReactNode>(undefined);
+/** The trigger needs both the controlled label and the root's disabled state. */
+const SelectContext = React.createContext<{ label: React.ReactNode; disabled: boolean }>({
+  label: undefined,
+  disabled: false,
+});
 
 // Radix writes the selected item's label into the trigger through a portal that
 // only mounts after hydration, so server HTML and a page that has not hydrated yet
@@ -24,9 +27,9 @@ function Select({ children, ...props }: React.ComponentProps<typeof SelectPrimit
       ? undefined
       : selectItems(children).find((item) => item.value === props.value)?.label;
   return (
-    <SelectedItemLabel.Provider value={label}>
+    <SelectContext.Provider value={{ label, disabled: Boolean(props.disabled) }}>
       <SelectPrimitive.Root {...props}>{children}</SelectPrimitive.Root>
-    </SelectedItemLabel.Provider>
+    </SelectContext.Provider>
   );
 }
 
@@ -36,10 +39,10 @@ const SelectValue = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Value>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Value>
 >(({ children, ...props }, ref) => {
-  const selectedLabel = React.useContext(SelectedItemLabel);
+  const { label } = React.useContext(SelectContext);
   return (
     <SelectPrimitive.Value ref={ref} {...props}>
-      {children ?? selectedLabel}
+      {children ?? label}
     </SelectPrimitive.Value>
   );
 });
@@ -51,6 +54,7 @@ const SelectTrigger = React.forwardRef<
 >(({ className, children, id, ...props }, ref) => {
   // Inside a Field the trigger takes the field's id and ARIA wiring.
   const field = useFieldContext();
+  const { disabled } = React.useContext(SelectContext);
   return (
     <SelectPrimitive.Trigger
       ref={ref}
@@ -64,7 +68,12 @@ const SelectTrigger = React.forwardRef<
         'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm transition-colors',
         'placeholder:text-muted-foreground',
         'outline-none focus-field',
-        'disabled:cursor-not-allowed disabled:opacity-50',
+        field?.form
+          ? [
+              'h-11 md:h-9 text-base',
+              formControlClass(disabled || props.disabled, props['aria-invalid'] ?? field.invalid),
+            ]
+          : 'disabled:cursor-not-allowed disabled:opacity-50',
         '[&>span]:line-clamp-1',
         className,
       )}

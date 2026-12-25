@@ -244,6 +244,27 @@ async function probeTargets(context: ProbeContext, targets: InteractionTarget[])
   }
 }
 
+/** Moves the pointer to a point the control owns and arms its press there; `armed` is null without one. */
+async function stagePress(page: Page, control: Locator, phone: boolean) {
+  const elements = await control.elementHandles();
+  const { point, ...missing } = await page.evaluate(interactionGeometry, elements);
+  if (!point) return { ...missing, armed: null };
+  if (!phone) {
+    await page.mouse.move(point.x, point.y);
+    await prepareFrames(page);
+  }
+  const { point: armedPoint, ...armed } = await armPress(
+    control,
+    { ...point, layers: OPEN_LAYERS },
+    elements[0],
+  );
+  return {
+    rendered: armed.rendered,
+    cover: armed.cover,
+    armed: armedPoint && { ...armed, point: armedPoint },
+  };
+}
+
 /** Presses the control and returns whether it was measured; a control the app removed was not. */
 async function pressVisibleAction(
   context: ProbeContext,
@@ -254,35 +275,20 @@ async function pressVisibleAction(
     context;
   const phone = identity.width === 375;
   const covered = (cover: string | null) => `${key('press', target)}${cover ? `${COVERED_BY}${cover}` : ''}`;
-  const { point, rendered, cover } = await control.evaluateAll(interactionGeometry);
-  if (!point) {
+  let staged = await stagePress(page, control, phone);
+  // Hover can reveal a nested action over the first point, so find the row's exposed surface. A control
+  // that is gone can have been drawn anew.
+  if (!staged.armed && (!phone || !staged.rendered)) staged = await stagePress(page, control, phone);
+  const { armed, rendered, cover } = staged;
+  if (!armed) {
     // A control the app removed on its own (an auto-dismissed banner) has nothing left to press.
     if (rendered) breaches.push(covered(cover));
     return rendered;
   }
-  if (!phone) {
-    await page.mouse.move(point.x, point.y);
-    await prepareFrames(page);
-  }
-  let armed = await armPress(control, { ...point, layers: OPEN_LAYERS });
-  if (!armed.point && !phone) {
-    // Hover can reveal a nested action over the first point. Find the row's exposed surface.
-    const alternative = await control.evaluateAll(interactionGeometry);
-    if (alternative.point) {
-      await page.mouse.move(alternative.point.x, alternative.point.y);
-      await prepareFrames(page);
-      armed = await armPress(control, { ...alternative.point, layers: OPEN_LAYERS });
-    }
-  }
-  const pressPoint = armed.point;
-  if (!pressPoint) {
-    if (armed.rendered) breaches.push(covered(armed.cover));
-    return armed.rendered;
-  }
   const view = page.url();
   // A tab can select on pointer-down through a server read (a URL tab); its selection lands with the read.
   const busy = selectedTabs.length && armed.tab ? armed.busy : null;
-  const { before, after, missed, released } = await pressControl(page, session, { ...pressPoint, phone });
+  const { before, after, missed, released } = await pressControl(page, session, { ...armed.point, phone });
   // The control can leave between arming and the press (a banner's auto-dismiss makes it inert), and
   // the press then lands beneath it. A control that left has nothing to press; one still there was covered.
   const measured = missed === null || missed.rendered;

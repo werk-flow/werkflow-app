@@ -6,7 +6,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import 'server-only';
 import { loadEntityOptions, loadOwnOwnerOption } from './options';
-import { mapWorkError } from './read-errors';
+import { knownWorkError } from './read-errors';
 import { parseWorkLifecycleSnapshot, type WorkLifecycleSnapshot, type WorkTargetType } from './types';
 
 export async function readWorkLifecycleSnapshot(
@@ -68,7 +68,7 @@ export async function readWorkLifecycleSnapshot(
       error:
         readinessContext && snapshotResult.error?.message.includes('work_snapshot_not_authorized')
           ? 'not_authorized'
-          : mapWorkError(snapshotResult.error ?? resolvedBlockersResult.error),
+          : (knownWorkError(snapshotResult.error ?? resolvedBlockersResult.error) ?? 'work_action_failed'),
     };
   }
   const parsedSnapshot = parseWorkLifecycleSnapshot(snapshotResult.data);

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +25,7 @@ import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { TimePeriodFindingDecisionForm } from './time-period-finding-decision-form';
 
 type PeriodFinding = TimePeriodDetail['findings'][number];
+type AbsenceDifferences = NonNullable<TimePeriodDetail['absenceDifferences']>;
 
 function FindingIcon({ severity }: { severity: string }) {
   if (severity === 'close_blocked')
@@ -59,7 +60,7 @@ function isSessionFinding(finding: PeriodFinding): boolean {
   return finding.kind === 'open_session' || finding.kind === 'recovery_session';
 }
 
-function peopleCountText(findings: readonly PeriodFinding[]): string {
+function peopleCountText(findings: ReadonlyArray<Pick<PeriodFinding, 'employeeRecordId'>>): string {
   const people = new Set(findings.flatMap((finding) => finding.employeeRecordId ?? []));
   if (people.size === 0) return 'Organisation';
   return people.size === 1 ? '1 Person' : `${people.size} Personen`;
@@ -198,6 +199,75 @@ function PersonFindingRow({
   );
 }
 
+/** One Prüfhinweis: what it is, how many people it affects and what to do, above the people. */
+function FindingCard({
+  label,
+  severity,
+  people,
+  summary,
+  instruction,
+  children,
+}: {
+  label: string;
+  severity: string;
+  people: ReadonlyArray<Pick<PeriodFinding, 'employeeRecordId'>>;
+  summary: string;
+  instruction: ReactNode;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <article aria-label={label} className="space-y-3 rounded-lg border bg-card p-4">
+      <div className="flex items-start gap-3">
+        <FindingIcon severity={severity} />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div>
+            <p className="font-medium">
+              {label} <span className="font-normal text-muted-foreground">· {peopleCountText(people)}</span>
+            </p>
+            <p className="text-sm text-muted-foreground">{summary}</p>
+          </div>
+          {instruction}
+        </div>
+      </div>
+      {children}
+    </article>
+  );
+}
+
+/** The absences that changed after the month was closed. The month counts them once an Admin reopens it. */
+function AbsenceDifferencesCard({
+  differences,
+  viewer,
+}: {
+  differences: AbsenceDifferences;
+  viewer: FindingViewer;
+}): ReactElement {
+  return (
+    <FindingCard
+      label="Abwesenheit weicht vom Abschluss ab"
+      severity="approval_required"
+      people={differences}
+      summary="Der Monat ist noch mit dem alten Stand dieser Tage abgeschlossen."
+      instruction={
+        <p className="text-sm">
+          {viewer.isAdmin
+            ? 'Sind spätere Monate schon abgeschlossen, öffne sie wieder. Beginne mit dem neuesten. Öffne dann diesen Monat wieder und bereite ihn für den Abschluss neu vor.'
+            : 'Bitte einen Admin, den Monat wieder zu öffnen. Danach kannst du ihn neu vorbereiten, damit er abgeschlossen werden kann.'}
+        </p>
+      }
+    >
+      <ul className="divide-y border-t pt-3">
+        {differences.map(({ employeeRecordId, employeeName, dates }) => (
+          <li key={employeeRecordId} className="space-y-1 py-3 wrap-anywhere first:pt-0 last:pb-0">
+            <p className="font-medium">{employeeName}</p>
+            <p className="text-sm text-muted-foreground">{dates.map(formatGermanDate).join(', ')}</p>
+          </li>
+        ))}
+      </ul>
+    </FindingCard>
+  );
+}
+
 function FindingGroupCard({
   group,
   periodId,
@@ -210,20 +280,13 @@ function FindingGroupCard({
   const fix = PERIOD_FINDING_FIXES[group.kind];
   const label = FINDING_LABELS[group.kind];
   return (
-    <article aria-label={label} className="space-y-3 rounded-lg border bg-card p-4">
-      <div className="flex items-start gap-3">
-        <FindingIcon severity={group.severity} />
-        <div className="min-w-0 flex-1 space-y-2">
-          <div>
-            <p className="font-medium">
-              {label}{' '}
-              <span className="font-normal text-muted-foreground">· {peopleCountText(group.findings)}</span>
-            </p>
-            <p className="text-sm text-muted-foreground">{severityText(group.severity)}</p>
-          </div>
-          {fix ? <FindingFixLine fix={fix} viewer={viewer} /> : null}
-        </div>
-      </div>
+    <FindingCard
+      label={label}
+      severity={group.severity}
+      people={group.findings}
+      summary={severityText(group.severity)}
+      instruction={fix ? <FindingFixLine fix={fix} viewer={viewer} /> : null}
+    >
       {needsPersonRows(group, fix, viewer) ? (
         <ul className="divide-y border-t pt-3">
           {group.findings.map((finding) => (
@@ -248,34 +311,39 @@ function FindingGroupCard({
           ))}
         </ul>
       )}
-    </article>
+    </FindingCard>
   );
 }
 
 /**
- * The period's Prüfhinweise: running sessions first, then one card per kind
- * with the people it affects, what fixes it and where.
+ * The period's Prüfhinweise: the absences a closed month misses first, then one
+ * card per kind with the people it affects, what fixes it and where.
  */
 export function TimePeriodFindings({
   periodId,
   findings,
   liveSessions,
+  absenceDifferences,
   viewer,
 }: {
   periodId: string;
   findings: TimePeriodDetail['findings'];
   /** Running sessions the calculation has no finding for yet (the page filters them). */
   liveSessions: readonly OpenPeriodSession[];
+  /** Absent for a viewer who is neither Admin nor Büro. */
+  absenceDifferences: TimePeriodDetail['absenceDifferences'];
   viewer: FindingViewer;
 }): ReactElement {
   const groups = groupPeriodFindings([...findings, ...liveSessions.map(liveSessionFinding)]);
+  const hasDifferences = absenceDifferences !== undefined && absenceDifferences.length > 0;
   return (
     <section className="space-y-3" aria-labelledby="time-period-findings-title">
       <h3 id="time-period-findings-title" className="font-semibold">
         Prüfhinweise
       </h3>
       <div className="space-y-2">
-        {groups.length === 0 ? (
+        {hasDifferences ? <AbsenceDifferencesCard differences={absenceDifferences} viewer={viewer} /> : null}
+        {groups.length === 0 && !hasDifferences ? (
           <EmptyState
             size="compact"
             title="Keine Prüfhinweise."

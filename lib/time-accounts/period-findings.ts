@@ -29,7 +29,7 @@ const BREAK_REQUIRED_ABOVE_MINUTES = 360;
 /** The period facts the findings read: a narrow slice of the preparation's shared state. */
 type FindingShared = Pick<PeriodShared, 'startInstant' | 'endInstant'> & {
   sources: Pick<PeriodSources, 'sessions' | 'correctionRequests' | 'correctionRevisions'>;
-  index: Pick<PeriodShared['index'], 'dates' | 'legacyByUser'>;
+  index: Pick<PeriodShared['index'], 'dates' | 'entriesByEmployee'>;
   payloads: Pick<PeriodShared['payloads'], 'findingPayload'>;
 };
 
@@ -99,7 +99,7 @@ function pushEmployeeSourceIntegrityFindings(
   const { employee } = input;
   const { findingPayload } = input.shared.payloads;
   const { sessions } = input.shared.sources;
-  const { legacyByUser } = input.shared.index;
+  const { entriesByEmployee } = input.shared.index;
   const openSession = (sessions ?? []).find((session) => session.employee_record_id === employee.id);
   if (openSession)
     findingPayload.push({
@@ -110,8 +110,8 @@ function pushEmployeeSourceIntegrityFindings(
       source_fingerprint: hashPayload(openSession),
       explanation: { startedAt: openSession.started_at },
     });
-  const effectiveEmployeeEntries = employee.user_id ? (legacyByUser.get(employee.user_id) ?? []) : [];
-  if (hasUnclosedLegacySequence(effectiveEmployeeEntries))
+  const effectiveEmployeeEntries = entriesByEmployee.get(employee.id) ?? [];
+  if (hasUnclosedLegacySequence(effectiveEmployeeEntries, input.shared.endInstant))
     findingPayload.push({
       employee_record_id: employee.id,
       local_date: null,
@@ -125,7 +125,8 @@ function pushEmployeeSourceIntegrityFindings(
       explanation: {},
     });
   const overlap = sortedIntervals.find(
-    (interval, index) => index > 0 && interval.startedAt < (sortedIntervals[index - 1]?.endedAt ?? ''),
+    (interval, index) =>
+      index > 0 && Date.parse(interval.startedAt) < Date.parse(sortedIntervals[index - 1]?.endedAt ?? ''),
   );
   if (overlap)
     findingPayload.push({
@@ -178,6 +179,22 @@ function findPendingCorrectionRequest(
 }
 
 /**
+ * The part of each interval that lies in the period. The preparation reads one day before it, so
+ * recorded time there, or over the first or last midnight, reaches the findings whole.
+ */
+function partsInPeriod(
+  intervals: readonly TimeActivityInterval[],
+  { startInstant, endInstant }: Pick<FindingShared, 'startInstant' | 'endInstant'>,
+): TimeActivityInterval[] {
+  return intervals.flatMap((interval) => {
+    const startedAt =
+      Date.parse(interval.startedAt) < Date.parse(startInstant) ? startInstant : interval.startedAt;
+    const endedAt = Date.parse(interval.endedAt) > Date.parse(endInstant) ? endInstant : interval.endedAt;
+    return Date.parse(startedAt) < Date.parse(endedAt) ? [{ ...interval, startedAt, endedAt }] : [];
+  });
+}
+
+/**
  * What „Zeit ohne Zuordnung“ asks to approve: each entry with its Berlin day,
  * start, end, activity and minutes, so the decision is not blind
  * (werk-flow/werkflow-planning#48). The page parses it with
@@ -205,7 +222,7 @@ function describeUnallocatedTime(unallocated: readonly TimeActivityInterval[]): 
 function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
   const { employee, calculation, intervals, targetsByDate } = input;
   const { findingPayload } = input.shared.payloads;
-  const unallocated = intervals.filter(
+  const unallocated = partsInPeriod(intervals, input.shared).filter(
     (interval) =>
       interval.allocationKind === 'unallocated' &&
       !['break', 'standby', 'internal_activity'].includes(interval.activityKind),
@@ -385,8 +402,9 @@ function pushEmployeeWarningFindings(
 
 /** Pushes one employee's findings: integrity first, then review, then warnings. */
 export function pushEmployeeFindings(input: EmployeeFindingInput): void {
-  const sortedIntervals = [...input.intervals].sort((left, right) =>
-    left.startedAt.localeCompare(right.startedAt),
+  // The intervals mix `+00:00` database text with `Z` ISO text: compare instants.
+  const sortedIntervals = [...input.intervals].sort(
+    (left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt),
   );
   pushEmployeeSetupFindings(input);
   pushEmployeeSourceIntegrityFindings(input, sortedIntervals);

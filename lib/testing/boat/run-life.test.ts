@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
-import { runLife } from './machine-reuse';
+import { runLife } from './run-machine';
 
 const plan = (groups: readonly string[]) => groups.map((id) => `RUN ${id} | reason`).join('\n');
 
-// werk-flow/werkflow-app: a 55-group verify outlived its kept machine on 2026-12-18 and lost its results.
+// werk-flow/werkflow-app: a 55-group verify outlived its machine on 2026-12-18 and lost its results.
 test("a run's life adds setup and results to its groups at Boat's pace, and one longer than a new machine's is refused", () => {
   const seconds = (id: string) => (id === 'audit:visual' ? 398 : 100);
   expect(runLife('SKIP audit:visual | unchanged', seconds)).toEqual({ life: 20 * 60 });

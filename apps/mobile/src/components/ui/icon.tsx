@@ -5,7 +5,12 @@ import { useRoleColor } from '@/role-color';
 const SYMBOLS = {
   'arrow-left': '\ue048',
   'chevron-right': '\ue06f',
+  'circle-alert': '\ue077',
+  eye: '\ue0ba',
+  'eye-off': '\ue0bb',
   house: '\ue0f5',
+  info: '\ue0f9',
+  'log-out': '\ue10e',
   menu: '\ue115',
   timer: '\ue1e0',
 };

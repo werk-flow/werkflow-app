@@ -3,7 +3,7 @@ import type { ClockStatus, ClockTimelineSegment } from '@werkflow/domain/clock-s
 import type { BreakSession, TimeEntry, TimeEntryStatus, WorkSession } from './types';
 import { DEFAULT_DAILY_TARGET_MINUTES } from '@/lib/personnel/targets';
 import { MANAGED_ROLES } from './types';
-import { getLocalDayEnd, getLocalDayStart, isSameLocalDay } from '@werkflow/domain/berlin';
+import { getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { getEffectiveTimeEntries } from './effective-entries';
 import { entryBusinessDate } from './closed-period-dates';
 import {
@@ -13,7 +13,7 @@ import {
 import { canAdminister } from '@/lib/org/can-administer';
 
 // For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
-export { getNonNegativeElapsedMs, liveMinutes } from '@werkflow/domain/live-minutes';
+export { getNonNegativeElapsedMs, liveMinutes, todayRunningSince } from '@werkflow/domain/live-minutes';
 export { applyTransitionEcho } from '@werkflow/domain/clock-echo';
 
 // ── Time model constants ──────────────────────────────────────────────
@@ -21,19 +21,6 @@ const TOTAL_RING_MINUTES = 510; // 8.5h = one full rotation of main ring
 const BREAK_THRESHOLD_MINUTES = 360; // 6h total clocked → break applies
 const BREAK_START_MINUTES = 330; // 5.5h mark on ring where yellow starts
 const OVERTIME_RING_MAX_MINUTES = 240; // 4h = full outer overtime ring
-
-/**
- * The start of a running activity as today counts it: an activity that began
- * before today's Berlin midnight counts from midnight. An unreadable start
- * passes through unchanged.
- */
-export function todayRunningSince(runningSince: string | null, nowMs: number): string | null {
-  if (!runningSince) return null;
-  const startMs = Date.parse(runningSince);
-  if (Number.isNaN(startMs)) return runningSince;
-  const dayStartMs = getLocalDayStart(new Date(nowMs)).getTime();
-  return startMs < dayStartMs ? new Date(dayStartMs).toISOString() : runningSince;
-}
 
 interface RingSegment {
   startFraction: number; // 0-1, position on ring

@@ -3,8 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { AuthFlashCleanup } from '@/components/auth/auth-flash-cleanup';
-import { StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card';
+import { StandaloneForm, StandaloneFormFooter } from '@/components/shared/standalone-form';
 import { TextLink } from '@/components/ui/text-link';
 import { getSupabaseServerSession } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -12,7 +11,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { AUTH_FLASH_COOKIE, getAuthFlashMessage, isAuthFlashKey } from '@/lib/auth/flash';
 import { getCachedUser } from '@/lib/data/cached';
-import { getAuthenticatedRedirectPath } from '@/lib/auth/redirects';
+import { getAuthenticatedRedirectPath, readReturnPath } from '@/lib/auth/redirects';
 import { isUuid } from '@/lib/validation/uuid';
 import type { Database } from '@werkflow/database-types';
 
@@ -64,7 +63,7 @@ function redirectUnusableInvite(invite: Pick<InviteLookupRow, 'status' | 'expire
   }
 }
 
-function AcceptInviteCard({
+function SignedInInvitation({
   organizationName,
   inviteCode,
 }: {
@@ -72,67 +71,57 @@ function AcceptInviteCard({
   inviteCode: string;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <StandaloneTitle>
-          {organizationName ? `Tritt ${organizationName} bei` : 'Einladung annehmen'}
-        </StandaloneTitle>
-        <CardDescription>
-          {organizationName
-            ? `Du bist schon angemeldet. Nimm die Einladung an, um der Organisation ${organizationName} beizutreten.`
-            : 'Du bist schon angemeldet. Nimm die Einladung an, um der Organisation beizutreten.'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <AcceptInviteButton inviteCode={inviteCode} />
-      </CardContent>
-    </Card>
+    <StandaloneForm
+      title={organizationName ? `Tritt ${organizationName} bei` : 'Einladung annehmen'}
+      description={
+        organizationName
+          ? `Du bist schon angemeldet. Nimm die Einladung an, um der Organisation ${organizationName} beizutreten.`
+          : 'Du bist schon angemeldet. Nimm die Einladung an, um der Organisation beizutreten.'
+      }
+    >
+      <AcceptInviteButton inviteCode={inviteCode} />
+    </StandaloneForm>
   );
 }
 
-function LoginCard({
+function LoginContent({
   organizationName,
   flashMessage,
   successMessage,
   inviteCode,
+  returnPath,
 }: {
   organizationName: string | null;
   flashMessage: string | undefined;
   successMessage: string | undefined;
   inviteCode: string;
+  returnPath: string | null;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <StandaloneTitle>
-          {organizationName ? `Tritt ${organizationName} bei` : 'Willkommen zurück'}
-        </StandaloneTitle>
-        <CardDescription>
-          {organizationName
-            ? `Melde dich an, um der Organisation ${organizationName} beizutreten.`
-            : 'Melde dich mit deiner E-Mail-Adresse und deinem Passwort an, um auf deinen Arbeitsbereich zuzugreifen.'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {flashMessage ? <AuthFlashCleanup /> : null}
-        <LoginForm successMessage={successMessage} inviteCode={inviteCode} />
-      </CardContent>
-      <CardFooter className="flex justify-center">
-        <p className="text-sm text-muted-foreground">
-          Noch kein Konto?{' '}
-          <TextLink href={inviteCode ? `/signup?invite_code=${encodeURIComponent(inviteCode)}` : '/signup'}>
-            Registrieren
-          </TextLink>
-        </p>
-      </CardFooter>
-    </Card>
+    <StandaloneForm
+      title={organizationName ? `Tritt ${organizationName} bei` : 'Willkommen zurück'}
+      description={
+        organizationName
+          ? `Melde dich an, um der Organisation ${organizationName} beizutreten.`
+          : 'Melde dich mit deiner E-Mail-Adresse und deinem Passwort an, um auf deinen Arbeitsbereich zuzugreifen.'
+      }
+    >
+      {flashMessage ? <AuthFlashCleanup /> : null}
+      <LoginForm successMessage={successMessage} inviteCode={inviteCode} returnPath={returnPath} />
+      <StandaloneFormFooter>
+        Noch kein Konto?{' '}
+        <TextLink href={inviteCode ? `/signup?invite_code=${encodeURIComponent(inviteCode)}` : '/signup'}>
+          Registrieren
+        </TextLink>
+      </StandaloneFormFooter>
+    </StandaloneForm>
   );
 }
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ message?: string; invite_code?: string }>;
+  searchParams: Promise<{ message?: string; invite_code?: string; next?: string | string[] }>;
 }) {
   const { session } = await getSupabaseServerSession();
   const params = await searchParams;
@@ -151,7 +140,7 @@ export default async function LoginPage({
       data: { user },
     } = await getCachedUser();
     if (user && !inviteCode) {
-      redirect(await getAuthenticatedRedirectPath(user.id));
+      redirect(await getAuthenticatedRedirectPath(user.id, params.next));
     }
     signedInForInvite = user !== null;
   }
@@ -200,15 +189,16 @@ export default async function LoginPage({
   }
 
   if (signedInForInvite) {
-    return <AcceptInviteCard organizationName={organizationName} inviteCode={inviteCode} />;
+    return <SignedInInvitation organizationName={organizationName} inviteCode={inviteCode} />;
   }
 
   return (
-    <LoginCard
+    <LoginContent
       organizationName={organizationName}
       flashMessage={flashMessage}
       successMessage={successMessage}
       inviteCode={inviteCode}
+      returnPath={readReturnPath(params.next)}
     />
   );
 }

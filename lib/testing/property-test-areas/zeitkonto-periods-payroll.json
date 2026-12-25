@@ -25,6 +25,7 @@
     "lib/time-accounts/access.ts": "Server reader of the caller's identity and management rights; it computes no time.",
     "lib/time-accounts/action-support.ts": "Role refusal, failure codes and a strict integer parse for the Server Actions.",
     "lib/time-accounts/actions.ts": "Server Actions: authorize, parse and call the database; time rules live in calculation.ts and in SQL.",
+    "lib/time-accounts/closed-months-missing-absences.ts": "Server reader of the months the database names; it computes no time. absence-closed-months.test.ts runs the database rule's cases through period-daily-targets.ts.",
     "lib/time-accounts/decision-actions.ts": "Server Actions that record finding and adjustment decisions; the four-eyes rule lives in SQL.",
     "lib/time-accounts/decision-reads.ts": "Server readers of approval targets and decisions; they compute no time.",
     "lib/time-accounts/defaults.ts": "Constant default rule rows; calculation.ts applies them and its property draws every credit context.",

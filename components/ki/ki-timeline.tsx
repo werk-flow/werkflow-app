@@ -20,6 +20,8 @@ import {
 } from '@/lib/ui/ki-rows';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { formatBerlin } from '@/lib/utils';
+import type { OrgRole } from '@/lib/roles';
+import { KiJobLists } from './ki-record-list';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiFileCard } from './ki-file-card';
 import { KiChecks, KiQuestion, KiSources, KiTodoList, KiToolRow } from './ki-rows';
@@ -27,6 +29,14 @@ import { NESTED_ENTRIES, type NestedPlace, useVirtualTimeline } from './use-virt
 
 /** A message in the timeline; `unconfirmed` until the server saved it. */
 export type TimelineMessage = AiChatMessage & { unconfirmed?: boolean };
+
+type TimelineThread = {
+  role: OrgRole;
+  organizationId: string;
+  threadId: string;
+  running: boolean;
+  onAnswer: (text: string) => void;
+};
 
 /** An entry of the timeline: a message, or a row of the agent's work. */
 export type TimelineEntry = TimelineMessage | AiThreadRow;
@@ -151,7 +161,7 @@ function KiRow({
 }: {
   row: AiThreadRow;
   entries: readonly TimelineEntry[];
-  thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
+  thread: TimelineThread;
   opened: ReadonlySet<string>;
   onToggle: (key: string) => void;
   /** A row of the card of checks (KiChecks). */
@@ -276,7 +286,7 @@ function nestedPlaces(
 }
 
 /** An entry of the timeline as the list renders it: a message, a card, the turn's checks or sources, or a row. */
-type ShownEntry = TimelineEntry | AiCardEntry | AiChecksEntry | AiSourcesEntry;
+export type ShownEntry = TimelineEntry | AiCardEntry | AiChecksEntry | AiSourcesEntry;
 
 /** One entry of the timeline as it renders: a message, a card, the turn's checks or sources, or a row. */
 function KiEntry({
@@ -298,7 +308,7 @@ function KiEntry({
   messages: readonly TimelineEntry[];
   actions: AnswerActions;
   waiting: WaitingCard;
-  thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
+  thread: TimelineThread;
   opened: ReadonlySet<string>;
   onToggle: (key: string) => void;
 }): React.JSX.Element {
@@ -345,7 +355,20 @@ function KiEntry({
       }
       onResend={actions.resend?.key === entry.key ? actions.resend.onResend : null}
       work={work && <KiWork work={work} context={{ messages, actions, waiting, thread, opened, onToggle }} />}
-      footer={end}
+      footer={
+        <>
+          {entry.role === 'assistant' && entry.status === 'complete' && entry.failure === null && (
+            <KiJobLists
+              work={work}
+              role={thread.role}
+              answeredAt={entry.at}
+              opened={opened}
+              onToggle={onToggle}
+            />
+          )}
+          {end}
+        </>
+      }
     />
   );
 }
@@ -423,7 +446,7 @@ export function KiTimeline({
   actions: AnswerActions;
   waiting: WaitingCard;
   /** The thread the timeline shows; `running` while a turn of this page runs in it. */
-  thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
+  thread: TimelineThread;
   /** The last known content, shown while a fresh read runs. */
   unconfirmed: boolean;
   /** Reads the page of history before the oldest entry shown; null while there is none or one is on its way. */
@@ -432,7 +455,8 @@ export function KiTimeline({
   'use memo';
   const { shown: hosted, footers } = turnFooters(timelineEntries(messages), finalWholeAnswer(messages));
   const { shown: entries, work } = turnWork(hosted);
-  // The opened tool rows outlive their render: a row scrolled out of view and back stays open.
+  // The opened tool rows outlive their render: a row scrolled out of view and back stays open, and
+  // so do its expanded job list and the jobs planned from it (KiJobLists).
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (key: string): void =>
     setOpened((current) => {

@@ -88,11 +88,33 @@ export interface FieldProps {
   children: ReactNode;
 }
 
+const OPTIONAL_SUFFIX = ' (optional)';
+
+/** In a form, „(optional)“ steps back behind the label it follows. Its words stay in the accessible name. */
+function formLabel(label: ReactNode): ReactNode {
+  if (typeof label !== 'string' || !label.endsWith(OPTIONAL_SUFFIX)) return label;
+  return (
+    <>
+      {label.slice(0, -OPTIONAL_SUFFIX.length)}
+      <span className="font-normal text-muted-foreground">{OPTIONAL_SUFFIX}</span>
+    </>
+  );
+}
+
 function focusField(event: React.MouseEvent<HTMLLabelElement>) {
   const control = document.getElementById(event.currentTarget.htmlFor);
   // A group heading points at a radio for focus, but only its own option label should select it.
   if (control?.matches('[role="radiogroup"] input[type="radio"]')) event.preventDefault();
   control?.focus();
+}
+
+function fieldLabelClass(form: boolean, hideLabel: boolean): string {
+  return cn(
+    form && 'text-action leading-normal',
+    // The label's 44 px target reaches into the gap above and under its own control, so its text keeps its place.
+    form && !hideLabel && '-my-3.5 py-3.5',
+    hideLabel && 'sr-only',
+  );
 }
 
 export function Field({
@@ -140,11 +162,11 @@ export function Field({
         <Label
           id={labelId}
           htmlFor={controlId}
-          className={cn(form && 'min-h-0! text-action leading-normal', hideLabel && 'sr-only')}
+          className={fieldLabelClass(form, hideLabel)}
           onClick={focusField}
         >
           <span>
-            {label}
+            {form ? formLabel(label) : label}
             {required && (
               <span aria-hidden="true" className="text-muted-foreground">
                 {' '}

@@ -1,4 +1,4 @@
-// Rule test: a run starts or reuses a Boat machine only while the published budget is fresh, more
+// Rule test: a run starts a Boat machine only while the published budget is fresh, more
 // than its reserve is left of the plan and the day's share still takes a run of its kind; a budget it
 // cannot read counts as over the budget (owner decision 2026-12-23: the wallet stays untouched).
 import { expect, test } from 'bun:test';
@@ -48,7 +48,7 @@ test('more than the reserve left starts a machine, and the line names the spend,
 
 test('at the reserve or less left of the plan Boat starts nothing, whatever the wallet holds and the run is for', () => {
   const line =
-    "$19.00 of the plan's $20.00 of Boat time is used this billing period, which ends on 2026-12-17 00:00 UTC, and $1.00 is left. Boat starts and reuses no machine at $1.00 or less left, until the period ends. The wallet stays untouched: whether it may pay is the owner's decision.";
+    "$19.00 of the plan's $20.00 of Boat time is used this billing period, which ends on 2026-12-17 00:00 UTC, and $1.00 is left. Boat starts no machine at $1.00 or less left, until the period ends. The wallet stays untouched: whether it may pay is the owner's decision.";
   expect(budgetVerdict(lease(reading(19)), NOW)).toEqual({ within: false, line });
   for (const use of ['production', 'finished', 'other'] as const)
     expect(verdictFor(lease(reading(20, undefined, 50)), NOW, use).within).toBe(false);

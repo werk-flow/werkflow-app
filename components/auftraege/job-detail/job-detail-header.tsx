@@ -16,7 +16,7 @@ import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 import { LiveDot } from '@/components/ui/live-dot';
 import { StatusPill } from '@/components/ui/badge';
-import { lazyEditJobDialog } from './job-detail-content-dialogs';
+import { lazyDeleteJobDialog, lazyEditJobDialog } from './job-detail-content-dialogs';
 
 type JobDetailHeaderProps = {
   liveJob: JobWithDetails;
@@ -91,7 +91,7 @@ export function JobDetailHeader({
   );
 }
 
-/** Admin and Büro's edit and delete menu. Opening it starts the edit form's download. */
+/** Admin and Büro's edit and delete menu. Opening it starts the download of both dialogs. */
 function JobDetailActionsMenu({
   showEditDialog,
   handleEditDialogOpenChange,
@@ -102,7 +102,9 @@ function JobDetailActionsMenu({
   return (
     <DropdownMenu
       onOpenChange={(open) => {
-        if (open) lazyEditJobDialog.preload();
+        if (!open) return;
+        lazyEditJobDialog.preload();
+        lazyDeleteJobDialog.preload();
       }}
     >
       <DropdownMenuTrigger asChild>

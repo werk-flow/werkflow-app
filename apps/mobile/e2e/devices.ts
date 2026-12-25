@@ -15,8 +15,11 @@ export function output(command: string, args: readonly string[]): string {
   return ran.stdout.trim();
 }
 
-/** A device the flows run on. `stop` ends one this run started, and leaves yours alone. */
-type Device = { id: string; stop: () => void };
+/**
+ * A device the flows run on. `own` says that this run started it: `stop` ends such a one, and leaves
+ * yours alone. `checkOffline` throws when the emulator this run took offline still has a network.
+ */
+type Device = { id: string; own: boolean; stop: () => void; checkOffline?: () => void };
 
 /** The Android SDK, which holds adb and aapt2. */
 export function androidSdk(): string {
@@ -68,10 +71,16 @@ const AVD_CONFIG = {
   'tag.id': 'google_apis',
 } as const;
 
+/**
+ * The port of the emulator a run starts, which gives its id. An emulator without a set port takes the
+ * first free one from 5554 up, so this last one of the range never meets the one a person starts.
+ */
+const PORT = '5584';
+
 /** The attached device or emulator, or a fresh pinned emulator, once Android has started on it. */
 export async function androidDevice(logs: string): Promise<Device> {
   const [attached] = attachedDevices();
-  if (attached) return { id: attached, stop: () => undefined };
+  if (attached) return { id: attached, own: false, stop: () => undefined };
   if (!existsSync(EMULATOR) || !existsSync(SYSTEM_IMAGE))
     throw new Error(
       'No Android device is attached and the pinned emulator is missing. Start an emulator, or run `bun apps/mobile/e2e/tools.ts emulator` on Linux with /dev/kvm.',
@@ -103,10 +112,12 @@ export async function androidDevice(logs: string): Promise<Device> {
       '-no-metrics',
       '-gpu',
       'swiftshader',
+      '-port',
+      PORT,
     ],
     { stdio: ['ignore', file, file] },
   );
-  const id = 'emulator-5554';
+  const id = `emulator-${PORT}`;
   const started = (): boolean =>
     attachedDevices().includes(id) &&
     spawnSync(
@@ -125,7 +136,16 @@ export async function androidDevice(logs: string): Promise<Device> {
   // Android still works off its first start, which can hold a tap past the default 400 ms. That is a
   // long press: a tab then shows its tooltip and does not open. 1500 is Android's own "Long" setting.
   adb('-s', id, 'shell', 'settings', 'put', 'secure', 'long_press_timeout', '1500');
-  return { id, stop: () => emulator.kill() };
+  // With a network, a new Android loads Google's updates beside the first flow, its keyboard's too. The
+  // app needs none: `adb reverse` leads its localhost to the stand-in server.
+  adb('-s', id, 'shell', 'cmd', 'connectivity', 'airplane-mode', 'enable');
+  const checkOffline = (): void => {
+    const [network = 'no answer'] =
+      /^\s*Active default network: .*$/m.exec(adb('-s', id, 'shell', 'dumpsys', 'connectivity')) ?? [];
+    if (!network.endsWith(': none'))
+      throw new Error(`The emulator is still online, so Google's updates can disturb the flows: ${network}`);
+  };
+  return { id, own: true, stop: () => emulator.kill(), checkOffline };
 }
 
 const simulatorsSchema = z.object({
@@ -145,12 +165,19 @@ export function iosSimulator(): Device {
     .toSorted(([left], [right]) => right.localeCompare(left, 'en', { numeric: true }))
     .flatMap(([, list]) => list.filter((device) => device.name.startsWith('iPhone')));
   const booted = phones.find((device) => device.state === 'Booted');
-  if (booted) return { id: booted.udid, stop: () => undefined };
+  if (booted) return { id: booted.udid, own: false, stop: () => undefined };
   const [phone] = phones;
   if (!phone) throw new Error('This Xcode has no iPhone simulator.');
   output('xcrun', ['simctl', 'boot', phone.udid]);
-  return { id: phone.udid, stop: () => void output('xcrun', ['simctl', 'shutdown', phone.udid]) };
+  return { id: phone.udid, own: true, stop: () => void output('xcrun', ['simctl', 'shutdown', phone.udid]) };
 }
 
-/** Returns once iOS has started on the simulator. */
-export const waitForIos = (id: string): void => void output('xcrun', ['simctl', 'bootstatus', id]);
+/**
+ * Returns once iOS has started on the simulator. A new one covers its first keyboard with a tip about
+ * typing by sliding, which swallows what a flow types, so the tip counts as seen.
+ */
+export function waitForIos(id: string): void {
+  output('xcrun', ['simctl', 'bootstatus', id]);
+  const tip = ['com.apple.keyboard.preferences', 'DidShowContinuousPathIntroduction', '-bool', 'true'];
+  output('xcrun', ['simctl', 'spawn', id, 'defaults', 'write', ...tip]);
+}

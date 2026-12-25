@@ -23,6 +23,12 @@ values ('10620000-0000-4000-8000-000000000050', '10620000-0000-4000-8000-0000000
   '10620000-0000-4000-8000-000000000020', 'Heizung', 'K-50', 'nicht_bearbeitet',
   '10620000-0000-4000-8000-000000000001');
 
+insert into public.inventory_suppliers (id, organization_id, name) values
+  ('10620000-0000-4000-8000-000000000071', '10620000-0000-4000-8000-000000000010', 'Rohrhandel Muster');
+insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by)
+values ('10620000-0000-4000-8000-000000000070', '10620000-0000-4000-8000-000000000010',
+  '10620000-0000-4000-8000-000000000010/beleg.pdf', 'beleg.pdf', 'Beleg', 10, '10620000-0000-4000-8000-000000000001');
+
 create function pg_temp.refused(label text, statement text, expected text) returns void language plpgsql as $$
 begin
   begin
@@ -283,6 +289,46 @@ begin
   perform app_private.record_invoice_payment(office,org,credit_invoice,gen_random_uuid(),'refund',5950,day_paid);
   if exists (select 1 from app_private.list_open_receivables(office,org) where invoice_id = credit_invoice) then
     raise exception 'a paid credit invoice is still open';
+  end if;
+end $$;
+
+-- An entry belongs to one invoice: a customer's or a supplier's, never both and never none. A supplier invoice and
+-- its payment change nothing a customer's side answers (werk-flow/werkflow-planning#1065).
+do $$
+declare
+  office constant uuid := '10620000-0000-4000-8000-000000000002';
+  org constant uuid := '10620000-0000-4000-8000-000000000010';
+  issued constant uuid := '10620000-0000-4000-8000-000000000102';
+  before constant jsonb := (select jsonb_agg(b) from app_private.list_open_receivables(office, org) b);
+  detail constant jsonb := app_private.get_invoice_payments(office, org, issued);
+  received uuid;
+  paid uuid;
+  given record;
+begin
+  received := public.register_supplier_invoice(office, org, gen_random_uuid(), '10620000-0000-4000-8000-000000000070',
+    org || '/beleg.pdf', repeat('a', 64), 'typed', '{"kind":"invoice","supplier_id":"10620000-0000-4000-8000-000000000071",
+      "net_cents":500,"tax_cents":0,"gross_cents":500,"taxes":[{"tax_category":"O","net_cents":500,"tax_cents":0}]}');
+  perform app_private.decide_supplier_invoice(office, org, received, 1, gen_random_uuid(), 'approve');
+  for given in select * from (values ('both', issued, received), ('none', null, null)) entry(label, invoice, supplier_invoice) loop
+    perform pg_temp.refused('an entry on ' || given.label, format(
+      'insert into public.invoice_payments (organization_id,invoice_id,supplier_invoice_id,kind,amount_cents,payment_date,recorded_by,attempt_key)
+       values (%L,%L,%L,''payment'',1,''2037-01-01'',%L,gen_random_uuid())',org,given.invoice,given.supplier_invoice,office),'23514');
+  end loop;
+  paid := app_private.record_supplier_invoice_payment(office,org,received,gen_random_uuid(),'payment',200,'2037-01-01');
+  if (select jsonb_agg(b) from app_private.list_open_receivables(office,org) b) is distinct from before
+    or app_private.get_invoice_payments(office,org,issued) is distinct from detail then
+    raise exception 'a payment to a supplier must change no customer balance';
+  end if;
+  perform pg_temp.refused('a supplier invoice paid as a customer''s', format(
+    'select app_private.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''payment'',1,''2037-01-01'')',office,org,received),
+    'invoice_not_found');
+  perform pg_temp.refused('a customer''s invoice paid as a supplier''s', format(
+    'select app_private.record_supplier_invoice_payment(%L,%L,%L,gen_random_uuid(),''payment'',1,''2037-01-01'')',office,org,issued),
+    'supplier_invoice_not_found');
+  perform app_private.reverse_invoice_payment(office,org,paid,gen_random_uuid(),'2037-01-02','Fehler');
+  if app_private.get_supplier_invoice_payments(office,org,received) ->> 'open_cents' is distinct from '500'
+    or (select jsonb_agg(b) from app_private.list_open_receivables(office,org) b) is distinct from before then
+    raise exception 'a reversal must undo its own entry on its own side';
   end if;
 end $$;
 

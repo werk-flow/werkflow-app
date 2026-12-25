@@ -43,6 +43,10 @@ export function entryBusinessDate(entry: Pick<TimeEntry, 'timestamp' | 'entryTyp
   return formatBerlinLocalDate(closesAtMidnight ? new Date(instant.getTime() - 1) : instant);
 }
 
+/** The person's day an entry counts on, the day a midnight end closes included. */
+export const personDayKey = (entry: Pick<TimeEntry, 'userId' | 'timestamp' | 'entryType'>): string =>
+  `${entry.userId}:${entryBusinessDate(entry)}`;
+
 /** True when the recorded entry belongs to a day of a closed period. */
 export function isEntryInClosedPeriod(
   entry: Pick<TimeEntry, 'timestamp' | 'entryType'>,

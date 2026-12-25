@@ -5,11 +5,18 @@ const TONES = {
   default: 'text-foreground',
   quiet: 'text-muted-foreground',
   link: 'text-primary-text',
+  danger: 'text-destructive',
+  info: 'text-info-soft-foreground',
+  onPrimary: 'text-primary-foreground',
   bar: 'text-sidebar-foreground',
   barCurrent: 'text-sidebar-accent-foreground',
 };
 /** Only a weight whose font file app.config.ts builds in: a phone draws any other one as its neighbour. */
-const WEIGHTS = { regular: 'font-sans', semibold: 'font-sans font-semibold' };
+const WEIGHTS = {
+  regular: 'font-sans',
+  medium: 'font-sans font-medium',
+  semibold: 'font-sans font-semibold',
+};
 
 /**
  * A text in WerkFlow's font. It owns family, weight, size and colour and takes no class or style: a
@@ -19,17 +26,24 @@ export function Text({
   size = 'body',
   weight = 'regular',
   tone = 'default',
+  align = 'left',
   selectable = false,
   children,
 }: {
-  size?: 'body' | 'hint' | 'bar';
+  size?: 'body' | 'hint' | 'button' | 'bar';
   weight?: keyof typeof WEIGHTS;
   tone?: keyof typeof TONES;
+  /** Where the lines of a text that wraps stand. */
+  align?: 'left' | 'right';
   selectable?: boolean;
   children: ReactNode;
 }) {
   return (
-    <NativeText selectable={selectable} className={`${WEIGHTS[weight]} ${TONES[tone]}`} style={styles[size]}>
+    <NativeText
+      selectable={selectable}
+      className={`${WEIGHTS[weight]} ${TONES[tone]}`}
+      style={[styles[size], { textAlign: align }]}
+    >
       {children}
     </NativeText>
   );
@@ -52,6 +66,7 @@ export function Heading({ size, children }: { size: 'header' | 'page'; children:
 const styles = StyleSheet.create({
   bar: { fontSize: 11, lineHeight: 16.5 },
   hint: { fontSize: 12, lineHeight: 16 },
+  button: { fontSize: 14, lineHeight: 20 },
   body: { fontSize: 15, lineHeight: 20 },
   header: { fontSize: 17, lineHeight: 28, letterSpacing: -0.2 },
   page: { fontSize: 24, lineHeight: 32, letterSpacing: -0.3 },

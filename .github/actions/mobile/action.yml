@@ -27,7 +27,7 @@ runs:
       shell: bash
       working-directory: apps/mobile
       env:
-        APP_VARIANT: staging
+        APP_VARIANT: test
         PLATFORM: ${{ inputs.platform }}
       run: |
         native=$(../../node_modules/.bin/fingerprint fingerprint:generate --platform "$PLATFORM" | jq -er .hash)

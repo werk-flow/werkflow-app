@@ -13,6 +13,7 @@ import {
   workCreateJobNumberField,
 } from '../../golden/support/steps/work';
 import { jobListReady } from '../support/lab-journeys';
+import { settleShell } from '../support/settle-shell';
 import {
   bypassHttpCache,
   coldStartWithoutSignal,
@@ -97,6 +98,9 @@ test('the app shell opens without signal and keeps nothing of the person @AUDIT-
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`${path}$`));
     }
+    // Going offline during the join refresh makes Next start a second navigation to the job list.
+    await expect(jobListReady(page)).toBeVisible();
+    await settleShell(page, 'live-markers');
     await expectOnlyShellFilesCached(page, [world.users.employee.email]);
   });
 
@@ -138,6 +142,8 @@ test('code that failed to load without signal loads on the next try once the sig
 }) => {
   await page.goto('/auftraege');
   await expect(jobListReady(page)).toBeVisible();
+  // A refresh cut off by the lost signal makes Next open the job list anew, and the dialog's error goes with the page.
+  await settleShell(page, 'live-markers');
   // A reload would drop this mark.
   await page.evaluate(() => Object.assign(window, { openedOnce: true }));
 

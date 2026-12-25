@@ -12,7 +12,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { linkServiceCaseEvidence } from '@/lib/service-cases/actions';
 import type { ServiceCaseDetail, ServiceCaseEvidenceOption } from '@/lib/service-cases/types';
 import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
-import { ServiceCaseEvidenceDialog } from './service-case-detail-dialogs';
+import { ServiceCaseEvidenceDialog, type ServiceCaseEvidenceFailure } from './service-case-detail-dialogs';
 
 const EVIDENCE_ERRORS: Record<string, string> = {
   service_case_stale_version:
@@ -37,7 +37,7 @@ function useEvidenceLink({
   refresh,
 }: Pick<ServiceCaseEvidenceLinkProps, 'serviceCase' | 'invalidate' | 'refresh'>) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ServiceCaseEvidenceFailure | null>(null);
   // The version being linked, listed until the live read confirms or drops it.
   const [pendingOption, setPendingOption] = useState<ServiceCaseEvidenceOption | null>(null);
   const { showBanner } = useBanner();
@@ -55,7 +55,12 @@ function useEvidenceLink({
       if (!result?.success) {
         setPendingOption(null);
         const fallback = `Der Arbeitsnachweis „${option.title}“ konnte nicht verknüpft werden. Bitte versuche es erneut.`;
-        setError(result ? describeFailure(result.error, EVIDENCE_ERRORS, fallback) : fallback);
+        const message = result ? describeFailure(result.error, EVIDENCE_ERRORS, fallback) : fallback;
+        setError(
+          result?.error === 'service_case_evidence_mismatch'
+            ? { message, revisionId: option.revisionId }
+            : { message },
+        );
         return false;
       }
       setOpen(false);
