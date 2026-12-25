@@ -182,9 +182,11 @@ export function cheapLocalReason(
  * Whether a group stays blocked on this workstation when Boat is unavailable: every group but the
  * cheap ones and the timed wall-clock groups, which run here by design. Type-aware lint,
  * `ui:contracts` and every other browser group, an untimed wall-clock group among them: run here
- * together, they overloaded the shared PC for hours.
+ * together, they overloaded the shared PC for hours. While the shared stack lacks a migration of this
+ * tree, a group that reads the stack waits for Boat too: a pass or a failure would test the old schema.
  */
-export function heldBackHere(id: string, untimed: boolean): boolean {
+export function heldBackHere(id: string, untimed: boolean, stackLacksMigration: boolean): boolean {
+  if (stackLacksMigration && readsSharedStack([id])) return true;
   return !CHEAP_HERE.test(id) && (untimed || !WALL_CLOCK_GROUP.test(id));
 }
 

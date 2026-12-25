@@ -46,7 +46,7 @@ Boat is unavailable when one of these happens before the results are back:
 - The [budget](boat-budget.md#when-the-days-time-is-used-up) takes no run of this kind now, or cannot be read.
 - A path differs from `HEAD`: Boat runs only [committed trees](boat-budget.md#use-a-machine-well).
 
-The run then plans locally and runs only what costs the workstation little: the SQL groups, the static gates other than `static:lint`, and timed wall-clock groups. `static:lint`, `unit:all`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names the reason, each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
+The run then plans locally and runs only what costs the workstation little: the SQL groups, the static gates other than `static:lint`, and timed wall-clock groups. While the shared stack lacks a migration of this tree, no group that reads the stack runs, SQL groups included, because the result would come from the old schema. Those groups, `static:lint`, `unit:all`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names the reason, each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
 
 A failed connection during creation gets two retries over 30 s with the same idempotency key, so Boat starts at most one machine.
 
@@ -118,7 +118,9 @@ Never export the key from a shell profile, and never run `boat login` on a works
 
 ## Rebuild the snapshot
 
-Run `bun run boat:snapshot` after a change to the Bun version, the Playwright version, the Supabase CLI version or `supabase/config.toml`. It prepares a machine with `scripts/boat/prepare-snapshot.sh` at `origin/main` and saves it under the same name; a failed save keeps the last good snapshot. The snapshot holds the stack's images as a file and no stack container: Boat pulls a registry image again at every start, and recreates a snapshot's containers late, which would race the run's own stack. A stale snapshot still works: the run installs and pulls what changed, only slower.
+Run `bun run boat:snapshot` after a change to the Bun version, the Playwright version, the Supabase CLI version or `supabase/config.toml`. It prepares a machine with `scripts/boat/prepare-snapshot.sh` at `origin/main`, saves it as `werkflow-verify-trial`, and starts the stack on a machine from that trial. Only then does it save the prepared machine as `werkflow-verify`; a failure before that keeps the last good snapshot.
+
+The snapshot holds the stack's images as a file, because Boat pulls a registry image again at every start. Never start a stack on the machine that is saved: Boat [puts Docker's volumes and containers back](https://docs.boat.dev/snapshots/whats-saved.md) on each new machine while the run already starts its own stack, even when the build removed them before the save. A separate machine starts the stack once to learn its images. A stale snapshot still works: the run installs and pulls what changed, only slower.
 
 ## Renew the key
 
