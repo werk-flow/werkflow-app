@@ -11,7 +11,8 @@ import { boatClient, fileDeadline } from '../../lib/testing/boat/boat-api';
 import { boatBudget } from '../../lib/testing/boat/boat-budget';
 import { readBoatKey } from '../../lib/testing/boat/boat-key';
 import type { Machine } from '../../lib/testing/boat/boat-machine';
-import { createMachine, deleteMachine, machineUsage, runScript } from '../../lib/testing/boat/boat-machine';
+import { createMachine, runScript } from '../../lib/testing/boat/boat-machine';
+import { withMachine } from '../../lib/testing/boat/run-machine';
 import { withTestSession } from '../../lib/testing/local-stack/test-session';
 import { SNAPSHOT_NAME } from '../../lib/testing/boat/verify-on-boat';
 
@@ -45,7 +46,7 @@ await withTestSession(async (signal) => {
   });
 });
 
-/** Runs `work` on a fresh machine, deletes the machine and logs its cost. */
+/** Runs `work` on a fresh machine of the step. */
 async function onMachine<T>(
   step: Step,
   from: string | undefined,
@@ -61,15 +62,7 @@ async function onMachine<T>(
     log,
   });
   log(`${step}: machine ${machine.id} ready`);
-  try {
-    return await work(machine);
-  } finally {
-    const usage = await machineUsage(machine);
-    await deleteMachine(machine);
-    log(
-      `${step}: machine ${machine.id} deleted; ${usage ? `${usage.seconds} billable s, $${usage.dollars.toFixed(4)}` : 'cost unknown'}`,
-    );
-  }
+  return withMachine(machine, signal, () => work(machine));
 }
 
 /** Runs one step. `builtOn` is the machine the snapshot was saved from; a trial checks it came from there. */

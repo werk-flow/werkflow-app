@@ -30,7 +30,8 @@ if [ "$step" = trial ]; then
     exit 1
   fi
   cd "$seed"
-  until docker info >/dev/null 2>&1; do sleep 1; done
+  # As long as a run waits (service_limit, remote-verify.sh).
+  timeout 180 bash -c 'until docker info >/dev/null 2>&1; do sleep 1; done'
   docker load --quiet --input "$HOME/supabase-images.tar"
   start_stack
   log "a machine from the snapshot starts its stack"
