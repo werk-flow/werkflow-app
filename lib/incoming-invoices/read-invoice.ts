@@ -206,9 +206,11 @@ function readServicePeriod(root: XmlElement, syntax: InvoiceSyntax) {
 /**
  * Whether the payment terms grant a discount for early payment. Text counts by the word alone, which
  * XRechnung's `#SKONTO#` lines hold too, unless „kein“, „ohne“ or „nicht“ stands right before it.
+ * „skonto“ may end a compound such as „Barskonto“. The word is looked for first and only then what
+ * stands before it, so that a crafted file of 20 MB stays fast.
  */
 const SKONTO_WORD =
-  /(?<!\b(?:keine?n?|ohne|nicht|no)\s{1,3}(?:abzug\s{1,3}von\s{1,3})?)(?:skont[oi]|\bskto\b|discount)/i;
+  /(?=skont[oi]|\bskto\b|\bdiscount)(?<!\b(?:keine?n?|ohne|nicht|no)\s+(?:abzug\s+von\s+)?)/i;
 
 function statesSkonto(root: XmlElement, syntax: InvoiceSyntax): boolean {
   return (

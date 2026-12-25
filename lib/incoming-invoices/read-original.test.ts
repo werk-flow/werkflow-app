@@ -356,12 +356,15 @@ describe('findings, kept apart, beside the values', () => {
       'Ohne Skonto 30 Tage, mit Skonto 10 Tage',
       '8 Tg. 2% Skto.',
       '2% discount within 10 days',
+      '2 % Barskonto bei Zahlung in 8 Tagen',
     ])
       expect([text, await note(text)]).toEqual([text, skonto]);
     for (const text of [
       'Zahlbar ohne Abzug bis 01.04.2026.',
       'Zahlbar in 30 Tagen, kein Skonto',
       'Ohne Abzug von Skonto',
+      'Zahlbar in 30 Tagen, kein\n        Skonto',
+      'Payment is due undiscounted within 30 days',
       'Die Rechnung ist nicht skontierfähig.',
       `ohne${' '.repeat(1_000_000)}Abzug`,
     ])
