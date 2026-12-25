@@ -1,7 +1,7 @@
 import type { InteractiveCalendarSession, TimeEntry, WorkSessionBreak } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { isMomentary } from './activity-intervals';
-import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
+import { getEffectiveTimeEntries, goesOnAsBreak } from '@werkflow/domain/time-entries';
 import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   getAutomaticBreakRanges,
@@ -79,19 +79,16 @@ function cloneBlock(
   };
 }
 
+/** The entry belongs to the block and ends none of its segments. */
+function withSourceEntry(state: OpenBlockState, entry: TimeEntry): OpenBlockState {
+  return { ...state, block: { ...state.block, sourceEntries: [...state.block.sourceEntries, entry] } };
+}
+
 function addClosedSegment(state: OpenBlockState, endEntry: TimeEntry): OpenBlockState {
   const startMs = new Date(state.segmentStart.timestamp).getTime();
   const endMs = new Date(endEntry.timestamp).getTime();
 
-  if (startMs >= endMs) {
-    return {
-      ...state,
-      block: {
-        ...state.block,
-        sourceEntries: [...state.block.sourceEntries, endEntry],
-      },
-    };
-  }
+  if (startMs >= endMs) return withSourceEntry(state, endEntry);
 
   return {
     ...state,
@@ -143,7 +140,7 @@ function startBlock(entry: TimeEntry, jobId: string | null): OpenBlockState {
       segments: [],
       sourceEntries: [entry],
     },
-    segmentType: 'work',
+    segmentType: goesOnAsBreak(entry) ? 'break' : 'work',
     segmentStart: entry,
   };
 }
@@ -287,8 +284,10 @@ function blockSegments(
   );
 
   // Without an automatic share a block keeps its own segments, unless it holds
-  // a stamped break: under the automatic rule that is presence, not a break.
-  if (automaticBreaks.length === 0 && extractBreaks(block.sourceEntries).length === 0) {
+  // a recorded break: under the automatic rule that is presence, not a break.
+  const hasRecordedBreak =
+    block.segments.some(({ type }) => type === 'break') || extractBreaks(block.sourceEntries).length > 0;
+  if (automaticBreaks.length === 0 && !hasRecordedBreak) {
     return block.segments;
   }
 
@@ -414,11 +413,7 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
     const entry = effectiveEntries[index];
     if (!entry) continue;
     if (current && !isSameLocalDay(new Date(current.segmentStart.timestamp), new Date(entry.timestamp))) {
-      const dayEndEntry = dayEndClockOut(current.segmentStart);
-
-      current = addClosedSegment(current, dayEndEntry);
-      blocks.push(cloneBlock(current, dayEndEntry, false));
-      current = null;
+      closeCurrentAtBoundary(dayEndClockOut(current.segmentStart));
     }
 
     switch (entry.entryType) {
@@ -441,6 +436,12 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
         break;
       case 'break_end':
         if (!current || current.segmentType !== 'break') {
+          break;
+        }
+
+        // The break goes on, so the block keeps one break up to the entry that ends it.
+        if (goesOnAsBreak(entry)) {
+          current = withSourceEntry(current, entry);
           break;
         }
 
