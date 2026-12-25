@@ -11,8 +11,8 @@ import {
   SERIES_READ_GROUP,
   SeriesActions,
   SeriesFieldsFrame,
-  SettingsCheckboxWithNote,
 } from '@/components/settings/invoice-settings-parts';
+import { SettingsCheckboxWithNote } from '@/components/settings/settings-checkbox-with-note';
 import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';

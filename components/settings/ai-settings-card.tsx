@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { AiSwitchFrame } from '@/components/settings/ai-switch-frame';
+import { AI_SWITCH_NOTE_ID, AiSwitchFrame } from '@/components/settings/ai-switch-frame';
 import { AiNotReleased } from '@/components/settings/organization-parts';
 import { AI_NOT_RELEASED } from '@/components/settings/settings-card-texts';
 import { ListCheckbox } from '@/components/ui/list-checkbox';
@@ -106,6 +106,7 @@ function AiSwitch({
         <ListCheckbox
           checked={enabled}
           disabled={busy}
+          aria-describedby={AI_SWITCH_NOTE_ID}
           onCheckedChange={(checked) => void toggle(checked === true)}
         />
       }

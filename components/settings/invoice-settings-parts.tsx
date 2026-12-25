@@ -2,7 +2,6 @@ import type { ReactElement, ReactNode } from 'react';
 
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
 import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
-import { SettingsCheckboxRow } from '@/components/settings/settings-checkbox-row';
 import { SettingsFieldPlaceholder } from '@/components/settings/settings-field-placeholder';
 import { SettingsNote } from '@/components/settings/settings-note';
 import { FormPair } from '@/components/shared/form-layout';
@@ -120,27 +119,6 @@ export function SeriesFieldsFrame({
       </FormPair>
       {withYear}
       {active}
-    </div>
-  );
-}
-
-/** A checkbox row with the sentence that says what it does. */
-export function SettingsCheckboxWithNote({
-  label,
-  note,
-  noteId,
-  checkbox,
-}: {
-  label: string;
-  note: string;
-  /** For the checkbox's `aria-describedby`. */
-  noteId: string;
-  checkbox: ReactNode;
-}) {
-  return (
-    <div>
-      <SettingsCheckboxRow label={label} checkbox={checkbox} />
-      <SettingsNote id={noteId} text={note} />
     </div>
   );
 }

@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { SettingsCheckboxRow } from '@/components/settings/settings-checkbox-row';
-import { SettingsNote } from '@/components/settings/settings-note';
-import { ErrorText } from '@/components/ui/error-text';
+import { SettingsCheckboxWithNote } from '@/components/settings/settings-checkbox-with-note';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
@@ -12,6 +10,7 @@ const AI_SWITCH_NOTES = {
   on: `Alle Mitglieder können ${AI_PRODUCT_NAME} nutzen, sobald sie verfügbar ist.`,
   off: `${AI_PRODUCT_NAME} ist ausgeschaltet. Niemand in deiner Organisation kann sie nutzen.`,
 } as const;
+export const AI_SWITCH_NOTE_ID = 'ai-switch-note';
 
 /**
  * The switch's line and its note, for the page and its loading screen. Its own
@@ -30,16 +29,16 @@ export function AiSwitchFrame({
   error?: string | null;
 }) {
   return (
-    <div role="group" aria-label={AI_PRODUCT_NAME} className="space-y-1" {...unconfirmedMarker(busy)}>
-      <div className="flex items-center gap-2">
-        <SettingsCheckboxRow label={`${AI_PRODUCT_NAME} in dieser Organisation nutzen`} checkbox={checkbox} />
-        <InlinePending active={busy} label={`${AI_PRODUCT_NAME} wird umgeschaltet`} />
-      </div>
-      <SettingsNote
-        text={enabled === false ? AI_SWITCH_NOTES.off : AI_SWITCH_NOTES.on}
+    <div role="group" aria-label={AI_PRODUCT_NAME} {...unconfirmedMarker(busy)}>
+      <SettingsCheckboxWithNote
+        label={`${AI_PRODUCT_NAME} in dieser Organisation nutzen`}
+        note={enabled === false ? AI_SWITCH_NOTES.off : AI_SWITCH_NOTES.on}
+        noteId={AI_SWITCH_NOTE_ID}
+        checkbox={checkbox}
         loading={enabled === null}
+        pending={<InlinePending active={busy} label={`${AI_PRODUCT_NAME} wird umgeschaltet`} />}
+        error={error}
       />
-      <ErrorText>{error}</ErrorText>
     </div>
   );
 }
