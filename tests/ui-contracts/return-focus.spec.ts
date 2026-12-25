@@ -75,7 +75,10 @@ for (const [change, answer] of [
     if (answer === 'Löschen') await refresh(page);
     await expect(block(page, 'Dienstag', /08:00/)).toHaveCount(0);
     await page.clock.runFor(3_000);
-    await expect(page.locator('body')).toBeFocused();
+    expect(
+      await page.evaluate(() => document.activeElement === document.body),
+      'The tapped page keeps the focus.',
+    ).toBe(true);
   });
 }
 
