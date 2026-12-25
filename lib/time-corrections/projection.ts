@@ -88,6 +88,9 @@ type RunningActivity = {
   before: TimeActivitySelection | null;
 };
 
+type RunningPart = Pick<TimeSegmentFact, 'kind' | 'startedAt' | 'endedAt'> &
+  Pick<RunningActivity, 'selection'>;
+
 /**
  * The activity that runs in a shift with the corrections applied. It starts with the time that its
  * correction left open, from the evening before when that goes on at midnight. `segments` are the
@@ -102,12 +105,14 @@ export function runningActivity(
   const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
   const parts = segments
     .filter(({ id }) => !correctedIds.has(id))
-    .map((segment) => ({
-      kind: segment.kind,
-      startedAt: segment.startedAt,
-      endedAt: segment.endedAt,
-      selection: toTimeActivitySelection(segment),
-    }));
+    .map(
+      (segment): RunningPart => ({
+        kind: segment.kind,
+        startedAt: segment.startedAt,
+        endedAt: segment.endedAt,
+        selection: toTimeActivitySelection(segment),
+      }),
+    );
   for (const application of applications.filter(({ applicationId }) => !correctedIds.has(applicationId))) {
     const replaced = replacedSegmentIds(application, applicationById);
     const last = segments.findLast(({ id }) => replaced.includes(id));
