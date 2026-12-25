@@ -36,8 +36,9 @@ export function FormDisclosure({
         aria-expanded={open}
         aria-controls={contentId}
         className={plainButtonClassName(
-          // Over 44 px high for a finger, as a field's label: it reaches into the gaps around it, so its text keeps its place.
-          '-my-3.5 flex items-center gap-1.5 rounded-sm py-3.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+          // 44 px high for a finger. It reaches into the gap above, but takes its own room below: there it would
+          // run into the next section or lengthen a dialog's scroll area.
+          '-mt-3 py-3 md:mt-0 md:py-0 flex items-center gap-1.5 rounded-sm text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
         )}
       >
         <ChevronRight
@@ -46,7 +47,7 @@ export function FormDisclosure({
         {label}
       </button>
       {open && (
-        <div id={contentId} className="mt-3">
+        <div id={contentId} className="md:mt-3">
           {children}
         </div>
       )}

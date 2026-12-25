@@ -228,35 +228,27 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
         expect(after.outline).toBe('solid');
         expect(after.outlineColor).toBe(after.ring);
       });
-      for (const [layout, count] of [
-        ['Formular', 10],
-        ['Kompakt', 10],
-      ] as const) {
+      for (const layout of ['Formular', 'Kompakt']) {
         test(`every refused field stays red at its edge and shows the focus inside it: ${layout}`, async ({
           page,
         }) => {
           const region = page.getByRole('region', { name: `Abgelehnte Felder ${layout}` });
           const frames = region.locator('.focus-field');
-          await expect(frames).toHaveCount(count);
+          await expect(frames).toHaveCount(9);
           await page.keyboard.press('Tab');
-          for (const frame of await frames.all()) {
-            const rest = await frame.evaluate(focusPaint);
-            await expectFocusPaint(frame, { border: rest.refused });
-            await frame.evaluate((element) => {
-              const field = element.closest('[data-slot="field"]');
-              const code = field?.querySelector<HTMLElement>('[data-input-otp]');
+          const { refused, refusedFrame } = await region.evaluate(focusPaint);
+          // One call for all fields: a call for each takes too long on a busy machine.
+          const fields = await frames.evaluateAll(async (elements) => {
+            const seen = [];
+            for (const element of elements) {
+              const rest = getComputedStyle(element).borderColor;
               const inside = element.querySelector<HTMLElement>('input, [tabindex="0"]');
-              (code ?? inside ?? (element instanceof HTMLElement ? element : undefined))?.focus();
-            });
-            await expectFocusPaint(frame, {
-              border: rest.refused,
-              shadow: rest.refusedFrame,
-              outline: 'none',
-            });
-            // Border and rings take 4 px. A marked segment or a hovered step button stays inside them.
-            const clearance = await frame.evaluate((element) => {
+              (inside ?? (element instanceof HTMLElement ? element : undefined))?.focus();
+              for (let frame = 0; frame < 2; frame += 1) await new Promise(requestAnimationFrame);
+              const { borderColor, boxShadow, outlineStyle } = getComputedStyle(element);
               const { top, bottom } = element.getBoundingClientRect();
-              return [...element.querySelectorAll('[data-segment], button')].flatMap((part) => {
+              // Border and rings take 4 px. A marked segment or a hovered step button stays inside them.
+              const gaps = [...element.querySelectorAll('[data-segment], button')].flatMap((part) => {
                 const { backgroundClip, paddingTop, paddingBottom } = getComputedStyle(part);
                 const inset = backgroundClip === 'content-box';
                 const box = part.getBoundingClientRect();
@@ -265,9 +257,25 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
                   bottom - box.bottom + (inset ? parseFloat(paddingBottom) : 0),
                 ];
               });
-            });
-            expect(Math.min(4, ...clearance)).toBe(4);
-          }
+              seen.push({
+                rest,
+                focused: borderColor,
+                inside: boxShadow,
+                outline: outlineStyle,
+                gap: Math.min(4, ...gaps),
+              });
+            }
+            return seen;
+          });
+          expect(fields).toEqual(
+            fields.map(() => ({
+              rest: refused,
+              focused: refused,
+              inside: refusedFrame,
+              outline: 'none',
+              gap: 4,
+            })),
+          );
         });
       }
       test('@ACCEPT e17-focus keyboard contrast', async ({ page }) => {

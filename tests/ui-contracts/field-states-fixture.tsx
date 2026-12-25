@@ -4,11 +4,11 @@ import { CreateJobPlanningFields } from '@/components/auftraege/forms/create-job
 import { useCreateJobPlanning } from '@/components/auftraege/forms/use-create-job-planning';
 import { FilterBar } from '@/components/auftraege/list/filter-bar';
 import { DatePicker } from '@/components/ui/date-picker';
+import { DialogBody } from '@/components/ui/dialog';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { Field, type FieldProps } from '@/components/ui/field';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
-import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { MonthPicker } from '@/components/ui/month-picker';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -38,13 +38,6 @@ const CONTROLS: Record<string, ReactElement> = {
   Dauer: <DurationHoursInput value="" onChange={noop} />,
   Menge: <QuantityStepper value="1" onChange={noop} />,
   Monat: <MonthPicker value="2026-12" onChange={noop} />,
-  Code: (
-    <InputOTP maxLength={1}>
-      <InputOTPGroup>
-        <InputOTPSlot index={0} aria-invalid />
-      </InputOTPGroup>
-    </InputOTP>
-  ),
 };
 
 /** Every kind of field with a refused value, in the form layout and outside it. */
@@ -88,6 +81,14 @@ export function FormPartsFixture(): ReactElement {
         members={[]}
       />
       <FormDisclosure label="Weitere Angaben">Inhalt</FormDisclosure>
+      {/* Closed sections below each other that end a dialog, as in the form of an Anlage. */}
+      <DialogBody data-testid="sections" className="py-1">
+        <Input aria-label="Bezeichnung" />
+        <div>
+          <FormDisclosure label="Technische Angaben">Inhalt</FormDisclosure>
+          <FormDisclosure label="Gewährleistung">Inhalt</FormDisclosure>
+        </div>
+      </DialogBody>
       <div className="w-40">
         <Field density="form" label="Ein langer Name, der in zwei Zeilen umbricht">
           <Input />

@@ -223,15 +223,35 @@ test.describe('form parts', () => {
     expect(search).toEqual(filter);
   });
 
-  test('a section that opens is a finger high on a phone and leaves its text in place', async ({ page }) => {
+  test('a section that opens is a finger high on a phone and keeps its text below the field above', async ({
+    page,
+  }) => {
     const trigger = parts(page).getByRole('button', { name: 'Weitere Angaben' });
-    const { height, frame } = await trigger.evaluate((element) => ({
-      height: element.getBoundingClientRect().height,
-      frame: element.parentElement?.getBoundingClientRect().height,
-    }));
-    expect(height).toBeGreaterThanOrEqual(44);
-    expect(frame).toBe(20);
+    const button = await box(trigger);
+    const section = await box(trigger.locator('..'));
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    // The reach above the text lies in the gap; without it the text would move down by as much.
+    expect(section.top - button.top).toBe(12);
   });
+
+  for (const { width, height, gap } of [
+    { width: 375, height: 44, gap: 12 },
+    { width: 1280, height: 20, gap: 0 },
+  ]) {
+    test(`closed sections below each other at ${width} px keep apart and never make their dialog scroll`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const body = parts(page).getByTestId('sections');
+      const [first, second] = await Promise.all(
+        ['Technische Angaben', 'Gewährleistung'].map((name) => box(body.getByRole('button', { name }))),
+      );
+      expect(first?.height).toBe(height);
+      // The distance between the two texts beyond their own 20 px line.
+      expect((second?.top ?? 0) - (first?.top ?? 0) - 20).toBe(gap);
+      expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+    });
+  }
 
   test('a focused field stays blue under the mouse', async ({ page }) => {
     const fields = [
