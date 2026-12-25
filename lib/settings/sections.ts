@@ -20,7 +20,7 @@ import {
 import { canAdminister } from '@/lib/org/can-administer';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
 
-export type SettingsSectionGroup = 'account' | 'organization';
+type SettingsSectionGroup = 'account' | 'organization';
 type SettingsSectionScope = 'user' | 'organization';
 
 export type SettingsSectionSlug =
@@ -59,17 +59,19 @@ export type SettingsSection = {
   implemented: boolean;
 };
 
+const PROFILE: SettingsSection = {
+  slug: 'profil',
+  label: 'Profil',
+  shortDescription: 'Name und Profilbild',
+  description: 'Persönliche Angaben, die appweit als Anzeigename verwendet werden.',
+  icon: User,
+  group: 'account',
+  scope: 'user',
+  implemented: true,
+};
+
 const SETTINGS_SECTIONS: SettingsSection[] = [
-  {
-    slug: 'profil',
-    label: 'Profil',
-    shortDescription: 'Name und Profilbild',
-    description: 'Persönliche Angaben, die appweit als Anzeigename verwendet werden.',
-    icon: User,
-    group: 'account',
-    scope: 'user',
-    implemented: true,
-  },
+  PROFILE,
   {
     slug: 'konto-sicherheit',
     label: 'Konto & Sicherheit',
@@ -185,7 +187,7 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
     icon: Clock,
     group: 'organization',
     scope: 'organization',
-    adminOnlyWrites: true,
+    // Büro can enter closure days. The admin-only rules carry their own notice.
     managersOnly: true,
     implemented: true,
   },
@@ -226,7 +228,24 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
   },
 ];
 
-export const DEFAULT_SETTINGS_SECTION_SLUG: SettingsSectionSlug = 'profil';
+export const DEFAULT_SETTINGS_SECTION_SLUG: SettingsSectionSlug = PROFILE.slug;
+
+// Add a path when its page and loading state both supply their own title and body.
+const PAGE_FRAMES = new Set<string>();
+
+export function getSettingsRoute(pathname: string): {
+  section: SettingsSection;
+  knowledge: boolean;
+  ownsFrame: boolean;
+} {
+  const [, slug, child] = pathname.split('/').filter(Boolean);
+  const section = getSettingsSectionBySlug(slug ?? '') ?? PROFILE;
+  return {
+    section,
+    knowledge: section.slug === 'organisation' && child === 'ki-wissen',
+    ownsFrame: PAGE_FRAMES.has(pathname),
+  };
+}
 
 export function getSettingsHref(slug: SettingsSectionSlug): string {
   return `/einstellungen/${slug}`;
@@ -243,8 +262,32 @@ export function isSettingsSectionOpenTo(section: SettingsSection, role: OrgRole)
 }
 
 /** The sections of a nav group that a member with this role sees, in nav order. */
-export function getSettingsSectionsByGroup(group: SettingsSectionGroup, role: OrgRole): SettingsSection[] {
+function getSettingsSectionsByGroup(group: SettingsSectionGroup, role: OrgRole): SettingsSection[] {
   return SETTINGS_SECTIONS.filter(
     (section) => section.group === group && isSettingsSectionOpenTo(section, role),
   );
+}
+
+export function getSettingsNavigation(role: OrgRole): {
+  ariaLabel: string;
+  groups: {
+    label: string;
+    items: (Pick<SettingsSection, 'label' | 'shortDescription' | 'icon'> & { href: string })[];
+  }[];
+} {
+  function group(key: SettingsSectionGroup, label: string) {
+    return {
+      label,
+      items: getSettingsSectionsByGroup(key, role).map(({ slug, label, icon, shortDescription }) => ({
+        href: getSettingsHref(slug),
+        label,
+        icon,
+        shortDescription,
+      })),
+    };
+  }
+  return {
+    ariaLabel: 'Einstellungsbereiche',
+    groups: [group('account', 'Persönlich'), group('organization', 'Organisation')],
+  };
 }

@@ -37,7 +37,8 @@ export function useMaintenancePendingCreates({
       void result
         .then(async (outcome) => {
           if (outcome.success) await liveRefresh();
-          else showBanner({ variant: 'error', message: outcome.message });
+          // A plan's dialog is still open and shows its own failure.
+          else if ('message' in outcome) showBanner({ variant: 'error', message: outcome.message });
         })
         .finally(() => setPendingCreates((current) => current.filter((item) => item.id !== draft.id)));
     };

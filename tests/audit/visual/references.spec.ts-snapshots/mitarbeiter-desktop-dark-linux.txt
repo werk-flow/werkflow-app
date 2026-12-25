@@ -42,39 +42,30 @@ Einladungen
 Teams
 Qualifikationen
 Name
-E-Mail
 Rolle
 Status
 Tagesfortschritt
 Beigetreten
 Aktionen
 Martin Krämer
-Aktiv
-Mit Login
 martin.kraemer@haustechnik-kraemer.de
 Admin
 Nicht eingestempelt
 0%
 12.01.2026
 Sabine Vogel
-Aktiv
-Mit Login
 sabine.vogel@haustechnik-kraemer.de
 Büro
 Nicht eingestempelt
 0%
 12.01.2026
 Jonas Becker
-Aktiv
-Mit Login
 jonas.becker@haustechnik-kraemer.de
 Handwerker/in
 Nicht eingestempelt
 0%
 12.01.2026
 Kevin Schmid
-Aktiv
-Mit Login
 kevin.schmid@haustechnik-kraemer.de
 Handwerker/in
 Nicht eingestempelt

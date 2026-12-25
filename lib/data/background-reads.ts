@@ -360,9 +360,8 @@ export const BACKGROUND_READS = {
   'attachable-documents': defineRead(attachableDocumentsInputSchema, (input) =>
     getAttachableDocuments(input),
   ),
-  // The first unsearched office page sets up the inventory defaults, a write
-  // that stays with the page render; the background read only searches or
-  // resolves one item.
+  // The unsearched office page comes with the page render; the background read
+  // only searches or resolves one item.
   'inventory-picker-page': defineRead(
     z
       .object({ search: pickerSearchSchema, exactItemId: uuidSchema.optional() })

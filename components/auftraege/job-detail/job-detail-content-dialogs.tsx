@@ -6,15 +6,19 @@ import { QualificationWarningDialog } from '../shared/qualification-warning-dial
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { knownProjectOption } from '../forms/job-form-options';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
-import { JobDetailAssignDialog } from './job-detail-assign-dialog-sections';
-import { JobDetailDeleteDialog } from './job-detail-delete-dialog';
 import { JobDetailRelationDialogs } from './job-detail-relation-dialogs';
 import type { JobDetailAssignments } from './use-job-detail-assignments';
 
-// Only Admin and Büro open the job page's actions menu. The edit form downloads on that
-// menu's intent, so the field worker's cold start never carries it (`lab.field.cold-start`).
+// Only Admin and Büro open these dialogs. Each downloads on its opener's intent, so the
+// field worker's cold start never carries it (`lab.field.cold-start`).
 export const lazyEditJobDialog = lazyDialog(() =>
   import('../forms/edit-job-dialog').then((mod) => mod.EditJobDialog),
+);
+export const lazyDeleteJobDialog = lazyDialog(() =>
+  import('./job-detail-delete-dialog').then((mod) => mod.JobDetailDeleteDialog),
+);
+export const lazyAssignJobDialog = lazyDialog(() =>
+  import('./job-detail-assign-dialog-sections').then((mod) => mod.JobDetailAssignDialog),
 );
 
 /** Which of the job page's dialogs is open. */
@@ -73,9 +77,9 @@ export function JobDetailContentDialogs({
   return (
     <>
       {/* Delete Dialog */}
-      <JobDetailDeleteDialog
+      <lazyDeleteJobDialog.Dialog
         open={dialogs.showDeleteDialog}
-        setShowDeleteDialog={dialogs.setShowDeleteDialog}
+        onOpenChange={dialogs.setShowDeleteDialog}
         jobId={liveJob.id}
         displayTitle={displayTitle}
         projectNumber={projectInfo?.projectNumber}
@@ -84,9 +88,9 @@ export function JobDetailContentDialogs({
       />
 
       {/* Assign Employee Dialog */}
-      <JobDetailAssignDialog
+      <lazyAssignJobDialog.Dialog
         open={dialogs.showAssignDialog}
-        setShowAssignDialog={dialogs.setShowAssignDialog}
+        onOpenChange={assignment.handleAssignDialogOpenChange}
         assignment={assignment}
         members={members}
         assessedForDate={liveJob.plannedDate}

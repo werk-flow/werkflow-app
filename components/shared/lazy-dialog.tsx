@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, type ComponentType, type ReactNode } from 'react';
 import { DialogLoadingShell } from '@/components/shared/dialog-loading-shell';
 import { useBanner } from '@/components/ui/banner';
 import { FORM_LOAD_FAILED, moduleDownload } from '@/lib/ui/module-download';
@@ -34,6 +34,10 @@ export function lazyDialog<P extends DialogOpenProps>(load: () => Promise<Compon
     const current = useDownload();
     const { showBanner } = useBanner();
     const { open, onOpenChange } = props;
+    // Only opening runs the effect. A caller's new `onOpenChange` on a later render must not:
+    // it would close a dialog that opened from this one and still waits for its download.
+    const closeOpen = useEffectEvent(() => onOpenChange(false));
+    const reportFailure = useEffectEvent(() => showBanner({ variant: 'error', message: FORM_LOAD_FAILED }));
 
     useEffect(() => {
       if (!open) return;
@@ -43,7 +47,7 @@ export function lazyDialog<P extends DialogOpenProps>(load: () => Promise<Compon
       let waiting = true;
       const close = (): void => {
         waiting = false;
-        onOpenChange(false);
+        closeOpen();
       };
       closeWaitingOpen = close;
       start().then(
@@ -53,15 +57,15 @@ export function lazyDialog<P extends DialogOpenProps>(load: () => Promise<Compon
         () => {
           if (closeWaitingOpen === close) closeWaitingOpen = null;
           if (!waiting) return;
-          onOpenChange(false);
-          showBanner({ variant: 'error', message: FORM_LOAD_FAILED });
+          closeOpen();
+          reportFailure();
         },
       );
       return () => {
         waiting = false;
         if (closeWaitingOpen === close) closeWaitingOpen = null;
       };
-    }, [open, onOpenChange, showBanner]);
+    }, [open]);
 
     if (current.status !== 'loaded')
       return open ? <DialogLoadingShell open={open} onOpenChange={onOpenChange} /> : null;

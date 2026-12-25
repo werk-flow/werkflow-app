@@ -1,15 +1,20 @@
 'use client';
 
 import { Award } from 'lucide-react';
+import { Section } from '@/components/shared/section';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import { useBanner } from '@/components/ui/banner';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { updateEmployeeCapability } from '@/lib/qualifications/actions';
-import { getBusinessTodayIso } from '@werkflow/domain/berlin';
-import type { EmployeeCapabilityRecord, QualificationWorkspace } from '@/lib/qualifications/types';
+import type {
+  EmployeeCapabilityRecord,
+  EvidenceState,
+  QualificationWorkspace,
+} from '@/lib/qualifications/types';
 
+import { ManagementRow } from './management-row';
+import { editorFocusKey, type EditorAction } from './use-qualification-management-editor-focus';
 import type {
   QualificationManagementGrantFormState,
   QualificationManagementRecordListState,
@@ -24,6 +29,8 @@ type QualificationManagementRecordListProps = {
   definitionById: Map<string, QualificationManagementCapability>;
   employeeById: Map<string, QualificationManagementEmployee>;
   form: QualificationManagementGrantFormState;
+  /** The form took this entry over. */
+  onOpenEditor: (recordId: string, action: EditorAction) => void;
   anyBusy: boolean;
   runAction: ReturnType<typeof useBusyIds>['run'];
   settleRecord: (recordId: string) => void;
@@ -34,45 +41,52 @@ export function QualificationManagementRecordList({
   definitionById,
   employeeById,
   form,
+  onOpenEditor,
   anyBusy,
   runAction,
   settleRecord,
 }: QualificationManagementRecordListProps) {
+  const entries = recordList.items.flatMap(({ item: record, isOptimistic }) => {
+    const definition = definitionById.get(record.capabilityId);
+    const employee = employeeById.get(record.employeeRecordId);
+    return definition && employee ? [{ record, isOptimistic, definition, employee }] : [];
+  });
   return (
-    <section className="space-y-3">
-      <h2 className="text-sm font-semibold">Aktuelle Einträge</h2>
-      <div className="divide-y rounded-lg border">
-        {recordList.items.length === 0 ? (
-          <EmptyState
-            size="compact"
-            className="p-4"
-            title="Noch keine Einträge zugeordnet."
-            reason="Noch hat niemand eine Fähigkeit oder Zertifizierung zugeordnet bekommen."
-            nextStep="Ordne sie oben einer Person zu."
-          />
-        ) : (
-          recordList.items.map(({ item: record, isOptimistic }) => {
-            const definition = definitionById.get(record.capabilityId);
-            const employee = employeeById.get(record.employeeRecordId);
-            if (!definition || !employee) return null;
-            return (
-              <QualificationManagementRecordRow
-                key={record.id}
-                record={record}
-                definition={definition}
-                employee={employee}
-                isOptimistic={isOptimistic}
-                recordList={recordList}
-                form={form}
-                anyBusy={anyBusy}
-                runAction={runAction}
-                settleRecord={settleRecord}
-              />
-            );
-          })
-        )}
-      </div>
-    </section>
+    <Section
+      title="Aktuelle Einträge"
+      {...(entries.length > 0 && { count: entries.length })}
+      state={
+        recordList.items.length === 0
+          ? {
+              kind: 'empty',
+              empty: {
+                size: 'compact',
+                title: 'Noch keine Einträge zugeordnet.',
+                reason: 'Noch hat niemand eine Fähigkeit oder Zertifizierung zugeordnet bekommen.',
+                nextStep: 'Ordne sie oben einer Person zu.',
+              },
+            }
+          : {
+              kind: 'ready',
+              content: (
+                <div className="divide-y">
+                  {entries.map((entry) => (
+                    <QualificationManagementRecordRow
+                      key={entry.record.id}
+                      {...entry}
+                      recordList={recordList}
+                      form={form}
+                      onOpenEditor={onOpenEditor}
+                      anyBusy={anyBusy}
+                      runAction={runAction}
+                      settleRecord={settleRecord}
+                    />
+                  ))}
+                </div>
+              ),
+            }
+      }
+    />
   );
 }
 
@@ -82,10 +96,18 @@ type QualificationManagementRecordActionsProps = {
   isOptimistic: boolean;
   recordList: QualificationManagementRecordListState;
   form: QualificationManagementGrantFormState;
+  /** The form took this entry over. */
+  onOpenEditor: (recordId: string, action: EditorAction) => void;
   anyBusy: boolean;
   runAction: ReturnType<typeof useBusyIds>['run'];
   settleRecord: (recordId: string) => void;
 };
+
+const EVIDENCE_TEXT = {
+  received: 'erhalten',
+  pending: 'ausstehend',
+  not_required: 'nicht erforderlich',
+} as const satisfies Record<EvidenceState, string>;
 
 function QualificationManagementRecordRow({
   employee,
@@ -95,38 +117,35 @@ function QualificationManagementRecordRow({
 }) {
   const { record, definition, isOptimistic } = actionsProps;
 
+  const isCertification = definition.kind === 'certification';
+
   return (
-    <div
-      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+    <ManagementRow
       data-testid="employee-capability-row"
       data-employee-name={employee.displayName}
       data-capability-name={definition.name}
-    >
-      <div className="flex min-w-0 items-start gap-2">
-        <Award className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-        <div>
-          <p className="flex items-center gap-2 font-medium">
+      icon={Award}
+      title={
+        <>
+          <p className="flex items-center gap-2 text-sm font-semibold">
             {definition.name} · {employee.displayName}
             <InlinePending active={isOptimistic} />
           </p>
-          <p className="text-xs text-muted-foreground">
-            ab {formatGermanDate(record.validFrom)}
-            {record.validUntil ? ' bis ' + formatGermanDate(record.validUntil) : ''}
-            {definition.kind === 'certification'
-              ? ' · ' +
-                (record.confirmationStatus === 'confirmed' ? 'intern bestätigt' : 'nicht bestätigt') +
-                ' · Nachweis: ' +
-                (record.evidenceState === 'received'
-                  ? 'erhalten'
-                  : record.evidenceState === 'pending'
-                    ? 'ausstehend'
-                    : 'nicht erforderlich')
-              : ''}
+          <p className="text-xs tabular-nums text-muted-foreground">
+            <span className="whitespace-nowrap">ab {formatGermanDate(record.validFrom)}</span>
+            {record.validUntil && (
+              <>
+                {' '}
+                <span className="whitespace-nowrap">bis {formatGermanDate(record.validUntil)}</span>
+              </>
+            )}
+            {isCertification &&
+              ` · ${record.confirmationStatus === 'confirmed' ? 'intern bestätigt' : 'nicht bestätigt'} · Nachweis: ${EVIDENCE_TEXT[record.evidenceState]}`}
           </p>
-        </div>
-      </div>
-      <QualificationManagementRecordActions {...actionsProps} />
-    </div>
+        </>
+      }
+      actions={<QualificationManagementRecordActions {...actionsProps} />}
+    />
   );
 }
 
@@ -143,67 +162,34 @@ type RecordFormSetters = Pick<
   | 'setEvidenceState'
   | 'setSupersedesId'
   | 'setEditingRecordId'
-  | 'setGrantError'
+  | 'resetGrantForm'
 >;
+
+/** Empties the grant form and fills in what an edit and a renewal both keep of the entry. */
+function openRecordInForm(record: EmployeeCapabilityRecord, form: RecordFormSetters) {
+  form.resetGrantForm();
+  form.setEmployeeRecordId(record.employeeRecordId);
+  form.setCapabilityId(record.capabilityId);
+  form.setIssuer(record.issuer ?? '');
+  form.setOperationalNote(record.operationalNote ?? '');
+}
 
 /** Fills the grant form with an entry to edit it. */
 function editRecordInForm(record: EmployeeCapabilityRecord, form: RecordFormSetters) {
-  const {
-    setEmployeeRecordId,
-    setCapabilityId,
-    setValidFrom,
-    setValidUntil,
-    setIssuer,
-    setRenewalDueDate,
-    setOperationalNote,
-    setConfirmed,
-    setEvidenceState,
-    setSupersedesId,
-    setEditingRecordId,
-    setGrantError,
-  } = form;
-  setEmployeeRecordId(record.employeeRecordId);
-  setCapabilityId(record.capabilityId);
-  setValidFrom(record.validFrom);
-  setValidUntil(record.validUntil ?? '');
-  setIssuer(record.issuer ?? '');
-  setRenewalDueDate(record.renewalDueDate ?? '');
-  setConfirmed(record.confirmationStatus === 'confirmed');
-  setEvidenceState(record.evidenceState);
-  setOperationalNote(record.operationalNote ?? '');
-  setSupersedesId(null);
-  setEditingRecordId(record.id);
-  setGrantError(null);
+  openRecordInForm(record, form);
+  form.setValidFrom(record.validFrom);
+  form.setValidUntil(record.validUntil ?? '');
+  form.setRenewalDueDate(record.renewalDueDate ?? '');
+  form.setConfirmed(record.confirmationStatus === 'confirmed');
+  form.setEvidenceState(record.evidenceState);
+  form.setEditingRecordId(record.id);
 }
 
-/** Fills the grant form with a renewal of a certification entry. */
+/** Fills the grant form with a renewal of a certification entry. It starts today, open-ended and unconfirmed. */
 function renewRecordInForm(record: EmployeeCapabilityRecord, form: RecordFormSetters) {
-  const {
-    setEmployeeRecordId,
-    setCapabilityId,
-    setValidFrom,
-    setValidUntil,
-    setIssuer,
-    setRenewalDueDate,
-    setOperationalNote,
-    setConfirmed,
-    setEvidenceState,
-    setSupersedesId,
-    setEditingRecordId,
-    setGrantError,
-  } = form;
-  setEmployeeRecordId(record.employeeRecordId);
-  setCapabilityId(record.capabilityId);
-  setValidFrom(getBusinessTodayIso());
-  setValidUntil('');
-  setIssuer(record.issuer ?? '');
-  setRenewalDueDate('');
-  setOperationalNote(record.operationalNote ?? '');
-  setConfirmed(false);
-  setEvidenceState('pending');
-  setSupersedesId(record.id);
-  setEditingRecordId(null);
-  setGrantError(null);
+  openRecordInForm(record, form);
+  form.setEvidenceState('pending');
+  form.setSupersedesId(record.id);
 }
 
 const CONFIRMATION_FAILED = 'Die Bestätigung konnte nicht geändert werden.';
@@ -262,6 +248,7 @@ function QualificationManagementRecordActions({
   isOptimistic,
   recordList,
   form,
+  onOpenEditor,
   anyBusy,
   runAction,
   settleRecord,
@@ -269,13 +256,15 @@ function QualificationManagementRecordActions({
   const { showBanner } = useBanner();
 
   return (
-    <div className="flex gap-1">
+    <>
       <Button
+        data-focus-key={editorFocusKey(record.id, 'edit')}
         variant="ghost"
         size="sm"
         disabled={anyBusy || isOptimistic}
         onClick={() => {
           editRecordInForm(record, form);
+          onOpenEditor(record.id, 'edit');
         }}
       >
         Bearbeiten
@@ -293,17 +282,19 @@ function QualificationManagementRecordActions({
             {record.confirmationStatus === 'confirmed' ? 'Bestätigung aufheben' : 'Bestätigen'}
           </Button>
           <Button
+            data-focus-key={editorFocusKey(record.id, 'renew')}
             variant="outline"
             size="sm"
             disabled={anyBusy || isOptimistic}
             onClick={() => {
               renewRecordInForm(record, form);
+              onOpenEditor(record.id, 'renew');
             }}
           >
             Erneuern
           </Button>
         </>
       )}
-    </div>
+    </>
   );
 }

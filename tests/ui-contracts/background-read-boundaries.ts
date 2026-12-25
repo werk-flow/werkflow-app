@@ -11,7 +11,11 @@ import { readSupplierCatalogContract } from './supplier-catalog-boundaries';
 import { getOwnPersonnelActions, getPersonnelLifecycle } from './personnel-boundaries';
 import { readAffectedVisitsContract } from './absence-service-boundaries';
 import { readPlannedVisitsContract } from './correction-timeline-boundaries';
-import { readSignatureViewContract, readWorkArtifactDetailContract } from './work-artifact-boundaries';
+import {
+  readSignatureViewContract,
+  readWorkArtifactDetailContract,
+  waitForHeldList,
+} from './work-artifact-boundaries';
 import { readDraftJobAccessContract } from './device-draft-boundaries';
 import { readRequestWorkTargetsContract } from './request-attach-boundaries';
 import {
@@ -31,6 +35,7 @@ import { readMaintenanceEvidenceContract } from './maintenance-dialog-boundaries
 import { readShopChoicesContract } from './ids-shop-boundaries';
 import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
 import { readAttentionOverviewContract } from './aufgaben-boundaries';
+import { readEquipmentContract } from './equipment-actions-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -90,7 +95,10 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   // The week views read their targets: without them a week owes no overtime.
   if (kind === 'weekly-targets') return readBreakRuleWeekTargetsLive();
   if (kind === 'work-artifact-detail') return readWorkArtifactDetailContract();
-  if (kind === 'work-artifacts') return readDraftJobAccessContract();
+  if (kind === 'work-artifacts') {
+    await waitForHeldList();
+    return readDraftJobAccessContract();
+  }
   if (kind === 'document-view-url') return readSignatureViewContract();
   if (kind === 'own-personnel-actions') {
     window.uiContractAufgaben.ownActionReads += 1;
@@ -105,6 +113,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'service-report-delivery') return readServiceReportDeliveryContract();
   if (kind === 'invoice-delivery-defaults' && input && typeof input === 'object' && 'invoiceId' in input)
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
+  if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)

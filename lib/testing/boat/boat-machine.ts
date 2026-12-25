@@ -3,9 +3,16 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { type BoatClient, type BoatUsage, BoatError, FAILED_STATES, READY_STATES } from './boat-api';
 import { BoatBudgetRefusal } from './boat-budget';
+import { permanent } from './boat-transfer';
 import { queuedStart, type StartQueue } from './start-queue';
 
 const POLL_MS = 2_000;
+/**
+ * How long a run waits while no status read succeeds: the command keeps running on the machine
+ * meanwhile, and its output is read from the last offset once Boat answers again. On 2026-12-22 a
+ * run gave up on a 502 after 15 reads and lost 11 finished groups (werk-flow/werkflow-planning#1133).
+ */
+const OUTAGE_MS = 15 * 60_000;
 /**
  * A script's last line, `[boat] done, exit <code>`, says it ended. Boat has kept reporting such a
  * command as running for 50 minutes after it ended, on a billed machine, so this many reads after
@@ -49,6 +56,8 @@ export type Machine = {
   log: (line: string) => void;
   /** How often a run reads the command's status; a test's stand-in shortens it. */
   pollMs?: number;
+  /** How long a run waits while no status read succeeds; OUTAGE_MS by default. */
+  outageMs?: number;
   /** The checkout that records the run's cost (boat-runs.ts). */
   repository?: string;
 };
@@ -148,7 +157,8 @@ export async function runScript(
   signal?.throwIfAborted();
   const processId = await client.start(id, `bash -lc ${shellQuote(script)}`, signal);
   const offsets = { stdout: 0, stderr: 0 };
-  let failures = 0;
+  const outageMs = machine.outageMs ?? OUTAGE_MS;
+  let outageSince: number | undefined;
   // The output's end, where the done line appears, and the reads since it did.
   let tail = '';
   let done: { exitCode: number; reads: number } | undefined;
@@ -157,11 +167,17 @@ export async function runScript(
     let status;
     try {
       status = await client.status(id, processId, offsets, signal);
-      failures = 0;
+      outageSince = undefined;
     } catch (error) {
       signal?.throwIfAborted();
-      // A status read can fail on a network blip; the command keeps running on the machine.
-      if (++failures >= 15) throw error;
+      if (permanent(error)) throw error;
+      if (outageSince === undefined) {
+        outageSince = Date.now();
+        machine.log(
+          `Reading the command's status on ${id} failed (${String(error)}); it keeps running there, and this waits up to ${outageMs / 60_000} min for Boat.`,
+        );
+      }
+      if (Date.now() - outageSince >= outageMs) throw error;
       await delay(machine.pollMs ?? POLL_MS, undefined, { signal });
       continue;
     }

@@ -250,6 +250,11 @@ for (const width of [375, 1280]) {
     const message = banner.getByText(
       'Deine Einsätze von heute sind auf diesem Gerät nicht für offline gespeichert.',
     );
+    await expect(message).toBeVisible();
+    // The banner slides in: boxes read one after the other must not catch it at different heights.
+    await banner.evaluate((element) =>
+      Promise.all(element.getAnimations().map((animation) => animation.finished)),
+    );
     const messageBox = await message.boundingBox();
     const actionBox = await banner.getByRole('button', { name: 'Für offline neu laden' }).boundingBox();
     const close = banner.getByRole('button', { name: 'Hinweis schließen' });
