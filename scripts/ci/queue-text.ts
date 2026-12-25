@@ -1,0 +1,59 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { z } from '../../lib/zod';
+import { jumpRefusal } from '../../lib/testing/ci/queue-text';
+import { tailwindScan } from '../../lib/testing/selection/fast-tier';
+
+// Puts a text-only pull request at the front of the merge queue (jumpRefusal says which one may).
+// The queue still runs its `Check` before it lands.
+// Usage: bun scripts/ci/queue-text.ts <pull request number>
+const repositoryRoot = resolve(import.meta.dir, '../..');
+const REPOSITORY = 'werk-flow/werkflow-app';
+const number = process.argv[2];
+if (!number || !/^\d+$/.test(number))
+  throw new Error('Usage: bun scripts/ci/queue-text.ts <pull request number>');
+
+const read = (...args: string[]): unknown =>
+  JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
+
+const pull = z
+  .object({
+    id: z.string(),
+    state: z.string(),
+    isDraft: z.boolean(),
+    headRefOid: z.string(),
+    changedFiles: z.number(),
+  })
+  .parse(
+    read('pr', 'view', number, '--repo', REPOSITORY, '--json', 'id,state,isDraft,headRefOid,changedFiles'),
+  );
+const files = z
+  .array(z.array(z.object({ filename: z.string(), previous_filename: z.string().optional() })))
+  .parse(read('api', '--paginate', '--slurp', `repos/${REPOSITORY}/pulls/${number}/files?per_page=100`))
+  .flat();
+const stylesheet = readFileSync(resolve(repositoryRoot, 'app/globals.css'), 'utf8');
+const refusal = jumpRefusal({ ...pull, files }, await tailwindScan(stylesheet, repositoryRoot));
+if (refusal !== undefined)
+  throw new Error(
+    `#${number} cannot jump the queue: ${refusal}. Queue it with: gh pr merge ${number} --squash --auto`,
+  );
+// The head is pinned, so a push after the read above is refused.
+execFileSync(
+  'gh',
+  [
+    'api',
+    'graphql',
+    '-f',
+    `query=mutation($id: ID!, $head: GitObjectID!) {
+      enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head, jump: true }) {
+        mergeQueueEntry { position state }
+      }
+    }`,
+    '-f',
+    `id=${pull.id}`,
+    '-f',
+    `head=${pull.headRefOid}`,
+  ],
+  { stdio: 'inherit' },
+);
