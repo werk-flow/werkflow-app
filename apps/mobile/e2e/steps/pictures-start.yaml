@@ -1,0 +1,12 @@
+# Proof only: the sign-in's title, before anyone signed in.
+appId: ${APP_ID}
+name: Pictures start
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: screen-anmelden
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-sign-in"

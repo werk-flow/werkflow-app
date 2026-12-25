@@ -9,11 +9,11 @@ jobs:
     uses: ./.github/workflows/mobile.yml
     with:
       platform: android
-      flows: apps/mobile/e2e/flows/visit-outcome.yaml
+      flows: none
       keep_evidence: true
   iphone:
     uses: ./.github/workflows/mobile.yml
     with:
       platform: ios
-      flows: apps/mobile/e2e/flows/visit-outcome.yaml,apps/mobile/e2e/flows/visit.yaml,apps/mobile/e2e/flows/heute.yaml
+      flows: apps/mobile/e2e/flows/heute.yaml
       keep_evidence: true

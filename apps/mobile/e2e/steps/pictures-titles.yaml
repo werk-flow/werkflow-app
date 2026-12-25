@@ -1,0 +1,62 @@
+# Proof only: the page titles, and a button whose label wraps in a large text. It needs what pictures.yaml needs.
+appId: ${APP_ID}
+name: Pictures titles
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Einsatz öffnen
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-title-heute"
+- runFlow:
+    file: picture-find-up.yaml
+    env:
+      TEXT: Navigation zu Ahornweg 7, 34117 Kassel öffnen
+- tapOn: .*Heizung warten.*
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- extendedWaitUntil:
+    visible: Einsatz abschließen
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-title-einsatz"
+- runFlow:
+    file: picture-find-up.yaml
+    env:
+      TEXT: Arbeitsnachweis öffnen
+- tapOn: Arbeitsnachweis öffnen
+- extendedWaitUntil:
+    visible:
+      id: screen-arbeitsnachweis
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-title-report"
+- tapOn: Zurück
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- tapOn: Zurück
+# The last visit stands above the clock at the page's end.
+- repeat:
+    times: ${LONG}
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 25%
+          duration: 300
+- tapOn: .*Waschbecken tauschen.*
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- runFlow:
+    file: picture-find-down.yaml
+    env:
+      TEXT: Arbeitsnachweis erstellen
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-label-report"

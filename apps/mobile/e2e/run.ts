@@ -313,8 +313,9 @@ try {
     maestro(name, flow ? flow.split(',').map((file) => resolve(file)) : flows);
   const failed: string[] = [];
   const kept = (error: unknown): void => void failed.push(String(error));
-  if (platform === 'ios') await runFlows('flows').catch(kept);
-  else {
+  // Proof only: `none` takes the pictures alone.
+  if (flow === 'none') ownBar = platform === 'android' ? buttonBar(id) : ownBar;
+  else if (platform === 'android') {
     // Android phones show three buttons or one gesture line at the edge where the app's bar stands.
     ownBar = buttonBar(id);
     for (const bar of ['three-buttons'] as const) {
@@ -349,26 +350,38 @@ try {
         output(join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'reverse', `tcp:${port}`, `tcp:${port}`]);
       await setButtonBar(id, 'three-buttons');
     }
-    // The server refuses the report again in every look, as long as no booking holds it back. „Heute" needs the
-    // draft alone, so its looks come last, on a new sign-in. The pictures at 100 % are those of run 51751971156.
-    for (const [start, parts, texts] of [
-      [['pictures-draft', 'pictures-report-refused'], ['pictures-sent-again'], ['100', '200']],
-      [['pictures-booking-refused'], ['pictures', 'pictures-offline'], ['200']],
-      [['pictures-draft'], ['pictures-heute'], ['200']],
-    ] as const) {
+    // Run 51773356937 gave Android's pictures at 200 %, except one, and none of the iPhone's.
+    const all = ['light-100', 'dark-100', 'light-200', 'dark-200'];
+    const large = ['light-200', 'dark-200'];
+    const light = ['light-100', 'light-200'];
+    const iphone = platform === 'ios';
+    const groups: [start: string[], parts: string[], looks: string[]][] = [
+      [[], ['pictures-start'], light],
+      [['pictures-draft', 'pictures-report-refused'], ['pictures-sent-again'], iphone ? all : ['light-200']],
+      [['pictures-booking-refused'], ['pictures-titles', 'pictures-offline'], light],
+      ...(iphone
+        ? ([
+            [[], ['pictures'], ['light-200']],
+            [[], ['pictures', 'pictures-offline'], ['dark-200']],
+            [['pictures-draft'], ['pictures-heute'], large],
+          ] satisfies [string[], string[], string[]][])
+        : []),
+    ];
+    for (const [start, parts, looks] of groups) {
       await look('light', '100');
       for (const step of start) await part(step, `${step}-for-${parts[0]}`);
-      for (const text of texts)
-        for (const theme of ['light', 'dark']) {
-          await look(theme, text);
-          const values = [
-            `LOOK=${platform}-${theme}-${text}`,
-            `LONG=${text === '200' ? 12 : 6}`,
-            `SHORT=${text === '200' ? 4 : 2}`,
-          ];
-          for (const step of parts) await part(step, `${step}-${theme}-${text}`, values);
-        }
+      for (const which of looks) {
+        const [theme = '', text = ''] = which.split('-');
+        await look(theme, text);
+        const values = [
+          `LOOK=${platform}-${which}`,
+          `LONG=${text === '200' ? 12 : 6}`,
+          `SHORT=${text === '200' ? 4 : 2}`,
+        ];
+        for (const step of parts) await part(step, `${step}-${which}`, values);
+      }
     }
+    await look('light', '100');
   };
   if (!flow) {
     const files = await (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);
@@ -378,6 +391,8 @@ try {
     console.info('[mobile] the stored day is encrypted');
   }
   await pictures();
+  // After the pictures, so a question of the phone that a flow leaves open covers none of them.
+  if (platform === 'ios') await runFlows('flows').catch(kept);
   if (failed.length) throw new Error(failed.join('\n'));
 } catch (error) {
   // Before the cleanup, which changes the device. The error itself names the command that failed.
