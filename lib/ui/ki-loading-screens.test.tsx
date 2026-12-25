@@ -33,10 +33,9 @@ async function runFixture(): Promise<void> {
   /** The loading screen in an app whose layout released WerkFlow KI to these organizations, as the (app) layout
    * holds it: inside the person's profile, which the KI start's greeting names. */
   function loadingScreen(Screen: () => React.ReactNode, released: readonly string[]): string {
-    const entry = released.length > 0 ? aiNavEntry(released) : undefined;
     return renderToStaticMarkup(
       <UserProfileProvider>
-        <ServerNavEntryContext.Provider value={entry}>
+        <ServerNavEntryContext.Provider value={[aiNavEntry(released)]}>
           <Screen />
         </ServerNavEntryContext.Provider>
       </UserProfileProvider>,

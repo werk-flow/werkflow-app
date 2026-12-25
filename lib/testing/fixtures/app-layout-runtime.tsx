@@ -34,9 +34,10 @@ mock.module('next/navigation', () => ({
     throw new Error('Unexpected redirect');
   },
 }));
+let role = 'admin';
 mock.module('@/lib/data/cached', () => ({
   getCachedUser: async () => ({ data: { user: { id: 'caller', email: 'synthetic@example.invalid' } } }),
-  getCachedMemberships: async () => [{ orgId: organizationId, role: 'admin' }],
+  getCachedMemberships: async () => [{ orgId: organizationId, role }],
   getCachedUserProfile: async () => ({}),
 }));
 mock.module('@/lib/org/cookies', () => ({
@@ -44,6 +45,16 @@ mock.module('@/lib/org/cookies', () => ({
   resolveActiveOrgId: async () => organizationId,
 }));
 mock.module('@/lib/ai/release-gate', () => ({ isAiReleasedFor: () => false }));
+/** The organizations the layout asks the release of, and the ones that have it. */
+const releaseReads: string[][] = [];
+let automationReleases: 'none' | 'all' | 'failing' = 'none';
+mock.module('@/lib/photo-cases/release-gate', () => ({
+  readAutomationReleases: async (organizationIds: string[]) => {
+    releaseReads.push(organizationIds);
+    if (automationReleases === 'failing') throw new Error('automation_release_read_failed');
+    return automationReleases === 'all' ? organizationIds : [];
+  },
+}));
 mock.module('@/lib/auth/redirects', () => ({ getAuthenticatedRedirectPath: async () => '/login' }));
 let optionalReads = 0;
 const heldRead = (): Promise<never> => {
@@ -65,19 +76,23 @@ const render = providers.type;
 if (!isFunctionComponent(render)) throw new Error('The route providers must be a function component');
 let rendered: ReactNode;
 let failure: unknown;
-void Promise.resolve(render(providers.props)).then(
-  (result) => {
-    rendered = result;
-  },
-  (error: unknown) => {
-    failure = error;
-  },
-);
-// All required fixture reads resolve immediately; optional reads stay held forever.
-for (let turn = 0; turn < 30; turn++) await Promise.resolve();
-assert.equal(failure, undefined);
-assert.equal(optionalReads, 0, 'Optional clock/job reads must not start in the route layout');
-assert.ok(rendered, 'Authorized route content must be returned while optional reads are unavailable');
+const renderLayout = async (): Promise<void> => {
+  rendered = undefined;
+  void Promise.resolve(render(providers.props)).then(
+    (result) => {
+      rendered = result;
+    },
+    (error: unknown) => {
+      failure = error;
+    },
+  );
+  // All required fixture reads resolve immediately; optional reads stay held forever.
+  for (let turn = 0; turn < 30; turn++) await Promise.resolve();
+  assert.equal(failure, undefined);
+  assert.equal(optionalReads, 0, 'Optional clock/job reads must not start in the route layout');
+  assert.ok(rendered, 'Authorized route content must be returned while optional reads are unavailable');
+};
+await renderLayout();
 const propsByName = new Map<string, Record<string, unknown>>();
 function visit(node: unknown): void {
   if (Array.isArray(node)) {
@@ -105,8 +120,24 @@ assert.equal(pageScope.organizationId, organizationId, 'the page scope is keyed 
 const reserve = propsByName.get('AppShell')?.children;
 assert.ok(isValidElement<{ children: ReactNode }>(reserve), 'the shell holds the clock dock reserve');
 assert.equal(reserve.props.children, 'Authorized page content');
-// An organization WerkFlow has not released WerkFlow KI to gets no KI sidebar entry, and the prop stays
-// absent: its route payloads carry nothing of the entry (werk-flow/werkflow-planning#530).
+// An organization WerkFlow has released neither WerkFlow KI nor the automations to gets no sidebar entry of
+// them, and the prop stays absent: its route payloads carry nothing of either (werk-flow/werkflow-planning#530).
 const shellProps = propsByName.get('AppShell');
 assert.ok(shellProps, 'the layout renders the app shell');
-assert.equal('serverNavEntry' in shellProps, false, 'an unreleased organization gets no KI sidebar entry');
+assert.equal('serverNavEntries' in shellProps, false, 'an unreleased organization gets no server entry');
+
+/** The hrefs of the server's sidebar entries after a fresh render, or `absent` without the prop. */
+async function serverEntryHrefs(): Promise<unknown> {
+  await renderLayout();
+  visit(rendered);
+  const entries = propsByName.get('AppShell')?.serverNavEntries;
+  return Array.isArray(entries) ? entries.map((entry: { href: string }) => entry.href) : 'absent';
+}
+automationReleases = 'all';
+assert.deepEqual(await serverEntryHrefs(), ['/automationen'], 'a released organization gets the entry');
+automationReleases = 'failing';
+assert.equal(await serverEntryHrefs(), 'absent', 'a failed release read keeps the page and drops the entry');
+automationReleases = 'all';
+role = 'employee';
+assert.equal(await serverEntryHrefs(), 'absent', 'a field worker gets no entry in a released organization');
+assert.deepEqual(releaseReads.at(-1), [], 'a field worker asks for no release');

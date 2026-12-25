@@ -18,13 +18,11 @@ export type ServerNavEntry = {
   organizationIds: readonly string[];
 };
 
-export const ServerNavEntryContext = createContext<ServerNavEntry | undefined>(undefined);
+export const ServerNavEntryContext = createContext<readonly ServerNavEntry[]>([]);
 
-/** The server's sidebar entry where the active organization shows it, else null. */
-export function useShownServerNavEntry(): ServerNavEntry | null {
+/** The server's sidebar entries the active organization shows, in the order the layout names them. */
+export function useShownServerNavEntries(): ServerNavEntry[] {
   const { activeOrg } = useOrganization();
-  const serverEntry = useContext(ServerNavEntryContext);
-  return serverEntry && activeOrg && serverEntry.organizationIds.includes(activeOrg.orgId)
-    ? serverEntry
-    : null;
+  const entries = useContext(ServerNavEntryContext);
+  return entries.filter((entry) => activeOrg && entry.organizationIds.includes(activeOrg.orgId));
 }

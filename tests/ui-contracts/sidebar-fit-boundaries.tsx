@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { OrganizationProvider, useOrganization } from '@/components/organization/organization-context';
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
+import { automationsNavEntry } from '@/components/sidebar/automations-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
 import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
@@ -73,7 +74,7 @@ export function SidebarFitContractFixture(): ReactElement {
               approvalsCount: 0,
               unreadNotificationCount: 0,
             }}
-            serverNavEntry={aiNavEntry([ORGANIZATION])}
+            serverNavEntries={[aiNavEntry([ORGANIZATION]), automationsNavEntry([ORGANIZATION])]}
           >
             <h1>Komponentenverträge</h1>
             {window.sidebarJobsLoading && <AuftraegePageSkeleton />}

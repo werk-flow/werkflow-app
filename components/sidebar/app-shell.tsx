@@ -39,7 +39,7 @@ import { OrgSwitchOverlay } from './org-switch-overlay';
 import { PhoneTabBar } from './phone-tab-bar';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 import { isNavItemActive, navItemsFor, type NavGroupName, type NavItem } from './sidebar-nav-items';
-import { ServerNavEntryContext, useShownServerNavEntry, type ServerNavEntry } from './server-nav-entry';
+import { ServerNavEntryContext, useShownServerNavEntries, type ServerNavEntry } from './server-nav-entry';
 import { SidebarLogoImage, SidebarSkeleton } from './sidebar-skeleton';
 
 const OrganizationSwitcher = dynamic(
@@ -121,17 +121,14 @@ type SidebarRow = {
 type SidebarGroup = { name: NavGroupName; rows: SidebarRow[] };
 
 function useSidebarGroups(role: OrgRole | undefined): SidebarGroup[] {
-  const serverEntry = useShownServerNavEntry();
+  const serverEntries = useShownServerNavEntries();
   const rows = navItemsFor(role).map(
     (item): SidebarRow => ({ item, icon: <item.icon className="size-4.5" /> }),
   );
-  if (serverEntry) {
-    const { href, label, group, icon } = serverEntry;
-    rows.splice(rows.findIndex((row) => row.item.href === '/aufgaben') + 1, 0, {
-      item: { href, label, group },
-      icon,
-    });
-  }
+  const serverRows = serverEntries.map(
+    ({ href, label, group, icon }): SidebarRow => ({ item: { href, label, group }, icon }),
+  );
+  rows.splice(rows.findIndex((row) => row.item.href === '/aufgaben') + 1, 0, ...serverRows);
   const groups: SidebarGroup[] = [];
   for (const row of rows) {
     const last = groups.at(-1);
@@ -263,17 +260,19 @@ function PhoneTools() {
   );
 }
 
+const NO_SERVER_NAV_ENTRIES: readonly ServerNavEntry[] = [];
+
 // Main app shell component — static frame with no direct data dependencies
 export function AppShell({
   children,
   initialAttentionCounts,
   initialOrganizationId,
-  serverNavEntry,
+  serverNavEntries = NO_SERVER_NAV_ENTRIES,
 }: {
   children: React.ReactNode;
   initialAttentionCounts?: AttentionCounts;
   initialOrganizationId?: string | null;
-  serverNavEntry?: ServerNavEntry;
+  serverNavEntries?: readonly ServerNavEntry[];
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const openDrawer = useCallback(() => setIsOpen(true), []);
@@ -286,7 +285,7 @@ export function AppShell({
 
   return (
     <SidebarContext.Provider value={useMemo(() => ({ isOpen, setIsOpen }), [isOpen])}>
-      <ServerNavEntryContext.Provider value={serverNavEntry}>
+      <ServerNavEntryContext.Provider value={serverNavEntries}>
         <AttentionCountProvider
           initialCounts={initialAttentionCounts}
           initialOrganizationId={initialOrganizationId}

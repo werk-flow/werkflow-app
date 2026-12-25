@@ -1,0 +1,178 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+
+import type { ActionResult } from '@/lib/action-result';
+import { getSiteUrl } from '@/lib/env/server';
+import { logError } from '@/lib/logging';
+import { resolveManagerContext } from '@/lib/org/manager-context';
+import { consumeRateLimit } from '@/lib/security/rate-limit';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { rpcArgs } from '@/lib/supabase/rpc-args';
+import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
+import { photoLinkMessage } from './link-message';
+import { isAutomationReleasedFor } from './release-gate';
+import { readPhotoLinkSender } from './sender';
+import { newPhotoCaseCapabilities } from './tokens';
+
+// Admin and Büro of a released organization give a customer a photo link. Every action resolves the
+// caller, the organization and its release on the server; the database function checks all three again.
+// The link and the code leave the server once, in the answer to the person who asked for them.
+
+const AUTOMATIONS_PATH = '/automationen';
+
+const createSchema = z.object({
+  organizationId: uuidSchema,
+  /** One key per opened dialog: a repeat after a lost answer adds no second customer. */
+  attemptKey: uuidSchema,
+  customerName: z.string().trim().min(1).max(200),
+  customerPhone: z.string().trim().max(100),
+});
+const caseSchema = z.object({ organizationId: uuidSchema, caseId: uuidSchema });
+
+export type CreatePhotoCaseInput = z.input<typeof createSchema>;
+export type PhotoCaseInput = z.input<typeof caseSchema>;
+
+/** What the office passes on: the link in a finished message, and the short address with its code. */
+export type IssuedPhotoLink = { url: string; message: string; address: string; code: string };
+
+const refusal = writeRefusalFor(
+  new Set([
+    'not_authorized',
+    'automation_not_released',
+    'photo_case_not_found',
+    'photo_case_received',
+    'photo_case_has_request',
+  ]),
+);
+
+async function resolvePhotoCaseCaller(organizationId: string) {
+  const caller = await resolveManagerContext();
+  if (!caller.success) return caller;
+  // Another tab may have switched the active organization since the page was rendered.
+  if (caller.context.orgId !== organizationId) {
+    return { success: false, error: 'organization_changed' } as const;
+  }
+  if (!(await isAutomationReleasedFor(organizationId))) {
+    return { success: false, error: 'automation_not_released' } as const;
+  }
+  return caller;
+}
+
+type Hashes = { p_actor_id: string; p_organization_id: string; p_link_hash: string; p_code_hash: string };
+type Admin = ReturnType<typeof createSupabaseAdminClient>;
+type StoredOutcome = { error: { message: string } | null };
+
+/** Issues one link and code: `store` writes their hashes in one database call. */
+async function issueLink(
+  organizationId: string,
+  further: boolean,
+  store: (admin: Admin, hashes: Hashes) => PromiseLike<StoredOutcome>,
+): Promise<ActionResult<{ link: IssuedPhotoLink }>> {
+  const caller = await resolvePhotoCaseCaller(organizationId);
+  if (!caller.success) return caller;
+  const verdict = await consumeRateLimit({
+    action: 'photo_link_issue_per_organization',
+    subject: organizationId,
+  });
+  if (verdict === 'limited') return { success: false, error: 'too_many_attempts' };
+  if (verdict === 'unavailable') return { success: false, error: 'link_failed' };
+
+  const admin = createSupabaseAdminClient();
+  const sender = await readPhotoLinkSender(admin, caller.context);
+  if (!sender) return { success: false, error: 'load_failed' };
+  const siteUrl = getSiteUrl();
+  if (!siteUrl) {
+    logError('issueLink: site address missing', 'missing_site_url');
+    return { success: false, error: 'link_failed' };
+  }
+
+  const { token, tokenHash, code, codeHash } = newPhotoCaseCapabilities();
+  const { error } = await store(admin, {
+    p_actor_id: caller.context.userId,
+    p_organization_id: organizationId,
+    p_link_hash: tokenHash,
+    p_code_hash: codeHash,
+  });
+  if (error) return refusal(error, 'link_failed', 'issueLink: store failed');
+
+  // The token stands after the `#`: no server log, referrer or link preview receives it.
+  const page = new URL('/fotos', siteUrl);
+  const url = `${page.href}#${token}`;
+  revalidatePath(AUTOMATIONS_PATH);
+  return {
+    success: true,
+    link: {
+      url,
+      message: photoLinkMessage({ url, sender, further }),
+      address: `${page.host}${page.pathname}`,
+      code,
+    },
+  };
+}
+
+/** Creates a customer's case with its first link. A repeat under the same key gives the same case a fresh link. */
+export async function createPhotoCase(
+  rawInput: CreatePhotoCaseInput,
+): Promise<ActionResult<{ link: IssuedPhotoLink }>> {
+  const parsed = createSchema.safeParse(rawInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const input = parsed.data;
+  try {
+    return await issueLink(input.organizationId, false, (admin, hashes) =>
+      admin.rpc(
+        'create_photo_case',
+        rpcArgs('create_photo_case', {
+          ...hashes,
+          p_attempt_key: input.attemptKey,
+          p_customer_name: input.customerName,
+          p_customer_phone: input.customerPhone || null,
+        }),
+      ),
+    );
+  } catch (error) {
+    logError('createPhotoCase: unexpected error', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
+
+/** Gives a customer who has not sent anything yet a further link; the earlier ones stay valid. */
+export async function issuePhotoCaseLink(
+  rawInput: PhotoCaseInput,
+): Promise<ActionResult<{ link: IssuedPhotoLink }>> {
+  const parsed = caseSchema.safeParse(rawInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const { organizationId, caseId } = parsed.data;
+  try {
+    return await issueLink(organizationId, true, (admin, hashes) =>
+      admin.rpc('issue_photo_case_link', { ...hashes, p_case_id: caseId }),
+    );
+  } catch (error) {
+    logError('issuePhotoCaseLink: unexpected error', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
+
+/** Deletes a case that became no Anfrage; its links end with it. */
+export async function deletePhotoCase(rawInput: PhotoCaseInput): Promise<ActionResult> {
+  const parsed = caseSchema.safeParse(rawInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const { organizationId, caseId } = parsed.data;
+  try {
+    const caller = await resolvePhotoCaseCaller(organizationId);
+    if (!caller.success) return caller;
+    const { error } = await createSupabaseAdminClient().rpc('delete_photo_case', {
+      p_actor_id: caller.context.userId,
+      p_organization_id: organizationId,
+      p_case_id: caseId,
+    });
+    if (error) return refusal(error, 'delete_failed', 'deletePhotoCase: delete_photo_case failed');
+    revalidatePath(AUTOMATIONS_PATH);
+    return { success: true };
+  } catch (error) {
+    logError('deletePhotoCase: unexpected error', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}

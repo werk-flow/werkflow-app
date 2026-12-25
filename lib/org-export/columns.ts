@@ -30,6 +30,10 @@ type ExcludedTable =
   // A change WerkFlow KI proposed to the organization's memory is no record until an Admin or Büro
   // member takes it over, and then lives on as the document's version (#539).
   | 'ai_memory_proposals'
+  // Which organization WerkFlow released its automations to: WerkFlow's own switch, no record.
+  | 'automation_releases'
+  // Hashes of the links and codes that open a customer's photo case: capabilities, no record.
+  | 'photo_case_tokens'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -293,6 +297,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   personnel_onboarding_template_versions: 'Personal_Einarbeitungsvorlagen_Fassungen',
   personnel_onboarding_templates: 'Personal_Einarbeitungsvorlagen',
   personnel_requirement_references: 'Personal_Anforderungen_Verweise',
+  photo_cases: 'Fotos_vor_der_Fahrt',
   planning_customer_commitment_events: 'Planung_Kundenzusagen_Ereignisse',
   planning_customer_commitments: 'Planung_Kundenzusagen',
   planning_dispatch_acknowledgements: 'Planung_Einsatzbestätigungen',

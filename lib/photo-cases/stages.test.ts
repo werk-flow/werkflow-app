@@ -1,0 +1,61 @@
+import { describe, expect, test } from 'bun:test';
+
+import { isReminderDue, PHOTO_CASE_STAGES, photoCaseStage, stageColumns } from './stages';
+
+const CREATED = '2026-12-01T08:00:00.000Z';
+const LATER = '2026-12-01T09:00:00.000Z';
+const NEW_CASE = {
+  created_at: CREATED,
+  link_opened_at: null,
+  photos_at: null,
+  checked_at: null,
+  received_at: null,
+};
+const REACHED = {
+  gesendet: NEW_CASE,
+  geoeffnet: { ...NEW_CASE, link_opened_at: LATER },
+  fotos: { ...NEW_CASE, link_opened_at: LATER, photos_at: LATER },
+  geprueft: { ...NEW_CASE, link_opened_at: LATER, photos_at: LATER, checked_at: LATER },
+  bereit: { ...NEW_CASE, link_opened_at: LATER, photos_at: LATER, checked_at: LATER, received_at: LATER },
+};
+
+describe('photoCaseStage', () => {
+  for (const stage of PHOTO_CASE_STAGES) {
+    test(`names the case at ${stage}`, () => expect(photoCaseStage(REACHED[stage])).toBe(stage));
+  }
+
+  test('a check that never ran holds no sent case back', () => {
+    expect(photoCaseStage({ ...REACHED.bereit, checked_at: null })).toBe('bereit');
+    expect(photoCaseStage({ ...NEW_CASE, received_at: LATER })).toBe('bereit');
+  });
+
+  test('the times that select a stage in the database select exactly its cases', () => {
+    const times = [null, LATER];
+    for (const link_opened_at of times)
+      for (const photos_at of times)
+        for (const checked_at of times)
+          for (const received_at of times) {
+            const row = { created_at: CREATED, link_opened_at, photos_at, checked_at, received_at };
+            const selecting = PHOTO_CASE_STAGES.filter((stage) => {
+              const { reached, open } = stageColumns(stage);
+              return row[reached] !== null && open.every((column) => row[column] === null);
+            });
+            expect(selecting).toEqual([photoCaseStage(row)]);
+          }
+  });
+});
+
+describe('isReminderDue', () => {
+  const link = { photos_at: null, received_at: null, link_issued_at: CREATED };
+  const twoDaysOn = new Date('2026-12-03T08:00:00.000Z');
+
+  test('from two days after the latest link without a photo', () => {
+    expect(isReminderDue(link, twoDaysOn)).toBe(true);
+    expect(isReminderDue(link, new Date(twoDaysOn.getTime() - 1))).toBe(false);
+  });
+
+  test('never once a photo or the whole case arrived', () => {
+    expect(isReminderDue({ ...link, photos_at: LATER }, twoDaysOn)).toBe(false);
+    expect(isReminderDue({ ...link, received_at: LATER }, twoDaysOn)).toBe(false);
+  });
+});

@@ -701,6 +701,30 @@ export type Database = {
           },
         ];
       };
+      automation_releases: {
+        Row: {
+          organization_id: string;
+          released_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          organization_id: string;
+          released_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          released_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "automation_releases_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       billing_review_signals: {
         Row: {
           id: string;
@@ -12836,6 +12860,119 @@ export type Database = {
           },
         ];
       };
+      photo_case_tokens: {
+        Row: {
+          case_id: string;
+          created_at: string;
+          expires_at: string;
+          id: string;
+          kind: string;
+          organization_id: string;
+          token_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          case_id: string;
+          created_at?: string;
+          expires_at: string;
+          id?: string;
+          kind: string;
+          organization_id: string;
+          token_hash: string;
+        };
+        Update: {
+          case_id?: string;
+          created_at?: string;
+          expires_at?: string;
+          id?: string;
+          kind?: string;
+          organization_id?: string;
+          token_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "photo_case_tokens_case_id_organization_id_fkey";
+            columns: ["case_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "photo_cases";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "photo_case_tokens_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      photo_cases: {
+        Row: {
+          attempt_key: string;
+          checked_at: string | null;
+          created_at: string;
+          created_by: string | null;
+          customer_name: string;
+          customer_phone: string | null;
+          id: string;
+          link_issued_at: string;
+          link_opened_at: string | null;
+          organization_id: string;
+          photos_at: string | null;
+          received_at: string | null;
+          request_id: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempt_key: string;
+          checked_at?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          customer_name: string;
+          customer_phone?: string | null;
+          id?: string;
+          link_issued_at?: string;
+          link_opened_at?: string | null;
+          organization_id: string;
+          photos_at?: string | null;
+          received_at?: string | null;
+          request_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          attempt_key?: string;
+          checked_at?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          customer_name?: string;
+          customer_phone?: string | null;
+          id?: string;
+          link_issued_at?: string;
+          link_opened_at?: string | null;
+          organization_id?: string;
+          photos_at?: string | null;
+          received_at?: string | null;
+          request_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "photo_cases_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "photo_cases_request_fk";
+            columns: ["request_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "client_requests";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       planning_customer_commitment_events: {
         Row: {
           commitment_id: string;
@@ -23248,6 +23385,18 @@ export type Database = {
         };
         Returns: string;
       };
+      create_photo_case: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_code_hash: string;
+          p_customer_name: string;
+          p_customer_phone: string;
+          p_link_hash: string;
+          p_organization_id: string;
+        };
+        Returns: undefined;
+      };
       create_planning_entry_materialized: {
         Args: {
           p_actor_id: string;
@@ -23763,6 +23912,14 @@ export type Database = {
           p_confirmation_name: string;
           p_organization_id: string;
           p_storage_paths: string[];
+        };
+        Returns: undefined;
+      };
+      delete_photo_case: {
+        Args: {
+          p_actor_id: string;
+          p_case_id: string;
+          p_organization_id: string;
         };
         Returns: undefined;
       };
@@ -24702,6 +24859,16 @@ export type Database = {
           p_snapshot: Json;
         };
         Returns: Json;
+      };
+      issue_photo_case_link: {
+        Args: {
+          p_actor_id: string;
+          p_case_id: string;
+          p_code_hash: string;
+          p_link_hash: string;
+          p_organization_id: string;
+        };
+        Returns: undefined;
       };
       issue_planning_dispatch: {
         Args: {

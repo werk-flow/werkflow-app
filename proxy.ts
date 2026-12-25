@@ -153,6 +153,7 @@ export const config = {
     '/upgrade/:path*',
     '/kennzahlen',
     '/ki/:path*',
+    '/automationen',
     '/verify',
     '/forgot-password',
     '/reset-password',
