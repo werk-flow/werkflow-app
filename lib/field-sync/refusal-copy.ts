@@ -108,7 +108,7 @@ export function refusedWorkName(kind: string): string {
 }
 
 /** Why the server refused the recorded operation, as the office reads it. */
-export function refusalReason(kind: string, code: string): string {
+export function refusedWorkReason(kind: string, code: string): string {
   return (
     reasonsOfKind.get(`${kind} ${code}`) ??
     reasons.get(code) ??
