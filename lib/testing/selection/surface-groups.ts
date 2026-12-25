@@ -16,7 +16,7 @@ import { PAGE_TAB_SETS } from './page-tab-inventory';
  * one product area, so a change in that area selects it through its scopes;
  * the field worker's pages form their own groups. Each group stays within the
  * four-minute bound of the spec checklist in docs/technical/testing.md: a page
- * with many dialogs spreads its test parts over several groups (`PART_GROUPS`).
+ * with many dialogs spreads them over several groups (`PART_GROUPS`).
  */
 export const SURFACE_GROUPS = [
   'work',
@@ -115,9 +115,8 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
 };
 
 /**
- * The groups that run the test parts of a manager page with many dialogs, one
- * entry per part in order (`surfaceTests` splits a page's dialogs into parts).
- * The first part holds the default view and the tabs, so its group owns the page.
+ * The groups that run a manager page with many dialogs, one entry per `DIALOGS_PER_GROUP` dialogs in order.
+ * The first group also runs the default view and the tabs, so it owns the page.
  */
 const PART_GROUPS: Readonly<Partial<Record<InventoriedRoute, readonly SurfaceGroup[]>>> = {
   '/auftraege/[jobNumber]': ['job', 'job-actions', 'job-lifecycle'],
@@ -130,7 +129,7 @@ const FIELD_GROUPS: Readonly<Partial<Record<InventoriedRoute, FieldGroup>>> = {
   '/zeiterfassung': 'field-time',
 };
 
-/** The group that owns a page for a role: it audits the default view, the tabs and the first part. */
+/** The group that owns a page for a role: it audits the default view, the tabs and the first dialogs. */
 function surfaceGroupOf(route: InventoriedRoute, role: SurfaceRole): SurfaceGroup {
   if (role === 'employee') return FIELD_GROUPS[route] ?? 'field';
   return PART_GROUPS[route]?.[0] ?? MANAGER_GROUPS[route];
@@ -187,49 +186,79 @@ export type SurfaceTest = {
   title: string;
   route: InventoriedRoute;
   role: SurfaceRole;
-  /** The first test of a page also audits its default view and its tabs. */
+  /** The first test of a page also audits its default view. */
   defaultView: boolean;
   tabs: readonly string[];
   dialogs: readonly DialogAuditTarget[];
 };
 
-const DIALOGS_PER_TEST = 8;
+/** A page in `PART_GROUPS` gives each of its groups this many dialogs. */
+const DIALOGS_PER_GROUP = 8;
 
-/** The group that runs one test part of a page. */
-function partGroup(target: SurfaceTarget, part: number, parts: number): SurfaceGroup {
+/**
+ * The tabs and dialogs one test opens, a dialog's own tabs included. Each takes about 8 s on a CI runner,
+ * and a slow Boat machine takes more than twice as long, so a test keeps a wide margin to the audit
+ * lane's per-test timeout.
+ */
+const STEPS_PER_TEST = 4;
+
+/** A page's dialogs by the group that runs them; its first entry also runs the default view and the tabs. */
+function dialogsByGroup(target: SurfaceTarget): [SurfaceGroup, readonly DialogAuditTarget[]][] {
   const groups = target.role === 'admin' ? PART_GROUPS[target.route] : undefined;
-  if (!groups) return surfaceGroupOf(target.route, target.role);
-  const group = groups[part];
-  if (groups.length !== parts || !group)
+  if (!groups) return [[surfaceGroupOf(target.route, target.role), target.dialogs]];
+  const needed = Math.max(1, Math.ceil(target.dialogs.length / DIALOGS_PER_GROUP));
+  if (groups.length !== needed)
     throw new Error(
-      `${target.route} has ${parts} test parts; give PART_GROUPS one group per part (it names ${groups.length}).`,
+      `${target.route} has ${target.dialogs.length} dialogs; PART_GROUPS must name ${needed} groups (it names ${groups.length}).`,
     );
-  return group;
+  return groups.map((group, index) => [
+    group,
+    target.dialogs.slice(index * DIALOGS_PER_GROUP, (index + 1) * DIALOGS_PER_GROUP),
+  ]);
+}
+
+type Piece = { tabs: string[]; dialogs: DialogAuditTarget[] };
+
+/** Splits tabs and dialogs in order into pieces of at most `STEPS_PER_TEST`; a dialog and its own tabs stay together. */
+function piecesOf(tabs: readonly string[], dialogs: readonly DialogAuditTarget[]): Piece[] {
+  let piece: Piece = { tabs: [], dialogs: [] };
+  let steps = 0;
+  const pieces = [piece];
+  const room = (needed: number): Piece => {
+    if (steps > 0 && steps + needed > STEPS_PER_TEST) {
+      piece = { tabs: [], dialogs: [] };
+      steps = 0;
+      pieces.push(piece);
+    }
+    steps += needed;
+    return piece;
+  };
+  for (const tab of tabs) room(1).tabs.push(tab);
+  for (const dialog of dialogs) room(1 + (dialog.tabs?.length ?? 0)).dialogs.push(dialog);
+  return pieces;
 }
 
 /**
- * The tests of a group. Each page's dialogs split into tests of at most eight,
- * so one test stays well inside the audit lane's per-test timeout; the first
- * test of a page audits its default view and its tabs as well.
+ * The tests of a group. Each page's tabs and dialogs split into tests of at
+ * most `STEPS_PER_TEST`; the first test of a page audits its default view as well.
  */
 export function surfaceTests(group: SurfaceGroup): SurfaceTest[] {
   return SURFACE_GROUPS.flatMap((owner) => surfaceTargets(owner)).flatMap((target) => {
-    const chunks: DialogAuditTarget[][] = [];
-    for (let start = 0; start < target.dialogs.length; start += DIALOGS_PER_TEST)
-      chunks.push(target.dialogs.slice(start, start + DIALOGS_PER_TEST));
-    if (chunks.length === 0) chunks.push([]);
-    return chunks.flatMap((dialogs, index): SurfaceTest[] =>
-      partGroup(target, index, chunks.length) === group
+    const pieces = dialogsByGroup(target).flatMap(([owner, dialogs], entry) =>
+      piecesOf(entry === 0 ? target.tabs : [], dialogs).map((piece) => ({ owner, ...piece })),
+    );
+    return pieces.flatMap(({ owner, tabs, dialogs }, index): SurfaceTest[] =>
+      owner === group
         ? [
             {
               title:
-                chunks.length === 1
+                pieces.length === 1
                   ? `${target.role} ${target.route}`
-                  : `${target.role} ${target.route} part ${index + 1} of ${chunks.length}`,
+                  : `${target.role} ${target.route} part ${index + 1} of ${pieces.length}`,
               route: target.route,
               role: target.role,
               defaultView: index === 0,
-              tabs: index === 0 ? target.tabs : [],
+              tabs,
               dialogs,
             },
           ]

@@ -150,10 +150,6 @@ const exceptions: Record<string, DialogException> = {
     { kind: 'browser', reason: 'Embedded document browser owns separate link/upload/rename operations.' },
   'components/auftraege/work-pack/field-equipment-record-dialog.tsx#FieldEquipmentRecordDialog|Verlauf und Dokumente':
     { kind: 'browser', reason: 'Read-only history and an embedded document browser; nothing to submit.' },
-  'components/service/maintenance-plan-action-dialog.tsx#MaintenancePlanActionDialog|{title}': {
-    kind: 'destructive',
-    reason: 'Lifecycle commands include termination; require deliberate confirmation.',
-  },
   'components/problem-reports/screenshot-redaction-view.tsx#ScreenshotRedactionView|Screenshot schwärzen': {
     kind: 'widget',
     reason:

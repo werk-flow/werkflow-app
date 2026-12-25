@@ -26051,6 +26051,18 @@ export type Database = {
         Args: { p_organization_id: string; p_paths: string[] };
         Returns: undefined;
       };
+      read_absence_changes_after_close: {
+        Args: {
+          p_first_date: string;
+          p_last_date: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          employee_record_id: string;
+          event_payload: Json;
+          period_start_date: string;
+        }[];
+      };
       read_ai_answer_status: {
         Args: {
           p_item_id: string;
