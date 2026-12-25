@@ -144,7 +144,7 @@ async function runFixture(): Promise<void> {
   }));
   const { saveEntryBlock } = await import('./entry-block-actions');
   const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
-  const { readJobsTimeEntries } = await import('./job-entry-read');
+  const { readCorrectedJobTime } = await import('./job-entry-read');
   const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
   type Edit = Parameters<typeof saveEntryBlock>[0];
 
@@ -306,17 +306,11 @@ async function runFixture(): Promise<void> {
     const now = new Date('2026-07-16T12:00:00.000Z');
     const admin = createSupabaseAdminClient();
     const { data: rows } = await admin.from('time_entries').select('*').eq('user_id', employee);
-    const read = await readJobsTimeEntries(
-      admin,
-      {
-        organizationId: organization,
-        userId: caller,
-        isManager: true,
-        projectionTime: now.toISOString(),
-        correctionApplications: [],
-      },
-      [ownJob],
-    );
+    const read = await readCorrectedJobTime(admin, {
+      organizationId: organization,
+      jobIds: [ownJob],
+      onlyUserId: null,
+    });
     const jobEntries = read?.[0]?.entries ?? [];
     const minutes = (entries: TimeEntry[]) =>
       calculateWorkSessions(entries).reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
