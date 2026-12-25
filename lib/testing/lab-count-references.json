@@ -3545,7 +3545,23 @@
           "tolerance": 1
         },
         "componentRenders": {
-          "reference": 1501,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 1501,
+                "tolerance": 31
+              },
+              "to": {
+                "reference": 1424,
+                "tolerance": 31
+              },
+              "runKeys": ["2026-12-25T062849797Z-aae897"],
+              "reason": null
+            }
+          ],
+          "reference": 1424,
           "tolerance": 31
         }
       },
@@ -3940,7 +3956,23 @@
           "tolerance": 0
         },
         "componentRenders": {
-          "reference": 745,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 745,
+                "tolerance": 15
+              },
+              "to": {
+                "reference": 711,
+                "tolerance": 15
+              },
+              "runKeys": ["2026-12-25T062849797Z-aae897"],
+              "reason": null
+            }
+          ],
+          "reference": 711,
           "tolerance": 15
         }
       },
