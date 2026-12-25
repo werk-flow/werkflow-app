@@ -198,6 +198,28 @@ begin
   then
     raise exception 'a call for several people does not name each of them once';
   end if;
+
+  -- Reopened, prepared and closed again with the absences that count now, the month stores what
+  -- it stored before where nothing changed. The days the function cannot tell apart stay named,
+  -- so a lasting hint asks the absence history too (lib/time-accounts/closed-months-missing-absences.ts).
+  perform public.reopen_time_period(v_admin, v_org,
+    (select id from public.time_periods where organization_id = v_org and period_start_date = '2026-06-01'),
+    'Abwesenheiten nachtragen', gen_random_uuid(), repeat('b', 64));
+  delete from month_cases where item -> 'atClose' <> item -> 'now';
+  perform pg_temp.close_month(v_org, '2026-06-01', (select jsonb_agg(item) from month_cases),
+    jsonb_build_object(v_people ->> 'informational', v_versions[1],
+      v_people ->> 'assignment_changed', v_versions[1], v_people ->> 'policy_changed', v_versions[2]));
+  for v_case in
+    select item ->> 'id' as id, (item ->> 'record')::uuid as record, (item ->> 'date')::date as day,
+      item ? 'differsFromPreparation' as undecided
+    from month_cases
+  loop
+    v_named := exists (select 1
+      from public.read_closed_months_missing_absences(v_org, array[v_case.record], v_case.day, v_case.day));
+    if v_named is distinct from v_case.undecided then
+      raise exception 'closed again / %: named is %, not %', v_case.id, v_named, v_case.undecided;
+    end if;
+  end loop;
 end $$;
 
 -- Every path that changes the days, in June and July, both closed.
@@ -335,15 +357,124 @@ begin
   end if;
 end $$;
 
+-- The history of the absences, read for the lasting hint: only changes the
+-- current close of a month they can touch did not count (migration
+-- 20271222120017_read_absence_changes_after_a_close.sql). June is prepared and
+-- closed twice in this transaction, so its preparation is now(); its close is
+-- moved half a minute later, as a quick office closes it.
+set local session_replication_role = replica;
+update public.time_period_close_versions set closed_at = now() + interval '30 seconds'
+where organization_id = '10760000-0000-4000-8000-000000000010';
+set local session_replication_role = origin;
+do $$
+declare
+  v_org constant uuid := '10760000-0000-4000-8000-000000000010';
+  v_foreign constant uuid := '10760000-0000-4000-8000-000000000012';
+  v_admin constant uuid := '10760000-0000-4000-8000-000000000001';
+  v_record constant uuid := pg_temp.record_of(v_org, 2);
+  v_report uuid;
+  v_request uuid;
+  v_foreign_report uuid;
+  v_read text[];
+  v_expected text[];
+begin
+  insert into public.sickness_reports (organization_id, employee_record_id, start_date, end_date, status)
+  values (v_org, v_record, '2026-06-10', '2026-06-10', 'cancelled') returning id into v_report;
+  insert into public.vacation_requests (organization_id, employee_record_id, start_date, end_date, status)
+  values (v_org, v_record, '2026-06-10', '2026-06-10', 'cancelled') returning id into v_request;
+  insert into public.sickness_reports (organization_id, employee_record_id, start_date, end_date, status)
+  values (v_foreign, pg_temp.record_of(v_foreign, 1), '2026-06-10', '2026-06-10', 'cancelled')
+  returning id into v_foreign_report;
+
+  create temporary table change_cases on commit drop as
+  select * from (values
+    ('a report after the close', 'sickness', 'reported', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '1 day', true),
+    ('a report without an end', 'sickness', 'reported', '{"start_date":"2026-05-10","end_date":null}', interval '1 day', true),
+    ('a cancelled report', 'sickness', 'cancelled', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '1 day', true),
+    ('a report moved out of June', 'sickness', 'corrected',
+      '{"before":{"start_date":"2026-06-30","end_date":"2026-06-30"},"after":{"start_date":"2026-08-01","end_date":null}}', interval '1 day', true),
+    ('a report moved after June', 'sickness', 'corrected',
+      '{"before":{"start_date":"2026-07-01","end_date":"2026-07-02"},"after":{"start_date":"2026-07-03","end_date":null}}', interval '1 day', false),
+    ('an open report ended in June', 'sickness', 'ended', '{"before":{"end_date":null},"after":{"end_date":"2026-06-09"}}', interval '1 day', true),
+    ('an open report ended after June', 'sickness', 'ended', '{"before":{"end_date":null},"after":{"end_date":"2026-07-01"}}', interval '1 day', false),
+    ('a change without its days', 'sickness', 'corrected', '{}', interval '1 day', true),
+    ('a change that lost its end', 'sickness', 'reported', '{"start_date":"2026-08-01"}', interval '1 day', true),
+    ('a change with one side', 'sickness', 'corrected', '{"before":{"start_date":"2026-08-01","end_date":null}}', interval '1 day', true),
+    ('a change that lost its first start', 'sickness', 'corrected',
+      '{"before":{"end_date":"2026-07-10","day_portion":"full"},"after":{"start_date":"2026-07-12","end_date":"2026-07-12","day_portion":"full"}}', interval '1 day', true),
+    ('a change that lost both starts', 'sickness', 'corrected',
+      '{"before":{"end_date":"2026-07-10","day_portion":"full"},"after":{"end_date":"2026-07-12","day_portion":"full"}}', interval '1 day', true),
+    ('a change with a day that is none', 'sickness', 'reported', '{"start_date":"2026-08-41","end_date":"2026-08-42"}', interval '1 day', true),
+    ('a certificate', 'sickness', 'evidence_updated', '{}', interval '1 day', false),
+    ('a report before June', 'sickness', 'reported', '{"start_date":"2026-05-30","end_date":"2026-05-31"}', interval '1 day', false),
+    ('a report that waited for the close', 'sickness', 'reported', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '29 seconds', true),
+    ('a report the close counted, a second before the preparation', 'sickness', 'reported', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '-1 second', false),
+    ('an approved vacation', 'vacation', 'approved', '{"start_date":"2026-06-30","end_date":"2026-07-03"}', interval '1 day', true),
+    ('a cancelled vacation', 'vacation', 'cancelled', '{"start_date":"2026-05-28","end_date":"2026-06-01"}', interval '1 day', true),
+    ('a vacation after June', 'vacation', 'approved', '{"start_date":"2026-07-01","end_date":"2026-07-03"}', interval '1 day', false),
+    ('a requested vacation', 'vacation', 'requested', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '1 day', false),
+    ('a vacation the close counted', 'vacation', 'approved', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '-1 second', false)
+  ) as change (label, source, event_type, payload, after_preparation, expected);
+
+  insert into public.sickness_report_events (organization_id, sickness_report_id, employee_record_id,
+    event_type, event_payload, created_by, created_at)
+  select v_org, v_report, v_record, event_type, payload::jsonb || jsonb_build_object('label', label), v_admin, now() + after_preparation
+  from change_cases where source = 'sickness';
+  insert into public.vacation_request_events (organization_id, vacation_request_id, employee_record_id,
+    event_type, event_payload, created_by, created_at)
+  select v_org, v_request, v_record, event_type, payload::jsonb || jsonb_build_object('label', label), v_admin, now() + after_preparation
+  from change_cases where source = 'vacation';
+  insert into public.sickness_report_events (organization_id, sickness_report_id, employee_record_id,
+    event_type, event_payload, created_by, created_at)
+  values (v_foreign, v_foreign_report, pg_temp.record_of(v_foreign, 1), 'reported',
+    '{"start_date":"2026-06-10","end_date":"2026-06-10","label":"another organization"}', v_admin, now() + interval '1 day');
+
+  -- The history of years: absences of June recorded before its close, and later ones after it.
+  insert into public.sickness_report_events (organization_id, sickness_report_id, employee_record_id,
+    event_type, event_payload, created_by, created_at)
+  select v_org, v_report, v_record, 'reported',
+    case when number % 2 = 0 then '{"start_date":"2026-06-10","end_date":"2026-06-11","label":"ordinary"}'::jsonb
+      else '{"start_date":"2026-07-10","end_date":null,"label":"ordinary"}' end,
+    v_admin, now() + number * case when number % 2 = 0 then interval '-1 hour' else interval '1 hour' end
+  from generate_series(1, 5000) number;
+
+  set local role service_role;
+  select array_agg(event_payload ->> 'label' order by event_payload ->> 'label') into v_read
+  from public.read_absence_changes_after_close(v_org, '2026-01-01', 'infinity') change
+  where change.period_start_date = '2026-06-01' and change.employee_record_id = v_record;
+  reset role;
+  select array_agg(label order by label) into v_expected from change_cases where expected;
+  if v_read is distinct from v_expected then
+    raise exception 'the changes after the close are %, not %', v_read, v_expected;
+  end if;
+  if (select count(*) from public.read_absence_changes_after_close(v_org, '2026-01-01', 'infinity'))
+    is distinct from cardinality(v_expected)
+    or exists (select 1 from public.read_absence_changes_after_close(v_org, '2026-07-01', 'infinity'))
+    or exists (select 1 from public.read_absence_changes_after_close(v_foreign, '2026-01-01', 'infinity'))
+  then
+    raise exception 'a month that was not asked for, or that is not closed, has changes';
+  end if;
+
+  perform public.reopen_time_period(v_admin, v_org,
+    (select id from public.time_periods where organization_id = v_org and period_start_date = '2026-06-01'),
+    'Abwesenheiten nachtragen', gen_random_uuid(), repeat('9', 64));
+  if exists (select 1 from public.read_absence_changes_after_close(v_org, '2026-01-01', 'infinity')) then
+    raise exception 'a reopened month has changes after its close';
+  end if;
+end $$;
+
 do $$
 begin
   if has_function_privilege('anon', 'public.read_closed_months_missing_absences(uuid, uuid[], date, date)', 'execute')
     or has_function_privilege('authenticated', 'public.read_closed_months_missing_absences(uuid, uuid[], date, date)', 'execute')
     or not has_function_privilege('service_role', 'public.read_closed_months_missing_absences(uuid, uuid[], date, date)', 'execute')
+    or has_function_privilege('anon', 'public.read_absence_changes_after_close(uuid, date, date)', 'execute')
+    or has_function_privilege('authenticated', 'public.read_absence_changes_after_close(uuid, date, date)', 'execute')
+    or not has_function_privilege('service_role', 'public.read_absence_changes_after_close(uuid, date, date)', 'execute')
     or has_function_privilege('service_role', 'app_private.hold_time_periods(uuid, date, date, boolean)', 'execute')
     or has_function_privilege('authenticated', 'app_private.hold_time_periods(uuid, date, date, boolean)', 'execute')
   then
-    raise exception 'only the server may ask for the closed months, and no API role may hold them';
+    raise exception 'only the server may ask for the closed months and their late changes, and no API role may hold them';
   end if;
 end $$;
 

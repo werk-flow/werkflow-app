@@ -1296,6 +1296,38 @@ test.describe('list results with long names', () => {
       const body = page.getByRole('main').locator('[data-page-body]');
       expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
       await expect(page.getByRole('complementary')).toHaveCount(width >= 1536 ? 1 : 0);
+      if (width === 1920) {
+        const pane = page.getByRole('complementary');
+        const title = pane.getByRole('heading', { level: 2, name: /^Liefertermin/ });
+        const geometry = await title.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const pane = element.closest('aside')?.getBoundingClientRect();
+          if (!pane) throw new Error('Missing list preview');
+          const style = getComputedStyle(element);
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return {
+            x: box.x - pane.x,
+            y: box.y - pane.y,
+            width: box.width,
+            height: box.height,
+            font: style.fontSize,
+            weight: style.fontWeight,
+            wrap: style.overflowWrap,
+            lines: range.getClientRects().length,
+          };
+        });
+        expect(geometry).toEqual({
+          x: 37,
+          y: 50,
+          width: 343,
+          height: 56,
+          font: '20px',
+          weight: '600',
+          wrap: 'anywhere',
+          lines: 2,
+        });
+      }
       for (const theme of ['light', 'dark'] as const) {
         await switchScheme(page, theme);
         const dir = process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? info.outputDir;

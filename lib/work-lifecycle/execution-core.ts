@@ -54,11 +54,11 @@ export async function transitionWorkExecutionAs(
       p_override_gates: input.overrideGates ?? false,
     })
     .single();
-  if (error) return { success: false, error: mapWorkError(error) };
+  if (error) return { success: false, error: mapWorkError('transitionWorkExecution: write failed', error) };
   const step = workTransitionStepSchema.safeParse(data);
   if (!step.success) {
     logError('transitionWorkExecutionAs: unexpected answer', step.error);
-    return { success: false, error: mapWorkError(null) };
+    return { success: false, error: 'work_action_failed' };
   }
   return { success: true, transition: { ...data, ...step.data } };
 }

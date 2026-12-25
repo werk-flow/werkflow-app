@@ -13,8 +13,11 @@ import {
 } from 'react';
 import { Folder } from 'lucide-react';
 
+import { DROP_TARGET_FILL_CLASS } from '@/components/shared/list-drop-surface';
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
+import { TableActionsCell } from '@/components/ui/row-actions';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import type { DocumentFolder, OrganizationDocument } from '@/lib/documents/types';
@@ -34,13 +37,22 @@ import {
   getLinkBadges,
   getUploaderName,
   getUserDisplayName,
+  summarizeLinks,
 } from './document-library-file-labels';
-import { SelectionCircle } from './document-library-table-selection-circle';
 
 // State tints layered on top of the `select` interaction: the row's hover
 // itself comes only from `interactive="select"`. A selected row keeps its
-// tint under the pointer; a row being dragged stops reacting to it.
-const DRAGGED_ROW_CLASS = 'cursor-not-allowed opacity-45 saturate-50 hover:bg-transparent';
+// tint under the pointer; while a drag dims or targets a row, the row is not
+// interactive, so neither hover nor press covers that state.
+const ROW_DRAG_CLASS = {
+  dimmed: 'cursor-not-allowed opacity-45 saturate-50',
+  target: cn(DROP_TARGET_FILL_CLASS, 'outline outline-primary-text'),
+};
+
+// A mouse sees the row menu on hover or keyboard focus; touch always sees it. A selected row keeps it, so it
+// stays while its menu is open.
+const ROW_MENU_REVEAL_CLASS =
+  'sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-has-focus-visible:opacity-100';
 
 /** What a folder row and a document row share: selection, pending and drag wiring. */
 export type DocumentLibraryTableRowProps = {
@@ -65,36 +77,142 @@ function handleRowContextMenu(event: MouseEvent<HTMLTableRowElement>): void {
   event.stopPropagation();
 }
 
+/** The checkbox acts alone: its click selects no single row, its double click opens nothing. */
+function stopRowGesture(event: MouseEvent<HTMLButtonElement>): void {
+  event.stopPropagation();
+}
+
 type DocumentLibraryTableRowShellProps = DocumentLibraryTableRowProps & {
   /** A folder row's id: the row is a drop target for that folder. */
   folderDropId?: string;
-  className: string;
+  /** A drag dims this row or would land on it. */
+  drag: 'dimmed' | 'target' | undefined;
   selectionLabel: string;
   icon: ReactNode;
   name: string;
-  /** A second line under the name, such as the document's archive state. */
+  /** Type and links, under the name until the screen has room for their columns. */
+  summary: string;
+  /** More lines under the name, such as the document's archive state. */
   detail?: ReactNode;
+  uploadedBy: string;
+  date: string;
+  /** Null for a folder. */
+  size: string | null;
+  type: string;
+  links: ReactNode;
   onOpen: () => void;
   /** The row's actions menu in the last cell. */
   actionsMenu: ReactNode;
   /** The context menu of this one row, shown unless it is part of a multi-selection. */
   singleItemMenu: ReactNode;
-  /** The cells between the name cell and the actions cell. */
-  children: ReactNode;
 };
 
-/** A folder or document table row: selection, name, context menu and drag wiring around the type's own cells. */
+function RowCheckbox({
+  checked,
+  label,
+  onToggle,
+}: {
+  checked: boolean;
+  label: string;
+  onToggle: () => void;
+}): ReactElement {
+  return (
+    <ListCheckbox
+      data-table-interactive="true"
+      data-document-selection-circle="true"
+      checked={checked}
+      aria-label={label}
+      onCheckedChange={onToggle}
+      onClick={stopRowGesture}
+      onDoubleClick={stopRowGesture}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    />
+  );
+}
+
+/** The icon and name that open the row, with its second line and the item's own lines below. */
+function RowIdentity({
+  icon,
+  name,
+  summary,
+  detail,
+  isItemPending,
+  onOpen,
+}: Pick<
+  DocumentLibraryTableRowShellProps,
+  'icon' | 'name' | 'summary' | 'detail' | 'isItemPending' | 'onOpen'
+>): ReactElement {
+  return (
+    <>
+      <PlainButton
+        type="button"
+        data-table-interactive="true"
+        className="flex max-w-full items-center gap-2 text-left text-sm font-semibold hover:underline"
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpen();
+        }}
+      >
+        {icon}
+        <span className="truncate" title={name}>
+          {name}
+        </span>
+        <InlinePending active={isItemPending} />
+      </PlainButton>
+      <div className="space-y-0.5 pl-6 text-xs text-muted-foreground">
+        <p className="truncate 2xl:hidden" title={summary}>
+          {summary}
+        </p>
+        {detail}
+      </div>
+    </>
+  );
+}
+
+function RowFacts({
+  uploadedBy,
+  date,
+  size,
+  type,
+  links,
+}: Pick<DocumentLibraryTableRowShellProps, 'uploadedBy' | 'date' | 'size' | 'type' | 'links'>): ReactElement {
+  return (
+    <>
+      <TableCell className="hidden truncate lg:table-cell" title={uploadedBy}>
+        {uploadedBy}
+      </TableCell>
+      <TableCell>
+        <span className="tabular-nums whitespace-nowrap">{date}</span>
+      </TableCell>
+      <TableCell numeric className="hidden lg:table-cell">
+        {size}
+      </TableCell>
+      <TableCell className="hidden 2xl:table-cell">{type}</TableCell>
+      <TableCell className="hidden 2xl:table-cell">{links}</TableCell>
+    </>
+  );
+}
+
+/** A folder or document table row: selection, name, context menu and drag wiring around its cells. */
 function DocumentLibraryTableRowShell({
   folderDropId,
-  className,
+  drag,
   selectionLabel,
   icon,
   name,
+  summary,
   detail,
+  uploadedBy,
+  date,
+  size,
+  type,
+  links,
   onOpen,
   actionsMenu,
   singleItemMenu,
-  children,
   isSelected,
   hasMultiSelection,
   isItemPending,
@@ -112,38 +230,38 @@ function DocumentLibraryTableRowShell({
       <ContextMenuTrigger asChild>
         <TableRow
           ref={rowRef}
-          data-state={isSelected ? 'selected' : undefined}
+          // The context menu writes its own state on the row; the fill needs the row's. A drop target
+          // shows the drop tint instead.
+          data-state={isSelected && drag !== 'target' ? 'selected' : undefined}
           data-document-selection-preserve="true"
           data-document-table-folder-drop-id={folderDropId}
-          interactive="select"
-          className={className}
+          interactive={drag ? undefined : 'select'}
+          className={drag && ROW_DRAG_CLASS[drag]}
           onPointerDown={onPointerDown}
           onClick={onSelectionClick}
           onDoubleClick={() => onOpen()}
           onContextMenu={handleRowContextMenu}
         >
-          <TableCell>
-            <SelectionCircle checked={isSelected} label={selectionLabel} onClick={onToggleSelection} />
+          <TableCell className="pr-0">
+            <RowCheckbox checked={isSelected} label={selectionLabel} onToggle={onToggleSelection} />
           </TableCell>
-          <TableCell>
-            <PlainButton
-              type="button"
-              data-table-interactive="true"
-              className="flex min-w-0 items-center gap-2 font-medium text-left hover:underline"
-              onClick={(event) => {
-                event.stopPropagation();
+          <TableCell identity>
+            <RowIdentity
+              icon={icon}
+              name={name}
+              summary={summary}
+              detail={detail}
+              isItemPending={isItemPending}
+              onOpen={() => {
                 onClearSelection();
                 onOpen();
               }}
-            >
-              {icon}
-              <span className="truncate">{name}</span>
-              <InlinePending active={isItemPending} />
-            </PlainButton>
-            {detail}
+            />
           </TableCell>
-          {children}
-          <TableCell data-table-interactive="true">{actionsMenu}</TableCell>
+          <RowFacts uploadedBy={uploadedBy} date={date} size={size} type={type} links={links} />
+          <TableActionsCell className={isSelected || isItemPending ? undefined : ROW_MENU_REVEAL_CLASS}>
+            {actionsMenu}
+          </TableActionsCell>
         </TableRow>
       </ContextMenuTrigger>
       {hasMultiSelection && isSelected ? (
@@ -173,7 +291,7 @@ export function DocumentLibraryTableFolderRow({
     <DocumentLibraryTableRowShell
       {...rowProps}
       folderDropId={folder.id}
-      className={cn(isDropTarget && 'bg-panel outline outline-primary-text')}
+      drag={isDropTarget ? 'target' : undefined}
       selectionLabel={`Ordner ${folder.name} auswählen`}
       icon={<Folder className="size-4 shrink-0 text-muted-foreground" />}
       name={folder.name}
@@ -187,47 +305,38 @@ export function DocumentLibraryTableFolderRow({
         />
       }
       singleItemMenu={<FolderContextMenuContent folder={folder} handlers={handlers} />}
-    >
-      <TableCell className="hidden text-muted-foreground md:table-cell">
-        {getUserDisplayName(folder.creator)}
-      </TableCell>
-      <TableCell className="hidden text-muted-foreground sm:table-cell">
-        {formatDate(folder.createdAt)}
-      </TableCell>
-      <TableCell className="hidden text-muted-foreground sm:table-cell">-</TableCell>
-      <TableCell className="hidden text-muted-foreground lg:table-cell">Ordner</TableCell>
-      <TableCell className="hidden text-muted-foreground xl:table-cell">-</TableCell>
-    </DocumentLibraryTableRowShell>
+      summary="Ordner"
+      uploadedBy={getUserDisplayName(folder.creator)}
+      date={formatDate(folder.createdAt)}
+      size={null}
+      type="Ordner"
+      links="–"
+    />
   );
 }
 
-type DocumentLinkBadgesCellProps = {
-  document: OrganizationDocument;
-};
-
-/** The first two link badges of a document plus the count of the rest. */
-function DocumentLinkBadgesCell({ document }: DocumentLinkBadgesCellProps): ReactElement {
-  const linkBadges = getLinkBadges(document);
-
+/** The first two links of a document plus the count of the rest; the details list them all. */
+function DocumentLinkBadges({ links }: { links: string[] }): ReactNode {
+  if (links.length === 0) return '–';
   return (
-    <TableCell className="hidden xl:table-cell">
-      {linkBadges.length === 0 ? (
-        <span className="text-muted-foreground">-</span>
-      ) : (
-        <div className="flex max-w-64 flex-wrap gap-1">
-          {linkBadges.slice(0, 2).map((badge) => (
-            <Badge key={badge} variant="tint" className="shrink whitespace-normal border-0 font-normal">
-              {badge}
-            </Badge>
-          ))}
-          {linkBadges.length > 2 && (
-            <Badge variant="muted" className="border-0 font-normal">
-              +{linkBadges.length - 2}
-            </Badge>
-          )}
-        </div>
+    <div className="flex gap-1">
+      {links.slice(0, 2).map((link, index) => (
+        <Badge
+          key={link}
+          variant="tint"
+          // The first link is the one to read: the second gives way.
+          className={cn('border-0 font-normal', index === 0 ? 'max-w-4/5' : 'min-w-0 shrink')}
+          title={link}
+        >
+          <span className="truncate">{link}</span>
+        </Badge>
+      ))}
+      {links.length > 2 && (
+        <Badge variant="muted" className="border-0 font-normal">
+          +{links.length - 2}
+        </Badge>
       )}
-    </TableCell>
+    </div>
   );
 }
 
@@ -244,21 +353,29 @@ export function DocumentLibraryTableDocumentRow({
   isDragActive: boolean;
   handlers: DocumentActionHandlers;
 }): ReactElement {
+  const type = getFileTypeLabel(document);
+  const links = getLinkBadges(document);
   return (
     <DocumentLibraryTableRowShell
       {...rowProps}
-      className={cn(isDragActive && DRAGGED_ROW_CLASS)}
+      drag={isDragActive ? 'dimmed' : undefined}
       selectionLabel={`Datei ${document.displayName} auswählen`}
       icon={createElement(getFileIcon(document), {
         className: 'size-4 shrink-0 text-muted-foreground',
       })}
       name={document.displayName}
+      summary={[type, summarizeLinks(links)].filter(Boolean).join(' · ')}
       detail={
         <>
-          <DocumentOriginLabel origin={document.origin} className="mt-0.5 pl-6" />
-          <DocumentArchiveLabel archive={document.archive} className="mt-0.5 pl-6" />
+          <DocumentOriginLabel origin={document.origin} />
+          <DocumentArchiveLabel archive={document.archive} />
         </>
       }
+      uploadedBy={getUploaderName(document)}
+      date={formatDate(document.updatedAt)}
+      size={formatFileSize(document.sizeBytes)}
+      type={type}
+      links={<DocumentLinkBadges links={links} />}
       onOpen={handlers.onOpen}
       actionsMenu={
         <DocumentActionsMenu
@@ -272,20 +389,6 @@ export function DocumentLibraryTableDocumentRow({
       singleItemMenu={
         <DocumentContextMenuContent document={document} isTrashView={isTrashView} handlers={handlers} />
       }
-    >
-      <TableCell className="hidden text-muted-foreground md:table-cell">
-        {getUploaderName(document)}
-      </TableCell>
-      <TableCell className="hidden text-muted-foreground sm:table-cell">
-        {formatDate(document.updatedAt)}
-      </TableCell>
-      <TableCell className="hidden text-muted-foreground sm:table-cell">
-        {formatFileSize(document.sizeBytes)}
-      </TableCell>
-      <TableCell className="hidden text-muted-foreground lg:table-cell">
-        {getFileTypeLabel(document)}
-      </TableCell>
-      <DocumentLinkBadgesCell document={document} />
-    </DocumentLibraryTableRowShell>
+    />
   );
 }
