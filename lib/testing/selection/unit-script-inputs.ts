@@ -149,6 +149,15 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/check-dev-security.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/spec-support/cloud-security.ts',
+        test: 'lib/testing/spec-support/cloud-security.test.ts',
+      },
+    ],
+  },
+  {
     path: 'scripts/check-supabase-project.ts',
     coveredBy: [
       {

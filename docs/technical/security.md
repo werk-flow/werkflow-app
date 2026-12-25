@@ -60,10 +60,10 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - **Route handlers.** `lib/security/route-inventory.test.ts` names how each handler authenticates its caller. The cross-site IDS basket return (`/api/ids/warenkorb/<token>`) takes only its one-time token, never a cookie; `/api/ids/shop` only same-origin form posts. No response or redirect carries error details.
 - **Auth links.** No browser client reads a URL session (`auth-url-session.spec.ts`). A GET redeems an invite only after a code exchange in that request; a reset hash waits in an httpOnly cookie for the reset page's click (`lib/auth/recovery-link.ts`).
 - **Email in URLs.** No URL carries a provider message or email address. The next step reads the address from an httpOnly cookie scoped to its page (`lib/auth/address-cookies.ts`), the invite row, or the session.
-- **Page routing.** `proxy.ts` sends a sessionless visitor away from every authenticated area; route a new one there. `app/(app)/layout.tsx` checks the session again and is the authority.
-- **Identity failure.** An identity check that cannot complete is a failure, never a signed-out caller and never access: a page shows the error page, a route handler a private 500 or 503, the auth callback `/auth/unavailable`. The proxy passes the request to the layout. `lib/auth/identity-errors.ts` classifies Auth failures for both.
+- **Page routing.** `proxy.ts` sends sessionless visitors away from every authenticated area; route new ones there. `app/(app)/layout.tsx` rechecks the session and is the authority.
+- **Identity failure.** An identity check that cannot complete is a failure, never a signed-out caller and never access: a page shows the error page, a route handler a private 500 or 503, the auth callback `/auth/unavailable`. The proxy passes the request on. `lib/auth/identity-errors.ts` classifies Auth failures for proxy and server.
 - **Phone sessions.** The app encrypts its tokens, the key only in the Keychain or Android's Keystore, and binds each request to person, organization and sign-in. Only Auth's or the server's refusal ends a session. No request follows a redirect. A sign-out offline or with an ended access token leaves the session at Auth ([architecture](architecture.md#sign-in-and-session)).
-- **Redirects.** A query-string return destination goes through `resolveSafeReturnPath`: a same-origin path. An invite code is a UUID before the app echoes it.
+- **Redirects.** A return destination goes through `resolveSafeReturnPath` (same-origin path), after sign-in (`?next=`) through `readReturnPath`. An invite code is a UUID before the app echoes it.
 - **Organization.** The cookie and `X-WerkFlow-Organization` are hints; the server selects only a current membership ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header)).
 - **Joining.** Join codes are cryptographically random and create only a join request; an Admin or Büro approval in that organization creates the membership, in one database function.
 - **Cross-organization writes.** Check organization and applicable person against the caller. Validated same-organization operations with mismatched `actorUserId` write nothing (`retry` `unauthenticated`).
@@ -78,7 +78,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - Grant the sequence privileges each insert needs. The service role bypasses RLS, not SQL privileges.
 - A ledger table refuses direct UPDATE and DELETE, also for privileged roles, with a real denial and a permitted-cleanup assertion. Cascade or reference-nulling follows the domain's retention rule.
 - **Service-role queries** filter organization data by the resolved organization, or carry a reviewed `tenant-scope` reason.
-- **Closed periods.** A closed period freezes the recorded time of its month for every writer, service-role code included. Triggers raise SQLSTATE `WFP01`; `isPeriodClosedError` maps it to `period_closed`. Close refuses with `period_open_sessions` while a session that began before the period end is open.
+- **Closed periods.** A closed period freezes its month's recorded time for every writer, service role included. Triggers raise SQLSTATE `WFP01`; `isPeriodClosedError` maps it to `period_closed`. Absence writes lock it and pass. An open session begun before its end refuses the close (`period_open_sessions`).
 - **Account and email change.** Transitions stay atomic and server-only. One service-only RPC serializes every challenge transition per account. Per-mailbox send windows survive a wizard reset. A completion claim permits one Auth update. Client roles read neither state table.
 - A seeded demo account's password is made per run; PROD refuses a chosen one (`lib/security/demo-member-password.test.ts`).
 
@@ -131,9 +131,9 @@ An exception matching no finding on an unchanged tree passes with a note: remove
 ## Verify your work
 
 1. Run `bun run check:changed`.
-2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the SQL group that owns the table or function. Then `bun run migrations:check` and `bun run types:check -- --local`.
-3. For a dependency change: `bun run security:dependencies`. A network failure leaves it unverified, not passed.
-4. Before a release, the cloud canary runs `canary:security` against DEV (`bun run test:verify --target cloud`): the live grants and Realtime delivery to foreign and removed receivers.
+2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the table's or function's SQL group. Then `bun run migrations:check` and `bun run types:check -- --local`.
+3. For a dependency change: `bun run security:dependencies`. A network failure proves nothing.
+4. `staging.yml` checks DEV's live grants, publication and deletion triggers per merge; failure opens `CI alert: staging`. Before releases, the [cloud canary](testing.md#commands) adds mail authorization and Realtime delivery to foreign or removed receivers.
 5. Record which permission check guards each new operation and why it fits, and every residual exposure with the owner's acceptance, in the slice record or the commit body.
 
 ## Known residual exposure

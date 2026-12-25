@@ -1735,11 +1735,30 @@ insert into public.documents (id, organization_id, storage_path, original_file_n
 ('10632000-0000-4000-8000-000000000101', '10632000-0000-4000-8000-000000000010',
  '10632000-0000-4000-8000-000000000010/beleg.pdf', 'beleg.pdf', 'Beleg', 'invoice', 'application/pdf', 10, '10632000-0000-4000-8000-000000000001');
 set local role service_role;
-select app_private.register_supplier_invoice('10632000-0000-4000-8000-000000000001',
+select public.register_supplier_invoice('10632000-0000-4000-8000-000000000001',
   '10632000-0000-4000-8000-000000000010', gen_random_uuid(), '10632000-0000-4000-8000-000000000101',
   '10632000-0000-4000-8000-000000000010/beleg.pdf', repeat('a', 64), 'typed', '{"kind":"invoice","gross_cents":77,
     "taxes":[{"tax_category":"O","net_cents":77,"tax_cents":0}],"lines":[{"name":"Rohr"}]}');
 reset role;
+-- Its orders and expected credits are ledgers too (werk-flow/werkflow-planning#1066).
+insert into public.inventory_suppliers (id, organization_id, name) values
+('10632000-0000-4000-8000-000000000020', '10632000-0000-4000-8000-000000000010', 'Rohrhandel');
+insert into public.inventory_locations (id, organization_id, name, location_type) values
+('10632000-0000-4000-8000-000000000030', '10632000-0000-4000-8000-000000000010', 'Hauptlager', 'storage');
+insert into public.inventory_purchase_orders (id, organization_id, supplier_id, location_id, state, operation_id, request,
+  created_by) values
+('10632000-0000-4000-8000-000000000040', '10632000-0000-4000-8000-000000000010', '10632000-0000-4000-8000-000000000020',
+ '10632000-0000-4000-8000-000000000030', 'bestellt', gen_random_uuid(), '{}', '10632000-0000-4000-8000-000000000001');
+insert into public.supplier_invoice_orders (organization_id, supplier_invoice_id, order_id, recorded_by, attempt_key)
+select organization_id, id, '10632000-0000-4000-8000-000000000040', created_by, gen_random_uuid()
+from public.supplier_invoices where organization_id = '10632000-0000-4000-8000-000000000010';
+insert into public.supplier_expected_credits (organization_id, supplier_invoice_id, gross_cents, reason, recorded_by, attempt_key)
+select organization_id, id, 7, 'Preis', created_by, gen_random_uuid()
+from public.supplier_invoices where organization_id = '10632000-0000-4000-8000-000000000010';
+insert into public.supplier_expected_credit_entries (organization_id, expected_credit_id, kind, amount_cents, reason,
+  recorded_by, attempt_key)
+select organization_id, id, 'given_up', 7, 'Kulanz', recorded_by, gen_random_uuid()
+from public.supplier_expected_credits where organization_id = '10632000-0000-4000-8000-000000000010';
 do $$
 declare
   v_role text;
@@ -1749,7 +1768,8 @@ declare
   v_after jsonb;
 begin
   foreach v_table in array array['supplier_invoice_events', 'supplier_invoice_revisions', 'supplier_invoice_taxes',
-    'supplier_invoice_lines'] loop
+    'supplier_invoice_lines', 'supplier_invoice_orders', 'supplier_expected_credits',
+    'supplier_expected_credit_entries'] loop
     execute format('select jsonb_agg(to_jsonb(t)) from public.%I t where organization_id = %L', v_table,
       '10632000-0000-4000-8000-000000000010') into v_before;
     if v_before is null then raise exception '% has no row to protect', v_table; end if;

@@ -86,7 +86,8 @@ import { PLAYWRIGHT_SUITES } from '../lib/testing/runner/run-policy';
 import { ensureRealtimeHealthy } from '../lib/testing/local-stack/realtime-health';
 import { formatCampaignSummary, summarizeCampaign } from '../lib/testing/evidence/campaign-summary';
 import { runPlaywrightPreflight } from './playwright-preflight';
-import { branchInputChanges } from '../lib/testing/selection/branch-changes';
+import { branchBase, branchInputChanges, reportsOnBase } from '../lib/testing/selection/branch-changes';
+import { branchRowChanges } from '../lib/testing/selection/row-changes';
 import { lastCommitTime, readCampaignReports } from './campaign-summary';
 import { probeRealtimeReadiness, restartLocalRealtimeContainer } from './realtime-probe';
 import { requireEnv } from '../tests/golden/support/env';
@@ -138,6 +139,8 @@ const reportSchema = z.object({
   status: z.enum(['running', 'passed', 'failed']),
   snapshot: inputSnapshotSchema,
   scope: z.enum(['selected-groups', 'all-required-groups']),
+  /** The merge base with origin/main of the checkout that ran, a Boat machine's included; absent when git named none. */
+  mergeBase: z.string().optional(),
   jobs: z.number().int().min(1).max(MAX_JOBS),
   selected: z.array(z.string()),
   results: z.array(groupResultSchema),
@@ -290,10 +293,15 @@ async function main(): Promise<void> {
     report.results.map((result) => ({ ...result, snapshot: report.snapshot })),
   );
   const browserHistory = listRunManifests();
-  const baseline = selectionBaseline(history);
+  const mergeBase = branchBase(repository);
+  const baseline = selectionBaseline(history, mergeBase);
+  // A plan that was killed recorded no result for its open groups, so it covers nothing.
+  const newBase = !reportsOnBase(history, mergeBase).some(
+    (report) => report.scope === 'all-required-groups' && report.status !== 'running',
+  );
   const changed = baseline
     ? changedInputs(baseline.snapshot, snapshot)
-    : branchInputChanges(repository, snapshot.files);
+    : branchInputChanges(repository, snapshot.files, mergeBase);
   console.log(
     `[verify] Inputs and history read in ${((performance.now() - planningStarted) / 1000).toFixed(1)}s; qualifying groups...`,
   );
@@ -351,7 +359,9 @@ async function main(): Promise<void> {
       renderedFiles: rendered.get(entry.group.id),
     })),
     changedFiles: changed,
+    rowChanges: branchRowChanges(repository, changed, mergeBase),
     unresolvedGroupIds: unresolved,
+    newBase,
   });
   const automatic = !options.groupIds && options.target !== 'cloud';
   const planning = (automatic ? qualified.filter((entry) => selections.has(entry.group.id)) : qualified).map(
@@ -412,6 +422,7 @@ async function main(): Promise<void> {
     (entry) => !entry.reusable && BROWSER_KINDS.has(entry.group.kind) && !heldBack.has(entry.group.id),
   );
   const repairing =
+    !newBase &&
     automatic &&
     options.mode === 'change' &&
     planning.some((entry) => selections.get(entry.group.id)?.reason.startsWith('Repair'));
@@ -562,6 +573,7 @@ async function main(): Promise<void> {
       jobs: options.jobs,
       status: 'running',
       snapshot,
+      mergeBase,
       selected: planning.map((entry) => entry.group.id),
       results: [],
       measurements: {},

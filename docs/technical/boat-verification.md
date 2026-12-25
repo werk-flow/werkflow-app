@@ -118,7 +118,9 @@ Never export the key from a shell profile, and never run `boat login` on a works
 
 ## Rebuild the snapshot
 
-Run `bun run boat:snapshot` after a change to the Bun version, the Playwright version, the Supabase CLI version or `supabase/config.toml`. It prepares a machine with `scripts/boat/prepare-snapshot.sh` at `origin/main` and saves it under the same name; a failed save keeps the last good snapshot. The snapshot holds the stack's images as a file and no stack container: Boat pulls a registry image again at every start, and recreates a snapshot's containers late, which would race the run's own stack. A stale snapshot still works: the run installs and pulls what changed, only slower.
+Run `bun run boat:snapshot` after a change to the Bun version, the Playwright version, the Supabase CLI version or `supabase/config.toml`. It prepares a machine with `scripts/boat/prepare-snapshot.sh` at `origin/main`, saves it as `werkflow-verify-trial`, and starts the stack on a machine from that trial. Only then does it save the prepared machine as `werkflow-verify`; a failure before that keeps the last good snapshot.
+
+The snapshot holds the stack's images as a file, because Boat pulls a registry image again at every start. Never start a stack on the machine that is saved: Boat [puts Docker's volumes and containers back](https://docs.boat.dev/snapshots/whats-saved.md) on each new machine while the run already starts its own stack, even when the build removed them before the save. A separate machine starts the stack once to learn its images. A stale snapshot still works: the run installs and pulls what changed, only slower.
 
 ## Renew the key
 

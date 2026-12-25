@@ -3,9 +3,9 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { unexpectedWrite } from './held-write-boundary';
 import {
   deleteEntryContract,
-  updateEntryContract,
   reviewChangeRequestContract,
   reviewEntriesContract,
+  saveEntryBlockContract,
 } from './time-approval-boundaries';
 import { createJobMaterialLineContract, recordJobMaterialUseContract } from './material-boundaries';
 import { CLOCK_USER_ID } from './clock-state-fixture';
@@ -70,7 +70,9 @@ export function initializeServiceBoundaries(): void {
         return browserFetch(input, init);
       }
       if (
-        (window.uiContractFixture === 'clock' || window.uiContractFixture === 'lifecycle-field') &&
+        (window.uiContractFixture === 'clock' ||
+          window.uiContractFixture === 'clock-overview' ||
+          window.uiContractFixture === 'lifecycle-field') &&
         typeof input === 'string' &&
         input.startsWith('/api/time-tracking-state?') &&
         (init?.method ?? 'GET') === 'GET'
@@ -227,7 +229,8 @@ export const reviewEntries = reviewEntriesContract;
 export const reviewChangeRequest = reviewChangeRequestContract;
 export const deleteEntry = deleteEntryContract;
 export const deleteEntriesBatch = unexpectedWrite;
-export const updateEntry = updateEntryContract;
+export const updateEntry = unexpectedWrite;
+export const saveEntryBlock = saveEntryBlockContract;
 export const addManualEntry = unexpectedWrite;
 
 // Inventory actions: the job material section plans one line and records a use; other writes fail closed.

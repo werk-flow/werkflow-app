@@ -49,7 +49,7 @@ esac
   supabase: `#!/usr/bin/env bash
 echo "supabase $*" >> "$STUB/calls"
 case "$1" in
-  --version) echo 2.116.0 ;;
+  --version) echo 2.121.0 ;;
   start) cp "$STUB/started-containers" "$STUB/containers" ;;
   stop) : > "$STUB/containers" ;;
   status) printf '%s\\n' 'API_URL="http://127.0.0.1:54321"' 'PUBLISHABLE_KEY="publishable"' 'SECRET_KEY="secret"' \\
