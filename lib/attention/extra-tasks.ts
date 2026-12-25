@@ -1,16 +1,13 @@
 // The office's Nachtrag tasks behind the attention Server Actions in
 // `./actions`: Nachträge not declined that are unpriced or disputed. The
 // database returns them with the office's other pending sets
-// (`./manager-sets`, read_manager_attention_sets), so they add no request.
+// (`./first-sets`, read_manager_attention_sets), so they add no request.
 
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
-import type { ActionContext } from '@/lib/org/action-context';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import type { ManagerAttentionSetsRead } from './manager-sets';
 import type { AttentionTask } from './types';
-import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 const openExtraRowSchema = z.object({
   id: uuidSchema,
@@ -29,7 +26,7 @@ export const openExtraSetSchema = z.object({
   order_extras: z.array(openExtraRowSchema).max(LIST_ROW_CAP),
 });
 
-export type OpenExtraRow = z.infer<typeof openExtraRowSchema>;
+type OpenExtraRow = z.infer<typeof openExtraRowSchema>;
 
 /** One task per open Nachtrag, oldest first, linked to its job's or project's page. */
 function toOrderExtraTasks(rows: readonly OpenExtraRow[]): AttentionTask[] {
@@ -51,12 +48,10 @@ function toOrderExtraTasks(rows: readonly OpenExtraRow[]): AttentionTask[] {
 }
 
 /** Pricing and settling a Nachtrag is office work, so only Admin and Büro get these tasks. */
-export async function deriveOrderExtraTasks(
-  context: ActionContext,
-  managerSets: ManagerAttentionSetsRead,
-): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (!canDoOfficeWork(context.role)) return { tasks: [], failed: false };
-  const sets = await managerSets;
-  if (sets.failed) return { tasks: [], failed: true };
-  return { tasks: toOrderExtraTasks(sets.orderExtras), failed: false };
+export function deriveOrderExtraTasks({
+  office,
+}: {
+  office: z.infer<typeof openExtraSetSchema> | null;
+}): AttentionTask[] {
+  return toOrderExtraTasks(office?.order_extras ?? []);
 }
