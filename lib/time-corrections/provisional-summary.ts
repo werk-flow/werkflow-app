@@ -1,4 +1,5 @@
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { snapshotSegments } from './snapshot-segments';
 import { correctionDayOwner } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionRequest, TimeCorrectionSnapshot } from './types';
 
@@ -39,18 +40,13 @@ function subjectFacts(snapshot: TimeCorrectionSnapshot, subjectUserId: string): 
 }
 
 function ownerMinutes(facts: readonly TimeCorrectionFact[]): number {
-  let activeStart: number | null = null;
-  let minutes = 0;
-  for (const fact of facts) {
-    const timestamp = Date.parse(fact.timestamp);
-    if (fact.entryType === 'clock_in' || fact.entryType === 'break_end') {
-      activeStart = timestamp;
-    } else if (activeStart !== null) {
-      minutes += Math.max(0, Math.round((timestamp - activeStart) / 60_000));
-      activeStart = null;
-    }
-  }
-  return minutes;
+  return snapshotSegments(facts).reduce(
+    (minutes, { activityKind, startedAt, endedAt }) =>
+      activityKind === 'break' || endedAt === null
+        ? minutes
+        : minutes + Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 60_000),
+    0,
+  );
 }
 
 /**

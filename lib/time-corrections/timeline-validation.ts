@@ -3,7 +3,7 @@ import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkfl
 import type { RunningActivity } from '@/lib/time-tracking/segments';
 import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
-import { applyApprovedTimeCorrections, openFactOf, replacedSegmentIds } from './projection';
+import { applyCorrectionFacts, breaksInside, openFactOf, replacedSegmentIds } from './projection';
 import { isOpenTooLong } from './shift-end';
 import {
   correctionFactIdOf,
@@ -151,6 +151,12 @@ function entriesByDay(entries: readonly TimeEntry[]): Map<string, TimeEntry[]> {
   );
 }
 
+/** A day in the order that `validateDayEntrySequence` checks: a break inside a corrected break follows work. */
+function withoutBreaksInside(day: readonly TimeEntry[] = []): TimeEntry[] {
+  const inside = breaksInside(day);
+  return day.filter((entry) => !inside.has(entry));
+}
+
 type Shift = { entries: TimeEntry[]; ended: boolean };
 
 /**
@@ -260,7 +266,7 @@ function reopensEndedShift(input: {
   const origins = new Map(
     candidates.flatMap((candidate) => {
       const removal = { ...candidate, snapshot: { ...candidate.snapshot, facts: [] } };
-      const kept = new Set(applyApprovedTimeCorrections(before, [removal], organizationId));
+      const kept = new Set(applyCorrectionFacts(before, [removal], organizationId));
       const replaced = before.filter((entry) => !kept.has(entry));
       // In the order of the facts, which `compareTimeEntries` changes for equal times.
       const place = new Map(candidate.snapshot.facts.map(({ factId }, index) => [factId, index]));
@@ -359,10 +365,10 @@ export function validateCorrectionTimeline(input: {
   const { applications, candidates, organizationId, running, correctedOpenTime } = input;
   if (running?.size && stopsRunningActivity(running, applications, candidates))
     return 'correction_ends_running_time';
-  const before = applyApprovedTimeCorrections(input.entries, applications, organizationId);
+  const before = applyCorrectionFacts(input.entries, applications, organizationId);
   // The candidates replace entries of `before` itself, so an entry they leave alone stays the same object.
   const candidateIds = new Set(candidates.map((candidate) => candidate.applicationId));
-  const entries = applyApprovedTimeCorrections(
+  const entries = applyCorrectionFacts(
     before,
     candidates,
     organizationId,
@@ -371,7 +377,9 @@ export function validateCorrectionTimeline(input: {
   const daysBefore = entriesByDay(before);
   const affected = [...entriesByDay(entries)].filter(([key]) => input.affectedDays.has(key));
   const daysAfter = affected.map(([, day]) => day);
-  if (affected.every(([key, day]) => validateDayEntrySequence(day, daysBefore.get(key)).valid)) {
+  const isInOrder = ([key, day]: (typeof affected)[number]) =>
+    validateDayEntrySequence(withoutBreaksInside(day), withoutBreaksInside(daysBefore.get(key))).valid;
+  if (affected.every(isInOrder)) {
     return reopensEndedShift({ before, applications, daysAfter, candidates, organizationId })
       ? 'correction_timeline_conflict'
       : null;

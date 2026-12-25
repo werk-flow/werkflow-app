@@ -192,6 +192,33 @@ describe('the pending corrections in sum', () => {
   });
 });
 
+test('a break that a correction makes work, or work that it makes a break, changes the sum by its minutes', () => {
+  const atEnd = (activityKind: 'work' | 'break') => {
+    const activity =
+      activityKind === 'break'
+        ? ({ kind: 'break', allocationKind: 'none' } as const)
+        : ({ kind: 'work', allocationKind: 'unallocated', jobId: null } as const);
+    const recorded = (entryType: TimeCorrectionFact['entryType'], timestamp: string) => ({
+      ...fact(entryType, timestamp),
+      activityKind,
+      activity,
+    });
+    return (start: 'break_start' | 'clock_in') =>
+      snapshot(
+        recorded(start, '2026-10-28T11:00:00.000Z'),
+        ...(start === 'break_start' ? [recorded('break_end', '2026-10-28T12:00:00.000Z')] : []),
+        recorded('clock_out', '2026-10-28T12:00:00.000Z'),
+      );
+  };
+  const minutesOf = (start: 'break_start' | 'clock_in', from: 'work' | 'break', to: 'work' | 'break') => {
+    const pending = [request(atEnd(from)(start), atEnd(to)(start))];
+    const { beforeMinutes, proposedMinutes } = summarizePendingCorrections(pending, 'user');
+    return { beforeMinutes, proposedMinutes };
+  };
+  expect(minutesOf('break_start', 'break', 'work')).toEqual({ beforeMinutes: 0, proposedMinutes: 60 });
+  expect(minutesOf('clock_in', 'work', 'break')).toEqual({ beforeMinutes: 60, proposedMinutes: 0 });
+});
+
 describe('pending manual submissions in the sum', () => {
   test('count as time they would add, beside the corrections, on their own days', () => {
     // 27.10. in Berlin: a correction adds 06:00 to 08:00 local; a submission

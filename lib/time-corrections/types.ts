@@ -173,11 +173,25 @@ export function isTimeCorrectionSnapshot(value: Json): value is TimeCorrectionSn
 
 const correctionEntryIdPrefix = (applicationId: string) => `correction:${applicationId}:`;
 
+/** The end that time before `boundary` gets, a start or end of a corrected break. It shares the boundary's source. */
+export const addedEnd = (boundary: TimeEntry, ended: Partial<TimeEntry> = {}): TimeEntry => ({
+  ...boundary,
+  ...ended,
+  id: `${boundary.id}:added-end`,
+  entryType: 'clock_out',
+  recorded: [boundary],
+});
+
+/** The boundary, as its source holds it, that a correction of the entry changes. */
+export const boundaryOf = (entry: TimeEntry): TimeEntry =>
+  (entry.recorded?.length === 1 ? entry.recorded[0] : undefined) ?? entry;
+
 /** The applied fact an entry of an approved correction shows (`correctionFactToEntry`); null for any other entry. */
 export function correctionFactIdOf(entry: TimeEntry): string | null {
   if (!entry.correctionApplicationId) return null;
   const prefix = correctionEntryIdPrefix(entry.correctionApplicationId);
-  return entry.id.startsWith(prefix) ? entry.id.slice(prefix.length) || null : null;
+  const { id } = boundaryOf(entry);
+  return id.startsWith(prefix) ? id.slice(prefix.length) || null : null;
 }
 
 export function correctionFactToEntry(
