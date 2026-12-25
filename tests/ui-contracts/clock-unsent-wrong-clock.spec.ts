@@ -81,7 +81,7 @@ test('a form that was open before the clock was named wrong closes for good, and
     code: 'unavailable',
   });
   await keepLateChain(page, CLOCKED_OUT_STATE, TWO_SESSIONS);
-  // Nothing stopped the chain yet, so the launcher stays enabled.
+  // A chain older than 7 days counts as stopped from the start, so the launcher never waits for its answer.
   await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
   const section = unsentSection(page);
   await correctionButton(section).click();
