@@ -165,4 +165,18 @@ describe('a list whose rows show the next visit', () => {
     expect(kept('2026-12-15', visits)).toEqual([]);
     expect(kept('2026-12-09')).toEqual([]);
   });
+
+  test('without visits keeps a project by its planned start alone, whatever its jobs plan', () => {
+    const childJobs = [buildFilterTestJob('job', null, '2026-12-20')];
+    const projects: UnifiedListEntry[] = [
+      { type: 'project', project: buildFilterTestProject('planned', null, '2026-12-01'), childJobs },
+      { type: 'project', project: buildFilterTestProject('open', null, null), childJobs },
+    ];
+    for (const day of ['2026-12-20', '2026-12-09'])
+      expect(
+        filteredEntryIds(
+          applyDropdownFilters(projects, { ...EMPTY_FILTER_STATE, dateFrom: day, dateTo: day }, {}),
+        ),
+      ).toEqual(['open']);
+  });
 });

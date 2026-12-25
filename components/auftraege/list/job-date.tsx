@@ -7,8 +7,8 @@ import type { NextVisits } from '@/lib/jobs/shown-date';
 import type { Job } from '@/lib/jobs/types';
 import { formatBerlin, formatBerlinTime, formatGermanDate } from '@/lib/utils';
 
-/** The next visit of each job, by job id, from a page that reads them. Without it a row shows its planned date. */
-export const NextVisitsContext = createContext<NextVisits>({});
+/** The next visit of each job, by job id. Undefined on a page that reads none: its lists keep the planned dates. */
+export const NextVisitsContext = createContext<NextVisits | undefined>(undefined);
 
 /** One day with its times, or the whole span of a visit over several days. */
 function VisitDays({ visit: { date, endDate, startAt, endAt } }: { visit: NextJobVisit }) {
@@ -43,7 +43,7 @@ export function JobDate({
   before?: ReactNode;
   empty?: string;
 }) {
-  const visit = useContext(NextVisitsContext)[job.id];
+  const visit = useContext(NextVisitsContext)?.[job.id];
   if (!visit && !job.plannedDate) return empty;
   return (
     <>

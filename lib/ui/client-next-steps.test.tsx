@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { useContext } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { JobDate, NextVisitsContext } from '@/components/auftraege/list/job-date';
@@ -43,6 +44,17 @@ test('a work row names the next visit, else the planned date', () => {
   expect(date('all-day-span')).toBe('Nächster Einsatz Mo., 07.12. – Do., 10.12.');
   expect(date('none')).toBe('02.11.2026');
   expect(date('none', null)).toBe('—');
+});
+
+test('a page that reads no visits, such as the employee page, gives its lists none', () => {
+  const seen: unknown[] = [];
+  function ListWithoutVisits() {
+    seen.push(useContext(NextVisitsContext));
+    return <JobDate job={{ id: 'job', plannedDate: '2026-11-02' }} />;
+  }
+  expect(text(renderToStaticMarkup(<ListWithoutVisits />))).toBe('02.11.2026');
+  // An empty set would count as known visits, and the date filter would match projects through their jobs.
+  expect(seen).toEqual([undefined]);
 });
 
 test('open Anfragen name the late callback before their state, and the section hides without any', () => {
