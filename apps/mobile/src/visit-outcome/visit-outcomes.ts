@@ -16,6 +16,21 @@ export type VisitOutcomesState = {
   /** What the server took since the app started. The phone holds nothing of it any more. */
   arrived: readonly { report: JobVisitOutcomePayload; at: string }[];
 };
+/**
+ * Whether the person reported the job as „Erledigt“, so more work on it is not the next step. A pack the
+ * server confirmed after the report arrived counts instead: the office may have opened the job again.
+ */
+export const isReportedDone = (
+  { outcomes, arrived }: Pick<VisitOutcomesState, 'outcomes' | 'arrived'>,
+  jobId: string,
+  confirmedAt: string,
+): boolean =>
+  (outcomes ?? []).some((outcome) => outcome.jobId === jobId && outcome.report?.outcome === 'done') ||
+  arrived.some(
+    ({ report, at }) =>
+      report.jobId === jobId && report.outcome === 'done' && Date.parse(at) >= Date.parse(confirmedAt),
+  );
+
 const NOTHING: VisitOutcomesState = {
   person: '',
   outcomes: null,

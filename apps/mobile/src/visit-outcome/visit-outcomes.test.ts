@@ -5,6 +5,7 @@ import { newMaterialPhone } from '../material/fixtures';
 import { anna, ben, JOB, quiet } from '../photos/fixtures';
 import { OTHER_ORGANIZATION } from '../session/fixtures';
 import { app, DONE, NOT_POSSIBLE, PARTIAL } from './fixtures';
+import { isReportedDone } from './visit-outcomes';
 
 const LINE = 'd0000000-0000-4000-8000-000000000001';
 const OTHER_JOB = 'c0000000-0000-4000-8000-000000000002';
@@ -296,4 +297,30 @@ describe('a refused report', () => {
     await outcomeStore.forgetLost(new Date(over));
     expect(await standing()).toEqual([]);
   });
+});
+
+test('only „Erledigt“ makes more work no next step, from the tap until a newer pack of the job', async () => {
+  const isDone = (running: ReturnType<typeof app>, confirmedAt = new Date(0).toISOString(), jobId = JOB) =>
+    isReportedDone(running.visitOutcomes.state(), jobId, confirmedAt);
+  for (const outcome of [PARTIAL, NOT_POSSIBLE]) {
+    const running = await withoutSignal();
+    await running.report(outcome);
+    expect(isDone(running)).toBe(false);
+  }
+  const running = await withoutSignal();
+  expect(isDone(running)).toBe(false);
+  await running.report(DONE);
+  // It lies on the phone, so no pack knows of it yet, however new.
+  const later = '2099-01-01T00:00:00.000Z';
+  expect([isDone(running), isDone(running, later), isDone(running, later, OTHER_JOB)]).toEqual([
+    true,
+    true,
+    false,
+  ]);
+
+  signal(running.phone);
+  await running.visitOutcomes.send();
+  await quiet();
+  expect(running.visitOutcomes.state()).toMatchObject({ outcomes: [], arrived: [{ report: DONE }] });
+  expect([isDone(running), isDone(running, later)]).toEqual([true, false]);
 });
