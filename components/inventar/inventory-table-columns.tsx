@@ -94,6 +94,11 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
   },
 ];
 
+/** An open preview takes the room of the two wide columns, so their facts stand as on a smaller screen. */
+export const ITEM_COLUMNS_BESIDE_PREVIEW = INVENTORY_ITEM_COLUMNS.filter(
+  ({ className }) => className !== ITEM_COLUMN_CLASS.wideOnly,
+);
+
 /** The articles while they load: rows on a phone, the table from the tablet on. */
 export function InventoryItemsSkeleton() {
   return (

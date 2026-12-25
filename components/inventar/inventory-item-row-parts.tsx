@@ -157,6 +157,7 @@ export function InventoryItemCells({
   preview,
 }: ItemRowProps & { preview: RowPreview }) {
   const identifiers = itemIdentifiers(item);
+  const beside = preview.openId !== undefined;
   return (
     <>
       <TableCell identity>
@@ -165,20 +166,29 @@ export function InventoryItemCells({
           <InlinePending active={busy} />
           <UnitCheckBadge unit={item.unit} />
         </div>
-        <TableItemMeta type={item.itemType} identifiers={identifiers} />
+        <TableItemMeta type={item.itemType} identifiers={identifiers} beside={beside} />
       </TableCell>
-      <TableCell className={ITEM_COLUMN_CLASS.wideOnly}>
-        <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>
-      </TableCell>
+      {!beside && (
+        <TableCell className={ITEM_COLUMN_CLASS.wideOnly}>
+          <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>
+        </TableCell>
+      )}
       <TableCell className={ITEM_COLUMN_CLASS.location}>
         <StockPlaces item={item} locations={locations} className="max-2xl:flex-nowrap" />
       </TableCell>
       <TableCell numeric className={cn(ITEM_COLUMN_CLASS.onHand, 'max-2xl:whitespace-normal')}>
-        <TableOnHand quantity={item.totalOnHand} reserved={item.reservedQuantity} unit={item.unit} />
+        <TableOnHand
+          quantity={item.totalOnHand}
+          reserved={item.reservedQuantity}
+          unit={item.unit}
+          beside={beside}
+        />
       </TableCell>
-      <TableCell numeric className={cn(ITEM_COLUMN_CLASS.wideOnly, 'text-muted-foreground')}>
-        {formatInventoryQuantity(item.reservedQuantity, item.unit, 3)}
-      </TableCell>
+      {!beside && (
+        <TableCell numeric className={cn(ITEM_COLUMN_CLASS.wideOnly, 'text-muted-foreground')}>
+          {formatInventoryQuantity(item.reservedQuantity, item.unit, 3)}
+        </TableCell>
+      )}
       <TableCell numeric className="text-muted-foreground max-2xl:whitespace-normal">
         {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
       </TableCell>
@@ -199,15 +209,19 @@ export function InventoryItemCells({
 }
 
 /** The line below a name in the table; without its own column the type leads it. */
-function TableItemMeta({ type, identifiers }: { type: InventoryItemType; identifiers: string[] }) {
+function TableItemMeta({
+  type,
+  identifiers,
+  beside,
+}: {
+  type: InventoryItemType;
+  identifiers: string[];
+  beside: boolean;
+}) {
+  const typeClass = beside ? undefined : ITEM_COLUMN_CLASS.withoutOwnColumn;
   return (
-    <p
-      className={cn(
-        'text-xs text-muted-foreground wrap-anywhere',
-        identifiers.length === 0 && ITEM_COLUMN_CLASS.withoutOwnColumn,
-      )}
-    >
-      <span className={ITEM_COLUMN_CLASS.withoutOwnColumn}>
+    <p className={cn('text-xs text-muted-foreground wrap-anywhere', identifiers.length === 0 && typeClass)}>
+      <span className={typeClass}>
         {INVENTORY_ITEM_TYPE_LABELS[type]}
         {identifiers.length > 0 && ' · '}
       </span>
@@ -217,11 +231,21 @@ function TableItemMeta({ type, identifiers }: { type: InventoryItemType; identif
 }
 
 /** The stock in the table; without its own column the reserved amount follows below. */
-function TableOnHand({ quantity, reserved, unit }: { quantity: number; reserved: number; unit: string }) {
+function TableOnHand({
+  quantity,
+  reserved,
+  unit,
+  beside,
+}: {
+  quantity: number;
+  reserved: number;
+  unit: string;
+  beside: boolean;
+}) {
   return (
     <>
       {formatInventoryQuantity(quantity, unit, 3)}
-      <p className={cn('text-xs text-muted-foreground', ITEM_COLUMN_CLASS.withoutOwnColumn)}>
+      <p className={cn('text-xs text-muted-foreground', !beside && ITEM_COLUMN_CLASS.withoutOwnColumn)}>
         {formatInventoryQuantity(reserved, unit, 3)} reserviert
       </p>
     </>
@@ -229,7 +253,10 @@ function TableOnHand({ quantity, reserved, unit }: { quantity: number; reserved:
 }
 
 /** The known cell values of an item that is still being created, by column id. */
-export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<string, ReactNode>> {
+export function pendingItemRowCells(
+  item: PendingItemDraft,
+  beside: boolean,
+): Partial<Record<string, ReactNode>> {
   return {
     name: (
       <div>
@@ -237,6 +264,7 @@ export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<stri
         <TableItemMeta
           type={item.itemType}
           identifiers={item.internalSku ? [`SKU ${item.internalSku}`] : []}
+          beside={beside}
         />
       </div>
     ),
@@ -251,7 +279,7 @@ export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<stri
     ),
     onHand: (
       <div className="ml-auto">
-        <TableOnHand quantity={item.quantity} reserved={0} unit={item.unit} />
+        <TableOnHand quantity={item.quantity} reserved={0} unit={item.unit} beside={beside} />
       </div>
     ),
     reserved: (

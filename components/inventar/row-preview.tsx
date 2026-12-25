@@ -72,7 +72,7 @@ export function PreviewRowTitle({ id, name, preview }: TriggerProps): ReactEleme
     <Button
       {...triggerProps(id, preview)}
       variant="ghost"
-      className={cn(words, 'h-auto justify-start p-0 text-left whitespace-normal md:h-auto')}
+      className={cn(words, 'h-auto shrink justify-start p-0 text-left whitespace-normal md:h-auto')}
     >
       {name}
     </Button>

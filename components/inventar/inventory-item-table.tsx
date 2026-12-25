@@ -8,7 +8,10 @@ import { PendingRow } from '@/components/ui/pending-row';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableRow } from '@/components/ui/table';
 import { ListPageRows } from '@/components/shared/list-page-frame';
-import { INVENTORY_ITEM_COLUMNS } from '@/components/inventar/inventory-table-columns';
+import {
+  INVENTORY_ITEM_COLUMNS,
+  ITEM_COLUMNS_BESIDE_PREVIEW,
+} from '@/components/inventar/inventory-table-columns';
 import { isServerRow, withPendingDraft } from '@/lib/inventory/pending-drafts';
 import type { InventoryLocation, InventoryOverviewItem } from '@/lib/inventory/types';
 import type { PendingItemDraft } from './inventory-form-state';
@@ -121,6 +124,8 @@ function InventoryTable({
 }) {
   const rows = withPendingDraft(items, pendingDraft);
   if (rows.length === 0) return empty;
+  const beside = preview.openId !== undefined;
+  const columns = beside ? ITEM_COLUMNS_BESIDE_PREVIEW : INVENTORY_ITEM_COLUMNS;
   return (
     <>
       <ListPageRows composed>
@@ -134,7 +139,7 @@ function InventoryTable({
       </ListPageRows>
       <div className="hidden md:block">
         <Table list>
-          <ColumnsTableHeader columns={INVENTORY_ITEM_COLUMNS} />
+          <ColumnsTableHeader columns={columns} />
           <TableBody>
             {rows.map((item) =>
               isServerRow(item) ? (
@@ -144,9 +149,9 @@ function InventoryTable({
               ) : (
                 <PendingRow
                   key="pending-item"
-                  columns={INVENTORY_ITEM_COLUMNS}
+                  columns={columns}
                   label={PENDING_ITEM_LABEL}
-                  cells={pendingItemRowCells(item)}
+                  cells={pendingItemRowCells(item, beside)}
                 />
               ),
             )}

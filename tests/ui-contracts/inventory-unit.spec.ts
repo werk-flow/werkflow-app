@@ -61,6 +61,9 @@ test('the preview names the article, its amounts and its places, and offers the 
   await expect(preview.getByRole('heading', { name: LISTED })).toBeVisible();
   await expect(preview.getByRole('definition')).toHaveText(['4 Meter', '0 Meter', '0 Meter', '4 Meter']);
   await expect(preview.getByRole('region', { name: 'Lager' })).toContainText('Hauptlager');
+  // The table gives two columns to the preview; their facts stay in the row.
+  await expect(page.getByRole('columnheader', { name: 'Reserviert' })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: LISTED }).getByText('0 Meter reserviert')).toBeVisible();
   await expect(preview.getByRole('button', { name: 'Bestand ändern' })).toBeVisible();
 
   await page.getByRole('button', { name: LEGACY, exact: true }).click();
