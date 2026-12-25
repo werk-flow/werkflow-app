@@ -137,7 +137,8 @@ test.describe('Performance profile @AUDIT-PERFORMANCE', () => {
             .locator('[data-plantafel] [data-board-row]')
             .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-board-row') ?? ''));
           const sourceIndex = rowIds.indexOf(sourceRow);
-          const neighbours = [rowIds[sourceIndex + 1], rowIds[sourceIndex - 1]].filter(
+          // The measured 04:00 visit is first in a tall row. Its top edge borders the previous person.
+          const neighbours = [rowIds[sourceIndex - 1], rowIds[sourceIndex + 1]].filter(
             (row): row is string => Boolean(row) && row !== 'unassigned',
           );
           const targetRow = neighbours[0];
