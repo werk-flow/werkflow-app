@@ -38,12 +38,13 @@ export function actionLink(item: RecordAction & { href: string }) {
   );
 }
 
-type Place = 'edit' | 'quick' | 'next' | 'secondary';
+type Place = 'edit' | 'quick' | 'next' | 'dock' | 'secondary';
 
 function buttonProps(place: Place) {
+  const step = place === 'next' || place === 'dock';
   return {
-    variant: place === 'next' ? 'default' : 'outline',
-    size: place === 'next' ? 'form-submit' : place === 'secondary' ? 'sm' : 'default',
+    variant: step ? 'default' : 'outline',
+    size: step ? 'form-submit' : place === 'secondary' ? 'sm' : 'default',
     className: cn(
       place === 'quick' && 'flex-1',
       place === 'edit' && 'max-md:hidden',

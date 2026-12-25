@@ -24,6 +24,7 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/dialog-loading-shell': 'it is an empty Dialog while its content downloads',
   'shared/embedded-auftraege-lists': 'it is a feature list built from the rows the page shows',
   'shared/embedded-auftraege-section': 'it is a feature section built from the parts the page shows',
+  'shared/form-pair': 'the page shows it through form-body',
   'shared/lazy-dialog': `${DRAWS_NOTHING} it downloads a dialog`,
   'shared/list-selection': 'ListPage uses it to swap the phone action with BulkBar in the selection example',
   'shared/list-subpage': 'it is SubpageHeader with one button, which the page shows',

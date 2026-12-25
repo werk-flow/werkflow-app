@@ -15,7 +15,7 @@ import {
   type RecordTools,
   ToolsPlaceholder,
 } from './record-actions';
-import { RecordContent, type RecordGroups } from './record-groups';
+import { RecordContent, RecordDock, recordStep, type RecordGroups } from './record-groups';
 
 type Crumb = { label: string; href: string };
 type StandardState =
@@ -33,6 +33,8 @@ type StandardState =
   | (RecordGroups &
       LoadingTools & {
         kind: 'loading';
+        /** One line for records whose titles are short; two by default. */
+        titleLines?: 1 | 2;
         badges?: boolean;
         customer?: boolean;
         address?: boolean;
@@ -90,6 +92,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
   const { back, crumbs = [], number, state } = props;
   const fallback = props.number === undefined ? props.fallback : (props.fallback ?? props.number);
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
+  const step = state.kind === 'loading' || state.kind === 'ready' ? recordStep(state) : undefined;
   return (
     <PageShell pattern="record-page">
       <PageBody className="p-0 sm:p-0">
@@ -100,7 +103,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
           />
           <div className="record-summary mb-4.5 flow-root pt-3 md:pt-0">
             <RecordHeading standard>
-              <RecordTitle title={title} />
+              <RecordTitle title={title} lines={state.kind === 'loading' ? state.titleLines : undefined} />
             </RecordHeading>
             <Summary state={state} />
             {state.kind === 'ready' && state.utility}
@@ -116,6 +119,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
           )}
         </div>
       </PageBody>
+      {step && !('region' in step) && <RecordDock step={step} />}
     </PageShell>
   );
 }
