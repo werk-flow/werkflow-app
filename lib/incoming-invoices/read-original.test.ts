@@ -21,6 +21,12 @@ import type { FormatCode } from './model';
 const { default: SaxonJS } = await importLoadingSaxon(() => import('saxon-js'));
 const { readOriginal } = await importLoadingSaxon(() => import('./read-original'));
 
+/** Its payment terms state only the due date, so nothing in it is left unkept. */
+const WITHOUT_SKONTO: InvoiceDraft = {
+  ...STANDARD_RATE_INVOICE,
+  paymentTerms: { ...STANDARD_RATE_INVOICE.paymentTerms, discount: null },
+};
+
 const cii = (draft: InvoiceDraft): string => toEn16931(calculateInvoice(draft));
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 const read = (text: string) => readOriginal(bytesOf(text));
@@ -42,7 +48,7 @@ const unreadable = (field: string) => ({
 
 describe('the values of a received CII invoice', () => {
   test('are kept as stated: seller, dates, order, fractions of a cent, a negative line', async () => {
-    const { values, ruleCheck, findings } = await read(cii(STANDARD_RATE_INVOICE));
+    const { values, ruleCheck, findings } = await read(cii(WITHOUT_SKONTO));
     expect({ ruleCheck, findings }).toEqual({ ruleCheck: 'passed', findings: [] });
     expect(values).toMatchObject({
       kind: 'invoice',
@@ -96,7 +102,7 @@ describe('the values of a received CII invoice', () => {
   });
 
   test('a construction payment request is an invoice; a mere valuation of the work gives no values', async () => {
-    const xml = cii(STANDARD_RATE_INVOICE);
+    const xml = cii(WITHOUT_SKONTO);
     const withCode = (code: number) => changed(xml, '<ram:TypeCode>380<', `<ram:TypeCode>${code}<`);
     for (const code of [211, 218, 219]) {
       const { values, ruleCheck, findings } = await read(withCode(code));
@@ -209,7 +215,7 @@ describe('the values of a received UBL document', () => {
 
 describe('findings, kept apart, beside the values', () => {
   test('a failed rule is named by its id and field, without a text', async () => {
-    const xml = cii(STANDARD_RATE_INVOICE);
+    const xml = cii(WITHOUT_SKONTO);
     const { values, ruleCheck, findings } = await read(changed(xml, '<ram:ID>RE-2026-0001</ram:ID>', ''));
     expect(ruleCheck).toBe('failed');
     expect(findings).toEqual([{ kind: 'rule', code: 'BR-02', field: 'number' }]);
@@ -251,10 +257,10 @@ describe('findings, kept apart, beside the values', () => {
     const ubl = await read(changed(ublDocument('Invoice'), '<cbc:PayableAmount ', prepaid));
     expect(ubl.values).toMatchObject({ gross_cents: 19600, prepaid_cents: 5000 });
     expect(ubl.findings).toEqual([]);
-    const paid = await read(cii({ ...STANDARD_RATE_INVOICE, paidCents: 5000 }));
+    const paid = await read(cii({ ...WITHOUT_SKONTO, paidCents: 5000 }));
     expect(paid.values).toMatchObject({ gross_cents: 28144, prepaid_cents: 5000 });
     expect(paid.findings).toEqual([]);
-    expect((await read(cii(STANDARD_RATE_INVOICE))).values?.prepaid_cents).toBeNull();
+    expect((await read(cii(WITHOUT_SKONTO))).values?.prepaid_cents).toBeNull();
   });
 
   test('what the record has no place for is named, never dropped silently', async () => {
@@ -288,11 +294,84 @@ describe('findings, kept apart, beside the values', () => {
     expect(deliveries.values).toMatchObject({ service_start: '2026-02-01', service_end: '2026-02-28' });
   });
 
+  test('a rounding amount is named in both syntaxes, and one of zero is none', async () => {
+    const rounded = [{ kind: 'not_kept' as const, code: 'rounding_amount' as const }];
+    const xml = changed(cii(WITHOUT_SKONTO), 'DuePayableAmount>281.44<', 'DuePayableAmount>281.40<');
+    const total = '<ram:GrandTotalAmount>';
+    const rounding = (text: string) =>
+      changed(xml, total, `<ram:RoundingAmount>${text}</ram:RoundingAmount>${total}`);
+    const { values, ruleCheck, findings } = await read(rounding('-0.04'));
+    expect({ ruleCheck, findings }).toEqual({ ruleCheck: 'passed', findings: rounded });
+    // The record keeps the total before the rounding; the document asks for 281.40.
+    expect(values?.gross_cents).toBe(28144);
+
+    const ubl = async (text: string) => {
+      const amount = `<cbc:PayableRoundingAmount currencyID="EUR">${text}</cbc:PayableRoundingAmount>`;
+      return read(changed(ublDocument('Invoice'), '<cbc:PayableAmount ', `${amount}<cbc:PayableAmount `));
+    };
+    // One that is no amount costs the invoice none of its values: nothing keeps it.
+    for (const text of ['0.04', '-0.04', '0.004', 'rund'])
+      expect([text, (await ubl(text)).findings]).toEqual([text, rounded]);
+    expect((await ubl('rund')).values?.gross_cents).toBe(19600);
+    for (const text of ['0.00', '-0', ' ']) expect([text, (await ubl(text)).findings]).toEqual([text, []]);
+  });
+
+  test('Skonto terms are named in both syntaxes, as text or in a field of their own', async () => {
+    const skonto = [{ kind: 'not_kept' as const, code: 'skonto_terms' as const }];
+    const stated = await read(cii(STANDARD_RATE_INVOICE));
+    expect({ ruleCheck: stated.ruleCheck, findings: stated.findings }).toEqual({
+      ruleCheck: 'passed',
+      findings: skonto,
+    });
+    expect(stated.values?.due_date).toBe('2026-11-28');
+
+    const inCii = (terms: string) => {
+      const end = '</ram:SpecifiedTradePaymentTerms>';
+      return read(changed(cii(WITHOUT_SKONTO), end, `${terms}${end}`));
+    };
+    const inUbl = (terms: string) =>
+      read(
+        changed(
+          ublDocument('Invoice'),
+          '<cac:TaxTotal>',
+          `<cac:PaymentTerms>${terms}</cac:PaymentTerms><cac:TaxTotal>`,
+        ),
+      );
+    const notKept = async (reading: ReturnType<typeof read>) =>
+      (await reading).findings.filter((finding) => finding.kind === 'not_kept');
+    const percent = (value: string) =>
+      `<ram:ApplicableTradePaymentDiscountTerms><ram:CalculationPercent>${value}</ram:CalculationPercent></ram:ApplicableTradePaymentDiscountTerms>`;
+    expect(await notKept(inCii(percent('2.00')))).toEqual(skonto);
+    expect(await notKept(inCii(percent('0')))).toEqual([]);
+    const ublPercent = (value: string) =>
+      `<cbc:SettlementDiscountPercent>${value}</cbc:SettlementDiscountPercent>`;
+    expect(await notKept(inUbl(ublPercent('2')))).toEqual(skonto);
+    expect(await notKept(inUbl(ublPercent('0.00')))).toEqual([]);
+
+    const note = (text: string) => notKept(inUbl(`<cbc:Note>${text}</cbc:Note>`));
+    for (const text of [
+      '#SKONTO#TAGE=7#PROZENT=2.00#',
+      '10 Tage 2 % Skonto, 30 Tage netto',
+      '30 Tage ohne Abzug oder 10 Tage mit 3% SKONTO',
+      'Ohne Skonto 30 Tage, mit Skonto 10 Tage',
+      '8 Tg. 2% Skto.',
+      '2% discount within 10 days',
+    ])
+      expect([text, await note(text)]).toEqual([text, skonto]);
+    for (const text of [
+      'Zahlbar ohne Abzug bis 01.04.2026.',
+      'Zahlbar in 30 Tagen, kein Skonto',
+      'Ohne Abzug von Skonto',
+      `ohne${' '.repeat(1_000_000)}Abzug`,
+    ])
+      expect([text.slice(0, 40), await note(text)]).toEqual([text.slice(0, 40), []]);
+  });
+
   test('a rule check that cannot run is neither valid nor failed', async () => {
     const broken = spyOn(SaxonJS, 'transform').mockRejectedValue(new Error('Heizkörperventil'));
     const logged = spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const { values, ruleCheck, findings } = await read(cii(STANDARD_RATE_INVOICE));
+      const { values, ruleCheck, findings } = await read(cii(WITHOUT_SKONTO));
       expect({ ruleCheck, findings }).toEqual({ ruleCheck: 'unavailable', findings: [] });
       expect(values?.gross_cents).toBe(28144);
       expect(JSON.stringify(logged.mock.calls)).not.toContain('Heizkörperventil');
@@ -337,7 +416,7 @@ describe('findings, kept apart, beside the values', () => {
 });
 
 describe('a document that gives no values says why', () => {
-  const xml = cii(STANDARD_RATE_INVOICE);
+  const xml = cii(WITHOUT_SKONTO);
   const ubl = ublDocument('Invoice');
   const guideline = 'urn:cen.eu:en16931:2017<';
 
