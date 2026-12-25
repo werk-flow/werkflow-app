@@ -220,3 +220,36 @@ assert.deepEqual(
   [['search_work_predecessor_options', ORGANIZATION_A]],
 );
 assert.equal(databaseSnapshot(world), initialDatabase, 'no refused call may write');
+
+// A failure no screen has a sentence for is logged once with its code; a refusal the database names is not.
+const logged: unknown[][] = [];
+console.error = (...line: unknown[]) => {
+  logged.push(line);
+};
+const calls = [
+  ...writes,
+  () => getWorkLifecycleSnapshot({ targetType: 'project', targetId: foreignProjectId }),
+];
+for (const [index, call] of calls.entries()) {
+  // The snapshot's own option search answers, so only the snapshot read fails.
+  world.rpc = ({ name }) =>
+    name === 'search_work_predecessor_options'
+      ? { data: [], error: null }
+      : { data: null, error: { code: '08006', message: 'connection failure' } };
+  assert.deepEqual(await call(), { success: false, error: 'work_action_failed' }, `call ${index}`);
+  assert.equal(logged.length, 1, `call ${index}: the failure is logged once`);
+  assert.deepEqual(logged[0]?.[1], { code: '08006' }, `call ${index}: the log names the code`);
+  logged.length = 0;
+}
+for (const [index, write] of writes.entries()) {
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'work_blocker_stale_version' } });
+  assert.deepEqual(await write(), { success: false, error: 'work_blocker_stale_version' }, `write ${index}`);
+}
+assert.equal(logged.length, 0, 'a named refusal is no failure');
+world.failingTables.add('work_blockers');
+assert.deepEqual(await reopen(), { success: false, error: 'work_action_failed' });
+assert.deepEqual(logged, [['reopenWorkBlocker: blocker read failed', { code: '08006' }]]);
+logged.length = 0;
+world.failingTables.clear();
+assert.deepEqual(await reopen(), { success: false, error: 'work_action_failed' });
+assert.equal(logged.length, 0, 'a missing blocker is no failed read');

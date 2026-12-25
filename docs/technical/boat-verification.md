@@ -19,7 +19,7 @@ The machine starts from the `werkflow-verify` snapshot. `scripts/boat/remote-ver
 
 If a network or service step times out, setup stops the command and its children, names the step and limit, and prints any log. It never retries the step.
 
-The machine starts a fresh stack at this tree's migrations and serves the build for browser groups. It runs `bun run test:verify` with the same arguments on [four workers](../decisions/0007-independent-test-groups.md#amendment-2026-12-20-four-workers-on-a-boat-machine). It returns the run's reports, logs, manifests and archives, plus browser traces and screenshots for groups that did not pass (`lib/testing/boat/result-files.ts`). [Failure classification](testing.md#failures) works as for a local run.
+New network interfaces get no IPv6 address, so a container that starts beside a browser group does not end that browser's requests with `net::ERR_NETWORK_CHANGED`. The machine starts a fresh stack at this tree's migrations and serves the build for browser groups. It runs `bun run test:verify` with the same arguments on [four workers](../decisions/0007-independent-test-groups.md#amendment-2026-12-20-four-workers-on-a-boat-machine). It returns the run's reports, logs, manifests and archives, plus browser traces and screenshots for groups that did not pass (`lib/testing/boat/result-files.ts`). [Failure classification](testing.md#failures) works as for a local run.
 
 A proof records its backend by a digest of `.env.local`, which on a workstation also holds credentials that never leave it. The machine compares its stack's values with the workstation's by digest, value by value, and only then records the workstation's digest (`scripts/boat/check-environment.ts`). So a Boat proof counts locally and a local proof on Boat. A difference fails the setup and names the keys.
 
@@ -114,7 +114,9 @@ Never export the key from a shell profile, and never run `boat login` on a works
 
 ## Rebuild the snapshot
 
-Run `bun run boat:snapshot` after a change to the Bun version, the Playwright version, the Supabase CLI version or `supabase/config.toml`. It prepares a machine with `scripts/boat/prepare-snapshot.sh` at `origin/main` and saves it under the same name; a failed save keeps the last good snapshot. The snapshot holds the stack's images as a file and no stack container: Boat pulls a registry image again at every start, and recreates a snapshot's containers late, which would race the run's own stack. A stale snapshot still works: the run installs and pulls what changed, only slower.
+Run `bun run boat:snapshot` after a change to the Bun version, the Playwright version, the Supabase CLI version or `supabase/config.toml`. It prepares a machine with `scripts/boat/prepare-snapshot.sh` at `origin/main`, saves it as `werkflow-verify-trial`, and starts the stack on a machine from that trial. Only then does it save the prepared machine as `werkflow-verify`; a failure before that keeps the last good snapshot.
+
+The snapshot holds the stack's images as a file, because Boat pulls a registry image again at every start. Never start a stack on the machine that is saved: Boat [puts Docker's volumes and containers back](https://docs.boat.dev/snapshots/whats-saved.md) on each new machine while the run already starts its own stack, even when the build removed them before the save. A separate machine starts the stack once to learn its images. A stale snapshot still works: the run installs and pulls what changed, only slower.
 
 ## Renew the key
 

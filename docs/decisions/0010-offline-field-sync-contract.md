@@ -617,6 +617,17 @@ Decided for werk-flow/werkflow-planning#1127, on the amendment above.
 - **The responsible person counts for a defect only.** No other kind stores `responsibleEmployeeRecordId`, so another kind that names a person who is not there is accepted.
 - **A revision attached under another operation** is `idempotency_conflict`, as a measurement line's id that another line holds is. It is not among the failures that stay `retry`.
 
+## Amendment 2026-12-23: an app below the minimum version is asked to update
+
+Decided for werk-flow/werkflow-planning#701. It builds the server's side of [0013, "Versions and builds"](0013-native-mobile-app.md#versions-and-builds).
+
+- **New code `update_required`.** A phone app below its platform's minimum gets `426` with `retry` and `update_required` on every v1 address, before the server looks at its identity or its body. Nothing is written, and `retry` keeps the work on the phone. The native client owns the copy.
+- **Headers.** The app names itself in `X-WerkFlow-App-Platform` (`android` or `ios`), `X-WerkFlow-App-Version` (three numbers, such as `1.4.0`) and `X-WerkFlow-App-Build`. `@werkflow/contracts/app-headers` holds the names. No rule reads the build number. The over-the-air update id has no header until something reads it.
+- **The web is never gated.** It sends none of these headers, and a request without them goes on.
+- **What the server cannot read goes on too:** a missing or unknown platform, a missing version, or one that is not three numbers. Refusing it would lock out an app that may be new enough, and an update would not free it.
+- **Never authorization.** Whoever leaves the headers out passes, so no access decision depends on them.
+- **The minimums** are values in `lib/field-sync/app-version.ts`, one per platform. They start at the app's first version, which refuses none.
+
 ## Amendment 2026-12-25: a work pack's material line names its Lager and the job's totals
 
 Decided for werk-flow/werkflow-planning#1261, on [reading a job's field work pack](#amendment-2026-12-04-reading-a-jobs-field-work-pack).
