@@ -89,9 +89,17 @@ test('„Neuer Link“ keeps a refused name and number, then offers the finished
   await expect(share.getByText('ACDE-FGHJ', { exact: true })).toBeVisible();
   await share.getByRole('button', { name: 'Kopieren', exact: true }).click();
   await expect(share.getByRole('button', { name: 'Kopiert', exact: true })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    'Guten Tag,\n\nbitte schicken Sie uns Fotos:\nhttps://app.example.test/fotos#abc',
-  );
+  const message = share.getByText('Guten Tag,');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await message.textContent());
+  // The wrapped link fills its first line: a hyphen in it does not end the line early.
+  const firstLine = await message.locator('span').evaluate((link) => {
+    const line = link.getClientRects()[0];
+    const text = link.parentElement;
+    if (!line || !text) throw new Error('The link is rendered.');
+    const { paddingLeft, paddingRight } = getComputedStyle(text);
+    return line.width / (text.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight));
+  });
+  expect(firstLine).toBeGreaterThan(0.9);
 });
 
 test('„Erinnern“ stands only on a due customer and opens its link; a failure can be tried again', async ({
@@ -99,7 +107,7 @@ test('„Erinnern“ stands only on a due customer and opens its link; a failure
 }) => {
   await open(page, 1280);
   await expect(page.getByRole('button', { name: 'Erinnern', exact: true })).toHaveCount(1);
-  await expect(visibleText(page, '0170 5550101 · Link vom 20.12.2026')).toHaveCount(2);
+  await expect(visibleText(page, '0170 5550101 · Link vom 20.12.2026')).toBeVisible();
   await page.getByRole('button', { name: 'Erinnern', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Link für Renate Söllner', exact: true });
   await expect(dialog).toBeVisible();

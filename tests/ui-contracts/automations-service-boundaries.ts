@@ -1,11 +1,18 @@
 import type { ActionResult } from '@/lib/action-result';
 import type { CreatePhotoCaseInput, IssuedPhotoLink, PhotoCaseInput } from '@/lib/photo-cases/actions';
+import { photoLinkMessage } from '@/lib/photo-cases/link-message';
 import { holdWrite } from './held-write-boundary';
 
+// As long as a real link, with a hyphen in its host: it wraps on a phone.
+const URL = 'https://muster-app.example.test/fotos#Hq7TnB2xWm9RkLc4VdYp8sJfGz3aNe6uXtKb5rMwQh';
 const LINK: IssuedPhotoLink = {
-  url: 'https://app.example.test/fotos#abc',
-  message: 'Guten Tag,\n\nbitte schicken Sie uns Fotos:\nhttps://app.example.test/fotos#abc',
-  address: 'app.example.test/fotos',
+  url: URL,
+  message: photoLinkMessage({
+    url: URL,
+    sender: { name: 'Musterbetrieb Haustechnik GmbH', phone: '0221 5550100' },
+    further: false,
+  }),
+  address: 'muster-app.example.test/fotos',
   code: 'ACDEFGHJ',
 };
 
