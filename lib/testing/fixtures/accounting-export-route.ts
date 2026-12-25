@@ -26,9 +26,11 @@ async function download(query = `?stapel=${SKR03_EXPORT.id}`): Promise<Response>
 }
 async function expectRefusal(status: number, answer: object, query?: string): Promise<void> {
   const response = await download(query);
-  assert.deepEqual({ status: response.status, answer: await response.json() }, { status, answer });
+  const given: unknown = await response.json();
+  assert.deepEqual({ status: response.status, answer: given }, { status, answer });
   assert.equal(response.headers.get('Content-Disposition'), null);
 }
+const expectDatabaseNotAsked = (): void => assert.deepEqual(world.rpcCalls, []);
 
 // The database holds the batch in organization A only, as get_accounting_export does.
 world.rpc = ({ args }) =>
@@ -39,16 +41,16 @@ world.rpc = ({ args }) =>
 // Signed out, an employee, no membership: the database is not asked, whatever the query names.
 world.callerId = null;
 await expectRefusal(401, { error: 'not_authenticated' });
-assert.deepEqual(world.rpcCalls, []);
+expectDatabaseNotAsked();
 signInAs(world, 'employee');
 for (const query of [undefined, '', `?stapel=${SKR03_EXPORT.id}&organizationId=${ORGANIZATION_B}`]) {
   await expectRefusal(403, { error: 'not_authorized' }, query);
-  assert.deepEqual(world.rpcCalls, []);
+  expectDatabaseNotAsked();
 }
 signInAs(world, null);
 world.callerId = CALLER_ID;
 await expectRefusal(403, { error: 'no_active_org' });
-assert.deepEqual(world.rpcCalls, []);
+expectDatabaseNotAsked();
 
 const files = accountingExportFiles(SKR03_EXPORT);
 assert.ok(files.success);
@@ -66,7 +68,7 @@ for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
   for (const query of ['', '?stapel=', '?stapel=3']) {
     await expectRefusal(400, { error: 'invalid_input' }, query);
-    assert.deepEqual(world.rpcCalls, []);
+    expectDatabaseNotAsked();
   }
 
   // The same batch gives the same bytes, one file per DATEV format in one ZIP.

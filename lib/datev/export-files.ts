@@ -1,7 +1,7 @@
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import type { ActionFailure } from '@/lib/action-result';
 import { z } from '@/lib/zod';
-import { writeBookingBatch } from './booking-batch';
+import { writeBookingBatch, type DatevBooking } from './booking-batch';
 import { writePersonalAccounts, type DatevPersonalAccount } from './personal-accounts';
 
 /** What the files need of the batch that `get_accounting_export` answers; the rest is left out. */
@@ -71,6 +71,18 @@ function addressOf(partner: Partner): DatevPersonalAccount['address'] {
   };
 }
 
+const bookingOf = (item: AccountingExport['items'][number], text: string): DatevBooking => ({
+  amountCents: item.amount_cents,
+  side: item.side,
+  account: item.account_number,
+  contraAccount: item.contra_account_number,
+  taxKey: item.tax_key,
+  documentDate: item.document_date,
+  documentNumber: item.document_number,
+  text,
+  isReversal: item.is_reversal,
+});
+
 const personalAccountOf = (partner: Partner): DatevPersonalAccount => ({
   account: partner.account_number,
   holder:
@@ -117,18 +129,8 @@ export function accountingExportFiles(detail: unknown): ExportFilesResult {
     periodTo: batch.period_to,
     label: `WerkFlow ${batch.number}`,
     reversalStyle: batch.mapping.reversal_style,
-    bookings: batch.items.map((item) => ({
-      amountCents: item.amount_cents,
-      side: item.side,
-      account: item.account_number,
-      contraAccount: item.contra_account_number,
-      taxKey: item.tax_key,
-      documentDate: item.document_date,
-      documentNumber: item.document_number,
-      // A name has at most 50 of the 60 characters. A person's first name could pass them, so it stays out.
-      text: nameOf.get(item.account_number) ?? '',
-      isReversal: item.is_reversal,
-    })),
+    // A name has at most 50 of the 60 characters. A person's first name could pass them, so it stays out.
+    bookings: batch.items.map((item) => bookingOf(item, nameOf.get(item.account_number) ?? '')),
   });
   if (!bookings.success) return { ...bookings, file: 'bookings' };
   const stated = batch.totals.customer_invoice;
