@@ -39,5 +39,26 @@
     "components/loading-states/ki-page-skeleton.tsx"
   ],
   "employee-ki-start-leer": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"]
+  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
+  "buero-bestellung": [
+    "app/(app)/inventar/bestellungen/[orderId]/page.tsx",
+    "components/inventar/order-detail-view.tsx",
+    "components/inventar/order-lines.tsx",
+    "components/inventar/goods-receipt-history.tsx",
+    "components/loading-states/purchase-order-page-skeleton.tsx"
+  ],
+  "buero-warenkorb": [
+    "app/(app)/inventar/warenkoerbe/[basketId]/page.tsx",
+    "components/inventar/ids-basket-takeover.tsx",
+    "components/inventar/ids-basket-record.tsx",
+    "components/inventar/ids-basket-line.tsx",
+    "components/inventar/ids-basket-omd-lookup.tsx",
+    "components/loading-states/ids-basket-page-skeleton.tsx"
+  ],
+  "buero-zaehlung": [
+    "app/(app)/inventar/zaehlung/[countId]/page.tsx",
+    "components/inventar/stock-count-view.tsx",
+    "components/inventar/stock-count-results.tsx",
+    "components/loading-states/stock-count-page-skeleton.tsx"
+  ]
 }
