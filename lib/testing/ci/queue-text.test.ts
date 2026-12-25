@@ -11,7 +11,7 @@ const pull = (files: QueueCandidate['files'], change: Partial<QueueCandidate> = 
   files,
   ...change,
 });
-const NOT_TEXT = 'its diff is not text alone; queue it with gh pr merge <n> --squash --auto';
+const NOT_TEXT = 'its diff is not text alone; queue it the ordinary way';
 const doc = { filename: 'docs/technical/testing.md' };
 
 test('a ready pull request of text alone may jump', () => {

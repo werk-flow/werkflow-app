@@ -29,7 +29,6 @@ export function jumpRefusal(
   if (paths.includes('AGENTS.md')) return 'the owner merges a change to AGENTS.md';
   if (pull.labels.some(({ name }) => name === 'ci-budget-held'))
     return 'ci-alert holds it and queues it when its turn comes';
-  if (!isTextOnly(paths, tailwindScans))
-    return 'its diff is not text alone; queue it with gh pr merge <n> --squash --auto';
+  if (!isTextOnly(paths, tailwindScans)) return 'its diff is not text alone; queue it the ordinary way';
   return undefined;
 }
