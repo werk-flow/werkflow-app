@@ -55,8 +55,8 @@ test('the work rows filter by state, take their order from the filter and keep t
   await openContractFixture(page, 'customer-work', { stylesheet: true });
   const work = page.getByRole('region', { name: 'Aufträge & Projekte' });
   const unfinished = work.getByRole('link');
-  // Pumpe tauschen is planned first, but its visit comes last.
-  await expect(unfinished).toHaveText([/Pumpe tauschen/, /Badsanierung/, /Ventil dichten/]);
+  // What comes next stands first. Pumpe tauschen is planned first, but its visit comes last.
+  await expect(unfinished).toHaveText([/Ventil dichten/, /Badsanierung/, /Pumpe tauschen/]);
   await expect(unfinished.filter({ hasText: 'Pumpe tauschen' })).toContainText(
     'Nächster Einsatz Do., 10.12.',
   );
@@ -72,13 +72,13 @@ test('the work rows filter by state, take their order from the filter and keep t
   // The page is one customer's: its filter does not ask for the customer again.
   await expect(order.getByRole('combobox', { name: 'Kunde' })).toHaveCount(0);
   await order.getByRole('combobox', { name: 'Reihenfolge' }).click();
-  await page.getByRole('option', { name: 'Aufsteigend' }).click();
-  await expect(unfinished).toHaveText([/Ventil dichten/, /Badsanierung/, /Pumpe tauschen/]);
+  await page.getByRole('option', { name: 'Absteigend' }).click();
+  await expect(unfinished).toHaveText([/Pumpe tauschen/, /Badsanierung/, /Ventil dichten/]);
   await order.getByRole('combobox', { name: 'Sortieren nach' }).click();
   // The page leaves the customer out of its rows, so it is no order either.
   await expect(page.getByRole('option', { name: 'Kunde', exact: true })).toHaveCount(0);
   await page.getByRole('option', { name: 'Titel / Beschreibung' }).click();
-  await expect(unfinished).toHaveText([/Badsanierung/, /Pumpe tauschen/, /Ventil dichten/]);
+  await expect(unfinished).toHaveText([/Ventil dichten/, /Pumpe tauschen/, /Badsanierung/]);
 
   await work.getByRole('button', { name: '1 Auftrag im Projekt, 0 erledigt' }).click();
   await expect(work.getByRole('link', { name: /Wanne setzen/ })).toBeVisible();

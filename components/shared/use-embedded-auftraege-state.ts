@@ -37,7 +37,8 @@ export function useEmbeddedAuftraegeListState() {
   const [activeSearch, setActiveSearch] = useState('');
   const [activeFilters, setActiveFilters] = useState<FilterState>(EMPTY_FILTER_STATE);
   const [activeSortCol, setActiveSortCol] = useState<SortColumn>('datum');
-  const [activeSortDir, setActiveSortDir] = useState<'asc' | 'desc'>('desc');
+  // Open work starts with what comes next, the Parkplatz and the Archiv with the latest.
+  const [activeSortDir, setActiveSortDir] = useState<'asc' | 'desc'>('asc');
 
   const [parkplatzSearch, setParkplatzSearch] = useState('');
   const [parkplatzFilters, setParkplatzFilters] = useState<FilterState>(EMPTY_FILTER_STATE);
