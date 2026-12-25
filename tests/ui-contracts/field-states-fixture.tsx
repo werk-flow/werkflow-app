@@ -32,7 +32,7 @@ const CONTROLS: Record<string, ReactElement> = {
       </SelectContent>
     </Select>
   ),
-  Suchauswahl: <SearchableSelect options={[]} value="" onValueChange={noop} />,
+  Suchauswahl: <SearchableSelect options={[]} value="" onChange={noop} />,
   Datum: <DatePicker value={undefined} onChange={noop} />,
   Uhrzeit: <TimeInput value="" onChange={noop} />,
   Dauer: <DurationHoursInput value="" onChange={noop} />,
@@ -49,16 +49,16 @@ const CONTROLS: Record<string, ReactElement> = {
 
 /** Every kind of field with a refused value, in the form layout and outside it. */
 export function InvalidFieldsFixture(): ReactElement {
-  const densities: Array<[string, FieldProps['density']]> = [
-    ['Formular', 'form'],
-    ['Kompakt', undefined],
+  const layouts: Array<[string, Pick<FieldProps, 'density'>]> = [
+    ['Formular', { density: 'form' }],
+    ['Kompakt', {}],
   ];
   return (
     <>
-      {densities.map(([name, density]) => (
+      {layouts.map(([name, layout]) => (
         <section key={name} aria-label={`Abgelehnte Felder ${name}`} className="grid gap-4 p-4">
           {Object.entries(CONTROLS).map(([label, control]) => (
-            <Field key={label} label={label} density={density} error="Prüfe die Angabe.">
+            <Field key={label} label={label} {...layout} error="Prüfe die Angabe.">
               {control}
             </Field>
           ))}
