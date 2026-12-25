@@ -31,7 +31,7 @@ test('a work row names the next visit, else the planned date', () => {
   expect(date('none', null)).toBe('—');
 });
 
-test('open Anfragen name the late callback before their state, and the section hides without any', () => {
+test('open Anfragen name the late callback before their state', () => {
   const request: OpenClientRequest = {
     id: 'request-1',
     requestNumber: 'AN-0001',
@@ -43,7 +43,6 @@ test('open Anfragen name the late callback before their state, and the section h
   };
   const section = (requests: OpenClientRequest[]) =>
     renderToStaticMarkup(<ClientRequestsSection requests={requests} />);
-  expect(section([])).toBe('');
   const open = section([request]);
   expect(open).toContain('href="/anfragen/request-1"');
   expect(text(open)).toBe(

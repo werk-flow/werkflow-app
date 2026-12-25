@@ -2,8 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { textInDom } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
-// Archiving a contact or a work site moves the row in the first frame and
-// marks only that row. A refusal restores it with the reason; an acceptance
+// Archiving a contact or a work site from its dialog moves the row in the
+// first frame and marks only that row. A refusal restores it with the reason; an acceptance
 // keeps it archived once the refreshed route props arrive.
 test.beforeEach(async ({ page }) => {
   // Runs in real time; the refresh-timeout contract moves it forward.
@@ -16,37 +16,51 @@ async function openRoles(page: Page): Promise<Locator> {
   return page.getByRole('dialog', { name: 'Rollen am Einsatzort' });
 }
 
+/** Archives the one active row from its edit dialog. The row leaves and only its own controls wait. */
+async function archive(page: Page, entity: 'Ansprechpartner' | 'Einsatzort'): Promise<void> {
+  const edit = page.getByRole('main').getByRole('button', { name: `${entity} bearbeiten`, exact: true });
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: `${entity} bearbeiten` });
+  await dialog.getByRole('button', { name: 'Archivieren', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toHaveCount(0);
+}
+
 test('a refused contact archive returns the contact with the reason', async ({ page }) => {
   const main = page.getByRole('main');
-  const archive = main.getByRole('button', { name: 'Ansprechpartner archivieren', exact: true });
-  const restore = main.getByRole('button', { name: 'Ansprechpartner wiederherstellen', exact: true });
-  await archive.click();
-  await expect(archive).toHaveCount(0);
-  await expect(restore).toBeDisabled();
+  const archived = main.getByRole('button', { name: 'Archiviert (1)', exact: true });
+  await archive(page, 'Ansprechpartner');
+  await archived.click();
+  await expect(
+    main.getByRole('button', { name: 'Ansprechpartner wiederherstellen', exact: true }),
+  ).toBeDisabled();
   await expectHeldWrite(page, 'update-client-contact');
   await expect(main.getByRole('button', { name: 'Einsatzort bearbeiten', exact: true })).toBeEnabled();
   await expect(main.getByRole('alert')).toHaveCount(0);
 
   await answerHeldWrite(page, 'not_authorized');
-  await expect(archive).toBeEnabled();
-  await expect(restore).toHaveCount(0);
-  await expect(main.getByRole('alert')).toHaveText('Du hast keine Berechtigung für diese Aktion.');
+  await expect(main.getByRole('button', { name: 'Ansprechpartner bearbeiten', exact: true })).toBeEnabled();
+  await expect(archived).toHaveCount(0);
+  // The reason stands with the contacts, not with the sites.
+  await expect(main.getByRole('region', { name: 'Ansprechpartner' }).getByRole('alert')).toHaveText(
+    'Du hast keine Berechtigung für diese Aktion.',
+  );
+  await expect(main.getByRole('alert')).toHaveCount(1);
   expect(await page.evaluate(() => window.uiContractClientRelations.contacts[0]?.isActive)).toBe(true);
 });
 
 test('an accepted site archive stays archived after the route refresh', async ({ page }) => {
   const main = page.getByRole('main');
-  const archive = main.getByRole('button', { name: 'Einsatzort archivieren', exact: true });
   const restore = main.getByRole('button', { name: 'Einsatzort wiederherstellen', exact: true });
-  await archive.click();
-  await expect(archive).toHaveCount(0);
+  await archive(page, 'Einsatzort');
+  await main.getByRole('button', { name: 'Archiviert (1)', exact: true }).click();
   await expect(restore).toBeDisabled();
   await expectHeldWrite(page, 'update-client-site');
   await expect(main.getByRole('button', { name: 'Ansprechpartner bearbeiten', exact: true })).toBeEnabled();
 
   await answerHeldWrite(page, null);
   await expect(restore).toBeEnabled();
-  await expect(archive).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Einsatzort bearbeiten', exact: true })).toHaveCount(0);
   await expect(main.getByRole('alert')).toHaveCount(0);
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
 });

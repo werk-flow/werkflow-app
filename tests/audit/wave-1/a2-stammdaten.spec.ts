@@ -13,7 +13,7 @@ import {
   openContactRoleSuggestions,
   CUSTOMER_TEXT,
   customerDialogField,
-  customerNumberField,
+  customerNumberValue,
   openSeededCustomerDetail,
   restoreCustomerRelation,
   setCustomerNumber,
@@ -169,7 +169,7 @@ test.describe('A2 Kundenstamm @AUDIT-W1-A2', () => {
     await expect(visibleText(adminPage, CUSTOMER_TEXT.customerNumberTaken)).toBeVisible();
     await adminPage.reload();
     expect(await getCustomerNumber(world.orgId, secondCustomer)).toBeNull();
-    await expect(customerNumberField(adminPage)).toContainText('—');
+    await expect(customerNumberValue(adminPage)).toHaveText('—');
   });
 
   test('A2-06: Projektvorgaben vererben sich, Auftrag darf abweichen und Kundenwechsel erhält Kinder', async ({
