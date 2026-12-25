@@ -39,6 +39,11 @@ const MEASURED_GROUP_PREFIX = 'audit:performance:';
 const VISUAL_REFERENCE_GROUP = 'audit:visual';
 const RENDERS_NOTHING =
   /^(?:(?:docs|scripts|ci|eslint-rules|\.github|\.claude|\.agents|\.codex|\.t3|supabase\/tests|lib\/docs)\/|(?:bunfig\.toml|eslint\.config\.mjs|knip\.ts|\.prettierrc\.json|\.prettierignore|\.editorconfig|\.coderabbit\.yaml|\.gitattributes|\.gitignore|t3\.json|vercel\.json|package-lock\.json)$)|\.md$/;
+/**
+ * What judges the lab counts, with their references: a change to it runs both lab groups. #1475 set a
+ * reference from an older build, its queue run selected no lab group, and every later one failed.
+ */
+const LAB_GATE = /^lib\/testing\/lab-[\w-]+\.(?:ts|json)$/;
 /** The browser groups that prove the runner itself: a runner or tooling change runs them. */
 export const RUNNER_PILOTS: ReadonlySet<string> = new Set(['golden:p1-24a', 'audit:wave-3:p1-24a']);
 const ORCHESTRATION_INPUTS =
@@ -80,13 +85,15 @@ export function runnerPilotInputs(groupId: string, files: readonly string[]): st
 }
 
 /**
- * Test support a module loads by directory at run time, which no import names: the open
+ * Test support a module loads by directory at run time, which no import names, such as the open
  * acceptance sets, one file each (tests/audit/support/acceptance-sets.ts). A group that executes
  * the module executes every file of the directory, and a changed path under it selects that
  * group, a deleted file included.
  */
 export const RUNTIME_LOADED_SUPPORT: Readonly<Record<string, string>> = {
   'tests/audit/support/acceptance-sets.ts': 'tests/audit/support/acceptance-sets/',
+  // One file per converted page of the drift guard.
+  'lib/testing/drift/converted.ts': 'lib/testing/drift/converted/',
   // Playwright reads each visual reference, image and text, by its path.
   'tests/audit/visual/references.spec.ts': 'tests/audit/visual/references.spec.ts-snapshots/',
 };
@@ -169,6 +176,7 @@ function browserSelection(input: ReturnType<typeof browserInput>, group: Indexed
   // A shared fixture also runs the integration pilots; besides them only the critical journeys run,
   // and a lab group that imports it, because its counts are measured through the fixture.
   if (input.runner) return trigger === 'product' ? ownSupport : criticalSupport;
+  if (trigger === 'product' && LAB_GATE.test(input.file)) return 'Lab counts: their gate changed';
   if (input.testInput) return ownSupport ?? criticalSupport;
   if (input.product && trigger === 'critical') return `Critical journey: ${input.product} changed`;
   if (input.product && trigger === 'product') return `Lab counts: ${input.product} changed`;
@@ -185,7 +193,7 @@ function browserSelection(input: ReturnType<typeof browserInput>, group: Indexed
  * mode selects the cheap gates and the browser groups each `changeTrigger`
  * names: the critical journeys for any product, migration, dependency or
  * shared test support change, the lab groups for the same except shared test
- * support, permission groups by declared scope, the core table, and any group
+ * support and for their own gate, permission groups by declared scope, the core table, and any group
  * whose own test code changed. When a browser group's latest result
  * failed or was blocked, it selects those browser groups and the groups whose
  * own test code changed instead (repair mode), unless the merge base is new.

@@ -4,11 +4,19 @@ import {
   buildTimelinePage,
   decodeTimelineCursor,
   isFollowUpOverdue,
+  isStoredPreference,
+  isStoredSettings,
   isTimelineCursorSafe,
   resolveCommunicationGuidance,
   timelineItemKey,
 } from './resolution';
-import type { CommunicationPreference, CommunicationSettings, TimelineItem } from './types';
+import type {
+  CommunicationPreference,
+  CommunicationPreferenceInput,
+  CommunicationSettings,
+  CommunicationSettingsInput,
+  TimelineItem,
+} from './types';
 
 function timelineItem(
   stableKey: string,
@@ -263,5 +271,56 @@ describe('communication guidance', () => {
       ],
     });
     expect(result).toEqual({ state: 'unknown', source: 'unconfigured', warnings: [] });
+  });
+});
+
+describe('a repeated save', () => {
+  test('is stored only with every value of the settings, by the same person', () => {
+    const input = {
+      preferredContactId: 'contact-1',
+      preferredChannel: 'phone',
+      doNotContactInstruction: 'Nur nach Rücksprache anrufen.',
+      contactTimeNote: 'Ab 8 Uhr',
+      languageNote: 'Englisch',
+      accessibilityNote: 'Schwerhörig',
+      sourceNote: 'Telefonat',
+    } satisfies Required<CommunicationSettingsInput>;
+    const stored: CommunicationSettings = { ...SETTINGS, ...input };
+    expect(isStoredSettings(stored, input, 'user-1')).toBe(true);
+    expect(isStoredSettings(SETTINGS, {}, 'user-1')).toBe(true);
+    expect(isStoredSettings(stored, input, 'user-2')).toBe(false);
+    expect(isStoredSettings(null, input, 'user-1')).toBe(false);
+    for (const field of Object.keys(input)) {
+      expect({ field, same: isStoredSettings(stored, { ...input, [field]: undefined }, 'user-1') }).toEqual({
+        field,
+        same: false,
+      });
+    }
+  });
+
+  test('is stored only with every value of one preference, by the same person', () => {
+    const input = {
+      contactId: 'contact-1',
+      channel: 'phone',
+      purpose: 'marketing',
+      state: 'allowed',
+      sourceNote: 'Telefonat',
+    } satisfies CommunicationPreferenceInput;
+    const stored = [preference({}), preference({ ...input, id: 'preference-2' })];
+    expect(isStoredPreference(stored, input, 'user-1')).toBe(true);
+    expect(isStoredPreference(stored, input, 'user-2')).toBe(false);
+    const changes: Partial<CommunicationPreferenceInput>[] = [
+      { contactId: undefined },
+      { channel: 'email' },
+      { purpose: 'commercial_required' },
+      { state: 'disallowed' },
+      { sourceNote: undefined },
+    ];
+    for (const change of changes) {
+      expect({ change, same: isStoredPreference(stored, { ...input, ...change }, 'user-1') }).toEqual({
+        change,
+        same: false,
+      });
+    }
   });
 });

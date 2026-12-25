@@ -4,7 +4,13 @@
 // another organization is refused by the one call that names the caller's. A
 // saved follow-up answers a success.
 import assert from 'node:assert/strict';
-import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+} from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
 const ownClientId = '83000000-0000-4000-8000-000000000001';
@@ -76,6 +82,51 @@ await assertRefused(world, [update], { success: false, error: 'update_failed' },
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
 await assertRefused(world, [transition], { success: false, error: 'transition_failed' }, 'one-call');
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
+
+// A repeat after a lost answer writes nothing when the caller's own save already holds the values, and
+// writes when it does not: a colleague's save, or other values.
+refuseForeignIds(world, new Map());
+const settingsRow = {
+  id: '83000000-0000-4000-8000-000000000005',
+  organization_id: ORGANIZATION_A,
+  client_id: ownClientId,
+  preferred_contact_id: null,
+  preferred_channel: 'email',
+  do_not_contact_instruction: null,
+  contact_time_note: null,
+  language_note: null,
+  accessibility_note: null,
+  source_note: null,
+  updated_by: CALLER_ID,
+  updated_at: '2026-11-02T09:00:00.000Z',
+};
+const preferenceRow = {
+  id: '83000000-0000-4000-8000-000000000006',
+  organization_id: ORGANIZATION_A,
+  client_id: ownClientId,
+  contact_id: null,
+  ...preference,
+  source_note: null,
+  updated_by: CALLER_ID,
+  updated_at: '2026-11-02T09:00:00.000Z',
+};
+const writesOf = async (updatedBy: string, repeat: boolean, state: 'allowed' | 'disallowed') => {
+  world.tables.client_communication_settings = [{ ...settingsRow, updated_by: updatedBy }];
+  world.tables.client_communication_preferences = [{ ...preferenceRow, updated_by: updatedBy }];
+  world.rpcCalls.length = 0;
+  const preferredChannel = state === 'disallowed' ? 'email' : 'phone';
+  const saves = [
+    await saveCustomerCommunicationSettings(ownClientId, { preferredChannel }, repeat),
+    await saveCustomerCommunicationPreference(ownClientId, { ...preference, state }, repeat),
+  ];
+  assert.deepEqual(saves, [{ success: true }, { success: true }]);
+  return world.rpcCalls.map((call) => call.name);
+};
+const bothWrites = ['save_client_communication_settings', 'set_client_communication_preference'];
+assert.deepEqual(await writesOf(CALLER_ID, true, 'disallowed'), []);
+assert.deepEqual(await writesOf(CALLER_ID, false, 'disallowed'), bothWrites);
+assert.deepEqual(await writesOf(CALLER_ID, true, 'allowed'), bothWrites);
+assert.deepEqual(await writesOf(ownerUserId, true, 'disallowed'), bothWrites);
 
 // Once the follow-up is saved the answer is a success, also when every read behind the write would fail:
 // a reported failure makes the office create it again.
