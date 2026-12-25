@@ -34,6 +34,8 @@ export const ben = { userId: BEN, organizationId: ORGANIZATION };
 
 /** The clock as the server last answered it: Anna works, version 3. */
 export const clock = { state: { ...WORKING, organizationId: ORGANIZATION }, readAt: new Date(0) };
+/** When the server confirmed that clock. Its shift would be unusually long a day later, so a test about it runs then. */
+export const CONFIRMED = new Date(ownClockAnswer.confirmedAt);
 export const BREAK = { kind: 'break', allocationKind: 'none' } as const;
 
 const envelopeSchema = fieldSyncEnvelopeSchema.extend({ payload: timeTransitionPayloadSchema });
@@ -92,6 +94,8 @@ export function app(phone = newPhone()) {
       kind: 'session',
       tokens: email.startsWith('ben') ? tokensOf(BEN, 'ben') : tokensOf(ANNA, 'anna'),
     }),
+    // Only a test that lets hours pass renews a token, and it does so without signal.
+    refresh: async () => ({ kind: 'offline' }),
   });
   const device = createDeviceStore(phone.database.parts);
   const store = createOutboxStore(device);
@@ -149,7 +153,7 @@ export function app(phone = newPhone()) {
   const unsent = createUnsentTime({
     session,
     store,
-    send: outbox.send,
+    outbox,
     confirmed: () => clockOfPhone.confirmed(),
   });
   const clockOfPhone = createClock({
@@ -161,7 +165,13 @@ export function app(phone = newPhone()) {
     unsent,
     phoneClock,
   });
-  const leaving = createLeaving({ session, store, checkAccess: client.checkAccess, send: outbox.send });
+  const leaving = createLeaving({
+    session,
+    store,
+    checkAccess: client.checkAccess,
+    send: outbox.send,
+    clock: clockOfPhone,
+  });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');

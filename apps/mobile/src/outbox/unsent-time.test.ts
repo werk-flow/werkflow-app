@@ -191,6 +191,72 @@ describe('„Löschen“', () => {
     expect(await operationsOf()).toEqual([]);
   });
 
+  /** Two taps past their seven days: the person may delete them, and the app still sends the first. */
+  async function sendInFlight() {
+    const phone = await stoppedBy(REFUSED, 0);
+    const reply = Promise.withResolvers<Reply>();
+    phone.server.reply = () => reply.promise;
+    const capturedAt = new Date(NOW.getTime() - 8 * 24 * 60 * 60_000);
+    const [first, second] = [phone.press('switch', BREAK), phone.press('end')];
+    for (const tap of [first, second]) await phone.outbox.save({ ...tap, capturedAt });
+    await quiet();
+    expect(phone.sentIds()).toEqual([first.operationId]);
+    expect(phone.statuses()[0]).toEqual([first.operationId, 'failed']);
+    let removed: boolean | undefined;
+    const removal = phone.unsent.remove(phone.shown()).then((answer) => (removed = answer));
+    await quiet();
+    expect(removed).toBeUndefined();
+    return { ...phone, reply, removal, first: first.operationId, second: second.operationId };
+  }
+
+  test('waits for a send in flight, and nothing it names is sent after it', async () => {
+    const { reply, removal, first, sentIds, operationsOf } = await sendInFlight();
+    reply.resolve(accepted(4));
+    expect(await removal).toBe(true);
+    await quiet();
+    expect(sentIds()).toEqual([first]);
+    expect(await operationsOf()).toEqual([]);
+  });
+
+  test('that fails after its wait says so, and what stayed is sent', async () => {
+    const { phone, reply, removal, first, second, sentIds } = await sendInFlight();
+    let deletions = 0;
+    phone.database.phone.meddle = (sql) => {
+      if (!sql.startsWith('DELETE FROM time_events')) return;
+      deletions += 1;
+      if (deletions === 2) throw new Error('disk I/O error');
+    };
+    reply.resolve(accepted(4));
+    expect(await removal).toBe(false);
+    await quiet();
+    expect(sentIds()).toEqual([first, second]);
+  });
+
+  test('deletes nothing once the session ended in its wait', async () => {
+    const { session, removal, first, second, operationsOf } = await sendInFlight();
+    session.signOutHere();
+    expect(await removal).toBe(false);
+    expect(await operationsOf()).toEqual([first, second]);
+  });
+
+  test('what stays goes on from the last recorded tap, not from a clock the server answered before it', async () => {
+    const { unsent, server, clock, shown, outbox, press, tap, sentIds } = await stoppedBy(REFUSED, 0);
+    await clock.refresh();
+    setSystemTime(new Date(NOW.getTime() + 60_000));
+    server.clock = () => new Response('', { status: 503 });
+    const refused = press('end');
+    server.reply = ({ operationId }) => (operationId === refused.operationId ? REFUSED : accepted(4));
+    await tap('switch');
+    await outbox.save(refused);
+    await quiet();
+    const late = await tap('switch');
+    server.sent.length = 0;
+    expect(await unsent.remove(shown().slice(0, 1))).toBe(true);
+    await quiet();
+    expect(sentIds()).toEqual([late]);
+    expect(server.sent[0]?.payload.expectedVersion).toBe(4);
+  });
+
   test('the notes of a wrong clock, a later tap included, go together and none is ever sent', async () => {
     const { unsent, ids, tap, shown, session, sentIds, operationsOf } = await stoppedBy(WRONG_CLOCK);
     const later = await tap('switch');

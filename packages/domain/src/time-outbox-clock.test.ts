@@ -52,6 +52,33 @@ test('a read from before the last recorded event never replaces the clock that h
   expect(outboxWithClock(recorded ?? EMPTY, WORKER, { state: WORKING, readAt: at(9) }, 'one')).toBeNull();
 });
 
+test('an answer applied while the phone’s clock was ahead does not refuse the reads after it was set right', () => {
+  const end = { kind: 'recorded', state: { sessionId: null, segmentId: null, version: null } } as const;
+  const ahead = outboxAfterAnswer(tapped(), WORKER, 'end', end, at(300)) ?? EMPTY;
+  const fresh = { state: WORKING, readAt: at(12) };
+  expect(outboxWithClock(ahead, WORKER, fresh, 'one', at(12))?.clock?.base?.status).toBe('working');
+  const next = outboxWithEvent(
+    ahead,
+    WORKER,
+    {
+      command: {
+        operationId: 'break',
+        action: 'switch',
+        selection: { kind: 'break', allocationKind: 'none' },
+        expectedSessionId: WORKING.sessionId,
+        expectedVersion: 5,
+      },
+      base: WORKING,
+      readAt: at(12),
+      capturedAt: at(13),
+      triedOnline: false,
+      wipeGeneration: 'one',
+    },
+    at(13),
+  );
+  expect(next?.events[0]?.expected).toEqual({ sessionId: WORKING.sessionId, version: 5 });
+});
+
 test('events that wait keep the clock they stand on', () => {
   expect(outboxWithClock(tapped(), WORKER, { state: CLOCKED_OUT, readAt: at(20) }, 'one')).toBeNull();
 });

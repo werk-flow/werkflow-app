@@ -6,7 +6,7 @@ import { AppState } from 'react-native';
 import { createFieldSyncClient } from '@/api/field-sync-client';
 import { createClock } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
-import { createLeaving, type LeavingChoice, type LeavingQuestion } from '@/outbox/leaving';
+import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime } from '@/outbox/unsent-time';
@@ -45,7 +45,7 @@ const outbox = createOutbox({ session, client, store: outboxStore, createId: ran
 const unsentTime = createUnsentTime({
   session,
   store: outboxStore,
-  send: outbox.send,
+  outbox,
   confirmed: () => clock.confirmed(),
 });
 const clock = createClock({
@@ -62,15 +62,15 @@ const leaving = createLeaving({
   store: outboxStore,
   checkAccess: client.checkAccess,
   send: outbox.send,
+  clock,
 });
 
-type Ask = (question: LeavingQuestion) => Promise<LeavingChoice>;
-/** Signs this phone out, after `ask` when time of the person is still unsent. */
-export const signOutHere = (ask: Ask): Promise<boolean> =>
-  leaving({ scope: 'person', ask, leave: session.signOutHere });
-/** Whether the person may go to the organization `to`: nothing of the one they are in is unsent, or they go anyway. */
-export const mayChangeOrganization = (to: string, ask: Ask): Promise<boolean> =>
-  leaving({ scope: 'organization', to, ask, leave: () => undefined });
+/** Signs this phone out, after the questions about time of the person that is not saved or not sent. */
+export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
+  leaving({ scope: 'person', ...questions, leave: session.signOutHere });
+/** Whether the person may go to the organization `to`: no time of the one they are in waits here, or they go anyway. */
+export const mayChangeOrganization = (to: string, questions: LeavingQuestions): Promise<boolean> =>
+  leaving({ scope: 'organization', to, ...questions, leave: () => undefined });
 
 export const { wipe } = session;
 export const { checkAccess, chooseOrganization } = client;

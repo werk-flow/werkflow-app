@@ -1,3 +1,4 @@
+import type { createClock } from '@/clock/clock';
 import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
 import type { AppSession } from '@/session/session';
 import { StoreRefusedError } from '@/store/device-store';
@@ -11,13 +12,21 @@ export type LeavingQuestion = {
   tried: boolean;
 };
 /** `leave` keeps the events on the phone for their person. No choice deletes them. */
-export type LeavingChoice = 'send' | 'leave' | 'stay';
+type LeavingChoice = 'send' | 'leave' | 'stay';
 
-/** `person` ends the session, in each of their organizations. `organization` only leaves the one they are in, for `to`. */
-type Leaving = ({ scope: 'person' } | { scope: 'organization'; to: string }) & {
+/** What the question about a tap that only the open app holds knows: whether the phone may save it now. */
+export type UnsavedQuestion = { canSave: boolean };
+/** `leave` loses the tap. */
+type UnsavedChoice = 'save' | 'leave' | 'stay';
+
+export type LeavingQuestions = {
+  /** Asked first, when the phone's store did not take the last tap. */
+  askUnsaved: (question: UnsavedQuestion) => Promise<UnsavedChoice>;
   ask: (question: LeavingQuestion) => Promise<LeavingChoice>;
-  leave: () => void;
 };
+/** `person` ends the session, in each of their organizations. `organization` only leaves the one they are in, for `to`. */
+type Leaving = ({ scope: 'person' } | { scope: 'organization'; to: string }) &
+  LeavingQuestions & { leave: () => void };
 
 /** How long the person's tap waits for the phone's store before the question opens without its answer. */
 const STORE_WAIT_MS = 3000;
@@ -42,11 +51,13 @@ export function createLeaving({
   store,
   checkAccess,
   send,
+  clock,
 }: {
   session: AppSession;
   store: OutboxStore;
   checkAccess: () => Promise<void>;
   send: () => Promise<void>;
+  clock: Pick<ReturnType<typeof createClock>, 'state' | 'saveAgain'>;
 }) {
   let taps = 0;
 
@@ -54,6 +65,25 @@ export function createLeaving({
   async function sendNow(): Promise<void> {
     if (session.binding()?.organizationId === null) await checkAccess();
     await send();
+  }
+
+  /** Offers to save the tap that only the open app holds. Answers whether the person still wants to leave. */
+  async function saveTap(
+    askUnsaved: LeavingQuestions['askUnsaved'],
+    isWanted: () => boolean,
+  ): Promise<boolean> {
+    while (clock.state().unsaved) {
+      if ((await session.opened(isWanted)) === null) return false;
+      const now = clock.state();
+      if (!now.unsaved) break;
+      const choice = await askUnsaved({ canSave: now.wrongClock !== 'refused' });
+      if (choice === 'stay' || !isWanted()) return false;
+      if (choice === 'leave') return true;
+      // With signal the tap is then with the server, and the next question need not name it.
+      if (await clock.saveAgain()) await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
+      if (!isWanted()) return false;
+    }
+    return true;
   }
 
   /**
@@ -68,12 +98,15 @@ export function createLeaving({
     // The session may end by itself during each wait, and the next one is not this tap's to end, not even the
     // same person's. The server naming the organization, or changing it, ends nothing here.
     const isWanted = (): boolean => tap === taps && session.binding()?.signIn === signIn;
+    const isThere = (): boolean =>
+      leaving.scope === 'organization' && leaving.to === session.binding()?.organizationId;
+    if (!isThere() && !(await saveTap(leaving.askUnsaved, isWanted))) return false;
     let tried = false;
     for (;;) {
       const binding = session.binding();
       if (!binding || !isWanted()) return false;
       const { userId, organizationId } = binding;
-      if (leaving.scope === 'organization' && leaving.to === organizationId) {
+      if (isThere()) {
         leave();
         return true;
       }

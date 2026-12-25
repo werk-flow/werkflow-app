@@ -5,29 +5,34 @@ import {
   LEAVE_ANYWAY,
   leavingWords,
   NEW_STORE_QUESTION,
+  unsavedWords,
   type LeavingWay,
+  type LeavingWords,
 } from '@/messages';
-import type { LeavingChoice, LeavingQuestion } from '@/outbox/leaving';
+import type { LeavingQuestions } from '@/outbox/leaving';
 
 // The phone's own dialogs: they are read out, follow its text size and theme, and the back button closes them.
 
-/** What a person decides about unsent time before they sign out, hand the phone over or change the organization. */
-export const askBeforeLeaving =
-  (way: LeavingWay) =>
-  (question: LeavingQuestion): Promise<LeavingChoice> =>
-    new Promise((resolve) => {
-      const { title, message, send } = leavingWords(way, question);
+/** The questions before a person signs out, hands the phone over or changes the organization. */
+export function questionsBefore(way: LeavingWay): LeavingQuestions {
+  const choose = <Step extends string>({ title, message, propose }: LeavingWords, step: Step) =>
+    new Promise<Step | 'leave' | 'stay'>((resolve) => {
       Alert.alert(
         title,
         message,
         [
           { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
-          ...(send ? [{ text: send, isPreferred: true, onPress: () => resolve('send') }] : []),
+          ...(propose ? [{ text: propose, isPreferred: true, onPress: () => resolve(step) }] : []),
           { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
         ],
         { cancelable: true, onDismiss: () => resolve('stay') },
       );
     });
+  return {
+    askUnsaved: (question) => choose(unsavedWords(way, question), 'save'),
+    ask: (question) => choose(leavingWords(way, question), 'send'),
+  };
+}
 
 /** Whether the person really wants to lose what the phone holds and cannot read. */
 export const confirmNewStore = (): Promise<boolean> =>
