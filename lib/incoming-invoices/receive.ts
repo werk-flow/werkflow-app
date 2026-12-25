@@ -7,6 +7,7 @@ import { getManageableDocument, type AuthorizedDocumentContext } from '@/lib/doc
 import { revalidateDocuments } from '@/lib/documents/write-support';
 import { logError } from '@/lib/logging';
 import { readStorageObject } from '@/lib/storage/r2';
+import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 
@@ -42,9 +43,10 @@ export type ReceivedInvoice = {
 /**
  * Registers a stored document of the library as a supplier invoice, with the
  * values its structured data states. A finding never stops it. The findings
- * are answered, not stored: the same request again, under the same attempt
- * key, reads the original anew and answers the first invoice as it was
- * registered, also when the reader takes other values from the file since.
+ * are stored with the registration. The same request again, under the same
+ * attempt key, answers the first invoice as it was registered, also when the
+ * reader takes other values from the file since. Its findings are those of a
+ * new read of the original; the stored ones stay the first.
  */
 export async function receiveSupplierInvoice(
   context: AuthorizedDocumentContext,
@@ -74,6 +76,7 @@ export async function receiveSupplierInvoice(
       p_content_hash: createHash('sha256').update(bytes).digest('hex'),
       p_value_source: values && 'structured',
       p_values: values,
+      p_reading: toJson({ rule_check: ruleCheck, findings }),
     }),
   );
   if (error || !data) return refusal(error, 'save_failed', 'receiveSupplierInvoice: registration failed');

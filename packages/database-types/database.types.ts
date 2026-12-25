@@ -15775,6 +15775,7 @@ export type Database = {
           event_type: string;
           id: string;
           organization_id: string;
+          reading: Json | null;
           reason: string | null;
           state: string;
           supplier_invoice_id: string;
@@ -15789,6 +15790,7 @@ export type Database = {
           event_type: string;
           id?: string;
           organization_id: string;
+          reading?: Json | null;
           reason?: string | null;
           state: string;
           supplier_invoice_id: string;
@@ -15802,6 +15804,7 @@ export type Database = {
           event_type?: string;
           id?: string;
           organization_id?: string;
+          reading?: Json | null;
           reason?: string | null;
           state?: string;
           supplier_invoice_id?: string;
@@ -25044,6 +25047,15 @@ export type Database = {
         Args: { p_organization_id: string; p_site_id: string };
         Returns: Json;
       };
+      get_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_time_period_source_fingerprint: {
         Args: {
           p_actor_id: string;
@@ -26005,6 +26017,18 @@ export type Database = {
           submitted_by_name: string;
           version: number;
         }[];
+      };
+      list_supplier_invoice_page: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_state?: string;
+          p_today?: string;
+        };
+        Returns: Json;
       };
       list_time_correction_history_page: {
         Args: {
@@ -27121,6 +27145,7 @@ export type Database = {
           p_duplicate_of_ids?: string[];
           p_duplicate_reason?: string;
           p_organization_id: string;
+          p_reading?: Json;
           p_storage_path: string;
           p_value_source?: string;
           p_values?: Json;
