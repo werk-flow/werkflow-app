@@ -419,6 +419,25 @@ test('an unapproved PR that restores a list main holds keeps the gate strict, th
   expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
 });
 
+test('a queued PR that takes a page file away needs the approval, as for a list in one file', () => {
+  const queue = onMain();
+  const drift = join(repository, 'lib/testing/drift');
+  const page = 'lib/testing/drift/converted/admin-kunden.json';
+  mkdirSync(join(drift, 'converted'), { recursive: true });
+  writeFileSync(join(drift, 'converted-files.json'), '{}');
+  writeFileSync(join(repository, page), JSON.stringify({ screens: ['admin-kunden'], files: ['a.tsx'] }));
+  git('add', 'lib');
+  git('commit', '--quiet', '--no-verify', '--message', 'Main');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('rm', '--quiet', page);
+  git('commit', '--quiet', '--no-verify', '--message', 'Removes a page file (#12)');
+  const removed = git('rev-parse', 'HEAD');
+  mergeQueue([{ commit: removed, pr: 12, approved: false }]);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+  mergeQueue([{ commit: removed, pr: 12, approved: true }]);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=true\n');
+});
+
 test("a merge commit in the queue's range fails the step: it brings in commits no queue entry names", () => {
   const queue = onMain();
   git('switch', '--quiet', '--create', 'side');
