@@ -78,13 +78,19 @@ test('a known name that fetches another package or leaves the npm registry is ne
   expect(planted({ root: { dependencies: { kept: 'npm:@other/kept@1.0.0' } } })).toEqual([
     '@other/kept is a new direct dependency (package.json)',
   ]);
-  for (const source of ['github:other/kept', 'other/kept', 'https://example.com/kept.tgz'])
+  for (const source of [
+    'github:other/kept',
+    'other/kept',
+    'https://example.com/kept.tgz',
+    'vendor.tgz',
+    'vendor.tar.gz',
+  ])
     expect(planted({ root: { dependencies: { kept: source } } })).toEqual([
       `kept@${source} is a new direct dependency (package.json)`,
     ]);
 });
 
-test('a package that may run install scripts needs its own reason', () => {
+test('a new trustedDependencies entry needs its own reason', () => {
   const root = { trustedDependencies: ['kept'] };
   expect(planted({ root, reasons: {} })).toEqual(['kept may now run its install scripts (package.json)']);
   expect(planted({ root, reasons: { trustedDependencies: { kept: SENTENCE } } })).toEqual([]);

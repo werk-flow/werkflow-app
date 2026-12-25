@@ -34,7 +34,7 @@ function fetchedPackage(name: string, spec: string): string | undefined {
   if (spec.startsWith('workspace:')) return undefined;
   const alias = /^npm:((?:@[^/@]+\/)?[^/@]+)@/.exec(spec)?.[1];
   if (alias) return alias;
-  return /[:/]/.test(spec) ? `${name}@${spec}` : name;
+  return /[:/]|\.(?:tgz|tar\.gz)$/.test(spec) ? `${name}@${spec}` : name;
 }
 
 /** Each fetched package and each trusted one, with the first manifest that names it. */
