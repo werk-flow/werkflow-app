@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@werkflow/database-types';
 
 const { loadPayrollExportSources } = await import('./payroll-export-sources');
+const { failureCode } = await import('./action-support');
 
 // The versions a payroll export is built from: a read that fails stops the export with the
 // database's own code, and only a row that does not exist is „export_context_missing“.
@@ -55,6 +56,22 @@ test('a failed read of the Pauschale stops the export and logs its code', async 
     expect(log.mock.calls).toEqual([
       ['generatePayrollExport: standby_allowance_rules read failed', { code: '57014' }],
     ]);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test('a failed list read answers the general export failure and logs its code', async () => {
+  const failure = await loadWith('payroll_code_mappings', timeout).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  const log = spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    expect(failureCode('generateExport', 'export_failed', 'generatePayrollExport failed', failure)).toBe(
+      'export_failed',
+    );
+    expect(log.mock.calls).toEqual([['generatePayrollExport failed', { name: 'Error', code: '57014' }]]);
   } finally {
     log.mockRestore();
   }
