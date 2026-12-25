@@ -12,7 +12,7 @@ import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
 
 /** The clock as the screen showed it when the person tapped, and when the phone asked the server for it. */
-type SeenClock = { state: LiveClockState; readAt: Date } | null;
+type SeenClock = { state: LiveClockState; readAt: Date | null } | null;
 
 /** One tap on the clock. Its id and time belong to the press: saving it again never makes a second event. */
 export type ClockTap = {
@@ -28,7 +28,7 @@ export type ClockTap = {
 export type SaveResult = 'on_device' | 'not_saved';
 
 /** The stored clock names the browser's wipe signal. The phone has none, and no reader here compares it. */
-const NO_WIPE_SIGNAL = 'phone';
+export const NO_WIPE_SIGNAL = 'phone';
 
 const resultCodes = z.object({ results: z.array(z.object({ code: z.string() })) });
 

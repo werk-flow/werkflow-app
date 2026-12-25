@@ -4,6 +4,8 @@ import { timeTransitionPayloadSchema } from '@werkflow/contracts/time-transition
 import { z } from '@werkflow/contracts/zod';
 import { WORKING } from '@werkflow/domain/fixtures/clock-state';
 import { createFieldSyncClient } from '../api/field-sync-client';
+import { createClock } from '../clock/clock';
+import { ownClockAnswer } from '../clock/fixtures';
 import {
   ANNA,
   BEN,
@@ -15,6 +17,7 @@ import {
   settled,
   tokensOf,
 } from '../session/fixtures';
+import { createPhoneClock } from '../session/phone-clock';
 import { createSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
 import { clearingDay, createDayStore } from '../store/day-store';
@@ -23,6 +26,7 @@ import { memoryDatabase } from '../store/fixtures';
 import { createLeaving } from './leaving';
 import { createOutbox, type ClockTap } from './outbox';
 import { createOutboxStore } from './outbox-store';
+import { createUnsentTime } from './unsent-time';
 
 export const anna = { userId: ANNA, organizationId: ORGANIZATION };
 export const annaElsewhere = { userId: ANNA, organizationId: OTHER_ORGANIZATION };
@@ -47,6 +51,19 @@ export const accepted = (version: number) => ({
   state: { sessionId: WORKING.sessionId, segmentId: null, version },
 });
 
+/** The server's answer to a read of the clock: the person's session runs, at `sessionVersion`. */
+export const clockOf = (userId: string, organization: string | null, sessionVersion: number, change = {}) =>
+  Response.json({
+    ...ownClockAnswer,
+    userId,
+    organizationId: organization ?? ORGANIZATION,
+    sessionVersion,
+    status: 'working',
+    currentActivity: ownClockAnswer.resumeActivity,
+    currentJob: ownClockAnswer.resumeJob,
+    ...change,
+  });
+
 export const newPhone = () => ({ database: memoryDatabase(), vault: memoryVault().vault });
 
 /** The app on `phone`, with everything of its own but the server and Supabase Auth. Another one on the same phone is a restart. */
@@ -54,13 +71,21 @@ export function app(phone = newPhone()) {
   const server: {
     reply: (sent: Sent, count: number) => Reply | Promise<Reply>;
     me: (userId: string, organization: string | null) => Response;
+    /** The answer to a read of the clock; `cut` breaks the connection. */
+    clock: (userId: string, organization: string | null) => 'cut' | Response | Promise<'cut' | Response>;
+    /** How far this phone's clock is ahead of the server's, in milliseconds. */
+    phoneAhead: number;
     sent: Sent[];
     asked: number;
+    clocksRead: number;
   } = {
     reply: (_, count) => accepted(3 + count),
     me: (userId, organization) => Response.json(meOf(userId, organization ?? ORGANIZATION)),
+    clock: (userId, organization) => clockOf(userId, organization, 3),
+    phoneAhead: 0,
     sent: [],
     asked: 0,
+    clocksRead: 0,
   };
   const { auth } = scriptedAuth({
     signIn: async (email) => ({
@@ -74,32 +99,68 @@ export function app(phone = newPhone()) {
     store: clearingDay(createSessionStore(phone.vault), createDayStore(device)),
     auth,
   });
-  const send: typeof fetch = Object.assign(
-    async (input: RequestInfo | URL, init?: RequestInit) => {
-      const headers = new Headers(init?.headers);
-      const bearer = headers.get('authorization')?.includes('ben') ? BEN : ANNA;
-      const organization = headers.get('x-werkflow-organization');
-      if (String(input).endsWith(FIELD_SYNC_ME_PATH)) {
-        server.asked += 1;
-        return server.me(bearer, organization);
-      }
-      const { operations } = fieldSyncBatchSchema.parse(JSON.parse(String(init?.body)));
-      if (operations.length !== 1) throw new Error('One request carries one event.');
-      const sent = { ...envelopeSchema.parse(operations[0]), bearer, organization };
-      server.sent.push(sent);
-      const stopped = new Promise<never>((_, reject) =>
-        init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
-      );
-      const reply = await Promise.race([server.reply(sent, server.sent.length), stopped]);
+  const answer = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const headers = new Headers(init?.headers);
+    const bearer = headers.get('authorization')?.includes('ben') ? BEN : ANNA;
+    const organization = headers.get('x-werkflow-organization');
+    if (String(input).endsWith(FIELD_SYNC_ME_PATH)) {
+      server.asked += 1;
+      return server.me(bearer, organization);
+    }
+    if (String(input).endsWith('/v1/clock')) {
+      server.clocksRead += 1;
+      const reply = await server.clock(bearer, organization);
       if (reply === 'cut') throw new Error('no connection');
-      return reply instanceof Response
-        ? reply
-        : Response.json({ results: [{ operationId: sent.operationId, ...reply }] });
+      return reply;
+    }
+    const { operations } = fieldSyncBatchSchema.parse(JSON.parse(String(init?.body)));
+    if (operations.length !== 1) throw new Error('One request carries one event.');
+    const sent = { ...envelopeSchema.parse(operations[0]), bearer, organization };
+    server.sent.push(sent);
+    const stopped = new Promise<never>((_, reject) =>
+      init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+    );
+    const reply = await Promise.race([server.reply(sent, server.sent.length), stopped]);
+    if (reply === 'cut') throw new Error('no connection');
+    return reply instanceof Response
+      ? reply
+      : Response.json({ results: [{ operationId: sent.operationId, ...reply }] });
+  };
+  const send: typeof fetch = Object.assign(
+    async (...asked: Parameters<typeof answer>) => {
+      const response = await answer(...asked);
+      response.headers.set('date', new Date(Date.now() - server.phoneAhead).toUTCString());
+      return response;
     },
     { preconnect: () => undefined },
   );
-  const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
+  const phoneClock = createPhoneClock();
+  const client = createFieldSyncClient({
+    session,
+    backendUrl: 'https://server.example.test',
+    send,
+    onAnswer: (...answered) => {
+      phoneClock.answered(...answered);
+      clockOfPhone.reached(true);
+    },
+    onOffline: () => clockOfPhone.reached(false),
+  });
   const outbox = createOutbox({ session, client, store, createId: () => crypto.randomUUID() });
+  const unsent = createUnsentTime({
+    session,
+    store,
+    send: outbox.send,
+    confirmed: () => clockOfPhone.confirmed(),
+  });
+  const clockOfPhone = createClock({
+    session,
+    request: client.request,
+    checkAccess: client.checkAccess,
+    store,
+    outbox,
+    unsent,
+    phoneClock,
+  });
   const leaving = createLeaving({ session, store, send: outbox.send });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
@@ -115,7 +176,21 @@ export function app(phone = newPhone()) {
   };
   const operationsOf = async (owner = anna) =>
     (await store.read(owner)).outbox.events.map(({ operationId }) => operationId);
-  return { phone, server, device, store, session, client, outbox, leaving, signIn, press, operationsOf };
+  return {
+    phone,
+    server,
+    device,
+    store,
+    session,
+    client,
+    outbox,
+    leaving,
+    unsent,
+    clock: clockOfPhone,
+    signIn,
+    press,
+    operationsOf,
+  };
 }
 
 /** Lets a pass that needs several turns of the store come to its end. */

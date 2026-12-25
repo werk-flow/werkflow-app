@@ -36,10 +36,16 @@ export function createFieldSyncClient({
   session,
   backendUrl,
   send = fetch,
+  onAnswer,
+  onOffline,
 }: {
   session: AppSession;
   backendUrl: string;
   send?: typeof fetch;
+  /** Hears the server's own time with each answer, and when the phone asked and got it. */
+  onAnswer?: (date: string | null, askedAt: number, receivedAt: number) => void;
+  /** Hears that a request of the live session reached no server. */
+  onOffline?: () => void;
 }) {
   function headers(token: string, organizationId: string | null, hasBody: boolean): Record<string, string> {
     return {
@@ -65,6 +71,7 @@ export function createFieldSyncClient({
     const unsubscribe = session.subscribe(() => {
       if (!session.isLive(binding)) stop();
     });
+    const askedAt = Date.now();
     try {
       const response = await send(new URL(path, backendUrl).href, {
         method,
@@ -74,6 +81,7 @@ export function createFieldSyncClient({
         redirect: 'manual',
         signal: stopped.signal,
       });
+      onAnswer?.(response.headers.get('date'), askedAt, Date.now());
       const json = parsed(await response.text());
       const verdict = response.ok ? undefined : verdictSchema.safeParse(json).data;
       return { status: response.status, ok: response.ok, json, verdict };
@@ -94,6 +102,7 @@ export function createFieldSyncClient({
     schema: z.ZodType<T>,
   ): Promise<Answer<T>> {
     let access = await session.accessToken(binding);
+    if (access.kind === 'offline') onOffline?.();
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
@@ -103,7 +112,10 @@ export function createFieldSyncClient({
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
     }
     if (!session.isLive(binding)) return { kind: 'ended' };
-    if (!answer) return { kind: 'offline' };
+    if (!answer) {
+      onOffline?.();
+      return { kind: 'offline' };
+    }
     if (answer.ok) {
       const value = schema.safeParse(answer.json);
       return value.success ? { kind: 'ok', value: value.data } : { kind: 'failed' };
