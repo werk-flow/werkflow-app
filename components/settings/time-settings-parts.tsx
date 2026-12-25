@@ -118,7 +118,7 @@ export const STANDBY_RULE_FIELDS = {
 } as const;
 
 const ALLOWANCE_DESCRIPTION =
-  'Ein fester Betrag für jede Bereitschaftswoche oder -schicht aus „Service → Bereitschaft“. Der Lohnexport eines abgeschlossenen Monats führt ihn je Person unter der Lohnart „Bereitschaftspauschale“ aus „Regeln & Export“. Eine Woche zählt im Monat ihres Donnerstags, für alle, die donnerstags um 12 Uhr Bereitschaft haben. Einsätze werden weiter nach Stunden bezahlt.';
+  'Ein fester Betrag für jede Bereitschaftswoche oder Bereitschaftsschicht aus „Service → Bereitschaft“. Der Lohnexport eines abgeschlossenen Monats führt ihn je Person unter der Lohnart „Bereitschaftspauschale“ aus „Regeln & Export“. Eine Woche zählt im Monat ihres Donnerstags, für alle, die donnerstags um 12 Uhr Bereitschaft haben. Einsätze werden weiter nach Stunden bezahlt.';
 export const ALLOWANCE_GROUP = {
   id: 'bereitschaftspauschale',
   title: 'Bereitschaftspauschale',
