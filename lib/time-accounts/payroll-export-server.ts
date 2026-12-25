@@ -197,10 +197,17 @@ export async function buildReservedPayrollExportPackage(
 
 // A safe reason for the failed export row: a thrown code, or the provider's
 // error code. A message that is not a code (a database or storage message can
-// carry row values or keys) becomes generation_failed.
+// carry row values or keys) becomes generation_failed, as does a dropped
+// connection, whose code the database client leaves empty.
 function exportFailureReason(error: unknown): string {
   if (error instanceof Error && /^[a-z][a-z0-9_]*$/.test(error.message)) return error.message;
-  if (typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string')
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    error.code
+  )
     return `provider_error:${error.code}`;
   return 'generation_failed';
 }
