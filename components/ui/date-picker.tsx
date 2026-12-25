@@ -86,7 +86,13 @@ function DatePickerCalendarPopover({
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
-        <Calendar mode="single" selected={value} defaultMonth={value} onSelect={onSelect} locale={de} />
+        <Calendar
+          mode="single"
+          selected={value}
+          {...(value && { defaultMonth: value })}
+          onSelect={onSelect}
+          locale={de}
+        />
       </PopoverContent>
     </Popover>
   );
