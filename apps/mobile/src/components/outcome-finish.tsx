@@ -3,6 +3,7 @@ import { visitClockStep } from '@/clock/visit-clock';
 import { Button } from '@/components/ui/button';
 import { FINISH_VISIT } from '@/outcome-messages';
 import { useClock, usePack, useVisitOutcomes } from '@/session/phone-session';
+import { isReportedDone } from '@/visit-outcome/visit-outcomes';
 import { takesWork } from '@/visit-states';
 
 /**
@@ -11,13 +12,10 @@ import { takesWork } from '@/visit-states';
  */
 export function useOutcomeOffered(jobId: string): boolean {
   const { pack, noAnswer } = usePack(jobId);
-  const { outcomes, arrived } = useVisitOutcomes();
+  const reported = useVisitOutcomes();
   if (!pack || noAnswer === 'gone' || !takesWork(pack.executionState)) return false;
-  const isDone = arrived.some(
-    ({ report, at }) =>
-      report.jobId === jobId && report.outcome === 'done' && Date.parse(at) >= Date.parse(pack.confirmedAt),
-  );
-  return !isDone && outcomes !== null && !outcomes.some((outcome) => outcome.jobId === jobId);
+  if (isReportedDone(reported, jobId, pack.confirmedAt)) return false;
+  return reported.outcomes !== null && !reported.outcomes.some((outcome) => outcome.jobId === jobId);
 }
 
 /** The way to the report at the end of an Einsatz. It is the filled button once the clock's step is not. */

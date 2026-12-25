@@ -8,17 +8,19 @@ import { Text } from '@/components/ui/text';
 import { useNow } from '@/components/use-now';
 import { VisitSection } from '@/components/visit-section';
 import { activityLine, jobLine } from '@/heute-messages';
-import { useClock } from '@/session/phone-session';
+import { useClock, useVisitOutcomes } from '@/session/phone-session';
 import { CLOCK_STEPS, OWN_TIME } from '@/visit-messages';
+import { isReportedDone } from '@/visit-outcome/visit-outcomes';
 
 const SYMBOLS = { start: CLOCK_SYMBOLS.work, switch: CLOCK_SYMBOLS.job, end: CLOCK_SYMBOLS.end };
 
 /** The person's clock on an Einsatz: what runs, and the one step it has for this job. */
-export function VisitClock({ jobId }: { jobId: string }) {
+export function VisitClock({ jobId, confirmedAt }: { jobId: string; confirmedAt: string }) {
   const { ready, failed } = useClock();
   const { clock, act, settle } = useClockOutside();
   const now = useNow(60_000);
   const step = clock && visitClockStep(jobId, clock);
+  const isDone = isReportedDone(useVisitOutcomes(), jobId, confirmedAt);
   // Time that runs elsewhere names its job: the step brings it over.
   const elsewhere = clock && step?.kind !== 'end' ? jobLine(clock) : null;
   return (
@@ -40,7 +42,7 @@ export function VisitClock({ jobId }: { jobId: string }) {
         <Button
           label={CLOCK_STEPS[step.kind]}
           symbol={SYMBOLS[step.kind]}
-          variant={step.kind === 'end' ? 'outline' : 'primary'}
+          variant={step.kind === 'end' || isDone ? 'outline' : 'primary'}
           busy={!ready}
           onPress={() => void act(step.selection)}
         />

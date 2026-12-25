@@ -96,7 +96,9 @@ function Visit({ jobId }: { jobId: string }) {
       )}
       {goal ? <VisitGoal goal={goal} /> : null}
       <OutcomeCard jobId={jobId} pack={pack} />
-      {pack && takesWork(pack.executionState) ? <VisitClock jobId={jobId} /> : null}
+      {pack && takesWork(pack.executionState) ? (
+        <VisitClock jobId={jobId} confirmedAt={pack.confirmedAt} />
+      ) : null}
       {pack ? (
         <VisitDetails pack={pack} offline={offline} />
       ) : !noAnswer ? (
