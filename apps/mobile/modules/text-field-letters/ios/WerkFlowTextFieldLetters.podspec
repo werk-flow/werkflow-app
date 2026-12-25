@@ -10,6 +10,4 @@ Pod::Spec.new do |s|
   s.static_framework = true
 
   s.source_files = '*.m'
-  # Expo's generated Swift file imports every pod it links.
-  s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
 end
