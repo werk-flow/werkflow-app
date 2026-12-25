@@ -51,7 +51,7 @@ type Search = {
   refresh?: string;
 } & (
   | { loading: true }
-  | (Pick<ComponentProps<typeof SearchInput>, 'ref' | 'onFocus' | 'onBlur' | 'pending'> & {
+  | (Pick<ComponentProps<typeof SearchInput>, 'pending'> & {
       loading?: false;
       value: string;
       onChange: (value: string) => void;
@@ -89,13 +89,10 @@ function SearchTools({ search, phoneFilter }: { search: Search; phoneFilter: boo
         )}
       </>
     );
-  const { label, placeholder, onChange, value, refresh, onRefresh, ref, onFocus, onBlur, pending } = search;
+  const { label, placeholder, onChange, value, refresh, onRefresh, pending } = search;
   return (
     <>
       <SearchInput
-        ref={ref}
-        onFocus={onFocus}
-        onBlur={onBlur}
         pending={Boolean(pending)}
         wrapperClassName={wrapper}
         className={field}

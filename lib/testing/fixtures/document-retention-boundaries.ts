@@ -75,12 +75,14 @@ const world = installActionWorld({
       organization_id: ORGANIZATION_A,
       document_id: openInvoiceId,
       job_id: ownJobId,
+      created_at: '2026-10-01T08:00:00Z',
     },
     {
       id: '8f000000-0000-4000-8000-0000000000a2',
       organization_id: ORGANIZATION_A,
       document_id: filedInvoiceId,
       job_id: ownJobId,
+      created_at: '2026-10-01T08:00:00Z',
     },
   ],
   // The fake joins nothing: a job row carries its assignments, as the access read embeds them.

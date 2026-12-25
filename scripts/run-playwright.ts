@@ -477,10 +477,14 @@ function recordRunnerFailure(error: unknown): void {
   }
 }
 
-// A focused run goes to Boat when it needs the app built at this tree's migrations: a capture or a
-// reference update always, any other focused run under migration drift
-// (lib/testing/boat/focused-on-boat.ts). An unavailable Boat never turns it into a local build.
-{
+try {
+  // Parsed before Boat is asked, so an unsupported option, `--help` among them, starts nothing.
+  // Only the group lane parses differently; main() refuses an unknown lane with its usage.
+  const requestedLane = PLAYWRIGHT_LANES.find((candidate) => candidate === process.argv[2]) ?? 'direct';
+  const requestedOptions = parseRunnerArguments(requestedLane, process.argv.slice(4));
+  // A focused run goes to Boat when it needs the app built at this tree's migrations: a capture or a
+  // reference update always, any other focused run under migration drift
+  // (lib/testing/boat/focused-on-boat.ts). An unavailable Boat never turns it into a local build.
   const replayProblem = freshReplayProblemHere(process.argv.slice(2), resolve(import.meta.dir, '..'));
   if (replayProblem) {
     console.error(`Fresh-world diagnostic refused: ${replayProblem}`);
@@ -493,12 +497,7 @@ function recordRunnerFailure(error: unknown): void {
       console.error(line);
     process.exit(1);
   }
-}
 
-try {
-  // Only the group lane parses differently; main() refuses an unknown lane with its usage.
-  const requestedLane = PLAYWRIGHT_LANES.find((candidate) => candidate === process.argv[2]) ?? 'direct';
-  const requestedOptions = parseRunnerArguments(requestedLane, process.argv.slice(4));
   const localTarget = process.argv[3] !== 'canary' && requestedOptions['--target'] !== 'cloud';
   const operation = `Playwright ${process.argv.slice(2, 4).join(' ')}`;
   process.exitCode = await withWorkspaceTestLock({ operation }, async () => {

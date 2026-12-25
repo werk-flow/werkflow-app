@@ -69,7 +69,7 @@ The lab world holds six weeks of visits and time and no documents, so a read tha
 1. Add a read that a daily journey runs on a table that grows with history to its `reads`, with the tables it bounds by organization.
 2. When it fails, fix the predicate or the index. `history_reads` is a [shrink-only list](testing.md#grow-a-shrink-only-list); werk-flow/werkflow-planning#340 owns its entries' fixes.
 
-Wrong turn: an EXPLAIN check that the read uses an index. The Plantafel week seeks one and still walks every earlier visit. Wrong turn: comparing plans across runs or table sizes. The planner's choice on a small seed flips between runs, with or without ANALYZE, so the test compares the two organizations under one plan: it measures them back to back and locks the measured tables, whose statistics and sizes the planner reads.
+Wrong turn: an EXPLAIN check that the read uses an index. A filter on visit starts seeks one, yet walks earlier visits. Wrong turn: comparing plans across runs or table sizes. The planner's choice on a small seed flips between runs, with or without ANALYZE, so the test compares the two organizations under one plan: it measures them back to back and locks the measured tables, whose statistics and sizes the planner reads.
 
 ## Page-change targets
 
@@ -87,7 +87,7 @@ A metric earns its gate by two jobs: it repeats across five runs within toleranc
 
 ## Rules for references
 
-- A count reference moves down without review. Only `ratchet` and `calibrate` write it. Never edit `lib/testing/lab-count-references.json` by hand: every reference replays from its history, and a hand edit fails.
+- A count reference moves down without review. Only `ratchet` and `calibrate` write it. Never edit `lib/testing/lab-count-references.json` by hand: its history must replay. On conflict, keep `main`'s side and measure again.
 - A count of ten or more keeps a tolerance of one or 2 %, whichever is larger.
 - A payload is judged by decoded bytes and rows. Per-shape request counts, the encoded size of a streamed text response and prefetch shapes print only, because they follow timing.
 - A lab step fails when it released a live read that a dialog held since before the step (`<html data-live-read-held>`). Settle the page before you open the dialog: `settleLiveShell` waits until no live read is queued or running.

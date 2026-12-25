@@ -81,6 +81,8 @@ test.describe('A1 Dokumente @AUDIT-W1-A1', () => {
       await first.click();
       await expect(first).toBeChecked();
       await second.click();
+      // The bar floats at the end of the page column, however long the list is.
+      await expect(selection.count(2)).toBeInViewport({ ratio: 1 });
       await selection.count(2).click();
       await expect(first).toBeChecked();
       await expect(second).toBeChecked();

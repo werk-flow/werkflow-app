@@ -51,14 +51,13 @@ export async function createAndMailOrganizationInvite(
 ): Promise<OrganizationInviteSendResult> {
   const { admin, organizationId, email } = send;
 
-  const { data: organization, error: organizationError } = await admin
-    .from('organizations')
-    .select('name')
-    .eq('id', organizationId)
-    .single();
-  if (organizationError || !organization) {
-    return { success: false, error: 'org_not_found' };
-  }
+  const { data: organization, error: organizationError } = await loggedRead(
+    'createAndMailOrganizationInvite: organizations read failed',
+    admin.from('organizations').select('name').eq('id', organizationId).maybeSingle(),
+  );
+  // `load_failed` tells the inviter that the email address could not be checked.
+  if (organizationError) return { success: false, error: 'insert_failed' };
+  if (!organization) return { success: false, error: 'org_not_found' };
 
   const { data: userCheckResult, error: userCheckError } = await admin.rpc('check_user_exists_by_email', {
     p_email: email,
