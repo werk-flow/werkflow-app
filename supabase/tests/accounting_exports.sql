@@ -32,7 +32,7 @@ insert into public.documents (id, organization_id, storage_path, original_file_n
 select ('10670000-0000-4000-8000-000000000' || n)::uuid, '10670000-0000-4000-8000-000000000010',
   '10670000-0000-4000-8000-000000000010/' || n, 'beleg.pdf', 'Beleg ' || n, 'invoice', 'application/pdf', 10,
   '10670000-0000-4000-8000-000000000002'
-from generate_series(201, 205) n;
+from generate_series(201, 207) n;
 
 -- 101 has two tax rates and a private customer, 104 is the Schlussrechnung of 102 and 103, 105 is cancelled below,
 -- 106 is a credit, 107 is cancelled and corrected after its batch, 108 has VAT of 28.5 and -3.5 cents, 109 is of 0.
@@ -487,6 +487,7 @@ declare
   alone constant text := 'supplier_payment invoice_not_handed_over';
   skonto_as_booked constant text := '70009 R-204 3736 debit 238';
   both_as_booked constant text := '70009 R-204 1200 debit 1000, ' || skonto_as_booked;
+  earlier_month constant date := date_trunc('month', pg_temp.month_start() - 1)::date;
   cell record;
   invoice uuid;
   skonto uuid;
@@ -619,6 +620,37 @@ begin
     pg_temp.bookings(replaced, 'supplier_payment')),
     '10007 1200 credit 100, 70009 1200 debit 1000, 70009 3736 debit 238');
   perform pg_temp.expect_open_items('after the entries');
+
+  -- Skonto is reversed in a later month than its invoice: each entry goes into the batch of its own date. The month
+  -- before takes the invoice back first, and the Skonto's VAT correction stays in the books until this month's batch.
+  invoice := pg_temp.register(206, 10000, jsonb_build_object('issue_date', pg_temp.month_start() - 1));
+  perform pg_temp.decide(invoice, 'approve');
+  skonto := pg_temp.pay_supplier(invoice, 'skonto', 238, pg_temp.month_start() - 1);
+  replaced := pg_temp.close(day_from => earlier_month, day_to => pg_temp.month_start() - 1);
+  perform pg_temp.expect('an invoice and Skonto of the month before', concat_ws(', ', pg_temp.bookings(replaced, 'supplier_invoice'),
+    pg_temp.bookings(replaced, 'supplier_payment')), '70010 3200 9 credit 11900, 70010 3736 debit 238');
+  perform pg_temp.undo(skonto);
+  perform pg_temp.decide(invoice, 'reopen');
+  perform pg_temp.decide(invoice, 'reject');
+  perform pg_temp.expect('this month waits for the month before', pg_temp.problems(), 'supplier_invoice earlier_period');
+  replaced := pg_temp.close(day_from => earlier_month, day_to => pg_temp.month_start() - 1);
+  perform pg_temp.expect('the month before takes back the invoice', pg_temp.bookings(replaced, 'supplier_invoice'),
+    '70010 3200 9 debit 11900 storno');
+  perform pg_temp.expect('and not the Skonto', pg_temp.bookings(replaced, 'supplier_payment'), null);
+  replaced := pg_temp.close();
+  perform pg_temp.expect('this month takes back the Skonto', pg_temp.bookings(replaced, 'supplier_payment'),
+    '70010 3736 credit 238 storno');
+  perform pg_temp.expect('and no invoice', pg_temp.bookings(replaced, 'supplier_invoice'), null);
+  perform pg_temp.expect_open_items('after Skonto reversed in a later month');
+
+  -- Without supplier invoices as a kind, the accountant books them from the documents, so their Skonto is handed over.
+  perform pg_temp.map(6, '{"supplier_invoices_from":null}');
+  invoice := pg_temp.register(207, 10000);
+  perform pg_temp.decide(invoice, 'approve');
+  perform pg_temp.pay_supplier(invoice, 'skonto', 238);
+  replaced := pg_temp.close();
+  perform pg_temp.expect('Skonto without supplier invoices', pg_temp.bookings(replaced, 'supplier_payment'), '70010 3736 debit 238');
+  perform pg_temp.expect('no supplier invoice', pg_temp.bookings(replaced, 'supplier_invoice'), null);
 end $$;
 
 -- Another role and another organization reach nothing.
