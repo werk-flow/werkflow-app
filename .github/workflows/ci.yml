@@ -153,7 +153,10 @@ jobs:
           SIBLING_REPOSITORIES_TOKEN: ${{ secrets.SIBLING_REPOSITORIES_TOKEN }}
         run: |
           parent="$(dirname "$GITHUB_WORKSPACE")"
-          git clone --quiet --depth 1 https://github.com/werk-flow/werkflow-website "$parent/werkflow-website"
+          # The website is public, but GitHub now and then answers a clone without a login with 403.
+          header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="$header" \
+            git clone --quiet --depth 1 https://github.com/werk-flow/werkflow-website "$parent/werkflow-website"
           if [ -n "$SIBLING_REPOSITORIES_TOKEN" ]; then
             header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SIBLING_REPOSITORIES_TOKEN" | base64 -w0)"
             GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="$header" \
