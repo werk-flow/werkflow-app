@@ -43,7 +43,16 @@ type SectionAction = {
   name?: string;
   /** Outlined where it stands above outlined row buttons; a quiet button otherwise. */
   variant?: 'outline';
-} & ({ href: string } | { onClick: () => void; pending?: boolean } | { loading: true });
+} & (
+  | { href: string }
+  | {
+      onClick: () => void;
+      pending?: boolean;
+      /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
+      focusKey?: string;
+    }
+  | { loading: true }
+);
 
 /** One step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
@@ -68,6 +77,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       {...look}
       type="button"
       aria-label={action.name}
+      data-focus-key={action.focusKey}
       pending={action.pending ?? false}
       onClick={action.onClick}
     >

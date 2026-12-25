@@ -7,6 +7,7 @@ import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-butt
 import { InvoiceDeliverySection, useInvoiceSend } from '@/components/rechnungen/invoice-delivery';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
+import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoiceRows } from '@/components/rechnungen/invoices-list';
 import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
 import { BannerProvider } from '@/components/ui/banner';
@@ -29,6 +30,8 @@ declare global {
     uiContractInvoiceSeriesAdded: (() => void) | null;
     /** Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. */
     uiContractDeliveryRefresh: (() => void) | null;
+    /** Hydrates the server-rendered draft, as its script does once it has loaded. */
+    uiContractHydrateEditor: (() => void) | null;
     /** What React reported while it hydrated the server-rendered „Versand“, such as a mismatch. */
     uiContractHydrationErrors: string[];
   }
@@ -130,11 +133,33 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
         <main>
           <h1>Komponentenverträge</h1>
           <CreateInvoiceButton preset={{ client: DRAFT.client, work: { kind: 'job', id: 'job-1' } }} />
-          <InvoiceEditor invoice={invoice} />
+          {invoice.status === 'entwurf' ? (
+            <InvoiceEditor invoice={invoice} />
+          ) : (
+            <InvoiceRecord
+              invoice={invoice}
+              title="Rechnung RE-2037-001"
+              cancelModes={[]}
+              deliveries={null}
+            />
+          )}
         </main>
       </BannerProvider>
     </CalendarOrganizationContext.Provider>
   );
+}
+
+/** Server-renders the draft's editor and leaves it without its script until the spec hydrates it. */
+export function mountInvoiceEditorHydration(root: HTMLElement): void {
+  const page = (
+    <BannerProvider>
+      <main>
+        <InvoiceEditor invoice={DRAFT} />
+      </main>
+    </BannerProvider>
+  );
+  root.innerHTML = renderToString(page);
+  window.uiContractHydrateEditor = () => hydrateRoot(root, page);
 }
 
 const LISTED: InvoiceListEntry = {

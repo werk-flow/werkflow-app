@@ -1,6 +1,6 @@
 // Isolated stand-ins for what the invoice editor, the invoice settings forms
 // and „Versand“ reach on the server: the catalog read, the settings and series
-// saves and a retried send wait for the spec's answer (held-write-boundary.ts); issuing,
+// saves, a manual record and a retried send wait for the spec's answer (held-write-boundary.ts); issuing,
 // release, sending, the router, realtime and links stay inert.
 import type { BatchReleaseInput, BatchReleaseOutcome } from '@/lib/invoices/batch-release';
 import type { InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
@@ -81,6 +81,11 @@ export async function releaseUnremarkableInvoices(input: BatchReleaseInput) {
   return { success: true as const, ...outcome };
 }
 
+export async function markInvoiceSentManually(input: { invoiceId: string; note: string }) {
+  const refusal = await holdWrite('markInvoiceSentManually', input);
+  return refusal ? { success: false as const, error: refusal } : { success: true as const };
+}
+
 /** Both refuse with the spec's code; no contract needs them accepted. */
 export async function cancelInvoice(input: { invoiceId: string; reason: string; correct: boolean }) {
   return { success: false as const, error: (await holdWrite('cancelInvoice', input)) ?? 'cancel_failed' };
@@ -96,7 +101,6 @@ export const issueInvoice = unexpectedWrite;
 export const submitInvoiceForRelease = unexpectedWrite;
 export const returnInvoiceToDraft = unexpectedWrite;
 export const sendInvoiceEmail = unexpectedWrite;
-export const markInvoiceSentManually = unexpectedWrite;
 
 export function useRouter() {
   return { refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch() {} };

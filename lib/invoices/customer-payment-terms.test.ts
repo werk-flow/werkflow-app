@@ -47,6 +47,7 @@ test('an issued invoice states its terms in words, and one half of a pair alone 
     discountDays: null,
     orderReference: '',
     buyerReference: '',
+    grossCents: 11_900,
   };
   const words = (terms: Partial<Parameters<typeof issuedTerms>[0]>) =>
     issuedTerms({ ...none, ...terms }).map(({ label, value }) => `${label}: ${value}`);
@@ -70,6 +71,10 @@ test('an issued invoice states its terms in words, and one half of a pair alone 
     'Referenz: KST-1',
   ]);
   expect(words({ paymentDueDays: 0 })).toEqual(['Zahlungsziel: sofort']);
+  // A Stornorechnung is stored with 0 days, and a credit keeps its draft's terms: neither asks for money.
+  expect(words({ paymentDueDays: 0, grossCents: -11_900 })).toEqual([]);
+  expect(words({ discountBasisPoints: 200, discountDays: 7, grossCents: -11_900 })).toEqual([]);
+  expect(words({ grossCents: 0 })).toEqual([]);
   expect(words({ serviceStart: start, serviceEnd: start })[0]).toBe('Leistung: 05.10.2026');
   expect(words({ serviceStart: start })[0]).toBe('Leistung: 05.10.2026');
   expect(words({ serviceEnd: end })[0]).toBe('Leistung: bis 18.12.2026');

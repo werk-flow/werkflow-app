@@ -30,7 +30,7 @@ export function taxRateBasisPoints(tax: InvoiceTax): number {
 export function balanceOf({
   paidCents,
   dueCents,
-}: CalculatedInvoice['totals']): 'due' | 'paid' | 'zero' | 'credit' {
+}: Pick<CalculatedInvoice['totals'], 'paidCents' | 'dueCents'>): 'due' | 'paid' | 'zero' | 'credit' {
   if (dueCents > 0) return 'due';
   if (dueCents < 0) return 'credit';
   return paidCents > 0 ? 'paid' : 'zero';

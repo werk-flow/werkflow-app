@@ -26,12 +26,13 @@ const NEVER_SENT = {
 
 /**
  * The proposal of an issued invoice's next email and which dialog is open. The next step and „Versand“
- * share one, so a press in either opens the same dialog.
+ * share one, so a press in either opens the same dialog. `sent` once a send of this page is recorded.
  */
 export function useInvoiceSend(invoiceId: string) {
   const [proposed, setProposed] = useState<DeliveryMailDefaults | null>(null);
   const [requested, setRequested] = useState<'preferred' | 'email' | null>(null);
   const [open, setOpen] = useState<'email' | 'manual' | null>(null);
+  const [sent, setSent] = useState(false);
   const read = useClientRead({
     read: (signal) => readInBackground('invoice-delivery-defaults', { invoiceId }, signal),
     deps: [invoiceId],
@@ -47,18 +48,22 @@ export function useInvoiceSend(invoiceId: string) {
     if (requested) read.reload();
     setRequested(email ? 'email' : 'preferred');
   };
-  return { proposed, read, open, setOpen, prepareSend };
+  return { proposed, read, open, setOpen, prepareSend, sent, onSent: () => setSent(true) };
 }
 
 type InvoiceSend = ReturnType<typeof useInvoiceSend>;
 
 type InvoiceSends = { deliveries: Promise<InvoiceDeliveryState>; send: InvoiceSend };
 
-/** The two ways an issued invoice goes out, the recipient's preferred channel first. */
+/**
+ * The two ways an issued invoice goes out, the recipient's preferred channel first. A button of the next step
+ * and the one that replaces it at „Versand“ share a focus key, so the keyboard keeps its place.
+ */
 function sendActions({ read, setOpen, prepareSend }: InvoiceSend, sendMode: 'email' | 'post') {
   return {
     preferred: {
       id: 'send',
+      focusKey: 'invoice-send',
       label: sendMode === 'post' ? 'Versand vorbereiten' : 'Per E-Mail senden',
       icon: Mail,
       pending: read.loading,
@@ -66,6 +71,7 @@ function sendActions({ read, setOpen, prepareSend }: InvoiceSend, sendMode: 'ema
     },
     manual: {
       id: 'send-manually',
+      focusKey: 'invoice-send-manually',
       label: 'Als manuell versendet markieren',
       icon: Stamp,
       pending: read.loading,
@@ -74,7 +80,10 @@ function sendActions({ read, setOpen, prepareSend }: InvoiceSend, sendMode: 'ema
   };
 }
 
-/** The next step of an issued invoice nobody sent yet. Nothing once it went out or while that is unknown. */
+/**
+ * The next step of an issued invoice nobody sent yet. Nothing once it went out or while that is unknown.
+ * After the first send its buttons wait for the read that takes the step away.
+ */
 export function InvoiceSendStep({ deliveries, send }: InvoiceSends) {
   const { list, sendMode } = use(deliveries);
   if (!sendMode || list?.total !== 0) return null;
@@ -85,8 +94,8 @@ export function InvoiceSendStep({ deliveries, send }: InvoiceSends) {
         title: 'Noch kein Versand.',
         detail:
           'Die Rechnung ging noch nicht raus. Sende sie per E-Mail oder vermerke, dass sie per Post rausging.',
-        action: preferred,
-        secondary: [manual],
+        action: { ...preferred, pending: preferred.pending || send.sent },
+        secondary: [{ ...manual, pending: manual.pending || send.sent }],
         ...(send.read.failure && { feedback: <SectionError failure={send.read.failure} /> }),
       }}
     />
@@ -107,7 +116,7 @@ export function InvoiceDeliverySection({
   const { list, sendMode } = use(deliveries);
   const router = useRouter();
   const retry = useServerAction(retryInvoiceDelivery);
-  const { proposed, read, open, setOpen, prepareSend } = send;
+  const { proposed, read, open, setOpen, prepareSend, onSent } = send;
   if (!list)
     return (
       <Section
@@ -155,12 +164,14 @@ export function InvoiceDeliverySection({
           invoiceNumber={invoiceNumber}
           defaults={proposed}
           sentBefore={priorEmailAdvice(list.entries)}
+          onSent={onSent}
           onClose={() => setOpen(null)}
         />
       )}
       {actions && open === 'manual' && (
         <ManualDeliveryDialog
           invoiceId={invoiceId}
+          onSent={onSent}
           onClose={() => setOpen(null)}
           onEmail={() => {
             setOpen(null);

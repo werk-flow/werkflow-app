@@ -28,6 +28,7 @@ export function SendInvoiceEmailDialog({
   invoiceNumber,
   defaults,
   sentBefore,
+  onSent,
   onClose,
 }: {
   invoiceId: string;
@@ -35,6 +36,7 @@ export function SendInvoiceEmailDialog({
   defaults: DeliveryMailDefaults;
   /** The last email that went out or may have, shown so the office does not send twice by mistake. */
   sentBefore: string | null;
+  onSent: () => void;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -57,6 +59,7 @@ export function SendInvoiceEmailDialog({
     if (!result) return setError(SEND_FAILED);
     if (!result.success)
       return setError(describeFailure(result.error, DELIVERY_FAILURE_MESSAGES, SEND_FAILED));
+    onSent();
     onClose();
     showBanner(sendBanner(result, `Rechnung ${invoiceNumber}`, form.recipient.trim()));
     router.refresh();
@@ -86,10 +89,12 @@ export function SendInvoiceEmailDialog({
 /** „Als manuell versendet markieren“: the office sent the invoice itself; WerkFlow sends nothing. */
 export function ManualDeliveryDialog({
   invoiceId,
+  onSent,
   onClose,
   onEmail,
 }: {
   invoiceId: string;
+  onSent: () => void;
   onClose: () => void;
   onEmail: () => void;
 }) {
@@ -105,6 +110,7 @@ export function ManualDeliveryDialog({
     if (!result) return setError(RECORD_FAILED);
     if (!result.success)
       return setError(describeFailure(result.error, DELIVERY_FAILURE_MESSAGES, RECORD_FAILED));
+    onSent();
     onClose();
     showBanner({ variant: 'success', message: 'Die Rechnung ist als manuell versendet vermerkt.' });
     router.refresh();

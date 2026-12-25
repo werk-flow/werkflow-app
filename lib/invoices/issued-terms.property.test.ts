@@ -14,7 +14,7 @@ const day = fc
 const german = (iso: string) => iso.split('-').reverse().join('.');
 const reference = fc.constantFrom('', 'BE-4711', 'KST 900');
 
-test('an issued invoice states each stored term once, and none it does not have', () => {
+test('an issued invoice states each stored term once, none it does not have, and no day to pay by without a debt', () => {
   fc.assert(
     fc.property(
       fc.record({
@@ -25,6 +25,7 @@ test('an issued invoice states each stored term once, and none it does not have'
         discountDays: orNull(fc.integer({ min: 1, max: 365 })),
         orderReference: reference,
         buyerReference: reference,
+        grossCents: fc.integer({ min: -100_000, max: 100_000 }),
       }),
       (terms) => {
         const words = new Map(issuedTerms(terms).map(({ label, value }) => [label, value]));
@@ -35,16 +36,22 @@ test('an issued invoice states each stored term once, and none it does not have'
           ([text]) => text,
         );
         expect(stated).toEqual([...new Set(days)]);
-        const due = words.get('Zahlungsziel');
-        expect(due === 'sofort' ? 0 : parseDays(numberIn(due, /^(\d+) Tage?$/), 1)).toBe(
-          terms.paymentDueDays,
-        );
-        const skonto = words.get('Skonto');
-        expect(parsePercentBasisPoints(numberIn(skonto, /^([\d,]+)\s%/))).toBe(terms.discountBasisPoints);
-        expect(parseDays(numberIn(skonto, /in (\d+) Tag(?:en)?$/), 1)).toBe(terms.discountDays);
         expect(words.get('Bestell-Nr.') ?? '').toBe(terms.orderReference);
         expect(words.get('Referenz') ?? '').toBe(terms.buyerReference);
         expect([...words.values()]).not.toContain('');
+
+        // Only an invoice that asks for money says by when.
+        const due = words.get('Zahlungsziel');
+        const skonto = words.get('Skonto');
+        if (terms.grossCents <= 0) {
+          expect([due, skonto]).toEqual([undefined, undefined]);
+          return;
+        }
+        expect(due === 'sofort' ? 0 : parseDays(numberIn(due, /^(\d+) Tage?$/), 1)).toBe(
+          terms.paymentDueDays,
+        );
+        expect(parsePercentBasisPoints(numberIn(skonto, /^([\d,]+)\s%/))).toBe(terms.discountBasisPoints);
+        expect(parseDays(numberIn(skonto, /in (\d+) Tag(?:en)?$/), 1)).toBe(terms.discountDays);
       },
     ),
   );

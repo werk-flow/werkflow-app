@@ -1,15 +1,16 @@
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryList } from '@/lib/delivery/delivery-types';
+import { stornoOf } from '@/lib/invoices/cancel-model';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { answeredDeliveries, DELIVERIES } from './invoice-editor-boundaries';
 
 // Issued invoices as the invoice page reads them, each with what makes its figures different: payment
 // terms with Skonto, a Schlussrechnung with its Skonto für Anzahlung and deductions, the Stornorechnung
-// of that one, a correction, an instalment among others, and one whose work was deleted.
+// of that one, a credit, a correction, an instalment among others, and one whose work was deleted.
 
 const CUSTOMER = { id: '94000000-0000-4000-8000-000000000001', name: 'Familie Sommer' };
 const JOB = {
@@ -123,7 +124,7 @@ const CHAIN: InvoiceDetail['chain'] = [
 ];
 
 /** Cancelled: a Schlussrechnung with 2 % Skonto für Anzahlung that deducted an Anzahlung and an Abschlag. */
-const FINAL: InvoiceDetail = {
+const FINAL = {
   ...PLAIN,
   id: FINAL_ID,
   invoiceNumber: 'RE-2037-201',
@@ -177,21 +178,26 @@ const FINAL: InvoiceDetail = {
   lineNetCents: 430_000,
   taxCents: 81_700,
   grossCents: 511_700,
-};
+} satisfies InvoiceDetail;
 
-/** The Stornorechnung of `FINAL`: its lines negated, its Skonto and deductions as the cancelled one had them. */
+/** The Stornorechnung of `FINAL` as the cancellation stores it: nothing due and no texts. */
 const STORNO: InvoiceDetail = {
   ...FINAL,
+  ...stornoOf(FINAL, 'Falsche Menge abgerechnet'),
   id: STORNO_ID,
   invoiceNumber: 'RE-2037-202',
   status: 'ausgestellt',
   issueDate: '2037-11-22',
-  cancels: { id: FINAL_ID, invoiceNumber: 'RE-2037-201', issueDate: '2037-11-21' },
-  cancellationReason: 'Falsche Menge abgerechnet',
-  lines: FINAL.lines.map((line) => ({ ...line, quantity: '-1', netCents: -line.netCents })),
-  lineNetCents: -430_000,
-  taxCents: -81_700,
-  grossCents: -511_700,
+};
+
+/** Its lines take more back than they bill. It keeps the terms its draft had, and asks for no money. */
+const CREDIT: InvoiceDetail = {
+  ...PLAIN,
+  invoiceNumber: 'RE-2037-104',
+  lines: PLAIN.lines.slice(1, 2).map((line) => ({ ...line, quantity: '-20', netCents: -line.netCents })),
+  lineNetCents: -2690,
+  taxCents: -511,
+  grossCents: -3201,
 };
 
 const CORRECTION: InvoiceDetail = {
@@ -276,6 +282,7 @@ const EXAMPLES = {
     cancelModes: [],
     sends: { list: SENT, sendMode: 'email' },
   },
+  credit: { ...PLAIN_PAGE, invoice: CREDIT, title: 'Rechnung RE-2037-104', cancelModes: [] },
   correction: {
     invoice: CORRECTION,
     title: 'Rechnung RE-2037-203',
@@ -312,7 +319,11 @@ function isExample(name: string): name is keyof typeof EXAMPLES {
 export function InvoiceRecordContractFixture() {
   const example = recordExampleOf(window.uiContractFixture);
   const page: Example | null = example && example !== 'loading' ? EXAMPLES[example] : null;
-  const [deliveries] = useState(() => page?.sends && answeredDeliveries(page.sends));
+  const [deliveries, setDeliveries] = useState(() => page?.sends && answeredDeliveries(page.sends));
+  useEffect(() => {
+    window.uiContractDeliveryRefresh = () =>
+      setDeliveries(answeredDeliveries({ list: SENT, sendMode: 'email' }));
+  }, []);
   return (
     <BannerProvider>
       <main>

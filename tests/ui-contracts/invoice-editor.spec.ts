@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
+import type { RecordExample } from './invoice-record-boundaries';
 import {
   answerHeldWrite,
   expectHeldWrite,
@@ -33,9 +34,32 @@ test('a catalog line that answers after the invoice was issued adds no line to t
   await expect(page.getByRole('combobox', { name: 'Leistung übernehmen' })).toHaveCount(0);
   await answerHeldWrite(page, null);
 
-  await expect(names).toHaveCount(1);
-  await expect(names).toHaveValue('Heizkörper tauschen');
+  await expect(names).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Positionen' }).getByRole('listitem')).toHaveText([
+    /Heizkörper tauschen/,
+  ]);
   await expect(textInDom(page, 'Monteurstunde')).toHaveCount(0);
+});
+
+// The server sends the draft's fields before their script has loaded. Once it takes over, React puts the
+// stored values back and drops what was typed until then.
+test('a draft takes no text before its script has loaded, and saves what is typed after', async ({
+  page,
+}) => {
+  await openHydrationFixture(page, 'invoice-editor-hydration');
+  const order = page.getByLabel('Bestellnummer des Kunden');
+  await expect(order).toBeVisible();
+  await order.click({ force: true });
+  await page.keyboard.type('BE-1');
+  await expect(order).toHaveValue('');
+  await page.evaluate(() => window.uiContractHydrateEditor?.());
+  await order.click();
+  await page.keyboard.type('BE-2');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'saveInvoiceDraft');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    terms: { orderReference: 'BE-2' },
+  });
 });
 
 for (const width of [375, 1280]) {
@@ -128,32 +152,49 @@ test('a kind series chosen but not saved stays when another series is added', as
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 });
 
-// An issued invoice is a record (docs/features/commercial-and-finance.md). It states every figure and sentence the
-// page showed while it repeated the draft's fields: these are what that page rendered for the same invoices.
-const LINES = [
-  '3,5 Std · 74,00 € · USt. 19 %',
-  'Heizkörper im Dachgeschoss getauscht und entlüftet',
-  'Aus Leistung L-7 · Monteurstunde',
-  'Archiviert',
-  '259,00 €',
-  '20 Stk · 134,50 € je 100 · USt. 19 %',
-  '26,90 €',
-  '1 Stk · 50,00 € · USt. 7 %',
+// An issued invoice is a record (docs/features/commercial-and-finance.md). It states every figure and sentence
+// of the invoice. The phone's list and the desktop's table each name every line: one of them is always hidden.
+type Position = {
+  name: string;
+  quantity: string;
+  price: string;
+  rate: string;
+  net: string;
+  details?: string;
+};
+const POSITIONS: readonly Position[] = [
+  {
+    name: 'Monteurstunde',
+    quantity: '3,5 Std',
+    price: '74,00 €',
+    rate: '19 %',
+    net: '259,00 €',
+    details: 'Heizkörper im Dachgeschoss getauscht und entlüftetAus Leistung L-7 · MonteurstundeArchiviert',
+  },
+  { name: 'Rohrschelle', quantity: '20 Stk', price: '134,50 € je 100', rate: '19 %', net: '26,90 €' },
+  {
+    name: 'Fachbuch zur Bedienung der Heizungsanlage',
+    quantity: '1 Stk',
+    price: '50,00 €',
+    rate: '7 %',
+    net: '50,00 €',
+  },
+];
+const TOTALS = [
   'Summe netto335,90 €',
   'USt. 19 % auf 285,90 €54,32 €',
   'USt. 7 % auf 50,00 €3,50 €',
   'Gesamt brutto393,72 €',
 ];
-// The disabled fields of „Leistung und Zahlung“, and the words that join their values now.
-const TERM_WORDS = [
-  [['Leistungsdatum02.11.2037', 'Leistung bis06.11.2037'], 'Leistung02.11.2037 bis 06.11.2037'],
-  [['Zahlungsziel in Tagen14'], 'Zahlungsziel14 Tage'],
-  [['Skonto in %2', 'Skontofrist in Tagen7'], 'Skonto2 % in 7 Tagen'],
-  [['Bestellnummer des KundenBE-4711'], 'Bestell-Nr.BE-4711'],
-  [['Referenz des KundenKST-900'], 'ReferenzKST-900'],
-] as const;
+const PARTIES = [
+  'KundeFamilie Sommer',
+  'RechnungsempfängerHausverwaltung Lindenhof GmbHHofweg 1, 10117 Berlin',
+];
+const WORK = 'Abrechnen fürAuftrag AUF-2037-001 · Heizkörper tauschen';
+const DUE = 'Zahlungsziel14 TageSkonto2 % in 7 Tagen';
+const REFERENCES = 'Bestell-Nr.BE-4711ReferenzKST-900';
 const TERMS = [
-  TERM_WORDS.map(([, words]) => words).join(''),
+  `Leistung und ZahlungLeistung02.11.2037 bis 06.11.2037${DUE}${REFERENCES}`,
   'EinleitungVielen Dank für den Auftrag. Wir berechnen die folgenden Leistungen:',
   'SchlusstextBitte überweise den Betrag auf das unten genannte Konto.',
 ];
@@ -162,44 +203,72 @@ const INSTALMENTS = [
   'Anzahlungsrechnung RE-2037-031vom 15.09.2037netto 3.000,00 € · USt. 19 % 570,00 €',
   'Abschlagsrechnung RE-2037-032vom 15.10.2037netto 2.500,00 € · USt. 19 % 475,00 €',
 ];
-const ISSUED_SAYS = [
-  ['plain', ['Ausgestellt am 20.11.2037.', FILED, ...LINES, ...TERMS]],
-  [
-    'correction',
-    [
+const WHOLE_BATHROOM: Position = {
+  name: 'Badsanierung komplett',
+  quantity: '1 psch',
+  price: '10.000,00 €',
+  rate: '19 %',
+  net: '10.000,00 €',
+};
+/** What each page says, and what it must not say. */
+const ISSUED: {
+  example: RecordExample;
+  says: string[];
+  positions: readonly Position[];
+  without?: string[];
+}[] = [
+  {
+    example: 'plain',
+    says: ['Ausgestellt am 20.11.2037.', FILED, ...PARTIES, WORK, ...TOTALS, ...TERMS],
+    positions: POSITIONS,
+  },
+  {
+    example: 'correction',
+    says: [
       'Beleg ausstehend.',
       'Die Rechnung ist am 23.11.2037 ausgestellt, ihr Original ist aber noch nicht abgelegt. Erstelle es jetzt; Nummer und Inhalt bleiben gleich.',
       '21.11.2037Rechnung RE-2037-201',
       '22.11.2037Stornorechnung RE-2037-202',
       '23.11.2037Korrektur RE-2037-203diese Rechnung',
-      ...LINES,
+      ...PARTIES,
+      WORK,
+      ...TOTALS,
       ...TERMS,
     ],
-  ],
-  [
-    'instalment',
-    [
+    positions: POSITIONS,
+  },
+  {
+    example: 'instalment',
+    says: [
       'Ausgestellt für Auftrag AUF-2037-001 · Heizkörper tauschen:',
       'Anzahlungsrechnung RE-2037-031Storniertvom 15.09.2037netto 3.000,00 € · brutto 3.570,00 €',
       'Abschlagsrechnung RE-2037-032Ausgestelltvom 15.10.2037netto 335,90 € · brutto 393,72 €',
       'Die 2 ältesten von 3 Rechnungen sind aufgeführt.',
-      ...LINES,
+      ...PARTIES,
+      WORK,
+      ...TOTALS,
       ...TERMS,
     ],
-  ],
-  [
-    'orphan',
-    [
-      'Ohne Bezug',
+    positions: POSITIONS,
+  },
+  {
+    example: 'orphan',
+    says: [
+      'Abrechnen fürOhne Bezug',
       'Der Auftrag oder das Projekt dieser Rechnung wurde gelöscht. Seine Anzahlungen und Abschläge lassen sich hier nicht mehr zeigen.',
-      ...LINES,
+      ...PARTIES,
+      ...TOTALS,
       ...TERMS,
     ],
-  ],
-  [
-    'final',
-    [
-      '1 psch · 10.000,00 € · USt. 19 %',
+    positions: POSITIONS,
+  },
+  {
+    example: 'final',
+    says: [
+      'KundeFamilie Sommer',
+      'RechnungsempfängerFamilie Sommer',
+      WORK,
+      'Leistung und ZahlungLeistung02.11.2037Zahlungsziel14 Tage',
       'Summe netto10.000,00 €',
       'USt. 19 % auf 10.000,00 €1.900,00 €',
       'Gesamt brutto11.900,00 €',
@@ -215,11 +284,16 @@ const ISSUED_SAYS = [
       'Zu zahlen5.117,00 €',
       'noch nicht ausgestelltKorrektur ohne Nummer',
     ],
-  ],
-  [
-    'storno',
-    [
-      '-1 psch · 10.000,00 € · USt. 19 %',
+    positions: [WHOLE_BATHROOM],
+  },
+  // A Storno and a credit ask for no money, as their PDF says, so no term names a day to pay by.
+  {
+    example: 'storno',
+    says: [
+      'KundeFamilie Sommer',
+      'RechnungsempfängerFamilie Sommer',
+      WORK,
+      'Leistung und ZahlungLeistung02.11.2037',
       'Summe netto-10.000,00 €',
       'USt. 19 % auf -10.000,00 €-1.900,00 €',
       'Gesamt brutto-11.900,00 €',
@@ -235,18 +309,57 @@ const ISSUED_SAYS = [
       'Betrag der Stornorechnung-5.117,00 €',
       'Grund der Stornierung: Falsche Menge abgerechnet',
     ],
-  ],
-] as const;
+    positions: [{ ...WHOLE_BATHROOM, quantity: '-1 psch', net: '-10.000,00 €' }],
+    without: ['Zahlungsziel', 'Einleitung', 'Schlusstext'],
+  },
+  {
+    example: 'credit',
+    says: [
+      ...PARTIES,
+      WORK,
+      `Leistung und ZahlungLeistung02.11.2037 bis 06.11.2037${REFERENCES}`,
+      'Summe netto-26,90 €',
+      'USt. 19 % auf -26,90 €-5,11 €',
+      'Gesamt brutto-32,01 €',
+      ...TERMS.slice(1),
+    ],
+    positions: [
+      { name: 'Rohrschelle', quantity: '-20 Stk', price: '134,50 € je 100', rate: '19 %', net: '-26,90 €' },
+    ],
+    without: ['Zahlungsziel', 'Skonto'],
+  },
+];
 
-test('an issued invoice keeps every figure and sentence, and has no field', async ({ page }) => {
-  for (const [name, says] of ISSUED_SAYS) {
-    await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
+for (const { example, says, positions, without = [] } of ISSUED) {
+  test(`an issued invoice keeps every figure and sentence, and has no field: ${example}`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, `invoice-record-${example}`, { heading: 'RE-2037' });
     const main = page.getByRole('main');
     const text = ((await main.textContent()) ?? '').replace(/\s+/g, ' ');
-    expect(says.filter((part: string) => !text.includes(part.replace(/\s+/g, ' ')))).toEqual([]);
+    expect(says.filter((part) => !text.includes(part))).toEqual([]);
+    expect(without.filter((part) => text.includes(part))).toEqual([]);
     await expect(main.getByRole('textbox')).toHaveCount(0);
-  }
-});
+
+    const section = page.getByRole('region', { name: 'Positionen', exact: true });
+    await expect(section.getByRole('listitem')).toHaveText(
+      positions.map(
+        (line, index) =>
+          `${index + 1}. ${line.name}${line.net}${line.quantity} · ${line.price} · USt. ${line.rate}${line.details ?? ''}`,
+      ),
+    );
+    await expect(section.getByRole('cell')).toHaveText(
+      positions.flatMap((line, index) => [
+        String(index + 1),
+        `${line.name}${line.details ?? ''}`,
+        line.quantity,
+        line.price,
+        line.rate,
+        line.net,
+      ]),
+    );
+  });
+}
 
 // Who may correct, cancel and send is the server's answer; the page offers no more than that.
 test('an issued invoice offers only the steps its caller may take', async ({ page }) => {
@@ -290,6 +403,28 @@ test('an unsent invoice asks for its first send, and a sent one offers another w
     await expect(steps).toHaveCount(0);
   }
   await expect(visibleText(page, 'Der Versand konnte nicht geladen werden')).toBeVisible();
+});
+
+// The next step goes with the first send, and with it the button that opened the dialog.
+test('after the first send the keyboard stands on the button that sends again', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  await nextStepPanel(page).getByRole('button', { name: 'Als manuell versendet markieren' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Als manuell versendet markieren' });
+  await dialog.getByRole('button', { name: 'Als versendet markieren' }).press('Enter');
+  await expectHeldWrite(page, 'markInvoiceSentManually');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  // The page reads again a while after the dialog closed and the focus went back.
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 20; frame += 1) await new Promise(requestAnimationFrame);
+  });
+  await page.evaluate(() => window.uiContractDeliveryRefresh?.());
+  await expect(nextStepPanel(page)).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('region', { name: 'Versand', exact: true })
+      .getByRole('button', { name: 'Als manuell versendet markieren' }),
+  ).toBeFocused();
 });
 
 test('an invoice without its original asks for it, and a refusal stays beside the button', async ({

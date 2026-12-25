@@ -10,6 +10,8 @@ type Command = Busy & { onClick: () => void; href?: never };
 export type RecordAction = RecordLabel & {
   id: string;
   accessibleName?: string;
+  /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
+  focusKey?: string;
   preload?: () => void;
 } & (Command | { href: string; onClick?: never });
 export type StepAction = RecordAction | (RecordLabel & Busy & { form: string; href?: never });
@@ -55,7 +57,11 @@ function buttonProps(place: Place) {
 export function RecordButton({ item, place }: { item: StepAction; place: Place }) {
   const props = {
     ...buttonProps(place),
-    ...('id' in item && { ...intent(item), 'aria-label': item.accessibleName }),
+    ...('id' in item && {
+      ...intent(item),
+      'aria-label': item.accessibleName,
+      'data-focus-key': item.focusKey,
+    }),
   } as const;
   if (item.href !== undefined)
     return (

@@ -18,16 +18,13 @@ import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
 
 const SAVE_FAILED = INVOICE_FAILURE_MESSAGES.save_failed ?? '';
 
-type SkontoInvoice = Pick<
-  InvoiceDetail,
-  'id' | 'kind' | 'status' | 'cancels' | 'prepaymentSkonto' | 'allowances'
->;
+type SkontoInvoice = Pick<InvoiceDetail, 'id' | 'kind' | 'cancels' | 'prepaymentSkonto' | 'allowances'>;
 
 /**
- * A Schlussrechnung's „Skonto für Anzahlung“: on a draft the work's tiers,
- * the share its Anzahlungsrechnungen prepaid, the tier reached and what comes
- * off per VAT rate, with the office's choice to remove it; once issued what
- * it took off. Nothing when the work agreed no tiers.
+ * A Schlussrechnung draft's „Skonto für Anzahlung“: the work's tiers, the
+ * share its Anzahlungsrechnungen prepaid, the tier reached and what comes off
+ * per VAT rate, with the office's choice to remove it. Nothing when the work
+ * agreed no tiers.
  */
 export function InvoicePrepaymentSkonto({
   invoice,
@@ -38,20 +35,16 @@ export function InvoicePrepaymentSkonto({
   editable: boolean;
 }) {
   const skonto = invoice.prepaymentSkonto;
-  if (invoice.kind !== 'schlussrechnung') return null;
+  if (invoice.kind !== 'schlussrechnung' || !skonto) return null;
   // Hidden while empty: the work agreed no Skonto tiers.
-  if (skonto ? skonto.tiers.length === 0 && !skonto.conflict : invoice.allowances.length === 0) return null;
+  if (skonto.tiers.length === 0 && !skonto.conflict) return null;
   return (
     <section
       aria-labelledby="invoice-skonto-title"
       className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
     >
       <SectionTitle id="invoice-skonto-title">Skonto für Anzahlung</SectionTitle>
-      {skonto ? (
-        <DraftSkonto invoice={invoice} skonto={skonto} editable={editable} />
-      ) : (
-        <IssuedSkonto invoice={invoice} />
-      )}
+      <DraftSkonto invoice={invoice} skonto={skonto} editable={editable} />
     </section>
   );
 }

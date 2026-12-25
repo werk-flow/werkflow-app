@@ -142,6 +142,7 @@ import {
   InvoiceListContractFixture,
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
+  mountInvoiceEditorHydration,
 } from './invoice-editor-boundaries';
 import { InvoiceReleaseContractFixture } from './invoice-release-boundaries';
 import { InvoiceRecordContractFixture, recordExampleOf } from './invoice-record-boundaries';
@@ -767,6 +768,8 @@ if (!root) throw new Error('UI contract fixture root is missing.');
 const hydrationRoot = document.getElementById('hydration-root');
 if (hydrationRoot?.dataset.fixture === 'invoice-deliveries-hydration')
   mountInvoiceDeliveriesHydration(hydrationRoot);
+else if (hydrationRoot?.dataset.fixture === 'invoice-editor-hydration')
+  mountInvoiceEditorHydration(hydrationRoot);
 else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,
