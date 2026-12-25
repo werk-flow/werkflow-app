@@ -17,6 +17,7 @@ import { isAuftraegeColumnVisible, type AuftraegeColumnId } from '@/lib/jobs/auf
 import { cn, formatGermanDate } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
+import { JobDate } from './job-date';
 import { ProjectActionsMenu } from './project-actions-menu';
 import { AvatarStack, SettlingIndicator } from './unified-auftraege-display';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
@@ -143,7 +144,7 @@ export function UnifiedAuftraegeJobRowCells({
       )}
       {isAuftraegeColumnVisible(visibleColumns, 'datum') && (
         <TableCell className="text-muted-foreground">
-          {formatGermanDate(job.plannedDate, { empty: '—' })}
+          <JobDate job={job} empty="—" />
         </TableCell>
       )}
       {isAdminOrManager && (

@@ -49,7 +49,7 @@ import {
   type JobByNumber,
 } from './job-detail-reads';
 import { readParkedCalendarJobs } from './parked-job-reads';
-import { readJobsOfClient, readJobsOfMember, type RelatedJobs } from './related-job-reads';
+import { readJobsOfClient, readJobsOfMember, type ClientJobs, type RelatedJobs } from './related-job-reads';
 import type { JobVisitPlan } from './visit-schedule';
 import { logError } from '@/lib/logging';
 import { timeWriteFailure } from '@/lib/time-tracking/closed-periods';
@@ -503,7 +503,7 @@ export async function getNextJobNumber(): Promise<ActionResult<{ jobNumber: stri
  * Includes jobs directly linked to the client AND jobs belonging to
  * projects linked to the client. Requires admin/manager access.
  */
-export async function getJobsForClient(rawClientId: string): Promise<ActionResult<RelatedJobs>> {
+export async function getJobsForClient(rawClientId: string): Promise<ActionResult<ClientJobs>> {
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
   const { orgId, isManagerOrAbove } = auth.context;
