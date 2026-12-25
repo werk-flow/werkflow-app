@@ -431,9 +431,21 @@ describe('a tap the phone did not store', () => {
         expect(await changes(ORGANIZATION)).toBe(true);
         expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
       },
+      '„Abbrechen“ at a sign-out while the server is asked for the change': async (phone) => {
+        const { changes, signsOut, client, server } = phone;
+        expect(await changes()).toBe(true);
+        const { me } = server;
+        const asked = Promise.withResolvers<void>();
+        server.me = async (...person) => (await asked.promise, me(...person));
+        const chosen = client.chooseOrganization(OTHER_ORGANIZATION);
+        await quiet();
+        expect(await signsOut()).toBe(false);
+        asked.resolve();
+        expect(await chosen).toBe('chosen');
+      },
     };
     for (const [name, stay] of Object.entries(stays)) {
-      const phone = await unsavedBreak('leave');
+      const phone = await unsavedBreak('leave', 'stay');
       const { clock, server, session, signIn } = phone;
       const { me } = server;
       const tap = clock.state().unsaved;

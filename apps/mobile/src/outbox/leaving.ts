@@ -66,6 +66,8 @@ export function createLeaving({
     const { scope, ask, askUnsaved } = leaving;
     taps += 1;
     const tap = taps;
+    // A new wish to leave takes back what the person gave up for an earlier one the server has not confirmed.
+    clock.giveUp(null, null);
     const signIn = session.binding()?.signIn;
     // The session may end by itself during each wait, and the next one is not this tap's to end, not even the
     // same person's. The server naming the organization, or changing it, ends nothing here.
