@@ -20,16 +20,16 @@ const RENDERED = /^(?:app|components|hooks)\//;
  */
 export const SHARED_SURFACE_LIMIT = 5;
 
-/** The page and skeleton files under app/(app)/ by their route; a route group is no part of a route. */
+/** The page and skeleton files of the app and of support's area by their route; a route group is no part of a route. */
 export function routeFiles(repositoryRoot: string): Map<string, string[]> {
   const files = new Map<string, string[]>();
-  const root = join(repositoryRoot, 'app/(app)');
-  for (const name of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
-    const file = name.replaceAll('\\', '/');
-    if (!/(?:^|\/)(?:page|loading)\.tsx$/.test(file)) continue;
-    const route = withoutInnerGroups(dirname(`/${file}`));
-    files.set(route, [...(files.get(route) ?? []), `app/(app)/${file}`]);
-  }
+  for (const area of ['app/(app)', 'app/(support)'])
+    for (const name of readdirSync(join(repositoryRoot, area), { recursive: true, encoding: 'utf8' })) {
+      const file = name.replaceAll('\\', '/');
+      if (!/(?:^|\/)(?:page|loading)\.tsx$/.test(file)) continue;
+      const route = withoutInnerGroups(dirname(`/${file}`));
+      files.set(route, [...(files.get(route) ?? []), `${area}/${file}`]);
+    }
   return files;
 }
 

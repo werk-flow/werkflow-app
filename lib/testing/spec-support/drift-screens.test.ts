@@ -3,6 +3,7 @@
 // whose size the registry fixes.
 // check:changed scans app/globals.css components/ui/*.tsx components/shared/*.tsx tests/ui-contracts/foundation*.tsx
 // check:changed scans app/(app)/**
+// check:changed scans app/(support)/**
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'bun:test';
