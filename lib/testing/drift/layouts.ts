@@ -6,6 +6,7 @@
 
 import { DIALOG_LAYOUTS } from './dialog-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
+import { SUPPORT_LAYOUTS } from './support-layouts';
 
 /** The regions each part marks (`data-pattern-region`), named by #998 in the werkflow-design skill. */
 const PATTERN_REGIONS = {
@@ -105,6 +106,7 @@ const ownReports = {
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
   ...DIALOG_LAYOUTS,
+  ...SUPPORT_LAYOUTS,
   'admin-kunden': {
     pattern: 'list-page',
     375: {
