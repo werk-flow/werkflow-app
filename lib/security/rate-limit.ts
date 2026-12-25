@@ -66,7 +66,7 @@ const RATE_LIMITS = {
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
 /** One attempt to count: the subject is a user id, organization id, normalized email or IP address. */
-type RateLimitCheck = { action: RateLimitAction; subject: string };
+export type RateLimitCheck = { action: RateLimitAction; subject: string };
 
 /**
  * `unavailable` means the limiter could not decide. Every caller refuses the

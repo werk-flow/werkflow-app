@@ -2,7 +2,7 @@ import 'server-only';
 
 import { readCappedBody } from '@/lib/ids/hook-body';
 import { logError } from '@/lib/logging';
-import { consumeRateLimit, photoPageIpCheck } from '@/lib/security/rate-limit';
+import { consumeRateLimit, photoPageIpCheck, type RateLimitCheck } from '@/lib/security/rate-limit';
 import { verifySameOriginJsonRequest } from '@/lib/security/same-origin';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { z } from '@/lib/zod';
@@ -42,10 +42,7 @@ export function refuseCall(error: { message: string }, label: string): Response 
 }
 
 /** Counts one attempt; a limiter that cannot decide refuses. */
-async function overLimit(
-  check: Parameters<typeof consumeRateLimit>[0],
-  refusal: Refusal,
-): Promise<Response | null> {
+async function overLimit(check: RateLimitCheck, refusal: Refusal): Promise<Response | null> {
   const verdict = await consumeRateLimit(check);
   if (verdict === 'allowed') return null;
   return refuse(verdict === 'limited' ? refusal : 'unavailable');
@@ -63,11 +60,11 @@ async function readJson(request: Request): Promise<unknown> {
 }
 
 /** A same-origin JSON request within the limit of its client address, checked against `schema`. */
-export async function handleCustomerRequest<Schema extends z.ZodType>(
+export async function handleCustomerRequest<Input>(
   request: Request,
   limit: Parameters<typeof photoPageIpCheck>[0],
-  schema: Schema,
-  answer: (admin: AdminClient, input: z.output<Schema>) => Promise<Response>,
+  schema: z.ZodType<Input>,
+  answer: (admin: AdminClient, input: Input) => Promise<Response>,
 ): Promise<Response> {
   if (!verifySameOriginJsonRequest(request).allowed) return refuse('forbidden_origin');
   try {
@@ -82,44 +79,40 @@ export async function handleCustomerRequest<Schema extends z.ZodType>(
   }
 }
 
-const linkSchema = z.object({ token: z.string().min(1).max(100) });
+/** What every request behind a link carries. */
+export const photoLinkSchema = z.object({ token: z.string().min(1).max(100) });
 
 /**
  * A request that carries a link's token, within the limits of that link and of its organization. `answer`
  * gets the token's hash, which every database function checks again under its lock.
  */
-export function handleLinkRequest<Shape extends z.ZodRawShape>(
+export function handleLinkRequest<Input extends { token: string }>(
   request: Request,
-  shape: Shape,
+  schema: z.ZodType<Input>,
   answer: (
     admin: AdminClient,
     link: { hash: string; organizationId: string },
-    input: z.output<z.ZodObject<Shape>>,
+    input: Input,
   ) => Promise<Response>,
 ): Promise<Response> {
-  return handleCustomerRequest(
-    request,
-    'photo_page_per_ip',
-    linkSchema.extend(shape),
-    async (admin, input) => {
-      const hash = hashPhotoLinkToken(input.token);
-      const limited = await overLimit({ action: 'photo_page_per_link', subject: hash }, 'too_many_for_link');
-      if (limited) return limited;
-      // tenant-scope: cross-organization-by-design — the token's hash names its one organization; the caller names none
-      const { data, error } = await admin
-        .from('photo_case_tokens')
-        .select('organization_id')
-        .eq('token_hash', hash)
-        .maybeSingle();
-      if (error) return refuseCall(error, 'photoCustomerRoute: token read failed');
-      if (!data) return refuse('photo_link_invalid');
-      const organizationId = data.organization_id;
-      return (
-        (await overLimit(
-          { action: 'photo_page_per_organization', subject: organizationId },
-          'too_many_for_business',
-        )) ?? answer(admin, { hash, organizationId }, input)
-      );
-    },
-  );
+  return handleCustomerRequest(request, 'photo_page_per_ip', schema, async (admin, input) => {
+    const hash = hashPhotoLinkToken(input.token);
+    const limited = await overLimit({ action: 'photo_page_per_link', subject: hash }, 'too_many_for_link');
+    if (limited) return limited;
+    // tenant-scope: cross-organization-by-design — the token's hash names its one organization; the caller names none
+    const { data, error } = await admin
+      .from('photo_case_tokens')
+      .select('organization_id')
+      .eq('token_hash', hash)
+      .maybeSingle();
+    if (error) return refuseCall(error, 'photoCustomerRoute: token read failed');
+    if (!data) return refuse('photo_link_invalid');
+    const organizationId = data.organization_id;
+    return (
+      (await overLimit(
+        { action: 'photo_page_per_organization', subject: organizationId },
+        'too_many_for_business',
+      )) ?? answer(admin, { hash, organizationId }, input)
+    );
+  });
 }
