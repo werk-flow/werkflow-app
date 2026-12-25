@@ -4,7 +4,7 @@ This doc owns virtue 2 in `AGENTS.md`: immediate feedback, complete reads, cachi
 
 ## How to work
 
-Decide feedback, freshness and read shape before you write the component.
+Decide feedback, freshness and read shape first.
 
 ### Add a mutation
 
@@ -17,7 +17,7 @@ Decide feedback, freshness and read shape before you write the component.
 
 ### Add Realtime data
 
-1. Confirm the UI needs live updates a route refresh cannot serve.
+1. Confirm a route refresh cannot serve the UI.
 2. In the migration: add the table to the `supabase_realtime` publication, publish INSERT and UPDATE only, create the unique `(id, organization_id)` index `<table>_replident_idx` (unless a unique constraint provides one), set `REPLICA IDENTITY USING INDEX` on it, and add the `emit_realtime_deletion` trigger with the `app.deleting_organization_ids` WHEN clause of `20270111100001_index_every_foreign_key_and_skip_teardown_triggers.sql`, so an organization's deletion skips it (`supabase/tests/realtime_deletions.sql`). A table whose rows belong to one person, read through a select-own policy, gets no trigger: a notice reaches every member. List it in `OWN_USER_REALTIME_TABLES`.
 3. Add the table to `REALTIME_TABLES` in `lib/realtime/tables.ts`. Run `bun run realtime:check`; it fails until the migration and the list agree, and on FULL identity.
 
@@ -59,7 +59,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 - A picker of an organization-sized kind searches on the server one page at a time, keeps the selected records, offers „Erneut versuchen“ after a failed read, and orders numbers naturally in the database.
 - Every background-read kind answers 401 without identity and 403 for a foreign organization.
 - Client state adopts new server props during render, never in an effect, which can starve under hydration. Seed clock state in render and tick in an effect. A settled page's main thread goes idle.
-- The authenticated layout waits for identity, organization and profile only.
+- The authenticated layout waits for identity, organization, profile and, for the office, the automation release only.
 - No layout awaits a read outside a `Suspense` (`lib/conventions/layout-loading-boundary.test.ts`).
 - A reader that runs on every event of every session pins its queries per role and reads in proportion to the pending work, never the closed history.
 

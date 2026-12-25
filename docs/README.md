@@ -18,7 +18,7 @@ Start with `AGENTS.md`; read only what applies. A task adds the **Current Produc
 - [code-quality.md](technical/code-quality.md): writing or reviewing code.
 - [testing.md](technical/testing.md): verifying a change, a failed test, a release; a [staging journey](../.claude/skills/staging-journey/SKILL.md).
 - [ci-local-fallback.md](technical/ci-local-fallback.md): CI on the owner's machines.
-- [boat-verification.md](technical/boat-verification.md): `test:verify` on Boat; [budget](technical/boat-budget.md).
+- [boat-verification.md](technical/boat-verification.md): `test:verify`; [budget](technical/boat-budget.md).
 - [integrated-test-state.md](technical/integrated-test-state.md): seeding test state, fixture dates, browser steps.
 - [coderabbit.md](technical/coderabbit.md): review levels, babysitting and merging, findings.
 - [recovery-and-incidents.md](technical/recovery-and-incidents.md): something lost, leaked or down.
@@ -39,8 +39,9 @@ Read the spec you change and those it touches. Planned scope: `werk-flow/werkflo
 - [inventory.md](features/inventory.md): Lager, stock movements, job material.
 - [service-and-maintenance.md](features/service-and-maintenance.md): Anlagen, Servicefälle, Wartungspläne.
 - [commercial-and-finance.md](features/commercial-and-finance.md): prices, billable quantities, handover readiness.
-- [ai-automations.md](features/ai-automations.md): AI direction and foundations.
-- [problem-reports.md](features/problem-reports.md): reports to WerkFlow support, access, deletion.
+- [ai-automations.md](features/ai-automations.md): AI foundations.
+- [automations.md](features/automations.md): Automationen, photo links.
+- [problem-reports.md](features/problem-reports.md): reports to WerkFlow support.
 - [weekly-numbers.md](features/weekly-numbers.md): Wochenzahlen.
 
 ### Product (`docs/product/`)
