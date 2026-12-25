@@ -44,6 +44,8 @@ const TOOLING = [
   'apps/mobile/src/session/fixtures.ts',
   // A phone's database in memory, for the tests of the app's store.
   'apps/mobile/src/store/fixtures.ts',
+  // The app with a scripted server, for the tests of its outbox.
+  'apps/mobile/src/outbox/fixtures.ts',
 ];
 
 const config: KnipConfig = {

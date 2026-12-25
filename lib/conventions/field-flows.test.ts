@@ -238,7 +238,7 @@ const RUNS_EVERY_FLOW = [
   "if (platform === 'ios') runFlows('flows'); else {",
   "for (const bar of ['three-buttons', 'gestures'] as const) { await setButtonBar(id, bar); runFlows(`flows-${bar}`); }",
   "const [flow, ...extra] = rest.filter((argument) => argument !== '--no-build');",
-  "if (!flow) { const files = (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);",
+  "if (!flow) { const files = await (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);",
   "const plain = storedFileProblems(files); if (plain.length) throw new Error(`The stored day is not proven encrypted: ${plain.join(', ')}.`);",
   "if (ran.status !== 0) { console.error(readFileSync(log, 'utf8').split('\\n').slice(-120).join('\\n')); throw new Error(",
 ];

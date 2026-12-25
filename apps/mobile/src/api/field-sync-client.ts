@@ -7,7 +7,7 @@ import type { AppSession, Binding } from '@/session/session';
 /** `ended`: the session of the request is over, and nothing of its answer may reach the screen. */
 export type Answer<T> =
   | { kind: 'ok'; value: T }
-  | { kind: 'refused'; code: string }
+  | { kind: 'refused'; status: number; verdict: Verdict }
   | { kind: 'ended' | 'offline' | 'failed' };
 
 /** `replaced`: a newer tap took the place of this choice. */
@@ -17,11 +17,12 @@ export type ChoiceResult = 'chosen' | 'replaced' | NoAnswer;
 type FieldSyncRequest = { path: `/api/field-sync/v1/${string}`; method?: 'GET' | 'POST'; body?: string };
 
 const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
+type Verdict = z.infer<typeof verdictSchema>;
 const UNAUTHENTICATED: FieldSyncVerdict = { outcome: 'retry', code: 'unauthenticated' };
 
 /** Whether the server itself refused with this verdict: a proxy in front of it may answer 401 or 403 too. */
 const refusedWith = (
-  answer: { status: number; verdict: z.infer<typeof verdictSchema> | undefined } | null,
+  answer: { status: number; verdict: Verdict | undefined } | null,
   status: 401 | 403,
   { outcome, code }: FieldSyncVerdict,
 ): boolean =>
@@ -115,7 +116,7 @@ export function createFieldSyncClient({
       if (!session.isLive(binding)) return { kind: 'ended' };
     }
     return answer.status < 500 && answer.verdict
-      ? { kind: 'refused', code: answer.verdict.code }
+      ? { kind: 'refused', status: answer.status, verdict: answer.verdict }
       : { kind: 'failed' };
   }
 

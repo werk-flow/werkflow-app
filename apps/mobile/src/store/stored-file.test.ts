@@ -6,7 +6,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { STORED_CUSTOMER } from '../../e2e/stand-in';
-import { storedFileProblems } from '../../e2e/stored-file';
+import { becomeRoot, storedFileProblems } from '../../e2e/stored-file';
 
 /** The files of a plain database that holds the customer. The connection stays open, as the app's does. */
 function plainFiles(journal: 'DELETE' | 'WAL') {
@@ -43,4 +43,18 @@ test('a store that is missing or empty proves nothing, and an encrypted one pass
   expect(storedFileProblems({ 'werkflow.db': new Uint8Array() })).toEqual(missing);
   expect(storedFileProblems({ 'werkflow.db-wal': randomBytes(4096) })).toEqual(missing);
   expect(storedFileProblems({ 'werkflow.db': randomBytes(4096) })).toEqual([]);
+});
+
+test('the file is read only once the restarted phone answers as root, not while its old connection still stands', async () => {
+  const answers = ['2000', new Error('adb: device offline'), new Error('adb: device not found'), '0'];
+  const asked: string[] = [];
+  await becomeRoot('emulator', (...args) => {
+    asked.push(args.slice(2).join(' '));
+    if (args.includes('root')) return 'restarting adbd as root';
+    const answer = answers.shift();
+    if (answer instanceof Error) throw answer;
+    return answer ?? '';
+  });
+  expect(answers).toEqual([]);
+  expect(asked).toEqual(['root', ...Array<string>(4).fill('shell id -u')]);
 });
