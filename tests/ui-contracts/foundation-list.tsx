@@ -221,6 +221,7 @@ declare global {
   interface Window {
     uiContractListState?: SplitState;
     showListResults?: () => void;
+    showListTasks?: (kinds: readonly string[]) => void;
   }
 }
 
@@ -248,6 +249,13 @@ const inbox = [
     href: '/anfragen',
   },
 ] as const;
+const arrival = {
+  title: 'Therme ausgefallen',
+  kind: 'Notfall',
+  area: 'Verkauf',
+  icon: 'organization',
+  href: '/anfragen/neu',
+} as const;
 
 function Notice({ loading }: { loading: boolean }) {
   const row = (
@@ -270,7 +278,7 @@ function TaskPreview({
   task,
   loading,
 }: {
-  task: Omit<(typeof inbox)[number], 'title'> & { title: string };
+  task: Omit<(typeof inbox)[number] | typeof arrival, 'title'> & { title: string };
   loading: boolean;
 }) {
   const label = task.icon === 'vacation' ? 'Zur Zeiterfassung' : 'Öffnen';
@@ -318,18 +326,21 @@ function TaskPreview({
 
 function SplitExample({ initial }: { initial: SplitState }) {
   const [mode, setMode] = useState(initial);
+  const [kinds, setKinds] = useState<readonly string[]>(inbox.map((task) => task.kind));
   useLayoutEffect(() => {
     window.showListResults = () => setMode('ready');
+    window.showListTasks = setKinds;
     return () => {
       delete window.showListResults;
+      delete window.showListTasks;
     };
   }, []);
   const [tab, setTab] = useState('tasks');
   const [area, setArea] = useState('Alle');
   const loading = mode === 'loading';
-  const tasks = mode === 'empty' ? [] : inbox;
+  const tasks = mode === 'empty' ? [] : [arrival, ...inbox].filter((task) => kinds.includes(task.kind));
   const rows = tasks.filter((task) => area === 'Alle' || task.area === area);
-  const { selected, desktop, rowProps } = useListPreview(rows, (task) => task.href);
+  const { selected, desktop, rowProps } = useListPreview(rows, (task) => task.href, `${tab} ${area}`);
   const items = [
     { value: 'tasks', label: 'Zu erledigen', count: tasks.length },
     { value: 'notes', label: 'Benachrichtigungen', short: 'Mitteilungen', count: 1 },
