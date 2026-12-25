@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import { jobActivityIntervals } from './activity-intervals';
+import type { BreakPolicyHistoryEntry } from './settings';
 import { type TimeEntry, type TimeEntryType, toTimeEntries } from './types';
 import { calculateWorkSessions } from './work-sessions';
 
@@ -74,12 +75,14 @@ async function runFixture(): Promise<void> {
   const tables: InMemoryTables = {};
   let callerRole: 'admin' | 'buero' | 'employee' = 'admin';
   let breakMode: 'manual' | 'automatic' = 'manual';
+  let breakPolicyHistory: BreakPolicyHistoryEntry[] = [];
   let calls = 0;
   /** Other time of the organization is written before each of this many saves reaches the database. */
   let writesInBetween = 0;
   const reset = (role: typeof callerRole = 'admin') => {
     callerRole = role;
     breakMode = 'manual';
+    breakPolicyHistory = [];
     calls = 0;
     writesInBetween = 0;
     Object.assign(tables, {
@@ -139,6 +142,9 @@ async function runFixture(): Promise<void> {
       breakMode,
       autoBreakThresholdMinutes: 360,
       autoBreakDurationMinutes: 30,
+      secondStep: null,
+      breakPolicyHistory,
+      standbyRules: [],
     }),
     getCachedOrganizationCalendar: async () => null,
   }));
@@ -297,6 +303,124 @@ async function runFixture(): Promise<void> {
   breakMode = 'automatic';
   await expectRefusal(swapsBreak, 'break_mode_automatic');
 
+  /** An approved correction with one fact; without a source it adds a missed time. */
+  const storeCorrection = (
+    fact: { entryType: TimeEntryType; timestamp: string },
+    source?: Record<string, unknown>,
+  ) => {
+    tables['rpc:read_time_correction_applications'] = [
+      {
+        id: uuid(9, 1),
+        request_id: uuid(9, 2),
+        revision: 1,
+        applied_at: '2026-07-17T08:00:00.000Z',
+        applied_by: colleague,
+        source_fingerprint: '',
+        applied_snapshot: {
+          schemaVersion: 1,
+          facts: [
+            {
+              factId: 'fact',
+              employeeRecordId: uuid(7, 1),
+              userId: employee,
+              ...fact,
+              jobId: null,
+              activityKind: 'work',
+              isManual: true,
+            },
+          ],
+        },
+      },
+    ];
+    tables.time_correction_request_sources = source
+      ? [
+          {
+            organization_id: organization,
+            request_id: uuid(9, 2),
+            revision: 1,
+            ordinal: 0,
+            source_version: 'v1',
+            ...source,
+          },
+        ]
+      : [];
+  };
+
+  // A new break follows the rule its day counts by: the version in force at the day's last entry
+  // as the save leaves it, never the rule of today.
+  const switchRule = (from: typeof breakMode, to: typeof breakMode, switchedAt: string) => {
+    reset();
+    breakMode = to;
+    breakPolicyHistory = [
+      { breakMode: from, effectiveFrom: '2026-01-01T00:00:00.000Z' },
+      { breakMode: to, effectiveFrom: switchedAt },
+    ].map((version) => ({
+      ...version,
+      autoBreakThresholdMinutes: 360,
+      autoBreakDurationMinutes: 30,
+      secondStep: null,
+    }));
+  };
+  const expectSaved = async (edit: Partial<Edit>) => assert.deepEqual(await save(edit), { success: true });
+  /** The block on another day, its recorded break swapped for a new one there. */
+  const movedWithNewBreak = (day: string): Partial<Edit> => ({
+    changes: moved(day).filter(({ id }) => id === clockIn || id === clockOut),
+    addedBreaks: [{ start: `${day}T11:00:00.000Z`, end: `${day}T11:20:00.000Z` }],
+    removedIds: [breakStart, breakEnd],
+  });
+  // The rule changes between the block's day and the next one.
+  switchRule('manual', 'automatic', '2026-07-15T20:00:00.000Z');
+  await expectSaved(swapsBreak);
+  switchRule('manual', 'automatic', '2026-07-15T20:00:00.000Z');
+  await expectRefusal(movedWithNewBreak('2026-07-16'), 'break_mode_automatic');
+  await expectSaved(movedWithNewBreak('2026-07-14'));
+  switchRule('automatic', 'manual', '2026-07-15T20:00:00.000Z');
+  await expectRefusal(swapsBreak, 'break_mode_automatic');
+  await expectRefusal(movedWithNewBreak('2026-07-14'), 'break_mode_automatic');
+  await expectSaved(movedWithNewBreak('2026-07-16'));
+  // A block whose recorded break moves with it adds none.
+  switchRule('manual', 'automatic', '2026-07-15T20:00:00.000Z');
+  await expectSaved({ changes: moved('2026-07-16') });
+
+  // The rule changes at 13:30 UTC of the block's day, which the block leaves at 14:00: the whole
+  // day counts by the new rule, unless the save ends its last entry before the change.
+  const endsAt = (time: string): Partial<Edit> => ({
+    ...swapsBreak,
+    changes: [{ id: clockOut, timestamp: `2026-07-15T${time}:00.000Z` }],
+  });
+  switchRule('manual', 'automatic', '2026-07-15T13:30:00.000Z');
+  await expectRefusal({ addedBreaks: [newBreak] }, 'break_mode_automatic');
+  await expectSaved(endsAt('13:00'));
+  switchRule('automatic', 'manual', '2026-07-15T13:30:00.000Z');
+  await expectRefusal(endsAt('13:00'), 'break_mode_automatic');
+  await expectSaved({ addedBreaks: [newBreak] });
+  // Clocked time after the change is the day's last entry, and so is a clock that still runs.
+  const clockedLater = segment('2026-07-15T14:30:00.000Z', '2026-07-15T15:00:00.000Z');
+  switchRule('manual', 'automatic', '2026-07-15T14:15:00.000Z');
+  await expectSaved({ addedBreaks: [newBreak] });
+  switchRule('manual', 'automatic', '2026-07-15T14:15:00.000Z');
+  tables.time_segments = [clockedLater];
+  await expectRefusal({ addedBreaks: [newBreak] }, 'break_mode_automatic');
+  setSystemTime(new Date('2026-07-15T17:00:00.000Z'));
+  switchRule('manual', 'automatic', '2026-07-15T16:00:00.000Z');
+  tables.time_segments = [clockedLater];
+  await expectSaved({ addedBreaks: [newBreak] });
+  switchRule('manual', 'automatic', '2026-07-15T16:00:00.000Z');
+  tables.time_segments = [{ ...clockedLater, ended_at: null }];
+  await expectRefusal({ addedBreaks: [newBreak] }, 'break_mode_automatic');
+  setSystemTime();
+  // An approved correction that adds a clock-out after the change moves the day to the new rule.
+  switchRule('manual', 'automatic', '2026-07-15T14:15:00.000Z');
+  tables.time_entries = (tables.time_entries ?? []).filter(({ id }) => id !== clockOut);
+  storeCorrection({ entryType: 'clock_out', timestamp: '2026-07-15T15:00:00.000Z' });
+  await expectRefusal(
+    {
+      entries: [clockIn, breakStart, breakEnd].map((id) => ({ id, version: VERSION })),
+      addedBreaks: [newBreak],
+    },
+    'break_mode_automatic',
+  );
+
   // The work after a new break stays on its job: the week, the job's hours and its billing
   // proposal lose the 20 minutes of the break and nothing else.
   reset();
@@ -333,7 +457,7 @@ async function runFixture(): Promise<void> {
   const resumedJob = uuid(3, 3);
   for (const storedFirst of [true, false]) {
     reset();
-    const rows = tables.time_entries ?? [];
+    const rows: InMemoryTables[string] = tables.time_entries ?? [];
     for (const row of rows) if (row.id === breakEnd) row.job_id = ownJob;
     const resumed = {
       ...entry(uuid(4, 7), employee, 'clock_in', '2026-07-15T10:30:00.000Z'),
@@ -410,48 +534,6 @@ async function runFixture(): Promise<void> {
   /** The stored correction of one source, whose only fact is a clock-in at 09:00 UTC. */
   const correctStart = (source: Record<string, unknown>) =>
     storeCorrection({ entryType: 'clock_in', timestamp: '2026-07-16T09:00:00.000Z' }, source);
-  /** An approved correction with one fact; without a source it adds a missed time. */
-  const storeCorrection = (
-    fact: { entryType: TimeEntryType; timestamp: string },
-    source?: Record<string, unknown>,
-  ) => {
-    tables['rpc:read_time_correction_applications'] = [
-      {
-        id: uuid(9, 1),
-        request_id: uuid(9, 2),
-        revision: 1,
-        applied_at: '2026-07-17T08:00:00.000Z',
-        applied_by: colleague,
-        source_fingerprint: '',
-        applied_snapshot: {
-          schemaVersion: 1,
-          facts: [
-            {
-              factId: 'fact',
-              employeeRecordId: uuid(7, 1),
-              userId: employee,
-              ...fact,
-              jobId: null,
-              activityKind: 'work',
-              isManual: true,
-            },
-          ],
-        },
-      },
-    ];
-    tables.time_correction_request_sources = source
-      ? [
-          {
-            organization_id: organization,
-            request_id: uuid(9, 2),
-            revision: 1,
-            ordinal: 0,
-            source_version: 'v1',
-            ...source,
-          },
-        ]
-      : [];
-  };
   /** The block without its break, on the corrected day from `start` to `end`. */
   const onCorrectedDay = (start: string, end: string): Partial<Edit> => ({
     changes: [
