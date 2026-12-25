@@ -49,12 +49,15 @@ describe('runner argument and evidence boundaries', () => {
     ['scripts/run-playwright.ts iteration audit --grep @ACCEPT --help', 'Unsupported runner argument --help'],
     ['scripts/boat/build-snapshot.ts --help', 'boat:snapshot takes no arguments'],
   ])('%s is refused before Boat is asked', (command, refusal) => {
-    // An empty home holds no Boat key, so a run that got as far as Boat would name the missing key.
-    const { CI: _ci, WERKFLOW_BOAT_MACHINE: _machine, ...env } = process.env;
+    // The empty home holds no Boat key, so a run that got as far as Boat would name the missing key.
     const { status, stderr } = spawnSync(process.execPath, command.split(' '), {
       cwd: join(import.meta.dir, '../../..'),
       encoding: 'utf8',
-      env: { ...env, HOME: temporaryDirectory('no-boat-key-') },
+      env: {
+        NODE_ENV: process.env.NODE_ENV,
+        PATH: process.env.PATH,
+        HOME: temporaryDirectory('no-boat-key-'),
+      },
     });
     expect(status).toBe(1);
     expect(stderr).toContain(refusal);
