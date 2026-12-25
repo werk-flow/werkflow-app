@@ -1,7 +1,17 @@
 import { ErrorText } from '@/components/ui/error-text';
 import { Input } from '@/components/ui/input';
 import { useState, type ReactNode } from 'react';
-import { Archive, Check, History, Phone, SquarePen } from 'lucide-react';
+import {
+  Archive,
+  ArrowRightLeft,
+  Check,
+  History,
+  Link2,
+  Navigation,
+  Phone,
+  SquarePen,
+  Upload,
+} from 'lucide-react';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
 import { Marker } from '@/components/ui/marker';
@@ -16,7 +26,11 @@ import { Example, Group } from './foundation-parts';
 
 export function FoundationRecord() {
   const [done, setDone] = useState(false);
-  const section = (title: string, content: string) => ({ title, state: { kind: 'ready', content } as const });
+  const [entry, setEntry] = useState('Anfrage erfasst');
+  const section = (title: string, content: ReactNode) => ({
+    title,
+    state: { kind: 'ready', content } as const,
+  });
   return (
     <Group title="Detailseite" note="Der nächste Schritt steht am Anfang. Der Verlauf steht am Ende.">
       <Example label="Titel beim Öffnen ohne Vorschau">
@@ -33,17 +47,32 @@ export function FoundationRecord() {
           badges: <RequestStatusBadge status={done ? 'geschlossen' : 'offen'} />,
           customer: 'Hausverwaltung Mitte',
           address: 'Musterweg 1, Berlin',
-          quick: [{ label: 'Anrufen', href: 'tel:+493023125000', icon: Phone }],
+          quick: [
+            { label: 'Anrufen', href: 'tel:+493023125000', icon: Phone },
+            { label: 'Route', href: '#route', icon: Navigation },
+          ],
           ...(!done && {
             next: {
               title: 'Rückruf bestätigen',
               action: { label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) },
+              secondary: [
+                { label: 'Umwandeln', icon: ArrowRightLeft, onClick: () => setEntry('Umgewandelt') },
+                { label: 'Zu Arbeit hinzufügen', icon: Link2, onClick: () => setEntry('Hinzugefügt') },
+              ],
             },
           }),
           facts: section('Kunde', 'Hausverwaltung Mitte'),
           main: section('Details', 'Bitte vor dem Termin anrufen.'),
-          side: { afterMain: section('Unterlagen', 'Wartungsbericht') },
-          history: section('Verlauf', done ? 'Rückruf bestätigt' : 'Anfrage erfasst'),
+          side: {
+            afterMain: section(
+              'Unterlagen',
+              <Button variant="outline" size="sm" onClick={() => setEntry('Wartungsbericht hochgeladen')}>
+                <Upload aria-hidden />
+                Hochladen
+              </Button>,
+            ),
+          },
+          history: section('Verlauf', done ? 'Rückruf bestätigt' : entry),
         }}
       />
     </Group>
