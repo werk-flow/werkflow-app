@@ -19,6 +19,22 @@ type UnsentTimeState = {
   readonly kept: LiveClockState | null;
 };
 
+/**
+ * The view while this version cannot read a record: nothing is sent, so what it cannot read stands in
+ * front and every event it can read is held. When the first one is held too, the clock's record is the stop.
+ */
+function heldBack(view: ClockDeviceView | null): ClockDeviceView | null {
+  if (!view) return null;
+  const stops = view.events.filter(({ status }) => status === 'unreadable');
+  const others = view.events.filter(({ status }) => status !== 'unreadable');
+  return {
+    ...view,
+    status: 'stopped',
+    state: null,
+    events: [...stops, ...others.map((event) => ({ ...event, status: 'held' as const }))],
+  };
+}
+
 const NOTHING: UnsentTimeState = { view: null, failed: false, answeredAt: null, kept: null };
 
 /**
@@ -68,15 +84,16 @@ export function createUnsentTime({
     // The store answers its reads in their order. Each one counts: the clock must see that time was unsent.
     const current = (): boolean => session.isLive(held.binding);
     try {
-      const { outbox, unreadable } = await store.read(held.owner);
+      const { outbox, unreadable, readable } = await store.read(held.owner);
       const stops = unreadable.map(({ operationId: key, capturedAt }) => ({
         key,
         capturedAt,
         setAside: false,
       }));
+      const view = withUnreadable(clockDeviceView(outbox, new Date()), stops);
       if (current())
         set({
-          view: withUnreadable(clockDeviceView(outbox, new Date()), stops),
+          view: readable ? view : heldBack(view),
           failed: false,
           answeredAt: performance.now(),
           kept: outbox.clock?.base ?? null,

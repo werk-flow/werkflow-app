@@ -56,6 +56,43 @@ describe('what the clock shows', () => {
     expect(statuses()).toEqual([[tap.operationId, 'failed']]);
   });
 
+  test('behind a record of a newer app version every time is held, also one tapped before it', async () => {
+    const { phone, server, unsent, session, statuses, tap, sentIds } = await stoppedBy(REFUSED, 0);
+    server.reply = () => 'cut';
+    const [first, second] = [await tap('switch'), await tap('end')];
+    expect(statuses()).toEqual([
+      [first, 'pending'],
+      [second, 'pending'],
+    ]);
+    const setVersion = (table: string, version: number, where = '') =>
+      phone.database.phone.file?.sqlite.run(
+        `UPDATE ${table} SET record = json_set(record, '$.version', ${version}) ${where}`,
+      );
+    const reopen = async () => {
+      session.setForeground(false);
+      server.sent.length = 0;
+      session.setForeground(true);
+      await quiet();
+    };
+    setVersion('time_events', 2, `WHERE operation_id = '${second}'`);
+    await reopen();
+    expect(statuses()).toEqual([
+      [second, 'unreadable'],
+      [first, 'held'],
+    ]);
+    expect([unsent.state().view?.status, sentIds()]).toEqual(['stopped', []]);
+
+    // The clock's record alone: no event is the stop, and none may look as if it went out.
+    setVersion('time_events', 1);
+    setVersion('time_clocks', 2);
+    await reopen();
+    expect(statuses()).toEqual([
+      [first, 'held'],
+      [second, 'held'],
+    ]);
+    expect([unsent.state().view?.status, sentIds()]).toEqual(['stopped', []]);
+  });
+
   test('a store that does not answer keeps what was shown and says so, and changes nothing', async () => {
     const { phone, unsent, statuses, ids, operationsOf, shown, session, sentIds } = await stoppedBy(REFUSED);
     phone.database.phone.meddle = (sql) => {
@@ -173,6 +210,22 @@ describe('„Löschen“', () => {
     await quiet();
     expect(sentIds()).toEqual([behind]);
     expect(session.state().status).toBe('signedIn');
+  });
+
+  test('behind a clock of a newer app version it deletes what was shown, and leaves the clock', async () => {
+    const { phone, server, unsent, shown, statuses, tap } = await stoppedBy(REFUSED, 0);
+    server.reply = () => 'cut';
+    await tap('switch');
+    const sqlite = phone.database.phone.file?.sqlite;
+    sqlite?.run("UPDATE time_clocks SET record = json_set(record, '$.version', 2)");
+    const before = sqlite?.query('SELECT * FROM time_clocks').all();
+    await unsent.refresh();
+    const asked = shown();
+    const late = await tap('end');
+    expect(await unsent.remove(asked)).toBe(true);
+    await quiet();
+    expect(statuses()).toEqual([[late, 'held']]);
+    expect(sqlite?.query('SELECT * FROM time_clocks').all()).toEqual(before);
   });
 
   test('another person cannot delete them, also with the question still open', async () => {
