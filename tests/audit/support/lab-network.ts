@@ -74,7 +74,7 @@ function channelMessage(text: string, at: number): ChannelMessage | null {
   try {
     body = JSON.parse(text);
   } catch {
-    // Not the channel's: every text frame of Realtime is JSON.
+    // best-effort: another socket's text is no channel message; every text frame of Realtime is JSON.
     return null;
   }
   const { data: frame } = channelFrame.safeParse(body);

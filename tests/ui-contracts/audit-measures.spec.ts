@@ -13,7 +13,7 @@ import { trackLabNetwork, type LabNetwork } from '../audit/support/lab-network';
 import { installLabProbe } from '../audit/support/lab-probe';
 import { recordLabStep } from '../audit/support/lab-recorder';
 import type { RunManifest } from '../golden/support/run-state';
-import { startLiveChannelServer } from './live-channel-server';
+import { startLiveChannelServer, type LiveChannel } from './live-channel-server';
 import { loadContractBundle } from './open-fixture';
 
 // Planted-defect proofs of the rendered audit's measures (werkflow-design,
@@ -425,41 +425,14 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
   return counts;
 }
 
-/** A row change as Realtime sends it, with content that no evidence may keep. */
-function liveChange(type: 'INSERT' | 'UPDATE', table: string, committedAt: number): unknown {
-  return {
-    topic: 'realtime:geheim-thema',
-    event: 'postgres_changes',
-    ref: null,
-    payload: {
-      ids: [4711],
-      data: {
-        schema: 'public',
-        table,
-        type,
-        commit_timestamp: new Date(committedAt).toISOString(),
-        record: { id: 'geheim-id', title: 'geheimer Inhalt' },
-        errors: null,
-      },
-    },
-  };
-}
-
-const LISTENER_CONFIRMED = {
-  topic: 'realtime:geheim-thema',
-  event: 'system',
-  ref: null,
-  payload: { extension: 'postgres_changes', status: 'ok', message: 'geheime Meldung', channel: 'geheim' },
-};
-
 /**
  * Records a step that saves, on a page with a live channel. A seeded row's change arrives late, in the
- * step but committed before it; `ownChange` then sends the step's own. The page reads its route one
+ * step but committed before it; `ownChange` then sends the step's own. The page reads its route half a
  * second after that, as it does when a running save held the change.
  */
 async function recordSavingStep(
   page: Page,
-  ownChange: (send: (message: unknown) => void) => void,
+  ownChange: (channel: LiveChannel) => void,
 ): Promise<{ counts: Record<string, number>; diagnosis: string }> {
   const lab = await openContractLab(page);
   const channel = await startLiveChannelServer();
@@ -479,7 +452,7 @@ async function recordSavingStep(
             if (!String(data).includes('"UPDATE"')) return;
             setTimeout(
               () => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }),
-              1_000,
+              500,
             );
           });
         }),
@@ -498,8 +471,8 @@ async function recordSavingStep(
       {
         trigger: async () => {
           started = true;
-          channel.send(liveChange('INSERT', 'planning_occurrences', Date.now() - 60_000));
-          ownChange(channel.send);
+          channel.change('INSERT', 'planning_occurrences', 60_000);
+          ownChange(channel);
         },
       },
     );
@@ -511,25 +484,24 @@ async function recordSavingStep(
 test('a step that saves ends only after the reads of its own live change, however late that arrives', async ({
   page,
 }) => {
-  const { counts, diagnosis } = await recordSavingStep(page, (send) => {
-    const saved = liveChange('UPDATE', 'planning_occurrences', Date.now());
-    // Past the recorder's quiet time.
-    setTimeout(() => send(saved), 3_000);
+  const { counts, diagnosis } = await recordSavingStep(page, (channel) => {
+    // Committed as the step began, delivered past the recorder's quiet time.
+    setTimeout(() => channel.change('UPDATE', 'planning_occurrences', 2_400), 2_500);
   });
   expect(counts).toEqual({ requests: 1, routeRenders: 0, echoRenders: 1, backendRequests: 1 });
   expect(JSON.parse(diagnosis)).toMatchObject({
     channel: [
       expect.stringMatching(/^\d+ planning_occurrences INSERT, 6\d{4} ms after its commit$/),
-      expect.stringMatching(/^[3-9]\d{3} planning_occurrences UPDATE, [3-9]\d{3} ms after its commit$/),
+      expect.stringMatching(/^[2-9]\d{3} planning_occurrences UPDATE, [2-9]\d{3} ms after its commit$/),
     ],
   });
   expect(diagnosis).not.toMatch(/geheim|4711/);
 });
 
 test('a step whose own live change never arrives fails and says what the channel said', async ({ page }) => {
-  const failure = await recordSavingStep(page, (send) => {
-    send(liveChange('INSERT', 'jobs', Date.now()));
-    send(LISTENER_CONFIRMED);
+  const failure = await recordSavingStep(page, (channel) => {
+    channel.change('INSERT', 'jobs', 0);
+    channel.confirm();
   }).then(
     () => 'recorded',
     // Playwright marks where two texts differ with colour codes.

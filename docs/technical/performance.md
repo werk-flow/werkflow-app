@@ -11,7 +11,7 @@ Most cost sits in data loading: which reads a route render runs, how many render
 A journey is a step one role repeats many times a day, measured from the user's action to the usable result.
 
 1. Take the step from a feature spec and its catalog flows. Add it to `JOURNEYS` in `lib/testing/journeys.ts` with its role, start action, usable result and catalog flow ids. Wrong turn: a journey that starts when a component mounts. The span starts at the click, the tap or the navigation.
-2. Add a lab step: a row in `LAB_STEPS` in `lib/testing/lab-steps.ts` with its absolute budgets (such as one route render for a save) and, for a save, the table of its own live change (`ownChange`), and one test in the role's spec under `tests/audit/lab/` that calls `recordLabStep` with that id and [counts its clicks](standards-audit.md#design-rubric). Locators and setup go to `tests/audit/support/lab-journeys.ts`.
+2. Add a lab step: a row in `LAB_STEPS` in `lib/testing/lab-steps.ts` with its absolute budgets (such as one route render for a save), and one test in the role's spec under `tests/audit/lab/` that calls `recordLabStep` with that id and [counts its clicks](standards-audit.md#design-rubric). Locators and setup go to `tests/audit/support/lab-journeys.ts`.
 3. Add a wall-clock scenario only when the usable result has a target kind in `tests/golden/support/browser-observation.ts` and the measured protocol knows the spec. Both are frozen digest inputs, so a new spec file gets lab steps only. Wrong turn: a journey with only a wall-clock scenario. Noise hides a regression of a few requests; a count does not.
 4. Run the group five times against one `bun run test:server local` (`WERKFLOW_VERIFY_LOCAL=1 bun run test:verify --group audit:lab:<name> --fresh`), then `bun scripts/lab-counts.ts calibrate --runs <five run keys> --reason "<basis>"`. It keeps only metrics within tolerance. Switch the step to `comparison: 'required'`.
 
@@ -92,7 +92,6 @@ A metric earns its gate by two jobs: it repeats across five runs within toleranc
 - Script files are judged by bytes. `requests` leaves them out, and their number fails only past three extra, or at a step's first: every build packs differently.
 - Any other payload is judged by decoded bytes and rows. Its request count, the encoded size of a streamed text response and prefetch shapes print only, because they follow timing.
 - A lab step fails when it released a live read that a dialog held since before the step (`<html data-live-read-held>`). Settle the page before you open the dialog: `settleLiveShell` waits until no live read is queued or running.
-- A step that saves fails when its own live change does not arrive within five seconds. Its low counts are no saving: read what the channel said in the failure, and find out why the change was late or lost.
 - A request shape is named by its route pattern or background-read kind, never by ids or query values.
 - A step fails when it reads one answer to one request twice (`lib/testing/lab-shapes.ts`): cover the save's echo. A join catch-up may repeat one.
 

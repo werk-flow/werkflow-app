@@ -16,11 +16,17 @@ function textFrame(text: string): Buffer {
   return Buffer.concat([header, body]);
 }
 
-export async function startLiveChannelServer(): Promise<{
+export type LiveChannel = {
   url: string;
-  send: (message: unknown) => void;
+  /** Delivers a row change whose transaction committed `committedMsAgo` before. */
+  change: (type: 'INSERT' | 'UPDATE', table: string, committedMsAgo: number) => void;
+  /** Confirms the database listener. */
+  confirm: () => void;
   close: () => void;
-}> {
+};
+
+/** Every value a lab record must not keep starts with „geheim“, or is 4711. */
+export async function startLiveChannelServer(): Promise<LiveChannel> {
   const sockets: Duplex[] = [];
   const server = createServer();
   server.on('upgrade', (request, socket) => {
@@ -35,9 +41,31 @@ export async function startLiveChannelServer(): Promise<{
   await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('The live channel server has no port.');
+  const send = (event: string, payload: unknown): void => {
+    const frame = textFrame(JSON.stringify({ topic: 'realtime:geheim-thema', event, ref: null, payload }));
+    for (const socket of sockets) socket.write(frame);
+  };
   return {
     url: `ws://127.0.0.1:${address.port}/`,
-    send: (message) => sockets.forEach((socket) => socket.write(textFrame(JSON.stringify(message)))),
+    change: (type, table, committedMsAgo) =>
+      send('postgres_changes', {
+        ids: [4711],
+        data: {
+          schema: 'public',
+          table,
+          type,
+          commit_timestamp: new Date(Date.now() - committedMsAgo).toISOString(),
+          record: { id: 'geheim-id', title: 'geheimer Inhalt' },
+          errors: null,
+        },
+      }),
+    confirm: () =>
+      send('system', {
+        extension: 'postgres_changes',
+        status: 'ok',
+        message: 'geheime Meldung',
+        channel: 'geheim',
+      }),
     close: () => {
       sockets.forEach((socket) => socket.destroy());
       server.close();

@@ -19,22 +19,9 @@ import {
 import { calibrateLabStep, gateLabMetric, rejectLabMetric, ungateLabMetric } from './lab-gate';
 import { replayProblems } from './lab-history';
 import { LAB_MEASUREMENT_VERSION, type LabObservation } from './lab-record';
-import { LAB_METRICS, type LabMetric, type LabStep } from './lab-steps';
+import { getLabStep, LAB_METRICS, type LabMetric } from './lab-steps';
 
-const STEP: LabStep = {
-  id: 'lab.field.checklist-tick',
-  version: 1,
-  journey: 'field.checklist.tick',
-  role: 'employee',
-  file: 'tests/audit/lab/field.spec.ts',
-  kind: 'mutation',
-  ownChange: 'job_instruction_items',
-  viewport: { width: 375, height: 812 },
-  cpuThrottle: 4,
-  budgets: { routeRenders: 1 },
-  comparison: 'required',
-  description: 'test step',
-};
+const STEP = getLabStep('lab.field.checklist-tick');
 
 const CONTEXT = {
   measurementDigest: 'a'.repeat(64),
