@@ -58,19 +58,20 @@ test('the chosen stock direction changes the effect and Enter saves only the cor
   const actions = await page.evaluate(filledPrimaryActions, '[role="dialog"]');
   expect(actions.map(({ actions }) => actions)).toEqual([['Speichern']]);
   const quantity = dialog.getByRole('textbox', { name: /Menge/ });
-  const stepper = await dialog.evaluate((element) => {
-    const minus = element.querySelector('[aria-label="Menge verringern"]')?.getBoundingClientRect();
-    const plus = element.querySelector('[aria-label="Menge erhöhen"]')?.getBoundingClientRect();
-    const input = element.querySelector('#inventory-stock-quantity')?.getBoundingClientRect();
+  const frame = quantity.locator('..');
+  await expect(frame.getByRole('button', { name: 'Menge verringern' })).toBeVisible();
+  await expect(frame.getByRole('button', { name: 'Menge erhöhen' })).toBeVisible();
+  const sameEdges = await dialog.evaluate((element) => {
+    const stepper = element
+      .querySelector('#inventory-stock-quantity')
+      ?.parentElement?.getBoundingClientRect();
     const reason = element.querySelector('#inventory-stock-reason')?.getBoundingClientRect();
-    if (!minus || !plus || !input || !reason) throw new Error('Expected the stock stepper and reason');
-    return {
-      leftInset: minus.left - reason.left,
-      rightInset: reason.right - plus.right,
-      gaps: [input.left - minus.right, plus.left - input.right],
-    };
+    if (!stepper || !reason) throw new Error('Expected the stock stepper and reason');
+    return stepper.left === reason.left && stepper.right === reason.right;
   });
-  expect(stepper).toEqual({ leftInset: 0, rightInset: 0, gaps: [8, 8] });
+  expect(sameEdges, 'the number is one frame as wide as the field below it').toBe(true);
+  await frame.click({ position: { x: (await frame.evaluate((node) => node.clientWidth)) - 8, y: 8 } });
+  await expect(quantity, 'the free end of the frame leads into the number').toBeFocused();
   await quantity.fill('0');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(quantity).toBeFocused();
@@ -84,6 +85,31 @@ test('the chosen stock direction changes the effect and Enter saves only the cor
     direction: 'remove',
     quantity: '2,5',
     locationId: 'lager',
+  });
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
+
+  test('a tap at the edge of a step at its limit opens no keyboard', async ({ page }) => {
+    await openUnitFixture(page);
+    await page.getByRole('button', { name: 'Bestand ändern', exact: true }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Bestand ändern' });
+    const quantity = dialog.getByRole('textbox', { name: /Menge/ });
+    await quantity.fill('0');
+    await quantity.blur();
+    await quantity.evaluate((node) =>
+      node.addEventListener('focus', () => node.setAttribute('data-was-focused', '')),
+    );
+    const decrease = dialog.getByRole('button', { name: 'Menge verringern' });
+    await expect(decrease).toBeDisabled();
+    const box = await decrease.boundingBox();
+    if (!box) throw new Error('Expected the step down');
+    // The browser moves a tap to the closest control under the finger, here the number.
+    await page.touchscreen.tap(box.x + box.width - 1, box.y + box.height / 2);
+    await dialog.getByRole('button', { name: 'Menge erhöhen' }).tap();
+    await expect(quantity).toHaveValue('1');
+    await expect(quantity).not.toHaveAttribute('data-was-focused');
   });
 });
 

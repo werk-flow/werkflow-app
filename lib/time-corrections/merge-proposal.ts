@@ -2,6 +2,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { getLocalDayStart } from '@werkflow/domain/berlin';
 import { isSameActivitySelection } from '@/lib/time-tracking/clock-actions';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import { atMidnight, canEndAtLastBreak, isSession, partsOfShiftEnd } from './shift-end';
 import { correctionDayOwner } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 import type { SubmitTimeCorrectionInput } from './validation';
@@ -223,10 +224,6 @@ export function moveBreakWithEnd(
 
 /** The start of the Berlin day that owns a fact. */
 const dayOf = (fact: TimeCorrectionFact) => getLocalDayStart(correctionDayOwner(fact)).getTime();
-
-/** Whether a fact lies at a Berlin midnight. */
-const atMidnight = (fact: TimeCorrectionFact) =>
-  getLocalDayStart(new Date(fact.timestamp)).getTime() === Date.parse(fact.timestamp);
 
 /** Whether the break end at `index` only joins the day pieces of a break that runs on over midnight. */
 function joinsBreakAtMidnight(facts: readonly TimeCorrectionFact[], index: number): boolean {
@@ -508,17 +505,6 @@ export const CROSSES_MIDNIGHT = { success: false, error: 'correction_crosses_mid
 
 const REACHES_PAST_INTERVAL = { success: false, error: 'time_correction_multiple_intervals' } as const;
 
-/** A whole session: a clock-in, breaks that start and end inside it, and its clock-out. */
-function isSession(facts: readonly TimeCorrectionFact[]): boolean {
-  return (
-    facts[0]?.entryType === 'clock_in' &&
-    facts.at(-1)?.entryType === 'clock_out' &&
-    facts
-      .slice(1, -1)
-      .every((fact, index) => fact.entryType === (index % 2 === 0 ? 'break_start' : 'break_end'))
-  );
-}
-
 /** One activity of a session with breaks: the session's facts and where the activity starts. */
 type SessionActivity = {
   session: TimeCorrectionFact[];
@@ -636,22 +622,33 @@ function deleteSessionActivity(activity: SessionActivity): SessionChange {
       ],
     };
   }
-  const pause = session[startIndex - 1];
-  const previous = session[startIndex - 2];
-  if (
-    closing.entryType !== 'clock_out' ||
-    atMidnight(closing) ||
-    pause?.entryType !== 'break_start' ||
-    !previous ||
-    Date.parse(previous.timestamp) >= Date.parse(pause.timestamp)
-  ) {
-    return REACHES_PAST_INTERVAL;
-  }
-  return {
-    success: true,
-    facts: [
-      ...session.slice(0, startIndex - 1),
-      newSessionFact(activity, 0, previous, { entryType: 'clock_out', timestamp: pause.timestamp }),
-    ],
-  };
+  return closing.entryType === 'clock_out' && canEndAtLastBreak(session)
+    ? { success: true, facts: endAtLastBreak(session, activity.newFactIdPrefix) }
+    : REACHES_PAST_INTERVAL;
+}
+
+/** Facts whose last session ends where its last break began (`canEndAtLastBreak`), with the activity before it. */
+function endAtLastBreak(facts: readonly TimeCorrectionFact[], newFactIdPrefix: string): TimeCorrectionFact[] {
+  const [previous, pause] = facts.slice(-4);
+  if (!previous || !pause) return [...facts];
+  return [
+    ...facts.slice(0, -3),
+    { ...previous, factId: `${newFactIdPrefix}:0`, entryType: 'clock_out', timestamp: pause.timestamp },
+  ];
+}
+
+/**
+ * The deletion of the live-captured part that ends a shift after a break: the last work or a final
+ * break. The shift ends as `deleteSessionActivity` ends an approved correction. The correction holds
+ * every part from the one that clocked in, so the new end never stands apart from its start. `parts`
+ * are the session's up to the deleted one. Null when that part ends no such shift.
+ */
+export function endShiftBeforeLastPart<Part extends { facts: readonly TimeCorrectionFact[] }>(
+  parts: readonly Part[],
+  newFactIdPrefix: string,
+): { changed: Part[]; before: TimeCorrectionFact[]; proposed: TimeCorrectionFact[] } | null {
+  const changed = partsOfShiftEnd(parts);
+  if (!changed) return null;
+  const before = changed.flatMap(({ facts }) => facts);
+  return { changed, before, proposed: endAtLastBreak(before, newFactIdPrefix) };
 }

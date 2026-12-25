@@ -1,23 +1,16 @@
 'use client';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import type { PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
 import { openWorkCounts, visitsFrom, type OpenWorkJob } from '@/lib/personnel/open-work';
 import { formatGermanDate, toLocalDateString } from '@/lib/utils';
 
+import { clearFieldErrors, lifecycleForm, retryWhileStale } from './personnel-lifecycle-form';
 import type { PersonnelLifecycleHandover } from './use-personnel-lifecycle-handover';
 import type { PersonnelLifecycleController } from './use-personnel-lifecycle-view';
 
@@ -72,9 +65,11 @@ export function PersonnelLifecycleOpenWork({ data, canManage, disabled, onHandov
  */
 export function PersonnelLifecycleOpenWorkNote({
   openWork,
+  disabled,
   onHandover,
 }: {
   openWork: readonly OpenWorkJob[];
+  disabled: boolean;
   onHandover: () => void;
 }) {
   // Hidden while empty: a warning; the person leaves no work open.
@@ -86,7 +81,7 @@ export function PersonnelLifecycleOpenWorkNote({
         Was du nicht übergibst, bleibt zugewiesen. Einsätze nach dem Austrittsdatum erscheinen in den Aufgaben
         als „Einsatz umplanen“.
       </p>
-      <Button type="button" size="sm" variant="outline" onClick={onHandover}>
+      <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onHandover}>
         Arbeit übergeben
       </Button>
     </div>
@@ -133,17 +128,31 @@ function handoverChoices(lifecycle: PersonnelLifecycleController, handover: Pers
 
 /** The handover date and the one person who takes every job. */
 function HandoverDefaults({ lifecycle, handover }: HandoverDialogProps) {
-  const { data, isPending, fieldErrors } = lifecycle;
+  const { data, isPending, fieldErrors, setError } = lifecycle;
   const { handoverFrom, setHandoverFrom, targets, setAllTargets } = handover;
   const { choices, loginChoices, needsLogin, pickerProps } = handoverChoices(lifecycle, handover);
   const openWork = data.transitionInventory.openWork;
   const chosen = new Set(openWork.map((job) => targets[job.jobId] ?? ''));
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="Übergabe ab" htmlFor="handover-from" required error={fieldErrors['handover-from']}>
-        <DatePicker value={handoverFrom} onChange={setHandoverFrom} disabled={isPending} />
+    <FormPair>
+      <Field
+        density="form"
+        label="Übergabe ab"
+        htmlFor="handover-from"
+        required
+        error={fieldErrors['handover-from']}
+      >
+        <DatePicker
+          value={handoverFrom}
+          onChange={(date) => {
+            setError(null);
+            clearFieldErrors(lifecycle, 'handover-from');
+            setHandoverFrom(date);
+          }}
+          disabled={isPending}
+        />
       </Field>
-      <Field label="Alle an …" htmlFor="handover-all" error={fieldErrors['handover-all']}>
+      <Field density="form" label="Alle an …" htmlFor="handover-all" error={fieldErrors['handover-all']}>
         <SearchableSelect
           {...pickerProps}
           id="handover-all"
@@ -151,6 +160,8 @@ function HandoverDefaults({ lifecycle, handover }: HandoverDialogProps) {
           options={choices}
           value={chosen.size === 1 ? [...chosen].join('') : ''}
           onChange={(targetId) => {
+            setError(null);
+            clearFieldErrors(lifecycle, 'handover-all');
             const takesTeamOnlyWork = loginChoices.some((choice) => choice.value === targetId);
             setAllTargets(
               targetId,
@@ -160,36 +171,46 @@ function HandoverDefaults({ lifecycle, handover }: HandoverDialogProps) {
           disabled={isPending}
         />
       </Field>
-    </div>
+    </FormPair>
   );
 }
 
 /** One row per open job: where it stands from the handover date, and who takes it. */
 function HandoverJobList({ lifecycle, handover }: HandoverDialogProps) {
-  const { data, isPending } = lifecycle;
+  const { data, isPending, setError } = lifecycle;
   const { targets, setTarget } = handover;
   const { handoverDate, choices, loginChoices, needsLogin, pickerProps } = handoverChoices(
     lifecycle,
     handover,
   );
   return (
-    <ul className="divide-y rounded-md border" aria-label="Offene Aufträge">
+    <ul className="divide-y" aria-label="Offene Aufträge">
       {data.transitionInventory.openWork.map((job) => (
-        <li key={job.jobId} className="grid gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+        <li key={job.jobId} className="grid gap-2 py-3 sm:gap-x-6 md:grid-cols-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{job.label}</p>
+            <p className="text-sm font-semibold wrap-anywhere">{job.label}</p>
             <p className="text-xs text-muted-foreground">{jobSituation(job, handoverDate)}</p>
           </div>
-          <SearchableSelect
-            {...pickerProps}
-            ariaLabel={`Wer übernimmt ${job.label}`}
-            options={needsLogin(job) ? loginChoices : choices}
-            allowNone
-            noneLabel="Offen lassen"
-            value={targets[job.jobId] ?? ''}
-            onChange={(targetId) => setTarget(job.jobId, targetId)}
-            disabled={isPending}
-          />
+          <Field
+            density="form"
+            label={`Wer übernimmt ${job.label}`}
+            htmlFor={`handover-job-${job.jobId}`}
+            hideLabel
+          >
+            <SearchableSelect
+              {...pickerProps}
+              options={needsLogin(job) ? loginChoices : choices}
+              allowNone
+              noneLabel="Offen lassen"
+              value={targets[job.jobId] ?? ''}
+              onChange={(targetId) => {
+                setError(null);
+                if (targetId) clearFieldErrors(lifecycle, 'handover-all');
+                setTarget(job.jobId, targetId);
+              }}
+              disabled={isPending}
+            />
+          </Field>
         </li>
       ))}
     </ul>
@@ -197,48 +218,33 @@ function HandoverJobList({ lifecycle, handover }: HandoverDialogProps) {
 }
 
 export function PersonnelLifecycleHandoverDialog({ lifecycle, handover }: HandoverDialogProps) {
-  const { isPending, error } = lifecycle;
-  const { open, setOpen } = handover;
-
   return (
     <>
-      <Dialog open={open} onOpenChange={setOpen} pending={isPending}>
-        <DialogContent size="xl">
-          <form
-            className="contents"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              void handover.submit();
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>Offene Arbeit übergeben</DialogTitle>
-              <DialogDescription>
-                Wähle pro Auftrag, wer übernimmt. Die Person kommt ins Auftragsteam und übernimmt die Einsätze
-                ab dem Übergabedatum.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogBody className="space-y-4 py-1">
-              <HandoverDefaults lifecycle={lifecycle} handover={handover} />
-              <HandoverJobList lifecycle={lifecycle} handover={handover} />
-              <p className="text-xs text-muted-foreground">
-                Aufträge ohne Auswahl bleiben, wie sie sind. Einsätze nach dem Austrittsdatum erscheinen dann
-                in den Aufgaben als „Einsatz umplanen“.
-              </p>
-              <ErrorText>{error}</ErrorText>
-            </DialogBody>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isPending}>
-                Abbrechen
-              </Button>
-              <Button type="submit" pending={isPending} disabled={isPending}>
-                Übergeben
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <DialogLayout
+        open={handover.open}
+        onOpenChange={handover.setOpen}
+        size="xl"
+        title="Offene Arbeit übergeben"
+        description="Wähle pro Auftrag, wer übernimmt. Die Person kommt ins Auftragsteam und übernimmt die Einsätze ab dem Übergabedatum."
+        state={{
+          kind: 'form',
+          ...retryWhileStale(lifecycle),
+          form: lifecycleForm(lifecycle, {
+            fields: (
+              <>
+                <HandoverDefaults lifecycle={lifecycle} handover={handover} />
+                <HandoverJobList lifecycle={lifecycle} handover={handover} />
+                <p className="text-xs text-muted-foreground">
+                  Aufträge ohne Auswahl bleiben, wie sie sind. Einsätze nach dem Austrittsdatum erscheinen
+                  dann in den Aufgaben als „Einsatz umplanen“.
+                </p>
+              </>
+            ),
+            submit: { label: 'Übergeben' },
+            onSubmit: handover.submit,
+          }),
+        }}
+      />
       {handover.warningDialog}
     </>
   );

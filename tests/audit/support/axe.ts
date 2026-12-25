@@ -64,7 +64,13 @@ export async function expectNoAxeViolations(page: Page, label: string, scope: Ax
     // A rule enabled by name runs on top of the tags (axe-core `rules` option).
     ...(scope.include
       ? {}
-      : { rules: Object.fromEntries(PAGE_STRUCTURE_RULES.map((rule) => [rule, { enabled: true }])) }),
+      : {
+          rules: {
+            ...Object.fromEntries(PAGE_STRUCTURE_RULES.map((rule) => [rule, { enabled: true }])),
+            // The waiting title check below replaces it.
+            'document-title': { enabled: false },
+          },
+        }),
   });
   if (scope.include) builder = builder.include(scope.include);
   const results = await builder.analyze();
@@ -85,4 +91,7 @@ export async function expectNoAxeViolations(page: Page, label: string, scope: Ax
       summary: nodes[0]?.failureSummary?.replace(/\s+/g, ' ').slice(0, 240) ?? violation.help,
     }));
   expect(violations, `${label}: axe WCAG 2.1 A/AA and page-structure violations`).toEqual([]);
+  // Next.js can replace the title while the page hydrates, and the document then has none for a moment.
+  // Axe looks once and can hit that moment; this waits for the title a user ends up with.
+  if (!scope.include) await expect(page, `${label}: the page has a title`).toHaveTitle(/\S/);
 }

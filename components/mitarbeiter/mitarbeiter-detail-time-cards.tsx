@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Progress } from '@/components/ui/progress';
 import { SectionError } from '@/components/ui/section-error';
 import { StatusBadge } from './status-badge';
-import { WeeklyHoursChart } from '@/components/zeiterfassung/weekly-hours-chart';
+import { WeekChart } from '@/components/shared/week-chart';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import { getNoTargetReason } from '@/lib/personnel/targets';
 import { cn, formatBerlinTime } from '@/lib/utils';
@@ -119,7 +119,8 @@ function MitarbeiterDetailWeekCard({ liveTime }: MitarbeiterDetailTimeCardsProps
         />
       ) : weekData.length > 0 ? (
         <StaleRegion stale={weekStale} onRetry={refetchWeek}>
-          <WeeklyHoursChart
+          <WeekChart
+            embedded
             weekData={weekData}
             todayIndex={todayIndex}
             liveToday={{ presenceMinutes: liveTotalMinutes, breakdown: memberBreakdown }}

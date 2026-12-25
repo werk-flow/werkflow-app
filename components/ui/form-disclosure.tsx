@@ -36,7 +36,7 @@ export function FormDisclosure({
         aria-expanded={open}
         aria-controls={contentId}
         className={plainButtonClassName(
-          'flex items-center gap-1.5 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+          'flex items-center gap-1.5 rounded-sm text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
         )}
       >
         <ChevronRight

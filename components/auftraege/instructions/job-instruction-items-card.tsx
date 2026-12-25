@@ -2,7 +2,7 @@
 
 import { useState, type ComponentProps, type ReactElement } from 'react';
 
-import { SectionTitle } from '@/components/shared/section-title';
+import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -17,7 +17,7 @@ import { JobInstructionItemRow } from './job-instruction-item-row';
 import { createJobInstructionRowActions } from './job-instruction-row-actions';
 import { useJobInstructionDraft } from './use-job-instruction-draft';
 import { useJobInstructionItemEditing } from './use-job-instruction-item-editing';
-import { useJobInstructionItemList, type RenderedInstructionItem } from './use-job-instruction-item-list';
+import { useJobInstructionItemList } from './use-job-instruction-item-list';
 
 type JobInstructionItemsCardProps = InstructionListOwner & {
   initialItems: JobInstructionItemWithDetails[];
@@ -76,10 +76,16 @@ export function JobInstructionItemsCard({
     showErrorBanner,
   });
 
+  const doneCount = items.filter((item) => item.isCompleted).length;
+
   return (
     <>
       <section aria-label="Arbeitsschritte" className="min-w-0">
-        {stepsHeading(items, instructionNote(isAdminOrManager, readOnly))}
+        <JobSectionHeading
+          title="Arbeitsschritte"
+          count={items.length && `${doneCount} von ${items.length}`}
+          note={instructionNote(isAdminOrManager, readOnly)}
+        />
         <Steps
           items={items}
           isAdminOrManager={isAdminOrManager}
@@ -106,26 +112,6 @@ export function JobInstructionItemsCard({
         />
       )}
     </>
-  );
-}
-
-/** The heading, how many steps are done, and the note below. */
-function stepsHeading(items: RenderedInstructionItem[], note: string | null) {
-  const doneCount = items.filter((item) => item.isCompleted).length;
-  return (
-    <div className="mb-2.5">
-      <div className="flex items-baseline gap-2.5">
-        <SectionTitle as="h2" className="text-foreground">
-          Arbeitsschritte
-        </SectionTitle>
-        {items.length > 0 && (
-          <span className="text-action tabular-nums text-muted-foreground">
-            {`${doneCount} von ${items.length}`}
-          </span>
-        )}
-      </div>
-      {note && <p className="text-action text-muted-foreground">{note}</p>}
-    </div>
   );
 }
 

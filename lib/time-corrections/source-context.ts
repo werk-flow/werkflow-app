@@ -31,7 +31,12 @@ export type SourceContext = {
   source: TimeCorrectionSource | null;
   snapshot: TimeCorrectionSnapshot;
   segment?: TimeSegmentFact;
+  /** A live segment's whole session in time order, itself included: what a deletion may end. */
+  session?: LiveSource[];
 };
+
+/** A live segment as the source of a correction. */
+type LiveSource = { source: TimeCorrectionSource; segment: TimeSegmentFact };
 
 /** Why a source has no context: it is gone or foreign, or a read of it failed. */
 export type SourceRefusal = 'source_not_found' | 'correction_timeline_unavailable';
@@ -147,9 +152,9 @@ async function loadLegacyEntryContext(input: SourceQuery): Promise<SourceContext
 
 async function loadSegmentContext(input: SourceQuery): Promise<SourceContext | SourceRefusal> {
   const admin = createSupabaseAdminClient();
-  const { data: segment, error } = await admin
+  const { data: named, error } = await admin
     .from('time_segments')
-    .select('*')
+    .select('session_id, employee_record_id')
     .eq('id', input.sourceId)
     .eq('organization_id', input.organizationId)
     .maybeSingle();
@@ -157,38 +162,45 @@ async function loadSegmentContext(input: SourceQuery): Promise<SourceContext | S
     logReadFailure('loadSourceContext: segment failed', error);
     return 'correction_timeline_unavailable';
   }
-  if (!segment || segment.employee_record_id !== input.subject.id) return 'source_not_found';
-  const session = await readCompleteRows(
+  if (!named || named.employee_record_id !== input.subject.id) return 'source_not_found';
+  const rows = await readCompleteRows(
     (from, to) =>
       admin
         .from('time_segments')
         .select('*')
         .eq('organization_id', input.organizationId)
         .eq('employee_record_id', input.subject.id)
-        .eq('session_id', segment.session_id)
+        .eq('session_id', named.session_id)
         .order('started_at')
         .order('id')
         .range(from, to),
     LIST_ROW_CAP,
   );
-  if (session.error) {
-    logReadFailure('loadSourceContext: session segments failed', session.error);
+  if (rows.error) {
+    logReadFailure('loadSourceContext: session segments failed', rows.error);
     return 'correction_timeline_unavailable';
   }
-  if (!session.data.length) return 'source_not_found';
-  const segmentFact = toTimeSegmentFact(segment);
+  const session = rows.data.map(
+    (row): LiveSource => ({
+      source: {
+        kind: 'canonical_segment',
+        id: row.id,
+        version: normalizeTimestampSourceVersion(row.updated_at),
+      },
+      segment: toTimeSegmentFact(row),
+    }),
+  );
+  // One read gives the segment and its neighbours, so their versions belong together.
+  const own = session.find(({ source }) => source.id.toLowerCase() === input.sourceId.toLowerCase());
+  if (!own) return 'source_not_found';
   return {
-    source: {
-      kind: 'canonical_segment',
-      id: segment.id,
-      version: normalizeTimestampSourceVersion(segment.updated_at),
-    },
+    ...own,
+    session,
     snapshot: createSegmentCorrectionSnapshot(
-      segmentFact,
-      session.data.map(toTimeSegmentFact),
+      own.segment,
+      session.map(({ segment }) => segment),
       input.subject.userId,
     ),
-    segment: segmentFact,
   };
 }
 

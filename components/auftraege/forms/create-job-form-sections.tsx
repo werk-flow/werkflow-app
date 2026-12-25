@@ -1,6 +1,6 @@
 'use client';
 
-import { HardHat, UserRound } from 'lucide-react';
+import { HardHat } from 'lucide-react';
 import { FormPair } from '@/components/shared/form-body';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -117,7 +117,7 @@ export function CreateJobAssignmentFields({ form, readOnlyProject }: CreateJobAs
           customer: (
             <Field density="form" label="Kunde" htmlFor="job-client">
               <ClientSelectWithCreate
-                icon={UserRound}
+                showIcon
                 selectedClient={form.selectedClient}
                 onValueChange={form.handleClientChange}
                 value={form.clientId}

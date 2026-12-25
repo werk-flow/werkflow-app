@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { withReturnPath } from '@/lib/auth/return-path';
 import { openVerificationStep } from '@/lib/auth/verification-step';
 import { loadDocument } from '@/lib/navigation/document-load';
 
@@ -32,12 +33,14 @@ async function submitLogin({
   router,
   values,
   inviteCode,
+  returnPath,
   setFormError,
 }: {
   supabase: ReturnType<typeof createSupabaseBrowserClient>;
   router: ReturnType<typeof useRouter>;
   values: LoginValues;
   inviteCode: string;
+  returnPath: string | null;
   setFormError: (message: string | null) => void;
 }): Promise<void> {
   try {
@@ -54,7 +57,7 @@ async function submitLogin({
           email: values.email,
         });
 
-        if (!resendError && (await openVerificationStep(router, values.email, inviteCode))) {
+        if (!resendError && (await openVerificationStep(router, values.email, inviteCode, returnPath))) {
           router.refresh();
           return untilPageLeaves();
         }
@@ -83,7 +86,8 @@ async function submitLogin({
 
     // A full load: `font-display: optional` decides once per document, so the app starts with the fonts
     // this page has cached by now, never with the fallback this page may have drawn.
-    loadDocument('/');
+    // `/` checks the opened page again and sends the person there, or to the gate that comes first.
+    loadDocument(withReturnPath('/', returnPath));
     return untilPageLeaves();
   } catch {
     // A rejected request (network) must not leave the button spinning.
@@ -94,9 +98,10 @@ async function submitLogin({
 interface LoginFormProps {
   successMessage?: string | undefined;
   inviteCode?: string;
+  returnPath?: string | null;
 }
 
-export function LoginForm({ successMessage, inviteCode = '' }: LoginFormProps) {
+export function LoginForm({ successMessage, inviteCode = '', returnPath = null }: LoginFormProps) {
   const router = useRouter();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [formError, setFormError] = useState<string | null>(null);
@@ -113,7 +118,7 @@ export function LoginForm({ successMessage, inviteCode = '' }: LoginFormProps) {
   const handleSubmit = form.handleSubmit(async (values) => {
     setFormError(null);
 
-    await runSubmit(() => submitLogin({ supabase, router, values, inviteCode, setFormError }));
+    await runSubmit(() => submitLogin({ supabase, router, values, inviteCode, returnPath, setFormError }));
   });
 
   return (

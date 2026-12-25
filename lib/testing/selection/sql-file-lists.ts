@@ -1,12 +1,13 @@
 // SQL groups whose file lists live here, so each group stays one line under
 // test-groups.ts's line cap (werk-flow/werkflow-planning#502).
 
-/** Work execution boundaries, the customer's decisions on work artifacts and the draft attachment (`sql:work-execution`). */
+/** Work execution boundaries, the customer's decisions on work artifacts, the draft attachment and the handover's time warning (`sql:work-execution`). */
 export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_execution_boundaries.sql',
   'work_artifact_customer_decisions.sql',
   'work_artifact_customer_decision_operations.sql',
   'work_artifact_draft_attach.sql',
+  'handover_time_warning.sql',
 ];
 
 /** Service boundaries, the assigned technician's Anlagen search and the Wartungsverträge (`sql:service`). */
@@ -28,6 +29,14 @@ export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'period_close_pending_corrections.sql',
   'standby_working_time_rules.sql',
   'standby_allowance_rules.sql',
+];
+
+/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block (`sql:own-time-entry-changes`). */
+export const TIME_ENTRY_CHANGE_SQL_FILES: readonly string[] = [
+  'own_time_entry_changes.sql',
+  'pending_entry_withdrawals.sql',
+  'time_entry_block_saves.sql',
+  'time_entry_block_saves_concurrency.sql',
 ];
 
 /** A maintenance visit's due work, completion and follow-up (`sql:maintenance-visit-next-actions`). */
@@ -93,8 +102,36 @@ export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
   'invoice_number_series_rollback.sql',
 ];
 
-/** A supplier invoice's record, alone and with two sessions at once (`sql:supplier-invoices`). */
+/** Payments on issued invoices and on supplier invoices, and what they leave open (`sql:invoice-payments`). */
+export const INVOICE_PAYMENT_SQL_FILES: readonly string[] = [
+  'invoice_payments.sql',
+  'invoice_payments_concurrency.sql',
+  'supplier_invoice_payments.sql',
+];
+
+/** Prices of a Leistung and what an offer draws from the catalog (`sql:leistung-prices`). */
+export const LEISTUNG_PRICE_SQL_FILES: readonly string[] = [
+  'leistung_prices.sql',
+  'client_price_conditions.sql',
+  'offer_packages.sql',
+  'offer_text_blocks.sql',
+];
+
+/** The account mapping and the fixed batches for the accountant, also with two sessions at once (`sql:accounting-exports`). */
+export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
+  'accounting_exports.sql',
+  'accounting_exports_concurrency.sql',
+];
+
+/**
+ * A supplier invoice's record, its comparison with orders and receipts, and its expected credits, alone and
+ * with two sessions at once (`sql:supplier-invoices`).
+ */
 export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
+  'supplier_invoice_comparison.sql',
+  'supplier_invoice_comparison_concurrency.sql',
+  'supplier_invoice_comparison_credits.sql',
+  'supplier_invoice_comparison_volume.sql',
   'supplier_invoices.sql',
   'supplier_invoices_concurrency.sql',
 ];
@@ -179,4 +216,14 @@ export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
 export const PAYROLL_EXPORT_SQL_FILES: readonly string[] = [
   'payroll_export_recovery.sql',
   'payroll_export_reopen_concurrency.sql',
+];
+
+/** A Zeitkorrektur from filing to approval, and the jobs recorded time keeps (`sql:p1-22`). */
+export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
+  'p1_22_time_corrections.sql',
+  'open_session_past_day_addition.sql',
+  'late_chain_replacement.sql',
+  'time_correction_shift_end.sql',
+  'job_delete_recorded_time.sql',
+  'job_delete_recorded_time_concurrency.sql',
 ];

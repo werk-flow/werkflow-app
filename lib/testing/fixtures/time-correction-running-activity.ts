@@ -2,17 +2,27 @@
 // (werk-flow/werkflow-planning#1178): the real submission on the web and on the
 // phone, the real approval and the real clock over the in-memory database, then
 // the week, the Zeitkonto and the clock as they read the day. Prints the minutes
-// of every case and the answer to every refused correction as JSON. The stand-ins below store what the database functions store: a
+// of every case, the running clock just before each clock-out
+// (werk-flow/werkflow-planning#1189) and the answer to every refused correction
+// as JSON. The stand-ins below store what the database functions store: a
 // request with its revision and sources, one application per approval, and the
 // segments a clock start, switch and end write.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
-import { addLocalDays, formatBerlinLocalDate, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import {
+  addLocalDays,
+  formatBerlinLocalDate,
+  formatBerlinLocalDateTime,
+  resolveBerlinWallTime,
+} from '@werkflow/domain/berlin';
+import { liveMinutes } from '@werkflow/domain/live-minutes';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
+import { todayRunningSince } from '@/lib/time-tracking/helpers';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { buildWeeklyTimeData, getWeekBounds } from '@/lib/time-tracking/weekly';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { ORGANIZATION_A, installActionWorld, signInAs, type ActionWorld } from './action-boundary-world';
+import { openTimeAccountRows } from './open-time-account';
 
 type Row = Record<string, unknown>;
 type Kind = 'work' | 'break';
@@ -38,56 +48,6 @@ const people = [
   { userId: workerId, recordId: workerRecordId, role: 'employee' },
   { userId: adminId, recordId: adminRecordId, role: 'admin' },
 ] as const;
-const POLICY = id(6);
-const POLICY_VERSION = id(7);
-const ACCOUNT = id(8);
-/** An open account and the rule it counts by: work in full, breaks not at all. */
-const accountRows = () => ({
-  time_accounts: [
-    {
-      id: ACCOUNT,
-      organization_id: ORGANIZATION_A,
-      employee_record_id: workerRecordId,
-      opened_on: '2026-11-01',
-    },
-  ],
-  time_account_events: [
-    {
-      id: id(9),
-      organization_id: ORGANIZATION_A,
-      account_id: ACCOUNT,
-      employee_record_id: workerRecordId,
-      effective_date: '2026-11-01',
-      event_kind: 'opening_balance',
-      minutes: 0,
-    },
-  ],
-  time_account_policies: [
-    { id: POLICY, organization_id: ORGANIZATION_A, is_default: true, retired_at: null },
-  ],
-  time_account_policy_versions: [
-    {
-      id: POLICY_VERSION,
-      organization_id: ORGANIZATION_A,
-      policy_id: POLICY,
-      version: 1,
-      effective_from: '2026-11-01',
-      night_window_start: null,
-      night_window_end: null,
-      vacation_treatment: 'paid',
-      sickness_treatment: 'paid',
-    },
-  ],
-  time_account_policy_credit_rules: [
-    ['work', 100],
-    ['break', 0],
-  ].map(([activity_kind, credit_percentage]) => ({
-    organization_id: ORGANIZATION_A,
-    policy_version_id: POLICY_VERSION,
-    activity_kind,
-    credit_percentage,
-  })),
-});
 const emptyDay = () => ({
   organizations: [{ id: ORGANIZATION_A, admin_id: adminId }],
   organization_members: people.map(({ userId, role }, index) => ({
@@ -108,8 +68,15 @@ const emptyDay = () => ({
     personnel_onboarding_requirements: [],
   })),
   profiles: people.map(({ userId }) => ({ id: userId, first_name: 'Erika', last_name: 'Beispiel' })),
-  jobs: [{ id: jobId, organization_id: ORGANIZATION_A, job_number: 'A-1', project_id: null }],
-  ...accountRows(),
+  jobs: [
+    { id: jobId, organization_id: ORGANIZATION_A, job_number: 'A-1', title: 'Heizung', project_id: null },
+  ],
+  ...openTimeAccountRows({
+    organizationId: ORGANIZATION_A,
+    recordId: workerRecordId,
+    accountId: id(8),
+    openedOn: '2026-11-01',
+  }),
   work_schedules: [
     {
       id: id(12),
@@ -374,6 +341,27 @@ const onThePhone: Filing = async (submission) => {
   return Reflect.get(Object(results[0]), 'code');
 };
 
+/** What the person's own clock shows now: its counter, and since when the activity runs. */
+async function readClock() {
+  as('employee');
+  const result = await getCurrentClockState(ORGANIZATION_A);
+  assert.ok(result.success, JSON.stringify(result));
+  const { state } = result;
+  const running = state.isClockedIn ? todayRunningSince(state.statusStartedAt, Date.parse(now())) : null;
+  const wallTime = (value: string | null) => value && formatBerlinLocalDateTime(value).slice(11, 16);
+  return {
+    state,
+    shows: {
+      presence: liveMinutes(state.todayMinutes, running, Date.parse(now())),
+      since: wallTime(state.statusStartedAt),
+      ...(state.breakStartTime === null ? {} : { breakSince: wallTime(state.breakStartTime) }),
+    },
+  };
+}
+
+/** The clock just before each clock-out of the case that plays, and the minutes right after it. */
+let clockOuts: Array<Awaited<ReturnType<typeof readClock>>['shows'] & { after: number }> = [];
+
 /** The person's own clock at a time of the day. */
 async function clock(
   time: string,
@@ -381,6 +369,7 @@ async function clock(
   kind?: Kind | 'work on the job',
 ): Promise<void> {
   goTo(time);
+  const before = action === 'end' ? await readClock() : null;
   const session = openRow('time_sessions');
   const result = await recordTimeTransition(
     { userId: workerId, organizationId: ORGANIZATION_A },
@@ -402,6 +391,7 @@ async function clock(
     null,
   );
   assert.equal(result.success, true, JSON.stringify(result));
+  if (before) clockOuts.push({ ...before.shows, after: (await readClock()).state.todayMinutes });
 }
 
 const boundary = (
@@ -501,9 +491,7 @@ async function minutes() {
     startInstant: from,
     endInstant: until,
   });
-  as('employee');
-  const clockState = await getCurrentClockState(ORGANIZATION_A);
-  assert.ok(clockState.success, JSON.stringify(clockState));
+  const { state } = await readClock();
   const counted = (kind: Kind) =>
     prepared.dailyPayload
       .filter((row) => row.employee_record_id === workerRecordId && row.activity_kind === kind)
@@ -514,7 +502,7 @@ async function minutes() {
       break: days.reduce((sum, day) => sum + day.breakMinutes, 0),
     },
     zeitkonto: { work: counted('work'), break: counted('break') },
-    clock: { presence: clockState.state.todayMinutes, break: clockState.state.trackedBreakMinutes },
+    clock: { presence: state.todayMinutes, break: state.trackedBreakMinutes },
     blockedBy: prepared.findingPayload
       .filter((row) => row.employee_record_id === workerRecordId && row.severity === 'close_blocked')
       .map((row) => row.finding_kind),
@@ -626,6 +614,15 @@ const cases: Record<string, () => Promise<void>> = {
     assert.equal(await correctListed('25:00', { entryType: 'clock_in', at: '19:30' }, removal), 'approved');
     await clock('28:00', 'end');
   },
+  'an earlier start before midnight, and then an earlier end that evening': async () => {
+    await clock('20:00', 'start', 'work');
+    await correctRunning('22:00', { entryType: 'clock_in', to: '19:30' });
+    assert.equal(
+      await correctListed('25:00', { entryType: 'clock_out', at: '24:00' }, endAt('23:00')),
+      'approved',
+    );
+    await clock('28:00', 'end');
+  },
   'an earlier start before midnight, and then the end': async () => {
     await clock('20:00', 'start', 'work');
     await correctRunning('22:00', { entryType: 'clock_in', to: '19:30' });
@@ -689,14 +686,18 @@ const cases: Record<string, () => Promise<void>> = {
 };
 
 const counts: Record<string, unknown> = {};
+const running: Record<string, typeof clockOuts> = {};
 for (const [name, play] of Object.entries(cases)) {
   world.tables = emptyDay();
+  clockOuts = [];
   await play();
+  running[name] = clockOuts;
   counts[name] = await minutes();
 }
 
 // Work made a break before midnight stays one after it, in a view that starts on the next day.
 world.tables = emptyDay();
+clockOuts = [];
 await clock('20:00', 'start', 'work');
 await clock('23:00', 'switch', 'work on the job');
 await correct('23:10', {
@@ -794,4 +795,4 @@ await workAfterBreak();
 fileDeletionOfRunning();
 refusals['a stored deletion'] = { approval: await approveLatest() };
 
-process.stdout.write(JSON.stringify({ counts, nextDay, refusals }));
+process.stdout.write(JSON.stringify({ counts, running, nextDay, refusals }));

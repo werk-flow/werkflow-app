@@ -1,0 +1,479 @@
+-- A supplier invoice beside its orders and goods receipts (werk-flow/werkflow-planning#1066): each line with
+-- what was ordered, received and invoiced, and the orders the office links by hand.
+begin;
+
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+select ('10660000-0000-4000-8000-00000000000' || n)::uuid, '00000000-0000-0000-0000-000000000000',
+  'authenticated', 'authenticated', 'comparison-' || n || '@example.test', '', now(), '{}',
+  '{"first_name":"Erika","last_name":"Musterfrau"}', now(), now()
+from generate_series(1, 4) n;
+insert into public.organizations (id, name, admin_id, unique_code) values
+  ('10660000-0000-4000-8000-000000000010', 'Heizung Nord', '10660000-0000-4000-8000-000000000001', 'VERGLEIA'),
+  ('10660000-0000-4000-8000-000000000011', 'Heizung Süd', '10660000-0000-4000-8000-000000000004', 'VERGLEIB');
+insert into public.organization_members (organization_id, user_id, role) values
+  ('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000002', 'buero'),
+  ('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000003', 'employee');
+insert into public.inventory_suppliers (id, organization_id, name) values
+  ('10660000-0000-4000-8000-000000000020', '10660000-0000-4000-8000-000000000010', 'Rohrhandel Muster'),
+  ('10660000-0000-4000-8000-000000000021', '10660000-0000-4000-8000-000000000010', 'Fliesenhandel Beispiel'),
+  ('10660000-0000-4000-8000-000000000022', '10660000-0000-4000-8000-000000000011', 'Rohrhandel Muster');
+insert into public.inventory_locations (id, organization_id, name, location_type) values
+  ('10660000-0000-4000-8000-000000000030', '10660000-0000-4000-8000-000000000010', 'Hauptlager', 'storage'),
+  ('10660000-0000-4000-8000-000000000031', '10660000-0000-4000-8000-000000000011', 'Hauptlager', 'storage');
+insert into public.inventory_items (id, organization_id, name, item_type, unit) values
+  ('10660000-0000-4000-8000-000000000040', '10660000-0000-4000-8000-000000000010', 'Pressfitting', 'material', 'piece'),
+  ('10660000-0000-4000-8000-000000000041', '10660000-0000-4000-8000-000000000010', 'Kupferrohr', 'material', 'meter'),
+  ('10660000-0000-4000-8000-000000000042', '10660000-0000-4000-8000-000000000010', 'Dämmband', 'material', 'meter');
+-- One Ring of pipe holds 50 m. Three packs of tape hold 2 m, so one pack is no whole number of millimetres.
+insert into public.inventory_item_suppliers (organization_id, item_id, supplier_id, supplier_article_number,
+  purchase_unit, pack_quantity, base_quantity, is_preferred) values
+  ('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000040',
+    '10660000-0000-4000-8000-000000000020', 'PF-15', null, 1, 1, true),
+  ('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000041',
+    '10660000-0000-4000-8000-000000000020', 'CU-15', 'coil', 1, 50, true),
+  ('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000042',
+    '10660000-0000-4000-8000-000000000020', 'DB-15', 'package', 3, 2, true);
+insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, category,
+  mime_type, size_bytes, uploaded_by)
+select ('10660000-0000-4000-8000-000000000' || n)::uuid, '10660000-0000-4000-8000-000000000010',
+  '10660000-0000-4000-8000-000000000010/' || n || '/beleg.pdf', 'beleg.pdf', 'Beleg ' || n, 'invoice',
+  'application/pdf', 10, '10660000-0000-4000-8000-000000000002'
+from generate_series(101, 160) n;
+create temporary sequence next_document start 101;
+
+create function pg_temp.refused(label text, statement text, expected text) returns void language plpgsql as $$
+begin
+  begin
+    execute statement;
+  exception when others then
+    if sqlerrm is distinct from expected then
+      raise exception '% raised % (%) instead of %', label, sqlerrm, sqlstate, expected;
+    end if;
+    return;
+  end;
+  raise exception '% succeeded', label;
+end $$;
+
+-- An order of the wholesaler for the Lager.
+create function pg_temp.ordered(number text, lines jsonb, supplier text default '20', state text default 'bestellt')
+returns uuid language sql as $$
+  select public.create_purchase_order('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000001',
+    gen_random_uuid(), ('10660000-0000-4000-8000-0000000000' || supplier)::uuid, null, null,
+    '10660000-0000-4000-8000-000000000030', state, number, null, lines);
+$$;
+create function pg_temp.fittings(quantity numeric, price integer default 1234, per integer default 100)
+returns jsonb language sql as $$
+  select jsonb_build_object('supplierArticleNumber', 'PF-15', 'quantity', quantity, 'unitText', 'Stück', 'unit', 'piece',
+    'priceCents', price, 'priceQuantity', per);
+$$;
+create function pg_temp.receive(purchase uuid, article text, quantity numeric, unit text) returns uuid language sql as $$
+  select public.book_goods_receipt('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000001',
+    purchase, gen_random_uuid(), jsonb_build_array(jsonb_build_object('supplierArticleNumber', article,
+      'quantity', quantity, 'unit', unit)),
+    (select jsonb_agg(jsonb_build_object('orderLineId', line.id, 'receivedBaseQuantity', line.received_quantity_in_base_unit)
+      order by line.position) from public.inventory_purchase_order_lines line where line.order_id = purchase),
+    '2026-03-02 09:30+01');
+$$;
+-- The schema of the registration is about to change, so the search path finds it.
+create function pg_temp.bill(lines jsonb, changed jsonb default '{}') returns uuid language sql
+set search_path = app_private, public, pg_temp as $$
+  select register_supplier_invoice('10660000-0000-4000-8000-000000000002', '10660000-0000-4000-8000-000000000010',
+    gen_random_uuid(), ('10660000-0000-4000-8000-000000000' || document.n)::uuid,
+    '10660000-0000-4000-8000-000000000010/' || document.n || '/beleg.pdf',
+    encode(sha256(document.n::text::bytea), 'hex'), 'typed',
+    jsonb_build_object('kind', 'invoice', 'supplier_id', '10660000-0000-4000-8000-000000000020', 'invoice_number',
+      'R ' || document.n, 'net_cents', 100, 'tax_cents', 0, 'gross_cents', 100,
+      'taxes', '[{"tax_category":"O","net_cents":100,"tax_cents":0}]'::jsonb, 'lines', lines) || changed)
+  from (select nextval('pg_temp.next_document') as n) document;
+$$;
+create function pg_temp.line(article text, quantity numeric, unit text, price numeric default null,
+  per numeric default 1, order_number text default null) returns jsonb language sql as $$
+  select jsonb_build_object('name', 'Ware', 'article_number', article, 'quantity', quantity, 'unit', unit,
+    'unit_price_cents', price, 'price_quantity', per, 'order_number', order_number);
+$$;
+create function pg_temp.compared(invoice uuid) returns table (line_position integer, invoice_version integer,
+  order_id uuid, other_invoice_ids uuid[], findings text[], seen text) language sql as $$
+  select line_position, invoice_version, order_id, other_invoice_ids, findings, concat_ws(' ',
+    coalesce(ordered_quantity::text, '-'), coalesce(received_quantity::text, '-'), coalesce(invoiced_quantity::text, '-'),
+    coalesce(counted_in, '-'), findings::text)
+  from app_private.compare_supplier_invoice('10660000-0000-4000-8000-000000000002',
+    '10660000-0000-4000-8000-000000000010', invoice, '{"MTR":{"unit":"meter","label":"Meter"},
+      "H87":{"unit":"piece","label":"Stück"},"RL":{"unit":"coil","label":"Ring"},"DZN":{"unit":null,"label":"Dutzend"}}');
+$$;
+-- Ordered, received, invoiced, the unit they count in and the findings of one line.
+create function pg_temp.expect(label text, invoice uuid, expected text, at_position integer default 1)
+returns void language plpgsql as $$
+declare
+  seen constant text := (select c.seen from pg_temp.compared(invoice) c where c.line_position = at_position);
+begin
+  if seen is distinct from expected then raise exception '%: % instead of %', label, seen, expected; end if;
+end $$;
+create function pg_temp.review(invoice uuid, version integer, changed jsonb) returns integer language sql as $$
+  select app_private.review_supplier_invoice('10660000-0000-4000-8000-000000000002',
+    '10660000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), 'typed',
+    (select to_jsonb(r) - array['id', 'organization_id', 'supplier_invoice_id', 'version', 'value_source',
+      'supplier_proposed', 'created_by', 'created_at'] from app_private.current_supplier_invoice_revision(
+        '10660000-0000-4000-8000-000000000010', invoice) r)
+    || '{"taxes":[{"tax_category":"O","net_cents":100,"tax_cents":0}]}' || changed);
+$$;
+create function pg_temp.decide(invoice uuid, version integer, decision text) returns integer language sql as $$
+  select app_private.decide_supplier_invoice('10660000-0000-4000-8000-000000000001',
+    '10660000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), decision, 'Grund');
+$$;
+create function pg_temp.link(invoice uuid, purchase uuid, key uuid default gen_random_uuid()) returns uuid language sql as $$
+  select app_private.link_supplier_invoice_order('10660000-0000-4000-8000-000000000002',
+    '10660000-0000-4000-8000-000000000010', key, invoice, purchase);
+$$;
+grant usage on sequence pg_temp.next_document to service_role;
+grant execute on all functions in schema pg_temp to service_role;
+set local role service_role;
+
+-- A part delivery: what is billed beyond the receipts shows with both facts until the rest arrives.
+do $$
+declare
+  purchase uuid := pg_temp.ordered('AB 100', jsonb_build_array(pg_temp.fittings(10)));
+  first uuid;
+  second uuid;
+begin
+  perform pg_temp.receive(purchase, 'PF-15', 4, 'piece');
+  first := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 10, 'H87', 12.34)), '{"order_number":"AB 100"}');
+  perform pg_temp.expect('a part delivery billed in full', first, '10 4 10 base_unit {more_than_received}');
+  perform pg_temp.receive(purchase, 'PF-15', 6, 'piece');
+  perform pg_temp.expect('the rest arrived', first, '10 10 10 base_unit {}');
+
+  purchase := pg_temp.ordered('AB 101', jsonb_build_array(pg_temp.fittings(10)));
+  perform pg_temp.receive(purchase, 'PF-15', 4, 'piece');
+  first := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 4, 'H87', 12.34)), '{"order_number":"AB 101"}');
+  perform pg_temp.expect('a part delivery billed as it came', first, '10 4 4 base_unit {}');
+  -- The second invoice bills everything again: only both together show it.
+  second := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 10, 'H87', 12.34)), '{"order_number":"AB 101"}');
+  perform pg_temp.expect('the same goods billed twice', second,
+    '10 4 14 base_unit {more_than_ordered,more_than_received}');
+  if (select c.other_invoice_ids from pg_temp.compared(second) c) is distinct from array[first] then
+    raise exception 'the other invoice of the order line must be named';
+  end if;
+  perform pg_temp.decide(second, 1, 'reject');
+  perform pg_temp.expect('a rejected invoice bills nothing', first, '10 4 4 base_unit {}');
+  perform pg_temp.expect('a rejected invoice shows its own lines', second,
+    '10 4 14 base_unit {more_than_ordered,more_than_received}');
+  -- A credit note's lines may only lower a price, so they count as no quantity.
+  perform pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 4, 'H87', 1)),
+    '{"kind":"credit_note","order_number":"AB 101"}');
+  perform pg_temp.expect('a credit note counts no quantity', first, '10 4 4 base_unit {}');
+  -- Two lines of one article add up, and a line that takes goods back subtracts.
+  purchase := pg_temp.ordered('AB 102', jsonb_build_array(pg_temp.fittings(10)));
+  perform pg_temp.receive(purchase, 'PF-15', 10, 'piece');
+  first := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 7, 'H87', 12.34), pg_temp.line('PF-15', 4, 'H87', 12.34),
+    pg_temp.line('PF-15', -2, 'H87', 12.34)), '{"order_number":"AB 102"}');
+  perform pg_temp.expect('several lines of one article', first, '10 10 9 base_unit {less_than_received}', 2);
+end $$;
+
+-- The unit price as a fraction: a price per 100 equals the same price per one, and no difference is rounded away.
+do $$
+declare
+  given record;
+  invoice uuid;
+begin
+  for given in select prices.*, row_number() over () as n from (values (12.34, 1, '{}'), (1234, 100, '{}'), (86.38, 7, '{}'),
+    (12.35, 1, '{price_higher}'), (12.3400000000000000000000001, 1, '{price_higher}'), (1233.9999, 100, '{price_lower}'),
+    (1234, 1, '{price_higher}'), (null, 1, '{price_unknown}')) prices(price, per, expected)
+  loop
+    perform pg_temp.receive(pg_temp.ordered('PREIS ' || given.n, jsonb_build_array(pg_temp.fittings(1))), 'PF-15', 1, 'piece');
+    invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 1, 'H87', given.price, given.per)),
+      jsonb_build_object('order_number', 'PREIS ' || given.n));
+    perform pg_temp.expect(format('%s per %s against 1234 per 100', given.price, given.per), invoice,
+      '1 1 1 base_unit ' || given.expected);
+  end loop;
+end $$;
+
+-- Another unit: the order's own or its article's base unit is compared, any other is a finding.
+do $$
+declare
+  pipe constant jsonb := '{"supplierArticleNumber":"CU-15","quantity":4,"unitText":"Ring","unit":"coil","priceCents":19960}';
+  purchase uuid := pg_temp.ordered('E 1', jsonb_build_array(pipe));
+  invoice uuid;
+begin
+  perform pg_temp.receive(purchase, 'CU-15', 2, 'coil');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('CU-15', 100, 'MTR', 39920, 100)), '{"order_number":"E 1"}');
+  perform pg_temp.expect('rings billed in metres', invoice, '200 100 100 base_unit {}');
+  perform pg_temp.review(invoice, 1, jsonb_build_object('lines',
+    jsonb_build_array(pg_temp.line('CU-15', 3, 'RL', 19961))));
+  perform pg_temp.expect('rings billed as rings', invoice, '4 2 3 order_unit {more_than_received,price_higher}');
+  perform pg_temp.review(invoice, 2, jsonb_build_object('lines',
+    jsonb_build_array(pg_temp.line('CU-15', 101, 'MTR', 399.3))));
+  perform pg_temp.expect('one metre more than two rings', invoice, '200 100 101 base_unit {more_than_received,price_higher}');
+
+  -- Receipts and lines in both units meet.
+  purchase := pg_temp.ordered('E 2', jsonb_build_array(pipe));
+  perform pg_temp.receive(purchase, 'CU-15', 1, 'coil');
+  perform pg_temp.receive(purchase, 'CU-15', 50, 'meter');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('CU-15', 1, 'RL', 19960), pg_temp.line('CU-15', 50, 'MTR', 399.2)),
+    '{"order_number":"E 2"}');
+  perform pg_temp.expect('a line in rings beside one in metres', invoice, '4 2 2 order_unit {}');
+  perform pg_temp.expect('a line in metres beside one in rings', invoice, '200 100 100 base_unit {}', 2);
+
+  -- The receipt keeps one of three packs as 0.667 m. That rounding is no difference in either unit.
+  purchase := pg_temp.ordered('E 3', '[{"supplierArticleNumber":"DB-15","quantity":3,"unitText":"Packung","unit":"package",
+    "priceCents":200}]');
+  perform pg_temp.receive(purchase, 'DB-15', 1, 'package');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('DB-15', 1, ' packung', 200)), '{"order_number":"E 3"}');
+  perform pg_temp.expect('a unit written as on the order', invoice, '3 1 1 order_unit {}');
+  perform pg_temp.review(invoice, 1, jsonb_build_object('lines',
+    jsonb_build_array(pg_temp.line('DB-15', 0.667, 'MTR', 300))));
+  perform pg_temp.expect('the rounded metres of one pack', invoice, '2 0.667 0.667 base_unit {}');
+
+  -- Two of three packs and 0.667 m complete it. The total is rounded once, as the receipts keep it.
+  purchase := pg_temp.ordered('E 6', '[{"supplierArticleNumber":"DB-15","quantity":3,"unitText":"Packung","unit":"package",
+    "priceCents":200}]');
+  perform pg_temp.receive(purchase, 'DB-15', 2, 'package');
+  perform pg_temp.receive(purchase, 'DB-15', 0.667, 'meter');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('DB-15', 2, 'Packung', 200), pg_temp.line('DB-15', 0.667, 'MTR', 300)),
+    '{"order_number":"E 6"}');
+  perform pg_temp.expect('packs billed beside metres, as received', invoice, '3 3 3 order_unit {}');
+  perform pg_temp.expect('metres billed beside packs, as received', invoice, '2 2 2 base_unit {}', 2);
+  perform pg_temp.review(invoice, 1, jsonb_build_object('lines', jsonb_build_array(pg_temp.line('DB-15', 3, 'Packung', 200))));
+  perform pg_temp.expect('packs alone, received in both units', invoice, '3 3 3 order_unit {}');
+
+  -- All lines of one order line count alike, also when those in metres cancel out.
+  purchase := pg_temp.ordered('E 7', '[{"supplierArticleNumber":"DB-15","quantity":3,"unitText":"Packung","unit":"package",
+    "priceCents":200}]');
+  perform pg_temp.receive(purchase, 'DB-15', 1, 'package');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('DB-15', 1.001, 'Packung', 200), pg_temp.line('DB-15', 1, 'MTR', 300),
+    pg_temp.line('DB-15', -1, 'MTR', 300)), '{"order_number":"E 7"}');
+  perform pg_temp.expect('packs beside metres that cancel out', invoice, '3 1.0005 1.0005 order_unit {}');
+  perform pg_temp.expect('metres that cancel out beside packs', invoice, '2 0.667 0.667 base_unit {}', 2);
+
+  -- Where the order counts in the base unit, its name in words is that unit too, and nothing is rounded.
+  purchase := pg_temp.ordered('E 8', jsonb_build_array(pg_temp.fittings(1)));
+  perform pg_temp.receive(purchase, 'PF-15', 1, 'piece');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 1.0004, 'stück', 12.34)), '{"order_number":"E 8"}');
+  perform pg_temp.expect('the base unit in words', invoice, '1 1 1.0004 base_unit {more_than_ordered,more_than_received}');
+
+  purchase := pg_temp.ordered('E 4', jsonb_build_array(pg_temp.fittings(24)));
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 2, 'DZN', 148.08), pg_temp.line('PF-15', 1, null, 12.34),
+    pg_temp.line('PF-15', 1, 'H87', 12.34), pg_temp.line('PF-15', 1, 'h87', 12.34)), '{"order_number":"E 4"}');
+  perform pg_temp.expect('a dozen is no guess', invoice, '24 0 - - {unit_not_convertible}');
+  perform pg_temp.expect('a line without a unit', invoice, '24 0 - - {unit_not_convertible}', 2);
+  perform pg_temp.expect('a line beside one nobody can count', invoice, '24 0 - base_unit {invoiced_quantity_unknown}', 3);
+  perform pg_temp.expect('a code nobody mapped', invoice, '24 0 - - {unit_not_convertible}', 4);
+  perform pg_temp.review(invoice, 1, jsonb_build_object('lines', jsonb_build_array(pg_temp.line('PF-15', null, 'H87', 12.34))));
+  perform pg_temp.expect('a line without a quantity', invoice, '24 0 - base_unit {invoiced_quantity_unknown}');
+
+  -- An order line without an article takes no receipt, so nobody knows what of it arrived.
+  perform pg_temp.ordered('E 5', '[{"supplierArticleNumber":"SO-1","shortText":"Sonderteil","quantity":2,"unitText":"Kolli"}]');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('SO-1', 3, 'Kolli', 500)), '{"order_number":"E 5"}');
+  perform pg_temp.expect('an order line without an article', invoice,
+    '2 - 3 order_unit {received_quantity_unknown,more_than_ordered,price_unknown}');
+end $$;
+
+-- The order of a line: its own number, else a link or the invoice's number; and always the same supplier.
+do $$
+declare
+  org constant uuid := '10660000-0000-4000-8000-000000000010';
+  office constant uuid := '10660000-0000-4000-8000-000000000002';
+  first uuid := pg_temp.ordered('AB 300', jsonb_build_array(pg_temp.fittings(10),
+    '{"supplierArticleNumber":"CU-15","quantity":1,"unitText":"Ring","unit":"coil","priceCents":19960}'::jsonb));
+  second uuid := pg_temp.ordered('AB 301', jsonb_build_array(pg_temp.fittings(5, 1300)));
+  other_supplier constant uuid := pg_temp.ordered('AB 302', jsonb_build_array(pg_temp.fittings(5)
+    || '{"itemId":"10660000-0000-4000-8000-000000000040"}'), '21');
+  key constant uuid := gen_random_uuid();
+  unlink_key constant uuid := gen_random_uuid();
+  invoice uuid;
+  again uuid;
+  link uuid;
+begin
+  -- Two orders on one invoice, the same article on both.
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 10, 'H87', 12.34, order_number => 'AB 300'),
+    pg_temp.line(' PF-15 ', 5, 'H87', 13, order_number => ' ab301'), pg_temp.line('CU-15', 1, 'RL', 19960),
+    pg_temp.line(null, 1, 'H87', 990, order_number => 'AB 301')), '{"order_number":"AB 300"}');
+  perform pg_temp.expect('the first order''s line', invoice, '10 0 10 base_unit {more_than_received}');
+  perform pg_temp.expect('the second order''s line', invoice, '5 0 5 base_unit {more_than_received}', 2);
+  perform pg_temp.expect('a line under the invoice''s number', invoice, '1 0 1 order_unit {more_than_received}', 3);
+  perform pg_temp.expect('freight on an order', invoice, '- - - - {article_not_on_order}', 4);
+  if (select array_agg(c.order_id order by c.line_position) from pg_temp.compared(invoice) c)
+    is distinct from array[first, second, first, null] then
+    raise exception 'each line must name the order it was compared with';
+  end if;
+  perform pg_temp.decide(invoice, 1, 'reject');
+
+  -- An article number is matched as the order spells it: inner spaces and case can tell two articles apart.
+  perform pg_temp.ordered('AB 303', '[{"supplierArticleNumber":"SO  1","shortText":"Sonderteil","quantity":2,"unitText":"Kolli"},
+    {"supplierArticleNumber":"SO 1","shortText":"Sonderteil","quantity":3,"unitText":"Kolli"}]');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('SO 1', 1, 'Kolli'), pg_temp.line('so 1', 1, 'Kolli')),
+    '{"order_number":"AB 303"}');
+  perform pg_temp.expect('one of two alike article numbers', invoice, '3 - 1 order_unit {received_quantity_unknown,price_unknown}');
+  perform pg_temp.expect('an article number in another spelling', invoice, '- - - - {article_not_on_order}', 2);
+
+  -- A line without an order says so. Its own unknown number is not read as the invoice's.
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 5, 'H87', 13), pg_temp.line('CU-15', 1, 'RL', 19960)));
+  perform pg_temp.expect('a line without an order', invoice, '- - - - {no_order}');
+  link := pg_temp.link(invoice, second, key);
+  if pg_temp.link(invoice, second, key) is distinct from link then
+    raise exception 'a retried link must answer the first one';
+  end if;
+  perform pg_temp.refused('a retry with another order', format('select pg_temp.link(%L, %L, %L)', invoice, first, key),
+    'attempt_changed');
+  perform pg_temp.refused('a second link', format('select pg_temp.link(%L, %L)', invoice, second), 'order_already_linked');
+  perform pg_temp.expect('a linked order', invoice, '5 0 5 base_unit {more_than_received}');
+  perform pg_temp.expect('an article the linked order lacks', invoice, '- - - - {article_not_on_order}', 2);
+  perform pg_temp.link(invoice, first);
+  perform pg_temp.expect('an article on both linked orders', invoice, '- - - - {order_line_ambiguous}');
+  perform pg_temp.expect('an article on one of two linked orders', invoice, '1 0 1 order_unit {more_than_received}', 2);
+  perform pg_temp.refused('an unlink without a reason', format($q$select app_private.unlink_supplier_invoice_order(%L, %L,
+    gen_random_uuid(), %L, ' ')$q$, office, org, link), 'reason_required');
+  perform app_private.unlink_supplier_invoice_order(office, org, unlink_key, link, 'Falsche Bestellung');
+  perform app_private.unlink_supplier_invoice_order(office, org, unlink_key, link, 'Falsche Bestellung');
+  perform pg_temp.expect('a link taken back', invoice, '10 0 5 base_unit {more_than_received,price_higher}');
+  perform pg_temp.refused('a link taken back twice', format($q$select app_private.unlink_supplier_invoice_order(%L, %L,
+    gen_random_uuid(), %L, 'x')$q$, office, org, link), 'link_not_found');
+  perform pg_temp.link(invoice, second);
+  if (select array_agg(l.order_id = second and l.recorded_by = office and (l.reverses_id is null or l.reason is not null)
+      order by l.recorded_at) from public.supplier_invoice_orders l where l.supplier_invoice_id = invoice and l.order_id = second)
+    is distinct from array[true, true, true] then
+    raise exception 'a link, its end and its return must each keep their row';
+  end if;
+
+  -- That invoice's line fits both orders. On the invoice that bills one of them again it must not vanish.
+  again := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 5, 'H87', 12.34)), '{"order_number":"AB 300"}');
+  perform pg_temp.expect('goods another invoice may have billed', again, '10 0 - base_unit {invoiced_quantity_unknown}');
+  if (select c.other_invoice_ids from pg_temp.compared(again) c) is distinct from array[invoice] then
+    raise exception 'an invoice whose line fits several orders must be named on each';
+  end if;
+
+  -- Another supplier's order has the number, or is linked: neither is the invoice's order.
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 5, 'H87', 13)), '{"order_number":"AB 302"}');
+  perform pg_temp.expect('another supplier''s order', invoice, '- - - - {no_order}');
+  perform pg_temp.refused('a link to another supplier''s order', format('select pg_temp.link(%L, %L)', invoice,
+    other_supplier), 'supplier_mismatch');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 5, 'H87', 13, order_number => 'AB 999')),
+    '{"order_number":"AB 300"}');
+  perform pg_temp.expect('a line''s own unknown number', invoice, '- - - - {no_order}');
+end $$;
+
+-- An order nobody placed says so, and one entered again under its number replaces the cancelled one.
+do $$
+declare
+  invoice uuid;
+  purchase constant uuid := pg_temp.ordered('AB 400', jsonb_build_array(pg_temp.fittings(5)));
+begin
+  perform public.cancel_purchase_order('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000001', purchase);
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 5, 'H87', 12.34)), '{"order_number":"AB 400"}');
+  perform pg_temp.expect('a cancelled order', invoice, '5 0 5 base_unit {order_not_placed,more_than_received}');
+  perform pg_temp.ordered('AB 400', jsonb_build_array(pg_temp.fittings(6)));
+  perform pg_temp.expect('the order entered again', invoice, '6 0 5 base_unit {more_than_received}');
+  perform pg_temp.ordered('AB 401', jsonb_build_array(pg_temp.fittings(5)), state => 'warenkorb');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 5, 'H87', 12.34)), '{"order_number":"AB 401"}');
+  perform pg_temp.expect('a Warenkorb', invoice, '5 0 5 base_unit {order_not_placed,more_than_received}');
+end $$;
+
+-- The current version is compared: of the invoice, and of every other one that bills the same order line.
+do $$
+declare
+  purchase constant uuid := pg_temp.ordered('AB 500', jsonb_build_array(pg_temp.fittings(10)));
+  invoice uuid;
+  other uuid;
+begin
+  perform pg_temp.receive(purchase, 'PF-15', 10, 'piece');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 6, 'H87', 13)), '{"order_number":"AB 500"}');
+  other := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 6, 'H87', 12.34)), '{"order_number":"AB 500"}');
+  perform pg_temp.expect('both as stated', invoice,
+    '10 10 12 base_unit {more_than_ordered,more_than_received,price_higher}');
+  perform pg_temp.review(invoice, 1, jsonb_build_object('lines', jsonb_build_array(pg_temp.line('PF-15', 6, 'H87', 12.34))));
+  perform pg_temp.review(other, 1, jsonb_build_object('lines', jsonb_build_array(pg_temp.line('PF-15', 4, 'H87', 12.34))));
+  perform pg_temp.expect('both as corrected', invoice, '10 10 10 base_unit {}');
+  if (select c.invoice_version from pg_temp.compared(invoice) c) is distinct from 2 then
+    raise exception 'the comparison must name the version it read';
+  end if;
+  -- A decision is no version of the values, and a difference keeps nobody from approving.
+  perform pg_temp.review(invoice, 2, jsonb_build_object('lines', jsonb_build_array(pg_temp.line('PF-15', 60, 'H87', 99))));
+  perform pg_temp.decide(invoice, 3, 'approve');
+  if (select c.invoice_version || ' ' || c.findings::text from pg_temp.compared(invoice) c)
+    is distinct from '3 {more_than_ordered,more_than_received,price_higher}' then
+    raise exception 'an approved invoice must keep its comparison';
+  end if;
+  -- After a correction to another supplier it bills nothing here, and the old supplier's link counts no more.
+  perform pg_temp.link(other, purchase);
+  perform pg_temp.review(other, 2, '{"supplier_id":"10660000-0000-4000-8000-000000000021"}'::jsonb || jsonb_build_object(
+    'lines', jsonb_build_array(pg_temp.line('PF-15', 4, 'H87', 12.34))));
+  perform pg_temp.expect('another supplier''s invoice', other, '- - - - {no_order}');
+  perform pg_temp.expect('without the other supplier''s lines', invoice,
+    '10 10 60 base_unit {more_than_ordered,more_than_received,price_higher}');
+end $$;
+
+-- Nothing to compare, and who may not ask.
+do $$
+declare
+  org constant uuid := '10660000-0000-4000-8000-000000000010';
+  other_org constant uuid := '10660000-0000-4000-8000-000000000011';
+  office constant uuid := '10660000-0000-4000-8000-000000000002';
+  other_admin constant uuid := '10660000-0000-4000-8000-000000000004';
+  purchase constant uuid := pg_temp.ordered('AB 600', jsonb_build_array(pg_temp.fittings(1)));
+  invoice constant uuid := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 1, 'H87', 12.34)), '{"order_number":"AB 600"}');
+  link constant uuid := pg_temp.link(invoice, purchase);
+  compare constant text := 'select * from app_private.compare_supplier_invoice(%L, %L, %L, %L)';
+  codes jsonb;
+  actor uuid;
+begin
+  perform pg_temp.refused('a credit note', format(compare, office, org, pg_temp.bill('[]', '{"kind":"credit_note"}'), '{}'),
+    'supplier_invoice_is_credit_note');
+  if exists (select 1 from pg_temp.compared(pg_temp.bill('[]'))) then
+    raise exception 'an invoice without lines must compare nothing';
+  end if;
+  foreach codes in array array[null, '[]', '{"MTR":"meter"}']::jsonb[] loop
+    perform pg_temp.refused('unit codes ' || coalesce(codes::text, 'null'), format(compare, office, org, invoice, codes),
+      'invalid_input');
+  end loop;
+  perform pg_temp.refused('no invoice', format(compare, office, org, gen_random_uuid(), '{}'), 'supplier_invoice_not_found');
+  perform pg_temp.refused('no order', format('select pg_temp.link(%L, %L)', invoice, gen_random_uuid()), 'order_not_found');
+
+  foreach actor in array array['10660000-0000-4000-8000-000000000003'::uuid, other_admin] loop
+    perform pg_temp.refused('comparison', format(compare, actor, org, invoice, '{}'), 'not_authorized');
+    perform pg_temp.refused('link', format('select app_private.link_supplier_invoice_order(%L, %L, gen_random_uuid(), %L, %L)',
+      actor, org, invoice, purchase), 'not_authorized');
+    perform pg_temp.refused('unlink', format('select app_private.unlink_supplier_invoice_order(%L, %L, gen_random_uuid(), %L,
+      ''x'')', actor, org, link), 'not_authorized');
+    perform pg_temp.refused('link past the entry', format('select app_private.write_supplier_invoice_order(%L, %L,
+      gen_random_uuid(), %L, %L)', actor, org, invoice, purchase), 'not_authorized');
+  end loop;
+  perform pg_temp.refused('foreign comparison', format(compare, other_admin, other_org, invoice, '{}'),
+    'supplier_invoice_not_found');
+  perform pg_temp.refused('foreign link', format('select app_private.link_supplier_invoice_order(%L, %L, gen_random_uuid(),
+    %L, %L)', other_admin, other_org, invoice, purchase), 'supplier_invoice_not_found');
+  perform pg_temp.refused('foreign unlink', format('select app_private.unlink_supplier_invoice_order(%L, %L, gen_random_uuid(),
+    %L, ''x'')', other_admin, other_org, link), 'link_not_found');
+  perform pg_temp.refused('a foreign order', format('select pg_temp.link(%L, %L)', invoice, public.create_purchase_order(
+    other_org, other_admin, gen_random_uuid(), '10660000-0000-4000-8000-000000000022', null, null,
+    '10660000-0000-4000-8000-000000000031', 'bestellt', 'AB 600', null,
+    '[{"shortText":"Rohr","quantity":1,"unitText":"Stück"}]')), 'order_not_found');
+end $$;
+reset role;
+
+-- No client role reaches a table or a function, and the server writes only through the functions.
+do $$
+declare
+  relation text;
+  client text;
+begin
+  foreach relation in array array['supplier_invoice_orders', 'supplier_expected_credits',
+    'supplier_expected_credit_entries'] loop
+    foreach client in array array['anon', 'authenticated'] loop
+      if has_any_column_privilege(client, 'public.' || relation, 'SELECT,INSERT,UPDATE,REFERENCES')
+        or has_table_privilege(client, 'public.' || relation, 'DELETE,TRUNCATE') then
+        raise exception '% can reach %', client, relation;
+      end if;
+    end loop;
+    if has_any_column_privilege('service_role', 'public.' || relation, 'INSERT,UPDATE')
+      or has_table_privilege('service_role', 'public.' || relation, 'DELETE,TRUNCATE') then
+      raise exception 'the server can write % past the functions', relation;
+    end if;
+  end loop;
+  if exists (select 1 from pg_proc where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
+      and proname ~ 'supplier_(invoice|credit)|stated_number_key' and (has_function_privilege('anon', oid, 'execute')
+        or has_function_privilege('authenticated', oid, 'execute'))) then
+    raise exception 'a client role can execute a function of the comparison';
+  end if;
+end $$;
+
+set constraints all immediate;
+rollback;

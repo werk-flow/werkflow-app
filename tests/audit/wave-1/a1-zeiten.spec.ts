@@ -7,7 +7,7 @@ import {
   seedApprovedManualInterval,
   seedPendingManualInterval,
 } from '../../golden/support/db/time-tracking';
-import { dismissDialog, pressKey } from '../../golden/support/steps/interaction';
+import { pressKey } from '../../golden/support/steps/interaction';
 import {
   dialogBody,
   selectFromSearchable,
@@ -216,10 +216,8 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
     await expect(saveEntry).toHaveAttribute('form', entryFormId);
     // Enter on the save button submits the form it names by its form attribute.
     await pressKey(editDialog, 'Enter', { into: saveEntry });
-    await expect(
-      editDialog.getByRole('button', { name: SHARED_COPY.action.edit, exact: true }),
-    ).toBeVisible();
-    await dismissDialog(editDialog);
+    // The details close once the server has confirmed the save.
+    await expect(editDialog).toHaveCount(0);
     await expect(visibleCalendarTimeBlock(adminPage, /10:00.*11:30/)).toBeVisible();
 
     await visibleCalendarTimeBlock(adminPage, /10:00.*11:30/).click();
