@@ -172,13 +172,16 @@ export function SupportQueue({ page, query }: { page: SupportQueuePage | null; q
       bucket={{ value: shown.bucket, onChange: (bucket) => open({ bucket }) }}
       results={queueResults(page, query, () => open({ status: 'offen', bucket: 'alle' }))}
       pagination={
-        <ListPagePager
-          page={query.page}
-          total={page?.total ?? 0}
-          busy={navigation.busy}
-          label="Seiten der Meldungen"
-          onPageChange={(next) => open({ page: next })}
-        />
+        // A failed read knows no total, so it names no range and no page.
+        page && (
+          <ListPagePager
+            page={query.page}
+            total={page.total}
+            busy={navigation.busy}
+            label="Seiten der Meldungen"
+            onPageChange={(next) => open({ page: next })}
+          />
+        )
       }
     />
   );

@@ -345,7 +345,7 @@ test.describe("support's queue", () => {
     await openContractFixture(page, 'support-queue', { stylesheet: true, heading: 'Meldungen' });
     await page.evaluate(() => {
       window.uiContractSupportQueue.state = 'failed';
-      window.listNavigationContract.commit('/ui-contracts?status=in_bearbeitung&einordnung=fehler');
+      window.listNavigationContract.commit('/ui-contracts?status=in_bearbeitung&einordnung=fehler&seite=2');
     });
     await expect(page.getByRole('alert')).toContainText('Die Meldungen konnten nicht geladen werden');
     await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
@@ -353,6 +353,8 @@ test.describe("support's queue", () => {
     await expect(bucketFilter(page)).toContainText('Fehler');
     await expect(refreshButton(page)).toBeEnabled();
     await expect(filingLink(page)).toHaveAttribute('href', '/support/aufnehmen');
+    // Without a total there is no range and no missing page to name.
+    await expect(page.getByRole('navigation', { name: 'Seiten der Meldungen' })).toHaveCount(0);
   });
 
   for (const width of [375, 1280]) {
