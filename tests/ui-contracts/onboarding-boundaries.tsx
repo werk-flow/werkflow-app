@@ -38,6 +38,9 @@ declare global {
   }
 }
 
+// The switcher in the sidebar's contract mounts the join dialog too, and sets nothing.
+window.uiContractOnboarding ??= { view: 'start' };
+
 const REQUEST_ID = '30000000-0000-4000-8000-000000000001';
 const PHASE_EVENT = 'ui-contract:onboarding-phase';
 const SEGMENTS = {

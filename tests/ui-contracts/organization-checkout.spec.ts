@@ -215,17 +215,18 @@ test('onboarding join: the code is checked, asked once and kept after a refusal,
   await expect(code).toHaveValue('');
 });
 
-test('onboarding join: an approval found while waiting opens the company, and a refusal offers the code again', async ({
-  page,
-}) => {
-  const organizationName = 'Sanitär-Heizungs-Klimatechnik Musterbetriebsgesellschaft mbH';
+const organizationName = 'Sanitär-Heizungs-Klimatechnik Musterbetriebsgesellschaft mbH';
+
+test('onboarding join: a declined request names the company and offers the code again', async ({ page }) => {
   await openOnboarding(page, { view: 'join', latest: 'declined', organizationName });
   await expect(
     page.getByRole('main').getByText(`${organizationName} hat deine Anfrage abgelehnt.`),
   ).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Organisationscode' })).toBeEditable();
   await expectNoSidewaysOverflow(page, 'declined');
+});
 
+test('onboarding join: an approval found while waiting opens the company', async ({ page }) => {
   const left = await leavesFor(page);
   await openOnboarding(page, { view: 'join', latest: 'pending', liveStatus: 'approved', organizationName });
   await expect(page.getByRole('status')).toContainText(`${organizationName} hat deine Anfrage freigegeben.`);
