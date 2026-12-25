@@ -83,7 +83,7 @@ type SectionHeading = {
   count?: number | string | null;
   action?: SectionAction;
   /** One muted sentence under the title. */
-  note?: string;
+  note?: string | undefined;
 };
 
 type SectionProps = {

@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 
-import { SectionTitle } from '@/components/shared/section-title';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -28,7 +27,7 @@ import type {
   WholesalerPricePreview,
 } from '@/lib/inventory/wholesaler-import-schemas';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { RevealedImportRows } from './inventory-import-outcomes';
+import { ImportRowsSection } from './inventory-import-outcomes';
 import { abandonOmdDraft } from './omd-draft';
 import { WholesalerPriceChanges } from './wholesaler-price-changes';
 
@@ -144,19 +143,17 @@ export function OmdRefusedArticles({ refused }: { refused: Refused }) {
   // Hidden while empty: the wholesaler answered for every article.
   if (refused.length === 0) return null;
   return (
-    <section aria-label="Artikel ohne neuen Preis" className="space-y-1">
-      <SectionTitle className="text-foreground">Artikel ohne neuen Preis</SectionTitle>
-      <RevealedImportRows
-        rows={refused}
-        rowKey={(row) => row.articleNumber}
-        renderRow={(row) => (
-          <ListRow variant="plain" className="px-0 py-2" rowId={`omd-refused-${row.articleNumber}`}>
-            <p className="text-xs text-muted-foreground">Nr. {row.articleNumber}</p>
-            <p className="text-sm text-destructive">{row.reason}</p>
-          </ListRow>
-        )}
-      />
-    </section>
+    <ImportRowsSection
+      title="Artikel ohne neuen Preis"
+      rows={refused}
+      rowKey={(row) => row.articleNumber}
+      renderRow={(row) => (
+        <ListRow variant="plain" className="px-0 py-2" rowId={`omd-refused-${row.articleNumber}`}>
+          <p className="text-xs text-muted-foreground">Nr. {row.articleNumber}</p>
+          <p className="text-sm text-destructive">{row.reason}</p>
+        </ListRow>
+      )}
+    />
   );
 }
 

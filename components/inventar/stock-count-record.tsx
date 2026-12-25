@@ -16,7 +16,7 @@ export function CountRecord({
   count: StockCount;
   /** What the count waits for; a booked one waits for nothing. */
   next?: RecordStep;
-  section?: { title: string; count?: number; note?: string; content: ReactNode };
+  section?: { title: string; count?: number; note?: string; content: ReactNode } | undefined;
 }) {
   const counted = count.lines.filter((line) => line.counted !== null).length;
   return (
