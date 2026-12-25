@@ -11,6 +11,7 @@ const AUDIT_ORDER_NUMBER = 'NR-4711';
 // Not „Großhandel Nordrohr“: the Großhändler settings reference shows that wholesaler with no supplier of its name yet.
 const AUDIT_SUPPLIER = 'Rohrhandel Weserland';
 export const AUDIT_ORDER_TITLE = `Bestellung bei ${AUDIT_SUPPLIER}`;
+export const AUDIT_BASKET_TITLE = `Warenkorb von ${AUDIT_SUPPLIER}`;
 
 /**
  * One order of the audit world for its Lager, recorded once per world through
