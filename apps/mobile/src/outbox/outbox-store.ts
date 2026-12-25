@@ -14,7 +14,9 @@ type UnreadableEvent = { operationId: string; capturedAt: string };
 export type KeptTime = {
   outbox: TimeOutbox;
   unreadable: UnreadableEvent[];
-  /** The event that is sent next: the first one, unless this version cannot read it. */
+  /** Whether this version reads every record of theirs, the clock's too. If not, nothing is sent and no stored row changes. */
+  readable: boolean;
+  /** The event that is sent next. */
   next: StoredTimeEvent | undefined;
 };
 
@@ -54,41 +56,44 @@ export function createOutboxStore(device: DeviceStore) {
     );
     const events: StoredTimeEvent[] = [];
     const unreadable: UnreadableEvent[] = [];
-    let next: StoredTimeEvent | undefined;
     for (const { operation_id: operationId, captured_at: capturedAt, record } of rows) {
       const event = readRecord(storedTimeEventSchema, record);
-      if (!event) unreadable.push({ operationId, capturedAt });
-      else {
-        if (events.length === 0 && unreadable.length === 0) next = event;
-        events.push(event);
-      }
+      if (event) events.push(event);
+      else unreadable.push({ operationId, capturedAt });
     }
+    const kept = clock && readRecord(storedHolderClockSchema, clock.record);
+    const readable = unreadable.length === 0 && (clock === null || kept !== null);
     return {
-      // A clock this version cannot read is an unknown one: the events themselves name what they expect.
-      outbox: { clock: clock && readRecord(storedHolderClockSchema, clock.record), events },
+      outbox: { clock: kept, events },
       unreadable,
-      next,
+      readable,
+      next: readable ? events[0] : undefined,
     };
   }
 
-  /** Writes what a rule made of `current`. Call it inside the transaction that read `current`. */
+  /**
+   * Writes what a rule made of `held`. Call it inside the transaction that read `held`. Behind a record this
+   * version cannot read only new events are stored: whoever reads it later needs the others as they were.
+   * `decided`: the person deletes what they were shown, so the events that stay change with it.
+   */
   async function write(
     database: Database,
     { userId, organizationId }: Owner,
-    current: TimeOutbox,
+    { outbox: current, readable }: KeptTime,
     next: TimeOutbox,
+    decided = readable,
   ): Promise<void> {
     for (const { operationId } of current.events)
-      if (!next.events.some((event) => event.operationId === operationId))
+      if (decided && !next.events.some((event) => event.operationId === operationId))
         await database.run(DELETE_EVENT, [operationId, userId, organizationId]);
     for (const event of next.events)
       if (!current.events.includes(event))
         await database.run(
           `INSERT INTO time_events (operation_id, user_id, organization_id, captured_at, record) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT (operation_id) DO UPDATE SET record = excluded.record`,
+           ON CONFLICT (operation_id) DO ${decided ? 'UPDATE SET record = excluded.record' : 'NOTHING'}`,
           [event.operationId, userId, organizationId, event.capturedAt, JSON.stringify(event)],
         );
-    if (next.clock && next.clock !== current.clock) {
+    if (readable && next.clock && next.clock !== current.clock) {
       const record = { ...next.clock, base: next.clock.base && storedClockFacts(next.clock.base) };
       await database.run(
         'INSERT OR REPLACE INTO time_clocks (user_id, organization_id, record) VALUES (?, ?, ?)',
@@ -113,9 +118,9 @@ export function createOutboxStore(device: DeviceStore) {
    * phone holds now, and answers null to leave it.
    */
   const change = (owner: Owner, rule: (current: TimeOutbox) => TimeOutbox | null): Promise<void> =>
-    transact(owner, async (database, { outbox: current }) => {
-      const next = rule(current);
-      if (next) await write(database, owner, current, next);
+    transact(owner, async (database, held) => {
+      const next = rule(held.outbox);
+      if (next) await write(database, owner, held, next);
     });
 
   /**
@@ -127,12 +132,13 @@ export function createOutboxStore(device: DeviceStore) {
     operationIds: readonly string[],
     resume: LiveClockState | null,
   ): Promise<void> =>
-    transact(owner, async (database, { outbox: current, unreadable }) => {
+    transact(owner, async (database, { unreadable }) => {
       for (const { operationId } of unreadable)
         if (operationIds.includes(operationId))
           await database.run(DELETE_EVENT, [operationId, owner.userId, owner.organizationId]);
-      const next = outboxWithoutEvents(current, owner, operationIds, resume, 'deleted');
-      if (next) await write(database, owner, current, next);
+      const held = await readRows(database, owner);
+      const next = outboxWithoutEvents(held.outbox, owner, operationIds, resume, 'deleted');
+      if (next) await write(database, owner, held, next, true);
     });
 
   return {

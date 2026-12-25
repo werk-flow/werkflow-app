@@ -85,10 +85,10 @@ export const WRONG_CLOCK: Record<NonNullable<ClockState['wrongClock']>, string> 
 };
 
 type ChainStatus = 'pending' | StoppedStatus;
-/** What the whole chain waits for: its first event's state. */
+/** What the whole chain waits for: its first event's state. A held one waits behind the clock's own record. */
 export function chainStatus(view: ClockDeviceView): ChainStatus {
-  const status = view.events[0]?.status;
-  return status === undefined || status === 'held' ? 'pending' : status;
+  const status = view.events[0]?.status ?? 'pending';
+  return status === 'held' ? 'unreadable' : status;
 }
 export const CHAIN_LABELS: Record<ChainStatus, string> = {
   pending: 'Wartet auf Netz',
@@ -105,10 +105,12 @@ export function chainReason(view: ClockDeviceView): string {
     return 'Deine Zeiten sind auf diesem Gerät gespeichert und werden gesendet, sobald es Netz hat.';
   // New words: the web can reload itself and set the record aside, the phone updates the app. Behind a
   // record in front of notes nothing is sent once it is gone: the notes are settled next.
+  if (view.events[0]?.status === 'held')
+    return 'Die gespeicherte Uhr auf diesem Gerät stammt aus einer anderen App-Version. Deine Zeiten bleiben gespeichert und warten dahinter. Aktualisiere die App.';
   if (status === 'unreadable')
     return chainIsOnlyNotes(view)
       ? 'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Aktualisiere die App. Bleibt die Zeit stehen, lösche sie hier. Danach siehst du, was du mit den übrigen Zeiten tun kannst.'
-      : 'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Neue Zeiten warten dahinter. Aktualisiere die App.';
+      : 'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Alle anderen Zeiten warten dahinter. Aktualisiere die App.';
   // New words: on the phone every tap waits behind the notes, not only one without signal.
   if (chainIsOnlyNotes(view))
     return 'Die Uhr deines Geräts ging beim Senden falsch, deshalb werden die Zeiten unten nicht mehr gesendet. Stelle die Uhr auf automatisch. Neue Zeiten werden erst wieder erfasst, wenn du die Zeiten unten gelöscht hast.';
@@ -134,13 +136,11 @@ export function chainSteps(
   view: ClockDeviceView,
   confirmed: LiveClockState | null,
 ): { intro: string; steps: string[] } | null {
-  if (chainStatus(view) === 'pending') return null;
+  // What this version cannot read is settled first, and an update may still send the times behind it.
+  if (['pending', 'unreadable'].includes(chainStatus(view))) return null;
   const onlyNotes = chainIsOnlyNotes(view);
   if (chainSessionRuns(view, confirmed)) return { intro: OPEN_SESSION, steps: openSessionSteps(onlyNotes) };
-  // A record in front that this version cannot read is settled first.
-  return onlyNotes && chainStatus(view) === 'correction'
-    ? { intro: 'So gehst du vor:', steps: NOTE_STEPS }
-    : null;
+  return onlyNotes ? { intro: 'So gehst du vor:', steps: NOTE_STEPS } : null;
 }
 
 export function eventLabel(event: UnsentTimeEvent): string {

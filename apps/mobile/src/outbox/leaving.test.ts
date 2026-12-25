@@ -112,19 +112,22 @@ describe('the sign-out', () => {
     expect(signedIn()).toBe(true);
   });
 
-  test('says when a send cannot help: the server refused the event, or this version cannot read it', async () => {
+  test('says when a send cannot help: the server refused the event, or this version cannot read a record', async () => {
     const refused = await leavingPhone('stay');
     refused.server.reply = () => ({ outcome: 'rejected', code: 'invalid_transition' });
     await refused.outbox.send();
     await refused.leaves();
     expect(refused.questions).toEqual([{ counts: here(1), stopped: true, tried: false }]);
 
-    const newer = await leavingPhone('stay');
-    newer.phone.database.phone.file?.sqlite.run(
-      "UPDATE time_events SET record = json_set(record, '$.version', 2)",
-    );
-    await newer.leaves();
-    expect(newer.questions).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+    // Behind the clock's record alone nothing is sent either.
+    for (const table of ['time_events', 'time_clocks']) {
+      const newer = await leavingPhone('stay');
+      newer.phone.database.phone.file?.sqlite.run(
+        `UPDATE ${table} SET record = json_set(record, '$.version', 2)`,
+      );
+      await newer.leaves();
+      expect(newer.questions, table).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+    }
   });
 
   test('names what waits in the person’s other organization', async () => {

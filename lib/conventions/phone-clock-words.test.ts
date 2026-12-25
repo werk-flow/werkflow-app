@@ -27,7 +27,8 @@ const PHONES_OWN = [
   'Die Uhr deines Geräts geht falsch. Stelle sie auf automatisch, dann',
   'Die Uhr deines Geräts geht falsch. Stelle sie auf automatisch, sonst',
   'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Aktualisiere',
-  'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Neue',
+  'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Alle',
+  'Die gespeicherte Uhr auf diesem Gerät stammt aus einer anderen App-Version.',
   'Die Uhr deines Geräts ging beim Senden falsch',
 ];
 

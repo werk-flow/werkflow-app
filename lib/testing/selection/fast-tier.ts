@@ -46,8 +46,7 @@ export function isDocsFile(file: string): boolean {
 
 /**
  * Whether a diff is text alone: documentation files, none of which Tailwind scans (it reads Markdown
- * under its sources too). An unreadable diff or an unknown scan is not. The browser planner sees no
- * change in such a diff (repository-plan.ts), wherever its files lie.
+ * under its sources too). An unreadable diff or an unknown scan is not.
  */
 export function isTextOnly(
   changed: readonly string[] | undefined,
@@ -59,6 +58,14 @@ export function isTextOnly(
     changed.length > 0 &&
     changed.every((file) => isDocsFile(file) && !tailwindScans(file))
   );
+}
+
+/** What the browser planner reads of a diff: nothing of a text-only one, wherever its files lie. */
+export function browserPlannedFiles(
+  changed: readonly string[] | undefined,
+  tailwindScans: ((file: string) => boolean) | undefined,
+): readonly string[] | undefined {
+  return isTextOnly(changed, tailwindScans) ? [] : changed;
 }
 
 /**

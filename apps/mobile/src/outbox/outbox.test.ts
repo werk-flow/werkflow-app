@@ -194,6 +194,42 @@ describe('the send', () => {
     expect(server.sent[0]?.operationId).toBe(ids[0] ?? '');
   });
 
+  test('a phone locked while the store still reads sends nothing, and no verdict follows', async () => {
+    const { phone, session, server, outbox, store } = await twoWaiting();
+    server.reply = () => ({ outcome: 'conflict', code: 'device_clock_wrong' });
+    phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('SELECT operation_id')) session.setForeground(false);
+    };
+    await outbox.send();
+    expect(server.sent).toEqual([]);
+    expect((await store.read(anna)).outbox.events.map(({ verdict }) => verdict)).toEqual([null, null]);
+  });
+
+  test('a call during a request that then breaks off sends once more', async () => {
+    const { server, outbox, ids } = await twoWaiting();
+    const hanging = Promise.withResolvers<Reply>();
+    server.reply = (_, count) => (count === 1 ? hanging.promise : 'cut');
+    const pass = outbox.send();
+    await quiet();
+    void outbox.send();
+    hanging.resolve('cut');
+    await pass;
+    expect(server.sent.map(({ operationId }) => operationId)).toEqual([ids[0], ids[0]].map(String));
+  });
+
+  test('a store that fails once holds back that pass only', async () => {
+    const { phone, server, outbox, operationsOf } = await twoWaiting();
+    server.reply = () => accepted(4);
+    phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('SELECT operation_id')) throw new Error('database is locked');
+    };
+    await outbox.send();
+    expect(server.sent).toEqual([]);
+    phone.database.phone.meddle = () => undefined;
+    await outbox.send();
+    expect(await operationsOf()).toEqual([]);
+  });
+
   test('goes again once the server answers the person again', async () => {
     const { session, server, client } = await twoWaiting();
     const binding = session.binding();

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { WORKING } from '@werkflow/domain/fixtures/clock-state';
 import type { ClockDeviceView, UnsentTimeEvent } from '@werkflow/domain/time-outbox';
 import {
   chainReason,
@@ -57,16 +58,24 @@ test('each stop says its own reason, and the phone’s words name no step the ph
   expect(unreadable).toContain('Aktualisiere die App');
   expect(unreadable).not.toContain('beiseite');
   expect(reason({ status: 'pending', code: null })).toContain('sobald es Netz hat');
-  expect(chainStatus(viewOf(BREAK))).toBe('pending');
 });
 
 test('a record in front of notes is settled first, and the notes’ own steps come after it', () => {
   const record: UnsentTimeEvent = { ...BREAK, status: 'unreadable' };
   const behindIt = viewOf(record, { ...END, status: 'correction' });
   expect(chainReason(behindIt)).toContain('Danach siehst du');
-  expect(chainReason(behindIt)).not.toContain('Neue Zeiten warten dahinter');
+  expect(chainReason(behindIt)).not.toContain('Alle anderen Zeiten warten dahinter');
   expect(chainSteps(behindIt, null)).toBeNull();
   expect(chainSteps(viewOf(END), null)?.steps).toHaveLength(3);
+});
+
+test('times behind a clock nobody can read are never said to go out, and never to be deleted first', () => {
+  const running = { ...WORKING, sessionId: '30000000-0000-4000-8000-000000000001' };
+  const held = viewOf({ ...BREAK, expected: { sessionId: running.sessionId, version: 3 } }, BREAK);
+  expect(chainStatus(held)).toBe('unreadable');
+  expect(chainReason(held)).toContain('Aktualisiere die App');
+  expect(chainReason(held)).not.toContain('sobald es Netz hat');
+  expect(chainSteps(held, running)).toBeNull();
 });
 
 test('an event says what the person did and when, in Berlin', () => {
