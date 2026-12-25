@@ -19,7 +19,7 @@ import {
 } from '@/lib/testing/fixtures/recorded-days';
 import { MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
-import { openFactOf, runningShift } from '@/lib/time-corrections/projection';
+import { openFactOf, runningActivity } from '@/lib/time-corrections/projection';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
@@ -358,20 +358,6 @@ function changeStart(time: RecordedTime, activity: TimeSegmentFact, changes: rea
   }, time);
 }
 
-/** Since when the clock shows the shift and the activity that run, from the person's own facts only. */
-const clockStart = ({ segments, applications }: RecordedTime) =>
-  runningShift(
-    segments.find(({ sessionId }) => sessionId === 'running')?.startedAt ?? '',
-    segments.filter(({ sessionId }) => sessionId === 'running'),
-    applications.map((application) => ({
-      ...application,
-      snapshot: {
-        ...application.snapshot,
-        facts: application.snapshot.facts.filter(({ userId }) => userId === 'person'),
-      },
-    })),
-  );
-
 describe('A correction of the activity that runs', () => {
   test('counts the same whether it is approved before the clock-out or after it', () => {
     fc.assert(
@@ -420,78 +406,34 @@ describe('A correction of the activity that runs', () => {
           const corrected = changeStart(running, activity, changes);
           if (!corrected) return;
           const last = Date.parse(activity.startedAt) + (starts.at(-1) ?? 0) * MINUTE_MS;
-          const start = new Date(last).toISOString();
-          expect(clockStart(corrected).activity).toBe(start);
+          expect(runningActivity(corrected.segments, corrected.applications)?.startedAt).toBe(
+            new Date(last).toISOString(),
+          );
         },
       ),
     );
   });
-});
 
-/** A shift that runs, of any activities in a row: work after work too, as after a change of job. */
-const runningShiftArbitrary = fc
-  .record({
-    localDate: berlinDateArbitrary,
-    start: fc.integer({ min: 0, max: 24 * 60 - 1 }),
-    minutes: fc.array(fc.integer({ min: 1, max: 240 }), { minLength: 1, maxLength: 5 }),
-    breaks: fc.array(fc.boolean(), { minLength: 5, maxLength: 5 }),
-  })
-  .map(({ localDate, start, minutes, breaks }) => {
-    const from = berlinMidnightMs(localDate) + start * MINUTE_MS;
-    const pieces = piecesFrom(from, minutes).map(
-      ({ until }, index): Piece => ({ kind: index % 2 && breaks[index] ? 'break' : 'work', until }),
-    );
-    const now = pieces.at(-1)?.until ?? from;
-    return liveShift(
+  test('is not taken for the activity before it, whose correction left its end open', () => {
+    const start = berlinMidnightMs('2026-11-04') + 8 * 60 * MINUTE_MS;
+    const [until, now] = [start + 60 * MINUTE_MS, start + 120 * MINUTE_MS];
+    const working = liveShift('running', start, [{ kind: 'work', until: null }], until);
+    const activity = working.segments[0];
+    const corrected = activity && changeStart(working, activity, [{ kind: 'edit', minutes: -30 }]);
+    if (!corrected) throw new Error('The submission takes the correction.');
+    const { segments } = liveShift(
       'running',
-      from,
-      [...pieces.slice(0, -1), { kind: pieces.at(-1)?.kind ?? 'work', until: null }],
+      start,
+      [
+        { kind: 'work', until },
+        { kind: 'work', until: null },
+      ],
       now,
     );
-  });
-
-/** Where the week's entries of the person last go on after a gap, or begin. */
-function weekBlockStart(time: RecordedTime): string | undefined {
-  let start: string | undefined;
-  let endedAt: string | null = '';
-  for (const { entryType, timestamp } of effectiveEntries(time).filter(({ userId }) => userId === 'person')) {
-    if (endedAt !== null && endedAt !== timestamp) start = timestamp;
-    endedAt = entryType === 'clock_out' ? timestamp : null;
-  }
-  return start;
-}
-
-describe('The start of a shift that runs', () => {
-  test('is the recorded one without a correction, on its second day too', () => {
-    fc.assert(
-      fc.property(
-        runningShiftArbitrary,
-        fc.integer({ min: 0, max: 24 * 60 }),
-        ({ segments, now }, minutes) => {
-          const [first, running] = [segments[0], segments.at(-1)];
-          if (!first || !running) throw new Error('A shift has an activity.');
-          // The clock's read holds no activity that ended before the day.
-          const readFrom = now - minutes * MINUTE_MS;
-          const read = segments.filter(({ endedAt }) => endedAt === null || Date.parse(endedAt) >= readFrom);
-          expect(runningShift(first.startedAt, read, [])).toMatchObject({
-            shift: first.startedAt,
-            activity: running.startedAt,
-          });
-        },
-      ),
-    );
-  });
-
-  test('is the start of the time without a gap that the week shows, whatever was corrected', () => {
-    fc.assert(
-      fc.property(
-        runningShiftArbitrary,
-        drawsArbitrary(['delete', 'edit', 'reassign', 'reclassify', 'split']),
-        (recorded, draws) => {
-          const time = correct(recorded, draws, false);
-          expect(clockStart(time).shift).toBe(weekBlockStart(time) ?? '');
-        },
-      ),
-    );
+    const removed = candidateFor({ ...corrected, segments, now }, { kind: 'delete', source: 'running-1' });
+    if (!removed) throw new Error('The deletion names the running activity.');
+    // A deletion of running work, as it could be approved before the rule against it.
+    const { applications } = approved({ ...corrected, segments, now }, removed);
+    expect(runningActivity(segments, applications)).toBeNull();
   });
 });

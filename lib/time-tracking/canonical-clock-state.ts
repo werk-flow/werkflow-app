@@ -3,7 +3,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { getJobDisplayTitle } from '@/lib/jobs/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { runningShift } from '@/lib/time-corrections/projection';
+import { runningActivity } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { Tables } from '@werkflow/database-types';
@@ -181,11 +181,12 @@ export async function buildCanonicalClockState(
   const { organizationId, session, applications } = input;
   const own = input.day.segments.filter((segment) => segment.sessionId === session.id);
   const current = own.findLast((segment) => segment.endedAt === null) ?? null;
-  const shift = runningShift(session.started_at, own, applications);
+  const running = runningActivity(own, applications);
+  const startedAt = running?.startedAt ?? current?.startedAt ?? session.started_at;
   // What runs is what the approved corrections say; a clock action then goes on from there.
-  const activity = shift.selection ?? (current ? toTimeActivitySelection(current) : null);
+  const activity = running?.selection ?? (current ? toTimeActivitySelection(current) : null);
   const isOnBreak = activity?.kind === 'break';
-  let resumeActivity = isOnBreak ? shift.before : activity;
+  let resumeActivity = isOnBreak ? (running?.before ?? null) : activity;
   const readFrom = own[0]?.startedAt;
   // The activity a break interrupted may have ended before the day's read, as across midnight.
   if (isOnBreak && !resumeActivity && readFrom && Date.parse(session.started_at) < Date.parse(readFrom)) {
@@ -204,9 +205,9 @@ export async function buildCanonicalClockState(
       status: isOnBreak ? 'on_break' : 'working',
       isClockedIn: true,
       isOnBreak,
-      clockInTime: shift.shift,
-      statusStartedAt: shift.activity,
-      breakStartTime: isOnBreak ? shift.activity : null,
+      clockInTime: session.started_at,
+      statusStartedAt: startedAt,
+      breakStartTime: isOnBreak ? startedAt : null,
       activeJobId,
       activeJobInfo: jobs.activeJobInfo,
       captureModel: 'canonical',

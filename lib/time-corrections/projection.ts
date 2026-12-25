@@ -5,7 +5,7 @@ import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { getLocalDayStart } from '@werkflow/domain/berlin';
 
-import { snapshotSegments, type SnapshotSegment } from './snapshot-segments';
+import { snapshotSegments } from './snapshot-segments';
 import {
   correctionFactToEntry,
   type TimeCorrectionApplicationProjection,
@@ -79,98 +79,58 @@ export function correctionsReadFrom(viewStart: string): string {
   return getLocalDayStart(new Date(Date.parse(viewStart) - 1)).toISOString();
 }
 
-/** What a clock names for a part of a correction; null when its facts lack the details of the kind. */
-function selectionOf(
-  { startedAt, activityKind, jobId }: SnapshotSegment,
-  facts: readonly TimeCorrectionFact[],
-): TimeActivitySelection | null {
-  const recorded = facts.findLast(
-    ({ timestamp, activity }) => timestamp === startedAt && activity?.kind === activityKind,
-  )?.activity;
-  if (recorded) return recorded;
-  if (activityKind === 'break') return { kind: 'break', allocationKind: 'none' };
-  if (activityKind !== 'work' && activityKind !== 'callout') return null;
-  return jobId
-    ? { kind: activityKind, allocationKind: 'job', jobId }
-    : { kind: activityKind, allocationKind: 'unallocated', jobId: null };
-}
-
-/** An activity of the shift and what the clock names for it; null where that is not known. */
-type ShiftPart = Pick<SnapshotSegment, 'activityKind' | 'startedAt' | 'endedAt'> & {
+/** What the clock shows of the activity that runs. */
+type RunningActivity = {
+  startedAt: string;
+  /** Null for a correction stored without the details of its activities. */
   selection: TimeActivitySelection | null;
-};
-
-type RunningShift = {
-  /** Since when the shift counts. */
-  shift: string;
-  /** Since when the running activity counts. */
-  activity: string;
-  /** The running activity; null when nothing runs or a correction lacks its details. */
-  selection: TimeActivitySelection | null;
-  /** The last activity before the running one that is no break; null when `segments` hold none. */
+  /** The last activity before it that is no break; null when `segments` hold none or it lacks its details. */
   before: TimeActivitySelection | null;
 };
 
 /**
- * A running shift with the corrections applied: what runs, since when, and what ran before it. The
- * shift starts with the time that leads into the activity without a gap, whichever live segment or
- * correction holds it, as the week shows the block. `segments` are its live ones that the day's read holds.
+ * The activity that runs in a shift with the corrections applied. It starts with the time that its
+ * correction left open, from the evening before when that goes on at midnight. `segments` are the
+ * shift's live ones that the day's read holds. Null when nothing runs: the clock still counts work
+ * whose deletion was approved while it ran.
  */
-export function runningShift(
-  recordedStart: string,
+export function runningActivity(
   segments: readonly TimeSegmentFact[],
   applications: readonly TimeCorrectionApplicationProjection[],
-): RunningShift {
+): RunningActivity | null {
   const correctedIds = new Set(applications.flatMap(({ sources }) => sources.map(({ id }) => id)));
   const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
   const parts = segments
     .filter(({ id }) => !correctedIds.has(id))
-    .map(
-      (segment): ShiftPart => ({
-        activityKind: segment.kind,
-        startedAt: segment.startedAt,
-        endedAt: segment.endedAt,
-        selection: toTimeActivitySelection(segment),
-      }),
-    );
+    .map((segment) => ({
+      kind: segment.kind,
+      startedAt: segment.startedAt,
+      endedAt: segment.endedAt,
+      selection: toTimeActivitySelection(segment),
+    }));
   for (const application of applications.filter(({ applicationId }) => !correctedIds.has(applicationId))) {
     const replaced = replacedSegmentIds(application, applicationById);
     const last = segments.findLast(({ id }) => replaced.includes(id));
     if (!last) continue;
-    // Time that a correction left open runs to the end recorded since.
     const { facts } = application.snapshot;
     for (const part of snapshotSegments(facts))
-      parts.push({ ...part, endedAt: part.endedAt ?? last.endedAt, selection: selectionOf(part, facts) });
+      parts.push({
+        kind: part.activityKind,
+        startedAt: part.startedAt,
+        // Time that a correction left open runs to the end recorded since.
+        endedAt: part.endedAt ?? last.endedAt,
+        selection:
+          facts.findLast(
+            ({ timestamp, activity }) => timestamp === part.startedAt && activity?.kind === part.activityKind,
+          )?.activity ?? null,
+      });
   }
-  const readFrom = segments[0]?.startedAt ?? recordedStart;
-  // The segments that ended before the day's read count as one part.
-  if (Date.parse(recordedStart) < Date.parse(readFrom))
-    parts.push({ activityKind: 'work', startedAt: recordedStart, endedAt: readFrom, selection: null });
   parts.sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
-  const running = parts.findLastIndex(({ endedAt }) => endedAt === null);
-  const activity = parts[running];
-  // The clock still counts work whose deletion was approved while it ran.
-  if (!activity)
-    return {
-      shift: recordedStart,
-      activity: segments.at(-1)?.startedAt ?? recordedStart,
-      selection: null,
-      before: null,
-    };
-  const earlier = parts.slice(0, running);
-  let first = activity;
-  for (const part of earlier.toReversed()) {
-    // Work and a break beside it share one boundary, so a correction of it leaves no gap.
-    const shareBoundary = (part.activityKind === 'break') !== (first.activityKind === 'break');
-    if (!shareBoundary && Date.parse(part.endedAt ?? '') < Date.parse(first.startedAt)) break;
-    first = part;
-  }
-  return {
-    shift: first.startedAt,
-    activity: activity.startedAt,
-    selection: activity.selection,
-    before: earlier.findLast(({ activityKind }) => activityKind !== 'break')?.selection ?? null,
-  };
+  const index = parts.findLastIndex(({ endedAt }) => endedAt === null);
+  const running = parts[index];
+  if (!running) return null;
+  const before = parts.slice(0, index).findLast(({ kind }) => kind !== 'break');
+  return { startedAt: running.startedAt, selection: running.selection, before: before?.selection ?? null };
 }
 
 /** What `recordedAfterOpenFact` keeps for one correction. A deletion has no fact and hides everything. */
