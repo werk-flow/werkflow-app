@@ -81,7 +81,7 @@ type RecordItem =
   | DatedRow
   | FileRow
   | { kind: 'quantity'; title: string; quantity: string; status: ReactNode }
-  | { kind: 'history'; date: string; children: ReactNode };
+  | { kind: 'history'; date: string; time?: string; children: ReactNode };
 
 /** A placeholder bar inside its text line, so the row keeps the height of its words. */
 function LoadingBar({ second, className }: { second?: boolean; className: string }) {
@@ -199,7 +199,10 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
         {loading ? (
           <LoadingBar className="h-3 w-2/3" />
         ) : (
-          <div className="tabular-nums text-muted-foreground">{item.date}</div>
+          <div className="tabular-nums text-muted-foreground">
+            <div>{item.date}</div>
+            {item.time && <div>{item.time}</div>}
+          </div>
         )}
         {loading ? <LoadingBar className="h-3 w-3/4" /> : <div>{item.children}</div>}
       </ListRow>

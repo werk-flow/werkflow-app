@@ -43,7 +43,12 @@ type SectionAction = {
   name?: string;
   /** Outlined, where the step weighs more than a quiet one. */
   outline?: true;
-} & ({ href: string } | { onClick: () => void; pending?: boolean; disabled?: boolean });
+} & (
+  | { href: string }
+  | { onClick: () => void; pending?: boolean; disabled?: boolean }
+  /** Its place beside a real heading while the page loads. */
+  | { loading: true }
+);
 
 /** One quiet or outlined step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
@@ -54,7 +59,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       {action.label}
     </>
   );
-  if (loading) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
+  if (loading || 'loading' in action) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
   if ('href' in action)
     return (
       <Button {...look} asChild>
