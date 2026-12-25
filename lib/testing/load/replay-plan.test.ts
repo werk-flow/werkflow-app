@@ -21,8 +21,18 @@ import {
 } from './replay-plan';
 
 const id = (letter: string): string => `${letter.repeat(8)}-0000-4000-8000-${letter.repeat(12)}`;
-const ann = { userId: id('a'), recordId: id('b'), jobIds: [id('1'), id('2')] };
-const ben = { userId: id('c'), recordId: id('d'), jobIds: [id('2'), id('3')] };
+const ann = {
+  userId: id('a'),
+  recordId: id('b'),
+  jobIds: [id('1'), id('2')],
+  jobNumbers: ['AUF-1', 'AUF-19'],
+};
+const ben = {
+  userId: id('c'),
+  recordId: id('d'),
+  jobIds: [id('2'), id('3')],
+  jobNumbers: ['AUF-19', 'AUF-3'],
+};
 
 const request = (
   startedAt: number,
@@ -90,6 +100,8 @@ test("a person's request carries only their own ids, a new operation and the mat
 test('two people whose jobs overlap swap every id once', () => {
   expect(asPerson(`${id('1')} ${id('2')}`, ann, ben)).toBe(`${id('2')} ${id('3')}`);
   expect(unexplainedIds(`${id('a')} ${id('7')} ${id('7')}`, [id('a')])).toEqual([id('7')]);
+  expect(asPerson('/auftraege/AUF-1 AUF-19 AUF-190', ann, ben)).toBe('/auftraege/AUF-19 AUF-3 AUF-190');
+  expect(unexplainedIds('AUF-1 AUF-19', ann.jobNumbers.slice(0, 1))).toEqual(['AUF-19']);
 });
 
 test('a shape names the route and the kind of read, never an id or a value', () => {
@@ -97,6 +109,7 @@ test('a shape names the route and the kind of read, never an id or a value', () 
     'GET /api/time-tracking-state?kind=clock',
   );
   expect(shapeOf('GET', `/auftraege/${id('1')}?_rsc=abc`)).toBe('GET /auftraege/:id');
+  expect(shapeOf('GET', '/auftraege/AUF-19?_rsc=abc')).toBe('GET /auftraege/:number');
 });
 
 test('every pattern stands once in every position of a round', () => {

@@ -22,7 +22,7 @@ export function requireBoatMachine(): void {
     throw new Error('The morning clock-in runs only on a Boat machine: it limits and loads the whole stack.');
 }
 
-export async function run(command: string, args: readonly string[], input = ''): Promise<string> {
+async function run(command: string, args: readonly string[], input = ''): Promise<string> {
   requireBoatMachine();
   return new Promise((done, failed) => {
     const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -45,7 +45,7 @@ export const DATABASE = service('db');
 /** They share the database's two processors: a hosted project runs them on the same small instance. */
 const BESIDE_THE_DATABASE = [service('rest'), service('auth')];
 const ELSEWHERE = [service('kong'), service('realtime'), service('storage'), service('edge_runtime')];
-export const MEASURED_CONTAINERS = [DATABASE, ...BESIDE_THE_DATABASE, service('realtime'), service('kong')];
+const MEASURED_CONTAINERS = [DATABASE, ...BESIDE_THE_DATABASE, service('realtime'), service('kong')];
 
 /** Every run of the measurement uses this Supabase CLI and its images, so that the runs compare. */
 const SUPABASE_CLI = '2.121.0';

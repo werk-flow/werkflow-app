@@ -58,7 +58,7 @@ import { reportTable, type PatternResult } from '../support/morning/report';
 // the patterns of this run and are no production times.
 
 /** The seed check proves the company, the limits and one person's journey before a full run is paid for. */
-const scope = (): 'seed-check' | 'full' => 'seed-check';
+const scope = (): 'seed-check' | 'full' => 'full';
 const APP_PROCESSES = 4;
 /** People measured one after another in the pattern "alone", so a round holds more than one value. */
 const ALONE = 3;
@@ -162,6 +162,31 @@ async function backendRequests(since: string): Promise<string[]> {
   });
 }
 
+/** Everybody's jobs of today, once each. */
+const jobsToday = (): string[] => [...new Set(state.field.flatMap((person) => person.jobIds))];
+
+/**
+ * How many of `people` have exactly one open session with one open work segment, and how many open
+ * sessions the company has. "Arbeit starten" names no job, so a segment with one would be another act.
+ */
+async function clockedInOnce(
+  world: TestWorld,
+  people: readonly Person[],
+): Promise<{ clockedIn: number; openSessions: number }> {
+  const answer = await psql(`
+    with open_sessions as (
+      select session.user_id, (select count(*) from public.time_segments segment
+        where segment.session_id = session.id and segment.employee_record_id = session.employee_record_id
+          and segment.ended_at is null and segment.kind = 'work' and segment.job_id is null) as segments
+      from public.time_sessions session where session.organization_id = '${world.orgId}' and session.ended_at is null)
+    select (select count(*) from (select user_id from open_sessions
+        where user_id in (${people.map((person) => `'${person.userId}'`).join(', ')})
+        group by user_id having count(*) = 1 and sum(segments) = 1) once),
+      (select count(*) from open_sessions);`);
+  const [clockedIn, openSessions] = answer.split('|').map(Number);
+  return { clockedIn: clockedIn ?? 0, openSessions: openSessions ?? 0 };
+}
+
 async function measure(world: TestWorld, round: number, pattern: Pattern): Promise<void> {
   const turn = [...state.field.keys()].map((index) => (index + round * 11) % state.field.length);
   const order = turn.map((index) => present(state.field[index], 'a field worker'));
@@ -189,23 +214,26 @@ async function measure(world: TestWorld, round: number, pattern: Pattern): Promi
   }
   const officeReads = await officePages.finish();
   const machine = await stop();
-  const clockedIn = await psql(
-    `select count(*) from public.time_sessions where organization_id = '${world.orgId}' and ended_at is null;`,
+  const shown = await officePages.shown(
+    people.map((person) => person.userId),
+    jobsToday(),
   );
+  const { clockedIn, openSessions } = await clockedInOnce(world, people);
   state.results.push({
     round,
     pattern,
     people: people.length,
-    clockedIn: Number(clockedIn),
+    clockedIn,
+    openSessions,
     journeys,
-    office: { pages: officePages.count, reads: officeReads },
+    office: { pages: officePages.count, reads: officeReads, shown, jobsToday: jobsToday().length },
     machine,
     lockWaits: lockWaits(await databaseLog(machine.since)),
   });
   save();
 }
 
-test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', () => {
+test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNING', () => {
   // One company, one limited database: a step without the one before it measures nothing.
   test.describe.configure({ mode: 'serial' });
 
@@ -279,13 +307,14 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
     requireBoatMachine();
     const { origins } = present(state.app, 'the app');
     const origin = present(origins[0], 'an app process');
-    const [recorded, compared, ...others] = state.field;
+    // The third person has another tour: the second shares the recorded person's jobs.
+    const [recorded, warmUp, compared] = state.field;
     const record = async (person: Person): Promise<Recording> => {
       await startOver(world, [person]);
       return recordJourney({ browser, origin, person, organizationId: world.orgId });
     };
     // The first journey fills the app's five-minute caches of the company; the second is the plan.
-    await record(present(others[0], 'a warm-up person'));
+    await record(present(warmUp, 'a warm-up person'));
     let since = logInstant();
     state.recording = await record(present(recorded, 'the recorded person'));
     const browserRequests = await backendRequests(since);
@@ -316,10 +345,23 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
     );
   });
 
+  test('the office has its start pages open', async ({ browser }) => {
+    requireBoatMachine();
+    state.officePages = await openOfficePages({
+      browser,
+      origins: present(state.app, 'the app').origins,
+      jars: state.office.slice(0, officePageCount()),
+    });
+    expect(state.officePages.count).toBe(officePageCount());
+  });
+
   test('every app process and every cache is warm', async ({ world }) => {
     requireBoatMachine();
     const people = scope() === 'full' ? state.field : state.field.slice(3, 7);
     await startOver(world, people);
+    const officePages = present(state.officePages, 'the office pages');
+    await officePages.finish();
+    officePages.begin();
     const nextOrigin = originPicker();
     const offsets = arrivals(people.length, people.length * 1_500);
     const journeys = await Promise.all(
@@ -329,16 +371,21 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
       }),
     );
     expect(journeys.flatMap(failures)).toEqual([]);
-  });
-
-  test('the office has its start pages open', async ({ browser }) => {
-    requireBoatMachine();
-    state.officePages = await openOfficePages({
-      browser,
-      origins: present(state.app, 'the app').origins,
-      jars: state.office.slice(0, officePageCount()),
+    expect(await clockedInOnce(world, people)).toEqual({
+      clockedIn: people.length,
+      openSessions: people.length,
     });
-    expect(state.officePages.count).toBe(officePageCount());
+    // Before the first round, so that a page without its rows is never measured.
+    await officePages.finish();
+    const jobs = jobsToday();
+    const shown = await officePages.shown(
+      people.map((person) => person.userId),
+      jobs,
+    );
+    note(
+      `office calendars after the warm-up ${JSON.stringify(shown)}, of ${people.length} people and ${jobs.length} jobs`,
+    );
+    expect(shown).toEqual(shown.map(() => ({ running: people.length, jobs: jobs.length })));
   });
 
   const rounds = scope() === 'full' ? ROUNDS : [['alone'] as const];

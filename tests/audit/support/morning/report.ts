@@ -6,6 +6,7 @@ import {
   type Summary,
 } from '../../../../lib/testing/load/replay-plan';
 import { DATABASE, type Limits, type MachineReport } from './machine';
+import type { OfficeView } from '../../../../lib/testing/load/own-answer';
 import type { OfficeRead } from './office-pages';
 import type { Journey, Outcome } from './replay';
 
@@ -15,10 +16,11 @@ export type PatternResult = {
   round: number;
   pattern: Pattern;
   people: number;
-  /** Sessions the database holds open afterwards; a clock-in that answered but did not record shows here. */
+  /** People the database holds clocked in exactly once afterwards, and every open session of the company. */
   clockedIn: number;
+  openSessions: number;
   journeys: Journey[];
-  office: { pages: number; reads: OfficeRead[] };
+  office: { pages: number; reads: OfficeRead[]; shown: (OfficeView | null)[]; jobsToday: number };
   machine: MachineReport;
   lockWaits: LockWait[];
 };
@@ -36,16 +38,21 @@ const own =
     return outcome ? [outcome.ms] : [];
   };
 
+const CLOCK_IN = ({ step, shape }: Outcome): boolean => step === 'clock-in' && shape.startsWith('POST ');
+
 /** The steps of the issue, then how long each act of the person took to its last request. */
 const MEASURES: readonly (readonly [string, (journey: Journey) => number[]])[] = [
   ['start page', own(({ step, shape }) => step === 'open' && shape === 'GET /dashboard')],
   ['clock state', own(({ shape }) => shape.startsWith('GET /api/time-tracking-state?kind=clock'))],
   ["today's jobs", own(({ shape }) => shape.startsWith('GET /api/field-sync/v1/today'))],
-  ['clock-in', own(({ step, shape }) => step === 'clock-in' && shape.startsWith('POST '))],
+  ['clock-in', own(CLOCK_IN)],
+  ['tap to "clocked in"', ({ outcomes }) => outcomes.filter(CLOCK_IN).map((outcome) => outcome.sinceStepMs)],
   [
     'job page',
     ({ outcomes }) => {
-      const pages = outcomes.filter(({ step, shape }) => step === 'job' && shape === 'GET /auftraege/:id');
+      const pages = outcomes.filter(
+        ({ step, shape }) => step === 'job' && shape === 'GET /auftraege/:number',
+      );
       return pages.length ? [Math.max(...pages.map((outcome) => outcome.sinceStepMs))] : [];
     },
   ],
@@ -78,6 +85,17 @@ function officeTable(results: readonly PatternResult[]): string[] {
           failures.length ? `${failures.length} (${[...new Set(failures)].join(', ')})` : 'none',
         ].join(' | ')} |`;
       }),
+    ),
+    '',
+    'What the newest calendar of each page showed after the round: people at work of those clocked in, jobs of the day.',
+    '',
+    ...results.map(
+      ({ round, pattern, people, office }) =>
+        `- Round ${round}, ${PATTERN_NAMES[pattern]}: ${office.shown
+          .map((view) =>
+            view ? `${view.running}/${people} and ${view.jobs}/${office.jobsToday}` : 'no read',
+          )
+          .join('; ')}`,
     ),
   ];
 }
@@ -124,10 +142,10 @@ export function reportTable(results: readonly PatternResult[], limits: Limits): 
       ),
     ),
     row(
-      'people clocked in / tried',
+      'people clocked in exactly once / tried / open sessions',
       patterns.map(
         (pattern) =>
-          `${of(pattern).reduce((sum, result) => sum + result.clockedIn, 0)} / ${of(pattern).reduce((sum, result) => sum + result.people, 0)}`,
+          `${of(pattern).reduce((sum, result) => sum + result.clockedIn, 0)} / ${of(pattern).reduce((sum, result) => sum + result.people, 0)} / ${of(pattern).reduce((sum, result) => sum + result.openSessions, 0)}`,
       ),
     ),
     row(

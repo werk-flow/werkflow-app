@@ -10,7 +10,9 @@ import {
   type ReplayPlan,
   type StepId,
 } from '../../../../lib/testing/load/replay-plan';
+import { answerFacts, wrongAnswer, type AnswerFacts } from '../../../../lib/testing/load/own-answer';
 import { requireEnv } from '../../../golden/support/env';
+import { confirmed } from '../../../golden/support/steps/shared';
 import { openPage } from '../../../golden/support/streamed-content';
 import { clockStateTarget } from '../../../golden/support/browser-observation';
 import { fieldWorkPackReady } from '../lab-journeys';
@@ -34,6 +36,8 @@ type Tracked = Omit<RecordedRequest, 'headers' | 'endedAt'> & { request: Request
 
 export type Recording = {
   plan: ReplayPlan;
+  /** What each answer held of the person, in the plan's order. */
+  facts: AnswerFacts[];
   /** Cookies the page set for itself, which its later requests carry. */
   pageCookies: [string, string][];
   /** Requests whose `_rsc` value the replay cannot recompute; the server would redirect them. */
@@ -122,7 +126,7 @@ export async function recordJourney(input: {
 
     const stepStartedAt: Record<StepId, number> = { open: Date.now(), 'clock-in': 0, job: 0 };
     await page.goto('/dashboard');
-    const today = page.locator(`[data-row-id="${person.jobIds[0]}"]`).filter({ visible: true });
+    const today = confirmed(page.locator(`[data-row-id="${person.jobIds[0]}"]`)).filter({ visible: true });
     await expect(today).toBeVisible();
     await quiet();
     const settledAt = Date.now();
@@ -143,8 +147,9 @@ export async function recordJourney(input: {
 
     if (openedAt === null) throw new Error('The page opened no live channel.');
     const requests: RecordedRequest[] = [];
-    const known = [person.userId, person.recordId, organizationId, ...person.jobIds];
+    const known = [person.userId, person.recordId, organizationId, ...person.jobIds, ...person.jobNumbers];
     const unexplained: string[] = [];
+    const facts: AnswerFacts[] = [];
     for (const { request, endedAt, ...entry } of tracked) {
       if (endedAt === null) throw new Error(`${entry.shape} never ended.`);
       const headers = Object.fromEntries(
@@ -157,6 +162,12 @@ export async function recordJourney(input: {
       if (ids.length) unexplained.push(`${entry.shape}: ${ids.length} unknown ids`);
       if (entry.path.startsWith('/auth/')) unexplained.push(`${entry.shape}: the page spoke to Auth itself`);
       requests.push({ ...entry, headers, endedAt });
+      const answer = await (await request.response())?.text();
+      if (answer === undefined) throw new Error(`${entry.shape} has no answer.`);
+      const own = answerFacts(answer, person);
+      facts.push(own);
+      const wrong = wrongAnswer({ ...entry, action: 'next-action' in headers }, answer, person, own);
+      if (wrong) unexplained.push(`${entry.shape}: ${wrong}`);
     }
     if (unexplained.length)
       throw new Error(`The replay cannot send this for others: ${unexplained.join('; ')}`);
@@ -165,6 +176,7 @@ export async function recordJourney(input: {
     for (const cookie of cookies) person.cookies.set(cookie.name, cookie.value);
     return {
       plan: planReplay({ requests, stepStartedAt, channel: { openedAt, readyAt: readyAt ?? settledAt } }),
+      facts,
       pageCookies: cookies
         .filter((cookie) => !/^sb-|^current_org_id$/.test(cookie.name))
         .map((cookie) => [cookie.name, cookie.value]),

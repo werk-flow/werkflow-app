@@ -88,7 +88,8 @@ insert into public.jobs(id, organization_id, title, description, job_number, cre
   status, execution_state, planned_working_minutes, created_at, updated_at, planned_date)
 select pg_temp.id('job', j), org, 'Auftrag ' || j, 'Anlage prüfen, Teile tauschen und die Arbeit mit Fotos belegen.', 'AUF-' || j, owner,
   pg_temp.id('client', c), pg_temp.id('site', c), pg_temp.id('contact', c),
-  case when j % 5 = 0 then pg_temp.id('project', least(${COMPANY.projects}, j / 17 + 1)) end,
+  -- The first job of each tour today stands alone: a project's job has a longer address.
+  case when j % 5 = 0 and j > ${TOURS} then pg_temp.id('project', least(${COMPANY.projects}, j / 17 + 1)) end,
   case when j <= ${COMPANY.openJobs} then 'nicht_bearbeitet' else 'fertig' end::public.job_status,
   case when j <= ${COMPANY.openJobs} then 'not_started' else 'handed_over' end::public.work_execution_state,
   150, created, created, created::date

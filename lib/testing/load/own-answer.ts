@@ -1,0 +1,116 @@
+import { z } from 'zod';
+
+import { idsOf, type PersonIds, type StepId } from './replay-plan';
+
+// What only the right person's answer holds, for each request the morning clock-in replays
+// (werk-flow/werkflow-planning#1225). The app sends "not found" and some refusals with status 200,
+// so a status alone would count an empty page as a fast one.
+
+type PersonKey = keyof PersonIds;
+/** What the browser's own answer held: which of the person's ids, and whether it led elsewhere. */
+export type AnswerFacts = { own: { key: PersonKey; index: number }[]; leaves: boolean };
+
+const KEYS: readonly PersonKey[] = ['userId', 'recordId', 'jobIds', 'jobNumbers'];
+const valuesOf = (person: PersonIds, key: PersonKey): readonly string[] => [person[key]].flat();
+/** Next's marks of a redirect or a "not found" inside an answer that already said 200. */
+const LEAVES = /NEXT_REDIRECT|NEXT_NOT_FOUND|NEXT_HTTP_ERROR_FALLBACK/;
+
+export function answerFacts(body: string, person: PersonIds): AnswerFacts {
+  const held = new Set(idsOf(body));
+  return {
+    own: KEYS.flatMap((key) =>
+      valuesOf(person, key).flatMap((value, index) => (held.has(value) ? [{ key, index }] : [])),
+    ),
+    leaves: LEAVES.test(body),
+  };
+}
+
+const todaySchema = z.looseObject({
+  userId: z.string(),
+  assignments: z.array(z.looseObject({ jobId: z.string() })),
+});
+const successSchema = z.looseObject({ success: z.literal(true) });
+const clockSchema = z.looseObject({
+  success: z.literal(true),
+  state: z.looseObject({ isClockedIn: z.boolean(), sessionId: z.string().nullable() }),
+});
+
+function parsedJson(body: string): unknown {
+  try {
+    return JSON.parse(body);
+  } catch {
+    // -- fails closed: every schema below refuses null, so an unreadable answer counts as wrong
+    return null;
+  }
+}
+
+const sameSet = (left: readonly string[], right: readonly string[]): boolean =>
+  new Set(left).size === new Set(right).size && left.every((value) => right.includes(value));
+
+/** What a route's answer must say by its own contract; null when it does, or when none is named. */
+function brokenContract(
+  request: { shape: string; step: StepId; path: string; action: boolean },
+  body: string,
+  person: PersonIds,
+): string | null {
+  const { shape, step, path, action } = request;
+  const { pathname } = new URL(path, 'http://app.invalid');
+  const job = person.jobNumbers.findIndex((number) => pathname === `/auftraege/${number}`);
+  if (job >= 0)
+    return idsOf(body).includes(person.jobIds[job] ?? '') ? null : 'the job page lacks the own job';
+  if (action)
+    return step !== 'clock-in' || body.includes('"success":true') ? null : 'the clock-in names no success';
+  if (pathname === '/api/field-sync/v1/today') {
+    const today = todaySchema.safeParse(parsedJson(body));
+    if (!today.success || today.data.userId !== person.userId) return "today is not the person's";
+    const jobs = today.data.assignments.map((assignment) => assignment.jobId);
+    return sameSet(jobs, person.jobIds) ? null : "today lacks the person's visits";
+  }
+  if (shape.endsWith('/api/time-tracking-state?kind=clock')) {
+    const clock = clockSchema.safeParse(parsedJson(body));
+    if (!clock.success) return 'the clock state names no success';
+    const { isClockedIn, sessionId } = clock.data.state;
+    const expected = step !== 'open';
+    return isClockedIn === expected && (sessionId !== null) === expected
+      ? null
+      : `the clock state is not ${expected ? 'clocked in' : 'clocked out'}`;
+  }
+  if (pathname.startsWith('/api/'))
+    return successSchema.safeParse(parsedJson(body)).success ? null : 'the answer names no success';
+  return null;
+}
+
+/** Why `body` is not the right answer for `person`; null when it is. */
+export function wrongAnswer(
+  request: { shape: string; step: StepId; path: string; action: boolean },
+  body: string,
+  person: PersonIds,
+  recorded: AnswerFacts,
+): string | null {
+  const broken = brokenContract(request, body, person);
+  if (broken) return broken;
+  if (!recorded.leaves && LEAVES.test(body)) return 'the answer leads elsewhere';
+  const held = new Set(idsOf(body));
+  const missing = recorded.own.filter(({ key, index }) => !held.has(valuesOf(person, key)[index] ?? ''));
+  return missing.length ? `the answer lacks the own ${missing.map(({ key }) => key).join(', ')}` : null;
+}
+
+const calendarSchema = z.looseObject({
+  success: z.literal(true),
+  entries: z.array(z.looseObject({ userId: z.string(), isRunning: z.boolean().optional() })),
+  jobs: z.array(z.looseObject({ jobId: z.string().nullish() })),
+});
+
+export type OfficeView = { running: number; jobs: number };
+
+/** How many of the people an office calendar shows at work, and how many of the day's jobs it holds. */
+export function officeView(body: string, users: readonly string[], jobs: readonly string[]): OfficeView {
+  const calendar = calendarSchema.safeParse(parsedJson(body));
+  if (!calendar.success) return { running: 0, jobs: 0 };
+  const running = new Set(calendar.data.entries.flatMap((entry) => (entry.isRunning ? [entry.userId] : [])));
+  const planned = new Set(calendar.data.jobs.map((job) => job.jobId));
+  return {
+    running: new Set(users.filter((user) => running.has(user))).size,
+    jobs: new Set(jobs.filter((job) => planned.has(job))).size,
+  };
+}

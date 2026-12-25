@@ -1,6 +1,7 @@
-import { expect, type Browser, type Page, type Request } from '@playwright/test';
+import { expect, type Browser, type Page, type Request, type Response } from '@playwright/test';
 
 import { shapeOf } from '../../../../lib/testing/load/replay-plan';
+import { officeView, type OfficeView } from '../../../../lib/testing/load/own-answer';
 import { requireEnv } from '../../../golden/support/env';
 import { openPage } from '../../../golden/support/streamed-content';
 import { settleLiveShell } from '../performance-steps';
@@ -42,6 +43,8 @@ export type OfficePages = {
   begin: () => void;
   /** Waits until no page reads any more, then returns the reads since `begin`. */
   finish: () => Promise<OfficeRead[]>;
+  /** What the newest calendar each page read shows of these people and jobs; null before its first read. */
+  shown: (users: readonly string[], jobs: readonly string[]) => Promise<(OfficeView | null)[]>;
   close: () => Promise<void>;
 };
 
@@ -53,6 +56,7 @@ export async function openOfficePages(input: {
   const { browser, origins, jars } = input;
   const gateway = new URL(requireEnv('NEXT_PUBLIC_SUPABASE_URL')).origin;
   const reads = new Map<Request, Open>();
+  const calendars = new Map<number, Response>();
   let startedAt = Date.now();
   let lastActivity = startedAt;
 
@@ -73,7 +77,9 @@ export async function openOfficePages(input: {
     });
     page.on('response', (response) => {
       const read = reads.get(response.request());
-      if (read) read.status = response.status();
+      if (!read) return;
+      read.status = response.status();
+      if (new URL(response.url()).pathname === '/api/calendar-window') calendars.set(index, response);
     });
     const ended = (request: Request): void => {
       const read = reads.get(request);
@@ -109,6 +115,7 @@ export async function openOfficePages(input: {
     count: pages.length,
     begin: () => {
       reads.clear();
+      calendars.clear();
       startedAt = Date.now();
       lastActivity = startedAt;
     },
@@ -137,6 +144,13 @@ export async function openOfficePages(input: {
         };
       });
     },
+    shown: async (users, jobs) =>
+      Promise.all(
+        pages.map(async (_, index) => {
+          const calendar = calendars.get(index);
+          return calendar ? officeView(await calendar.text(), users, jobs) : null;
+        }),
+      ),
     close: async () => {
       for (const page of pages) await page.context().close();
     },

@@ -93,36 +93,49 @@ export function planReplay(input: {
   };
 }
 
-/** The ids a person's requests carry. */
-export type PersonIds = { userId: string; recordId: string; jobIds: readonly string[] };
+/** What a person's requests carry: ids, and the job numbers the app's addresses are made of. */
+export type PersonIds = {
+  userId: string;
+  recordId: string;
+  jobIds: readonly string[];
+  jobNumbers: readonly string[];
+};
 
 // eslint-disable-next-line no-restricted-syntax -- finds ids inside recorded text; it validates none
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+const JOB_NUMBER = /\bAUF-\d+/g;
 
 export function shapeOf(method: string, path: string): string {
   const url = new URL(path, 'http://app.invalid');
   // The read's kind tells the reads of one route apart; every other query value is data.
   const kind = url.searchParams.get('kind');
-  return `${method} ${url.pathname.replace(UUID, ':id')}${kind ? `?kind=${kind}` : ''}`;
+  return `${method} ${url.pathname.replace(UUID, ':id').replace(JOB_NUMBER, ':number')}${kind ? `?kind=${kind}` : ''}`;
 }
 
-/** The ids of `text` that neither the person, the company nor an operation explains. */
+/** Every id and job number of `text`, once. */
+export function idsOf(text: string): string[] {
+  return [...new Set([...(text.match(UUID) ?? []), ...(text.match(JOB_NUMBER) ?? [])])];
+}
+
+/** The ids and job numbers of `text` that neither the person, the company nor an operation explains. */
 export function unexplainedIds(text: string, known: readonly string[]): string[] {
-  return [...new Set(text.match(UUID) ?? [])].filter((id) => !known.includes(id));
+  return idsOf(text).filter((id) => !known.includes(id));
 }
 
-/** `text` with one person's ids replaced by another's, at once, so no replacement is replaced again. */
+/** `text` with one person's ids and job numbers replaced by another's, at once, so no replacement is replaced again. */
 export function asPerson(text: string, from: PersonIds, to: PersonIds): string {
   const next = new Map<string, string>([
     [from.userId, to.userId],
     [from.recordId, to.recordId],
   ]);
-  for (const [index, id] of from.jobIds.entries()) {
-    const other = to.jobIds[index];
-    if (!other) throw new Error(`The other person has no job at position ${index}.`);
-    next.set(id, other);
-  }
-  return text.replace(UUID, (id) => next.get(id) ?? id);
+  for (const key of ['jobIds', 'jobNumbers'] as const)
+    for (const [index, value] of from[key].entries()) {
+      const other = to[key][index];
+      if (!other) throw new Error(`The other person has no job at position ${index}.`);
+      next.set(value, other);
+    }
+  const swap = (value: string): string => next.get(value) ?? value;
+  return text.replace(UUID, swap).replace(JOB_NUMBER, swap);
 }
 
 const OPERATION_ID = /("operationId":")([0-9a-f-]{36})(")/g;
@@ -132,7 +145,7 @@ export function operationIds(body: string): string[] {
   return [...body.matchAll(OPERATION_ID)].flatMap((match) => (match[2] ? [match[2]] : []));
 }
 
-export function withNewOperation(body: string, operationId: string): string {
+function withNewOperation(body: string, operationId: string): string {
   return body.replace(OPERATION_ID, `$1${operationId}$3`);
 }
 

@@ -154,6 +154,7 @@ export async function fieldPeople(
       userId: user.id,
       recordId,
       jobIds: todaysJobNumbers(index).map(jobId),
+      jobNumbers: todaysJobNumbers(index).map((number) => `AUF-${number}`),
       cookies: await signIn(user, world.orgId),
     });
   }

@@ -9,6 +9,7 @@ import {
   type StepId,
   type Trigger,
 } from '../../../../lib/testing/load/replay-plan';
+import { wrongAnswer } from '../../../../lib/testing/load/own-answer';
 import { requireEnv } from '../../../golden/support/env';
 import { openLiveChannel, type LiveChannel } from './live-channel';
 import { pace } from './pace';
@@ -187,7 +188,14 @@ export async function replayJourney(input: {
       ms: endedAt - sentAt,
       sinceStepMs: endedAt - stepStart[request.step],
       status: answer.status,
-      failure: failureOf(request, answer),
+      failure:
+        failureOf(request, answer) ??
+        wrongAnswer(
+          { ...request, path: own.path, action: 'next-action' in request.headers },
+          answer.body,
+          to,
+          recording.facts[index] ?? { own: [], leaves: false },
+        ),
       bytes: answer.bytes,
     };
   });
