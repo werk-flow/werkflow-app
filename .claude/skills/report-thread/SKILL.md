@@ -14,7 +14,7 @@ You take one problem report from fetch to its end, alone. The owner does not wat
 - **Placeholders stay placeholders.** `[Kunde 1]` and its kind replace a scrubbed name. Never try to find out who it was.
 - **One door.** Reach the hand-out only through `bun scripts/report-thread.ts`. Never read its secret file, print the environment, or call the hand-out another way. The hand-out and the write-back are the only production data you touch (werk-flow/werkflow-planning#21). Every other rule of `AGENTS.md` about PROD holds.
 - **One thread per report.** The fetch claims the report, and no agent takes it again. If your run dies after the fetch, the report waits in support's queue for a person.
-- **Models.** Follow [the epic model rule](../run-epic/SKILL.md#choose-models). `astra-loop` picks its own model.
+- **Models.** Before you start a subagent, [choose its model and machine](../run-epic/SKILL.md#choose-the-model-and-the-machine).
 
 ## 1. Fetch
 
