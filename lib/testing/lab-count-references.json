@@ -17,7 +17,23 @@
       },
       "counts": {
         "requests": {
-          "reference": 49,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "requests",
+              "from": {
+                "reference": 49,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 14,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T073935429Z-4f8aae"],
+              "reason": null
+            }
+          ],
+          "reference": 14,
           "tolerance": 1
         },
         "routeRenders": {
@@ -107,8 +123,28 @@
           "rows": null
         },
         "script": {
-          "requests": { "reference": 42, "tolerance": 1 },
-          "encodedBytes": { "reference": 671539, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 42, "tolerance": 1 },
+                "encodedBytes": { "reference": 671539, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 668487, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-25T073935429Z-4f8aae"],
+              "reason": "Script files left the exact requests count; this step's file count and bytes start from today's build, so the limit of three extra files is measured from what the page loads now (owner decision 2026-12-25, werk-flow/werkflow-planning#1274)."
+            }
+          ],
+          "requests": { "reference": 36, "tolerance": 1 },
+          "encodedBytes": { "reference": 668487, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -903,7 +939,23 @@
       },
       "counts": {
         "requests": {
-          "reference": 3,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "requests",
+              "from": {
+                "reference": 3,
+                "tolerance": 0
+              },
+              "to": {
+                "reference": 1,
+                "tolerance": 0
+              },
+              "runKeys": ["2026-12-25T073935429Z-4f8aae"],
+              "reason": null
+            }
+          ],
+          "reference": 1,
           "tolerance": 0
         },
         "routeRenders": {
@@ -2742,7 +2794,23 @@
       },
       "counts": {
         "requests": {
-          "reference": 41,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "requests",
+              "from": {
+                "reference": 41,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 14,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T073935429Z-06e79b"],
+              "reason": null
+            }
+          ],
+          "reference": 14,
           "tolerance": 1
         },
         "routeRenders": {
@@ -2830,8 +2898,28 @@
           "rows": null
         },
         "script": {
-          "requests": { "reference": 36, "tolerance": 1 },
-          "encodedBytes": { "reference": 518772, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 518772, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 28, "tolerance": 1 },
+                "encodedBytes": { "reference": 515581, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-25T073935429Z-06e79b"],
+              "reason": "Script files left the exact requests count; this step's file count and bytes start from today's build, so the limit of three extra files is measured from what the page loads now (owner decision 2026-12-25, werk-flow/werkflow-planning#1274)."
+            }
+          ],
+          "requests": { "reference": 28, "tolerance": 1 },
+          "encodedBytes": { "reference": 515581, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -3553,7 +3641,23 @@
       },
       "counts": {
         "requests": {
-          "reference": 5,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "requests",
+              "from": {
+                "reference": 5,
+                "tolerance": 0
+              },
+              "to": {
+                "reference": 4,
+                "tolerance": 0
+              },
+              "runKeys": ["2026-12-25T073935429Z-06e79b"],
+              "reason": null
+            }
+          ],
+          "reference": 4,
           "tolerance": 0
         },
         "routeRenders": {
@@ -5275,9 +5379,23 @@
               },
               "runKeys": ["2026-12-25T032544558Z-fd0558"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "requests",
+              "from": {
+                "reference": 7,
+                "tolerance": 0
+              },
+              "to": {
+                "reference": 3,
+                "tolerance": 0
+              },
+              "runKeys": ["2026-12-25T073935429Z-06e79b"],
+              "reason": null
             }
           ],
-          "reference": 7,
+          "reference": 3,
           "tolerance": 0
         },
         "routeRenders": {
@@ -5799,7 +5917,23 @@
       },
       "counts": {
         "requests": {
-          "reference": 2,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "requests",
+              "from": {
+                "reference": 2,
+                "tolerance": 0
+              },
+              "to": {
+                "reference": 1,
+                "tolerance": 0
+              },
+              "runKeys": ["2026-12-25T073935429Z-06e79b"],
+              "reason": null
+            }
+          ],
+          "reference": 1,
           "tolerance": 0
         },
         "routeRenders": {

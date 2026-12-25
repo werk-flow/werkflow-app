@@ -12,6 +12,7 @@ import {
   isFailingRow,
   labCarryoverSchema,
   labReferenceProblems,
+  withoutScriptFiles,
   type LabReferences,
 } from './lab-counts';
 import {
@@ -46,7 +47,7 @@ export function readLabObservations(directory: string): {
     .filter(Boolean)
     .forEach((line, index) => {
       try {
-        observations.push(labObservationSchema.parse(JSON.parse(line)));
+        observations.push(withoutScriptFiles(labObservationSchema.parse(JSON.parse(line))));
       } catch (error) {
         problems.push(
           `${LAB_ARCHIVE} line ${index + 1} is malformed: ${error instanceof Error ? error.message : String(error)}`,
