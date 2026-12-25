@@ -38,7 +38,8 @@ function dayBlock(id: string, hour: number) {
   return { block, startMinutes: hour * 60, day: 'Dienstag' };
 }
 
-const initialBlocks = [dayBlock('first', 6), dayBlock('second', 8), dayBlock('third', 10)];
+/** Called on render only: every contract loads this module, also one whose clock stands before these entries. */
+const initialBlocks = () => [dayBlock('first', 6), dayBlock('second', 8), dayBlock('third', 10)];
 type Change = { id: string; day: string | null };
 
 /**
