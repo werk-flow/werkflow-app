@@ -70,6 +70,9 @@ export async function loadApprovedCorrectionProjection(
       sourceFingerprint: application.source_fingerprint,
       snapshot: application.applied_snapshot,
       sources: sourcesByRevision.get(`${application.request_id}:${application.revision}`) ?? [],
+      ...(isTimeCorrectionSnapshot(application.before_snapshot)
+        ? { before: application.before_snapshot }
+        : {}),
     };
   });
 }

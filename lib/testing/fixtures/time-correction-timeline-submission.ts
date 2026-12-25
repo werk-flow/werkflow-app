@@ -59,7 +59,7 @@ const world = installActionWorld({
       end_at: '2026-10-26T14:30:00.000Z',
       start_date: null,
       end_date_exclusive: null,
-      assignee: [{ employee_record_id: ownRecordId }],
+      assignments: [{ employee_record_id: ownRecordId }],
     },
     // The colleague's visit on the same day: never part of the caller's timeline.
     {
@@ -73,7 +73,7 @@ const world = installActionWorld({
       end_at: '2026-10-26T09:00:00.000Z',
       start_date: null,
       end_date_exclusive: null,
-      assignee: [{ employee_record_id: colleagueRecordId }],
+      assignments: [{ employee_record_id: colleagueRecordId }],
     },
     {
       id: otherDayVisitId,
@@ -86,12 +86,14 @@ const world = installActionWorld({
       end_at: '2026-10-27T14:30:00.000Z',
       start_date: null,
       end_date_exclusive: null,
-      assignee: [{ employee_record_id: ownRecordId }],
+      assignments: [{ employee_record_id: ownRecordId }],
     },
   ],
 });
+const canonicalEntries = { ...(await import('@/lib/time-tracking/canonical-entries')) };
 mock.module('@/lib/time-tracking/canonical-entries', () => ({
-  getCanonicalTimeEntries: async () => ({ success: true, entries: [] }),
+  ...canonicalEntries,
+  getCanonicalTimeEntries: async () => ({ success: true, entries: [], runningSegments: new Map() }),
 }));
 mock.module('@/lib/time-corrections/approved-projection', () => ({
   loadApprovedCorrectionProjection: async () => [],

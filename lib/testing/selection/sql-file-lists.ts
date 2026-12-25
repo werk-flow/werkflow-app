@@ -16,13 +16,26 @@ export const SERVICE_SQL_FILES: readonly string[] = [
   'maintenance_contracts.sql',
 ];
 
-/** Writes into a closed month, against its first close, and the rules a closed month freezes (`sql:closed-period-writes`). */
+/**
+ * Writes into a closed month, against its first close, the absences it misses, and the rules a
+ * closed month freezes (`sql:closed-period-writes`).
+ */
 export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'closed_period_writes.sql',
+  'closed_months_missing_absences.sql',
+  'closed_month_absence_concurrency.sql',
   'first_period_close_concurrency.sql',
   'period_close_pending_corrections.sql',
   'standby_working_time_rules.sql',
   'standby_allowance_rules.sql',
+];
+
+/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block (`sql:own-time-entry-changes`). */
+export const TIME_ENTRY_CHANGE_SQL_FILES: readonly string[] = [
+  'own_time_entry_changes.sql',
+  'pending_entry_withdrawals.sql',
+  'time_entry_block_saves.sql',
+  'time_entry_block_saves_concurrency.sql',
 ];
 
 /** A maintenance visit's due work, completion and follow-up (`sql:maintenance-visit-next-actions`). */
@@ -88,8 +101,36 @@ export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
   'invoice_number_series_rollback.sql',
 ];
 
-/** A supplier invoice's record, alone and with two sessions at once (`sql:supplier-invoices`). */
+/** Payments on issued invoices and on supplier invoices, and what they leave open (`sql:invoice-payments`). */
+export const INVOICE_PAYMENT_SQL_FILES: readonly string[] = [
+  'invoice_payments.sql',
+  'invoice_payments_concurrency.sql',
+  'supplier_invoice_payments.sql',
+];
+
+/** Prices of a Leistung and what an offer draws from the catalog (`sql:leistung-prices`). */
+export const LEISTUNG_PRICE_SQL_FILES: readonly string[] = [
+  'leistung_prices.sql',
+  'client_price_conditions.sql',
+  'offer_packages.sql',
+  'offer_text_blocks.sql',
+];
+
+/** The account mapping and the fixed batches for the accountant, also with two sessions at once (`sql:accounting-exports`). */
+export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
+  'accounting_exports.sql',
+  'accounting_exports_concurrency.sql',
+];
+
+/**
+ * A supplier invoice's record, its comparison with orders and receipts, and its expected credits, alone and
+ * with two sessions at once (`sql:supplier-invoices`).
+ */
 export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
+  'supplier_invoice_comparison.sql',
+  'supplier_invoice_comparison_concurrency.sql',
+  'supplier_invoice_comparison_credits.sql',
+  'supplier_invoice_comparison_volume.sql',
   'supplier_invoices.sql',
   'supplier_invoices_concurrency.sql',
 ];
@@ -174,4 +215,12 @@ export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
 export const PAYROLL_EXPORT_SQL_FILES: readonly string[] = [
   'payroll_export_recovery.sql',
   'payroll_export_reopen_concurrency.sql',
+];
+
+/** A Zeitkorrektur from filing to approval (`sql:p1-22`). */
+export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
+  'p1_22_time_corrections.sql',
+  'open_session_past_day_addition.sql',
+  'late_chain_replacement.sql',
+  'time_correction_shift_end.sql',
 ];
