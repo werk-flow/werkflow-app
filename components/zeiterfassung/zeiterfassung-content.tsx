@@ -2,11 +2,9 @@
 
 import { TabCount } from '@/components/ui/page-tab-label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { EntryHistory, PendingApprovals, VacationApprovals } from './zeiterfassung-lazy-sections';
 import { ZeiterfassungDashboard } from './zeiterfassung-dashboard';
 import { TimeCorrectionRequests } from './time-correction-requests';
-import { ProvisionalTimeSummary } from './provisional-time-summary';
 
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import type { MemberListEntry } from '@/lib/members/profile-name';
@@ -24,7 +22,7 @@ interface ZeiterfassungContentProps {
   initialTab?: 'overview' | 'approvals' | 'history';
   /** Members for the history filter (admin/manager only) */
   members?: MemberListEntry[];
-  /** Null when a server read of the overview failed: the tab shows the failure with retry. */
+  /** Null when a server read of the overview failed: the day shows the failure with retry. */
   initialOverview: ZeiterfassungOverview | null;
 }
 
@@ -65,16 +63,11 @@ export function ZeiterfassungContent({
       </TabsList>
 
       <TabsContent value="overview" className="mt-4">
-        <ProvisionalTimeSummary organizationId={organizationId} userId={userId} />
-        {initialOverview ? (
-          <ZeiterfassungDashboard
-            organizationId={organizationId}
-            userId={userId}
-            initialOverview={initialOverview}
-          />
-        ) : (
-          <RegionLoadError title="Deine Arbeitszeit konnte nicht geladen werden" />
-        )}
+        <ZeiterfassungDashboard
+          organizationId={organizationId}
+          userId={userId}
+          initialOverview={initialOverview}
+        />
       </TabsContent>
 
       {hasApprovalSurface ? (

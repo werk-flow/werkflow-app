@@ -45,6 +45,7 @@ export function MetadataTimeControl({
 
 /** Clear, save and cancel of a field in edit mode. */
 export function MetadataFieldActions({
+  compact,
   supportsInlineActions,
   canClear,
   editValue,
@@ -54,6 +55,7 @@ export function MetadataFieldActions({
   onSave,
   onCancel,
 }: {
+  compact: boolean;
   supportsInlineActions: boolean;
   canClear: boolean | undefined;
 } & MetadataFieldEditorProps) {
@@ -82,7 +84,7 @@ export function MetadataFieldActions({
       <Button
         pending={isPending}
         type="button"
-        variant="default"
+        variant={compact ? 'outline' : 'default'}
         onClick={onSave}
         disabled={isPending || !hasChanges}
       >

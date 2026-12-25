@@ -143,6 +143,15 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/check-dev-security.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/spec-support/cloud-security.ts',
+        test: 'lib/testing/spec-support/cloud-security.test.ts',
+      },
+    ],
+  },
+  {
     path: 'scripts/check-supabase-project.ts',
     coveredBy: [
       {
@@ -214,6 +223,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [
       { module: 'lib/testing/lab-counts.ts', test: 'lib/testing/lab-counts.test.ts' },
       { module: 'lib/testing/lab-evidence.ts', test: 'lib/testing/lab-evidence.test.ts' },
+      { module: 'lib/testing/lab-reference-file.ts', test: 'lib/testing/lab-reference-file.test.ts' },
     ],
   },
   {

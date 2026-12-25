@@ -275,6 +275,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 }
               },
             );
+            // The overview places the absence sections, which read and write outside the clock's contract.
+            builder.onResolve({ filter: /^\.\/(?:vacation|sickness)-section$/ }, (args) => {
+              if (args.importer.endsWith('zeiterfassung-dashboard.tsx'))
+                return { path: join(import.meta.dir, 'clock-overview-boundaries.tsx') };
+            });
             // The correction form is outside the clock's contract; the unsent section only opens it prefilled.
             builder.onResolve({ filter: /^@\/components\/manual-entry-dialog$/ }, (args) => {
               if (args.importer.endsWith('clock-unsent-events.tsx'))
@@ -327,6 +332,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('area-nav.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
+                args.importer.endsWith('record-rows.tsx') ||
                 args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||
                 args.importer.endsWith('client-sites-card.tsx') ||
@@ -344,6 +350,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('cancelled-checkout.tsx') ||
                 args.importer.endsWith('ki-panel.tsx') ||
                 args.importer.endsWith('ki-rows.tsx') ||
+                args.importer.endsWith('ki-record-list.tsx') ||
                 args.importer.endsWith('record-card-title.tsx')
               )
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
@@ -351,6 +358,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             // The calendar views' one optimistic owner writes through these actions; the contract holds each write.
             builder.onResolve({ filter: /^@\/lib\/(jobs|planning|work-lifecycle)\/actions$/ }, (args) => {
               if (
+                args.importer.endsWith('planning-entry-form.tsx') ||
                 args.importer.endsWith('use-calendar-visit-writes.ts') ||
                 args.importer.endsWith('use-calendar-park-mutations.ts')
               )
@@ -456,6 +464,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   args.importer.endsWith('use-maintenance-billing.ts')
                 )
                   return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
+              },
+            );
+            // A due item's actions and a contract's follow-up wait at the write gate.
+            builder.onResolve(
+              { filter: /^@\/lib\/(?:maintenance|customer-relationships)\/actions$/ },
+              (args) => {
+                if (
+                  args.importer.endsWith('maintenance-due-action-state.ts') ||
+                  args.importer.endsWith('maintenance-coverage-follow-up-dialog.tsx')
+                )
+                  return { path: join(import.meta.dir, 'maintenance-dialog-boundaries.tsx') };
               },
             );
             builder.onResolve(
@@ -717,7 +736,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(next\/navigation|@\/lib\/(settings\/email-change-actions|time-tracking\/(?:clock-state|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
+                  /^(next\/navigation|@\/lib\/(settings\/email-change-actions|time-tracking\/(?:clock-state|entry-block|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
               },
               () => ({
                 path: join(import.meta.dir, 'service-boundaries.ts'),
