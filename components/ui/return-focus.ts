@@ -17,13 +17,15 @@ import { isTextField } from '@/lib/ui/interaction-hold';
  * without a focusout event, and Radix's trap on to the layer container), and a calendar card renders anew after a move is
  * taken back. So every focusin records its opening chain: the focused control,
  * the controls that opened the containers around it (the button whose
- * `aria-controls` names a menu or popover, or that labels a menu) and their
- * `data-focus-key`, a stable name a component gives a control it may render
+ * `aria-controls` names a dialog, a popover, a menu or an option list, or that
+ * labels a menu) and their `data-focus-key`, a stable name a component gives a control it may render
  * anew (a popover on a virtual anchor names its anchor's key in
  * `data-focus-return`). A layer that opens while focus sits on the body takes the last record;
  * on close it focuses the first control of the chain still shown on the page, or
  * the shown control that now carries a remembered key, waiting for a disabled one
- * to be enabled again and for a re-rendered one to appear. A control that CSS
+ * to be enabled again and for a re-rendered one to appear. A tab or the button of
+ * an expanded section names its panel in `aria-controls` too, but opened no layer:
+ * the panel stays, so its next control is the way on. A control that CSS
  * hides doesn't count: a list that turned from table to stacked rows meanwhile
  * keeps the table's button in the document.
  *
@@ -49,13 +51,17 @@ const EMPTY_ORIGIN: Origin = { controls: [], keys: [] };
 /** A closing layer's way back: its opening chain, and the controls around the chain, nearest first. */
 type ReturnPath = Origin & { neighbours: HTMLElement[]; pathname: string };
 
+/** What a control opens and what closes again, told by its role: a dialog or popover, a menu, an option list. */
+const CLOSING_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+
 function originOf(focused: HTMLElement): Origin {
   const controls: HTMLElement[] = [focused];
   const add = (control: HTMLElement | null): void => {
     if (control && !controls.includes(control)) controls.push(control);
   };
   for (let element: HTMLElement | null = focused.parentElement; element; element = element.parentElement) {
-    if (element.id) add(document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(element.id)}"]`));
+    if (element.id && element.matches(CLOSING_LAYER))
+      add(document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(element.id)}"]`));
     const labelledBy =
       element.getAttribute('role') === 'menu' ? element.getAttribute('aria-labelledby') : null;
     if (labelledBy) add(document.getElementById(labelledBy));
@@ -126,7 +132,7 @@ function neighboursOf(opener: HTMLElement): HTMLElement[] {
   const scope = opener.closest('main, [role="dialog"], [role="alertdialog"]');
   if (!scope) return [];
   const others = [...scope.querySelectorAll<HTMLElement>(KEYBOARD_CONTROL)].filter(
-    (control) => control !== opener && !opener.contains(control) && !isTextField(control),
+    (control) => control !== opener && !opener.contains(control),
   );
   const follows = (control: HTMLElement): boolean =>
     Boolean(opener.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -150,7 +156,7 @@ function returnTarget({ controls, keys }: Origin): HTMLElement | null {
 /** The nearest control that can take the focus; none once the page changed, whose shell is no neighbour. */
 function neighbourTarget({ neighbours, pathname }: ReturnPath): HTMLElement | null {
   if (window.location.pathname !== pathname) return null;
-  return neighbours.find(isKeyboardReachable) ?? null;
+  return neighbours.find((control) => isKeyboardReachable(control) && !isTextField(control)) ?? null;
 }
 
 const RESTORE_DEADLINE_MS = 10_000;

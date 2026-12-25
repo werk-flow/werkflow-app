@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
 test.beforeEach(async ({ page }) => {
@@ -10,9 +10,11 @@ const block = (page: Page, day: string, time: RegExp) =>
   page.getByRole('region', { name: day }).getByRole('button', { name: time });
 
 /** Opens the block's dialog from the keyboard, presses one of its buttons and waits until it is gone. */
-async function answerDialog(page: Page, time: RegExp, answer: string) {
-  await block(page, 'Dienstag', time).focus();
-  await page.keyboard.press('Enter');
+const answerDialog = (page: Page, time: RegExp, answer: string) =>
+  answerFrom(page, block(page, 'Dienstag', time), answer);
+
+async function answerFrom(page: Page, opener: Locator, answer: string) {
+  await opener.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Eintrag' });
   await dialog.getByRole('button', { name: answer, exact: true }).press('Enter');
   await expect(dialog).toBeHidden();
@@ -92,6 +94,43 @@ test('a list that turned from table to stacked rows behind a dialog returns the 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'Listenzeile öffnen' })).toBeFocused();
+});
+
+for (const [place, deleted, neighbour] of [
+  ['a tab panel', 'Kupfer GmbH', 'Rohr AG'],
+  ['an expanded section', 'Pumpe', 'Ventil'],
+] as const) {
+  test(`an entry deleted in ${place} hands the focus to the next entry, not to the button that shows it`, async ({
+    page,
+  }) => {
+    const entry = page.getByRole('button', { name: deleted, exact: true });
+    await answerFrom(page, entry, 'Löschen');
+    await expect(entry).toBeFocused();
+    await refresh(page);
+    await expect(entry).toHaveCount(0);
+    await expect(page.getByRole('button', { name: neighbour, exact: true })).toBeFocused();
+  });
+}
+
+test('a text field that was locked while the dialog was open does not take the focus', async ({ page }) => {
+  const entry = page.getByRole('button', { name: 'Ventil', exact: true });
+  await answerFrom(page, entry, 'Löschen');
+  await expect(entry).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Bemerkung' })).toBeEditable();
+  await refresh(page);
+  await expect(entry).toHaveCount(0);
+  await expect(block(page, 'Dienstag', /06:00/)).toBeFocused();
+});
+
+test("a dialog opened from a picker's popup returns the focus to the picker", async ({ page }) => {
+  const picker = page.getByRole('combobox', { name: 'Person' });
+  await picker.press('Enter');
+  await page.getByRole('button', { name: 'Person anlegen' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Person anlegen' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(picker).toBeFocused();
 });
 
 /** Lets the document itself scroll, with room below the last block. */
