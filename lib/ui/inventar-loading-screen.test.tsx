@@ -37,6 +37,8 @@ async function runFixture(): Promise<void> {
   // These two bring their own filters, so the articles' row would jump away.
   for (const tab of ['movements', 'orders'])
     assert.ok(!waiting(`tab=${tab}`).includes('Typ:'), `${tab} waits for no article filters`);
+  for (const column of ['Zeitpunkt', 'Vorher', 'Danach', 'Grund'])
+    assert.ok(waiting('tab=movements').includes(column), `the movements wait for the column „${column}“`);
   assert.ok(waiting('tab=orders').includes('Bestellung anlegen'), 'the orders wait for their own button');
   assert.ok(waiting('tab=planned').includes('Offen geplant'), 'the planned articles wait for their table');
   assert.ok(waiting('tab=locations').includes('Lager anlegen'), 'the places wait for their button');

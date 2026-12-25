@@ -7,10 +7,12 @@ import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
-import { ListPage, ListPagePager } from '@/components/shared/list-page';
+import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/list-page';
 import { ListRange } from '@/components/shared/list-pagination';
 import { RecordToolsMenu, type RecordTools } from '@/components/shared/record-actions';
 import type { RegionState } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
@@ -30,7 +32,8 @@ import {
   OFFICE_INVENTORY,
   TAB_CONTENT_CLASS,
 } from './inventory-parts';
-import { InventoryMovementsSkeleton, InventoryTabSkeleton } from './inventory-tab-skeleton';
+import { InventoryMovementsSkeleton } from './inventory-movement-columns';
+import { InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
@@ -116,8 +119,35 @@ type Layers = ReturnType<typeof useOfficeLayers>;
 type Editing = ReturnType<typeof useInventoryEditing>;
 type Filters = ReturnType<typeof useInventoryFilters>;
 
-export function InventoryContent(props: InventoryContentProps) {
-  const { overview } = props;
+/**
+ * The office's page. A refresh that fails keeps the last lists and every open
+ * dialog with its entries; only a page that never loaded shows the failure alone.
+ */
+export function InventoryContent({
+  readKey,
+  overview,
+  ...tabReads
+}: Omit<InventoryContentProps, 'overview'> & {
+  /** Null when the read failed. */
+  overview: InventoryOverview | null;
+  /** The caller and the query of the read: another one never shows this one's lists. */
+  readKey: string;
+}) {
+  const read = overview && { ...tabReads, overview };
+  const [last, setLast] = useState({ readKey, read });
+  if (last.readKey !== readKey || (read && last.read?.overview !== read.overview)) setLast({ readKey, read });
+  const shown = read ?? (last.readKey === readKey ? last.read : null);
+  if (!shown)
+    return (
+      <ListPage {...OFFICE_INVENTORY}>
+        <ListPageContent results={{ kind: 'failed', message: 'Das Inventar konnte nicht geladen werden.' }} />
+      </ListPage>
+    );
+  return <LoadedInventory {...shown} stale={!read} />;
+}
+
+function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
+  const { overview, stale } = props;
   const { query } = overview.page;
   const navigation = useListNavigation();
   const filters = useInventoryFilters(query, navigation);
@@ -137,7 +167,7 @@ export function InventoryContent(props: InventoryContentProps) {
         pending: filters.tab === 'orders' && layers.orderPending,
       }}
     >
-      <InventoryTabFrame overview={overview} navigation={navigation} filters={filters}>
+      <InventoryTabFrame overview={overview} stale={stale} navigation={navigation} filters={filters}>
         <InventoryTabResults
           {...props}
           navigation={navigation}
@@ -313,21 +343,34 @@ function inventorySummary(
 /** The figures, the five tabs and the open tab's results; the address holds the open tab. */
 function InventoryTabFrame({
   overview,
+  stale,
   navigation,
   filters,
   children,
 }: {
   overview: InventoryOverview;
+  /** The last refresh failed, so the lists may be out of date. */
+  stale: boolean;
   navigation: Navigation;
   filters: Filters;
   children: ReactNode;
 }): ReactElement {
   const { query } = overview.page;
   const { tab } = filters;
+  const { refresh } = useRouterRefresh();
   // A clicked tab takes its own frame at once, and only its results wait for the read.
   const waiting = tab !== query.tab;
   const results = (content: ReactElement): RegionState =>
-    waiting ? { kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> } : { kind: 'ready', content };
+    waiting
+      ? { kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> }
+      : {
+          kind: 'ready',
+          content: (
+            <StaleRegion stale={stale} onRetry={async () => refresh()}>
+              {content}
+            </StaleRegion>
+          ),
+        };
   const frame = {
     totals: { summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure },
     tabs: { value: tab, onChange: filters.changeTab },

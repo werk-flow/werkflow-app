@@ -72,12 +72,15 @@ export function PurchaseOrderListView({
       ) : (
         <div className="space-y-4" aria-busy={navigation.busy} inert={navigation.busy}>
           {orders.rows.length === 0 ? (
-            <OrdersEmptyState
-              filtered={filtered}
-              navigation={navigation}
-              onCreate={onCreate}
-              createPending={createPending}
-            />
+            // Past the last page only the pager speaks: the list is not empty.
+            orders.total === 0 && (
+              <OrdersEmptyState
+                filtered={filtered}
+                navigation={navigation}
+                onCreate={onCreate}
+                createPending={createPending}
+              />
+            )
           ) : (
             <>
               <OrderCards rows={orders.rows} />

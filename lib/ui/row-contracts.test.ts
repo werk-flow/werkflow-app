@@ -55,6 +55,7 @@ const PAIRS = [
   ['components/dokumente/document-work-context-view.tsx'],
   [
     'components/inventar/inventory-item-table.tsx',
+    'components/inventar/inventory-movement-columns.tsx',
     'components/inventar/inventory-movements-view.tsx',
     'components/inventar/inventory-table-columns.tsx',
   ],

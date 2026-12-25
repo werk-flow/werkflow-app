@@ -81,7 +81,9 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
         items &&
         ts.isCallExpression(items) &&
         ts.isPropertyAccessExpression(items.expression) &&
-        items.expression.name.text === 'map'
+        items.expression.name.text === 'map' &&
+        // A callback that sets `value` itself shows other tabs than the array names.
+        !/\bvalue:/.test(items.arguments[0]?.getText() ?? '')
           ? items.expression.expression
           : items;
       const options = source && ts.isIdentifier(source) ? arrays.get(source.text) : undefined;
@@ -197,6 +199,20 @@ test('a new tab value and a computed value are reported', () => {
     'components/service/maintenance-content.tsx: tab "archiv" is missing from the tab inventory',
     'components/service/maintenance-content.tsx: inventoried tab "coverages" no longer exists',
   ]);
+});
+
+test('a mapped tab list whose callback sets the values itself is reported', () => {
+  const file = 'components/example.tsx';
+  const { values, unresolved } = scanTabTriggers(
+    new Map([
+      [
+        file,
+        'const T = [{value:"aktiv"}]; const view = <PageTabs items={T.map((tab) => ({...tab, value:"neu"}))}/>;',
+      ],
+    ]),
+  );
+  expect(values.get(file)).toBeUndefined();
+  expect(unresolved).toEqual([`${file}: give PageTabs a named array of literal tab values`]);
 });
 
 test('page tabs expose every item to the same inventory, including an unknown source', () => {

@@ -5,18 +5,9 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 import { TAB_CONTENT_CLASS, type InventoryTab } from './inventory-parts';
+import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryItemsSkeleton } from './inventory-table-columns';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
-
-/** The movements while they load: the filter row, then the entries. */
-export function InventoryMovementsSkeleton(): ReactElement {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-9 w-full" />
-      <SkeletonList count={6} />
-    </div>
-  );
-}
 
 /** What the open tab lists, while the page loads. */
 export function InventoryTabSkeleton({ tab }: { tab: InventoryTab }): ReactElement {

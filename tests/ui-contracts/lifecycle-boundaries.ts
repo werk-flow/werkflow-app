@@ -125,6 +125,7 @@ declare global {
       | 'problem-report'
       | 'support-triage'
       | 'support-filing'
+      | 'inventory-refresh'
       | 'inventory-unit'
       | 'inventory-stock-count'
       | 'inventory-employee-stock'
