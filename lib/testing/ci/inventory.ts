@@ -183,6 +183,21 @@ export const SCHEDULES = {
       },
     },
   },
+  'merge-queue-cleanup': {
+    runs: "Cancels the queue's runs whose build the queue dropped.",
+    sources: ['merge-queue-cleanup.yml#cleanup'],
+    trigger: {
+      on: 'event',
+      event: 'queue-run-requested',
+      github: {
+        workflow: 'merge-queue-cleanup.yml',
+        on: 'workflow_run',
+        workflows: ['CI'],
+        branches: ['gh-readonly-queue/**'],
+        types: ['requested'],
+      },
+    },
+  },
   'retarget-notice': {
     runs: 'Asks a PR whose base changed for a new head, so CI runs on the new base.',
     sources: ['retarget-notice.yml#notice'],

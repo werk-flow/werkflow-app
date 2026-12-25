@@ -1,0 +1,56 @@
+name: Merge queue cleanup
+
+# Cancels the merge queue's outdated CI runs. When an entry fails, leaves or jumps, the queue builds
+# the entries behind it again on new commits, and GitHub lets their old runs go on. On 2026-12-25
+# ten queue runs ran at once for five entries, and jobs waited 3 minutes for a runner.
+#
+# The queue keeps a `gh-readonly-queue/` branch for each entry it tests and deletes it when it drops
+# that build, so a run without its branch is outdated. A landed entry loses its branch too: its run
+# is on `main`, and main's own run reuses it (lib/testing/ci/actions-reuse.ts), so it goes on.
+#
+# New builds are what makes old ones outdated, so the start of a queue run starts it. It runs from
+# `main`, checks nothing out, and every event field reaches its script as data through `env`.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
+    branches: ['gh-readonly-queue/**']
+
+permissions: {}
+
+# A rebuild starts several runs at once; one pass after the last of them is enough.
+concurrency:
+  group: merge-queue-cleanup
+
+jobs:
+  cleanup:
+    name: Cleanup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # list the queue's runs and cancel outdated ones
+      contents: read # read the queue's branches and compare a commit with main
+    steps:
+      - name: Cancel outdated queue runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+        run: |
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_ID/runs?event=merge_group&per_page=50" \
+            --jq '.workflow_runs[] | select(.status != "completed") | "\(.id) \(.head_sha) \(.head_branch)"')"
+          while read -r id sha branch; do
+            [[ "$branch" =~ ^gh-readonly-queue/main/pr-[0-9]+-[0-9a-f]+$ ]] || continue
+            if answer="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" 2>&1)"; then continue; fi
+            # Only a clear "not found" and a clear comparison cancel a run.
+            if ! grep -q 'HTTP 404' <<< "$answer" \
+              || ! position="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq .status)"; then
+              echo "::warning title=Merge queue cleanup::Run $id could not be judged, so it goes on."
+              continue
+            fi
+            if test "$position" = behind || test "$position" = identical; then continue; fi
+            if gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" > /dev/null; then
+              echo "Cancelled run $id of $branch."
+            else
+              echo "::warning title=Merge queue cleanup::Run $id could not be cancelled. It may have just ended."
+            fi
+          done <<< "$runs"
