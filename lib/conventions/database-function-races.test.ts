@@ -128,8 +128,6 @@ const RETRY_KEY_EXEMPTIONS: Readonly<Record<string, string>> = {
     'a read: it names the invoice an earlier attempt created and writes nothing',
   'public.book_goods_receipt(uuid, uuid, uuid, uuid, jsonb, jsonb, timestamp with time zone, text, text, text, uuid)':
     'a SECURITY DEFINER write, which security_boundaries.sql forbids to reach claim_write_attempt (service_role executes it); under an advisory lock on its key it compares the full request and refuses a changed one (goods_receipt_idempotency_conflict)',
-  'public.receive_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text, jsonb, jsonb)':
-    'hands its key to register_supplier_invoice, which claims it after the actor check in the same transaction; a second claim here would refuse that one. Creating the document before it is refused for a repeated id (already_finalized)',
 };
 
 const RETRY_KEY = /^p_(?:[a-z_0-9]*attempt_key|idempotency_key|operation_id)$/;

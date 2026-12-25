@@ -17,13 +17,14 @@ import { discardStorageObjects, readStorageObject, uploadStagingPath } from '@/l
 import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { isConfirmedWriteRefusal, writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
 import type { InvoiceFinding, RuleCheck } from './model';
 import { readOriginal } from './read-original';
 
 /**
- * What receive_supplier_invoice refuses for a reason the caller can act on. `invalid_input` is
+ * What register_supplier_invoice refuses for a reason the caller can act on. `invalid_input` is
  * missing: the reader keeps to the database's bounds, so it would be a fault of the server.
  */
 const refusal = writeRefusalFor(
@@ -66,13 +67,12 @@ const knownInvoiceSchema = z
     invoiceNumber: known.invoice_number,
     grossCents: known.gross_cents,
   }));
-const answerSchema = z.union([
-  z.object({ supplier_invoice_id: z.string() }),
-  z.object({ known_invoices: z.array(knownInvoiceSchema) }),
-]);
+const knownInvoicesSchema = z.array(knownInvoiceSchema);
+/** The ids a refused duplicate carries in its detail. */
+const knownIdsSchema = z.array(uuidSchema);
 
 type DuplicateRefusal = ActionFailure<'supplier_invoice_duplicate'> & {
-  knownInvoices: z.output<typeof knownInvoiceSchema>[];
+  knownInvoices: z.output<typeof knownInvoicesSchema>;
 };
 type ReceiveResult = ActionResult<{ received: ReceivedInvoice }> | DuplicateRefusal;
 
@@ -164,9 +164,9 @@ async function register(
   }
 
   const { values, ruleCheck, findings } = await readOriginal(bytes);
-  const { data, error } = await context.admin.rpc(
-    'receive_supplier_invoice',
-    rpcArgs('receive_supplier_invoice', {
+  const { data: supplierInvoiceId, error } = await context.admin.rpc(
+    'register_supplier_invoice',
+    rpcArgs('register_supplier_invoice', {
       p_actor_id: context.userId,
       p_organization_id: context.orgId,
       p_attempt_key: attemptKey,
@@ -187,10 +187,14 @@ async function register(
         }),
         mime_type: upload.contentType,
         size_bytes: upload.sizeBytes,
-        staging_path: uploadStagingPath(context.orgId, upload.uploadPath),
       },
     }),
   );
+  if (error?.message === 'supplier_invoice_duplicate') {
+    await discardCopy();
+    if (upload) await queueStaged(context, upload.uploadPath);
+    return duplicateRefusal(context, error.details);
+  }
   if (error) {
     // After an unknown outcome both objects stay: the registration may still commit.
     if (isConfirmedWriteRefusal(error)) {
@@ -200,17 +204,10 @@ async function register(
     }
     return refusal(error, 'save_failed', 'receiveSupplierInvoice: registration failed');
   }
-  const answer = answerSchema.parse(data);
-  if ('known_invoices' in answer) {
-    // The database queued the staged file for the purge.
-    await discardCopy();
-    return { success: false, error: 'supplier_invoice_duplicate', knownInvoices: answer.known_invoices };
-  }
   await discardStaged();
 
   // The registration filed the document.
   revalidateDocuments();
-  const supplierInvoiceId = answer.supplier_invoice_id;
   const first = await context.admin
     .from('supplier_invoice_revisions')
     .select('id')
@@ -225,5 +222,29 @@ async function register(
   return {
     success: true,
     received: { supplierInvoiceId, hasValues: first.data !== null, ruleCheck, findings },
+  };
+}
+
+/** Leaves the staged file of a refused duplicate to the purge, whose delay is the person's time to take it anyway. */
+async function queueStaged(context: AuthorizedDocumentContext, uploadPath: string): Promise<void> {
+  const { error } = await context.admin.rpc('queue_storage_purge', {
+    p_organization_id: context.orgId,
+    p_paths: [uploadStagingPath(context.orgId, uploadPath)],
+  });
+  // As after any failed cleanup, the object is left over; the person's answer stays the same.
+  if (error) logError('receiveSupplierInvoice: staged file not queued', error);
+}
+
+async function duplicateRefusal(context: AuthorizedDocumentContext, detail: string): Promise<ReceiveResult> {
+  const { data, error } = await context.admin.rpc('get_known_supplier_invoices', {
+    p_actor_id: context.userId,
+    p_organization_id: context.orgId,
+    p_supplier_invoice_ids: knownIdsSchema.parse(JSON.parse(detail)),
+  });
+  if (error) return refusal(error, 'load_failed', 'receiveSupplierInvoice: known invoices read failed');
+  return {
+    success: false,
+    error: 'supplier_invoice_duplicate',
+    knownInvoices: knownInvoicesSchema.parse(data),
   };
 }

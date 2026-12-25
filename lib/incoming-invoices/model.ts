@@ -1,5 +1,5 @@
 // What the reader of a received invoice gives back: the values the document
-// states, in the shape `receive_supplier_invoice` takes, and the findings.
+// states, in the shape `register_supplier_invoice` takes, and the findings.
 
 export type SupplierInvoiceTax = {
   tax_category: string;

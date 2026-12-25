@@ -123,7 +123,7 @@ async function expectRefusal(status: number, error: string, body: unknown = own,
 
 world.rpc = ({ args }) => {
   registeredWith(args.p_values);
-  return { data: { supplier_invoice_id: INVOICE }, error: null };
+  return { data: INVOICE, error: null };
 };
 
 // Signed out, an employee, an employee who names another organization, and no membership.
@@ -160,7 +160,7 @@ assert.deepEqual(received, {
   answer: { supplierInvoiceId: INVOICE, hasValues: true, ruleCheck: 'passed', findings: [] },
 });
 const [call] = world.rpcCalls;
-assert.equal(call?.name, 'receive_supplier_invoice');
+assert.equal(call?.name, 'register_supplier_invoice');
 const { p_values: values, ...registered } = call?.args ?? {};
 assert.deepEqual(registered, {
   p_actor_id: CALLER_ID,
@@ -210,7 +210,7 @@ assert.deepEqual(
 assert.equal((await post(own)).answer.ruleCheck, 'passed');
 
 // A retry answers what the first request registered, not what the reader takes from the file since.
-world.rpc = () => ({ data: { supplier_invoice_id: INVOICE }, error: null });
+world.rpc = () => ({ data: INVOICE, error: null });
 registeredWith(null);
 assert.equal((await post(own)).answer.hasValues, false);
 registeredWith({});
@@ -279,6 +279,16 @@ const knownAnswer = {
   ],
 };
 
+// A refusal carries the ids alone; a second call reads what the person needs to recognize them.
+const refuseAsDuplicate: typeof world.rpc = ({ name }) => {
+  if (name === 'get_known_supplier_invoices') return { data: [known], error: null };
+  if (name === 'queue_storage_purge') return { data: null, error: null };
+  return {
+    data: null,
+    error: { code: 'P0001', message: 'supplier_invoice_duplicate', details: `["${INVOICE}"]` },
+  };
+};
+
 // Another person's upload is not found under one's own name.
 bucket.set(stagedBy('30000000-0000-4000-8000-000000000002'), { body: xml, contentType: 'text/xml' });
 assert.deepEqual(await post(upload), { status: 404, answer: { error: 'file_missing' } });
@@ -287,15 +297,25 @@ bucket.delete(stagedBy('30000000-0000-4000-8000-000000000002'));
 // A refused duplicate names the known invoice. Its bytes wait under the staging key, its copy is gone.
 bucket.set(staged, { body: xml, contentType: 'text/xml' });
 world.rpcCalls.length = 0;
-world.rpc = () => ({ data: { known_invoices: [known] }, error: null });
+world.rpc = refuseAsDuplicate;
 assert.deepEqual(await post(upload), { status: 409, answer: knownAnswer });
 assert.deepEqual(uploadedKeys(), ['staged']);
+assert.deepEqual(world.rpcCalls.slice(1), [
+  { name: 'queue_storage_purge', args: { p_organization_id: ORGANIZATION_A, p_paths: [staged] } },
+  {
+    name: 'get_known_supplier_invoices',
+    args: {
+      p_actor_id: CALLER_ID,
+      p_organization_id: ORGANIZATION_A,
+      p_supplier_invoice_ids: [INVOICE],
+    },
+  },
+]);
 assert.deepEqual(world.rpcCalls[0]?.args.p_upload, {
   original_file_name: 'beleg.xml',
   display_name: 'beleg.xml',
   mime_type: 'text/xml',
   size_bytes: Buffer.byteLength(xml),
-  staging_path: staged,
 });
 
 // Another upload took the same free name meanwhile: the retry needs no second upload.
@@ -318,7 +338,7 @@ world.rpcCalls.length = 0;
 world.rpc = ({ args }) => {
   world.tables.documents?.push({ ...document(UPLOADED), storage_path: args.p_storage_path });
   registeredWith(args.p_values);
-  return { data: { supplier_invoice_id: INVOICE }, error: null };
+  return { data: INVOICE, error: null };
 };
 const anyway = { ...upload, duplicateOf: { invoiceIds: [INVOICE], reason: ' Zweite Lieferung ' } };
 assert.equal((await post(anyway)).status, 200);
@@ -328,17 +348,19 @@ assert.deepEqual(uploadedKeys(), [taken?.p_storage_path], 'the registered copy a
 
 // Its retry finds the document and sends the same file, not an upload.
 world.rpcCalls.length = 0;
-world.rpc = () => ({ data: { supplier_invoice_id: INVOICE }, error: null });
+world.rpc = () => ({ data: INVOICE, error: null });
 assert.equal((await post(anyway)).status, 200);
 assert.deepEqual(
   [world.rpcCalls[0]?.args.p_storage_path, world.rpcCalls[0]?.args.p_upload],
   [taken?.p_storage_path, null],
 );
 
-// A document of the library stays when it is refused as a duplicate.
-world.rpc = () => ({ data: { known_invoices: [known] }, error: null });
+// A document of the library stays when it is refused as a duplicate, and its file waits for no purge.
+world.rpcCalls.length = 0;
+world.rpc = refuseAsDuplicate;
 assert.deepEqual(await post(own), { status: 409, answer: knownAnswer });
 assert.ok(bucket.has(pathOf(OWN)));
+assert.ok(!world.rpcCalls.some((sent) => sent.name === 'queue_storage_purge'));
 
 const log = JSON.stringify(logged.mock.calls);
 assert.ok(

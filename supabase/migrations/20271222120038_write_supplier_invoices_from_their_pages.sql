@@ -1,7 +1,7 @@
 -- What the pages for incoming invoices write (werk-flow/werkflow-planning#1328).
 --
 -- 1. An upload becomes a document of the library and a supplier invoice in one call. A refused duplicate undoes
---    both, so no document is left and none is ever deleted. The answer names the known invoices.
+--    both, so no document is left and none is ever deleted. Its detail names the known invoices.
 -- 2. A correction takes the supplier as a name. The organization's other unchecked invoices with the same VAT id
 --    and no supplier then get it as a proposal.
 -- 3. The last day for Skonto is saved alone, beside the values the version before had.
@@ -239,53 +239,88 @@ revoke all on function app_private.set_supplier_invoice_skonto_day(uuid, uuid, u
   from public, anon, authenticated;
 grant execute on function app_private.set_supplier_invoice_skonto_day(uuid, uuid, uuid, integer, uuid, date) to service_role;
 
--- Registers a supplier invoice for the server's route. p_upload names a file that is no document yet: its document is
--- created here, in the library's root, before the registration files it. Answers `supplier_invoice_id`, or
--- `known_invoices` for a refused duplicate. Then nothing of the call stays: no document, no invoice, no claim of the
--- retry key. The uploaded object `staging_path` is queued for the purge, whose delay leaves the person time to take
--- the invoice anyway. A document that was in the library before the call stays as it was. Refusals: those of
--- register_supplier_invoice and finalize_document_upload.
-create function public.receive_supplier_invoice(
+-- As 20271222120035_read_supplier_invoices_for_their_pages.sql, with p_upload: a file that is no document yet. Its
+-- document is created here, in the library's root, before the registration files it. Every refusal undoes both, so a
+-- refused duplicate leaves no document, and one that was in the library before stays as it was. Further refusals:
+-- those of finalize_document_upload. The added parameter needs a new function; a call without it works as before.
+-- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that build has no supplier invoices
+drop function public.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text, jsonb);
+-- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that build has no supplier invoices
+create function public.register_supplier_invoice(
   p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_document_id uuid, p_storage_path text,
   p_content_hash text, p_value_source text default null, p_values jsonb default null,
   p_duplicate_of_ids uuid[] default '{}', p_duplicate_reason text default null, p_reading jsonb default null,
   p_upload jsonb default null
 )
-returns jsonb language plpgsql security invoker set search_path = '' as $$
+returns uuid language plpgsql security invoker set search_path = '' as $$
 declare
-  v_message text;
-  v_found text;
+  v_first boolean;
+  v_id uuid := gen_random_uuid();
+  v_document public.documents;
+  v_date date;
+  v_is_read constant boolean := coalesce(p_value_source = 'structured', false);
 begin
-  begin
-    if p_upload is not null then
-      perform public.finalize_document_upload(p_actor_id, p_organization_id, p_document_id, null, p_storage_path,
-        p_upload ->> 'original_file_name', p_upload ->> 'display_name', 'invoice', p_upload ->> 'mime_type',
-        (p_upload ->> 'size_bytes')::bigint, null, null);
-    end if;
-    return jsonb_build_object('supplier_invoice_id', public.register_supplier_invoice(p_actor_id, p_organization_id,
-      p_attempt_key, p_document_id, p_storage_path, p_content_hash, p_value_source, p_values, p_duplicate_of_ids,
-      p_duplicate_reason, p_reading));
-  exception when raise_exception then
-    get stacked diagnostics v_message = message_text, v_found = pg_exception_detail;
-    if v_message <> 'supplier_invoice_duplicate' then raise; end if;
-  end;
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
+  -- Before the claim: a second try of a registered upload is told so, and then sends the document's own key.
   if p_upload is not null then
-    perform public.queue_storage_purge(p_organization_id, array[p_upload ->> 'staging_path']);
+    perform public.finalize_document_upload(p_actor_id, p_organization_id, p_document_id, null, p_storage_path,
+      p_upload ->> 'original_file_name', p_upload ->> 'display_name', 'invoice', p_upload ->> 'mime_type',
+      (p_upload ->> 'size_bytes')::bigint, null, null);
   end if;
+  v_first := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'register_supplier_invoice',
+    jsonb_build_array(p_document_id, p_storage_path, p_content_hash, case when not v_is_read then p_value_source end,
+      case when not v_is_read then p_values
+        when p_values ? 'supplier_id' then jsonb_build_object('supplier_id', p_values -> 'supplier_id') end,
+      p_duplicate_of_ids, p_duplicate_reason));
+  if not v_first then
+    select e.supplier_invoice_id into strict v_id from public.supplier_invoice_events e
+    where e.organization_id = p_organization_id and e.attempt_key = p_attempt_key;
+    return v_id;
+  end if;
+  if p_content_hash is null or p_content_hash !~ '^[0-9a-f]{64}$' then raise exception 'invalid_input'; end if;
+  select * into v_document from public.documents d
+  where d.id = p_document_id and d.organization_id = p_organization_id and d.deleted_at is null for update;
+  if not found then raise exception 'document_not_found'; end if;
+  if v_document.storage_path is distinct from p_storage_path then raise exception 'document_changed'; end if;
+  if v_document.filed_at is null then
+    v_date := (jsonb_populate_record(null::public.supplier_invoice_revisions, p_values)).issue_date;
+    if v_date is null or v_date not between date '1900-01-01'
+      and ((clock_timestamp() at time zone 'Europe/Berlin')::date + interval '1 year')::date then
+      v_date := v_document.document_date;
+    end if;
+    perform public.update_document_retention(p_actor_id, p_organization_id, p_document_id, v_date, 'ten_years');
+    perform public.file_document(p_actor_id, p_organization_id, p_document_id);
+  end if;
+  perform app_private.write_supplier_invoice_version(p_actor_id, p_organization_id, v_id, 0, p_attempt_key,
+    p_value_source, p_values, p_duplicate_of_ids, p_duplicate_reason, p_document_id, p_content_hash,
+    p_reading);
+  return v_id;
+exception when data_exception then raise exception 'invalid_input';
+end $$;
+revoke all on function public.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text,
+  jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text,
+  jsonb, jsonb) to service_role;
+
+-- What a person needs to recognize the invoices that a refused duplicate names in its detail, the oldest first.
+create function public.get_known_supplier_invoices(
+  p_actor_id uuid, p_organization_id uuid, p_supplier_invoice_ids uuid[]
+)
+returns jsonb language plpgsql security invoker set search_path = '' as $$
+begin
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   return (
-    select jsonb_build_object('known_invoices', jsonb_agg(jsonb_build_object('id', i.id, 'state', i.state,
-      'registered_at', i.created_at, 'supplier_name', supplier.name, 'invoice_number', r.invoice_number,
-      'gross_cents', r.gross_cents) order by i.created_at, i.id))
+    select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'state', i.state, 'registered_at', i.created_at,
+      'supplier_name', supplier.name, 'invoice_number', r.invoice_number, 'gross_cents', r.gross_cents)
+      order by i.created_at, i.id), '[]')
     from public.supplier_invoices i
     left join lateral app_private.current_supplier_invoice_revision(p_organization_id, i.id) r on true
     left join public.inventory_suppliers supplier
       on supplier.id = r.supplier_id and supplier.organization_id = p_organization_id
-    where i.organization_id = p_organization_id and i.id in (select jsonb_array_elements_text(v_found::jsonb)::uuid));
+    where i.organization_id = p_organization_id and i.id = any (p_supplier_invoice_ids));
 end $$;
-revoke all on function public.receive_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text,
-  jsonb, jsonb) from public, anon, authenticated;
-grant execute on function public.receive_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text,
-  jsonb, jsonb) to service_role;
+revoke all on function public.get_known_supplier_invoices(uuid, uuid, uuid[]) from public, anon, authenticated;
+grant execute on function public.get_known_supplier_invoices(uuid, uuid, uuid[]) to service_role;
 
 -- As 20271222120035_read_supplier_invoices_for_their_pages.sql; the two findings per tax rate compare the sum of the
 -- document with the sum of its tax rows, as the reader does.

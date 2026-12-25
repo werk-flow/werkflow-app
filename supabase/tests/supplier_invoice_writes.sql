@@ -87,17 +87,31 @@ $$;
 -- The file `file`, uploaded under the id `n` and no document yet, as the server's route sends it.
 create function pg_temp.receive(n integer, file text, given jsonb, key uuid, known uuid[] default '{}',
   reason text default null, uploaded boolean default true, actor uuid default '13281000-0000-4000-8000-000000000002',
-  org uuid default '13281000-0000-4000-8000-000000000010') returns jsonb language sql as $$
-  select public.receive_supplier_invoice(actor, org, key, ('13281000-0000-4000-8000-000000000' || n)::uuid,
+  org uuid default '13281000-0000-4000-8000-000000000010') returns uuid language sql as $$
+  select public.register_supplier_invoice(actor, org, key, ('13281000-0000-4000-8000-000000000' || n)::uuid,
     org || '/' || n || '/beleg.pdf', encode(sha256(file::bytea), 'hex'), 'structured', given, known, reason,
     '{"rule_check":"passed","findings":[]}', case when uploaded then jsonb_build_object('original_file_name',
-      'rechnung.xml', 'display_name', 'rechnung ' || n || '.xml', 'mime_type', 'text/xml', 'size_bytes', 4711,
-      'staging_path', org || '/staging/' || n || '/rechnung.xml') end);
+      'rechnung.xml', 'display_name', 'rechnung ' || n || '.xml', 'mime_type', 'text/xml', 'size_bytes', 4711) end);
 $$;
+-- What the route answers for a call that must be refused as a duplicate.
+create function pg_temp.known_to(statement text) returns jsonb language plpgsql as $$
+declare
+  ids text;
+begin
+  begin
+    execute statement;
+  exception when raise_exception then
+    get stacked diagnostics ids = pg_exception_detail;
+    if sqlerrm is distinct from 'supplier_invoice_duplicate' then raise; end if;
+    return public.get_known_supplier_invoices('13281000-0000-4000-8000-000000000002',
+      '13281000-0000-4000-8000-000000000010', array(select jsonb_array_elements_text(ids::jsonb))::uuid[]);
+  end;
+  raise exception 'no duplicate: %', statement;
+end $$;
 grant execute on function pg_temp.refused(text, text, text), pg_temp.register(integer, jsonb, jsonb),
   pg_temp.review(uuid, integer, jsonb, uuid, uuid, uuid), pg_temp.set_day(uuid, integer, date, uuid, uuid, uuid),
   pg_temp.decide(uuid, integer, text), pg_temp.values_of(text, integer, jsonb), pg_temp.detail(uuid),
-  pg_temp.supplier_of(uuid), pg_temp.open_codes(uuid),
+  pg_temp.supplier_of(uuid), pg_temp.open_codes(uuid), pg_temp.known_to(text),
   pg_temp.receive(integer, text, jsonb, uuid, uuid[], text, boolean, uuid, uuid) to service_role;
 
 set local role service_role;
@@ -287,33 +301,32 @@ declare
   answer jsonb;
   actor uuid;
 begin
-  first := pg_temp.receive(301, 'a', pg_temp.values_of('U 1', 7, supplier), key) ->> 'supplier_invoice_id';
+  first := pg_temp.receive(301, 'a', pg_temp.values_of('U 1', 7, supplier), key);
   if not exists (select 1 from public.supplier_invoices i join public.documents d on d.id = i.original_document_id
       where i.id = first and i.organization_id = org and d.id = '13281000-0000-4000-8000-000000000301'
         and d.organization_id = org and d.folder_id is null and d.category = 'invoice' and d.filed_at is not null
         and d.retention_class = 'ten_years' and d.document_date = '2026-02-02' and d.display_name = 'rechnung 301.xml'
-        and d.original_file_name = 'rechnung.xml' and d.mime_type = 'text/xml' and d.size_bytes = 4711)
-    or exists (select 1 from public.storage_purge_queue q where q.organization_id = org) then
+        and d.original_file_name = 'rechnung.xml' and d.mime_type = 'text/xml' and d.size_bytes = 4711) then
     raise exception 'an upload must become a filed invoice document in one call';
   end if;
   -- The route's retry finds the document in the library.
-  if pg_temp.receive(301, 'a', pg_temp.values_of('U 1', 7, supplier), key, uploaded => false) ->> 'supplier_invoice_id'
-    is distinct from first::text then
+  if pg_temp.receive(301, 'a', pg_temp.values_of('U 1', 7, supplier), key, uploaded => false) is distinct from first then
     raise exception 'a retry must answer the first invoice';
   end if;
   perform pg_temp.refused('the same upload twice', format('select pg_temp.receive(301, ''a'', %L, %L)',
     pg_temp.values_of('U 1', 7, supplier), key), 'already_finalized');
 
   -- The same number, by the supplier; then the same file.
-  answer := pg_temp.receive(302, 'b', pg_temp.values_of('u1', 8, supplier), other_key);
-  if answer #- '{known_invoices,0,registered_at}' is distinct from jsonb_build_object('known_invoices',
-      jsonb_build_array(jsonb_build_object('id', first, 'state', 'to_check', 'supplier_name', 'Rohrhandel Muster',
-        'invoice_number', 'U 1', 'gross_cents', 83300)))
-    or (answer #>> '{known_invoices,0,registered_at}')::timestamptz
+  answer := pg_temp.known_to(format('select pg_temp.receive(302, ''b'', %L, %L)', pg_temp.values_of('u1', 8, supplier),
+    other_key));
+  if answer #- '{0,registered_at}' is distinct from jsonb_build_array(jsonb_build_object('id', first, 'state', 'to_check',
+      'supplier_name', 'Rohrhandel Muster', 'invoice_number', 'U 1', 'gross_cents', 83300))
+    or (answer #>> '{0,registered_at}')::timestamptz
       is distinct from (select i.created_at from public.supplier_invoices i where i.id = first) then
     raise exception 'a refused duplicate must name the known invoice: %', answer;
   end if;
-  if pg_temp.receive(303, 'a', '{"kind":"invoice"}', gen_random_uuid()) #>> '{known_invoices,0,id}' is distinct from first::text then
+  if pg_temp.known_to($q$select pg_temp.receive(303, 'a', '{"kind":"invoice"}', gen_random_uuid())$q$) #>> '{0,id}'
+    is distinct from first::text then
     raise exception 'the same file must name the known invoice';
   end if;
   if exists (select 1 from public.documents d where d.id in ('13281000-0000-4000-8000-000000000302',
@@ -324,15 +337,9 @@ begin
       in (encode(sha256('a'), 'hex'), encode(sha256('b'), 'hex'))) is distinct from 1 then
     raise exception 'a refused duplicate must leave no document and no invoice';
   end if;
-  if (select array_agg(q.storage_path order by q.storage_path) from public.storage_purge_queue q
-      where q.organization_id = org and q.purge_after > now() + interval '1 day')
-    is distinct from array[org || '/staging/302/rechnung.xml', org || '/staging/303/rechnung.xml'] then
-    raise exception 'the uploaded file of a refused duplicate must wait for the purge';
-  end if;
 
   -- The person takes it anyway, under the key of the refused call.
-  second := pg_temp.receive(302, 'b', pg_temp.values_of('u1', 8, supplier), other_key, array[first], 'Zweite Lieferung')
-    ->> 'supplier_invoice_id';
+  second := pg_temp.receive(302, 'b', pg_temp.values_of('u1', 8, supplier), other_key, array[first], 'Zweite Lieferung');
   if (select e.reason || ' ' || e.duplicate_of_ids::text from public.supplier_invoice_events e
       where e.supplier_invoice_id = second and e.organization_id = org) is distinct from 'Zweite Lieferung {' || first || '}'
     or not exists (select 1 from public.documents d where d.id = '13281000-0000-4000-8000-000000000302'
@@ -340,12 +347,13 @@ begin
     raise exception 'an invoice taken anyway must keep the known one and the reason';
   end if;
 
-  -- A document that was in the library before stays there, and its file is not queued.
-  answer := pg_temp.receive(120, 'c', pg_temp.values_of('U 1', 9, supplier), gen_random_uuid(), uploaded => false);
-  if jsonb_array_length(answer -> 'known_invoices') is distinct from 2
+  -- A document that was in the library before stays there.
+  answer := pg_temp.known_to(format('select pg_temp.receive(120, ''c'', %L, gen_random_uuid(), uploaded => false)',
+    pg_temp.values_of('U 1', 9, supplier)));
+  if (select array_agg((value ->> 'id')::uuid order by value ->> 'id') from jsonb_array_elements(answer))
+      is distinct from array[least(first, second), greatest(first, second)]
     or not exists (select 1 from public.documents d where d.id = '13281000-0000-4000-8000-000000000120'
-      and d.filed_at is null and d.deleted_at is null)
-    or (select count(*) from public.storage_purge_queue q where q.organization_id = org) is distinct from 2 then
+      and d.filed_at is null and d.deleted_at is null) then
     raise exception 'a refused document of the library must stay as it was: %', answer;
   end if;
 
@@ -354,18 +362,20 @@ begin
     pg_temp.values_of('U 4', 10, '{"supplier_id":"13281000-0000-4000-8000-0000000000ff"}')), 'supplier_not_found');
   foreach actor in array array['13281000-0000-4000-8000-000000000003', '13281000-0000-4000-8000-000000000004']::uuid[] loop
     perform pg_temp.refused('an upload of ' || actor, format('select pg_temp.receive(304, ''a'', %L, gen_random_uuid(),
-      actor => %L)', pg_temp.values_of('U 4', 10, supplier), actor),
-      case when actor = '13281000-0000-4000-8000-000000000004' then 'not_a_member' else 'not_authorized' end);
+      actor => %L)', pg_temp.values_of('U 4', 10, supplier), actor), 'not_authorized');
     perform pg_temp.refused('a document of ' || actor, format('select pg_temp.receive(120, ''a'', %L, gen_random_uuid(),
       uploaded => false, actor => %L)', pg_temp.values_of('U 4', 10, supplier), actor), 'not_authorized');
+    perform pg_temp.refused('known invoices for ' || actor, format('select public.get_known_supplier_invoices(%L, %L, %L)',
+      actor, org, array[first]), 'not_authorized');
   end loop;
   if exists (select 1 from public.documents d where d.id = '13281000-0000-4000-8000-000000000304') then
     raise exception 'a refused upload must leave no document';
   end if;
-  -- The other organization's own file with the same bytes and number meets nothing.
-  if pg_temp.receive(201, 'a', pg_temp.values_of('U 1', 7), gen_random_uuid(), uploaded => false,
-      actor => '13281000-0000-4000-8000-000000000004', org => '13281000-0000-4000-8000-000000000011') -> 'known_invoices'
-    is not null then
+  -- The other organization's own file with the same bytes and number meets nothing, and it reads no foreign one.
+  perform pg_temp.receive(201, 'a', pg_temp.values_of('U 1', 7), gen_random_uuid(), uploaded => false,
+    actor => '13281000-0000-4000-8000-000000000004', org => '13281000-0000-4000-8000-000000000011');
+  if public.get_known_supplier_invoices('13281000-0000-4000-8000-000000000004', '13281000-0000-4000-8000-000000000011',
+      array[first]) is distinct from '[]'::jsonb then
     raise exception 'an invoice of another organization is no known one';
   end if;
 end $$;
@@ -376,7 +386,7 @@ declare
   writer regprocedure;
 begin
   foreach writer in array array['app_private.set_supplier_invoice_skonto_day(uuid, uuid, uuid, integer, uuid, date)',
-    'public.receive_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text, jsonb, jsonb)'
+    'public.get_known_supplier_invoices(uuid, uuid, uuid[])'
     ]::regprocedure[] loop
     if not has_function_privilege('service_role', writer, 'execute')
       or exists (select 1 from pg_proc, aclexplode(proacl) grants where oid = writer and grants.grantee = 0)
