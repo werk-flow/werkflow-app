@@ -9,10 +9,15 @@ name: Pictures sent again
 - extendedWaitUntil:
     visible: Gerade kein Netz
     timeout: 60000
-- runFlow:
-    file: picture-find-down.yaml
-    env:
-      TEXT: .*Waschbecken tauschen.*
+# The last visit stands above the clock at the page's end. Where it only starts to show, the clock takes the tap.
+- repeat:
+    times: ${LONG}
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 25%
+          duration: 300
+- waitForAnimationToEnd
 - tapOn: .*Waschbecken tauschen.*
 - extendedWaitUntil:
     visible:
