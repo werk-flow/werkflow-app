@@ -75,7 +75,7 @@ Change mode compares the tree with the latest passing automatic plan on the curr
 Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers.ts`):
 
 - **Critical journeys** run for product, migration, dependency and shared test support changes.
-- **Lab groups** use the same triggers except shared test support.
+- **Lab groups** use the same triggers except shared test support, plus changes to the lab gate.
 - **Permission groups** use their scopes. Auth and dependency changes add `audit:security:account`.
 - **Other groups** run nightly and at release.
 - A spec or support file selects the groups that import it. Registry rows alone (`REGISTRY_ROWS`) select only the runner pilots.
