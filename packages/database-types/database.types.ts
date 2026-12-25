@@ -15706,7 +15706,7 @@ export type Database = {
             referencedColumns: ["id", "organization_id"];
           },
           {
-            foreignKeyName: "supplier_credit_set_offs_supplier_invoice_id_organization_id_fkey";
+            foreignKeyName: "supplier_credit_set_offs_supplier_invoice_id_organization__fkey";
             columns: ["supplier_invoice_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "supplier_invoices";
