@@ -179,6 +179,12 @@ const FLEET: CiProfile = {
     nightly: { executor: 'fleet', atOnce: 'all', clock: 'dispatch', dispatchedBy: nightlyDispatch },
     'nightly-quarantine': { executor: 'fleet', atOnce: 1, clock: 'dispatch', dispatchedBy: nightlyDispatch },
     'nightly-mobile': { executor: 'fleet', atOnce: 'all', clock: 'dispatch', dispatchedBy: nightlyDispatch },
+    'dependency-advisories': {
+      executor: 'fleet',
+      atOnce: 1,
+      clock: 'dispatch',
+      dispatchedBy: 'With the nightly and the date look-ahead, daily, by ci-alert.timer.',
+    },
     'main-full-run': {
       executor: 'fleet',
       atOnce: 'all',
@@ -260,6 +266,7 @@ const LOCAL: CiProfile = {
     nightly: { executor: 'local', atOnce: 1, clock: 'conductor', timing: nightly },
     'nightly-quarantine': { executor: 'local', atOnce: 1, clock: 'planned', timing: nightly },
     'nightly-mobile': { executor: 'local', atOnce: 1, clock: 'planned', timing: nightly },
+    'dependency-advisories': { executor: 'local', atOnce: 1, clock: 'planned', timing: nightly },
     'date-lookahead': {
       executor: 'local',
       atOnce: 1,

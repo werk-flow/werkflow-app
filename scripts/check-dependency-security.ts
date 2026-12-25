@@ -1,8 +1,12 @@
-import { readLimitedText } from '../lib/http/response-body';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { inspectDependencyAudit } from '../lib/testing/publication/dependency-audit';
+import {
+  AUDIT_ATTEMPTS,
+  firstAuditAnswer,
+  inspectDependencyAudit,
+  runBunAudit,
+} from '../lib/testing/publication/dependency-audit';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
 
 const root = process.cwd();
@@ -32,23 +36,31 @@ function publishNotes(notes: readonly string[]): void {
 
 await withWorkspaceTestLock({ operation: 'dependency security audit' }, async () => {
   const startedAt = new Date().toISOString();
-  const child = Bun.spawn([process.execPath, 'audit', '--json'], {
-    cwd: root,
-    stdout: 'pipe',
-    stderr: 'pipe',
-    stdin: 'ignore',
-  });
-  const deadline = setTimeout(() => child.kill(), 60000);
+  /** No security result: the check fails and says why. */
+  const block = (reason: string): void => {
+    writeFileSync(
+      reportPath,
+      JSON.stringify(
+        { startedAt, completedAt: new Date().toISOString(), status: 'blocked', reason },
+        null,
+        2,
+      ),
+    );
+    console.error(`[security:dependencies] blocked: ${reason} Report ${reportPath}`);
+    process.exitCode = 1;
+  };
   try {
-    // Discard diagnostic text after bounded draining; never persist arbitrary registry responses.
-    const [stdout, , exitCode] = await Promise.all([
-      readLimitedText(new Response(child.stdout), 8 * 1024 * 1024),
-      readLimitedText(new Response(child.stderr), 8 * 1024 * 1024),
-      child.exited,
-    ]);
+    const answer = await firstAuditAnswer(
+      () => runBunAudit(root),
+      () => Bun.sleep(20_000),
+    );
+    if (!answer) {
+      block(`The registry gave no answer in ${AUDIT_ATTEMPTS} attempts, so the advisories are unverified.`);
+      return;
+    }
     const result = inspectDependencyAudit({
-      stdout,
-      exitCode,
+      stdout: answer.stdout,
+      exitCode: answer.exitCode,
       manifest: readFileSync(resolve(root, 'package.json'), 'utf8'),
       lockfile: readFileSync(resolve(root, 'bun.lock'), 'utf8'),
       policy: JSON.parse(readFileSync(resolve(root, 'lib/security/dependency-exceptions.json'), 'utf8')),
@@ -77,26 +89,9 @@ await withWorkspaceTestLock({ operation: 'dependency security audit' }, async ()
     publishNotes(result.notes);
     process.exitCode = passed ? 0 : 1;
   } catch {
-    child.kill();
-    await child.exited;
-    writeFileSync(
-      reportPath,
-      JSON.stringify(
-        {
-          startedAt,
-          completedAt: new Date().toISOString(),
-          status: 'blocked',
-          reason:
-            'Audit unavailable, timed out, malformed, or incompatible with its lockfile/policy. No security result was accepted.',
-        },
-        null,
-        2,
-      ),
+    block(
+      'The audit could not run, or is malformed or incompatible with its lockfile or policy. No security result was accepted.',
     );
-    console.error(`[security:dependencies] blocked; report ${reportPath}`);
-    process.exitCode = 1;
-  } finally {
-    clearTimeout(deadline);
   }
 }).catch(() => {
   writeFileSync(

@@ -120,6 +120,18 @@ jobs:
     with:
       save_cache: ${{ github.ref == 'refs/heads/main' }}
 
+  # Every run on main audits main's lockfile, whatever the full run did. Its own issue reports it, so an
+  # advisory never turns into the nightly's alert.
+  dependencies:
+    name: Dependency advisories
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.alert_proof }}
+    # What the called Alert job asks for (lib/testing/workflow-call-permissions.test.ts).
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    uses: ./.github/workflows/dependency-advisories.yml
+
   proof:
     name: Alert proof
     if: ${{ inputs.alert_proof }}
