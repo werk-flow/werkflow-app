@@ -603,7 +603,9 @@ test('a photo whose upload a reload interrupted is asked for again and named bef
   const [, upload] = await inputs(page);
   const { id } = z.object({ id: uuidSchema }).parse(upload);
   const kept = await page.evaluate(() => window.sessionStorage.getItem('werkflow:fotos:firstLink'));
-  expect(JSON.parse(kept ?? '{}')).toMatchObject({ unfinished: [{ id, topic: 'heizung', slot: 'geraet' }] });
+  expect(JSON.parse(kept ?? '{}')).toMatchObject({
+    unsettled: [{ id, topic: 'heizung', slot: 'geraet', wanted: true }],
+  });
   await openLink(page, null);
   await expect(photoStep(page, 1)).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('Dieses Foto ist nicht angekommen');
@@ -611,6 +613,93 @@ test('a photo whose upload a reload interrupted is asked for again and named bef
   await passToContact(page);
   await press(page, 'Absenden');
   await expect(visibleText(page, 'Das Foto „Ganzes Gerät“ ist nicht angekommen.')).toBeVisible();
+});
+
+test('a photo taken back stays away after a reload and is removed before anything is sent', async ({
+  page,
+}) => {
+  await openPhotos(page, 'photo');
+  await press(page, 'Foto entfernen');
+  // The phone drops the page before the answer.
+  await expectHeldWrite(page, 'open', 'removePhoto');
+  await openLink(page, 'photo');
+  await expect(visibleText(page, 'Das Foto ist noch nicht gelöscht')).toBeVisible();
+  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeHidden();
+  await passToContact(page);
+  await press(page, 'Absenden');
+  await press(page, 'Trotzdem senden');
+  await expectHeldWrite(page, 'open', 'removePhoto');
+  expect(await photoCalls(page)).toEqual([['removePhoto', 'kept']]);
+  await answerHeldWrite(page, null);
+  await expectHeldWrite(page, 'open', 'removePhoto', 'send');
+});
+
+/** Answers the upload of one photo while another one is held too. */
+const answerPhoto = (page: Page, id: string, error: string | null) =>
+  page.evaluate((detail) => window.dispatchEvent(new CustomEvent('contract-photo-answered', { detail })), {
+    id,
+    error,
+  });
+
+test('„Absenden“ also waits for an upload that starts again while it waits', async ({ page }) => {
+  await openPhotos(page);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await press(page, 'Weiter');
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
+  await press(page, 'Weiter');
+  await press(page, 'Trotzdem weiter');
+  await press(page, 'Trotzdem weiter');
+  await page.getByRole('textbox', { name: 'Straße und Hausnummer' }).fill('Musterweg 5');
+  await page.getByRole('textbox', { name: 'Postleitzahl' }).fill('12345');
+  await page.getByRole('textbox', { name: 'Ort', exact: true }).fill('Musterstadt');
+  await page.getByRole('textbox', { name: 'Telefon' }).fill('0170 5550109');
+  await press(page, 'Absenden');
+  const [first = '', second = ''] = (await photoCalls(page)).map(([, id]) => id);
+  await answerPhoto(page, first, 'unavailable');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto');
+  await answerPhoto(page, second, null);
+  await expect(page.getByRole('button', { name: 'Absenden', exact: true })).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto');
+  await answerPhoto(page, first, null);
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto', 'send');
+});
+
+test('the last step names a photo only at a press, and nothing on it moves by itself', async ({ page }) => {
+  await openPhotos(page);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await passToContact(page);
+  await press(page, 'Absenden');
+  const places = async () => [...(await pressable(page))];
+  const before = await places();
+  expect(before.map(([name]) => name)).toEqual(['Absenden', 'Trotzdem senden', 'Zurück']);
+  await answerHeldWrite(page, 'unavailable');
+  // The page has drawn the failure, which shows nothing here.
+  await page.evaluate(
+    () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+  );
+  const missing = visibleText(page, 'Das Foto „Ganzes Gerät“ ist nicht angekommen.');
+  await expect(missing).toHaveCount(0);
+  expect(await places()).toEqual(before);
+  // The press names it and sends nothing yet.
+  await press(page, 'Trotzdem senden');
+  await expect(missing).toBeVisible();
+  expect(await inputs(page)).toHaveLength(2);
+  const named = await places();
+  // It arrives after all: the line says so in its place.
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Das Foto „Ganzes Gerät“ ist jetzt da.')).toBeVisible();
+  expect(await places()).toEqual(named);
+  await press(page, 'Trotzdem senden');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
 });
 
 test('the focus goes to the next main button when the pressed one is gone, and the page stays put', async ({

@@ -12,6 +12,7 @@ import type { CustomerBusiness } from '@/lib/photo-cases/customer-client';
 import type { PhotoTopic } from '@/lib/photo-cases/customer-form';
 import { PHOTO_MOTIFS, type PhotoMotif } from '@/lib/photo-cases/customer-motifs';
 import type { CustomerPhoto, PhotoWishes } from '@/lib/photo-cases/photo-wishes';
+import { shrinkPhoto } from '@/lib/photo-cases/shrink-photo';
 import { cn } from '@/lib/utils';
 import { GuestFrame, StepActions } from './guest-frame';
 import { PhotoExample } from './photo-example';
@@ -248,7 +249,7 @@ export function GuidedPhoto({
         photo={photos.photoOf({ topic, slot })}
         undeleted={photos.undeletedOf({ topic, slot })}
         phone={business.phone}
-        onChoose={(file) => photos.choose({ topic, slot }, file)}
+        onChoose={(file) => photos.choose({ topic, slot }, () => shrinkPhoto(file))}
         onRetry={(photo) => photos.retry(photo)}
         onRemove={() => photos.remove({ topic, slot })}
         onNext={() => (index + 1 < motifs.length ? onShow(index + 1) : onDone())}

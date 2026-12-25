@@ -1,0 +1,123 @@
+import { expect, test } from 'bun:test';
+import type { ActionResult } from '@/lib/action-result';
+import type { CustomerPhotoName } from './customer-client';
+import type { UnsettledPhoto } from './customer-draft';
+import { PhotoWishes, unsettledOf } from './photo-wishes';
+
+// What the page keeps for each photo it asks for: a reload forgets no removal, and sending waits for every call.
+
+const DEVICE = { topic: 'heizung', slot: 'geraet' } as const;
+const PLATE = { topic: 'heizung', slot: 'typenschild' } as const;
+const stored: CustomerPhotoName = { ...DEVICE, id: 'stored' };
+const picture = async () => new Blob(['picture']);
+const LOST: ActionResult = { success: false, error: 'unavailable' };
+
+/** Lets everything that waited for an answer go on. */
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+/** The page's photos, whose calls wait in order until the test answers them. */
+function open(listed: readonly CustomerPhotoName[] = [], unsettled: readonly UnsettledPhoto[] = []) {
+  const calls: { kind: 'store' | 'remove'; id: string; answer: (result: ActionResult) => void }[] = [];
+  const hold = (kind: 'store' | 'remove', id: string) =>
+    new Promise<ActionResult>((answer) => calls.push({ kind, id, answer }));
+  const photos = new PhotoWishes('token', listed, unsettled, {
+    storePhoto: (_token, { id }) => hold('store', id),
+    removePhoto: (_token, id) => hold('remove', id),
+  });
+  return {
+    photos,
+    calls: () => calls.map(({ kind, id }) => [kind, id]),
+    /** Answers a call and lets everything that waited for it go on. */
+    answer: async (call: number, result: ActionResult) => {
+      calls[call]?.answer(result);
+      await flush();
+    },
+    unsettled: () => unsettledOf(photos.read()),
+  };
+}
+
+/** Whether a promise has ended, without waiting for it. */
+function watch(promise: Promise<unknown>) {
+  const watched = { ended: false };
+  void promise.then(() => (watched.ended = true));
+  return watched;
+}
+
+test('a removal is kept from the press on, and a reload repeats it before sending', async () => {
+  const first = open([stored]);
+  expect(first.unsettled()).toEqual([]);
+  first.photos.remove(DEVICE);
+  const unsettled = [{ ...stored, wanted: false }];
+  expect(first.unsettled()).toEqual(unsettled);
+  await first.answer(0, LOST);
+  expect(first.unsettled()).toEqual(unsettled);
+
+  const reloaded = open([stored], first.unsettled());
+  expect(reloaded.photos.photoOf(DEVICE)).toBeUndefined();
+  expect(reloaded.photos.undeletedOf(DEVICE)).toBe(true);
+  const settled = reloaded.photos.settle('heizung');
+  expect(reloaded.calls()).toEqual([['remove', 'stored']]);
+  await reloaded.answer(0, { success: true });
+  expect(await settled).toBeNull();
+  expect(reloaded.unsettled()).toEqual([]);
+});
+
+test('a removal that fails again is the reason why nothing is sent', async () => {
+  const { photos, answer } = open([stored], [{ ...stored, wanted: false }]);
+  const settled = photos.settle('heizung');
+  await answer(0, { success: false, error: 'too_many_for_link' });
+  expect(await settled).toBe('too_many_for_link');
+});
+
+test('a reload keeps the photo in the place of a removed one apart from it', () => {
+  const other = { ...DEVICE, id: 'other' };
+  const kept = [
+    { ...other, wanted: true },
+    { ...stored, wanted: false },
+  ];
+  for (const unsettled of [kept, kept.toReversed()]) {
+    const page = open([stored], unsettled);
+    expect(page.photos.photoOf(DEVICE)).toMatchObject({ id: 'other', state: 'failed', remedy: 'another' });
+    expect(page.unsettled()).toHaveLength(2);
+  }
+  // The other one had arrived, which put it in the place of the first.
+  const arrived = open([other], kept);
+  expect(arrived.photos.photoOf(DEVICE)).toMatchObject({ id: 'other', state: 'stored' });
+  expect(arrived.photos.missingOf('heizung')).toEqual([]);
+});
+
+test('settling waits for an upload the returning connection starts again, also twice in a row', async () => {
+  const { photos, calls, answer } = open();
+  photos.choose(DEVICE, picture);
+  photos.choose(PLATE, picture);
+  await flush();
+  const settled = photos.settle('heizung');
+  const waiting = watch(settled);
+  await answer(0, LOST);
+  photos.reconnect();
+  photos.reconnect();
+  expect(calls()).toHaveLength(3);
+  await answer(2, LOST);
+  photos.reconnect();
+  expect(calls()).toHaveLength(4);
+  await answer(1, { success: true });
+  expect(waiting.ended).toBe(false);
+  expect(photos.missingOf('heizung')).toMatchObject([{ ...DEVICE, state: 'uploading' }]);
+  await answer(3, { success: true });
+  expect(await settled).toBeNull();
+  expect(photos.missingOf('heizung')).toEqual([]);
+});
+
+test('a removal the returning connection repeated while sending waits is no reason any more', async () => {
+  const { photos, calls, answer } = open([stored]);
+  photos.choose(PLATE, picture);
+  photos.remove(DEVICE);
+  await flush();
+  const settled = photos.settle('heizung');
+  const removal = calls().findIndex(([kind]) => kind === 'remove');
+  await answer(removal, LOST);
+  photos.reconnect();
+  await answer(2, { success: true });
+  await answer(1 - removal, { success: true });
+  expect(await settled).toBeNull();
+});

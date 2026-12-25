@@ -4,6 +4,17 @@ import { holdWrite } from './held-write-boundary';
 
 const BUSINESS = { name: 'Musterbetrieb Haustechnik GmbH', phone: '0221 5550100' };
 
+/** Two photos upload at once, and the gate answers only the newest call: `contract-photo-answered` answers one by its id. */
+const answeredByName = (id: string) =>
+  new Promise<string | null>((resolve) => {
+    const answer = (event: Event) => {
+      if (!(event instanceof CustomEvent) || event.detail.id !== id) return;
+      window.removeEventListener('contract-photo-answered', answer);
+      resolve(event.detail.error);
+    };
+    window.addEventListener('contract-photo-answered', answer);
+  });
+
 /** The calls of the page, each held until the spec answers it; `sent` answers for a case that had already arrived. */
 const actions: CustomerActions = {
   open: async (token) => {
@@ -28,7 +39,10 @@ const actions: CustomerActions = {
   },
   storePhoto: async (_token, { id, ...motif }, picture) => {
     const { width, height } = await createImageBitmap(picture);
-    const error = await holdWrite('storePhoto', { id, ...motif, type: picture.type, width, height });
+    const error = await Promise.race([
+      holdWrite('storePhoto', { id, ...motif, type: picture.type, width, height }),
+      answeredByName(id),
+    ]);
     return error ? { success: false, error } : { success: true };
   },
   removePhoto: async (_token, id) => {

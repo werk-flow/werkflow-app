@@ -23,7 +23,7 @@ import {
 } from '@/lib/photo-cases/customer-form';
 import { ALREADY_SENT, describeOpenFailure, describeSendFailure } from '@/lib/photo-cases/customer-messages';
 import { PHOTO_MOTIFS } from '@/lib/photo-cases/customer-motifs';
-import type { PhotoWishes } from '@/lib/photo-cases/photo-wishes';
+import type { CustomerPhoto, PhotoWishes } from '@/lib/photo-cases/photo-wishes';
 import { CodeForm } from './code-form';
 import { ContactStep } from './contact-step';
 import { GasWarning, GuestFrame, StepActions, ThreeLinesSkeleton } from './guest-frame';
@@ -191,30 +191,41 @@ function SendStep({
   onSent: (sent: { repeated: boolean }) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const { run, isPending } = useServerAction(async (entry: CustomerEntry, named: readonly string[]) => {
+  /** The photos a press named as missing. Nothing on this step changes by itself while a finger is on its way. */
+  const [named, setNamed] = useState<readonly string[]>([]);
+  const name = (missing: readonly CustomerPhoto[]) => {
+    setNamed(missing.map(({ id }) => id));
+    return missing.length > 0;
+  };
+  const { run, isPending } = useServerAction(async (entry: CustomerEntry, left: readonly string[]) => {
     const failure = await photos.settle(topic);
     if (failure) return { success: false as const, error: failure };
-    // Only a photo the step had named may be left behind; it names another one now.
-    if (photos.lostOf(topic).some(({ id }) => !named.includes(id))) return null;
+    // The one rule: every photo of the topic is stored, or was named to the customer before this press.
+    const missing = photos.missingOf(topic);
+    if (missing.some(({ id }) => !left.includes(id))) {
+      name(missing);
+      return null;
+    }
     return send(token, entry);
   });
-  const lost = photos.lostOf(topic);
   return (
     <ContactStep
       draft={draft}
-      lostPhotos={PHOTO_MOTIFS[topic].flatMap(({ slot, title }, photo) =>
-        lost.some((candidate) => candidate.slot === slot)
-          ? [{ title, onShow: () => go('photos', { photo }) }]
-          : [],
-      )}
+      namedPhotos={PHOTO_MOTIFS[topic].flatMap(({ slot, title }, index) => {
+        const photo = photos.photoOf({ topic, slot });
+        if (!photo || !named.includes(photo.id)) return [];
+        return [{ title, arrived: photo.state === 'stored', onShow: () => go('photos', { photo: index }) }];
+      })}
+      // One still on its way is waited for, not named.
+      onNameMissing={() => name(photos.missingOf(topic).filter(({ state }) => state === 'failed'))}
       onChange={change}
       onBack={() => go('questions')}
       isPending={isPending}
       error={error}
-      onSend={async (contact, withoutLost) => {
+      onSend={async (contact, withoutNamed) => {
         setError(null);
         const entry = { topic, answers: draft.answers, text: draft.text.trim(), ...contact };
-        const answer = await run(entry, withoutLost ? lost.map(({ id }) => id) : []);
+        const answer = await run(entry, withoutNamed ? named : []);
         if (answer?.success) onSent({ repeated: answer.repeated });
         else if (answer) setError(describeSendFailure(answer.error));
       }}
@@ -236,11 +247,11 @@ function CustomerSteps({
   const [draft, setDraft] = useState(() => readCustomerDraft(token));
   const [moved, setMoved] = useState(false);
   const [sent, setSent] = useState<{ repeated: boolean } | null>(null);
-  const { photos, unfinished } = useCustomerPhotos(token, stored, draft.unfinished, actions);
+  const { photos, unsettled } = useCustomerPhotos(token, stored, draft.unsettled, actions);
   const change = (changes: Partial<CustomerDraft>) => setDraft((current) => ({ ...current, ...changes }));
   useEffect(
-    () => writeCustomerDraft(token, sent ? null : { ...draft, unfinished }),
-    [token, draft, unfinished, sent],
+    () => writeCustomerDraft(token, sent ? null : { ...draft, unsettled }),
+    [token, draft, unsettled, sent],
   );
   const go: Go = (step, changes = {}) => {
     setMoved(true);

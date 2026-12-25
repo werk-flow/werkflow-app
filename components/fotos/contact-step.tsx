@@ -11,6 +11,7 @@ import { CUSTOMER_TEXT_LIMITS } from '@/lib/photo-cases/customer-form';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { PHONE_KIND, POSTAL_CODE_KIND } from '@/lib/ui/forgiving-input';
 import { inputKind, type InputKind } from '@/lib/ui/input-kind';
+import { cn } from '@/lib/utils';
 import { StepActions } from './guest-frame';
 
 /** The shared kind's rule in this page's words: its own sentence says „du“. */
@@ -57,6 +58,13 @@ function contactProblem(field: ContactField, contact: Contact): string | undefin
   return value ? invalid : MISSING[field];
 }
 
+const contactProblems = (contact: Contact): Record<ContactField, string | undefined> => ({
+  street: contactProblem('street', contact),
+  postalCode: contactProblem('postalCode', contact),
+  city: contactProblem('city', contact),
+  phone: contactProblem('phone', contact),
+});
+
 /** Every field as it is sent. */
 const contactOf = (contact: Contact): Contact => ({
   street: contactValue('street', contact.street).value,
@@ -65,13 +73,22 @@ const contactOf = (contact: Contact): Contact => ({
   phone: contactValue('phone', contact.phone).value,
 });
 
-type LostPhoto = { title: string; onShow: () => void };
+type NamedPhoto = { title: string; arrived: boolean; onShow: () => void };
 
-/** Names a photo that did not arrive and leads back to it. */
-function LostPhotoNotice({ photo, disabled }: { photo: LostPhoto; disabled: boolean }) {
+/** Names a photo that did not arrive and leads back to it. One that arrives after all keeps the place until a press. */
+function NamedPhotoNotice({ photo, disabled }: { photo: NamedPhoto; disabled: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <ErrorText>Das Foto „{photo.title}“ ist nicht angekommen.</ErrorText>
+      <div className="grid *:col-start-1 *:row-start-1">
+        <ErrorText className={cn(photo.arrived && 'invisible')}>
+          Das Foto „{photo.title}“ ist nicht angekommen.
+        </ErrorText>
+        {photo.arrived && (
+          <p role="status" className="text-sm">
+            Das Foto „{photo.title}“ ist jetzt da.
+          </p>
+        )}
+      </div>
       <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={photo.onShow}>
         Zum Foto
       </Button>
@@ -110,10 +127,11 @@ function ContactInput({
 /** Leaving a field can show its sentence and push the buttons down, so the press would land beside its button. */
 const keepFocus = (event: MouseEvent): void => event.preventDefault();
 
-/** Address and phone. A gap, also a photo that did not arrive, is named once; „Trotzdem senden“ then sends the rest. */
+/** Address and phone. A press names each gap, also a photo that did not arrive; „Trotzdem senden“ then sends the rest. */
 export function ContactStep({
   draft,
-  lostPhotos,
+  namedPhotos,
+  onNameMissing,
   onChange,
   onSend,
   onBack,
@@ -121,24 +139,22 @@ export function ContactStep({
   error,
 }: {
   draft: CustomerDraft;
-  lostPhotos: readonly LostPhoto[];
+  namedPhotos: readonly NamedPhoto[];
+  /** Names the photos that have not arrived. False when none is missing. */
+  onNameMissing: () => boolean;
   onChange: (changes: Partial<Contact>) => void;
-  onSend: (contact: Contact, withoutLost: boolean) => void;
+  onSend: (contact: Contact, withoutNamed: boolean) => void;
   onBack: () => void;
   isPending: boolean;
   error: string | null;
 }) {
   const [attempted, setAttempted] = useState(false);
-  const problems = {
-    street: contactProblem('street', draft),
-    postalCode: contactProblem('postalCode', draft),
-    city: contactProblem('city', draft),
-    phone: contactProblem('phone', draft),
-  };
+  const problems = contactProblems(draft);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setAttempted(true);
-    if (!focusFirstInvalidField(problems) && lostPhotos.length === 0) onSend(contactOf(draft), false);
+    const missing = onNameMissing();
+    if (!focusFirstInvalidField(problems) && !missing) onSend(contactOf(draft), false);
   };
   const field = (name: ContactField) => (
     <ContactInput
@@ -149,7 +165,7 @@ export function ContactStep({
       onChange={onChange}
     />
   );
-  const incomplete = lostPhotos.length > 0 || Object.values(problems).some(Boolean);
+  const incomplete = namedPhotos.length > 0 || Object.values(problems).some(Boolean);
   return (
     <form noValidate onSubmit={submit} className="space-y-4">
       {field('street')}
@@ -158,8 +174,9 @@ export function ContactStep({
         {field('city')}
       </div>
       {field('phone')}
-      {attempted &&
-        lostPhotos.map((photo) => <LostPhotoNotice key={photo.title} photo={photo} disabled={isPending} />)}
+      {namedPhotos.map((photo) => (
+        <NamedPhotoNotice key={photo.title} photo={photo} disabled={isPending} />
+      ))}
       <ErrorText>{error}</ErrorText>
       <StepActions>
         <Button type="submit" size="form-submit" pending={isPending} onMouseDown={keepFocus}>
