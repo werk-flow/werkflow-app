@@ -72,6 +72,11 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
         360,
         0,
       ),
+      'by hand after midnight, inside a shift that runs over it and after its end': counted(
+        ['pair_overlaps_work', CONFLICT, 'pair_overlaps_work', CONFLICT],
+        240,
+        0,
+      ),
       'by hand beside clocked work': counted('approved', 570, 30),
       'by hand, filed before this rule, over clocked work': counted([CONFLICT, 'rejected'], 510, 30),
       // The database function saves the decision without a second look at clocked time; the finding does.

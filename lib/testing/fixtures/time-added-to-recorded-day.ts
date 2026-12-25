@@ -133,6 +133,24 @@ async function byHand(time: string, ...entries: Entry[]): Promise<ByHand> {
   return result;
 }
 
+/** The answers to a pair by hand: when it is saved, and when one saved before this rule is approved. */
+async function byHandAndStored(time: string, from: string, until: string): Promise<string[]> {
+  const pair = [
+    ['clock_in', from],
+    ['clock_out', until],
+  ] as const;
+  const saved = await decide(await byHand(time, ...pair), 'approved');
+  const before = rowsOf('time_entries').length;
+  older(...pair);
+  const stored = rowsOf('time_entries').slice(before);
+  for (const row of stored) Object.assign(row, { status: 'pending', is_manual: true });
+  as('admin');
+  const ids = stored.map(({ id }) => text(id));
+  const approval = await reviewEntries(ids, 'approved');
+  assert.ok((await reviewEntries(ids, 'rejected')).success);
+  return [saved, approval.success ? 'approved' : approval.error];
+}
+
 async function decide(filed: ByHand, decision: 'approved' | 'rejected'): Promise<string> {
   if (!filed.success) return filed.error;
   as('admin');
@@ -267,6 +285,12 @@ const cases: Record<string, Case> = {
       await correctAt('24:10', ['clock_out', '23:00'], endAt('24:00')),
       await decide(await byHand('27:00', ['clock_in', '24:00'], ['clock_out', '26:00']), 'approved'),
     ];
+  },
+  'by hand after midnight, inside a shift that runs over it and after its end': async () => {
+    await clock('22:00', 'start', 'work');
+    const running = await byHandAndStored('25:45', '25:00', '25:30');
+    await clock('26:00', 'end');
+    return [...running, ...(await byHandAndStored('27:00', '25:00', '25:30'))];
   },
   'by hand beside clocked work': async () => {
     await LIVE_DAY();
