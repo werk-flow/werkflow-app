@@ -63,6 +63,7 @@ function clientIdentityFields(
     },
     {
       label: 'Kundennummer',
+      shortLabel: 'Kundennr.',
       value: client.customerNumber || '—',
       editableConfig: {
         type: 'text',
@@ -73,6 +74,7 @@ function clientIdentityFields(
     },
     {
       label: 'Kundennummer im Altsystem',
+      shortLabel: 'Kundennr. im Altsystem',
       value: sourceNumber || '—',
       editableConfig: {
         type: 'text',
