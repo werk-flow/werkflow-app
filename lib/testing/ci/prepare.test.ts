@@ -36,7 +36,8 @@ esac
 `;
 
 // The stack's commands. `docker ps` prints $STUB/containers (empty: no stack runs); `supabase start`
-// writes $STUB/started-containers there, as the CLI's containers would appear.
+// writes $STUB/started-containers there, as the CLI's containers would appear, or fails with the text of
+// $STUB/start.fail. Each line of $STUB/held is one answer of `ss`: a connection that holds a stack port.
 const STACK_STUBS: Record<string, string> = {
   docker: `#!/usr/bin/env bash
 echo "docker $*" >> "$STUB/calls"
@@ -50,7 +51,9 @@ esac
 echo "supabase $*" >> "$STUB/calls"
 case "$1" in
   --version) echo 2.121.0 ;;
-  start) cp "$STUB/started-containers" "$STUB/containers" ;;
+  start)
+    if test -e "$STUB/start.fail"; then cat "$STUB/start.fail" >&2; exit 1; fi
+    cp "$STUB/started-containers" "$STUB/containers" ;;
   stop) : > "$STUB/containers" ;;
   status) printf '%s\\n' 'API_URL="http://127.0.0.1:54321"' 'PUBLISHABLE_KEY="publishable"' 'SECRET_KEY="secret"' \\
     'S3_PROTOCOL_ACCESS_KEY_ID="access"' 'S3_PROTOCOL_ACCESS_KEY_SECRET="access-secret"' 'STORAGE_S3_URL="http://127.0.0.1:54321/storage/v1/s3"' ;;
@@ -58,6 +61,13 @@ esac
 `,
   sudo: `#!/usr/bin/env bash
 echo "sudo $*" >> "$STUB/calls"
+if test "$4" = ss && test -s "$STUB/held"; then
+  head -n 1 "$STUB/held"
+  sed -i.done 1d "$STUB/held"
+fi
+`,
+  sleep: `#!/usr/bin/env bash
+echo "sleep $*" >> "$STUB/calls"
 `,
   curl: `#!/usr/bin/env bash
 echo '204 0.01s'
@@ -539,6 +549,31 @@ test("a stack that already runs fails the step unless the host serves CI alone, 
   const calls = read('calls');
   expect(calls.indexOf('supabase stop --no-backup')).toBeLessThan(calls.indexOf('supabase start'));
   expect(read('env')).toContain('CI_STACK_STARTED=1\n');
+});
+
+test('the stack waits for a port a closed connection still holds, then starts once', () => {
+  writeFileSync(join(stub, 'started-containers'), LOOPBACK);
+  const closed = 'TIME-WAIT 0 0 127.0.0.1:54322 127.0.0.1:40000\n';
+  writeFileSync(join(stub, 'held'), closed.repeat(2));
+  const started = prepare('stack', {});
+  expect(started.output).toContain('Holds a port of the stack: TIME-WAIT 127.0.0.1:54322 no process');
+  expect(started.passed).toBe(true);
+  const calls = read('calls');
+  expect(calls.match(/^sleep 1$/gm)).toHaveLength(2);
+  expect(calls.lastIndexOf('sleep 1')).toBeLessThan(calls.indexOf('supabase start'));
+  expect(calls.match(/^supabase start/gm)).toHaveLength(1);
+});
+
+test('a migration that fails ends the step at the first start, with its own error', () => {
+  writeFileSync(join(stub, 'started-containers'), LOOPBACK);
+  writeFileSync(join(stub, 'start.fail'), 'ERROR: relation "missing" does not exist (SQLSTATE 42P01)\n');
+  const started = prepare('stack', {});
+  expect(started.passed).toBe(false);
+  expect(started.output).toContain('SQLSTATE 42P01');
+  const calls = read('calls');
+  expect(calls.match(/^supabase start/gm)).toHaveLength(1);
+  expect(calls).not.toContain('sleep');
+  expect(existsSync(join(repository, '.env.local-stack-backup'))).toBe(false);
 });
 
 test('a stack port published beyond loopback fails the start', () => {
