@@ -40,6 +40,543 @@ export type Database = {
   };
   public: {
     Tables: {
+      accounting_export_events: {
+        Row: {
+          actor_id: string;
+          created_at: string;
+          export_id: string;
+          id: string;
+          organization_id: string;
+          reason: string | null;
+          state: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id: string;
+          created_at?: string;
+          export_id: string;
+          id?: string;
+          organization_id: string;
+          reason?: string | null;
+          state: string;
+        };
+        Update: {
+          actor_id?: string;
+          created_at?: string;
+          export_id?: string;
+          id?: string;
+          organization_id?: string;
+          reason?: string | null;
+          state?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "accounting_export_events_export_id_organization_id_fkey";
+            columns: ["export_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "accounting_exports";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "accounting_export_events_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      accounting_export_facts: {
+        Row: {
+          approved_version: number | null;
+          export_id: string;
+          invoice_id: string | null;
+          is_reversal: boolean;
+          organization_id: string;
+          payment_id: string | null;
+          source_id: string;
+          supplier_invoice_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          approved_version?: number | null;
+          export_id: string;
+          invoice_id?: string | null;
+          is_reversal: boolean;
+          organization_id: string;
+          payment_id?: string | null;
+          source_id: string;
+          supplier_invoice_id?: string | null;
+        };
+        Update: {
+          approved_version?: number | null;
+          export_id?: string;
+          invoice_id?: string | null;
+          is_reversal?: boolean;
+          organization_id?: string;
+          payment_id?: string | null;
+          source_id?: string;
+          supplier_invoice_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "accounting_export_facts_export_id_organization_id_fkey";
+            columns: ["export_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "accounting_exports";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "accounting_export_facts_invoice_id_organization_id_fkey";
+            columns: ["invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "accounting_export_facts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "accounting_export_facts_payment_id_organization_id_fkey";
+            columns: ["payment_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoice_payments";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "accounting_export_facts_supplier_invoice_id_organization_i_fkey";
+            columns: [
+              "supplier_invoice_id",
+              "organization_id",
+              "approved_version",
+            ];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoice_events";
+            referencedColumns: [
+              "supplier_invoice_id",
+              "organization_id",
+              "version",
+            ];
+          },
+        ];
+      };
+      accounting_export_items: {
+        Row: {
+          account_number: string;
+          amount_cents: number;
+          contra_account_number: string;
+          document_date: string;
+          document_number: string;
+          export_id: string;
+          id: string;
+          is_reversal: boolean;
+          kind: string;
+          organization_id: string;
+          position: number;
+          purpose: string;
+          side: string;
+          source_id: string;
+          tax_category: string | null;
+          tax_key: string | null;
+          tax_rate_basis_points: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_number: string;
+          amount_cents: number;
+          contra_account_number: string;
+          document_date: string;
+          document_number: string;
+          export_id: string;
+          id?: string;
+          is_reversal: boolean;
+          kind: string;
+          organization_id: string;
+          position: number;
+          purpose: string;
+          side: string;
+          source_id: string;
+          tax_category?: string | null;
+          tax_key?: string | null;
+          tax_rate_basis_points?: number | null;
+        };
+        Update: {
+          account_number?: string;
+          amount_cents?: number;
+          contra_account_number?: string;
+          document_date?: string;
+          document_number?: string;
+          export_id?: string;
+          id?: string;
+          is_reversal?: boolean;
+          kind?: string;
+          organization_id?: string;
+          position?: number;
+          purpose?: string;
+          side?: string;
+          source_id?: string;
+          tax_category?: string | null;
+          tax_key?: string | null;
+          tax_rate_basis_points?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "accounting_export_items_export_id_organization_id_fkey";
+            columns: ["export_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "accounting_exports";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "accounting_export_items_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "accounting_export_items_source_id_is_reversal_organization_fkey";
+            columns: ["source_id", "is_reversal", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "accounting_export_facts";
+            referencedColumns: ["source_id", "is_reversal", "organization_id"];
+          },
+        ];
+      };
+      accounting_export_partners: {
+        Row: {
+          account_number: string;
+          address_addition: string | null;
+          city: string | null;
+          country_code: string | null;
+          export_id: string;
+          first_name: string | null;
+          holder_id: string;
+          holder_kind: string;
+          id: string;
+          name: string;
+          organization_id: string;
+          postal_code: string | null;
+          street: string | null;
+          vat_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_number: string;
+          address_addition?: string | null;
+          city?: string | null;
+          country_code?: string | null;
+          export_id: string;
+          first_name?: string | null;
+          holder_id: string;
+          holder_kind: string;
+          id?: string;
+          name: string;
+          organization_id: string;
+          postal_code?: string | null;
+          street?: string | null;
+          vat_id?: string | null;
+        };
+        Update: {
+          account_number?: string;
+          address_addition?: string | null;
+          city?: string | null;
+          country_code?: string | null;
+          export_id?: string;
+          first_name?: string | null;
+          holder_id?: string;
+          holder_kind?: string;
+          id?: string;
+          name?: string;
+          organization_id?: string;
+          postal_code?: string | null;
+          street?: string | null;
+          vat_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "accounting_export_partners_export_id_organization_id_fkey";
+            columns: ["export_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "accounting_exports";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "accounting_export_partners_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      accounting_exports: {
+        Row: {
+          attempt_key: string;
+          covered_kinds: string[];
+          created_at: string;
+          created_by: string;
+          fiscal_year_start: string;
+          id: string;
+          mapping_id: string;
+          number: number;
+          organization_id: string;
+          period_from: string;
+          period_to: string;
+          replaces_export_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempt_key: string;
+          covered_kinds: string[];
+          created_at?: string;
+          created_by: string;
+          fiscal_year_start: string;
+          id?: string;
+          mapping_id: string;
+          number: number;
+          organization_id: string;
+          period_from: string;
+          period_to: string;
+          replaces_export_id?: string | null;
+        };
+        Update: {
+          attempt_key?: string;
+          covered_kinds?: string[];
+          created_at?: string;
+          created_by?: string;
+          fiscal_year_start?: string;
+          id?: string;
+          mapping_id?: string;
+          number?: number;
+          organization_id?: string;
+          period_from?: string;
+          period_to?: string;
+          replaces_export_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "accounting_exports_mapping_id_organization_id_fkey";
+            columns: ["mapping_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "accounting_mapping_versions";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "accounting_exports_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "accounting_exports_replaces_export_id_organization_id_fkey";
+            columns: ["replaces_export_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "accounting_exports";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      accounting_mapping_accounts: {
+        Row: {
+          account_number: string;
+          id: string;
+          mapping_id: string;
+          organization_id: string;
+          purpose: string;
+          tax_category: string | null;
+          tax_key: string | null;
+          tax_rate_basis_points: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_number: string;
+          id?: string;
+          mapping_id: string;
+          organization_id: string;
+          purpose: string;
+          tax_category?: string | null;
+          tax_key?: string | null;
+          tax_rate_basis_points?: number | null;
+        };
+        Update: {
+          account_number?: string;
+          id?: string;
+          mapping_id?: string;
+          organization_id?: string;
+          purpose?: string;
+          tax_category?: string | null;
+          tax_key?: string | null;
+          tax_rate_basis_points?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "accounting_mapping_accounts_mapping_id_organization_id_fkey";
+            columns: ["mapping_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "accounting_mapping_versions";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "accounting_mapping_accounts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      accounting_mapping_versions: {
+        Row: {
+          account_length: number;
+          adviser_number: number;
+          chart: string;
+          client_number: number;
+          created_at: string;
+          created_by: string;
+          customer_invoices_from: string | null;
+          customer_payments_from: string | null;
+          fiscal_year_start_month: number;
+          id: string;
+          organization_id: string;
+          reversal_style: string;
+          supplier_invoices_from: string | null;
+          supplier_payments_from: string | null;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_length: number;
+          adviser_number: number;
+          chart: string;
+          client_number: number;
+          created_at?: string;
+          created_by: string;
+          customer_invoices_from?: string | null;
+          customer_payments_from?: string | null;
+          fiscal_year_start_month: number;
+          id?: string;
+          organization_id: string;
+          reversal_style: string;
+          supplier_invoices_from?: string | null;
+          supplier_payments_from?: string | null;
+          version: number;
+        };
+        Update: {
+          account_length?: number;
+          adviser_number?: number;
+          chart?: string;
+          client_number?: number;
+          created_at?: string;
+          created_by?: string;
+          customer_invoices_from?: string | null;
+          customer_payments_from?: string | null;
+          fiscal_year_start_month?: number;
+          id?: string;
+          organization_id?: string;
+          reversal_style?: string;
+          supplier_invoices_from?: string | null;
+          supplier_payments_from?: string | null;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "accounting_mapping_versions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      accounting_partner_accounts: {
+        Row: {
+          account_number: string;
+          address_addition: string | null;
+          city: string | null;
+          client_id: string | null;
+          country_code: string | null;
+          first_name: string | null;
+          holder_kind: string;
+          id: string;
+          name: string | null;
+          organization_id: string;
+          postal_code: string | null;
+          street: string | null;
+          supplier_id: string | null;
+          updated_at: string;
+          updated_by: string;
+          vat_id: string | null;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_number: string;
+          address_addition?: string | null;
+          city?: string | null;
+          client_id?: string | null;
+          country_code?: string | null;
+          first_name?: string | null;
+          holder_kind: string;
+          id?: string;
+          name?: string | null;
+          organization_id: string;
+          postal_code?: string | null;
+          street?: string | null;
+          supplier_id?: string | null;
+          updated_at?: string;
+          updated_by: string;
+          vat_id?: string | null;
+          version?: number;
+        };
+        Update: {
+          account_number?: string;
+          address_addition?: string | null;
+          city?: string | null;
+          client_id?: string | null;
+          country_code?: string | null;
+          first_name?: string | null;
+          holder_kind?: string;
+          id?: string;
+          name?: string | null;
+          organization_id?: string;
+          postal_code?: string | null;
+          street?: string | null;
+          supplier_id?: string | null;
+          updated_at?: string;
+          updated_by?: string;
+          vat_id?: string | null;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "accounting_partner_accounts_client_id_organization_id_fkey";
+            columns: ["client_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "accounting_partner_accounts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "accounting_partner_accounts_supplier_id_organization_id_fkey";
+            columns: ["supplier_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_suppliers";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       ai_approvals: {
         Row: {
           arguments: NonNullable<Json>;
