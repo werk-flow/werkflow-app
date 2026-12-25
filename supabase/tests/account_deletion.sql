@@ -128,6 +128,17 @@ begin
 end;
 $$;
 
+-- The migration replaces read_office_attention_sets. attention_pending_sets.sql checks the three plan settings
+-- of every version; this is the fourth setting a rewrite has to carry on.
+do $$
+begin
+  if (
+    select proconfig @> array['search_path=""'] from pg_proc
+    where oid = 'public.read_office_attention_sets(uuid, uuid, integer)'::regprocedure
+  ) is distinct from true then raise exception 'read_office_attention_sets lost its empty search_path'; end if;
+end;
+$$;
+
 -- An end that was scheduled earlier writes no row when its day comes; the read decides.
 insert into public.personnel_access_lifecycles (
   organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
