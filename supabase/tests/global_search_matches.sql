@@ -176,6 +176,16 @@ begin
     or v_result->'clients' @> '[{"id": "48700000-0000-4000-8000-000000000057"}]'::jsonb then
     raise exception 'the seventh customer is on the first page: %', v_result;
   end if;
+  -- Each customer shows its own matched Objekte, on every page.
+  select array_agg(client->>'name' || ':' || (client->>'matchedSiteTotal') || ':' || coalesce(client#>>'{matchedSites,0,name}', '-')
+      order by place) into v_ids
+  from (select client, place from jsonb_array_elements(v_result->'clients') with ordinality shown(client, place)
+    union all select client, 5 + place
+    from jsonb_array_elements(public.list_customer_page(v_org, 'Müller', 2, 5, false)->'clients') with ordinality shown(client, place)) pages;
+  if v_ids is distinct from array['Müller Haustechnik 1:0:-', 'Müller Haustechnik 2:1:Müller Haus', 'Müller Haustechnik 3:0:-',
+      'Müller Haustechnik 4:0:-', 'Müller Haustechnik 5:0:-', 'Müller Haustechnik 6:0:-', 'Sonnenberg Wohnbau GmbH:1:Wohnanlage Sonnenberg'] then
+    raise exception 'the matched Objekte of the customers are %', v_ids;
+  end if;
   v_result := public.search_customer_sites_and_contacts(v_org, 'Müller', 5);
   select array_agg(row->>'id') into v_ids from jsonb_array_elements(v_result->'contacts') row;
   if v_ids is distinct from array['48700000-0000-4000-8000-000000000060', '48700000-0000-4000-8000-000000000062'] then

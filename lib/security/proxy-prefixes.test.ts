@@ -1,11 +1,11 @@
-// check:changed scans app/(app)/** app/onboarding/** app/upgrade/** app/(support)/support/** proxy.ts
+// check:changed scans app/(app)/** app/onboarding/** app/upgrade/** app/(support)/support/** proxy.ts lib/auth/protected-paths.ts
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 // Tier 2 guard for SI-012: every authenticated route area must be routed by
-// proxy.ts. The proxy runs on the edge and cannot read the file system, so the
-// literal list is compared here against the app/(app) folders plus the
+// proxy.ts. The proxy runs on the edge and cannot read the file system, so its
+// literal list (lib/auth/protected-paths.ts) is compared here against the app/(app) folders plus the
 // authenticated areas that live outside the group, each with its folder.
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
@@ -32,9 +32,9 @@ function quotedEntries(block: string): string[] {
 }
 
 test('PROTECTED_PREFIXES covers every authenticated route area', () => {
-  const source = readProxySource();
+  const source = readFileSync(resolve(repositoryRoot, 'lib/auth/protected-paths.ts'), 'utf8');
   const block = /PROTECTED_PREFIXES = \[([^\]]*)\]/.exec(source)?.[1];
-  if (!block) throw new Error('PROTECTED_PREFIXES not found in proxy.ts');
+  if (!block) throw new Error('PROTECTED_PREFIXES not found in lib/auth/protected-paths.ts');
   expect(quotedEntries(block).sort()).toEqual(expectedPrefixes());
 });
 

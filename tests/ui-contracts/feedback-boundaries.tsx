@@ -21,6 +21,7 @@ import {
 } from '@/components/mitarbeiter/own-qualification-rows';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
+import { EquipmentDetailContent } from '@/components/service/equipment-detail-content';
 import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evidence-link';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -65,6 +66,7 @@ const FEEDBACK_FIXTURES = [
   'own-qualifications-unlinked',
   'own-qualifications-columns',
   'service-evidence-link',
+  'equipment-actions',
   'time-account-opening',
   'time-account-bulk-opening',
   'time-account-adjustment',
@@ -523,6 +525,17 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       );
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
+    case 'equipment-actions':
+      return (
+        <RealtimeProvider>
+          <EquipmentDetailContent
+            initial={window.uiContractEquipment}
+            documents={[]}
+            documentsLoadFailed={false}
+            openFindings={[]}
+          />
+        </RealtimeProvider>
+      );
     case 'time-account-opening':
       return <TimeAccountOpeningHost />;
     case 'time-account-bulk-opening':

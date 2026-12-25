@@ -38,16 +38,16 @@ interface PlanningEntryFormProps {
   defaultDate?: Date | undefined;
   defaultTime?: string | undefined;
   defaultUserId?: string | undefined;
-  /** `note` opens the form as an all-day internal „Sonstiges" entry (the board's note button). */
-  onSuccess: () => void | Promise<void>;
+  defaultJobId?: string;
+  onSuccess: (jobId: string | null) => void | Promise<void>;
   /** Reports the running save, so the hosting dialog stays open until it answers. */
   onPendingChange?: ((pending: boolean) => void) | undefined;
 }
 
 /** Every field of the form as the user left it, in the order the form asks for it. */
-function usePlanningEntryDraft(initialDate: string, defaultTime: string | undefined) {
+function usePlanningEntryDraft(initialDate: string, defaultTime: string | undefined, defaultJobId = '') {
   const [entryKind, setEntryKind] = useState<PlanningEntryKind>('job_visit');
-  const [jobId, setJobId] = useState('');
+  const [jobId, setJobId] = useState(defaultJobId);
   const [internalType, setInternalType] = useState('meeting');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -177,7 +177,7 @@ async function submitPlanningEntry({
       const result = await createPlanningEntry(payload);
       if (result.success) {
         showBanner({ variant: 'success', message: plannedEntriesMessage(result.occurrenceIds.length) });
-        await onSuccess();
+        await onSuccess(request.jobId);
         return;
       }
       if (
@@ -288,6 +288,7 @@ function PlanningEntryRecurrence({ draft }: { draft: PlanningEntryDraftState }):
 
 export function PlanningEntryForm({
   defaultDate,
+  defaultJobId,
   defaultTime,
   defaultUserId,
   onSuccess,
@@ -300,7 +301,7 @@ export function PlanningEntryForm({
   useReportPending(submitting, onPendingChange);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<PlanningEntryFieldErrors>({});
-  const draft = usePlanningEntryDraft(initialDate, defaultTime);
+  const draft = usePlanningEntryDraft(initialDate, defaultTime, defaultJobId);
   const { values, set, conflicts } = draft;
 
   const employeeSearch = usePlanningOptions(

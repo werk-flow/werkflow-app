@@ -246,12 +246,19 @@ describe('findings, kept apart, beside the values', () => {
     ]);
   });
 
+  test('the amount already paid is kept as stated beside the full total, in both syntaxes', async () => {
+    const prepaid = '<cbc:PrepaidAmount currencyID="EUR">50.00</cbc:PrepaidAmount><cbc:PayableAmount ';
+    const ubl = await read(changed(ublDocument('Invoice'), '<cbc:PayableAmount ', prepaid));
+    expect(ubl.values).toMatchObject({ gross_cents: 19600, prepaid_cents: 5000 });
+    expect(ubl.findings).toEqual([]);
+    const paid = await read(cii({ ...STANDARD_RATE_INVOICE, paidCents: 5000 }));
+    expect(paid.values).toMatchObject({ gross_cents: 28144, prepaid_cents: 5000 });
+    expect(paid.findings).toEqual([]);
+    expect((await read(cii(STANDARD_RATE_INVOICE))).values?.prepaid_cents).toBeNull();
+  });
+
   test('what the record has no place for is named, never dropped silently', async () => {
     const xml = ublDocument('Invoice');
-    const prepaid = '<cbc:PrepaidAmount currencyID="EUR">50.00</cbc:PrepaidAmount><cbc:PayableAmount ';
-    expect((await read(changed(xml, '<cbc:PayableAmount ', prepaid))).findings).toEqual([
-      { kind: 'not_kept', code: 'prepaid_amount' },
-    ]);
     const means = '<cac:PaymentMeans><cbc:PaymentDueDate>2026-05-01</cbc:PaymentDueDate></cac:PaymentMeans>';
     const twoDays = await read(changed(xml, '<cac:TaxTotal>', `${means}<cac:TaxTotal>`));
     expect(twoDays.values?.due_date).toBeNull();
