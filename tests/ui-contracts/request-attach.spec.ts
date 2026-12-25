@@ -1,5 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { openRequest, refreshRequest } from './request-record-page';
 
 // „Hinzufügen“ attaches the request for good, so it only ever submits work
 // the user can see: a selection the search hides stays pinned on top of the
@@ -55,3 +57,142 @@ test('a selection the search hides stays visible and is the work that is attache
     page.getByRole('alert').filter({ hasText: 'Anfrage wurde zu Auftrag A-51 hinzugefügt.' }),
   ).toBeVisible();
 });
+
+/** The inputs of the writes issued so far, once the gate holds the last one open. */
+async function heldInputs(page: Page, ...kinds: [string, ...string[]]): Promise<unknown[]> {
+  await expectHeldWrite(page, ...kinds);
+  return page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+}
+
+test('attaching after a lost answer sends the same key; the next opening a new one', async ({ page }) => {
+  await openContractFixture(page, 'request-attach');
+  const dialog = page.getByRole('dialog');
+  const attach = dialog.getByRole('button', { name: 'Hinzufügen', exact: true });
+  const openAndSelect = async () => {
+    await page.getByRole('button', { name: 'Zu Arbeit hinzufügen', exact: true }).click();
+    await dialog.getByRole('radio', { name: /Heizungswartung Lindenhof 1/ }).click();
+  };
+  await openAndSelect();
+  await attach.click();
+  await expectHeldWrite(page, 'attachRequestToWork');
+  await answerHeldWrite(page, 'lost');
+  await expect(dialog.getByText('Die Anfrage konnte nicht hinzugefügt werden.')).toBeVisible();
+  await attach.click();
+  const [first, retry] = await heldInputs(page, 'attachRequestToWork', 'attachRequestToWork');
+  expect(retry).toEqual(first);
+  await answerHeldWrite(page, 'lost');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+
+  await openAndSelect();
+  await attach.click();
+  const inputs = await heldInputs(page, 'attachRequestToWork', 'attachRequestToWork', 'attachRequestToWork');
+  expect(inputs[2]).not.toEqual(first);
+});
+
+async function openMatchedRequest(page: Page, options: { stylesheet?: boolean } = {}): Promise<void> {
+  await openRequest(page, options);
+  await refreshRequest(page, 'customer');
+  await expect(page.getByRole('link', { name: 'Familie Imhof' })).toBeVisible();
+}
+
+// A conversion whose answer is lost may have made the work: the retry sends the
+// same key and the same input, whatever the page read in between.
+test('a conversion retried after a lost answer and two refreshes sends the same input', async ({ page }) => {
+  await openMatchedRequest(page);
+  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const convert = dialog.getByRole('button', { name: 'In Auftrag umwandeln' });
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
+  await dialog.getByLabel('Titel').fill('Brenner tauschen');
+  await dialog.getByRole('radio', { name: 'Hoch' }).click();
+  await convert.click();
+  await expectHeldWrite(page, 'convertRequestToJob');
+  await answerHeldWrite(page, 'lost');
+  await expect(dialog.getByText('Ein unerwarteter Fehler ist aufgetreten.')).toBeVisible();
+
+  await refreshRequest(page, 'failed');
+  await refreshRequest(page, 'customer');
+  await expect(dialog.getByLabel('Titel')).toHaveValue('Brenner tauschen');
+  await convert.click();
+  const [first, retry] = await heldInputs(page, 'convertRequestToJob', 'convertRequestToJob');
+  expect(first).toMatchObject({ title: 'Brenner tauschen', priority: 'hoch', clientId: 'contract-client' });
+  expect(retry).toEqual(first);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Anfrage wurde in einen Auftrag umgewandelt.' }),
+  ).toBeVisible();
+});
+
+test('the message of a failed conversion goes when the office picks another target', async ({ page }) => {
+  await openMatchedRequest(page);
+  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const message = dialog.getByText('Ein unerwarteter Fehler ist aufgetreten.');
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
+  await dialog.getByLabel('Titel').fill('Brenner tauschen');
+  await dialog.getByRole('button', { name: 'In Auftrag umwandeln' }).click();
+  await expectHeldWrite(page, 'convertRequestToJob');
+  await answerHeldWrite(page, 'lost');
+  await expect(message).toBeVisible();
+
+  await dialog.getByRole('tab', { name: 'Angebot' }).click();
+  await expect(dialog.getByRole('button', { name: 'In Angebot umwandeln' })).toBeVisible();
+  await expect(message).toHaveCount(0);
+  await expect(dialog.getByLabel('Titel')).toHaveValue('Brenner tauschen');
+  await dialog.getByRole('tab', { name: 'Auftrag' }).click();
+  await expect(message).toHaveCount(0);
+});
+
+test('a Servicefall retried after a lost answer and a refresh is the same case', async ({ page }) => {
+  await openMatchedRequest(page);
+  await page.getByRole('button', { name: 'Als Servicefall übernehmen' }).click();
+  const dialog = page.getByRole('dialog');
+  const takeOver = dialog.getByRole('button', { name: 'Übernehmen', exact: true });
+  await takeOver.click();
+  await expectHeldWrite(page, 'createServiceCase');
+  await answerHeldWrite(page, 'lost');
+  await expect(dialog.getByText('Die Anfrage konnte nicht als Servicefall übernommen werden.')).toBeVisible();
+  await refreshRequest(page, 'failed');
+  await takeOver.click();
+  const [first, retry] = await heldInputs(page, 'createServiceCase', 'createServiceCase');
+  expect(retry).toEqual(first);
+});
+
+test('closing a request keeps reason and note after a lost answer', async ({ page }) => {
+  await openMatchedRequest(page);
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await page.getByRole('menuitem', { name: 'Schließen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Notiz').fill('Kunde meldet sich im Frühjahr');
+  await dialog.getByRole('button', { name: 'Anfrage schließen' }).click();
+  await answerHeldWrite(page, 'lost');
+  await expect(dialog.getByRole('alert')).toContainText('Ein unerwarteter Fehler ist aufgetreten.');
+  await expect(dialog.getByLabel('Notiz')).toHaveValue('Kunde meldet sich im Frühjahr');
+});
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the request's dialogs keep their actions docked in view`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openMatchedRequest(page, { stylesheet: true });
+    const dialog = page.getByRole('dialog');
+    for (const { opener, item, submit } of [
+      { opener: 'Umwandeln', submit: 'In Auftrag umwandeln' },
+      // The phone moves „Bearbeiten“ into the menu.
+      width === 375
+        ? { opener: 'Weitere Aktionen', item: 'Bearbeiten', submit: 'Speichern' }
+        : { opener: 'Bearbeiten', submit: 'Speichern' },
+      { opener: 'Weitere Aktionen', item: 'Schließen', submit: 'Anfrage schließen' },
+      { opener: 'Als Servicefall übernehmen', submit: 'Übernehmen' },
+    ]) {
+      await page.getByRole('button', { name: opener, exact: true }).click();
+      if (item) await page.getByRole('menuitem', { name: item }).click();
+      await expect(dialog).toHaveAttribute('data-pattern', 'dialog');
+      await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
+      await expect(dialog.getByRole('button', { name: submit, exact: true })).toBeInViewport({ ratio: 1 });
+      expect(await dialog.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+    }
+  });
+}

@@ -167,7 +167,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/dashboard', role: 'employee', opener: 'field.time-activity' }],
     },
-  'components/anfragen/attach-request-dialog.tsx#AttachRequestDialog|Zu bestehender Arbeit hinzufügen': {
+  'components/anfragen/attach-request-dialog.tsx#AttachDialog|Zu bestehender Arbeit hinzufügen': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.attach-to-work' }],
   },
   'components/auftraege/shared/work-billing-parties-dialog.tsx#WorkBillingPartiesForm|Auftraggeber und Rechnungsempfänger':

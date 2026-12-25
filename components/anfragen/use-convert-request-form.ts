@@ -43,9 +43,7 @@ const OFFER_TITLE_TOO_LONG = `Der Titel eines Angebots hat höchstens ${OFFER_TI
 const OFFER_CLIENT_REQUIRED =
   'Ordne der Anfrage zuerst einen Kunden zu, dann kannst du ein Angebot daraus machen.';
 
-export const CONVERSION_TARGETS = ['job', 'project', 'offer'] as const;
-
-type ConversionTarget = (typeof CONVERSION_TARGETS)[number];
+export type ConversionTarget = 'job' | 'project' | 'offer';
 
 type ConversionFieldId = 'convert-title' | 'convert-number' | 'convert-client';
 
@@ -375,7 +373,7 @@ export function useConvertRequestForm({
   requestSiteAddress: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaved: (() => void) | undefined;
+  onSaved: () => void;
 }): ConvertRequestForm {
   const { showBanner } = useBanner();
   const { fields, prefill } = useConversionFields(request, requestSiteAddress);
@@ -427,7 +425,7 @@ export function useConvertRequestForm({
           return;
         }
         onOpenChange(false);
-        onSaved?.();
+        onSaved();
         showBanner({ variant: 'success', message: outcome.message });
       } catch {
         setError('Ein unerwarteter Fehler ist aufgetreten.');
@@ -443,7 +441,11 @@ export function useConvertRequestForm({
   return {
     ...fields,
     target,
-    setTarget: changeTarget,
+    // The message belongs to the target whose save failed.
+    setTarget: (nextTarget) => {
+      if (nextTarget !== target) setError(null);
+      changeTarget(nextTarget);
+    },
     number,
     setNumber,
     qualificationWarning,

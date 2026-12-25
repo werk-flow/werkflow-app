@@ -1,27 +1,17 @@
 'use client';
 
-import { Fragment, useState, type FormEvent } from 'react';
+import { Fragment, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { JobPickerRadioMark } from '@/components/job-picker-modal-options';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { PlainButton } from '@/components/ui/plain-button';
 import { SearchInput } from '@/components/ui/search-input';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useReportPending } from '@/hooks/use-report-pending';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { attachRequestToWork } from '@/lib/requests/attach-actions';
@@ -33,6 +23,7 @@ import { useRequestWorkTargets } from './use-request-work-targets';
 
 const WORK_LIST_ID = 'attach-request-work';
 const WORK_REQUIRED_MESSAGE = 'Wähl die Arbeit aus, zu der die Anfrage gehört.';
+const NOT_ATTACHED = 'Die Anfrage konnte nicht hinzugefügt werden.';
 
 const ATTACH_ERROR_MESSAGES = {
   already_attached: 'Diese Anfrage wurde schon zu anderer Arbeit hinzugefügt.',
@@ -223,18 +214,24 @@ function WorkTargetPicker({
   );
 }
 
-/** The dialog's form: one opening, one attempt key; a retry after a lost answer returns the first entry. */
-function AttachRequestForm({
-  requestId,
-  onClose,
-  onSaved,
-  onPendingChange,
-}: {
+type AttachDialogProps = {
   requestId: string;
   onClose: () => void;
+  /** Fires after the server confirmed; the page marks itself until refreshed props land. */
   onSaved: () => void;
-  onPendingChange: (pending: boolean) => void;
-}) {
+};
+
+/** Attaches an open request with a customer to an open job, project or Servicefall of that customer. */
+export function AttachRequestDialog({
+  open,
+  onOpenChange,
+  ...props
+}: Omit<AttachDialogProps, 'onClose'> & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return open ? <AttachDialog {...props} onClose={() => onOpenChange(false)} /> : null;
+}
+
+/** One opening, one attempt key: a retry after a lost answer returns the first entry. */
+function AttachDialog({ requestId, onClose, onSaved }: AttachDialogProps) {
   const router = useRouter();
   const { showBanner } = useBanner();
   const attempt = useAttemptKey();
@@ -249,11 +246,9 @@ function AttachRequestForm({
       requestId,
       { kind: target.kind, id: target.id },
       attempt.attemptKey,
-    );
-    if (!result.success) {
-      setError(
-        describeFailure(result.error, ATTACH_ERROR_MESSAGES, 'Die Anfrage konnte nicht hinzugefügt werden.'),
-      );
+    ).catch(() => null);
+    if (!result?.success) {
+      setError(result ? describeFailure(result.error, ATTACH_ERROR_MESSAGES, NOT_ATTACHED) : NOT_ATTACHED);
       return;
     }
     const href = requestWorkHref(target);
@@ -268,75 +263,49 @@ function AttachRequestForm({
     router.refresh();
     onSaved();
   });
-  useReportPending(isPending, onPendingChange);
 
-  function submit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
+  function submit(): void {
     setAttempted(true);
-    if (!selected) {
-      focusFirstInvalidField({ [WORK_LIST_ID]: WORK_REQUIRED_MESSAGE });
-      return;
-    }
-    void run(selected);
+    if (selected) void run(selected);
+    else focusFirstInvalidField({ [WORK_LIST_ID]: WORK_REQUIRED_MESSAGE });
   }
 
   return (
-    <form onSubmit={submit} className="contents" noValidate>
-      <DialogBody className="space-y-2 py-1">
-        <WorkTargetPicker
-          requestId={requestId}
-          selected={selected}
-          onSelect={(target) => {
-            setSelected(target);
-            setError(null);
-          }}
-          invalid={Boolean(selectionError)}
-        />
-        <ErrorText id={`${WORK_LIST_ID}-error`}>{selectionError}</ErrorText>
-        <ErrorText>{error}</ErrorText>
-      </DialogBody>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-          Abbrechen
-        </Button>
-        <Button type="submit" pending={isPending} disabled={isPending}>
-          Hinzufügen
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-interface AttachRequestDialogProps {
-  requestId: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** Fires after the server confirmed; the page marks itself until refreshed props land. */
-  onSaved: () => void;
-}
-
-/** Attaches an open request with a customer to an open job, project or Servicefall of that customer. */
-export function AttachRequestDialog({ requestId, open, onOpenChange, onSaved }: AttachRequestDialogProps) {
-  const [pending, setPending] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={pending}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Zu bestehender Arbeit hinzufügen</DialogTitle>
-          <DialogDescription>
-            Anliegen und Beschreibung kommen in den Verlauf der gewählten Arbeit, Dokumente und Bilder werden
-            dort mit verknüpft. Danach ist die Anfrage erledigt und lässt sich nicht mehr umwandeln.
-          </DialogDescription>
-        </DialogHeader>
-        {open && (
-          <AttachRequestForm
-            requestId={requestId}
-            onClose={() => onOpenChange(false)}
-            onSaved={onSaved}
-            onPendingChange={setPending}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={onClose}
+      size="md"
+      title="Zu bestehender Arbeit hinzufügen"
+      description="Anliegen und Beschreibung kommen in den Verlauf der gewählten Arbeit, Dokumente und Bilder werden dort mit verknüpft. Danach ist die Anfrage erledigt und lässt sich nicht mehr umwandeln."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: 'Hinzufügen', pending: isPending },
+          error,
+          sections: [
+            {
+              fields: (
+                <div className="min-w-0">
+                  <WorkTargetPicker
+                    requestId={requestId}
+                    selected={selected}
+                    onSelect={(target) => {
+                      setSelected(target);
+                      setError(null);
+                    }}
+                    invalid={Boolean(selectionError)}
+                  />
+                  <ErrorText id={`${WORK_LIST_ID}-error`} field>
+                    {selectionError}
+                  </ErrorText>
+                </div>
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 }

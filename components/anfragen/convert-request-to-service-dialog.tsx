@@ -3,15 +3,7 @@
 import { useState, type ReactElement } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -24,6 +16,8 @@ const CONVERT_TO_SERVICE_ERROR_MESSAGES = {
   service_case_equipment_mismatch:
     'Die Anlage der Anfrage ist nicht mehr aktiv. Entferne sie in der Anfrage und übernimm sie dann.',
 } satisfies Record<string, string>;
+
+const NOT_CONVERTED = 'Die Anfrage konnte nicht als Servicefall übernommen werden.';
 
 export function ConvertRequestToServiceDialog({
   requestId,
@@ -48,14 +42,12 @@ export function ConvertRequestToServiceDialog({
       sourceRequestId: requestId,
       chargeContext: 'unknown',
       equipmentIds: [],
-    });
-    if (!result.success) {
+    }).catch(() => null);
+    if (!result?.success) {
       setError(
-        describeFailure(
-          result.error,
-          CONVERT_TO_SERVICE_ERROR_MESSAGES,
-          'Die Anfrage konnte nicht als Servicefall übernommen werden.',
-        ),
+        result
+          ? describeFailure(result.error, CONVERT_TO_SERVICE_ERROR_MESSAGES, NOT_CONVERTED)
+          : NOT_CONVERTED,
       );
       return;
     }
@@ -64,25 +56,17 @@ export function ConvertRequestToServiceDialog({
   });
   const isBusy = isPending || hasConverted;
   return (
-    <Dialog open onOpenChange={onOpenChange} pending={isBusy}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Anfrage als Servicefall übernehmen?</DialogTitle>
-          <DialogDescription>
-            Die ursprüngliche Kundenaussage, Dringlichkeit sowie Kunde, Ansprechpartner, Einsatzort und Anlage
-            bleiben erhalten. Die Anfrage kann danach nicht nochmals umgewandelt werden.
-          </DialogDescription>
-        </DialogHeader>
-        <ErrorText>{error}</ErrorText>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isBusy}>
-            Abbrechen
-          </Button>
-          <Button pending={isBusy} type="button" onClick={() => void run()} disabled={isBusy}>
-            {isBusy ? 'Übernimmt…' : 'Übernehmen'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={onOpenChange}
+      size="md"
+      title="Anfrage als Servicefall übernehmen?"
+      description="Die ursprüngliche Kundenaussage, Dringlichkeit sowie Kunde, Ansprechpartner, Einsatzort und Anlage bleiben erhalten. Die Anfrage kann danach nicht nochmals umgewandelt werden."
+      state={{
+        kind: 'ready',
+        content: <ErrorText>{error}</ErrorText>,
+        action: { label: 'Übernehmen', onClick: () => void run(), pending: isBusy, cancel: true },
+      }}
+    />
   );
 }
