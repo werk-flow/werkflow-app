@@ -161,8 +161,9 @@ test.describe('the dialog of one account', () => {
     await answerHeldWrite(page, null);
     await expect(page.getByRole('alert')).toContainText('Der Antrag ist gespeichert.');
     await expect(dialog(page)).toHaveCount(0);
-    // The next opening starts empty.
-    await openDialog(page);
+    // The next opening starts empty. By keyboard, because the banner covers the row's button for a moment.
+    await expect(row(page).getByRole('button', { name: 'Zeitkonto korrigieren' })).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(hours(page)).toHaveValue('');
   });
 
