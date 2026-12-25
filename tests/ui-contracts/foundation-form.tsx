@@ -402,6 +402,7 @@ const contacts = [
 
 function PlanningFields() {
   const [duration, setDuration] = useState('16');
+  const [durationEdits, setDurationEdits] = useState(0);
   const [priority, setPriority] = useState('');
   const [contact, setContact] = useState('jonas');
   const [people, setPeople] = useState<string[]>(['mara']);
@@ -444,8 +445,12 @@ function PlanningFields() {
         <Field density="form" label="Geschätzte Dauer">
           <DurationHoursInput
             value={duration}
-            onChange={setDuration}
+            onChange={(value) => {
+              setDuration(value);
+              setDurationEdits((edits) => edits + 1);
+            }}
             data-minutes={parseHoursInputToMinutes(duration)}
+            data-edits={durationEdits}
           />
         </Field>
       </FormPair>

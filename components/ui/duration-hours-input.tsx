@@ -105,7 +105,9 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
         value={value.replace('.', ',')}
         onChange={(e) => onChange(sanitizeDecimalInput(e.target.value))}
         onBlur={(e) => {
-          onChange(formatMinutesAsHoursInput(parseHoursInputToMinutes(value)));
+          // Leaving the field is no edit: callers stop their own suggestion at the first change.
+          const normalized = formatMinutesAsHoursInput(parseHoursInputToMinutes(value));
+          if (normalized !== value) onChange(normalized);
           onBlur?.(e);
         }}
         onKeyDown={(e) => {
