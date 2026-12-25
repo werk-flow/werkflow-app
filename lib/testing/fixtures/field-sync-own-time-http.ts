@@ -4,8 +4,11 @@
 // bound is invalid, a closed period's day reads as closed, a pending
 // Zeitkorrektur keeps its marker on a bearer request, which carries no cookie,
 // and each entry's correction source keeps its version until the office edits it.
+// The answer names the caller's employee record and the jobs of its entries, each
+// job only where the employee's Verlauf names it, so the phone can file a Zeitkorrektur.
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
+import { TIME_CORRECTION_REQUEST_KIND } from '@werkflow/contracts/operations';
 import { ownTimeSchema } from '@werkflow/contracts/own-time';
 import { addLocalDays, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import {
@@ -28,6 +31,12 @@ const otherEntry = '83000000-0000-4000-8000-000000000025';
 const foreignEntry = '83000000-0000-4000-8000-000000000026';
 const earlierEntry = '83000000-0000-4000-8000-000000000027';
 const correctionRequest = '83000000-0000-4000-8000-000000000031';
+const openJob = '83000000-0000-4000-8000-000000000081';
+const finishedOwnJob = '83000000-0000-4000-8000-000000000082';
+const finishedCorrectedJob = '83000000-0000-4000-8000-0000000000ab';
+const foreignJob = '83000000-0000-4000-8000-000000000084';
+const unnamedJob = '83000000-0000-4000-8000-000000000085';
+const untitledJob = '83000000-0000-4000-8000-000000000086';
 const novemberCalculation = '83000000-0000-4000-8000-000000000041';
 const now = '2026-12-04T10:00:00.000Z';
 const FROM = '2026-11-20';
@@ -78,7 +87,30 @@ const record = (id: string, userId: string) => ({
   personnel_onboarding_requirements: [],
 });
 
+const job = (
+  id: string,
+  fields: { job_number: string | null; title: string; status?: string; organization_id?: string },
+) => ({
+  id,
+  organization_id: ORGANIZATION_A,
+  description: 'HIDDEN-DESCRIPTION',
+  client_id: null,
+  project_id: null,
+  status: 'nicht_bearbeitet',
+  // Nobody is assigned: a person's own time names its job without an assignment.
+  job_assignments: [],
+  ...fields,
+});
+
 const world = installActionWorld({
+  jobs: [
+    job(openJob, { job_number: 'AUF-2026-81', title: 'Heizung warten' }),
+    job(finishedOwnJob, { job_number: 'AUF-2026-82', title: 'Bad sanieren', status: 'fertig' }),
+    job(finishedCorrectedJob, { job_number: 'AUF-2026-83', title: 'CORRECTED-ONLY', status: 'fertig' }),
+    job(foreignJob, { job_number: 'AUF-2026-84', title: 'FOREIGN-JOB', organization_id: ORGANIZATION_B }),
+    job(unnamedJob, { job_number: 'AUF-2026-85', title: 'UNNAMED-JOB' }),
+    job(untitledJob, { job_number: null, title: '  ' }),
+  ],
   employee_records: [record(callerRecord, CALLER_ID), record(otherRecord, OTHER_ID)],
   organization_members: [
     { organization_id: ORGANIZATION_A, user_id: CALLER_ID, role: 'employee' },
@@ -223,8 +255,10 @@ const world = installActionWorld({
 world.accessTokens.token = CALLER_ID;
 world.rpc = () => ({ data: [], error: null });
 const { GET, HEAD } = await import('@/app/api/field-sync/v1/time/route');
+const { POST } = await import('@/app/api/field-sync/v1/operations/route');
 const { getTimeEntries } = await import('@/lib/time-tracking/entry-read-actions');
 const { getTimeAccountOverview } = await import('@/lib/time-accounts/overview-queries');
+const { readEntityOptions } = await import('@/lib/jobs/option-server');
 
 function read(query = `from=${FROM}&to=${TO}`, headers: Record<string, string> = {}) {
   return GET(
@@ -455,5 +489,196 @@ const readAfter = await sourceOf(pendingEntry);
 assert.ok(readAfter);
 assert.deepEqual({ kind: readAfter.kind, id: readAfter.id }, { kind: readBefore.kind, id: readBefore.id });
 assert.notEqual(readAfter.version, readBefore.version, 'an office edit changes the version');
+// The answer names the caller's own employee record, never a coworker's.
+assert.equal(time.employeeRecordId, callerRecord, 'the caller’s own employee record');
+assert.ok(!rawTime.includes(otherRecord), 'own time withholds a coworker’s employee record');
+
+// No entry names a job, so no job is read.
+assert.deepEqual(time.jobs, []);
+world.failingTables.add('jobs');
+assert.equal((await read()).status, 200, 'no job read while no entry names a job');
+world.failingTables.delete('jobs');
+
+// The jobs of the range's entries, once each, in the order the entries name them.
+const nameJob = (entryId: string, jobId: string | null) => {
+  const row = tableRows(world, 'time_entries').find((item) => item.id === entryId);
+  assert.ok(row);
+  row.job_id = jobId;
+};
+nameJob(closedEntryIn, finishedOwnJob);
+nameJob(closedEntryOut, finishedOwnJob);
+nameJob(correctedEntry, openJob);
+nameJob(pendingEntry, foreignJob);
+nameJob(otherEntry, unnamedJob);
+nameJob(earlierEntry, unnamedJob);
+// An approved correction gave the caller time on a finished job none of their recorded time names.
+world.rpc = ({ name }) =>
+  name === 'read_time_correction_applications'
+    ? {
+        data: [
+          {
+            id: '83000000-0000-4000-8000-000000000091',
+            request_id: '83000000-0000-4000-8000-000000000092',
+            revision: 1,
+            applied_at: '2026-12-02T18:00:00.000Z',
+            applied_by: OTHER_ID,
+            source_fingerprint: 'fingerprint',
+            before_snapshot: null,
+            applied_snapshot: {
+              schemaVersion: 1,
+              facts: [
+                // The snapshot keeps the id as the device spelled it, and the database compares without case.
+                ['start', 'clock_in', '2026-12-01T07:00:00.000Z', finishedCorrectedJob.toUpperCase()],
+                ['switch', 'clock_in', '2026-12-01T09:00:00.000Z', untitledJob],
+                ['end', 'clock_out', '2026-12-01T15:00:00.000Z', untitledJob],
+              ].map(([factId, entryType, timestamp, jobId]) => ({
+                factId,
+                employeeRecordId: callerRecord,
+                userId: CALLER_ID,
+                entryType,
+                timestamp,
+                jobId,
+                activityKind: 'work',
+                isManual: true,
+              })),
+            },
+          },
+        ],
+        error: null,
+      }
+    : { data: [], error: null };
+const namedResponse = await read();
+assert.equal(namedResponse.status, 200, await namedResponse.clone().text());
+const rawNamed = await namedResponse.clone().text();
+const namedTime = ownTimeSchema.parse(await namedResponse.json());
+const entryJobIds = [...new Set(namedTime.entries.flatMap((item) => item.jobId ?? []))];
+assert.deepEqual(
+  entryJobIds,
+  [finishedOwnJob, finishedCorrectedJob, untitledJob, openJob, foreignJob],
+  'the entries name every job this case is about',
+);
+assert.deepEqual(
+  namedTime.jobs,
+  [
+    { id: finishedOwnJob, jobNumber: 'AUF-2026-82', title: 'Bad sanieren' },
+    { id: untitledJob, jobNumber: null, title: '' },
+    { id: openJob, jobNumber: 'AUF-2026-81', title: 'Heizung warten' },
+  ],
+  'each job once; none of another organization, none the Verlauf leaves out',
+);
+for (const leaked of ['FOREIGN-JOB', 'CORRECTED-ONLY', 'UNNAMED-JOB', 'HIDDEN-DESCRIPTION'])
+  assert.ok(!rawNamed.includes(leaked), `own time withholds ${leaked}`);
+// The employee's Verlauf labels exactly these jobs of the same entries (entry-history-read.ts).
+world.callerId = CALLER_ID;
+const verlauf = await readEntityOptions({
+  organizationId: ORGANIZATION_A,
+  kind: 'jobs',
+  purpose: 'time-correction',
+  selectedIds: entryJobIds,
+});
+assert.ok(verlauf.success);
+assert.deepEqual(
+  verlauf.selected.map((option) => option.value).toSorted(),
+  namedTime.jobs.map((item) => item.id).toSorted(),
+  'the Verlauf and the phone name the same jobs',
+);
+
+// A renamed job is new content: the phone's version no longer answers 304.
+asBearer('employee');
+const renamed = tableRows(world, 'jobs').find((row) => row.id === openJob);
+assert.ok(renamed);
+renamed.title = 'Heizung tauschen';
+const afterRename = await read(undefined, { 'if-none-match': `W/"${namedTime.version}"` });
+assert.equal(afterRename.status, 200, 'a new title changes the version');
+const renamedTime = ownTimeSchema.parse(await afterRename.json());
+assert.notEqual(renamedTime.version, namedTime.version);
+assert.equal(renamedTime.jobs.find((item) => item.id === openJob)?.title, 'Heizung tauschen');
+
+// Jobs that cannot be read fail the read, never as entries without names.
+world.failingTables.add('jobs');
+const withoutJobs = await read();
+assert.equal(withoutJobs.status, 503, 'a failed job read never reads as unnamed');
+assert.deepEqual(await withoutJobs.json(), { outcome: 'retry', code: 'unavailable' });
+world.failingTables.delete('jobs');
+
+// Admin and Büro get their own record and no job of another organization either.
+for (const role of ['admin', 'buero'] as const) {
+  asBearer(role);
+  const office = await readOwnTime();
+  assert.equal(office.employeeRecordId, callerRecord);
+  assert.ok(!office.jobs.some((item) => item.id === foreignJob || item.id === unnamedJob));
+  assert.equal(office.jobs.find((item) => item.id === untitledJob)?.title, '', `${role} gets no description`);
+}
+
+// A Zeitkorrektur built only from this answer passes `time.correction_request`.
+asBearer('employee');
+const applications = world.rpc;
+world.rpc = (call) =>
+  call.name === 'create_time_correction_request'
+    ? {
+        data: {
+          requestId: '83000000-0000-4000-8000-000000000093',
+          status: 'submitted',
+          replayed: false,
+        },
+        error: null,
+      }
+    : applications(call);
+const phoneTime = await readOwnTime();
+const forgottenJob = phoneTime.jobs.find((item) => item.id === openJob);
+assert.ok(phoneTime.employeeRecordId && forgottenJob);
+const operationId = '83000000-0000-4000-8000-000000000094';
+const fact = (factId: string, entryType: string, timestamp: string) => ({
+  factId,
+  employeeRecordId: phoneTime.employeeRecordId,
+  entryType,
+  timestamp,
+  jobId: forgottenJob.id,
+  activityKind: 'work',
+});
+const filed = await POST(
+  new Request('http://localhost/api/field-sync/v1/operations', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer token' },
+    body: JSON.stringify({
+      operations: [
+        {
+          operationId,
+          kind: TIME_CORRECTION_REQUEST_KIND,
+          capturedAt: now,
+          sentAt: now,
+          organizationId: phoneTime.organizationId,
+          actorUserId: phoneTime.userId,
+          payload: {
+            subjectEmployeeRecordId: phoneTime.employeeRecordId,
+            kind: 'missed_clock',
+            reason: 'Einstempeln vergessen',
+            source: null,
+            proposedFacts: [
+              fact('start', 'clock_in', '2026-12-02T07:00:00+01:00'),
+              fact('end', 'clock_out', '2026-12-02T15:30:00+01:00'),
+            ],
+          },
+        },
+      ],
+    }),
+  }),
+);
+assert.deepEqual(
+  await filed.json(),
+  { results: [{ operationId, outcome: 'accepted', code: 'accepted' }] },
+  'a request built from the own-time answer is filed',
+);
+const filedCall = world.rpcCalls.find((call) => call.name === 'create_time_correction_request');
+assert.equal(filedCall?.args.p_subject_employee_record_id, callerRecord);
+
+// A member without an employee record reads their entries and no record.
+const employeeRecords = tableRows(world, 'employee_records');
+world.tables.employee_records = employeeRecords.filter((row) => row.id !== callerRecord);
+world.rpc = () => ({ data: [], error: null });
+const withoutRecord = await readOwnTime();
+assert.equal(withoutRecord.employeeRecordId, null, 'no employee record reads as null');
+assert.equal(withoutRecord.entries.length, 4);
+world.tables.employee_records = employeeRecords;
 setSystemTime();
 console.info('own time invariants passed');
