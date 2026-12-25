@@ -970,6 +970,32 @@ test('„Verwerfen“ asks once more, then deletes the unsent events for good an
   expect(recorded(server)).toHaveLength(1);
 });
 
+test('a discard the device refuses gives the focus back to its confirmation, not to the dialog behind it', async ({
+  page,
+}) => {
+  const server = await mountClock(page, CLOCKED_OUT_STATE);
+  await startWithoutNetwork(page, server);
+  await page.getByRole('button', { name: 'Abmelden prüfen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Noch nicht übertragen', exact: true });
+  // The failed send leaves its error in the dialog; the discard takes it away, and the dialog catches the focus.
+  await expect(dialog).toContainText('Noch nicht alles ist übertragen.');
+  await dialog.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+  await page.evaluate(() => {
+    const refuse = () => {
+      throw new Error('The browser refused the storage.');
+    };
+    Object.defineProperty(window, 'indexedDB', { value: { open: refuse } });
+    IDBDatabase.prototype.transaction = refuse;
+  });
+  const confirmation = page.getByRole('alertdialog', { name: 'Nicht Übertragenes verwerfen?' });
+  const discard = confirmation.getByRole('button', { name: 'Endgültig verwerfen', exact: true });
+
+  await discard.press('Enter');
+
+  await expect(confirmation).toContainText('Der Speicher deines Geräts hat nicht geantwortet.');
+  await expect(discard).toBeFocused();
+});
+
 test('„Verwerfen“ deletes only what the person was shown: an action kept since the question stays and is asked about', async ({
   page,
 }) => {

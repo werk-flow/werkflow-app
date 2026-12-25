@@ -9,7 +9,8 @@ const PENDING_LAYER = '[role="dialog"][data-pending], [role="alertdialog"][data-
  * body, or Radix's trap onto the layer's frame. A refused request leaves the layer open: a keyboard user
  * stood on the frame, which showed the focus ring, and the next Tab began at the first field again. So the
  * focus returns to that control when `pending` ends. A handler that focused another control, such as the
- * refused field, and a person who moved on meanwhile keep their place.
+ * refused field, and a person who moved on meanwhile keep their place. The dialog behind an open
+ * confirmation can catch the focus too; it is hidden from everyone then, so nobody moved there.
  *
  * Returns the `onFocus` of the layer's content. It remembers the focused control, because Chromium drops
  * the focus as soon as React disables the control, before any effect can look.
@@ -29,7 +30,8 @@ export function useFocusAfterPending(pending: boolean): (event: FocusEvent<HTMLE
     const { control, layer } = held.current;
     held.current = null;
     const active = document.activeElement;
-    const lost = active === document.body || active === layer;
+    const lost =
+      !active || active === document.body || active === layer || active.closest('[aria-hidden="true"]');
     if (!lost || layer.getAttribute('data-state') !== 'open') return;
     if (control.isConnected && !control.matches(':disabled')) control.focus({ preventScroll: true });
   }, [pending]);
