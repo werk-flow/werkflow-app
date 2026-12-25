@@ -31,8 +31,6 @@ export function useUnifiedAuftraegeProjectEntry({
   const childJobs = childPage.jobs;
   const clientMap = { ...initialClientMap, ...childPage.clientMap };
   const jobAssignmentMap = { ...initialAssignmentMap, ...childPage.assignmentMap };
-  const progress =
-    project.jobCount > 0 ? Math.round((project.completedJobCount / project.jobCount) * 100) : 0;
   const trafficLight = calculateTrafficLightFromCounts(project, project.jobCount, project.completedJobCount);
 
   // A paged child list is one page, never the project's assignee universe.
@@ -48,7 +46,6 @@ export function useUnifiedAuftraegeProjectEntry({
     childJobs,
     clientMap,
     jobAssignmentMap,
-    progress,
     trafficLight,
     allProjectUserIds,
     hasActiveWork,

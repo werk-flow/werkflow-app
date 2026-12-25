@@ -17,7 +17,7 @@ export function ListResultRow({ title, actions, ...row }: Row) {
     <ListResultFrame
       {...row}
       title={
-        <span className={cn('min-w-0 flex-1 font-semibold', link ? 'truncate' : 'wrap-anywhere')}>
+        <span className={cn('min-w-0 flex-1 text-sm font-semibold', link ? 'truncate' : 'wrap-anywhere')}>
           {title}
         </span>
       }

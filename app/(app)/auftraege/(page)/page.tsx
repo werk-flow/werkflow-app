@@ -37,7 +37,7 @@ async function AuftraegeData({
     archived: parseJobListQuery(params, 'archived', initialVisibleColumns, direction),
   };
   const result = await Promise.all([
-    loadJobListPage(queries),
+    loadJobListPage(queries, true),
     getOrgMembersForUser(activeOrgId, userId),
   ]).catch(() => null);
   if (!result || !result[1].success) return <RegionLoadError title="Aufträge konnten nicht geladen werden" />;

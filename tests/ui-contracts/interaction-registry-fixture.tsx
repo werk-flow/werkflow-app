@@ -1,7 +1,9 @@
 import { FoundationRecord } from './foundation-record';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { Section } from '@/components/shared/section';
-import { RecordCardTitle } from '@/components/auftraege/list/record-card-title';
+import { phoneStatus } from '@/components/auftraege/list/unified-auftraege-display';
+import { StatusPill } from '@/components/ui/badge';
+import { ListResultRow } from '@/components/shared/list-rows';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
@@ -155,19 +157,16 @@ export function InteractionRegistryFixture() {
         <Field label="Name">
           <Input />
         </Field>
-        <ListRow interactive onClick={() => undefined} className="mt-3">
-          <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <span className="max-w-[55%] shrink-0 truncate tabular-nums text-xs text-muted-foreground">
-              AUF-2026-000412-Heizungsanlage-Untergeschoss
-            </span>
-            <RecordCardTitle
-              title="Wartung Heizkreisverteiler Untergeschoss Heizungsraumzuleitungserneuerungsarbeiten mit Druckprüfung"
-              href="#auftrag"
-              pending={false}
-              active={false}
-            />
-          </div>
-        </ListRow>
+        <ListResultRow
+          title="Wartung Heizkreisverteiler Untergeschoss Heizungsraumzuleitungserneuerungsarbeiten mit Druckprüfung"
+          link={{ href: '#auftrag' }}
+          status={phoneStatus(
+            <StatusPill domain="job" state="fertig">
+              Fertig
+            </StatusPill>,
+          )}
+          meta={<span className="wrap-anywhere">AUF-2026-000412-Heizungsanlage-Untergeschoss</span>}
+        />
       </section>
       {/* `will-change-transform` makes the section the fixed banner's containing block, so it covers no other control. */}
       <section aria-label="Hinweis" className="relative h-32 will-change-transform">

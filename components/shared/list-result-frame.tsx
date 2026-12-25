@@ -30,6 +30,12 @@ export function ListEndControl({ children }: { children: ReactNode }) {
   );
 }
 
+const subtitleSkeleton = (
+  <div className="mt-0.5 py-0.5">
+    <Skeleton className="h-3 w-2/3" />
+  </div>
+);
+
 /** A disclosure, the record and its actions have independent hit areas. */
 export function ListResultFrame({
   title,
@@ -50,7 +56,7 @@ export function ListResultFrame({
       <div className="flex items-center gap-3">
         {loading ? (
           <div className="min-w-0 flex-1">
-            <Skeleton className="h-6 w-2/3" />
+            <Skeleton className="h-5 w-2/3" />
           </div>
         ) : (
           title
@@ -65,7 +71,7 @@ export function ListResultFrame({
       </div>
       {subtitle &&
         (loading ? (
-          <Skeleton className="mt-0.5 h-4 w-2/3" />
+          subtitleSkeleton
         ) : (
           <div className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</div>
         ))}
@@ -79,7 +85,7 @@ export function ListResultFrame({
           >
             {meta}
           </div>
-          {loading && <Skeleton className="absolute top-1/2 left-0 h-4 w-1/2 -translate-y-1/2" />}
+          {loading && <Skeleton className="absolute top-1/2 left-0 h-3 w-1/2 -translate-y-1/2" />}
         </div>
       )}
     </>
