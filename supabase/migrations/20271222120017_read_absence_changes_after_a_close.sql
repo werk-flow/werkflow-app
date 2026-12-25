@@ -40,7 +40,8 @@ language sql stable security invoker set search_path = '' as $$
   from changes
   cross join lateral (
     -- From the first to the last day the payload names. Every day when it does
-    -- not say, so the app decides. Ending a report names its two ends alone.
+    -- not say, so the app decides. Ending a report names its two ends alone; with
+    -- any other key a missing start is a day that cannot be read.
     select
       case when bool_and(side.readable) then min(coalesce(side.first_day, side.last_day))
         else '-infinity'::date end as first_day,
@@ -52,7 +53,10 @@ language sql stable security invoker set search_path = '' as $$
         case when pg_input_is_valid(days ->> 'end_date', 'date') then (days ->> 'end_date')::date end as last_day,
         coalesce(
           (pg_input_is_valid(days ->> 'start_date', 'date')
-            or (changes.event_payload ? 'before' and not days ? 'start_date'))
+            or jsonb_build_object('before', changes.event_payload -> 'before', 'after', changes.event_payload -> 'after')
+              = jsonb_build_object(
+                'before', jsonb_build_object('end_date', changes.event_payload #> '{before,end_date}'),
+                'after', jsonb_build_object('end_date', changes.event_payload #> '{after,end_date}')))
           and (pg_input_is_valid(days ->> 'end_date', 'date') or days -> 'end_date' = 'null'),
           false
         ) as readable

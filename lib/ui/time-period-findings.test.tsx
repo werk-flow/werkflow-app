@@ -209,7 +209,7 @@ describe('absences a closed month misses', () => {
   test('an Admin reads how to reopen the month, Büro whom to ask', () => {
     const admin = card(closed(DIFFERENCES, true), TITLE);
     const office = card(closed(DIFFERENCES, false), TITLE);
-    expect(admin).toContain('Öffne dann diesen Monat wieder und bereite ihn neu vor.');
+    expect(admin).toContain('Öffne dann diesen Monat wieder und bereite ihn für den Abschluss neu vor.');
     expect(admin).not.toContain('Bitte einen Admin');
     expect(office).toContain('Bitte einen Admin, den Monat wieder zu öffnen.');
     expect(office).not.toContain('Öffne dann diesen Monat wieder');
