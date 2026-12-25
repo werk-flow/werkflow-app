@@ -583,17 +583,20 @@ const expectedPeople = async (action: () => Promise<{ success: boolean }>, chang
   assert.ok(typeof saved === 'object' && saved !== null && 'expectedEmployeeRecordIds' in saved);
   return saved.expectedEmployeeRecordIds;
 };
+const saves: ((
+  changes?: Parameters<typeof updatePlanningCalendarEntry>[1],
+) => Promise<{ success: boolean }>)[] = [move, reschedule];
 const nobody = () => {
   world.tables.planning_occurrence_assignments = [];
 };
-for (const save of [move, reschedule]) {
+for (const save of saves) {
   assert.deepEqual(await expectedPeople(() => save()), [erik, mehmet]);
   assert.deepEqual(await expectedPeople(() => save({ selectedEmployeeRecordIds: [erik] })), [erik, mehmet]);
   assert.deepEqual(await expectedPeople(() => save(), nobody), []);
 }
 
 // The write refuses a visit that changed after it was read.
-for (const save of [move, reschedule]) {
+for (const save of saves) {
   const stale = await run(
     () => save(),
     () => {

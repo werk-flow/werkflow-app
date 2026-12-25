@@ -278,6 +278,11 @@ function occurrenceUpdateFailure(message: string): string {
   return 'update_failed';
 }
 
+/** The people a save read on its visit. The write must still find them: a team edit changes them without a new version. */
+function expectedPeople(rows: readonly { employee_record_id: string }[]) {
+  return { expectedEmployeeRecordIds: rows.map((row) => row.employee_record_id) };
+}
+
 export async function updatePlanningCalendarEntry(
   occurrenceId: string,
   rawInput: UpdatePlanningCalendarInput,
@@ -306,7 +311,6 @@ export async function updatePlanningCalendarEntry(
     return { success: false as const, error: 'not_found' };
   }
   // After the version, never beside it: people read before a newer version would pass its check and undo a change.
-  // A team edit changes them without a new version, so the save also names the people it read.
   const [{ data: currentAssignments, error: assignmentError }, selection] = await Promise.all([
     admin
       .from('planning_occurrence_assignments')
@@ -348,10 +352,7 @@ export async function updatePlanningCalendarEntry(
       p_actor_id: auth.context.userId,
       p_occurrence_id: occurrenceId,
       p_expected_version: occurrence.version,
-      p_occurrence: {
-        ...edit.materialized,
-        expectedEmployeeRecordIds: currentAssignments.map((assignment) => assignment.employee_record_id),
-      },
+      p_occurrence: { ...edit.materialized, ...expectedPeople(currentAssignments) },
       p_assignments: assignments,
       ...assessmentArgs(assessment, input.overrideReason),
     }),
@@ -397,8 +398,7 @@ async function resolveSeriesRescheduleAssignments(
 ): Promise<
   ActionResult<{
     people: ReturnType<typeof splitSourceAssignments>;
-    /** The people on the visit as read, which the save must still find there. */
-    expectedEmployeeRecordIds: string[];
+    expected: ReturnType<typeof expectedPeople>;
     /** The selected people's records, when the edit selects them. */
     records: AssessedRecord[] | undefined;
   }>
@@ -421,7 +421,7 @@ async function resolveSeriesRescheduleAssignments(
     people: selection.selected
       ? { teamIds: [], directAssignments: selection.selected.assignments }
       : splitSourceAssignments(assignmentRows),
-    expectedEmployeeRecordIds: assignmentRows.map((assignment) => assignment.employee_record_id),
+    expected: expectedPeople(assignmentRows),
     records: selection.selected?.records,
   };
 }
@@ -510,7 +510,7 @@ export async function reschedulePlanningSeries(
       p_series: {
         ...plan.draft,
         generatedThroughLocal: occurrences.at(-1)?.identityOriginalStartLocal ?? null,
-        expectedEmployeeRecordIds: resolution.expectedEmployeeRecordIds,
+        ...resolution.expected,
       },
       p_occurrences: occurrences,
       p_assignments: assignments,
