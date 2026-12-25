@@ -326,7 +326,7 @@ function SeriesRow({
       kinds={kinds}
     >
       {canEdit && (
-        <FormDisclosure label="Bearbeiten" key={editing}>
+        <FormDisclosure label="Bearbeiten" labelSuffix={`, Nummernkreis ${series.name}`} key={editing}>
           {/* A new Berlin year or new saved values mount a new form, so last year's number never saves. */}
           <SeriesEditor
             key={`${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}`}

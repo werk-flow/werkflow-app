@@ -78,7 +78,8 @@ test('a series that issued an invoice locks its format and is never removed; its
   const row = page.getByRole('listitem').filter({ hasText: LONG_NAME });
   await expect(row).toContainText('Inaktiv');
   await expect(row).toContainText('Für keine Rechnungsart');
-  await row.getByRole('button', { name: 'Bearbeiten' }).click();
+  // Every row has its own name for the same visible word.
+  await page.getByRole('button', { name: `Bearbeiten, Nummernkreis ${LONG_NAME}`, exact: true }).click();
   await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
   await expect(row).toContainText('bleiben Präfix, Jahr, Stellen und Nummer fest');
   for (const label of ['Präfix', 'Mindestens Stellen', 'Nächste Nummer'])
