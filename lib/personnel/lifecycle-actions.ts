@@ -409,37 +409,39 @@ type PersonnelUploadActor = {
   admin: AdminClient;
   organizationId: string;
   actorId: string;
-  affectedUserId: string | null;
 };
 
 /**
  * Who may upload a personnel document: an Admin for any access class, Büro
- * for standard files, and the employee for their own health evidence.
+ * for standard files, and everyone, Büro included, for their own health
+ * evidence. A failed read says nothing about the permission.
  */
 async function requirePersonnelUploadActor(request: {
   employeeRecordId: string;
   accessClass: PersonnelDocumentAccessClass;
 }): Promise<PersonnelUploadActor | ActionFailure> {
   const manager = await requireManagerRecord(request.employeeRecordId);
+  if (!manager.success && manager.error === 'load_failed') return manager;
   if (manager.success) {
-    if (request.accessClass !== 'personnel_standard' && !canAdminister(manager.role)) {
-      return { success: false, error: 'not_authorized' };
-    }
-    const { admin, organizationId, actorId, userId } = manager;
-    return { success: true, admin, organizationId, actorId, affectedUserId: userId };
+    const { admin, organizationId, actorId, userId, role } = manager;
+    const allowed =
+      canAdminister(role) ||
+      request.accessClass === 'personnel_standard' ||
+      (request.accessClass === 'health_evidence' && userId === actorId);
+    if (!allowed) return { success: false, error: 'not_authorized' };
+    return { success: true, admin, organizationId, actorId };
   }
   const self = await getSelfContext();
+  if (!self.success && self.error === 'load_failed') return self;
   if (
     !self.success ||
     self.employeeRecordId !== request.employeeRecordId ||
     request.accessClass !== 'health_evidence'
   ) {
-    // A failed read says nothing about the permission.
-    const unread = [manager, self].some((context) => !context.success && context.error === 'load_failed');
-    return { success: false, error: unread ? 'load_failed' : 'not_authorized' };
+    return { success: false, error: 'not_authorized' };
   }
   const { admin, organizationId, actorId } = self;
-  return { success: true, admin, organizationId, actorId, affectedUserId: actorId };
+  return { success: true, admin, organizationId, actorId };
 }
 
 export type OwnPersonnelActions = {
