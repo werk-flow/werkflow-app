@@ -23,7 +23,7 @@ import { openTimeAccountRows } from './open-time-account';
 export type Row = Record<string, unknown>;
 type Kind = 'work' | 'break';
 
-export const id = (suffix: number) => `11780000-0000-4000-8000-${String(suffix).padStart(12, '0')}`;
+export const id = (suffix: number) => `a1780000-0000-4000-8000-${String(suffix).padStart(12, '0')}`;
 let created = 1000;
 export const newId = () => id((created += 1));
 export const [workerId, workerRecordId, adminId, adminRecordId, jobId] = [id(1), id(2), id(3), id(4), id(5)];

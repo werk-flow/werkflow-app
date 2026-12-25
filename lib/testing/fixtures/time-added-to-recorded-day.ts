@@ -123,13 +123,19 @@ const breakEndAt = (time: string) => ({
 type ByHand = Awaited<ReturnType<typeof addManualEntry>>;
 
 /** „Zeit nachtragen“ by the person at a time of the day. */
-const byHand = (time: string, ...entries: Entry[]): Promise<ByHand> => byHandOf('employee', time, entries);
-async function byHandOf(person: 'employee' | 'admin', time: string, entries: Entry[]): Promise<ByHand> {
+const byHand = (time: string, ...entries: Entry[]): Promise<ByHand> =>
+  byHandFor(workerId, 'employee', time, entries);
+async function byHandFor(
+  targetUserId: string,
+  caller: 'employee' | 'admin',
+  time: string,
+  entries: Entry[],
+): Promise<ByHand> {
   goTo(time);
-  as(person);
+  as(caller);
   const result = await addManualEntry({
     organizationId: ORGANIZATION_A,
-    targetUserId: person === 'admin' ? adminId : workerId,
+    targetUserId,
     entries: entries.map(([entryType, wallTime]) => ({ entryType, timestamp: at(wallTime) })),
   });
   storeDefaults();
@@ -237,6 +243,14 @@ const cases: Record<string, Case> = {
     await LIVE_DAY();
     return decide(await byHand('16:00', ['clock_in', '11:00'], ['clock_out', '12:00']), 'approved');
   },
+  'by hand inside ended work, by the office with the id in capital letters': async () => {
+    await LIVE_DAY();
+    const pair: Entry[] = [
+      ['clock_in', '11:00'],
+      ['clock_out', '12:00'],
+    ];
+    return decide(await byHandFor(workerId.toUpperCase(), 'admin', '16:00', pair), 'approved');
+  },
   'by hand inside a clocked break': async () => {
     await LIVE_DAY();
     return decide(await byHand('16:00', ['clock_in', '08:05'], ['clock_out', '08:25']), 'approved');
@@ -316,7 +330,7 @@ const cases: Record<string, Case> = {
       ['clock_out', '10:00'],
     ];
     const own = await decide(await byHand('16:00', ...pair), 'approved');
-    return [own, await decide(await byHandOf('admin', '16:00', pair), 'approved')];
+    return [own, await decide(await byHandFor(adminId, 'admin', '16:00', pair), 'approved')];
   },
   'by hand, filed before this rule, over clocked work': async () => {
     await LIVE_DAY();
