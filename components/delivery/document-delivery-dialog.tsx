@@ -8,7 +8,7 @@ import {
   type DeliveryEmptyCopy,
   type RetryDelivery,
 } from '@/components/delivery/delivery-entry-list';
-import { MailFields, mailErrors, sendBanner } from '@/components/delivery/mail-fields';
+import { MailFields, mailErrors, sendBanner, waitingField } from '@/components/delivery/mail-fields';
 import { openerId, useStepFocus, type Step } from '@/components/delivery/use-step-focus';
 import { FormBody } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
@@ -148,16 +148,14 @@ function EmailStep({
         sections: [
           {
             fields: (
-              <>
-                {sentBefore && <p className="text-sm text-muted-foreground">{sentBefore}</p>}
-                {/* The fields keep the pressed mail until its answer, so a lost answer is pressed again unchanged. */}
-                <MailFields
-                  density="form"
-                  form={form}
-                  errors={errors}
-                  change={isPending ? () => undefined : change}
-                />
-              </>
+              <MailFields
+                density="form"
+                form={form}
+                errors={errors}
+                change={change}
+                sentBefore={sentBefore}
+                waiting={isPending}
+              />
             ),
           },
         ],
@@ -225,10 +223,10 @@ function ManualStep({
                 description="Zum Beispiel „per Post am 21.11.“"
               >
                 <Input
+                  {...waitingField(isPending)}
                   value={note.value}
                   onChange={(event) => note.set(event.target.value)}
                   maxLength={DELIVERY_LIMITS.note}
-                  readOnly={isPending}
                 />
               </Field>
             ),

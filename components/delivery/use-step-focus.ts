@@ -6,11 +6,14 @@ export type Step = 'overview' | 'email' | 'manual';
 /** The button among the sends that opens a step. */
 export const openerId = (step: Exclude<Step, 'overview'>) => `delivery-open-${step}`;
 
+/** The email step's note about what the recipient may already have. */
+export const SENT_BEFORE_ID = 'delivery-sent-before';
+
 /**
  * A step, a running request and a settled read replace or disable the pressed control, which would drop
  * the focus onto the dialog's frame. It goes on to the step's first field or, among the sends, to a failed
  * read's retry, the button that opened the last step or the first one shown: a phone hides „Schließen“.
- * A step that just opened stays at its top, so a short screen shows the note above its first field.
+ * An email step that just opened stays at its top, so a short screen shows the note above its first field.
  */
 export function useStepFocus(
   frameRef: RefObject<HTMLDivElement | null>,
@@ -46,7 +49,10 @@ export function useStepFocus(
     }[shown];
     for (const target of targets) {
       const control = [...frame.querySelectorAll<HTMLElement>(target)].find((item) => item.checkVisibility());
-      if (control) return control.focus({ preventScroll: entered });
+      if (control)
+        return control.focus({
+          preventScroll: entered && frame.querySelector(`#${SENT_BEFORE_ID}`) !== null,
+        });
     }
   }, [frameRef, shown, step, busy]);
 }

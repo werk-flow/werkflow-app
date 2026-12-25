@@ -1,7 +1,8 @@
 'use client';
 
-import { Field, type FieldProps } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { SENT_BEFORE_ID } from '@/components/delivery/use-step-focus';
+import { Field, useFieldContext, type FieldProps } from '@/components/ui/field';
+import { Input, type InputProps } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
   DELIVERY_LIMITS,
@@ -41,19 +42,46 @@ export function sendBanner(
     : { variant: 'info', message: `${document} wird versendet.` };
 }
 
-/** Recipient, subject and text of the email. */
+/** A field that waits for its send's answer looks like a disabled one; it keeps the focus and its value. */
+export const waitingField = (waiting: boolean) => ({
+  readOnly: waiting,
+  className: waiting ? 'border-border bg-muted text-muted-foreground' : undefined,
+});
+
+/** The recipient is read with the note above it, beside the field's own problem and counter. */
+function RecipientInput({ noteId, ...props }: InputProps & { noteId: string | undefined }) {
+  const field = useFieldContext();
+  return (
+    <Input
+      {...props}
+      aria-describedby={[field?.describedBy, noteId].filter(Boolean).join(' ') || undefined}
+    />
+  );
+}
+
+/** Recipient, subject and text of the email, below what the recipient may already have. */
 export function MailFields({
   form,
   errors,
   change,
+  sentBefore = null,
+  waiting = false,
   ...fieldProps
 }: Pick<FieldProps, 'density'> & {
   form: DeliveryMailDefaults;
   errors: Record<string, string | undefined>;
   change: (patch: Partial<DeliveryMailDefaults>) => void;
+  sentBefore?: string | null;
+  /** The email is being sent: its fields keep it until the answer, so a lost answer is pressed again unchanged. */
+  waiting?: boolean;
 }) {
   return (
     <>
+      {sentBefore && (
+        <p id={SENT_BEFORE_ID} className="text-sm text-muted-foreground">
+          {sentBefore}
+        </p>
+      )}
       <Field
         {...fieldProps}
         label="Empfänger"
@@ -61,7 +89,9 @@ export function MailFields({
         required
         error={errors['delivery-recipient']}
       >
-        <Input
+        <RecipientInput
+          {...waitingField(waiting)}
+          noteId={sentBefore ? SENT_BEFORE_ID : undefined}
           type="email"
           autoComplete="email"
           value={form.recipient}
@@ -78,6 +108,7 @@ export function MailFields({
         error={errors['delivery-subject']}
       >
         <Input
+          {...waitingField(waiting)}
           value={form.subject}
           onChange={(event) => change({ subject: event.target.value })}
           maxLength={DELIVERY_LIMITS.subject}
@@ -86,6 +117,7 @@ export function MailFields({
       </Field>
       <Field {...fieldProps} label="Nachricht (optional)" htmlFor="delivery-text">
         <Textarea
+          {...waitingField(waiting)}
           value={form.text}
           onChange={(event) => change({ text: event.target.value })}
           maxLength={DELIVERY_LIMITS.text}
