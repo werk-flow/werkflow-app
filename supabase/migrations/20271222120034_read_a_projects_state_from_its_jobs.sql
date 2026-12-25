@@ -1,4 +1,4 @@
--- Every function that decides by a project's state reads the one rule
+-- Five functions that decide by a project's state read the one rule
 -- (werk-flow/werkflow-planning#1255).
 --
 -- A project without its own state takes its state from its jobs, and the project
@@ -17,7 +17,10 @@
 -- The four that write lock the project, then its jobs through try_hold_project_jobs,
 -- and read the state in a later statement. A job that is being saved at that
 -- moment refuses the call: with work_transition_stale_version for the state and
--- for parking, with work_state_changing for a reservation and an order.
+-- for parking, with work_state_changing for a reservation and an order. Parking
+-- also writes the open jobs, so it takes the stronger lock at once: raising a share
+-- lock later waits for a visit or a time entry that refers to the job, while that
+-- save waits for the share lock.
 --
 -- A project with its own state and one without jobs keep their behaviour. An old
 -- status no longer outvotes the jobs of a project without its own state.
@@ -29,10 +32,12 @@
 -- Holds every job that decides the state of a project without its own state, or
 -- answers false when one of them is being changed. The caller holds the project.
 -- It never waits: other functions lock a job, then its project, so waiting here
--- could deadlock. A row that only refers to a job (for key share) is no conflict.
+-- could deadlock. A row that only refers to a job (for key share) is no conflict,
+-- unless the caller goes on to write the jobs (p_for_update).
 create function app_private.try_hold_project_jobs(
   p_organization_id uuid,
-  p_project_id uuid
+  p_project_id uuid,
+  p_for_update boolean default false
 )
 returns boolean language plpgsql security definer set search_path = ''
 as $$
@@ -41,16 +46,23 @@ begin
   where project.id = p_project_id and project.organization_id = p_organization_id
     and project.execution_state_override is null;
   if not found then return true; end if;
-  perform 1 from public.jobs job
-  where job.project_id = p_project_id and job.organization_id = p_organization_id
-  order by job.id
-  for share nowait;
+  if p_for_update then
+    perform 1 from public.jobs job
+    where job.project_id = p_project_id and job.organization_id = p_organization_id
+    order by job.id
+    for update nowait;
+  else
+    perform 1 from public.jobs job
+    where job.project_id = p_project_id and job.organization_id = p_organization_id
+    order by job.id
+    for share nowait;
+  end if;
   return true;
 exception when lock_not_available then
   return false;
 end;
 $$;
-revoke all on function app_private.try_hold_project_jobs(uuid, uuid)
+revoke all on function app_private.try_hold_project_jobs(uuid, uuid, boolean)
   from public, anon, authenticated, service_role;
 
 create or replace function public.transition_work_execution_p1_15(
@@ -334,8 +346,9 @@ begin
     if v_project.execution_version <> p_expected_execution_version then
       raise exception 'work_transition_stale_version';
     end if;
-    -- Without its own state the project follows its jobs, so they are held as well.
-    if not app_private.try_hold_project_jobs(p_organization_id, v_project.id)
+    -- Without its own state the project follows its jobs, so they are held as well,
+    -- with the lock the loop below takes to park them.
+    if not app_private.try_hold_project_jobs(p_organization_id, v_project.id, p_for_update => true)
     then raise exception 'work_transition_stale_version'; end if;
     if app_private.resolve_project_execution_state(v_project.id)
       in ('execution_complete', 'handed_over', 'cancelled') then

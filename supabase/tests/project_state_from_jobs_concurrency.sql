@@ -4,7 +4,8 @@
 -- 1. Its last open job is being cancelled: a change by hand, parking, a
 --    reservation and a purchase order are each refused at once.
 -- 2. A row that only refers to a job is being added: the reservation and the
---    order go through at once.
+--    order go through at once. Parking writes the job too, so it is refused at
+--    once instead of waiting for that row.
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -168,6 +169,10 @@ begin
     ('12551000-0000-4000-8000-000000000010', '12551000-0000-4000-8000-000000000052',
      '12551000-0000-4000-8000-000000000020', 3)
   $line$);
+  v_end := pg_temp.end_of_call('parking');
+  if strpos(v_end, 'work_transition_stale_version') = 0 then
+    raise exception 'the parking beside a new row that refers to a job ended with %', v_end;
+  end if;
   foreach v_call in array array['reservation', 'order'] loop
     v_end := pg_temp.end_of_call(v_call);
     if v_end is distinct from 'OK' then
