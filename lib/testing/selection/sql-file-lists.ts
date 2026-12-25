@@ -108,6 +108,20 @@ export const INVOICE_PAYMENT_SQL_FILES: readonly string[] = [
   'supplier_invoice_payments.sql',
 ];
 
+/** Prices of a Leistung and what an offer draws from the catalog (`sql:leistung-prices`). */
+export const LEISTUNG_PRICE_SQL_FILES: readonly string[] = [
+  'leistung_prices.sql',
+  'client_price_conditions.sql',
+  'offer_packages.sql',
+  'offer_text_blocks.sql',
+];
+
+/** The account mapping and the fixed batches for the accountant, also with two sessions at once (`sql:accounting-exports`). */
+export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
+  'accounting_exports.sql',
+  'accounting_exports_concurrency.sql',
+];
+
 /**
  * A supplier invoice's record, its comparison with orders and receipts, and its expected credits, alone and
  * with two sessions at once (`sql:supplier-invoices`).
