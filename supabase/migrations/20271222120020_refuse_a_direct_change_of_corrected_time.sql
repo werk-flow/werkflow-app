@@ -304,14 +304,16 @@ begin
   )
   select array_agg(added_entries.id) into v_added_ids from added_entries;
 
-  -- The work after a new break keeps the job of the work the break interrupts.
+  -- The work after a new break keeps the job of the work the break interrupts,
+  -- also of work recorded after the caller read the block.
   -- The job is set after the insert: transition_work_on_time_start runs on an
   -- insert, and would start the job again or refuse a finished one. The work
   -- itself is not new.
   update public.time_entries break_end
   set job_id = (
     select work.job_id from public.time_entries work
-    where work.organization_id = p_organization_id and work.id = any(v_block_ids)
+    where work.organization_id = p_organization_id and work.user_id = p_user_id
+      and work.id <> all(v_added_ids)
       and work.entry_type in ('clock_in', 'break_end')
       and work.status not in ('rejected', 'pending_delete')
       and work.timestamp < break_end.timestamp
