@@ -65,13 +65,20 @@ test('„Neuer Link“ keeps a refused name and number, then offers the finished
   await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
   await expect(form.getByText('Die Telefonnummer ist zu kurz. Prüf sie bitte noch mal.')).toBeVisible();
   await form.getByRole('textbox', { name: 'Handynummer' }).fill('0170/5550109');
-  await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
+  await form.getByRole('textbox', { name: 'Handynummer' }).press('Enter');
   await expectHeldWrite(page, 'create');
   await answerHeldWrite(page, 'too_many_attempts');
   await expect(form.getByRole('alert')).toContainText('in 24 Stunden 500 Links erstellt');
   await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('Erika Beispiel');
+  // A look at the number rewrites it as it was sent. The repeat is the same attempt, so it adds no second customer.
+  await form.getByRole('textbox', { name: 'Handynummer' }).focus();
+  await form.getByRole('textbox', { name: 'Handynummer' }).blur();
+  await expect(form.getByRole('textbox', { name: 'Handynummer' })).toHaveValue('0170 5550109');
   await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
   await expectHeldWrite(page, 'create', 'create');
+  const [first, repeat] = await page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input));
+  expect(first).toMatchObject({ customerName: 'Erika Beispiel', customerPhone: '0170 5550109' });
+  expect(repeat).toEqual(first);
   await answerHeldWrite(page, null);
 
   const share = page.getByRole('dialog', { name: 'Link für Erika Beispiel', exact: true });

@@ -60,21 +60,30 @@ export function usePhotoLinkDialog(organizationId: string) {
   };
 }
 
+/** The typed text as it is saved: Enter sends it before the field, once left, would write it this way itself. */
+const savedText = ({ name, phone }: { name: string; phone: string }) => ({
+  name: name.trim(),
+  phone: PHONE_KIND.normalize(phone),
+});
+
 /** The name and the phone number of a new customer, and their save. */
 function useNewCustomer(organizationId: string, onIssued: (issued: Issued) => void) {
   const [customer, setCustomer] = useState({ name: '', phone: '' });
-  // One key per text: a repeat after a lost answer adds no second customer, a changed text is a new attempt.
+  // One key per saved text: a repeat after a lost answer adds no second customer, a changed text is a new attempt.
   const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = useServerAction((input: CreatePhotoCaseInput) => issued(createPhotoCase(input)));
-  const nameError = customer.name.trim() ? undefined : 'Bitte gib einen Namen ein.';
-  const phoneError = PHONE_KIND.normalize(customer.phone).invalid;
+  const { name, phone } = savedText(customer);
+  const nameError = name ? undefined : 'Bitte gib einen Namen ein.';
+  const phoneError = phone.invalid;
   return {
     customer,
     change: (changes: Partial<typeof customer>) => {
-      setCustomer({ ...customer, ...changes });
-      setAttemptKey(crypto.randomUUID());
+      const changed = { ...customer, ...changes };
+      const next = savedText(changed);
+      setCustomer(changed);
+      if (next.name !== name || next.phone.value !== phone.value) setAttemptKey(crypto.randomUUID());
     },
     nameError: attempted ? nameError : undefined,
     phoneError: attempted ? phoneError : undefined,
@@ -91,15 +100,15 @@ function useNewCustomer(organizationId: string, onIssued: (issued: Issued) => vo
       const answer = await run({
         organizationId,
         attemptKey,
-        customerName: customer.name,
-        customerPhone: customer.phone,
+        customerName: name,
+        customerPhone: phone.value,
       });
       if (typeof answer === 'string') setError(answer);
       else
         onIssued({
           link: answer,
-          customerName: customer.name.trim(),
-          customerPhone: customer.phone.trim() || null,
+          customerName: name,
+          customerPhone: phone.value || null,
         });
     },
   };
