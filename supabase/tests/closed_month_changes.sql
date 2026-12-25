@@ -40,8 +40,6 @@ $$;
 
 create temporary table people on commit drop as
 select pg_temp.person('Stored', '2026-01-01') as stored;
-select public.open_time_account('11550000-0000-4000-8000-000000000010', stored, 0, '2026-06-01', 'Test-Eröffnung',
-  '11550000-0000-4000-8000-000000000001', gen_random_uuid(), repeat('a', 64)) from people;
 
 create temporary table expected (
   person text not null, month date not null, cause text not null, change jsonb not null
@@ -75,18 +73,26 @@ begin
   v_record := pg_temp.person('Deleted plan');
   perform pg_temp.plan(v_record, '2026-07-01');
 
+  -- Everyone so far is employed in both months, so each needs an account and a result. The admin's
+  -- own record starts today.
+  perform public.open_time_account(v_org, record.id, 0, v_june, 'Test-Eröffnung', v_admin,
+    gen_random_uuid(), repeat('a', 64))
+  from public.employee_records record where record.organization_id = v_org and record.user_id is null;
+
   foreach v_month in array array[v_june, v_july] loop
     v_end := (v_month + interval '1 month' - interval '1 day')::date;
     v_result := gen_random_uuid();
     -- The minutes of a day stand on its first row; a second activity carries zeros.
     v_calculation := public.prepare_time_period(v_admin, v_org, v_month, v_end,
       app_private.compute_p1_23_source_fingerprint(v_org, v_month, v_end),
-      jsonb_build_array(jsonb_build_object(
-        'id', v_result, 'employee_record_id', v_stored, 'policy_version_id', null,
+      (select jsonb_agg(jsonb_build_object(
+        'id', case when account.employee_record_id = v_stored then v_result else gen_random_uuid() end,
+        'employee_record_id', account.employee_record_id, 'policy_version_id', null,
         'previous_balance_minutes', 0, 'target_minutes', 0, 'source_seconds', 0, 'source_minutes', 0,
         'credited_minutes', 0, 'vacation_minutes', 0, 'sickness_minutes', 0, 'account_event_minutes', 0,
         'period_delta_minutes', 0, 'overtime_candidate_minutes', 0, 'closing_balance_minutes', 0,
-        'authoritative_targets', true)),
+        'authoritative_targets', true))
+        from public.time_accounts account where account.organization_id = v_org),
       (select jsonb_agg(jsonb_build_object(
         'id', gen_random_uuid(), 'employee_result_id', v_result, 'employee_record_id', v_stored,
         'local_date', v_month + day.number, 'activity_kind', day.activity, 'credit_percentage', 100,
