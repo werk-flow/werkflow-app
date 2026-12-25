@@ -101,6 +101,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'controls',
       'focus',
       'return-focus',
+      'return-focus-month',
       'font-arrival',
       'foundation',
       'forgiving-field',
