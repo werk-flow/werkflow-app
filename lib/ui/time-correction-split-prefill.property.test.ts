@@ -18,6 +18,7 @@ import { mergeApplicationCorrection, splitSource } from '@/lib/time-corrections/
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import {
   correctionTimelineWindow,
+  exceedsLongestOpenTime,
   splitCorrectionFactsAtMidnight,
   validateCorrectionTimeline,
 } from '@/lib/time-corrections/timeline-validation';
@@ -174,6 +175,25 @@ test('a prefilled split of one activity is accepted and keeps both ends to the s
             formatBerlinLocalDateTime(new Date(instant).toISOString()).endsWith('T00:00'),
         );
         expect(count).toBe(captured === 'approved' ? recorded.facts.length / 2 : atMidnight ? 0 : 1);
+      },
+    ),
+  );
+});
+
+test('the prefilled time splits a forgotten clock of up to 48 hours into two pieces the server accepts', () => {
+  fc.assert(
+    fc.property(
+      correctionStartArbitrary,
+      fc.tuple(fc.integer({ min: 0, max: 59 }), fc.integer({ min: 0, max: 59 })),
+      // Cut to the minute, the middle of the last two minutes below 48 hours can miss by seconds.
+      fc.integer({ min: DAY_MINUTES, max: 2 * DAY_MINUTES - 2 }),
+      (startMinute, seconds, minutes) => {
+        const start = startMinute + seconds[0] * 1000;
+        const recorded = recordedTime('live', start, startMinute + minutes * MINUTE_MS + seconds[1] * 1000);
+        const [first, last] = [recorded.facts[0], recorded.facts.at(-1)];
+        if (!first || !last) throw new Error('a segment has facts');
+        const proposed = prefilledSplit(rowOf(recorded, first), rowOf(recorded, last));
+        expect(proposed && exceedsLongestOpenTime(proposed)).toBe(false);
       },
     ),
   );

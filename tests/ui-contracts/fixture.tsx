@@ -22,6 +22,7 @@ import { DriftLayoutFixture } from './drift-layout-fixture';
 import {
   CreateClientContractFixture,
   CustomerContractFixture,
+  CustomerCommunicationContractFixture,
   CustomerMenuEditContractFixture,
 } from './customer-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
@@ -46,6 +47,7 @@ import { SidebarContractFixture } from './sidebar-boundaries';
 import { AppShellSkeletonContractFixture, SidebarFitContractFixture } from './sidebar-fit-boundaries';
 import { initializeLazyDialogBoundary, LazyDialogContractFixture } from './lazy-dialog-boundaries';
 import { WarningDownloadContractFixture } from './warning-download-boundaries';
+import { LazySectionContractFixture } from './lazy-section-boundaries';
 import {
   CalendarBoardContractFixture,
   CalendarDayContractFixture,
@@ -88,7 +90,11 @@ import { SiteAccessProposalContractFixture, SiteAccessReviewContractFixture } fr
 import { CalendarContractFixture } from './calendar-boundaries';
 import { FeedbackContractFixture, isFeedbackFixture } from './feedback-boundaries';
 import { mountHydrationFixture } from './hydration-boundaries';
-import { initializeProblemReportBoundary, ProblemReportContractFixture } from './problem-report-boundaries';
+import {
+  initializeProblemReportBoundary,
+  OwnProblemReportsContractFixture,
+  ProblemReportContractFixture,
+} from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
 import { SupportTriageContractFixture } from './support-triage-boundaries';
 import {
@@ -751,6 +757,8 @@ createRoot(root).render(
     </main>
   ) : window.uiContractFixture === 'problem-report' ? (
     <ProblemReportContractFixture />
+  ) : window.uiContractFixture === 'own-problem-reports' ? (
+    <OwnProblemReportsContractFixture />
   ) : window.uiContractFixture === 'support-triage' ? (
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
@@ -867,6 +875,8 @@ createRoot(root).render(
     <CreateClientContractFixture />
   ) : window.uiContractFixture === 'customer-menu-edit' ? (
     <CustomerMenuEditContractFixture />
+  ) : window.uiContractFixture === 'customer-communication' ? (
+    <CustomerCommunicationContractFixture />
   ) : window.uiContractFixture === 'request-capture' ? (
     <RequestCaptureContractFixture />
   ) : window.uiContractFixture === 'request-attach' ? (
@@ -962,6 +972,8 @@ createRoot(root).render(
     <LazyDialogContractFixture />
   ) : window.uiContractFixture === 'warning-download' ? (
     <WarningDownloadContractFixture />
+  ) : window.uiContractFixture === 'lazy-sections' ? (
+    <LazySectionContractFixture />
   ) : window.uiContractFixture === 'organization' ? (
     <OrganizationContractFixture />
   ) : window.uiContractFixture === 'organization-export' ? (

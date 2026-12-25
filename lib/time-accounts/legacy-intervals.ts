@@ -37,8 +37,9 @@ function isEndedBy(entry: TimeEntry, next: TimeEntry): boolean {
 
 /**
  * What becomes of the time an entry starts. The next entry ends it, or it is `open`: its end is
- * missing, and it counts nothing. `none`: the entry starts no time. Two older entries always pair,
- * but one the clock wrote to end older time (`isHandOver`) pairs as in the week and on its day only.
+ * missing, and it counts nothing. `none`: the entry starts no time. Two older entries pair, but a
+ * break end ends no work: the start of that break is missing, or waits, or was refused. One the clock
+ * wrote to end older time (`isHandOver`) pairs as in the week and on its day only.
  * Where corrected or live time takes part, they pair as in the week: a break start or clock-out ends
  * work, a break end or clock-out ends a break, and time that goes on as a break also ends at the next
  * start of its day. So hours whose end a correction removed never go unnoticed.
@@ -48,7 +49,8 @@ export function timeStartedAt(approved: readonly RecordedEntry[], index: number)
   if (!entry || entry.entryType === 'clock_out') return 'none';
   if (!next) return 'open';
   const hasHandOver = entry.isHandOver || next.isHandOver;
-  const areOlder = !hasHandOver && isOlderEntry(entry) && isOlderEntry(next);
+  const areOlder =
+    !hasHandOver && isOlderEntry(entry) && isOlderEntry(next) && next.entryType !== 'break_end';
   if (areOlder || (isEndedBy(entry, next) && (!hasHandOver || isOnOneDay(entry, next)))) return 'ended';
   return Date.parse(entry.timestamp) === Date.parse(next.timestamp) ? 'none' : 'open';
 }

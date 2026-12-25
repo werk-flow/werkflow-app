@@ -4,12 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
-import {
-  discardStorageObjects,
-  promoteUploadedObject,
-  uploadStagingPath,
-  type PromotedUpload,
-} from '@/lib/storage/r2';
+import { copyStagedUpload, discardStorageObjects, uploadStagingPath } from '@/lib/storage/r2';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import type { AuthorizedDocumentContext } from './access';
 import { firstAvailableName } from './names';
@@ -104,37 +99,41 @@ export async function getAvailableFolderName({
   });
 }
 
-/** Removes an upload that finalize refused before the copy: only its staging object exists. */
+/** Removes the staging object of an upload that is registered, or that no finalize can register any more. */
 export async function discardStagedUpload(organizationId: string, storagePath: string): Promise<void> {
   await discardStorageObjects({ organizationId, paths: [uploadStagingPath(organizationId, storagePath)] });
 }
 
+type UploadedObjectError = 'upload_failed' | 'file_missing' | 'file_empty' | 'file_too_large';
+
+/** Whether the uploaded file itself was refused, so its bytes can never register. */
+export function isRefusedFile(error: UploadedObjectError): boolean {
+  return error === 'file_empty' || error === 'file_too_large';
+}
+
 /**
- * Promotes the object the browser uploaded to a signed URL to a key of its
- * own and checks the copy: it exists, is not empty and stays within the size
+ * Copies the object the browser uploaded to a signed URL to a key of its own
+ * and checks the copy: it exists, is not empty and stays within the size
  * limit. A rejected copy is discarded. The returned key is the one the caller
- * registers, and discards when the registration fails: no other attempt
- * writes it.
+ * registers, and discards when the registration is refused: no other attempt
+ * writes it. The staging object stays for the caller to remove once the
+ * upload settled (`isRefusedFile`, a refused or committed registration), so a
+ * retry after an unknown outcome copies it again instead of needing a new upload.
  */
 export async function acceptUploadedObject({
   organizationId,
   storagePath,
   failureLabel,
-  keepStaging,
 }: {
   organizationId: string;
   storagePath: string;
   failureLabel: string;
-  /**
-   * Copies without removing the staging object (`copyStagedUpload`): the
-   * caller removes it once the registration settled, so a retry after an
-   * unknown outcome copies it again instead of needing a new upload.
-   */
-  keepStaging?: ((scope: { organizationId: string; path: string }) => Promise<PromotedUpload>) | undefined;
-}): Promise<ActionResult<{ storagePath: string; sizeBytes: number; contentType: string }>> {
+}): Promise<
+  ActionResult<{ storagePath: string; sizeBytes: number; contentType: string }, UploadedObjectError>
+> {
   let head;
   try {
-    head = await (keepStaging ?? promoteUploadedObject)({ organizationId, path: storagePath });
+    head = await copyStagedUpload({ organizationId, path: storagePath });
   } catch (error) {
     logError(failureLabel, error);
     return { success: false, error: 'upload_failed' };

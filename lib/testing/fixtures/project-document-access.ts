@@ -208,7 +208,7 @@ mock.module('@/lib/storage/r2', () => ({
     discardedPaths.push(...paths);
   },
   // Like the adapter, the promotion copies to a key of its own beside the ticket's path.
-  promoteUploadedObject: async ({ path }: { path: string }) => {
+  copyStagedUpload: async ({ path }: { path: string }) => {
     promotedPaths.push(path);
     return {
       exists: true,

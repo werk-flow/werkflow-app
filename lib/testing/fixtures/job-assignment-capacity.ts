@@ -187,9 +187,15 @@ assert.equal(write?.args.p_capacity_fingerprint, refused.fingerprint);
 assert.equal(write?.args.p_planning_override_reason, 'Abschlussarbeiten vor dem Austritt vereinbart');
 
 // Removing a person adds nobody to the visit: no capacity check, no visit assessment.
+// Once the team is saved the answer is a success, also when the database fails right after it.
 world.rpcCalls = [];
-const removal = await updateJobAssignments(jobId, []);
-assert.equal(removal.success, true);
+world.rpc = () => {
+  world.failingTables.add('job_assignments');
+  return { data: null, error: null };
+};
+assert.deepEqual(await updateJobAssignments(jobId, []), { success: true });
+world.rpc = () => ({ data: null, error: null });
+world.failingTables.clear();
 assert.equal(world.rpcCalls[0]?.args.p_visit_id, null);
 
 // The database returns rows without an ORDER BY in any order. A confirmation
