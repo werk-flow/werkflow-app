@@ -256,6 +256,27 @@ function isRefusingNullGuard(reference: ts.Node): boolean {
   );
 }
 
+/** The read whose result this name or pattern takes. */
+function readInto(name: ts.BindingName, node: ts.Node, query: string): Read[] {
+  const logged = LOGGED_READ.test(query);
+  if (!logged && (!READ.test(query) || NOT_A_READ.test(query))) return [];
+  if (ts.isIdentifier(name)) {
+    const held = (property: 'data' | 'error'): Accessor => ({ name: name.text, property, declaration: name });
+    return [{ node, binding: name.text, query, logged, error: held('error'), data: held('data') }];
+  }
+  if (!ts.isObjectBindingPattern(name)) return [];
+  let error: Accessor | null = null;
+  let data: Accessor | null = null;
+  for (const element of name.elements) {
+    const key = (element.propertyName ?? element.name).getText();
+    if (!ts.isIdentifier(element.name)) continue;
+    const accessor = { name: element.name.text, property: null, declaration: element.name };
+    if (key === 'error') error = accessor;
+    if (key === 'data' || key === 'count') data = accessor;
+  }
+  return data ? [{ node, binding: data.name, query, logged, error, data }] : [];
+}
+
 function readsOf(declaration: ts.VariableDeclaration): Read[] {
   let initializer = declaration.initializer ? unwrap(declaration.initializer) : undefined;
   // `condition ? await read : { data: null }` reads on one branch.
@@ -265,16 +286,6 @@ function readsOf(declaration: ts.VariableDeclaration): Read[] {
   }
   if (!initializer || !ts.isAwaitExpression(initializer)) return [];
   const awaited = unwrap(initializer.expression);
-  const isRead = (text: string) => LOGGED_READ.test(text) || (READ.test(text) && !NOT_A_READ.test(text));
-  const held = (name: ts.Identifier, node: ts.Node, query: string): Read => ({
-    node,
-    binding: name.text,
-    query,
-    logged: LOGGED_READ.test(query),
-    error: { name: name.text, property: 'error', declaration: name },
-    data: { name: name.text, property: 'data', declaration: name },
-  });
-
   if (
     ts.isArrayBindingPattern(declaration.name) &&
     ts.isCallExpression(awaited) &&
@@ -285,25 +296,12 @@ function readsOf(declaration: ts.VariableDeclaration): Read[] {
     const queries = awaited.arguments[0].elements;
     return declaration.name.elements.flatMap((element, index) => {
       const query = queries[index];
-      if (!query || ts.isOmittedExpression(element) || !ts.isIdentifier(element.name)) return [];
-      return isRead(query.getText()) ? [held(element.name, element, query.getText())] : [];
+      return query && !ts.isOmittedExpression(element)
+        ? readInto(element.name, element, query.getText())
+        : [];
     });
   }
-  const query = awaited.getText();
-  if (!isRead(query)) return [];
-  if (ts.isIdentifier(declaration.name)) return [held(declaration.name, declaration, query)];
-  if (!ts.isObjectBindingPattern(declaration.name)) return [];
-  let error: Accessor | null = null;
-  let data: Accessor | null = null;
-  for (const element of declaration.name.elements) {
-    const key = (element.propertyName ?? element.name).getText();
-    if (!ts.isIdentifier(element.name)) continue;
-    if (key === 'error') error = { name: element.name.text, property: null, declaration: element.name };
-    if (key === 'data' || key === 'count')
-      data = { name: element.name.text, property: null, declaration: element.name };
-  }
-  if (!data) return [];
-  return [{ node: declaration, binding: data.name, query, logged: LOGGED_READ.test(query), error, data }];
+  return readInto(declaration.name, declaration, awaited.getText());
 }
 
 function findingsIn(file: string, text?: string): string[] {
@@ -500,6 +498,17 @@ test('the scan catches a planted failed read that answers "not found"', () => {
     'if (error) return null;',
   ])
     expect(plant(correct), correct).toEqual([]);
+  expect(
+    absenceFindingsIn(
+      'lib/planted.ts',
+      `async function loadJob(admin, id) {
+  const [{ data: job, error }] = await Promise.all([admin.from('jobs').select('id').eq('id', id).single()]);
+  if (error || !job) return { success: false, error: 'job_not_found' };
+  return { success: true, job };
+}`,
+    ),
+    'a read taken apart inside Promise.all',
+  ).toEqual(caught);
 });
 
 test('a failed read never answers that its row is missing', () => {
@@ -524,16 +533,14 @@ const BODYLESS_READS: Readonly<Record<string, string>> = {
     'It refuses a missing count, so only the logged code is lost; werk-flow/werkflow-planning#347 rewrites this action.',
 };
 
-/** Selects whose options set `head` to anything but `false`. */
+/** Reads (`.select(columns, options)`, `.rpc(name, args, options)`) whose options set `head` to anything but `false`. */
 function bodylessReadsIn(file: string, text?: string): string[] {
   const found: string[] = [];
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === 'select'
-    ) {
-      const options = node.arguments[1] && unwrap(node.arguments[1]);
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const method = node.expression.name.text;
+      const argument = method === 'select' ? node.arguments[1] : method === 'rpc' ? node.arguments[2] : null;
+      const options = argument && unwrap(argument);
       const head =
         options && ts.isObjectLiteralExpression(options)
           ? options.properties.find((property) => property.name?.getText() === 'head')
@@ -556,6 +563,12 @@ test('the scan catches a planted read without a body', () => {
     );
   for (const breach of ["{ count: 'exact', head: true }", '{ head: true }', "{ count: 'exact', head }"])
     expect(plant(breach), breach).toEqual(['lib/planted.ts::countJobs']);
+  expect(
+    bodylessReadsIn(
+      'lib/planted.ts',
+      "async function countJobs(admin) { return admin.rpc('list_jobs', {}, { count: 'exact', head: true }); }",
+    ),
+  ).toEqual(['lib/planted.ts::countJobs']);
   for (const correct of ["{ count: 'exact' }", "{ count: 'exact', head: false }"])
     expect(plant(correct), correct).toEqual([]);
 });
