@@ -5,14 +5,18 @@
 // check:changed scans app/(app)/**
 // check:changed scans app/(support)/**
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { expect, test } from 'bun:test';
 import convertedFiles from '../drift/converted-files.json' with { type: 'json' };
-import { routeFiles } from '../selection/surface-closure';
+import { withoutInnerGroups } from '../../conventions/route-groups';
 import { COMPANY_SCREENS } from '../../../tests/audit/support/company/screens';
 import { SIZED_PARTS } from '../drift/grundlagen';
 import { grundlagenGlyphs, registryProbeMarkup } from '../../../tests/audit/support/drift/registry-render';
 import { CONVERTED_SCREENS, SCREEN_TABLE, UNCONVERTED_SCREENS, mockupOf } from '../drift/screen-table';
+
+/** The route a page file under app/(app) or app/(support) draws. */
+const routeOf = (file: string): string =>
+  withoutInnerGroups(dirname(file).replace(/^app\/\((?:app|support)\)/, ''));
 
 const ids = COMPANY_SCREENS.map(({ id }) => id);
 
@@ -43,12 +47,11 @@ test('rule 1 holds each converted screen, by files that exist, its page file amo
       .flat()
       .filter((file) => !existsSync(join(repositoryRoot, file))),
   ).toEqual([]);
-  const pages = routeFiles(repositoryRoot);
   const pageless = COMPANY_SCREENS.filter(
     ({ id, route, dialog }) =>
       id in listed &&
       !dialog &&
-      !(pages.get(route) ?? []).some((file) => file.endsWith('/page.tsx') && listed[id]?.includes(file)),
+      !listed[id]?.some((file) => file.endsWith('/page.tsx') && routeOf(file) === route),
   ).map(({ id }) => id);
   expect(pageless).toEqual([]);
 });
