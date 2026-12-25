@@ -105,7 +105,7 @@ export type UploadOutcome<Saved> =
   | { status: 'saved'; saved: Saved | null }
   | { status: 'failed'; reason: UploadFailureReason; transferred: TransferredUpload | null };
 
-/** One try of one file: the earlier try's stored bytes, progress and cancellation. */
+/** One try of one file: the earlier try's upload to continue, progress and cancellation. */
 export type UploadAttempt = {
   transferred: TransferredUpload | null;
   onProgress?: UploadProgressHandler;
