@@ -35,6 +35,7 @@ tags:
     timeout: 60000
 - tapOn: E-Mail, Pflichtfeld
 - inputText: monteur@example.com
+- assertVisible: (?-i:monteur@example.com)
 - pressKey: Enter
 - waitForAnimationToEnd
 - inputText: Richtig-2026
