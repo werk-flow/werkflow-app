@@ -304,7 +304,7 @@ test('a photo that did not arrive is sent again as the same one, by hand and whe
   await choosePhoto(page, 200);
   await expectHeldWrite(page, 'open', 'storePhoto');
   await answerHeldWrite(page, 'unavailable');
-  await expect(page.getByRole('alert')).toContainText('Das Foto kam nicht an');
+  await expect(page.getByRole('alert')).toContainText('Das Foto ist nicht angekommen');
   await press(page, 'Noch einmal übertragen');
   await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
   await answerHeldWrite(page, 'unavailable');
@@ -332,14 +332,14 @@ test('a photo the server refused is not offered for another try, by hand or when
   expect(await inputs(page)).toHaveLength(2);
 });
 
-test('a lost connection offers the same photo again first, and the photo itself last', async ({ page }) => {
+test('a lost connection offers the same photo again first', async ({ page }) => {
   await openPhotos(page);
   await failPhoto(page, 'unavailable');
   expect(await buttonsOf(page)).toEqual([
     ['Noch einmal übertragen', 'filled'],
-    ['Trotzdem weiter', 'quiet'],
     ['Anderes Foto', 'quiet'],
     ['Foto entfernen', 'quiet'],
+    ['Trotzdem weiter', 'quiet'],
     ['Zurück', 'quiet'],
   ]);
   await press(page, 'Foto entfernen');
@@ -353,8 +353,8 @@ test('a photo no other try can help is replaced first', async ({ page }) => {
   await failPhoto(page, 'photo_too_large');
   expect(await buttonsOf(page)).toEqual([
     ['Anderes Foto wählen', 'filled'],
-    ['Trotzdem weiter', 'quiet'],
     ['Foto entfernen', 'quiet'],
+    ['Trotzdem weiter', 'quiet'],
     ['Zurück', 'quiet'],
   ]);
 });
@@ -379,34 +379,92 @@ for (const [open, called] of [
     else await expect(call).toHaveCount(0);
   });
 
-for (const width of [320, 375, 1280])
+type Box = Awaited<ReturnType<typeof boxOf>>;
+/** The enabled buttons of the step by name, each with its place. */
+async function pressable(page: Page): Promise<Map<string, Box>> {
+  const buttons = await page.getByRole('main').getByRole('button', { disabled: false }).all();
+  return new Map(
+    await Promise.all(
+      buttons.map(async (button) => [(await button.textContent()) ?? '', await boxOf(button)] as const),
+    ),
+  );
+}
+const overlap = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+for (const width of [320, 375, 1280]) {
   test(`no button moves between a failure, another try and its failure at ${width} px`, async ({ page }) => {
     await openPhotos(page, null, width);
     await failPhoto(page, 'unavailable');
-    const names = ['Noch einmal übertragen', 'Trotzdem weiter', 'Anderes Foto', 'Foto entfernen', 'Zurück'];
+    const names = ['Noch einmal übertragen', 'Anderes Foto', 'Foto entfernen', 'Trotzdem weiter', 'Zurück'];
     const boxes = () =>
       Promise.all(names.map((name) => boxOf(page.getByRole('button', { name, exact: true }))));
     const first = await boxes();
-    const [retry, , another, remove] = first;
-    if (!retry || !another || !remove) throw new Error('A button is missing.');
+    const [, another, remove] = first;
+    if (!another || !remove) throw new Error('A button is missing.');
     if (width < 768) for (const { height } of first) expect(height).toBeGreaterThanOrEqual(44);
     expect(remove.y).toBe(another.y);
     expect(remove.x - another.x - another.width).toBeGreaterThanOrEqual(8);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const alert = page.getByRole('main').locator('[role="alert"]');
+    const reason = await boxOf(alert);
+    // Two lines of 20 px, also for the second reason.
+    expect(reason.height).toBe(40);
     await press(page, 'Noch einmal übertragen');
     await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
-    const again = page.getByRole('button', { name: 'Noch einmal übertragen', exact: true });
-    await expect(again).toHaveAttribute('aria-busy', 'true');
-    await expect(page.getByRole('button', { name: 'Anderes Foto', exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Trotzdem weiter', exact: true })).toBeEnabled();
-    expect(await boxes()).toEqual(first);
-    // Its progress shows after a second and takes the place of the icon.
-    await expect(again.locator('[data-slot="spinner"]')).toHaveCSS('opacity', '1');
+    await expect(visibleText(page, 'Wird übertragen. Sie können weitergehen.')).toBeVisible();
+    await expect(alert).toBeHidden();
+    expect([...(await pressable(page)).keys()]).toEqual(['Trotzdem weiter', 'Zurück']);
     expect(await boxes()).toEqual(first);
     await answerHeldWrite(page, 'unavailable');
-    await expect(page.getByRole('alert')).toContainText('Die Verbindung fehlt noch');
+    await expect(alert).toContainText('Das Foto kam wieder nicht an');
     expect(await boxes()).toEqual(first);
+    expect(await boxOf(alert)).toEqual(reason);
   });
+
+  test(`no button moves from the start of an upload to its arrival at ${width} px`, async ({ page }) => {
+    await openPhotos(page, null, width);
+    await choosePhoto(page, 200);
+    await expectHeldWrite(page, 'open', 'storePhoto');
+    const remove = page.getByRole('button', { name: 'Foto entfernen', exact: true });
+    await expect(remove).toBeDisabled();
+    const names = ['Weiter', 'Foto entfernen', 'Zurück'];
+    const boxes = () =>
+      Promise.all(names.map((name) => boxOf(page.getByRole('button', { name, exact: true }))));
+    const running = await boxes();
+    await answerHeldWrite(page, null);
+    await expect(remove).toBeEnabled();
+    expect(await boxes()).toEqual(running);
+  });
+
+  // A tap that was meant for the button before must never take the photo back.
+  for (const [label, again] of [
+    ['an upload', false],
+    ['another try', true],
+  ] as const)
+    for (const answer of [null, 'unavailable', 'photo_refused', 'too_many_photos_for_link'])
+      test(`„Foto entfernen“ stands where no button was when ${label} ends with ${answer ?? 'the photo'} at ${width} px`, async ({
+        page,
+      }) => {
+        await openPhotos(page, null, width);
+        if (again) {
+          await failPhoto(page, 'unavailable');
+          await press(page, 'Noch einmal übertragen');
+          await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
+        } else {
+          await choosePhoto(page, 200);
+          await expectHeldWrite(page, 'open', 'storePhoto');
+        }
+        await expect(visibleText(page, 'Wird übertragen.')).toBeVisible();
+        const before = await pressable(page);
+        expect(before.has('Foto entfernen')).toBe(false);
+        await answerHeldWrite(page, answer);
+        const remove = page.getByRole('button', { name: 'Foto entfernen', exact: true });
+        await expect(remove).toBeEnabled();
+        const place = await boxOf(remove);
+        for (const [name, box] of before) expect(overlap(place, box), name).toBe(false);
+      });
+}
 
 // The server keeps the first bytes it stored under an id, also while a removed photo waits for the purge.
 test('every picture the customer takes has an id of its own, also for the same motif and after a removal', async ({

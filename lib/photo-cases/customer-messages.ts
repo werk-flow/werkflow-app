@@ -81,10 +81,9 @@ export function photoFailure(code: string, again: boolean): { remedy: PhotoRemed
       ? { remedy: 'none', error: refusal }
       : {
           remedy: 'retry',
-          // Both take the same number of lines, so no button below them moves.
           error: again
-            ? 'Die Verbindung fehlt noch, gehen Sie gern ohne dieses Foto weiter.'
-            : 'Das Foto kam nicht an und folgt, sobald Sie wieder Internet haben.',
+            ? 'Das Foto kam wieder nicht an, Sie können aber ohne es weitergehen.'
+            : 'Das Foto ist nicht angekommen, bitte versuchen Sie es noch einmal.',
         })
   );
 }

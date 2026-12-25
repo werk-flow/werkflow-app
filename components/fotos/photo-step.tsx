@@ -11,6 +11,7 @@ import { TextLink } from '@/components/ui/text-link';
 import type { CustomerBusiness } from '@/lib/photo-cases/customer-client';
 import type { PhotoTopic } from '@/lib/photo-cases/customer-form';
 import { PHOTO_MOTIFS, type PhotoMotif } from '@/lib/photo-cases/customer-motifs';
+import { cn } from '@/lib/utils';
 import { GuestFrame, StepActions } from './guest-frame';
 import { PhotoExample } from './photo-example';
 import type { CustomerPhoto, CustomerPhotos } from './use-customer-photos';
@@ -30,6 +31,7 @@ function TakenPhoto({ picture, title }: { picture: Blob; title: string }) {
   return <img ref={show} alt={`Ihr Foto: ${title}`} className="size-full object-contain" />;
 }
 
+/** What the photo is at. During another try the reason of the failure only keeps its place, so nothing jumps. */
 function PhotoState({
   photo,
   phone,
@@ -37,36 +39,43 @@ function PhotoState({
   photo: CustomerPhoto | undefined;
   phone: CustomerBusiness['phone'];
 }) {
-  if (photo?.error)
-    return (
-      <ErrorText field className="mt-0 items-start text-sm font-normal [&>svg]:mt-0.5">
-        <span>
-          {photo.error}
-          {photo.remedy === 'limit' && phone && (
+  const failed = Boolean(photo?.error) && photo?.state !== 'uploading';
+  return (
+    <div className="grid *:col-start-1 *:row-start-1">
+      <ErrorText
+        field
+        className={cn('mt-0 items-start text-sm font-normal [&>svg]:mt-0.5', !failed && 'invisible')}
+      >
+        {photo?.error && (
+          <span>
+            {photo.error}
+            {photo.remedy === 'limit' && phone && (
+              <>
+                {' '}
+                <TextLink href={phoneHref(phone)}>Oder rufen Sie an.</TextLink>
+              </>
+            )}
+          </span>
+        )}
+      </ErrorText>
+      {!failed && (
+        <p role="status" className="flex min-h-5 items-center gap-2 self-start text-sm">
+          {photo?.state === 'uploading' && (
             <>
-              {' '}
-              <TextLink href={phoneHref(phone)}>Oder rufen Sie an.</TextLink>
+              <Spinner />
+              Wird übertragen. Sie können weitergehen.
             </>
           )}
-        </span>
-      </ErrorText>
-    );
-  return (
-    <p role="status" className="flex min-h-5 items-center gap-2 text-sm">
-      {photo?.state === 'uploading' && (
-        <>
-          <Spinner />
-          Wird übertragen. Sie können weitergehen.
-        </>
+          {photo?.state === 'stored' && (
+            <>
+              <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
+              Dieses Foto ist da.
+            </>
+          )}
+          {!photo && 'Bitte ohne Personen auf dem Bild.'}
+        </p>
       )}
-      {photo?.state === 'stored' && (
-        <>
-          <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
-          Dieses Foto ist da.
-        </>
-      )}
-      {!photo && 'Bitte ohne Personen auf dem Bild.'}
-    </p>
+    </div>
   );
 }
 
@@ -78,8 +87,8 @@ type PhotoWays = {
 };
 
 /**
- * What helps stands filled on top, the way on without the photo below it, then what concerns the photo itself. Every
- * failure and every further try keeps these places.
+ * What helps stands filled on top, what concerns the photo below it, then the ways on and back. An upload ends while a
+ * finger is on its way: „Foto entfernen“ only ever stands where it was locked before, never where another button was.
  */
 function PhotoActions({
   photo,
@@ -90,12 +99,13 @@ function PhotoActions({
   onBack,
 }: PhotoWays & { photo: CustomerPhoto | undefined; onPick: () => void }) {
   const remedy = photo?.remedy;
-  const retrying = remedy === 'retry' && photo?.state === 'uploading';
+  const uploading = photo?.state === 'uploading';
+  const next = !photo || remedy ? 'Trotzdem weiter' : 'Weiter';
   const helps = !photo || remedy === 'retry' || remedy === 'another';
   return (
     <StepActions>
       {photo && remedy === 'retry' && (
-        <Button size="form-submit" pending={retrying} onClick={() => onRetry(photo)}>
+        <Button size="form-submit" disabled={uploading} onClick={() => onRetry(photo)}>
           <RotateCw aria-hidden="true" />
           Noch einmal übertragen
         </Button>
@@ -105,25 +115,31 @@ function PhotoActions({
           {photo ? 'Anderes Foto wählen' : 'Foto aufnehmen oder auswählen'}
         </Button>
       )}
-      <Button size="form-submit" variant={helps ? 'outline' : 'default'} onClick={onNext}>
-        {!photo || remedy ? 'Trotzdem weiter' : 'Weiter'}
-      </Button>
+      {!helps && (
+        <Button size="form-submit" onClick={onNext}>
+          {next}
+        </Button>
+      )}
       {photo && remedy && (
-        // The picture that is on its way cannot be taken back or replaced before its answer.
         <div className="flex gap-2 md:basis-full max-md:*:flex-1">
           {remedy === 'retry' && (
-            <Button variant="ghost" disabled={retrying} onClick={onPick}>
+            <Button variant="ghost" disabled={uploading} onClick={onPick}>
               Anderes Foto
             </Button>
           )}
-          <Button variant="ghost" disabled={retrying} onClick={() => onRemove(photo)}>
+          <Button variant="ghost" disabled={uploading} onClick={() => onRemove(photo)}>
             Foto entfernen
           </Button>
         </div>
       )}
-      {photo?.state === 'stored' && (
-        <Button size="form-submit" variant="outline" onClick={() => onRemove(photo)}>
+      {photo && !remedy && (
+        <Button size="form-submit" variant="outline" disabled={uploading} onClick={() => onRemove(photo)}>
           Foto entfernen
+        </Button>
+      )}
+      {helps && (
+        <Button size="form-submit" variant="outline" onClick={onNext}>
+          {next}
         </Button>
       )}
       <Button size="form-submit" variant="ghost" onClick={onBack}>
@@ -150,14 +166,17 @@ function PhotoStep({
   return (
     <div className="space-y-4">
       <p className="text-sm">{motif.instruction}</p>
-      <div className="flex h-48 items-center justify-center overflow-hidden rounded-lg border bg-muted">
-        {photo?.picture ? (
-          <TakenPhoto picture={photo.picture} title={motif.title} />
-        ) : (
-          <PhotoExample example={motif.example} />
-        )}
+      {/* One height for both: a longer sentence takes its lines from the picture, not from the place of the buttons. */}
+      <div className="flex h-57 flex-col gap-4">
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border bg-muted">
+          {photo?.picture ? (
+            <TakenPhoto picture={photo.picture} title={motif.title} />
+          ) : (
+            <PhotoExample example={motif.example} />
+          )}
+        </div>
+        <PhotoState photo={photo} phone={phone} />
       </div>
-      <PhotoState photo={photo} phone={phone} />
       <input
         ref={input}
         type="file"
