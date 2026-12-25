@@ -40,7 +40,13 @@ describe('what the clock shows', () => {
     const { unsent, session, statuses, ids, signIn } = await stoppedBy(REFUSED);
     expect(statuses()).toEqual(ids.map((id, index) => [id, index === 0 ? 'failed' : 'held']));
     session.signOutHere();
-    expect(unsent.state()).toEqual({ view: null, failed: false, answeredAt: null, kept: null });
+    expect(unsent.state()).toEqual({
+      view: null,
+      failed: false,
+      answeredAt: null,
+      kept: null,
+      recordedAt: null,
+    });
     await signIn('ben');
     await quiet();
     expect(unsent.state().view).toBeNull();

@@ -16,7 +16,7 @@ import type { Owner } from '@/store/day-store';
 export type ClockState = {
   /** What the clock shows, by the rule both apps share. */
   readonly shown: ShownClock;
-  /** The clock the server last confirmed, also while the shown one waits for it or stands on unsent time. */
+  /** The clock as the server last confirmed it, by a read or by recording this phone's time, whatever `shown` waits for. */
   readonly confirmed: LiveClockState | null;
   /** An action may start: the shown clock is one the phone can go on from. */
   readonly ready: boolean;
@@ -33,10 +33,11 @@ export type ClockState = {
 };
 
 /**
- * How long a start with bad signal holds the clock's buttons back. Then a tap goes on from the clock the
- * phone kept, as without signal: a server that knows better stops it, and the person hears why.
+ * How long a person waits for the server's clock (decision 0013). After a start with bad signal a tap then
+ * goes on from the clock the phone kept, as without signal: a server that knows better stops it, and the
+ * person hears why.
  */
-const PATIENCE_MS = 3000;
+export const PATIENCE_MS = 3000;
 
 /** How often an open sheet looks at the time: a new day and a session that ran too long change what it offers. */
 const TICK_MS = 60_000;
@@ -157,7 +158,7 @@ export function createClock({
   /** Shows what the phone knows now, and asks the server once more where the shown clock waits for it. */
   function update(): void {
     adopt();
-    const { view, answeredAt, failed: storeFailed } = unsent.state();
+    const { view, answeredAt, failed: storeFailed, kept, recordedAt } = unsent.state();
     const { server, answer, failedFrom, patient } = facts;
     const known = confirmed()?.state ?? null;
     const tap = (holder && unsaved.get(holder.owner)) ?? null;
@@ -181,7 +182,8 @@ export function createClock({
         (!onDevice && !shown.settling && (answer === 'failed' || (answer !== null && !known))));
     const next: ClockState = {
       shown,
-      confirmed: known,
+      // While events wait, the kept clock takes in what the server records and no read. The newer one counts.
+      confirmed: kept && server && recordedAt && recordedAt > server.readAt ? kept : known,
       ready:
         shown.state !== null &&
         answeredAt !== null &&
@@ -293,6 +295,8 @@ export function createClock({
       const now = session.state();
       return now.status === 'signedIn' && now.check === 'confirmed' ? read() : Promise.resolve();
     },
+    /** Ends with the read that runs now. */
+    settled: (): Promise<void> => reading,
     /** „Erneut versuchen“: asks the phone's store and the server again. */
     async retry(): Promise<void> {
       await Promise.all([unsent.refresh(), checkAccess()]);

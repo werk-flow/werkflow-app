@@ -19,6 +19,8 @@ export type UnsentTimeState = {
   readonly answeredAt: number | null;
   /** The clock this phone kept: as the server last confirmed it, with every event recorded since. */
   readonly kept: LiveClockState | null;
+  /** When the server last recorded an event into `kept`; null when none was since it was read. */
+  readonly recordedAt: Date | null;
 };
 
 /**
@@ -37,7 +39,13 @@ function heldBack(view: ClockDeviceView | null): ClockDeviceView | null {
   };
 }
 
-const NOTHING: UnsentTimeState = { view: null, failed: false, answeredAt: null, kept: null };
+const NOTHING: UnsentTimeState = {
+  view: null,
+  failed: false,
+  answeredAt: null,
+  kept: null,
+  recordedAt: null,
+};
 
 /**
  * The unsent time the clock shows, and what its person does about a stop (decision 0010, "The time
@@ -87,6 +95,7 @@ export function createUnsentTime({
     const current = (): boolean => session.isLive(held.binding);
     const show = async (): Promise<void> => {
       const { outbox, unreadable, readable } = await store.read(held.owner);
+      const { base: kept = null, afterAt } = outbox.clock ?? {};
       const stops = unreadable.map(({ operationId: key, capturedAt }) => ({
         key,
         capturedAt,
@@ -98,7 +107,8 @@ export function createUnsentTime({
           view: readable ? view : heldBack(view),
           failed: false,
           answeredAt: performance.now(),
-          kept: outbox.clock?.base ?? null,
+          kept,
+          recordedAt: afterAt ? new Date(afterAt) : null,
         });
     };
     try {

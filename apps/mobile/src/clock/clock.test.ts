@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { z } from '@werkflow/contracts/zod';
-import { accepted, app, BREAK, clockOf, CONFIRMED, newPhone, quiet } from '../outbox/fixtures';
+import { accepted, app, BREAK, CLOCKED_OUT, clockOf, CONFIRMED, newPhone, quiet } from '../outbox/fixtures';
 import { ANNA, BEN, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { chainSteps, pillOf } from '../clock-messages';
 import { ownClockAnswer } from './fixtures';
@@ -140,6 +140,41 @@ describe('with signal', () => {
     expect(shown.state?.isClockedIn).toBe(false);
     expect(confirmed?.isClockedIn).toBe(true);
     expect(view && chainSteps(view, confirmed)?.steps).toHaveLength(4);
+  });
+
+  test('a start the server recorded counts as confirmed, until a later read finds its session ended', async () => {
+    const phone = app();
+    const { server, clock } = phone;
+    server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+    await phone.signIn('anna');
+    await quiet();
+    const { sessionId } = accepted(1).state;
+    server.reply = () => 'cut';
+    expect(await clock.act({ kind: 'work', allocationKind: 'unallocated', jobId: null })).toBe(true);
+    expect(await clock.act(null)).toBe(true);
+    await quiet();
+    // Back with signal the server records the start and refuses the end, and the read behind it fails.
+    setSystemTime(new Date(CONFIRMED.getTime() + 60_000));
+    const before = server.sent.length;
+    server.reply = (_, count) =>
+      count === before + 1 ? accepted(1) : { outcome: 'rejected', code: 'closed_period' };
+    server.clock = () => new Response('', { status: 503 });
+    await phone.outbox.send();
+    await quiet();
+    const stepsNow = () => {
+      const { view } = phone.unsent.state();
+      expect(view?.status).toBe('stopped');
+      return view && chainSteps(view, clock.state().confirmed);
+    };
+    expect(clock.state().confirmed).toMatchObject({ isClockedIn: true, sessionId });
+    expect(stepsNow()?.steps).toHaveLength(4);
+    // The office ends that session. The times still wait, and the panel no longer asks for its end.
+    setSystemTime(new Date(CONFIRMED.getTime() + 120_000));
+    server.clock = (...asked) => clockOf(...asked, 2, CLOCKED_OUT);
+    await clock.refresh();
+    await quiet();
+    expect(clock.state().confirmed?.isClockedIn).toBe(false);
+    expect(stepsNow()).toBeNull();
   });
 
   test('a new confirmed clock reaches the screen also while the shown one stands on unsent time', async () => {

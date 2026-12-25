@@ -1,4 +1,4 @@
-import type { createClock } from '@/clock/clock';
+import { PATIENCE_MS, type createClock } from '@/clock/clock';
 import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
 import type { ClockTap } from '@/outbox/outbox';
 import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
@@ -59,7 +59,7 @@ export function createLeaving({
   send: () => Promise<void>;
   clock: Pick<
     ReturnType<typeof createClock>,
-    'state' | 'running' | 'refresh' | 'retry' | 'act' | 'saveAgain' | 'giveUp'
+    'state' | 'running' | 'settled' | 'retry' | 'act' | 'saveAgain' | 'giveUp'
   >;
 }) {
   let taps = 0;
@@ -110,6 +110,15 @@ export function createLeaving({
     /** Whether a clock runs that this sign-out has not asked about. A saved tap can start one. */
     const holdsClock = (): boolean =>
       leaving.scope === 'person' && clock.running() !== null && !(runsOn && session.isLive(runsOn));
+    /** Whose clock this sign-out has waited for. */
+    let readFor: Binding | null = null;
+    /** Whether „no clock“ may only mean that nobody has read it yet, as right after a change of organization. */
+    const mayStillRun = (): boolean =>
+      leaving.scope === 'person' && clock.running() === null && !(readFor && session.isLive(readFor));
+    async function waitFor(read: Promise<void>, binding: Binding): Promise<void> {
+      readFor = binding;
+      await inTime(read, PATIENCE_MS).catch(() => undefined);
+    }
     /** Offers to end that clock, and no other one. Answers whether the person still wants to leave. */
     async function endClock(binding: Binding): Promise<boolean> {
       if (leaving.scope !== 'person') return true;
@@ -118,16 +127,15 @@ export function createLeaving({
       if (choice === 'leave') {
         runsOn = binding;
         failed = false;
-        // A change of organization can land behind the question. The other clock then has its own.
-        if (!session.isLive(binding)) await clock.refresh();
         return true;
       }
-      // Such a change leaves the clock they wanted to end out of reach, so they stay signed in.
+      // A change of organization behind the question leaves the clock they wanted to end out of reach, so they
+      // stay signed in.
       const isHere = (): boolean => isWanted() && session.isLive(binding);
-      // A clock that could not be read takes no end before it is read again.
-      if (isHere() && clock.state().failed) await inTime(clock.retry(), SEND_WAIT_MS).catch(() => undefined);
-      // An end that did not reach the phone's store waits in the clock with its time.
-      const saved = isHere() && (await clock.saveAgain());
+      // A clock takes no end while it is read, nor after a failed read before it is read again.
+      if (isHere()) await waitFor(clock.state().failed ? clock.retry() : clock.settled(), binding);
+      // An end that did not reach the phone's store waits in the clock with its time. A tap they gave up stays out.
+      const saved = isHere() && holdsTap() && (await clock.saveAgain());
       if (!isHere()) return false;
       failed = clock.running() !== null && !(await clock.act(null)) && !saved;
       // With signal the end is then with the server, and the next question need not name it.
@@ -143,6 +151,12 @@ export function createLeaving({
     for (;;) {
       const binding = session.binding();
       if (!binding || !isWanted()) return false;
+      if (mayStillRun()) {
+        await waitFor(clock.settled(), binding);
+        continue;
+      }
+      // A change of organization can land during each wait. The other organization's clock has its own question.
+      const mustAskFirst = (): boolean => !session.isLive(binding) || holdsClock() || holdsTap();
       if (!isThere() && (holdsClock() || holdsTap())) {
         if (session.visit() === null) await session.opened(isWanted);
         else if (!(await (holdsClock() ? endClock(binding) : saveTap()))) return false;
@@ -170,7 +184,7 @@ export function createLeaving({
           counts = scope === 'person' ? 'unreadable' : { here: 0, elsewhere: 0 };
       }
       if (!isWanted()) return false;
-      if (holdsClock() || holdsTap()) continue;
+      if (mustAskFirst()) continue;
       if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0) return leave();
       if (session.visit() === null) {
         // Android never shows a dialog that opens in the background, and it never answers. What waits may be
@@ -184,7 +198,7 @@ export function createLeaving({
       const choice = await ask({ counts, stopped, tried });
       if (choice === 'stay' || !isWanted()) return false;
       if (choice === 'leave') {
-        if (holdsClock() || holdsTap()) continue;
+        if (mustAskFirst()) continue;
         return leave();
       }
       await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
