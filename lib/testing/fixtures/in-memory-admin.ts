@@ -500,7 +500,11 @@ function saveTimeEntryBlock(tables: InMemoryTables, args: Row): QueryResult {
           !['rejected', 'pending_delete'].includes(String(row.status)) &&
           Date.parse(String(row.timestamp)) < Date.parse(String(breakEnd)),
       )
-      .sort((left, right) => Date.parse(String(left.timestamp)) - Date.parse(String(right.timestamp)))
+      .sort(
+        (left, right) =>
+          Date.parse(String(left.timestamp)) - Date.parse(String(right.timestamp)) ||
+          Number(left.entry_type === 'clock_in') - Number(right.entry_type === 'clock_in'),
+      )
       .at(-1)?.job_id ?? null;
   tables.time_entries.push(
     ...rowsOf(args.p_added).map((added) => ({

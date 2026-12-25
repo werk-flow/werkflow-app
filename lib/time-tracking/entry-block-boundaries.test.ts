@@ -334,6 +334,23 @@ async function runFixture(): Promise<void> {
   assert.deepEqual(await save({ addedBreaks: [newBreak] }), { success: true });
   assert.deepEqual(await countedMinutes(), { week: 490, job: 490, billed: [['time', 8167]] });
 
+  // Work that starts on another job in the minute a break ends is the work a later break interrupts,
+  // whichever of the two entries was stored first.
+  const resumedJob = uuid(3, 3);
+  for (const storedFirst of [true, false]) {
+    reset();
+    const rows = tables.time_entries ?? [];
+    for (const row of rows) if (row.id === breakEnd) row.job_id = ownJob;
+    const resumed = {
+      ...entry(uuid(4, 7), employee, 'clock_in', '2026-07-15T10:30:00.000Z'),
+      job_id: resumedJob,
+    };
+    tables.time_entries = storedFirst ? [resumed, ...rows] : [...rows, resumed];
+    assert.deepEqual(await save({ addedBreaks: [newBreak] }), { success: true });
+    const newEnd = tables.time_entries.find((row) => row.timestamp === newBreak.end);
+    assert.equal(newEnd?.job_id, resumedJob, storedFirst ? 'work stored first' : 'break end stored first');
+  }
+
   // A day whose order was already broken still lets a break go, but takes no new time.
   reset();
   tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_out', '2026-07-15T15:00:00.000Z'));
