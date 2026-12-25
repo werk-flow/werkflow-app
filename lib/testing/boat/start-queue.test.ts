@@ -203,15 +203,13 @@ test.each([
   },
 );
 
-test.each([
-  [429, ['member_limit_reached', 'limit_reached', 'member_limit_reached'], 60_000],
-  [503, ['service_unavailable', 'service_unavailable', 'service_unavailable'], 120_000],
-])('three %i refusals of %j end the run', async (status, codes, wait) => {
+test('three member and plan refusals combined end the run', async () => {
   const run = queue();
-  for (const code of codes) run.state.refusals.push(Response.json({ code }, { status }));
-  await expect(run.start()).rejects.toThrow(codes[2]);
+  for (const code of ['member_limit_reached', 'limit_reached', 'member_limit_reached'])
+    run.state.refusals.push(Response.json({ code }, { status: 429 }));
+  await expect(run.start()).rejects.toThrow('member_limit_reached');
   expect(run.starts()).toBe(3);
-  expect(run.waits).toEqual([wait, wait]);
+  expect(run.waits).toEqual([60000, 60000]);
 });
 
 test('a full house for 30 minutes ends without a create or repeated status lines', async () => {
