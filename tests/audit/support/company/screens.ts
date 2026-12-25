@@ -502,7 +502,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'employee-qualifikationen',
     role: 'employee',
     route: '/qualifikationen',
-    shows: ['Sachkunde Kältemittel, Kategorie I'],
+    shows: ['Kundendienst', 'Sachkunde Kältemittel, Kategorie I', 'Noch nicht gültig'],
   },
   {
     id: 'admin-meldungen',

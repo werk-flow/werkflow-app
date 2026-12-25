@@ -7,6 +7,7 @@
 import { z } from '../../zod';
 import { CONVERTED_PAGES } from './converted';
 import { DIALOG_LAYOUTS } from './dialog-layouts';
+import { PEOPLE_LAYOUTS } from './people-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 import { SUPPORT_LAYOUTS } from './support-layouts';
 
@@ -147,6 +148,7 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   },
   'admin-meldungen': ownReports,
   'employee-meldungen': ownReports,
+  ...PEOPLE_LAYOUTS,
 };
 
 /** The entries above and those of the page files (./converted.ts), which no screen may share. */
