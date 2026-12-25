@@ -1,19 +1,40 @@
 import 'server-only';
 
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import type { PhotoCaseListQuery, PhotoCasePage } from './list-page';
 import { isReminderDue, PHOTO_CASE_STAGES, stageColumns, type PhotoCaseStage } from './stages';
 
-/** Narrows a read of `photo_cases` to one stage by the stored times that make it. */
-function inStage<
-  Query extends {
-    not(column: string, operator: 'is', value: null): Query;
-    is(column: string, value: null): Query;
-  },
->(query: Query, stage: PhotoCaseStage): Query {
+/** How many customers are in one stage, by the stored times that make it. */
+async function countStage(admin: AdminClient, organizationId: string, stage: PhotoCaseStage) {
   const { reached, open } = stageColumns(stage);
-  return open.reduce((narrowed, column) => narrowed.is(column, null), query.not(reached, 'is', null));
+  let customers = admin
+    .from('photo_cases')
+    .select('id', { count: 'exact', head: true })
+    .eq('organization_id', organizationId)
+    .not(reached, 'is', null);
+  for (const column of open) customers = customers.is(column, null);
+  const { count, error } = await customers;
+  if (error || count === null) throw new Error('photo_case_count_failed');
+  return [stage, count] as const;
+}
+
+/** One page of a stage's customers, newest first. */
+async function readStage(admin: AdminClient, organizationId: string, { stage, page }: PhotoCaseListQuery) {
+  const { reached, open } = stageColumns(stage);
+  const from = (page - 1) * LIST_PAGE_SIZE;
+  let customers = admin
+    .from('photo_cases')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .not(reached, 'is', null);
+  for (const column of open) customers = customers.is(column, null);
+  const { data, error } = await customers
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range(from, from + LIST_PAGE_SIZE - 1);
+  if (error) throw new Error('photo_case_page_read_failed');
+  return data;
 }
 
 /**
@@ -26,27 +47,10 @@ export async function readPhotoCasePage(
   query: PhotoCaseListQuery,
 ): Promise<PhotoCasePage> {
   const admin = createSupabaseAdminClient();
-  const from = (query.page - 1) * LIST_PAGE_SIZE;
   const [counted, listed] = await Promise.all([
-    Promise.all(
-      PHOTO_CASE_STAGES.map(async (stage) => {
-        const { count, error } = await inStage(
-          admin
-            .from('photo_cases')
-            .select('id', { count: 'exact', head: true })
-            .eq('organization_id', organizationId),
-          stage,
-        );
-        if (error || count === null) throw new Error('photo_case_count_failed');
-        return [stage, count] as const;
-      }),
-    ),
-    inStage(admin.from('photo_cases').select('*').eq('organization_id', organizationId), query.stage)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(from, from + LIST_PAGE_SIZE - 1),
+    Promise.all(PHOTO_CASE_STAGES.map((stage) => countStage(admin, organizationId, stage))),
+    readStage(admin, organizationId, query),
   ]);
-  if (listed.error) throw new Error('photo_case_page_read_failed');
   const readAt = new Date();
   const counts = {
     gesendet: 0,
@@ -58,7 +62,7 @@ export async function readPhotoCasePage(
   };
   return {
     counts,
-    entries: listed.data.map((row) => ({
+    entries: listed.map((row) => ({
       id: row.id,
       customerName: row.customer_name,
       customerPhone: row.customer_phone,

@@ -19,9 +19,10 @@ export async function readPhotoLinkSender(
   const { companyName, phone } = stored.profile.details;
   const sender = { name: companyName.trim(), phone: phone.trim() || null };
   if (sender.name) return sender;
-  const { data } = await loggedRead(
+  const { data, error } = await loggedRead(
     'readPhotoLinkSender: organization read failed',
     admin.from('organizations').select('name').eq('id', caller.orgId).single(),
   );
-  return data && { ...sender, name: data.name };
+  if (error) return null;
+  return { ...sender, name: data.name };
 }

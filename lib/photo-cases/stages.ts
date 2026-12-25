@@ -25,12 +25,10 @@ export const PHOTO_CASE_STAGE_LABELS: Readonly<Record<PhotoCaseStage, string>> =
   bereit: 'Bereit',
 };
 
-/** The furthest stage a case reached: a skipped one, such as a check that failed, holds nobody back. */
-export function photoCaseStage(times: Pick<CaseRow, StageColumn>): PhotoCaseStage {
-  return PHOTO_CASE_STAGES.findLast((stage) => times[REACHED_AT[stage]] !== null) ?? 'gesendet';
-}
-
-/** The stored times that place a case in `stage`: its own is set, and every later one is empty. */
+/**
+ * The stored times that place a case in `stage`: its own is set, and every later one is empty. So a case stands at
+ * the furthest stage it reached: a skipped one, such as a check that failed, holds nobody back.
+ */
 export function stageColumns(stage: PhotoCaseStage): { reached: StageColumn; open: readonly StageColumn[] } {
   const later = PHOTO_CASE_STAGES.slice(PHOTO_CASE_STAGES.indexOf(stage) + 1);
   return { reached: REACHED_AT[stage], open: later.map((next) => REACHED_AT[next]) };

@@ -3,7 +3,7 @@
 
 export type PhotoLinkSender = { name: string; phone: string | null };
 
-export const PHOTO_LINK_SUBJECT = 'Fotos für unseren Besuch';
+const PHOTO_LINK_SUBJECT = 'Fotos für unseren Besuch';
 
 /** The finished message to the customer; `further` is a link after the first one. */
 export function photoLinkMessage(link: { url: string; sender: PhotoLinkSender; further: boolean }): string {

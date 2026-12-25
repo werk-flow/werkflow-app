@@ -126,12 +126,13 @@ create function public.create_photo_case(
 )
 returns void language plpgsql security invoker set search_path = '' as $$
 declare
+  v_first boolean;
   v_case_id uuid;
 begin
   perform app_private.require_photo_case_actor(p_organization_id, p_actor_id);
-  if app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'create_photo_case',
-    jsonb_build_object('customerName', p_customer_name, 'customerPhone', p_customer_phone))
-  then
+  v_first := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'create_photo_case',
+    jsonb_build_object('customerName', p_customer_name, 'customerPhone', p_customer_phone));
+  if v_first then
     insert into public.photo_cases (organization_id, customer_name, customer_phone, attempt_key, created_by)
     values (p_organization_id, btrim(p_customer_name), nullif(btrim(p_customer_phone), ''), p_attempt_key, p_actor_id)
     returning id into v_case_id;

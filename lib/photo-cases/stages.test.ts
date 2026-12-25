@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { isReminderDue, PHOTO_CASE_STAGES, photoCaseStage, stageColumns } from './stages';
+import { isReminderDue, PHOTO_CASE_STAGES, stageColumns } from './stages';
 
 const CREATED = '2026-12-01T08:00:00.000Z';
 const LATER = '2026-12-01T09:00:00.000Z';
@@ -19,29 +19,32 @@ const REACHED = {
   bereit: { ...NEW_CASE, link_opened_at: LATER, photos_at: LATER, checked_at: LATER, received_at: LATER },
 };
 
-describe('photoCaseStage', () => {
+/** The stages whose stored times, as the page's reads ask for them, match the case. */
+const stagesOf = (row: Readonly<Record<keyof typeof NEW_CASE, string | null>>) =>
+  PHOTO_CASE_STAGES.filter((stage) => {
+    const { reached, open } = stageColumns(stage);
+    return row[reached] !== null && open.every((column) => row[column] === null);
+  });
+
+describe('stageColumns', () => {
   for (const stage of PHOTO_CASE_STAGES) {
-    test(`names the case at ${stage}`, () => expect(photoCaseStage(REACHED[stage])).toBe(stage));
+    test(`places the case at ${stage}`, () => expect(stagesOf(REACHED[stage])).toEqual([stage]));
   }
 
   test('a check that never ran holds no sent case back', () => {
-    expect(photoCaseStage({ ...REACHED.bereit, checked_at: null })).toBe('bereit');
-    expect(photoCaseStage({ ...NEW_CASE, received_at: LATER })).toBe('bereit');
+    expect(stagesOf({ ...REACHED.bereit, checked_at: null })).toEqual(['bereit']);
+    expect(stagesOf({ ...NEW_CASE, received_at: LATER })).toEqual(['bereit']);
   });
 
-  test('the times that select a stage in the database select exactly its cases', () => {
+  test('every combination of times stands in exactly one stage', () => {
     const times = [null, LATER];
     for (const link_opened_at of times)
       for (const photos_at of times)
         for (const checked_at of times)
-          for (const received_at of times) {
-            const row = { created_at: CREATED, link_opened_at, photos_at, checked_at, received_at };
-            const selecting = PHOTO_CASE_STAGES.filter((stage) => {
-              const { reached, open } = stageColumns(stage);
-              return row[reached] !== null && open.every((column) => row[column] === null);
-            });
-            expect(selecting).toEqual([photoCaseStage(row)]);
-          }
+          for (const received_at of times)
+            expect(
+              stagesOf({ created_at: CREATED, link_opened_at, photos_at, checked_at, received_at }),
+            ).toHaveLength(1);
   });
 });
 

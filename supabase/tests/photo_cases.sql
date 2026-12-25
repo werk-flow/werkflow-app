@@ -117,7 +117,7 @@ begin
     and photo_case.organization_id = '12760000-0000-4000-8000-000000000010';
   if v_case.customer_name is distinct from 'Erika Beispiel' or v_case.customer_phone is not null
     or v_case.created_by is distinct from '12760000-0000-4000-8000-000000000002'::uuid
-    or num_nonnulls(v_case.link_opened_at, v_case.photos_at, v_case.checked_at, v_case.received_at, v_case.request_id) <> 0 then
+    or num_nonnulls(v_case.link_opened_at, v_case.photos_at, v_case.checked_at, v_case.received_at, v_case.request_id) is distinct from 0 then
     raise exception 'the new case is not a trimmed one at its first stage: %', to_jsonb(v_case);
   end if;
   if (select jsonb_object_agg(token.kind, extract(epoch from token.expires_at - now()) / 3600)

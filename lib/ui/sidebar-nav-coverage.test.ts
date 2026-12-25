@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
+import { automationsNavEntry } from '@/components/sidebar/automations-nav-entry';
 import { isNavItemActive, navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { withoutInnerGroups } from '@/lib/conventions/route-groups';
 
@@ -35,8 +36,8 @@ test('the route inventory finds the authenticated pages', () => {
 
 test('every authenticated route highlights exactly one sidebar entry', () => {
   const unmapped = routes.flatMap((route) => {
-    // A released organization's sidebar, which the server adds the WerkFlow KI entry to.
-    const owners = [...navItemsFor('admin'), aiNavEntry([])]
+    // A released organization's sidebar, which the server adds the entries of WerkFlow KI and „Automationen“ to.
+    const owners = [...navItemsFor('admin'), aiNavEntry([]), automationsNavEntry([])]
       .filter((item) => isNavItemActive(item, route))
       .map((item) => item.label);
     const ownedByProfileCard = PROFILE_CARD_SECTIONS.some((href) => isNavItemActive({ href }, route));

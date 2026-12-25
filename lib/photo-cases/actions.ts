@@ -61,7 +61,7 @@ async function resolvePhotoCaseCaller(organizationId: string) {
   return caller;
 }
 
-type Hashes = { p_actor_id: string; p_organization_id: string; p_link_hash: string; p_code_hash: string };
+type Issue = { p_actor_id: string; p_organization_id: string; p_link_hash: string; p_code_hash: string };
 type Admin = ReturnType<typeof createSupabaseAdminClient>;
 type StoredOutcome = { error: { message: string } | null };
 
@@ -69,13 +69,13 @@ type StoredOutcome = { error: { message: string } | null };
 async function issueLink(
   organizationId: string,
   further: boolean,
-  store: (admin: Admin, hashes: Hashes) => PromiseLike<StoredOutcome>,
+  store: (admin: Admin, issue: Issue) => PromiseLike<StoredOutcome>,
 ): Promise<ActionResult<{ link: IssuedPhotoLink }>> {
   const caller = await resolvePhotoCaseCaller(organizationId);
   if (!caller.success) return caller;
   const verdict = await consumeRateLimit({
     action: 'photo_link_issue_per_organization',
-    subject: organizationId,
+    subject: caller.context.orgId,
   });
   if (verdict === 'limited') return { success: false, error: 'too_many_attempts' };
   if (verdict === 'unavailable') return { success: false, error: 'link_failed' };
@@ -92,7 +92,7 @@ async function issueLink(
   const { token, tokenHash, code, codeHash } = newPhotoCaseCapabilities();
   const { error } = await store(admin, {
     p_actor_id: caller.context.userId,
-    p_organization_id: organizationId,
+    p_organization_id: caller.context.orgId,
     p_link_hash: tokenHash,
     p_code_hash: codeHash,
   });
@@ -121,11 +121,12 @@ export async function createPhotoCase(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
   try {
-    return await issueLink(input.organizationId, false, (admin, hashes) =>
+    return await issueLink(input.organizationId, false, (admin, issue) =>
+      // tenant-scope: built-from-context — issueLink builds these arguments from the resolved context
       admin.rpc(
         'create_photo_case',
         rpcArgs('create_photo_case', {
-          ...hashes,
+          ...issue,
           p_attempt_key: input.attemptKey,
           p_customer_name: input.customerName,
           p_customer_phone: input.customerPhone || null,
@@ -146,8 +147,9 @@ export async function issuePhotoCaseLink(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const { organizationId, caseId } = parsed.data;
   try {
-    return await issueLink(organizationId, true, (admin, hashes) =>
-      admin.rpc('issue_photo_case_link', { ...hashes, p_case_id: caseId }),
+    return await issueLink(organizationId, true, (admin, issue) =>
+      // tenant-scope: built-from-context — issueLink builds these arguments from the resolved context
+      admin.rpc('issue_photo_case_link', { ...issue, p_case_id: caseId }),
     );
   } catch (error) {
     logError('issuePhotoCaseLink: unexpected error', error);
@@ -165,7 +167,7 @@ export async function deletePhotoCase(rawInput: PhotoCaseInput): Promise<ActionR
     if (!caller.success) return caller;
     const { error } = await createSupabaseAdminClient().rpc('delete_photo_case', {
       p_actor_id: caller.context.userId,
-      p_organization_id: organizationId,
+      p_organization_id: caller.context.orgId,
       p_case_id: caseId,
     });
     if (error) return refusal(error, 'delete_failed', 'deletePhotoCase: delete_photo_case failed');

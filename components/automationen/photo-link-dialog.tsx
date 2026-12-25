@@ -11,6 +11,7 @@ import {
   issuePhotoCaseLink,
   type CreatePhotoCaseInput,
   type IssuedPhotoLink,
+  type PhotoCaseInput,
 } from '@/lib/photo-cases/actions';
 import type { PhotoCaseListEntry } from '@/lib/photo-cases/list-page';
 import { PHOTO_CASE_REFUSALS, PHOTO_LINK_FAILED } from '@/lib/photo-cases/messages';
@@ -38,6 +39,7 @@ async function issued(request: Promise<IssueAnswer>): Promise<IssuedPhotoLink | 
 /** Opens the dialog for a new customer or, at the press, asks for a customer's further link. */
 export function usePhotoLinkDialog(organizationId: string) {
   const [step, setStep] = useState<PhotoLinkStep | null>(null);
+  const { run } = useServerAction((input: PhotoCaseInput) => issued(issuePhotoCaseLink(input)));
   return {
     step,
     close: () => setStep(null),
@@ -46,7 +48,7 @@ export function usePhotoLinkDialog(organizationId: string) {
     issueFurther: async (entry: PhotoCaseListEntry) => {
       const asked: PhotoLinkStep = { kind: 'issuing', entry };
       setStep(asked);
-      const answer = await issued(issuePhotoCaseLink({ organizationId, caseId: entry.id }));
+      const answer = await run({ organizationId, caseId: entry.id });
       const next: PhotoLinkStep =
         typeof answer === 'string'
           ? { kind: 'failed', entry, error: answer }

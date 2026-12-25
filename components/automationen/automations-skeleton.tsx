@@ -4,6 +4,7 @@ import { ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Section } from '@/components/shared/section';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry';
 import { NEW_PHOTO_LINK, PhotoCasesFrame } from './automations-frame';
 import { StageChart } from './stage-chart';
@@ -19,7 +20,9 @@ export function AutomationsPageSkeleton() {
   if (!released)
     return (
       <PageShell>
-        <PageBody>{null}</PageBody>
+        <PageBody>
+          <Skeleton className="h-64 w-full" />
+        </PageBody>
       </PageShell>
     );
   return (

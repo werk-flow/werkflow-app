@@ -9,6 +9,7 @@ import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { EmptyStateProps } from '@/components/ui/empty-state';
 import { useListNavigation } from '@/hooks/use-list-navigation';
+import { useServerAction } from '@/hooks/use-server-action';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { deletePhotoCase } from '@/lib/photo-cases/actions';
 import type { PhotoCaseListEntry, PhotoCaseListQuery, PhotoCasePage } from '@/lib/photo-cases/list-page';
@@ -30,14 +31,7 @@ function DeletePhotoCaseDialog({
   onClose: () => void;
 }) {
   const { showBanner } = useBanner();
-  const remove = async () => {
-    const result = await deletePhotoCase({ organizationId, caseId: entry.id });
-    // Someone else deleted the customer first: that is what this press wanted.
-    if (!result.success && result.error !== 'photo_case_not_found')
-      return describeFailure(result.error, PHOTO_CASE_REFUSALS, PHOTO_CASE_DELETE_FAILED);
-    showBanner({ variant: 'success', message: `„${entry.customerName}“ wurde gelöscht.` });
-    return null;
-  };
+  const { run } = useServerAction(deletePhotoCase);
   return (
     <ConfirmActionDialog
       open
@@ -46,7 +40,14 @@ function DeletePhotoCaseDialog({
       description="Sein Link funktioniert dann nicht mehr. Das lässt sich nicht rückgängig machen."
       confirmLabel="Endgültig löschen"
       variant="destructive"
-      onConfirm={remove}
+      onConfirm={async () => {
+        const result = await run({ organizationId, caseId: entry.id });
+        // Someone else deleted the customer first: that is what this press wanted.
+        if (!result.success && result.error !== 'photo_case_not_found')
+          return describeFailure(result.error, PHOTO_CASE_REFUSALS, PHOTO_CASE_DELETE_FAILED);
+        showBanner({ variant: 'success', message: `„${entry.customerName}“ wurde gelöscht.` });
+        return null;
+      }}
     />
   );
 }
@@ -97,6 +98,15 @@ function StageCustomers({
   );
 }
 
+/** The cases, and what decides whether the member still does office work. */
+const LIVE_TABLES = [
+  'employee_records',
+  'organization_members',
+  'personnel_access_lifecycles',
+  'personnel_onboarding_requirements',
+  'photo_cases',
+] as const;
+
 /** `/automationen` of an organization with the release: the chart, and the customers of the chosen stage. */
 export function AutomationsContent({
   organizationId,
@@ -107,7 +117,7 @@ export function AutomationsContent({
   query: PhotoCaseListQuery;
   data: PhotoCasePage;
 }) {
-  useRealtimeRouterRefresh({ tables: ['photo_cases'] });
+  useRealtimeRouterRefresh({ tables: LIVE_TABLES });
   const navigation = useListNavigation();
   const [chosen, setChosen] = useState(query.stage);
   const [deleting, setDeleting] = useState<PhotoCaseListEntry | null>(null);
