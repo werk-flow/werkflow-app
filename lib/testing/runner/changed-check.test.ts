@@ -326,6 +326,9 @@ test('a change in a workspace package or a test fixture runs the unit tests that
   expect(database).toContain('./lib/ai/turn-route.test.ts');
   expect(database).toContain('./lib/jobs/instruction-items-actions.test.ts');
   expect(database).not.toContain('./lib/inventory/line-amount.test.ts');
+  // Deleted or renamed, the fixture is gone from the graph, and only its name in the test is left.
+  graph.delete('lib/testing/fixtures/ai-turn-route.ts');
+  expect(plan(['lib/testing/fixtures/ai-turn-route.ts'])).toContain('./lib/ai/turn-route.test.ts');
 });
 
 test('every source extension a package may hold is formatted and linted', () => {

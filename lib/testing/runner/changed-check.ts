@@ -128,7 +128,8 @@ function unitTestsReaching(
     )
     .map(([file]) => file);
   const reached = importersOf(graph, [...followed, ...unfollowed]);
-  return unitTestsRunning(reached, unitTestSources, fixtureFiles(graph.keys()));
+  // A deleted or renamed fixture is in no graph, but a test may still start it by its old name.
+  return unitTestsRunning(reached, unitTestSources, fixtureFiles(new Set([...graph.keys(), ...followed])));
 }
 
 /** The unit tests among `files`, and those that spawn a fixture among them. */
