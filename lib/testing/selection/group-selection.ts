@@ -51,7 +51,8 @@ const ORCHESTRATION_INPUTS =
 
 /**
  * What a changed auth or dependency file selects in change mode besides the
- * critical journeys, which every row also selects. Every matching row applies.
+ * critical journeys, which every row also selects. Every matching row applies,
+ * whatever the group's `changeTrigger`.
  * Decision 0007, amendments 2026-10-01 and 2026-10-29.
  */
 export const CORE_SELECTION: readonly { name: string; pattern: RegExp; groups: readonly string[] }[] = [
@@ -62,10 +63,18 @@ export const CORE_SELECTION: readonly { name: string; pattern: RegExp; groups: r
     groups: ['audit:security:account'],
   },
   {
+    // What tests/audit/support/caller-identity-live.ts drives. #1402 changed the server client, its queue run
+    // did not select the group, and the nightly turned red.
+    name: 'Caller identity',
+    pattern:
+      /^(lib\/auth\/identity-errors\.ts$|lib\/supabase\/(server|session-guard|fetch-with-timeout|admin)\.ts$|lib\/security\/same-origin\.ts$|lib\/data\/(cached|read-request-cache)\.ts$|lib\/org\/(action|page)-context\.ts$|lib\/field-sync\/caller\.ts$)/,
+    groups: ['audit:security:caller-identity'],
+  },
+  {
     name: 'Dependencies or backend environment',
     // A patch under patches/ rewrites a dependency at install (package.json, patchedDependencies).
     pattern: /^(package\.json|bun\.lock|patches\/.+|<environment>)$/,
-    groups: ['audit:security:account'],
+    groups: ['audit:security:account', 'audit:security:caller-identity'],
   },
 ];
 
