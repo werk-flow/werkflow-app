@@ -39,11 +39,13 @@ export function OrderPreview({
         </>
       }
     >
-      <div className="grid gap-4.5 text-sm wrap-anywhere">
+      <div className="text-sm wrap-anywhere">
         {facts.map(
           ([title, content]) =>
             content && (
-              <Section key={title} density="fact" title={title} state={{ kind: 'ready', content }} />
+              <div key={title} className="mb-4.5">
+                <Section density="fact" title={title} state={{ kind: 'ready', content }} />
+              </div>
             ),
         )}
       </div>

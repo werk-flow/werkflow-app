@@ -11,6 +11,7 @@ import {
   type InventoryLocation,
   type InventoryOverviewItem,
 } from '@/lib/inventory/types';
+import { cn } from '@/lib/utils';
 import { itemIdentifiers, StockStatusPill, UnitCheckBadge } from './inventory-item-row-parts';
 import { PlaceStockRow } from './inventory-locations-view';
 import { ClosePreviewButton } from './row-preview';
@@ -26,9 +27,12 @@ function Quantities({ item }: { item: InventoryOverviewItem }): ReactElement {
       : ['Verfügbar', item.availableQuantity],
   ];
   return (
-    <dl className="grid gap-1.5 rounded-lg bg-panel px-4 py-3.5 tabular-nums">
-      {amounts.map(([label, quantity]) => (
-        <div key={label} className="flex justify-between gap-4 last:font-semibold">
+    <dl className="mb-4.5 grid gap-1.5 rounded-lg bg-panel px-4 py-3.5 tabular-nums">
+      {amounts.map(([label, quantity], index) => (
+        <div
+          key={label}
+          className={cn('flex justify-between gap-4', index === amounts.length - 1 && 'font-semibold')}
+        >
           <dt>{label}</dt>
           <dd>{formatInventoryQuantity(quantity, item.unit, 3)}</dd>
         </div>
@@ -70,7 +74,7 @@ export function InventoryItemPreview({
           </>
         }
         facts={
-          <div className="grid gap-4.5">
+          <>
             <Quantities item={item} />
             <Section
               title="Lager"
@@ -96,7 +100,7 @@ export function InventoryItemPreview({
                   ),
               }}
             />
-          </div>
+          </>
         }
       >
         <Button type="button" variant="outline" size="sm" onClick={() => onAdjust(item)}>
