@@ -13,8 +13,8 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 export type SicknessReportRecordForm = ReturnType<typeof useSicknessReportRecordForm>;
 
-/** The saved report and whether it overlaps approved vacation. */
-export type RecordedSickness = { report: SicknessReport; vacationOverlap: boolean };
+/** The saved report and whether it overlaps approved vacation; `null` when that could not be checked. */
+export type RecordedSickness = { report: SicknessReport; vacationOverlap: boolean | null };
 
 type ReportInput = 'type' | 'start' | 'end' | 'half-day' | 'reason';
 const PERIOD: readonly ReportInput[] = ['start', 'end'];

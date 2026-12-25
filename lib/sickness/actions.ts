@@ -148,14 +148,15 @@ const sicknessWriteResult = rowWriteResultFor(SICKNESS_WRITE_REFUSALS, (row: Sic
  * Overlap hint against the person's approved vacation (visible signal, never
  * a block — sickness during approved vacation is a real case, and any
  * balance consequence stays a deliberate human decision via the existing
- * vacation cancellation path).
+ * vacation cancellation path). `null`: the report is saved, but the vacation
+ * could not be read.
  */
 async function hasApprovedVacationOverlap(
   orgId: string,
   employeeRecordId: string,
   startDate: string,
   endDate: string | null,
-): Promise<boolean> {
+): Promise<boolean | null> {
   const admin = createSupabaseAdminClient();
   let query = admin
     .from('vacation_requests')
@@ -171,7 +172,7 @@ async function hasApprovedVacationOverlap(
   const { data, error } = await query;
   if (error) {
     logError('Failed vacation overlap check:', error);
-    return false;
+    return null;
   }
   return (data ?? []).length > 0;
 }
@@ -248,7 +249,13 @@ export async function getSicknessReportsForRecord(
 // ============================================
 
 export type CreateSicknessReportResult =
-  | { success: true; report: SicknessReport; vacationOverlap: boolean; closedMonths: ClosedMonths }
+  | {
+      success: true;
+      report: SicknessReport;
+      /** `null`: not checked, because the read failed. */
+      vacationOverlap: boolean | null;
+      closedMonths: ClosedMonths;
+    }
   | ActionFailure;
 
 type CreateReportInput = {

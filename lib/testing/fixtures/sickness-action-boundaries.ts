@@ -7,6 +7,8 @@
 // the closed months that miss it, for this person and organization only, and a
 // failed read of them leaves the change saved. The days before a change are the
 // ones the write replaced, also when someone else corrected the report first.
+// A saved report says whether it overlaps this person's approved vacation, and
+// a failed read of the vacation is answered as unknown, never as no overlap.
 import assert from 'node:assert/strict';
 import {
   CALLER_ID,
@@ -276,6 +278,37 @@ const recorded = await recordSicknessForMember({
 });
 assert.equal(recorded.success, true, JSON.stringify(recorded));
 assert.equal(closedMonthsOf(recorded), null);
+
+// A new report says whether it overlaps the person's approved vacation. A failed
+// read answers null, apart from false, and the report stays saved.
+const vacation = (employeeRecordId: string, status: string) => ({
+  id: '86000000-0000-4000-8000-000000000007',
+  organization_id: ORGANIZATION_A,
+  employee_record_id: employeeRecordId,
+  status,
+  start_date: '2026-10-21',
+  end_date: '2026-10-23',
+});
+const reportsOf = [
+  ['employee', ownRecordId, () => reportOwnSickness(period)],
+  ['buero', colleagueRecordId, recordFor(colleagueRecordId)[1]],
+] as const;
+for (const [role, employeeRecordId, save] of reportsOf) {
+  signInAs(world, role);
+  const overlapOf = async () => {
+    const result = await save();
+    assert.ok(result.success, JSON.stringify(result));
+    assert.equal(result.report.employeeRecordId, employeeRecordId);
+    return result.vacationOverlap;
+  };
+  world.tables.vacation_requests = [vacation(employeeRecordId, 'pending')];
+  assert.equal(await overlapOf(), false);
+  world.tables.vacation_requests = [vacation(employeeRecordId, 'approved')];
+  assert.equal(await overlapOf(), true);
+  world.failingTables.add('vacation_requests');
+  assert.equal(await overlapOf(), null, 'a failed read of the vacation is not an answer');
+  world.failingTables.delete('vacation_requests');
+}
 
 // Evidence changes no day, so it asks for no month.
 world.rpcCalls.length = 0;
