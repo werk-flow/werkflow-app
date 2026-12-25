@@ -271,12 +271,14 @@ async function readPageMoment(page: Page): Promise<PageMoment> {
  */
 function movedSince(quietActivity: number, moment: PageMoment, network: LabNetwork): string | null {
   if (moment.refreshing) return 'a live read or route refresh is queued or running';
-  return network.activity() === quietActivity ? null : 'a request while the end of the step was taken';
+  return network.activity() === quietActivity
+    ? null
+    : 'a request or live change while the end of the step was taken';
 }
 
 /**
- * Takes one end of a step on a quiet page: settled, nothing in flight, and no request started or
- * finished for QUIET_MS. Taking it needs several round trips, so `take` says what moved meanwhile.
+ * Takes one end of a step on a quiet page: settled, nothing in flight, and no request or live change
+ * for QUIET_MS. Taking it needs several round trips, so `take` says what moved meanwhile.
  * If something did, the page settles again and the end is taken anew: a live refresh, its request and
  * its gateway reads fall on one side together.
  * A page that never stays quiet is a finding.
@@ -295,7 +297,7 @@ async function takeWhenQuiet<Taken extends { moving: string | null }>(
         await settled(page);
         const inFlight = network.inFlight();
         if (inFlight.length) return `in flight: ${inFlight.join(', ')}`;
-        if (network.quietForMs() < QUIET_MS) return 'recent request';
+        if (network.quietForMs() < QUIET_MS) return 'recent request or live change';
         const quietActivity = network.activity();
         await page.evaluate(
           () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),

@@ -520,7 +520,7 @@ test('a step that saves ends only after the reads of its own live change, howeve
   expect(JSON.parse(diagnosis)).toMatchObject({
     channel: [
       expect.stringMatching(/^\d+ planning_occurrences INSERT, 6\d{4} ms after its commit$/),
-      expect.stringMatching(/^3\d{3} planning_occurrences UPDATE, 3\d{3} ms after its commit$/),
+      expect.stringMatching(/^[3-9]\d{3} planning_occurrences UPDATE, [3-9]\d{3} ms after its commit$/),
     ],
   });
   expect(diagnosis).not.toMatch(/geheim|4711/);

@@ -144,7 +144,7 @@ export const LAB_STEPS: readonly LabStep[] = [
     id: 'lab.field.clock-in',
     journey: 'field.clock',
     kind: 'mutation',
-    ownChange: 'time_entries',
+    ownChange: 'time_sessions',
     budgets: SAVE,
     description:
       'The field worker starts work in the clock sheet and the clock shows the saved running state.',
@@ -161,7 +161,7 @@ export const LAB_STEPS: readonly LabStep[] = [
     id: 'lab.field.clock-out',
     journey: 'field.clock',
     kind: 'mutation',
-    ownChange: 'time_entries',
+    ownChange: 'time_sessions',
     budgets: SAVE,
     description: 'The field worker ends the recording and the clock shows the saved stopped state.',
   }),
