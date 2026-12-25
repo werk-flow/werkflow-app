@@ -1,6 +1,5 @@
 'use client';
 
-import { NextVisitsContext } from '@/components/auftraege/list/job-date';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { EmbeddedAuftraegeSection } from '@/components/shared/embedded-auftraege-section';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -8,7 +7,6 @@ import { Section } from '@/components/shared/section';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { ClientJobs } from '@/lib/jobs/related-job-reads';
 import type { Client } from '@/lib/jobs/types';
-import { buildUnifiedList, splitEntries } from '@/lib/jobs/unified-list';
 
 /** The jobs and projects linked to the customer. */
 export function ClientLinkedWorkSection({
@@ -24,7 +22,7 @@ export function ClientLinkedWorkSection({
   members: OrgMemberOption[] | null;
   visibleColumns: AuftraegeColumnId[];
 }) {
-  const title = 'Zugeordnete Aufträge & Projekte';
+  const title = 'Aufträge & Projekte';
   if (!linkedWork || !members)
     return (
       <Section
@@ -35,38 +33,30 @@ export function ClientLinkedWorkSection({
         }}
       />
     );
-  const { active } = splitEntries(buildUnifiedList(linkedWork.jobs, linkedWork.projects));
   return (
-    <Section
+    <EmbeddedAuftraegeSection
       title={title}
-      {...(active.length > 0 && { count: active.length })}
-      state={{
-        kind: 'ready',
-        content: (
-          <NextVisitsContext value={linkedWork.nextVisits ?? {}}>
-            {linkedWork.nextVisits === null && (
-              <RegionLoadError title="Die nächsten Einsätze konnten nicht geladen werden" className="mb-4">
-                Die Liste zeigt stattdessen das geplante Datum.
-              </RegionLoadError>
-            )}
-            <EmbeddedAuftraegeSection
-              jobs={linkedWork.jobs}
-              projects={linkedWork.projects}
-              clientMap={linkedWork.clientMap}
-              jobAssignmentMap={linkedWork.jobAssignmentMap}
-              members={members}
-              lockedClientLabel={client.name}
-              hideClientColumn
-              defaultClient={client}
-              readOnlyClient
-              isAdminOrManager
-              visibleColumns={visibleColumns}
-              emptyTitle="Keine Aufträge"
-              emptyReason="Diesem Kunden sind derzeit keine Aufträge oder Projekte zugeordnet."
-            />
-          </NextVisitsContext>
-        ),
-      }}
+      notice={
+        linkedWork.nextVisits === null && (
+          <RegionLoadError title="Die nächsten Einsätze konnten nicht geladen werden" className="mb-4">
+            Die Liste zeigt stattdessen das geplante Datum.
+          </RegionLoadError>
+        )
+      }
+      jobs={linkedWork.jobs}
+      projects={linkedWork.projects}
+      clientMap={linkedWork.clientMap}
+      jobAssignmentMap={linkedWork.jobAssignmentMap}
+      nextVisits={linkedWork.nextVisits ?? undefined}
+      members={members}
+      listOf="client"
+      hideClientColumn
+      defaultClient={client}
+      readOnlyClient
+      isAdminOrManager
+      visibleColumns={visibleColumns}
+      emptyTitle="Keine Aufträge"
+      emptyReason="Diesem Kunden sind derzeit keine Aufträge oder Projekte zugeordnet."
     />
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 
 import { type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import {
@@ -29,7 +29,7 @@ interface EmbeddedAuftraegeEntriesInput {
   visibleColumns: AuftraegeColumnId[];
 }
 
-/** Status chip, search, filter, sort and expansion state of the active, Parkplatz and Archiv sections. */
+/** Status, search, filter and sort state of the active, Parkplatz and Archiv sections. */
 export function useEmbeddedAuftraegeListState() {
   const [activeStatusFilter, setActiveStatusFilter] = useState<ActiveStatusFilter>('alle');
   const [activeSearch, setActiveSearch] = useState('');
@@ -37,13 +37,11 @@ export function useEmbeddedAuftraegeListState() {
   const [activeSortCol, setActiveSortCol] = useState<SortColumn>('datum');
   const [activeSortDir, setActiveSortDir] = useState<'asc' | 'desc'>('desc');
 
-  const [parkplatzExpanded, setParkplatzExpanded] = useState(true);
   const [parkplatzSearch, setParkplatzSearch] = useState('');
   const [parkplatzFilters, setParkplatzFilters] = useState<FilterState>(EMPTY_FILTER_STATE);
   const [parkplatzSortCol, setParkplatzSortCol] = useState<SortColumn>('datum');
   const [parkplatzSortDir, setParkplatzSortDir] = useState<'asc' | 'desc'>('desc');
 
-  const [archiveExpanded, setArchiveExpanded] = useState(false);
   const [archiveSearch, setArchiveSearch] = useState('');
   const [archiveFilters, setArchiveFilters] = useState<FilterState>(EMPTY_FILTER_STATE);
   const [archiveSortCol, setArchiveSortCol] = useState<SortColumn>('datum');
@@ -60,8 +58,6 @@ export function useEmbeddedAuftraegeListState() {
     setActiveSortCol,
     activeSortDir,
     setActiveSortDir,
-    parkplatzExpanded,
-    setParkplatzExpanded,
     parkplatzSearch,
     setParkplatzSearch,
     parkplatzFilters,
@@ -70,8 +66,6 @@ export function useEmbeddedAuftraegeListState() {
     setParkplatzSortCol,
     parkplatzSortDir,
     setParkplatzSortDir,
-    archiveExpanded,
-    setArchiveExpanded,
     archiveSearch,
     setArchiveSearch,
     archiveFilters,
@@ -94,7 +88,7 @@ interface EmbeddedAuftraegeSectionsInput {
   visibleColumns: AuftraegeColumnId[];
 }
 
-/** The active section's entries after its status chip, search and dropdown filters, in its sort order. */
+/** The active section's entries after its status, search and dropdown filters, in its sort order. */
 function useEmbeddedAuftraegeFilteredActive(
   {
     activeStatusFilter,
@@ -134,7 +128,7 @@ function useEmbeddedAuftraegeFilteredActive(
   ]);
 }
 
-/** Each section's entries after its status chip, search and dropdown filters, in its sort order. */
+/** Each section's entries after its status, search and dropdown filters, in its sort order. */
 function useEmbeddedAuftraegeFilteredSections(
   listState: EmbeddedAuftraegeListState,
   {
@@ -239,12 +233,14 @@ export function useEmbeddedAuftraegeEntries(
   } = useMemo(() => splitEntries(unifiedEntries), [unifiedEntries]);
 
   const activeStatusCounts = useMemo(() => {
-    const counts: Record<string, number> = { alle: rawActive.length };
-    for (const entry of rawActive) {
-      const status = getEntryUnifiedStatus(entry);
-      counts[status] = (counts[status] || 0) + 1;
-    }
-    return counts;
+    const count = (status: ActiveStatusFilter) =>
+      rawActive.filter((entry) => getEntryUnifiedStatus(entry) === status).length;
+    return {
+      alle: rawActive.length,
+      not_started: count('not_started'),
+      in_progress: count('in_progress'),
+      interrupted: count('interrupted'),
+    };
   }, [rawActive]);
 
   const { filteredActive, filteredParked, filteredArchived } = useEmbeddedAuftraegeFilteredSections(
@@ -275,49 +271,4 @@ export function useEmbeddedAuftraegeEntries(
     filteredParked,
     filteredArchived,
   };
-}
-
-/** Column sort toggles; the three sections keep their historically different direction defaults. */
-export function useEmbeddedAuftraegeSortHandlers(state: EmbeddedAuftraegeListState) {
-  const { activeSortCol, setActiveSortCol, setActiveSortDir } = state;
-  const { parkplatzSortCol, setParkplatzSortCol, setParkplatzSortDir } = state;
-  const { archiveSortCol, setArchiveSortCol, setArchiveSortDir } = state;
-
-  const handleActiveSort = useCallback(
-    (col: SortColumn) => {
-      if (col === activeSortCol) {
-        setActiveSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-      } else {
-        setActiveSortCol(col);
-        setActiveSortDir('asc');
-      }
-    },
-    [activeSortCol, setActiveSortCol, setActiveSortDir],
-  );
-
-  const handleParkplatzSort = useCallback(
-    (col: SortColumn) => {
-      if (col === parkplatzSortCol) {
-        setParkplatzSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-      } else {
-        setParkplatzSortCol(col);
-        setParkplatzSortDir('desc');
-      }
-    },
-    [parkplatzSortCol, setParkplatzSortCol, setParkplatzSortDir],
-  );
-
-  const handleArchiveSort = useCallback(
-    (col: SortColumn) => {
-      if (col === archiveSortCol) {
-        setArchiveSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-      } else {
-        setArchiveSortCol(col);
-        setArchiveSortDir('desc');
-      }
-    },
-    [archiveSortCol, setArchiveSortCol, setArchiveSortDir],
-  );
-
-  return { handleActiveSort, handleParkplatzSort, handleArchiveSort };
 }

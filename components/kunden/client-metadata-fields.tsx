@@ -1,7 +1,8 @@
 'use client';
 
 import { InlinePending } from '@/components/ui/inline-pending';
-import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
+import { MetadataSaveError, MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
+import { Section } from '@/components/shared/section';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
 import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
@@ -155,7 +156,7 @@ function clientContactFields(
 }
 
 /** The editable master-data rows of the customer detail page. */
-export function buildClientMetadataFields(
+function buildClientMetadataFields(
   client: Client,
   sourceNumber: string | null,
   contactGuard: CustomerContactGuard,
@@ -183,4 +184,34 @@ export function buildClientMetadataFields(
       value: formatGermanDate(client.createdAt),
     },
   ];
+}
+
+/** The master data, each value edited in place. */
+export function ClientDetailsSection({
+  client,
+  sourceNumber,
+  guard,
+}: {
+  client: Client;
+  sourceNumber: string | null;
+  guard: CustomerContactGuard;
+}) {
+  return (
+    <Section
+      title="Kundendetails"
+      density="fact"
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="hyphens-auto">
+            <MetadataSection
+              variant="compact"
+              fields={buildClientMetadataFields(client, sourceNumber, guard)}
+              isEditable
+            />
+          </div>
+        ),
+      }}
+    />
+  );
 }

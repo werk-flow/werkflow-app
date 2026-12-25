@@ -5,16 +5,15 @@ import { useCallback, useState, useMemo, type ReactElement } from 'react';
 import { Table, TableBody } from '@/components/ui/table';
 import { type Job, type Project } from '@/lib/jobs/types';
 import { type UnifiedListEntry, type SortColumn } from '@/lib/jobs/unified-list';
-import { sameItems, sameRecords } from '@/lib/ui/memo-equality';
-import { resolveVisibleAuftraegeColumns, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
+import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 import { auftraegeColumns } from './unified-auftraege-columns';
 import { UnifiedAuftraegeDesktopRows } from './unified-auftraege-desktop-rows';
-import { buildMemberLookup } from './unified-auftraege-display';
 import { UnifiedAuftraegeEmptyState } from './unified-auftraege-empty-state';
 import type { AuftraegeRowFeedback, UnifiedAuftraegeEntryListProps } from './unified-auftraege-entry-list';
 import { UnifiedAuftraegeMobileCards } from './unified-auftraege-mobile-cards';
+import { useAuftraegeRowSettings } from './use-auftraege-row-settings';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 
 const NO_ROW_FEEDBACK: AuftraegeRowFeedback = {
@@ -38,7 +37,6 @@ interface UnifiedAuftraegeTableProps {
   isArchive?: boolean | undefined;
   jobAssignmentMap?: Record<string, string[]> | undefined;
   members?: OrgMemberOption[] | undefined;
-  hideClientColumn?: boolean | undefined;
   visibleColumns: AuftraegeColumnId[];
   /** Pending drafts and settling rows from the owner's optimistic overlay. */
   rowFeedback?: AuftraegeRowFeedback | undefined;
@@ -59,7 +57,6 @@ type UnifiedAuftraegeTableStateInput = {
   members: OrgMemberOption[];
   entries: UnifiedListEntry[];
   visibleColumns: AuftraegeColumnId[];
-  hideClientColumn: boolean;
   isArchive: boolean;
   isAdminOrManager: boolean;
 };
@@ -69,28 +66,18 @@ function useUnifiedAuftraegeTableState({
   members,
   entries,
   visibleColumns,
-  hideClientColumn,
   isArchive,
   isAdminOrManager,
 }: UnifiedAuftraegeTableStateInput) {
   const { activeJobIds } = useActiveJobs();
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
-  // A route render rebuilds equal members; keeping the shown list keeps every row's memo.
-  const [shownMembers, setShownMembers] = useState(members);
-  if (shownMembers !== members && !sameRecords(shownMembers, members)) setShownMembers(members);
-  const memberLookup = useMemo(() => buildMemberLookup(shownMembers), [shownMembers]);
+  const { shownMembers, memberLookup, effectiveVisibleColumns } = useAuftraegeRowSettings({
+    members,
+    visibleColumns,
+  });
   const allJobs = useMemo(
     () => entries.flatMap((item) => (item.type === 'standalone-job' ? [item.job] : item.childJobs)),
     [entries],
-  );
-  const [shownColumns, setShownColumns] = useState(visibleColumns);
-  if (!sameItems(shownColumns, visibleColumns)) setShownColumns(visibleColumns);
-  const effectiveVisibleColumns = useMemo(
-    () =>
-      resolveVisibleAuftraegeColumns(shownColumns, {
-        hideClientColumn,
-      }),
-    [hideClientColumn, shownColumns],
   );
 
   const toggleProject = useCallback((projectId: string) => {
@@ -158,7 +145,6 @@ export function UnifiedAuftraegeTable({
   isArchive = false,
   jobAssignmentMap = {},
   members = [],
-  hideClientColumn = false,
   visibleColumns,
   rowFeedback = NO_ROW_FEEDBACK,
   onJobUpdated,
@@ -172,7 +158,6 @@ export function UnifiedAuftraegeTable({
     members,
     entries,
     visibleColumns,
-    hideClientColumn,
     isArchive,
     isAdminOrManager,
   });

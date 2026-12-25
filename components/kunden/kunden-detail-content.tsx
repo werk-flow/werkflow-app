@@ -1,14 +1,14 @@
 'use client';
 
-import { ArchiveRestore } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
+import { ArchivedClientNotice } from '@/components/kunden/archived-client-notice';
 import { ClientConditionsSection } from '@/components/kunden/client-conditions-section';
 import { ClientHeldRolesSection, heldSiteRoles } from '@/components/kunden/client-held-roles-section';
 import { ClientLinkedWorkSection } from '@/components/kunden/client-linked-work-section';
-import { buildClientMetadataFields } from '@/components/kunden/client-metadata-fields';
+import { ClientDetailsSection } from '@/components/kunden/client-metadata-fields';
 import { ClientOffersSection } from '@/components/kunden/client-offers-section';
 import { ClientPaymentTermsSection } from '@/components/kunden/client-payment-terms-section';
 import { clientQuickActions, useClientRecordTools } from '@/components/kunden/client-record-tools';
@@ -18,11 +18,9 @@ import { ClientRequestsSection } from '@/components/kunden/client-requests-secti
 import { useCustomerRelationshipSections } from '@/components/kunden/customer-relationship-sections';
 import { useClientRemoval } from '@/components/kunden/use-client-deletion';
 import { useCommunicationContactGuard } from '@/components/kunden/use-communication-contact-guard';
-import { MetadataSection } from '@/components/shared/metadata-section';
 import { RecordPage } from '@/components/shared/record-page';
 import { Section } from '@/components/shared/section';
 import { StatusPill } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import {
   customerRelatedRecords,
@@ -41,7 +39,6 @@ import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
 import type { OfferPage } from '@/lib/offers/list-page';
 import { namesConditionLeistung, type CustomerConditions } from '@/lib/price-catalog/customer-conditions';
 import type { OpenClientRequest } from '@/lib/requests/open-client-requests';
-import { formatBerlinDateTime } from '@/lib/utils';
 
 /** Null for a failed read, so the region shows the failure instead of "none". */
 interface KundenDetailContentProps {
@@ -178,22 +175,7 @@ function factGroups(
     ...(relationshipBundle ? [group('kontaktvorgaben', relationship.preferences)] : []),
     group(
       'kundendetails',
-      <Section
-        title="Kundendetails"
-        density="fact"
-        state={{
-          kind: 'ready',
-          content: (
-            <div className="hyphens-auto">
-              <MetadataSection
-                variant="compact"
-                fields={buildClientMetadataFields(client, sourceNumber, guard)}
-                isEditable
-              />
-            </div>
-          ),
-        }}
-      />,
+      <ClientDetailsSection client={client} sourceNumber={sourceNumber} guard={guard} />,
     ),
     // Hidden while empty: most customers hold no role at another customer's Einsatzort.
     ...(held?.length === 0
@@ -241,11 +223,17 @@ function workGroups(
 
 /** Prices and payment share the work's column until a third one fits; the documents close the facts. */
 function sideGroups({ client, archivedAt, conditions, paymentTerms, documents }: KundenDetailContentProps) {
-  const terms = { clientId: client.id, archived: archivedAt !== null };
+  const archived = archivedAt !== null;
   return {
     afterMain: [
-      group('konditionen', <ClientConditionsSection {...terms} conditions={conditions} />),
-      group('zahlungsbedingungen', <ClientPaymentTermsSection {...terms} terms={paymentTerms} />),
+      group(
+        'konditionen',
+        <ClientConditionsSection clientId={client.id} archived={archived} conditions={conditions} />,
+      ),
+      group(
+        'zahlungsbedingungen',
+        <ClientPaymentTermsSection clientId={client.id} archived={archived} terms={paymentTerms} />,
+      ),
     ],
     afterFacts: [
       documents
@@ -300,31 +288,4 @@ function useKundenDetailRealtime(
         ? namesConditionLeistung(conditions, event)
         : isCustomerDetailEvent(event, clientId, related)),
   });
-}
-
-/** An archived customer says so above its details and offers to restore it. */
-function ArchivedClientNotice({
-  archivedAt,
-  isRestoring,
-  onRestore,
-}: {
-  archivedAt: string;
-  isRestoring: boolean;
-  onRestore: () => void;
-}) {
-  return (
-    <div
-      role="status"
-      className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-panel p-4"
-    >
-      <p className="text-action text-muted-foreground">
-        Archiviert am {formatBerlinDateTime(archivedAt)}. Der Kunde fehlt in der Kundenliste und in der
-        Kundenauswahl für neue Arbeit. Seine Aufträge und sein Verlauf bleiben erhalten.
-      </p>
-      <Button variant="outline" size="sm" pending={isRestoring} onClick={onRestore}>
-        <ArchiveRestore className="size-4" />
-        Wiederherstellen
-      </Button>
-    </div>
-  );
 }

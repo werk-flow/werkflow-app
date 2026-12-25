@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { JobDate, NextVisitsContext } from '@/components/auftraege/list/job-date';
+import type { ComponentProps } from 'react';
+
+import { WorkRows } from '@/components/auftraege/list/work-rows';
 import { ClientRequestsSection } from '@/components/kunden/client-requests-section';
-import type { NextJobVisit } from '@/lib/jobs/next-visits';
+import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
+import type { Job } from '@/lib/jobs/types';
 import type { OpenClientRequest } from '@/lib/requests/open-client-requests';
 
 const text = (markup: string) =>
@@ -12,23 +15,85 @@ const text = (markup: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-test('a work row names the next visit, else the planned date', () => {
-  const visits: Record<string, NextJobVisit> = {
-    timed: { date: '2026-12-10', startAt: '2026-12-10T06:30:00.000Z', endAt: '2026-12-10T14:15:00.000Z' },
-    'all-day': { date: '2026-12-10', startAt: null, endAt: null },
-  };
-  const date = (id: string, plannedDate: string | null = '2026-11-02') =>
-    text(
-      renderToStaticMarkup(
-        <NextVisitsContext value={visits}>
-          <JobDate job={{ id, plannedDate }} empty="—" />
-        </NextVisitsContext>,
-      ),
-    );
-  expect(date('timed')).toBe('Nächster Einsatz Do., 10.12. 07:30–15:15');
-  expect(date('all-day')).toBe('Nächster Einsatz Do., 10.12.');
-  expect(date('none')).toBe('02.11.2026');
-  expect(date('none', null)).toBe('—');
+const now = '2026-12-09T08:00:00.000Z';
+const job = (id: string, values: Partial<Job> = {}): Job => ({
+  id,
+  organizationId: 'org-1',
+  projectId: null,
+  clientId: 'client-1',
+  jobNumber: `AUF-${id}`,
+  title: 'Pumpe tauschen',
+  description: null,
+  status: 'nicht_bearbeitet',
+  executionState: 'not_started',
+  executionVersion: 0,
+  priority: 'mittel',
+  plannedDate: null,
+  plannedTime: null,
+  estimatedDurationMinutes: null,
+  plannedWorkingMinutes: null,
+  actualCompletionDate: null,
+  location: 'Köln',
+  siteId: null,
+  contactId: null,
+  createdBy: 'user-1',
+  createdAt: now,
+  updatedAt: now,
+  ...values,
+});
+
+const NEXT_VISITS = {
+  timed: { date: '2026-12-10', startAt: '2026-12-10T06:30:00.000Z', endAt: '2026-12-10T14:15:00.000Z' },
+  'all-day': { date: '2026-12-10', startAt: null, endAt: null },
+};
+const workRow = (entry: Job, options: Partial<ComponentProps<typeof WorkRows>> = {}) =>
+  text(
+    renderToStaticMarkup(
+      <WorkRows
+        entries={[{ type: 'standalone-job', job: entry }]}
+        clientMap={{ 'client-1': 'WEG Lindenhof' }}
+        jobAssignmentMap={{ timed: ['user-1', 'user-2', 'user-3'] }}
+        nextVisits={NEXT_VISITS}
+        members={['Weber', 'Brandt', 'Kirsch'].map((lastName, index) => ({
+          userId: `user-${index + 1}`,
+          firstName: 'Jo',
+          lastName,
+          role: 'employee',
+        }))}
+        isAdminOrManager={false}
+        isArchive={false}
+        hideClientColumn
+        visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
+        {...options}
+      />,
+    ),
+  );
+
+test('a work row names the next visit, else the planned date, else that it is open', () => {
+  const plannedDate = '2026-11-02';
+  expect(workRow(job('timed', { plannedDate }))).toStartWith(
+    'Nächster Einsatz Do., 10.12. 07:30–15:15 Pumpe',
+  );
+  expect(workRow(job('all-day', { plannedDate }))).toStartWith('Nächster Einsatz Do., 10.12. Pumpe');
+  expect(workRow(job('none', { plannedDate, plannedTime: '08:00' }))).toStartWith(
+    'Geplant 02.11.2026 08:00 Pumpe',
+  );
+  expect(workRow(job('none'))).toStartWith('Noch offen Pumpe');
+  // Without the visits nobody knows whether the job is open.
+  expect(workRow(job('none'), { nextVisits: undefined })).toStartWith('— Pumpe');
+});
+
+test('a work row shows its people and only the parts the company and the page keep', () => {
+  // The customer's own page leaves the customer out, a person's page names it.
+  expect(workRow(job('timed'))).toContain('AUF-timed · Jo Weber, Jo Brandt +1');
+  expect(workRow(job('timed'), { hideClientColumn: false })).toContain(
+    'AUF-timed · WEG Lindenhof, Köln · Jo',
+  );
+  expect(workRow(job('none'))).toContain('Noch niemand');
+  // Finished work misses neither a date nor a person.
+  expect(workRow(job('none', { status: 'fertig' }))).toStartWith('— Pumpe tauschen AUF-none Nicht begonnen');
+  expect(workRow(job('none'), { isArchive: true })).toStartWith('— Pumpe tauschen AUF-none Nicht begonnen');
+  expect(workRow(job('timed'), { visibleColumns: ['nr'] })).toBe('AUF-timed');
 });
 
 test('open Anfragen name the late callback before their state', () => {

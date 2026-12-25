@@ -3,17 +3,16 @@
 import { Pencil, Phone, Plus, Navigation, ReceiptText, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
+import { WorkListSkeleton } from '@/components/auftraege/list/work-list-skeleton';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
-import { MetadataSection } from '@/components/shared/metadata-section';
-import { RecordPage } from '@/components/shared/record-page';
-import { RecordRow } from '@/components/shared/record-rows';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
-  DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS,
-  resolveVisibleAuftraegeColumns,
-} from '@/lib/jobs/auftraege-table-columns';
+  FactLinesSkeleton,
+  FactsSkeleton,
+  HistoryRowsSkeleton,
+  OfferRowsSkeleton,
+  TextLineSkeleton,
+} from '@/components/kunden/customer-section-skeletons';
+import { RecordPage } from '@/components/shared/record-page';
 
 const ADD = { label: 'Hinzufügen', icon: Plus, loading: true } as const;
 const CHANGE = { label: 'Ändern', icon: Pencil, loading: true } as const;
@@ -28,64 +27,6 @@ function loadingGroup(
   return { id, title, ...options, state: { kind: 'loading', skeleton } as const };
 }
 
-/** A name, a role and the lines under it: one contact or one site. */
-const FACT_LINES = (
-  <div className="grid gap-2">
-    <Skeleton className="h-5 w-2/3" />
-    <Skeleton className="h-4 w-1/2" />
-    <Skeleton className="h-4 w-3/4" />
-    <Skeleton className="h-4 w-3/4" />
-  </div>
-);
-
-const loadingFacts = (labels: readonly string[]) => (
-  <div className="hyphens-auto">
-    <MetadataSection
-      variant="compact"
-      loading
-      isEditable={false}
-      fields={labels.map((label) => ({ label, value: null }))}
-    />
-  </div>
-);
-
-// The customer's own list leaves the customer out.
-const WORK_COLUMNS = resolveVisibleAuftraegeColumns(DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS, {
-  hideClientColumn: true,
-});
-
-const WORK = (
-  <div className="space-y-4">
-    <div className="flex items-center justify-between gap-2">
-      <Skeleton className="h-6 w-56" />
-      <ButtonSkeleton size="sm" variant="outline">
-        <Plus aria-hidden />
-        Erstellen
-      </ButtonSkeleton>
-    </div>
-    <Skeleton className="h-9 w-full" />
-    <AuftraegeTableSkeleton count={5} showActions visibleColumns={WORK_COLUMNS} />
-  </div>
-);
-
-const OFFERS = (
-  <div className="divide-y border-y">
-    {[0, 1, 2].map((row) => (
-      <RecordRow key={row} loading kind="file" icon="offer" title="" meta="Angebot" />
-    ))}
-  </div>
-);
-
-const HISTORY = (
-  <div className="divide-y border-b">
-    {[0, 1, 2, 3].map((row) => (
-      <RecordRow key={row} loading kind="history" date="">
-        {null}
-      </RecordRow>
-    ))}
-  </div>
-);
-
 const DOCUMENTS = (
   <ContextualDocumentsSkeleton
     title="Dokumente"
@@ -95,8 +36,6 @@ const DOCUMENTS = (
     emphasizeUpload={false}
   />
 );
-
-const TEXT = <Skeleton className="h-5 w-3/4" />;
 
 /** The customer page while it loads: the record's own frame, its sections as bars. */
 export function KundenDetailPageSkeleton() {
@@ -116,51 +55,62 @@ export function KundenDetailPageSkeleton() {
           { label: 'Route', icon: Navigation },
         ],
         facts: [
-          loadingGroup('ansprechpartner', 'Ansprechpartner', FACT_LINES, { density: 'fact', action: ADD }),
-          loadingGroup('einsatzorte', 'Einsatzorte', FACT_LINES, { density: 'fact', action: ADD }),
+          loadingGroup('ansprechpartner', 'Ansprechpartner', <FactLinesSkeleton />, {
+            density: 'fact',
+            action: ADD,
+          }),
+          loadingGroup('einsatzorte', 'Einsatzorte', <FactLinesSkeleton />, { density: 'fact', action: ADD }),
           loadingGroup(
             'kontaktvorgaben',
             'Kontaktvorgaben',
-            loadingFacts([
-              'Bevorzugter Kontakt',
-              'Bevorzugter Kanal',
-              'Kontaktzeit',
-              'Sprache / Barrierefreiheit',
-            ]),
+            <FactsSkeleton
+              labels={[
+                'Bevorzugter Kontakt',
+                'Bevorzugter Kanal',
+                'Kontaktzeit',
+                'Sprache / Barrierefreiheit',
+              ]}
+            />,
             { density: 'fact', action: { ...ADD, label: 'Präferenz' } },
           ),
           loadingGroup(
             'kundendetails',
             'Kundendetails',
-            loadingFacts([
-              'Name',
-              'Typ',
-              'Kundennr.',
-              'Kundennr. im Altsystem',
-              'Telefon',
-              'E-Mail',
-              'Adresse',
-              'Notizen',
-              'Erstellt am',
-            ]),
+            <FactsSkeleton
+              labels={[
+                'Name',
+                'Typ',
+                'Kundennr.',
+                'Kundennr. im Altsystem',
+                'Telefon',
+                'E-Mail',
+                'Adresse',
+                'Notizen',
+                'Erstellt am',
+              ]}
+            />,
             { density: 'fact' },
           ),
         ],
         main: [
-          loadingGroup('arbeit', 'Zugeordnete Aufträge & Projekte', WORK),
-          loadingGroup('nachfassaktionen', 'Nachfassaktionen', TEXT, {
+          loadingGroup('arbeit', 'Aufträge & Projekte', <WorkListSkeleton />, {
+            action: { ...ADD, label: 'Erstellen' },
+          }),
+          loadingGroup('nachfassaktionen', 'Nachfassaktionen', <TextLineSkeleton />, {
             action: { ...ADD, label: 'Anlegen' },
           }),
-          loadingGroup('angebote', 'Angebote', OFFERS),
+          loadingGroup('angebote', 'Angebote', <OfferRowsSkeleton />),
         ],
         side: {
           afterMain: [
-            loadingGroup('konditionen', 'Konditionen', TEXT, { action: CHANGE }),
-            loadingGroup('zahlungsbedingungen', 'Zahlungsbedingungen', TEXT, { action: CHANGE }),
+            loadingGroup('konditionen', 'Konditionen', <TextLineSkeleton />, { action: CHANGE }),
+            loadingGroup('zahlungsbedingungen', 'Zahlungsbedingungen', <TextLineSkeleton />, {
+              action: CHANGE,
+            }),
           ],
           afterFacts: [{ id: 'dokumente', state: { kind: 'loading', skeleton: DOCUMENTS } }],
         },
-        history: [loadingGroup('kundenhistorie', 'Kundenhistorie', HISTORY)],
+        history: [loadingGroup('kundenhistorie', 'Kundenhistorie', <HistoryRowsSkeleton />)],
       }}
     />
   );

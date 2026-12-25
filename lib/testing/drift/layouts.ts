@@ -108,6 +108,25 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     1280: customerDesktop,
     1920: customerDesktop,
   },
+  // The company's customer has an open follow-up, so the next step opens the middle.
+  'admin-kunde': {
+    pattern: 'record-page',
+    375: {
+      rows: ['header', 'quick', 'main', 'facts'],
+      inside: { main: ['next'] },
+      components: { quick: ['button'], main: ['tabs-list', 'list-row'] },
+    },
+    1280: {
+      rows: ['header', ['facts', 'main']],
+      inside: { main: ['next'] },
+      components: { main: ['tabs-list', 'list-row'] },
+    },
+    1920: {
+      rows: ['header', ['facts', 'main', 'side']],
+      inside: { main: ['next'] },
+      components: { main: ['tabs-list', 'list-row'] },
+    },
+  },
 };
 
 /** The arrangement a screen shows at a width. */

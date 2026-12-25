@@ -6,6 +6,12 @@
     "components/loading-states/kunden-content-skeleton.tsx",
     "components/loading-states/kunden-page-skeleton.tsx"
   ],
+  "admin-kunde": [
+    "app/(app)/kunden/[clientId]/page.tsx",
+    "app/(app)/kunden/[clientId]/loading.tsx",
+    "components/kunden/kunden-detail-content.tsx",
+    "components/loading-states/kunden-detail-page-skeleton.tsx"
+  ],
   "dialog-auftrag-erstellen": [
     "components/auftraege/forms/create-auftrag-project-dialog.tsx",
     "components/auftraege/forms/create-job-form-content.tsx",

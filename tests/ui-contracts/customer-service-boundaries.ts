@@ -124,3 +124,12 @@ export async function assignClientSiteRole(input: unknown) {
   return { success: false as const, error: refusal ?? 'unexpected_error' };
 }
 export const endClientSiteRole = endClientSiteRoleContract;
+
+/** The work rows' writes, which no contract reaches. */
+const unanswered = (): Promise<never> => new Promise(() => {});
+export const createJob = unanswered;
+export const updateJob = unanswered;
+export const deleteJob = unanswered;
+export const createProject = unanswered;
+export const updateProject = unanswered;
+export const deleteProject = unanswered;

@@ -49,6 +49,47 @@ test('a refused contact archive returns the contact with the reason', async ({ p
   expect(await page.evaluate(() => window.uiContractClientRelations.contacts[0]?.isActive)).toBe(true);
 });
 
+test('the work rows filter by state, take their order from the filter and keep the menu beside the link', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  const work = page.getByRole('region', { name: 'Aufträge & Projekte' });
+  const unfinished = work.getByRole('link');
+  await expect(unfinished).toHaveText([/Badsanierung/, /Ventil dichten/, /Pumpe tauschen/]);
+  await expect(unfinished.filter({ hasText: 'Pumpe tauschen' })).toContainText(
+    'Nächster Einsatz Do., 10.12.',
+  );
+
+  // The step inside the link would open the job; beside it, it opens the row's own menu.
+  await expect(unfinished.getByRole('button')).toHaveCount(0);
+  await work.getByRole('listitem').filter({ hasText: 'Pumpe tauschen' }).getByRole('button').click();
+  await expect(page.getByRole('menuitem', { name: 'Bearbeiten' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await work.getByRole('button', { name: 'Filter', exact: true }).click();
+  const order = work.getByRole('region', { name: 'Filter' });
+  // The page is one customer's: its filter does not ask for the customer again.
+  await expect(order.getByRole('combobox', { name: 'Kunde' })).toHaveCount(0);
+  await order.getByRole('combobox', { name: 'Reihenfolge' }).click();
+  await page.getByRole('option', { name: 'Aufsteigend' }).click();
+  await expect(unfinished).toHaveText([/Pumpe tauschen/, /Ventil dichten/, /Badsanierung/]);
+  await order.getByRole('combobox', { name: 'Sortieren nach' }).click();
+  // The page leaves the customer out of its rows, so it is no order either.
+  await expect(page.getByRole('option', { name: 'Kunde', exact: true })).toHaveCount(0);
+  await page.getByRole('option', { name: 'Titel / Beschreibung' }).click();
+  await expect(unfinished).toHaveText([/Badsanierung/, /Pumpe tauschen/, /Ventil dichten/]);
+
+  await work.getByRole('button', { name: '1 Auftrag im Projekt, 0 erledigt' }).click();
+  await expect(work.getByRole('link', { name: /Wanne setzen/ })).toBeVisible();
+
+  await work.getByRole('tab', { name: 'In Ausführung 1' }).click();
+  await expect(unfinished).toHaveText([/Ventil dichten/]);
+  await work.getByRole('tab', { name: 'Unterbrochen 0' }).click();
+  await expect(unfinished).toHaveCount(0);
+  await work.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(unfinished).toHaveCount(3);
+});
+
 test('an accepted site archive stays archived after the route refresh', async ({ page }) => {
   const main = page.getByRole('main');
   const restore = main.getByRole('button', { name: 'Einsatzort wiederherstellen', exact: true });

@@ -100,7 +100,8 @@ export function isAuftraegeColumnVisible(
   return visibleColumns.includes(columnId);
 }
 
-function getVisibleSortableColumns(visibleColumns: AuftraegeColumnId[]): SortColumn[] {
+/** The columns a list can be sorted by. */
+export function getVisibleSortableColumns(visibleColumns: AuftraegeColumnId[]): SortColumn[] {
   return visibleColumns.filter((column): column is SortColumn => column !== 'mitarbeiter');
 }
 

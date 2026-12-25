@@ -11,7 +11,7 @@ import { EMPTY_FILTER_STATE, countActiveFilters, type FilterState } from '@/lib/
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { filterBarRow } from './active-section-frame';
 import { FilterBarActiveChips } from './filter-bar-active-chips';
-import { FilterBarFields } from './filter-bar-fields';
+import { FilterBarFields, type FilterBarSort, type ListOwner } from './filter-bar-fields';
 
 interface FilterBarProps {
   searchQuery: string;
@@ -19,10 +19,10 @@ interface FilterBarProps {
   filters: FilterState;
   onFiltersChange: (filters: FilterState) => void;
   members: OrgMemberOption[];
-  /** When set, the employee filter shows a locked, read-only field with this label instead of a selectable popover. */
-  lockedEmployeeLabel?: string | undefined;
-  /** When set, the client filter shows a locked, read-only field with this label instead of a selectable popover. */
-  lockedClientLabel?: string | undefined;
+  /** Whose list this is. The page already names the customer or the person, so no filter asks for it again. */
+  listOf?: ListOwner;
+  /** For a list without column headings to sort by. */
+  sort?: FilterBarSort;
 }
 
 /** The open state of the filter panel and sheet, and the debounced search that follows the URL. */
@@ -94,8 +94,8 @@ export function FilterBar({
   filters,
   onFiltersChange,
   members,
-  lockedEmployeeLabel,
-  lockedClientLabel,
+  listOf,
+  sort,
 }: FilterBarProps) {
   const { localSearch, panelOpen, setPanelOpen, sheetOpen, setSheetOpen, handleSearchValueChange } =
     useFilterBarState(searchQuery, onSearchChange);
@@ -126,8 +126,8 @@ export function FilterBar({
       updateFilter={updateFilter}
       customerSearch={customerSearch}
       members={members}
-      lockedEmployeeLabel={lockedEmployeeLabel}
-      lockedClientLabel={lockedClientLabel}
+      listOf={listOf}
+      sort={sort}
     />
   );
 
@@ -136,7 +136,7 @@ export function FilterBar({
       {filterBarRow({
         search: (
           <SearchInput
-            placeholder="Titel, Nr., Kunde, Ort …"
+            placeholder={listOf === 'client' ? 'Titel, Nr., Ort …' : 'Titel, Nr., Kunde, Ort …'}
             aria-label="Aufträge durchsuchen"
             value={localSearch}
             onValueChange={handleSearchValueChange}

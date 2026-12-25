@@ -15,6 +15,7 @@ export const SKELETON_AUDIT_DEFINITIONS: readonly (readonly [string, string, rea
   ['layout:skeletons:people', 'layout/skeletons-people.spec.ts', ['*']],
   ['layout:skeletons:people-2', 'layout/skeletons-people-2.spec.ts', ['*']],
   ['layout:skeletons:personnel', 'layout/skeletons-personnel.spec.ts', ['*']],
+  ['layout:skeletons:personnel-2', 'layout/skeletons-personnel-2.spec.ts', ['*']],
   ['layout:skeletons:settings', 'layout/skeletons-settings.spec.ts', ['*']],
   ['layout:skeletons:settings-2', 'layout/skeletons-settings-2.spec.ts', ['*']],
   ['layout:skeletons:settings-3', 'layout/skeletons-settings-3.spec.ts', ['*']],
