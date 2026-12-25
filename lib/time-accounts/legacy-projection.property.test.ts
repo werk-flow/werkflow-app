@@ -165,7 +165,11 @@ const STORED = [
 describe('Corrected entries of one day', () => {
   test('count the work and break of the week, or a missing end blocks', () => {
     const sequence = fc.array(
-      fc.record({ stored: fc.constantFrom(...STORED), minutes: fc.integer({ min: 0, max: 90 }) }),
+      fc.record({
+        stored: fc.constantFrom(...STORED),
+        // Half a minute too: a clock-in that soon after a break end goes on with its work.
+        minutes: fc.oneof(fc.integer({ min: 0, max: 90 }), fc.constant(0.5)),
+      }),
       { minLength: 1, maxLength: 8 },
     );
     fc.assert(
@@ -189,6 +193,20 @@ describe('Corrected entries of one day', () => {
           rest: week(calculateBreakSessions(entries)),
         });
       }),
+      {
+        // Time that goes on as a break counts up to a clock-in half a minute later.
+        examples: [
+          [
+            [
+              { stored: STORED[0], minutes: 0 },
+              { stored: STORED[2], minutes: 60 },
+              { stored: STORED[4], minutes: 30 },
+              { stored: STORED[0], minutes: 0.5 },
+              { stored: STORED[5], minutes: 60 },
+            ],
+          ],
+        ],
+      },
     );
   });
 });

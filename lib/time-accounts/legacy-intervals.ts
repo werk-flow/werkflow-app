@@ -49,9 +49,9 @@ export function timeStartedAt(approved: readonly RecordedEntry[], index: number)
   const [entry, next] = [approved[index], approved[index + 1]];
   if (!entry || entry.entryType === 'clock_out') return 'none';
   if (!next) return 'open';
-  if (resumesAtBreakEnd(entry, next)) return 'none';
   const hasHandOver = entry.isHandOver || next.isHandOver;
   if (isEndedBy(entry, next) && (!hasHandOver || isOnOneDay(entry, next))) return 'ended';
+  if (resumesAtBreakEnd(entry, next)) return 'none';
   return Date.parse(entry.timestamp) === Date.parse(next.timestamp) ? 'none' : 'open';
 }
 

@@ -243,7 +243,7 @@ const cases: Record<string, Case> = {
     await LIVE_DAY();
     return decide(await byHand('16:00', ['clock_in', '11:00'], ['clock_out', '12:00']), 'approved');
   },
-  'by hand inside ended work, by the office with the id in capital letters': async () => {
+  'by hand inside ended work, by the office': async () => {
     await LIVE_DAY();
     const pair: Entry[] = [
       ['clock_in', '11:00'],

@@ -22,7 +22,7 @@ const entryTypeSchema = z.enum(['clock_in', 'clock_out', 'break_start', 'break_e
 
 export const addManualEntryInputSchema = z.object({
   organizationId: uuidSchema,
-  // In the database's spelling, because the checks compare it with ids that were read.
+  // Normalized once, for every check behind it.
   targetUserId: uuidSchema.toLowerCase(),
   entries: z.array(z.object({ entryType: entryTypeSchema, timestamp: timestampSchema })).max(100),
   jobId: uuidSchema.optional(),

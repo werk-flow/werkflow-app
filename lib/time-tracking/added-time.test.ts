@@ -56,11 +56,7 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
       'the forgotten end added': counted('approved', 210, 30),
       'by hand inside running work': counted('pair_overlaps_work', 510, 30),
       'by hand inside ended work': counted('pair_overlaps_work', 510, 30),
-      'by hand inside ended work, by the office with the id in capital letters': counted(
-        'pair_overlaps_work',
-        510,
-        30,
-      ),
+      'by hand inside ended work, by the office': counted('pair_overlaps_work', 510, 30),
       'by hand inside a clocked break': counted('pair_overlaps_break', 510, 30),
       'by hand, a clock-out alone inside running work': counted(
         'sequence_clock_out_while_clocked_out',
