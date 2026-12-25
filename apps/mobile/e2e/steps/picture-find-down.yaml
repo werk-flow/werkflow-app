@@ -1,0 +1,39 @@
+# Brings TEXT into view by short swipes. Maestro's own centering swipes half a screen, which moves
+# the target past the narrow strip that two notices leave. After „output.stay = true“ a TEXT that is in view at
+# once stays where it is: at 100 % the swipes below would move it under a notice.
+appId: ${APP_ID}
+---
+- evalScript: ${output.moved = false}
+- repeat:
+    times: 60
+    while:
+      notVisible: ${TEXT}
+    commands:
+      - evalScript: ${output.moved = true}
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 60%
+          duration: 500
+# An iPhone counts what lies under the bottom bars as visible, so it needs two swipes more.
+- runFlow:
+    when:
+      true: ${output.moved || !output.stay || LONG == 12}
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 60%
+          duration: 500
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - swipe:
+                start: 50%, 70%
+                end: 50%, 60%
+                duration: 500
+            - swipe:
+                start: 50%, 70%
+                end: 50%, 60%
+                duration: 500
+- evalScript: ${output.stay = false}
+- assertVisible: ${TEXT}

@@ -1,0 +1,62 @@
+# After pictures-draft.yaml: on the second job the server refuses the report of the visit, then a booking.
+appId: ${APP_ID}
+name: Pictures refused
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&blocked=true')}
+- stopApp
+- launchApp
+- scrollUntilVisible:
+    element: .*Waschbecken tauschen.*
+    centerElement: true
+    timeout: 90000
+- tapOn: .*Waschbecken tauschen.*
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- extendedWaitUntil:
+    visible: Einsatz abschließen
+    timeout: 60000
+- tapOn: Einsatz abschließen
+- extendedWaitUntil:
+    visible:
+      id: screen-abschluss
+    timeout: 60000
+- tapOn: Erledigt
+- scrollUntilVisible:
+    element: Erledigt melden
+    centerElement: true
+    timeout: 90000
+- tapOn: Erledigt melden
+- extendedWaitUntil:
+    visible: Ein Pflichtnachweis fehlt.
+    timeout: 60000
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&refuses=true')}
+- scrollUntilVisible:
+    element: Aus Lager entnehmen
+    centerElement: true
+    timeout: 90000
+- tapOn: Aus Lager entnehmen
+- scrollUntilVisible:
+    element: Kugelhahn 1/2 Zoll.*
+    centerElement: true
+    timeout: 90000
+- tapOn: Kugelhahn 1/2 Zoll.*
+- scrollUntilVisible:
+    element:
+      text: Entnahme buchen
+      below: Notiz
+    centerElement: true
+    timeout: 90000
+- tapOn:
+    text: Entnahme buchen
+    below: Notiz
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- scrollUntilVisible:
+    element: Der Bestand in diesem Lager reicht nicht aus.*
+    centerElement: true
+    timeout: 90000
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
