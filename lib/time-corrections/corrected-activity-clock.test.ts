@@ -27,6 +27,7 @@ test('the running clock goes on from the activity that a correction gave it', as
   const overMidnight = {
     before: { ...pause('22:00', BATH), shown: minutes(120, 119) },
     after: { ...pause('22:00', BATH), shown: minutes(0, 1) },
+    aDayLater: { ...pause('22:00', BATH), shown: minutes(0, 60) },
   };
   const works = (names: string, job: string) => ({ names, offers: ['Pause', 'Fahrt starten', job] });
   expect(JSON.parse(stdout)).toEqual({
@@ -118,6 +119,14 @@ test('the running clock goes on from the activity that a correction gave it', as
       'before the break': overMidnight,
       'during the break': overMidnight,
     },
+    drivesOverMidnight: {
+      kind: 'travel',
+      allocationKind: 'unallocated',
+      jobId: null,
+      travelRoute: 'company_to_site',
+      travelRole: 'passenger',
+    },
+    foreignBoundary: 'correction_timeline_conflict',
     notAssigned: {
       'a corrected job, a drive': {
         ...works('Arbeit · Bad · A-2', 'Auftrag wechseln …'),

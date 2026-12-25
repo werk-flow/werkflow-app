@@ -11,7 +11,9 @@ import { liveMinutes } from '@werkflow/domain/live-minutes';
 import { deriveClockActions, describeActivity } from '@/lib/time-tracking/clock-actions';
 import { todayRunningSince } from '@/lib/time-tracking/helpers';
 import { computeZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
+import { calendarCorrectionBoundaries } from '@/lib/time-corrections/calendar-draft';
 import {
+  at,
   boundary,
   clock,
   correct,
@@ -21,6 +23,7 @@ import {
   jobId,
   minutes,
   now,
+  onTheWeb,
   otherJobId,
   readClock,
   rowsOf,
@@ -29,6 +32,8 @@ import {
   startCase,
   unassign,
   weekEntries,
+  workerId,
+  workerRecordId,
   world,
   type Submission,
 } from './running-time-correction-world';
@@ -234,9 +239,46 @@ for (const approved of ['before the break', 'during the break']) {
       await correctListed('22:30', { entryType: 'clock_in', at: '20:00' }, toJob('20:00', otherJobId)),
       'approved',
     );
-  const [{ seen: before }, { seen: after }] = [await look('23:59'), await look('24:01')];
-  eveningCorrected[approved] = { before, after };
+  const [before, after, later] = [await look('23:59'), await look('24:01'), await look('49:00')];
+  eveningCorrected[approved] = { before: before.seen, after: after.seen, aDayLater: later.seen };
 }
+
+// Driver before midnight, passenger after it, both in one correction, and then work that was a break: the
+// clock goes on with the drive as passenger.
+startCase();
+await clock('22:00', 'start', DRIVE);
+await clock('24:10', 'switch', { ...DRIVE, travelRole: 'passenger' });
+await clock('24:50', 'switch', 'work on the job');
+const driverUntilMidnight: Change = { kind: 'edit', proposedFacts: [boundary('clock_out', '24:00')] };
+assert.equal(
+  await correctListed('25:00', { entryType: 'clock_in', at: '22:00' }, driverUntilMidnight),
+  'approved',
+);
+const drives = (await weekEntries()).filter(({ activityKind }) => activityKind === 'travel');
+const passengerFrom = drives.find(({ timestamp }) => Date.parse(timestamp) === Date.parse(at('24:10')));
+assert.ok(passengerFrom);
+const moved = calendarCorrectionBoundaries(
+  { sourceEntries: drives, updates: [{ entryId: passengerFrom.id, newTimestamp: at('24:00') }] },
+  [{ userId: workerId, employeeRecordId: workerRecordId }],
+);
+assert.ok(moved);
+await correct('25:00', { kind: 'edit', source: null, proposedFacts: [], calendarAdjustment: moved });
+await correctIt('25:00', toKind('24:50', 'break'));
+const { state: afterTheDrives } = await look('25:10');
+const drivesOverMidnight = afterTheDrives.resumeActivity;
+
+// Every correction of live time keeps the details that the clock names. An edit that names a boundary the
+// running activity does not have would store the sender's facts without them, and is refused.
+startCase();
+await clock('08:00', 'start', 'work');
+await clock('11:00', 'switch', 'break');
+await clock('12:00', 'switch', 'work on the job');
+goTo('12:20');
+const foreignBoundary = await onTheWeb({
+  kind: 'edit',
+  source: runningSource(),
+  proposedFacts: [boundary('clock_in', '12:10', { activityKind: 'callout' })],
+});
 
 /** The drive while working, or the first button on a break. */
 function nextActivity(state: LiveClockState): TimeActivitySelection {
@@ -293,6 +335,8 @@ process.stdout.write(
     afterMidnight,
     aDayLater,
     eveningCorrected,
+    drivesOverMidnight,
+    foreignBoundary,
     notAssigned,
     driveToALostJob,
     automatic: { ...automatic, week: automaticWeek },

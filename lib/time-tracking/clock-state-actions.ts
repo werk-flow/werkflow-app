@@ -17,6 +17,7 @@ import { correctedEntriesInWindow, correctionsReadFrom } from '@/lib/time-correc
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import {
   buildCanonicalClockState,
+  type ClockCapture,
   clockTotalsState,
   readCanonicalClockDay,
   readClockJobs,
@@ -220,15 +221,20 @@ export async function getCurrentClockState(
     const { start: dayStart, end: dayEnd } = getDayBounds(now);
     // The evening before counts too: a break over midnight goes on with the work before it.
     const readFrom = new Date(correctionsReadFrom(dayStart.toISOString()));
-    const [canonicalDay, todayRows, settings, applications] = await Promise.all([
-      readCanonicalClockDay(admin, { organizationId, userId, from: readFrom, dayEnd, now }),
+    const readSince = async (from: Date): Promise<ClockCapture | null> => {
+      const [day, applications] = await Promise.all([
+        readCanonicalClockDay(admin, { organizationId, userId, from, dayEnd, now }),
+        readTodaysCorrections(admin, { organizationId, userId, from, dayEnd }),
+      ]);
+      return day && applications && { day, applications };
+    };
+    const [capture, todayRows, settings] = await Promise.all([
+      readSince(readFrom),
       getUserEntriesForDay(admin, userId, organizationId, now),
       readOrganizationSettings(organizationId),
-      readTodaysCorrections(admin, { organizationId, userId, from: readFrom, dayEnd }),
     ]);
-    if (!canonicalDay || !todayRows || !settings || !applications) {
-      return { success: false, error: 'fetch_failed' };
-    }
+    if (!capture || !todayRows || !settings) return { success: false, error: 'fetch_failed' };
+    const { day: canonicalDay, applications } = capture;
 
     const legacyEntries = toTimeEntries(todayRows);
     const legacyState = deriveCurrentClockState(legacyEntries);
@@ -248,8 +254,8 @@ export async function getCurrentClockState(
           caller: caller.context,
           totals,
           session: canonicalDay.openSession,
-          day: canonicalDay,
-          applications,
+          capture,
+          readSince,
           now,
         })
       : await buildLegacyClockState(admin, {

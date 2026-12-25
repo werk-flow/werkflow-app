@@ -111,6 +111,8 @@ async function runFixture(): Promise<void> {
     standbyRules: STANDBY_COUNTS,
   };
   let applications: TimeCorrectionApplicationProjection[] = [];
+  // Reads of the corrections from before this instant fail.
+  let readableFrom = '';
   // Each person's effective employee record in the organization.
   const recordOf = new Map([
     [employee, employeeRecord],
@@ -147,7 +149,10 @@ async function runFixture(): Promise<void> {
     getCachedOrganizationCalendar: async () => null,
   }));
   mock.module('@/lib/time-corrections/approved-projection', () => ({
-    loadApprovedCorrectionProjection: async () => applications,
+    loadApprovedCorrectionProjection: async (_: unknown, { from }: { from: string }) => {
+      if (from < readableFrom) throw new Error('connection reset');
+      return applications;
+    },
   }));
   const { getCurrentClockState } = await import('./clock-state-actions');
   // The segments also stand as their own table, for the reads that name it.
@@ -223,6 +228,20 @@ async function runFixture(): Promise<void> {
   assert.equal(second.todayMinutes, 15 + 3 + 10, 'the day counts every session and the manual entry');
   assert.equal(second.travelMinutes, 1);
   assert.equal(second.resumeActivity?.kind, 'work');
+
+  // A break of more than a day: a second read, of the whole shift, tells what it interrupted. When that
+  // read fails, the clock answers nothing, never a break with nothing to go on with.
+  tables.time_entries = [];
+  tables.time_sessions = [
+    sessionRow(morningSession, -1600, null, [
+      { id: 'days-ago', kind: 'work', from: -1600, to: -1500 },
+      { id: 'long-break', kind: 'break', from: -1500, to: null },
+    ]),
+  ];
+  assert.equal((await readState()).resumeActivity?.jobId, job);
+  readableFrom = todayAt(-1440);
+  assert.deepEqual(await getCurrentClockState(organization), { success: false, error: 'fetch_failed' });
+  readableFrom = '';
 
   // A closed seven-hour day whose last two hours an approved correction made
   // standby: five hours reach no six-hour step, as in the corrected week.

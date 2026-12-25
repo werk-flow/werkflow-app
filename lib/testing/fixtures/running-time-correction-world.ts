@@ -171,6 +171,8 @@ function transition(args: Row): Row {
     ended.kind === args.p_segment_kind &&
     ended.allocation_kind === args.p_allocation_kind &&
     ended.job_id === args.p_job_id &&
+    ended.travel_route === (args.p_travel_route ?? null) &&
+    ended.travel_role === (args.p_travel_role ?? null) &&
     countsAsRecorded(ended)
   )
     return {
@@ -352,7 +354,7 @@ export const as = (role: 'employee' | 'admin') => {
 
 export type Submission = Pick<
   Parameters<typeof submitTimeCorrection>[0],
-  'kind' | 'source' | 'proposedFacts'
+  'kind' | 'source' | 'proposedFacts' | 'calendarAdjustment'
 >;
 type Filing = (submission: Submission) => Promise<unknown>;
 

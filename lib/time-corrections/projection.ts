@@ -118,17 +118,18 @@ export function runningActivity(
     const last = segments.findLast(({ id }) => replaced.includes(id));
     if (!last) continue;
     const { facts } = application.snapshot;
-    for (const part of snapshotSegments(facts))
+    for (const part of snapshotSegments(facts)) {
+      // Two drives that meet at midnight are one part: the later one's details go on.
+      const end = part.endedAt === null ? Infinity : Date.parse(part.endedAt);
+      const activity = facts.findLast(({ timestamp }) => Date.parse(timestamp) < end)?.activity;
       parts.push({
         kind: part.activityKind,
         startedAt: part.startedAt,
         // Time that a correction left open runs to the end recorded since.
         endedAt: part.endedAt ?? last.endedAt,
-        selection:
-          facts.findLast(
-            ({ timestamp, activity }) => timestamp === part.startedAt && activity?.kind === part.activityKind,
-          )?.activity ?? null,
+        selection: activity?.kind === part.activityKind ? activity : null,
       });
+    }
   }
   parts.sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
   const index = parts.findLastIndex(({ endedAt }) => endedAt === null);

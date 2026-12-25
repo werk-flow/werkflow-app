@@ -4,13 +4,12 @@ import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { getJobDisplayTitle } from '@/lib/jobs/types';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { runningActivity } from '@/lib/time-corrections/projection';
+import { correctionsReadFrom, runningActivity } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { Tables } from '@werkflow/database-types';
 import { projectedTransitionEntries } from './canonical-entries';
 import { clockDayTotals } from './clock-day-totals';
-import { readResumeActivity } from './resume-activity';
 import {
   toTimeActivitySelection,
   toTimeSegmentFact,
@@ -41,6 +40,13 @@ export type CanonicalClockDay = {
   segments: TimeSegmentFact[];
   /** The segments' transitions since then, as the week reads them (`getCanonicalTimeEntries`). */
   entries: TimeEntry[];
+};
+
+/** The person's capture and approved corrections since the start of one read. */
+export type ClockCapture = {
+  day: CanonicalClockDay;
+  /** Only the caller's own facts (`loadPersonCorrections`). */
+  applications: readonly TimeCorrectionApplicationProjection[];
 };
 
 /**
@@ -192,28 +198,28 @@ export async function buildCanonicalClockState(
     caller: ActionContext;
     totals: ClockTotalsState;
     session: OpenSession;
-    day: CanonicalClockDay;
-    /** The approved corrections since the start of the read, only the caller's own facts (`loadPersonCorrections`). */
-    applications: readonly TimeCorrectionApplicationProjection[];
+    capture: ClockCapture;
+    /** The same read from an earlier start; null when it fails. */
+    readSince: (from: Date) => Promise<ClockCapture | null>;
     now: Date;
   },
 ): Promise<ActionResult<{ state: LiveClockState }>> {
-  const { caller, session, applications } = input;
-  const organizationId = caller.orgId;
-  const own = input.day.segments.filter((segment) => segment.sessionId === session.id);
+  const { caller, session } = input;
+  const ownOf = ({ day }: ClockCapture) => day.segments.filter(({ sessionId }) => sessionId === session.id);
+  const own = ownOf(input.capture);
   const current = own.findLast((segment) => segment.endedAt === null) ?? null;
-  const running = runningActivity(own, applications);
+  const running = runningActivity(own, input.capture.applications);
   const startedAt = running?.startedAt ?? current?.startedAt ?? session.started_at;
   // What runs is what the approved corrections say; a clock action then goes on from there.
   const activity = running?.selection ?? (current ? toTimeActivitySelection(current) : null);
   const isOnBreak = activity?.kind === 'break';
   let goesOn = isOnBreak ? (running?.before ?? null) : activity;
   const firstRead = own[0]?.startedAt;
-  // The activity a break interrupted may have ended before the read.
+  // The activity a break interrupted may have ended before the read: then the whole shift tells it.
   if (isOnBreak && !goesOn && firstRead && Date.parse(session.started_at) < Date.parse(firstRead)) {
-    const resume = await readResumeActivity(admin, organizationId, session.id, firstRead);
-    if (!resume.success) return { success: false, error: 'fetch_failed' };
-    goesOn = resume.activity;
+    const shift = await input.readSince(new Date(correctionsReadFrom(session.started_at)));
+    if (!shift) return { success: false, error: 'fetch_failed' };
+    goesOn = runningActivity(ownOf(shift), shift.applications)?.before ?? null;
   }
   const activeJobId = activity?.jobId ?? null;
   const jobs = await readClockJobs(admin, caller, activeJobId, goesOn);
@@ -222,7 +228,7 @@ export async function buildCanonicalClockState(
     success: true,
     state: {
       ...input.totals,
-      organizationId,
+      organizationId: caller.orgId,
       status: isOnBreak ? 'on_break' : 'working',
       isClockedIn: true,
       isOnBreak,
