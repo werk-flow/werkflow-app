@@ -46,41 +46,51 @@ tags:
 - tapOn: Abbrechen
 - assertVisible: Arbeit seit .* Uhr
 - tapOn: Erfassung beenden
+- assertVisible: Erfassung beenden\?
+# An iPhone names the card's own button behind the question too, and it stands higher than the answer.
 - tapOn:
     text: Erfassung beenden
-    below: Erfassung beenden\?
+    index: -1
 - assertVisible: Nicht eingestempelt
 - evalScript: ${output.time = json(http.get('http://localhost:4698/stand-in/time').body)}
 - assertTrue: ${output.time.recorded === 5}
-# The ways out of a visit, and back. A simulator has no phone app, so there the app names the number.
+# The ways out of a visit, and back.
 - scrollUntilVisible:
     element: Navigation zu Ahornweg 7, 34117 Kassel öffnen
     centerElement: true
 - tapOn: Navigation zu Ahornweg 7, 34117 Kassel öffnen
 - assertNotVisible:
     id: screen-heute
-- launchApp:
-    stopApp: false
-- assertVisible:
-    id: screen-heute
-- tapOn: Familie Musterhuber-Beispiel anrufen
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - assertNotVisible:
-          id: screen-heute
-      - launchApp:
-          stopApp: false
+# On its first start an iPhone's Maps asks for the location. The question would stay over every app.
 - runFlow:
     when:
       platform: iOS
     commands:
-      - assertVisible: Anruf nicht möglich
-      - assertVisible: .*030 23125 012\.
-      - tapOn: OK
+      - extendedWaitUntil:
+          visible: Don.t Allow
+          timeout: 60000
+          optional: true
+      - tapOn:
+          text: Don.t Allow
+          optional: true
+- launchApp:
+    stopApp: false
 - assertVisible:
     id: screen-heute
+# An iPhone simulator has no phone app, and there React Native keeps the refusal of a call to itself: only a
+# real iPhone starts the call or says „Anruf nicht möglich“.
+- assertVisible: Familie Musterhuber-Beispiel anrufen
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: Familie Musterhuber-Beispiel anrufen
+      - assertNotVisible:
+          id: screen-heute
+      - launchApp:
+          stopApp: false
+      - assertVisible:
+          id: screen-heute
 # The second visit has neither an address nor a number, so it offers neither.
 - scrollUntilVisible:
     element: Waschbecken tauschen
