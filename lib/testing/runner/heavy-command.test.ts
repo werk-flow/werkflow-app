@@ -100,6 +100,8 @@ test('a direct type-aware lint is refused in a checkout, whether it names the re
     'bunx eslint lib/testing/drift components/auftraege/billing',
     'git diff --name-only -z | xargs -0 bunx eslint',
     'git diff --name-only | xargs --max-args 20 bunx eslint',
+    'git diff --name-only -z | xargs -0n 20 bunx eslint',
+    'cat lib/time.ts | bunx eslint --stdin --stdin-filename lib/time.ts',
     "git diff --name-only | xargs -n 20 -I {} sh -c 'bunx eslint {}'",
   ].filter((command) => !refusal(command)?.includes('bun run test:verify --group static:lint'));
   expect(passed).toEqual([]);

@@ -76,6 +76,8 @@ const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
     '-L',
     '-P',
     '--max-procs',
+    '--max-chars',
+    '--process-slot-var',
     '-d',
     '--delimiter',
     '-s',
@@ -116,7 +118,8 @@ function startedPrograms(words: ShellWord[]): Started[] {
     let index = 0;
     while (index < args.length) {
       const arg = args[index] ?? '';
-      if (values?.has(arg)) index += 2;
+      // In `-0n 20` the last flag of the cluster takes the value.
+      if (values?.has(arg.replace(/^-\w+(\w)$/, '-$1'))) index += 2;
       else if (arg.startsWith('-') || ASSIGNMENT.test(arg) || (name === 'timeout' && /^\d/.test(arg)))
         index += 1;
       else break;
@@ -298,7 +301,6 @@ function programRefusal(started: StartedProgram): string | undefined {
   if (name === 'eslint') {
     if (args.some((arg) => arg === '--version' || arg === '-v' || arg === '--help' || arg === '-h'))
       return undefined;
-    if (args.includes('--stdin')) return undefined;
     if (!isInCheckout(cwd)) return undefined;
     return [
       `Refused: \`${shown}\` lints with type-aware rules ${SLOT}. Even one file takes over 1 GiB, and a direct run cannot wait for room.`,
