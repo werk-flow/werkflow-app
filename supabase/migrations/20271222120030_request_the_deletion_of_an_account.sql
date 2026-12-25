@@ -44,20 +44,16 @@ create trigger emit_realtime_deletion
 alter publication supabase_realtime add table public.account_deletion_requests;
 
 -- Ended access settles the request: the Admin did what was asked. The delete also tells the views that show the
--- request (emit_realtime_deletion), which do not listen to access changes. A write that finds the access already
--- ended deletes it too: an end planned for a day that has come is not written on that day, so the next write
--- may be the reactivation.
+-- request (emit_realtime_deletion), which do not listen to access changes. The write after an ended access deletes
+-- it too: a request sent at the same moment as the end can commit after it.
+-- Security definer, because deleting a login clears updated_by here as supabase_auth_admin, which reads no personnel
+-- record; no role executes it.
 create function app_private.settle_account_deletion_request()
-returns trigger language plpgsql security invoker set search_path = '' as $$
+returns trigger language plpgsql security definer set search_path = '' as $$
 declare
-  v_ended boolean := new.state = 'ended';
   v_user_id uuid;
 begin
-  if tg_op = 'UPDATE' then
-    v_ended := v_ended
-      or case when old.scheduled_for <= clock_timestamp() then old.scheduled_state else old.state end = 'ended';
-  end if;
-  if not v_ended then return null; end if;
+  if not (new.state = 'ended' or (tg_op = 'UPDATE' and old.state = 'ended')) then return null; end if;
   -- Locks the personnel record before the request, as remove_member_with_time_capture does. Else the transition
   -- would hold the request while its event waits for the record, and the removal the other way round.
   select employee.user_id into v_user_id from public.employee_records employee

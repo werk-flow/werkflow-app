@@ -190,17 +190,18 @@ begin
   end if;
 
   -- An end planned for a day that has come: nothing is written on that day, so the row is still there and the
-  -- read decides. The next write reactivates without ever writing the end, and the request goes.
+  -- read decides. The function refuses a new planned end, so the test writes it. The reactivation first writes the
+  -- due end, and the request goes.
   update public.personnel_access_lifecycles
   set scheduled_state = 'ended', scheduled_for = now() - interval '1 minute' where employee_record_id = buero_record;
   if pg_temp.asked(org, buero) is distinct from true then
-    raise exception 'the planned end deleted the request before a write found it due';
+    raise exception 'the planned end deleted the request before it was written';
   end if;
   if pg_temp.waiting(org) is distinct from '' then
     raise exception 'a request whose access has ended still waits: %', pg_temp.waiting(org);
   end if;
-  update public.personnel_access_lifecycles
-  set state = 'active', scheduled_state = null, scheduled_for = null where employee_record_id = buero_record;
+  perform public.set_personnel_access_transition(owner_id, org, buero_record, 2, 'reactivate',
+    clock_timestamp(), 'Rückkehr', gen_random_uuid(), repeat('e', 64));
   if pg_temp.asked(org, buero) is distinct from false then
     raise exception 'a reactivation after a due planned end kept the old request';
   end if;
