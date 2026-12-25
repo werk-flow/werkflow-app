@@ -5,6 +5,7 @@ import {
   withUnreadable,
   type ClockDeviceView,
 } from '@werkflow/domain/time-outbox';
+import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
 import type { createOutbox, SeenClock } from '@/outbox/outbox';
 import type { OutboxStore } from '@/outbox/outbox-store';
 import type { AppSession } from '@/session/session';
@@ -84,7 +85,7 @@ export function createUnsentTime({
     if (!held) return;
     // The store answers its reads in their order. Each one counts: the clock must see that time was unsent.
     const current = (): boolean => session.isLive(held.binding);
-    try {
+    const show = async (): Promise<void> => {
       const { outbox, unreadable, readable } = await store.read(held.owner);
       const stops = unreadable.map(({ operationId: key, capturedAt }) => ({
         key,
@@ -99,6 +100,10 @@ export function createUnsentTime({
           answeredAt: performance.now(),
           kept: outbox.clock?.base ?? null,
         });
+    };
+    try {
+      // An answer after the limit still counts, and takes the failure back.
+      await inTime(show(), STORE_WAIT_MS);
     } catch {
       if (current()) set({ ...state, failed: true });
     }

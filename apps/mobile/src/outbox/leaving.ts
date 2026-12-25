@@ -1,4 +1,5 @@
 import type { createClock } from '@/clock/clock';
+import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
 import type { ClockTap } from '@/outbox/outbox';
 import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
 import type { AppSession } from '@/session/session';
@@ -29,19 +30,8 @@ export type LeavingQuestions = {
 type Leaving = ({ scope: 'person' } | { scope: 'organization'; to: string }) &
   LeavingQuestions & { leave: () => void };
 
-/** How long the person's tap waits for the phone's store before the question opens without its answer. */
-const STORE_WAIT_MS = 3000;
 /** How long „Jetzt senden“ keeps the person waiting. The send goes on behind the next question. */
 const SEND_WAIT_MS = 15_000;
-
-/** The result of `work`, or a failure after `limitMs`. */
-function inTime<T>(work: Promise<T>, limitMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('It took too long.')), limitMs);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
 
 /**
  * Asks before a person leaves unsent time behind (decision 0010, invariant 5; decision 0013, „A shared
@@ -58,7 +48,7 @@ export function createLeaving({
   store: OutboxStore;
   checkAccess: () => Promise<void>;
   send: () => Promise<void>;
-  clock: Pick<ReturnType<typeof createClock>, 'state' | 'saveAgain'>;
+  clock: Pick<ReturnType<typeof createClock>, 'state' | 'saveAgain' | 'giveUp'>;
 }) {
   let taps = 0;
 
@@ -95,10 +85,12 @@ export function createLeaving({
         const { unsaved, wrongClock } = clock.state();
         if (!holdsTap()) break;
         const choice = await askUnsaved({ canSave: wrongClock !== 'refused' });
-        if (choice === 'stay' || !isWanted()) return false;
-        if (choice === 'leave') givenUp = unsaved;
+        if (!isWanted()) return false;
+        givenUp = choice === 'leave' ? unsaved : null;
+        clock.giveUp(givenUp);
+        if (choice === 'stay') return false;
         // With signal the tap is then with the server, and the next question need not name it.
-        else if (await inTime(clock.saveAgain(), STORE_WAIT_MS).catch(() => false))
+        if (choice === 'save' && (await clock.saveAgain()))
           await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
       }
       return true;

@@ -318,6 +318,34 @@ describe('a phone that cannot store', () => {
     expect(phone.clock.state()).toMatchObject({ ready: true, failed: false });
   });
 
+  test('says so after three seconds when its store never answers, and a late answer frees the buttons', async () => {
+    const before = await signedIn();
+    const { parts } = before.phone.database;
+    const { open } = parts;
+    const opens = Promise.withResolvers<void>();
+    parts.open = async (...asked) => {
+      await opens.promise;
+      return open(...asked);
+    };
+    jest.useFakeTimers({ now: CONFIRMED });
+    const after = await restarted(before, true);
+    jest.advanceTimersByTime(2999);
+    await quiet();
+    expect(after.clock.state()).toMatchObject({ ready: false, failed: false });
+    jest.advanceTimersByTime(1);
+    await quiet();
+    expect(after.clock.state()).toMatchObject({ ready: false, failed: true, shown: { state: null } });
+    let retried = false;
+    void after.clock.retry().then(() => (retried = true));
+    await quiet();
+    jest.advanceTimersByTime(3000);
+    await quiet();
+    expect(retried).toBe(true);
+    opens.resolve();
+    await quiet();
+    expect(after.clock.state()).toMatchObject({ ready: true, failed: false });
+  });
+
   test('invites no second tap when the first one is stored and cannot be read again', async () => {
     const phone = await signedIn();
     phone.server.reply = () => 'cut';
@@ -328,6 +356,28 @@ describe('a phone that cannot store', () => {
     };
     expect(await phone.clock.act(BREAK)).toBe(true);
     expect(phone.clock.state()).toMatchObject({ ready: false, failed: true });
+  });
+
+  test('does not wait for a save without an end, and a late one still counts', async () => {
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    phone.server.clock = () => 'cut';
+    const { change } = phone.store;
+    const answers = Promise.withResolvers<void>();
+    phone.store.change = async (...asked) => {
+      await answers.promise;
+      return change(...asked);
+    };
+    jest.useFakeTimers({ now: CONFIRMED });
+    const saved = phone.clock.act(BREAK);
+    await quiet();
+    jest.advanceTimersByTime(3000);
+    expect(await saved).toBe(false);
+    expect(phone.clock.state().unsaved).not.toBeNull();
+    answers.resolve();
+    await quiet();
+    expect(phone.clock.state()).toMatchObject({ unsaved: null, ready: true, shown: { marker: 'waiting' } });
+    expect(await phone.operationsOf()).toHaveLength(1);
   });
 
   test('keeps the tap with its time, takes no other before it, and saves the same one again', async () => {
@@ -491,18 +541,6 @@ describe('whose clock it is', () => {
     await phone.signIn('anna');
     await quiet();
     expect(phone.clock.state().unsaved).toBe(tap);
-    // Whoever leaves by their own tap has decided about it.
-    phone.session.signOutHere();
-    await phone.signIn('anna');
-    await quiet();
-    expect(phone.clock.state().unsaved).toBeNull();
-
-    await phone.clock.act(BREAK);
-    expect(phone.clock.state().unsaved).not.toBeNull();
-    for (const organization of [OTHER_ORGANIZATION, ORGANIZATION])
-      expect(await phone.client.chooseOrganization(organization)).toBe('chosen');
-    await quiet();
-    expect(phone.clock.state()).toMatchObject({ unsaved: null, ready: true });
   });
 
   test('a tap that fails while the session ends is not the next person’s either', async () => {

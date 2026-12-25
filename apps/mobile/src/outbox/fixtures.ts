@@ -72,7 +72,7 @@ export const newPhone = () => ({ database: memoryDatabase(), vault: memoryVault(
 export function app(phone = newPhone()) {
   const server: {
     reply: (sent: Sent, count: number) => Reply | Promise<Reply>;
-    me: (userId: string, organization: string | null) => Response;
+    me: (userId: string, organization: string | null) => Response | Promise<Response>;
     /** The answer to a read of the clock; `cut` breaks the connection. */
     clock: (userId: string, organization: string | null) => 'cut' | Response | Promise<'cut' | Response>;
     /** How far this phone's clock is ahead of the server's, in milliseconds. */

@@ -5,6 +5,7 @@ import { advanceShownClock, NOTHING_SHOWN, type ShownClock } from '@werkflow/dom
 import { outboxWithClock } from '@werkflow/domain/time-outbox';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
 import { readOwnClock } from '@/clock/own-clock';
+import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
 import { NO_WIPE_SIGNAL, type ClockTap, type createOutbox, type SeenClock } from '@/outbox/outbox';
 import type { OutboxStore } from '@/outbox/outbox-store';
 import type { createUnsentTime } from '@/outbox/unsent-time';
@@ -88,15 +89,16 @@ export function createClock({
   let memory = NOTHING_SHOWN;
   let facts = START;
   /** Whose clock this is: `scope` ends with each session and organization, `owner` names both. */
-  let holder: { scope: string; owner: string; signIn: number } | null = null;
+  let holder: { scope: string; owner: string } | null = null;
   let seen: unknown;
   /** Whether the last request reached the server. */
   let online = true;
   /**
-   * The taps the phone's store did not take, by their owner. One outlives a session that ended by itself and
-   * waits for its person, until the app closes. Whoever leaves by their own choice was asked about it.
+   * The taps the phone's store did not take, by their owner. One outlives its session and organization and
+   * waits for its person, until the app closes. Only `givenUp` goes: its person was asked and left all the same.
    */
   const unsaved = new Map<string, ClockTap>();
+  let givenUp: ClockTap | null = null;
   let acting = false;
   /** Counts the reads. Only the latest one answers. */
   let latest = 0;
@@ -110,14 +112,12 @@ export function createClock({
     const binding = session.binding();
     let next: typeof holder = null;
     if (binding && binding.organizationId !== null) {
-      const { userId, organizationId, generation, signIn } = binding;
+      const { userId, organizationId, generation } = binding;
       const owner = keyOf({ userId, organizationId });
-      next = { scope: `${owner}:${generation}`, owner, signIn };
+      next = { scope: `${owner}:${generation}`, owner };
     }
     if (next?.scope === holder?.scope) return;
-    const now = session.state();
-    const chosen = now.status === 'signedOut' ? now.reason === null : binding?.signIn === holder?.signIn;
-    if (holder && chosen) unsaved.delete(holder.owner);
+    if (holder && unsaved.get(holder.owner) === givenUp) unsaved.delete(holder.owner);
     holder = next;
     facts = START;
     latest += 1;
@@ -221,11 +221,10 @@ export function createClock({
     if (answer.kind !== 'ok') return learn({ answer: 'failed', failedFrom: from });
     learn({ answer: 'ok', server: { state: answer.value, readAt, from } });
     // The next start without signal then shows an older clock, or none.
-    await store
-      .change(owner, (current) =>
-        outboxWithClock(current, owner, { state: answer.value, readAt }, NO_WIPE_SIGNAL),
-      )
-      .catch(() => undefined);
+    const kept = store.change(owner, (current) =>
+      outboxWithClock(current, owner, { state: answer.value, readAt }, NO_WIPE_SIGNAL),
+    );
+    await inTime(kept, STORE_WAIT_MS).catch(() => undefined);
   }
 
   function follow(): void {
@@ -242,15 +241,21 @@ export function createClock({
   unsent.subscribe(update);
   phoneClock.subscribe(update);
 
-  /** Saves `tap` on the phone, and answers once the clock shows it. */
+  /** Saves `tap` on the phone, and answers once the clock shows it. A store that does not answer in time did not take it. */
   async function keep(tap: ClockTap): Promise<boolean> {
     acting = true;
     update();
-    const saved = (await outbox.save(tap)) === 'on_device';
+    const saving = outbox.save(tap).then((answer) => {
+      if (answer !== 'on_device') return false;
+      // Also after the limit: the tap is stored then, and nobody need save it again.
+      unsaved.delete(keyOf(tap.owner));
+      update();
+      return true;
+    });
+    const saved = await inTime(saving, STORE_WAIT_MS).catch(() => false);
     if (saved) await unsent.settled();
-    acting = false;
-    if (saved) unsaved.delete(keyOf(tap.owner));
     else unsaved.set(keyOf(tap.owner), tap);
+    acting = false;
     update();
     return saved;
   }
@@ -291,6 +296,8 @@ export function createClock({
     /** Saves the tap that did not reach the phone's store, with the time it was made. */
     saveAgain: async (): Promise<boolean> =>
       state.unsaved && !acting && wrongClock() !== 'refused' ? keep(state.unsaved) : false,
+    /** The person leaves although `tap` is not saved, so it goes with their session or organization; null when they stay. */
+    giveUp: (tap: ClockTap | null): void => void (givenUp = tap),
     /**
      * Whether the clock runs while its person is about to leave, and whether the phone can end it. Time
      * that stopped is asked about anyway, and an end would only wait behind it.
