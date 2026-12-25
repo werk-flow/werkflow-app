@@ -16,11 +16,14 @@ import { cn } from '@/lib/utils';
  */
 export function FormDisclosure({
   label = 'Weitere Angaben',
+  labelSuffix,
   defaultOpen = false,
   children,
   className,
 }: {
   label?: string;
+  /** Hidden text after the label, for a list where every row has the same one. */
+  labelSuffix?: string;
   defaultOpen?: boolean;
   children: React.ReactNode;
   className?: string;
@@ -43,6 +46,7 @@ export function FormDisclosure({
           className={cn('size-4 shrink-0 transition-transform duration-200', open && 'rotate-90')}
         />
         {label}
+        {labelSuffix && <span className="sr-only">{labelSuffix}</span>}
       </button>
       {open && (
         <div id={contentId} className="mt-3">
