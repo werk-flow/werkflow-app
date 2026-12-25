@@ -1,10 +1,16 @@
 import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import {
+  endShiftBeforeLastPart,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
   splitSource,
 } from '@/lib/time-corrections/merge-proposal';
-import { applyApprovedTimeCorrections } from '@/lib/time-corrections/projection';
+import {
+  applyApprovedTimeCorrections,
+  openFactOf,
+  recordedAfterOpenFact,
+  replacedSegmentIds,
+} from '@/lib/time-corrections/projection';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import {
   correctionTimelineWindow,
@@ -36,6 +42,8 @@ export type RecordedTime = {
   entries: TimeEntry[];
   segments: TimeSegmentFact[];
   applications: TimeCorrectionApplicationProjection[];
+  /** The instant it is read and corrected at, which counts for time that still runs. */
+  now: number;
 };
 
 const segmentsOf = (id: string, start: number, pieces: readonly Piece[]): TimeSegmentFact[] => {
@@ -68,21 +76,24 @@ function entriesOf(segments: readonly TimeSegmentFact[], now: number): TimeEntry
 /** A live-captured shift from `start`; one that still runs has run until `now`. */
 export function liveShift(id: string, start: number, pieces: readonly Piece[], now?: number): RecordedTime {
   const segments = segmentsOf(id, start, pieces);
-  return { segments, entries: entriesOf(segments, now ?? pieces.at(-1)?.until ?? start), applications: [] };
+  const readAt = now ?? pieces.at(-1)?.until ?? start;
+  return { segments, entries: entriesOf(segments, readAt), applications: [], now: readAt };
 }
 
 /** The same shift as entries from before live capture, each a source of its own: `<id>/0`, `<id>/1` and on. */
 export function olderShift(id: string, start: number, pieces: readonly Piece[]): RecordedTime {
-  const entries = liveShift(id, start, pieces).entries.map(({ entryType, timestamp }, index) =>
+  const { entries: recorded, now } = liveShift(id, start, pieces);
+  const entries = recorded.map(({ entryType, timestamp }, index) =>
     recordedEntry(`${id}/${index}`, entryType, Date.parse(timestamp)),
   );
-  return { segments: [], entries, applications: [] };
+  return { segments: [], entries, applications: [], now };
 }
 
 export const together = (...times: readonly RecordedTime[]): RecordedTime => ({
   entries: times.flatMap(({ entries }) => entries),
   segments: times.flatMap(({ segments }) => segments),
   applications: times.flatMap(({ applications }) => applications),
+  now: Math.max(0, ...times.map(({ now }) => now)),
 });
 
 type Correction = {
@@ -97,20 +108,35 @@ export type Candidate = { before: TimeCorrectionFact[]; application: TimeCorrect
 const snapshot = (facts: TimeCorrectionFact[]): TimeCorrectionSnapshot => ({ schemaVersion: 1, facts });
 
 /** Names one fact of an approved correction by its place in it. */
-export const appliedFact = (applicationId: string, index: number): string => `${applicationId}#${index}`;
+export const appliedFact = (applicationId: string, index: number | ''): string => `${applicationId}#${index}`;
+
+function segmentFacts(time: RecordedTime, id: string): TimeCorrectionFact[] {
+  const segment = time.segments.find((candidate) => candidate.id === id);
+  const session = time.segments.filter(({ sessionId }) => sessionId === segment?.sessionId);
+  return segment ? createSegmentCorrectionSnapshot(segment, session, 'person', new Date(time.now)).facts : [];
+}
+
+/** The facts of an approved correction and what the clock recorded after it, as the submission reads them. */
+export function appliedFacts(
+  time: RecordedTime,
+  application: TimeCorrectionApplicationProjection,
+): TimeCorrectionFact[] {
+  const { facts } = application.snapshot;
+  const open = openFactOf(facts);
+  if (!open) return facts;
+  const applicationById = new Map(time.applications.map((applied) => [applied.applicationId, applied]));
+  const recorded = replacedSegmentIds(application, applicationById).flatMap((id) =>
+    segmentFacts(time, id).flatMap((fact) => recordedAfterOpenFact(open, id, fact) ?? []),
+  );
+  return [...facts, ...recorded];
+}
 
 /** The facts a correction starts from and the source it names. */
 function sourceOf(time: RecordedTime, id: string | null) {
   if (id === null) return { facts: [], sources: [] };
-  const segment = time.segments.find((candidate) => candidate.id === id);
-  if (segment) {
-    const session = time.segments.filter(({ sessionId }) => sessionId === segment.sessionId);
-    const now = Math.max(
-      ...time.entries.map(({ timestamp }) => Date.parse(timestamp)),
-      Date.parse(segment.startedAt) + 1,
-    );
+  if (time.segments.some((candidate) => candidate.id === id)) {
     return {
-      facts: createSegmentCorrectionSnapshot(segment, session, 'person', new Date(now)).facts,
+      facts: segmentFacts(time, id),
       sources: [{ kind: 'canonical_segment' as const, id, version: 'version' }],
     };
   }
@@ -122,18 +148,29 @@ function sourceOf(time: RecordedTime, id: string | null) {
     };
   }
   // A second correction keeps the ids of the first, so a fact's id alone does not tell its correction.
-  const applied = time.applications.find(({ applicationId, snapshot: { facts } }) =>
-    facts.some((_, index) => appliedFact(applicationId, index) === id),
+  const applied = time.applications.find(({ applicationId }) =>
+    id.startsWith(appliedFact(applicationId, '')),
   );
-  const factId = applied?.snapshot.facts.find(
-    (_, index) => appliedFact(applied.applicationId, index) === id,
+  const facts = applied ? appliedFacts(time, applied) : [];
+  const factId = facts.find(
+    (_, index) => applied && appliedFact(applied.applicationId, index) === id,
   )?.factId;
   if (!applied || factId === undefined) throw new Error(`no recorded time ${id}`);
   return {
-    facts: applied.snapshot.facts,
+    facts,
     sources: [{ kind: 'correction_application' as const, id: applied.applicationId, version: 'version' }],
     factId,
   };
+}
+
+/** The parts of a live shift up to the named one, as the submission reads them for a deletion. */
+function liveParts(time: RecordedTime, id: string | null) {
+  const named = time.segments.find((segment) => segment.id === id);
+  const session = time.segments.filter(({ sessionId }) => sessionId === named?.sessionId);
+  return session.slice(0, session.findIndex((segment) => segment.id === id) + 1).map((segment) => ({
+    source: { kind: 'canonical_segment' as const, id: segment.id, version: 'version' },
+    facts: segmentFacts(time, segment.id),
+  }));
 }
 
 /** The facts a correction leaves, merged as the submission does; null when it refuses the shape. */
@@ -159,7 +196,7 @@ const nextId = () => `candidate-${(candidates += 1)}`;
 /** The facts as a filed request stores them; null when the submission refuses their times. */
 function requestOf(
   applicationId: string,
-  { facts: before, sources }: ReturnType<typeof sourceOf>,
+  { facts: before, sources }: Pick<ReturnType<typeof sourceOf>, 'facts' | 'sources'>,
   { facts }: TimeCorrectionSnapshot,
 ): Candidate | null {
   const inOrder = facts.every(
@@ -185,6 +222,14 @@ function requestOf(
 export function candidateFor(time: RecordedTime, correction: Correction): Candidate | null {
   const source = sourceOf(time, correction.source);
   const applicationId = nextId();
+  if (correction.kind === 'delete') {
+    const shiftEnd = endShiftBeforeLastPart(liveParts(time, correction.source), applicationId);
+    if (shiftEnd) {
+      const { before, changed, proposed } = shiftEnd;
+      const sources = changed.map((part) => part.source);
+      return requestOf(applicationId, { facts: before, sources }, snapshot(proposed));
+    }
+  }
   const merged = mergedSnapshot(
     correction.kind,
     snapshot(source.facts),
@@ -221,9 +266,18 @@ export function refusalOf(
   return validateCorrectionTimeline({
     organizationId: ORGANIZATION,
     affectedDays: window.affectedDays,
-    entries: time.entries,
+    // Time that still runs is checked as if it ended now.
+    entries: clockedOut(time).entries,
     applications: time.applications,
     candidates: filed.map(({ application }) => application),
+    running: new Map(
+      time.segments.flatMap(({ id, kind, startedAt, endedAt }) =>
+        endedAt === null ? [[id, { userId: 'person', kind, startedAt }] as const] : [],
+      ),
+    ),
+    correctedOpenTime: new Set(
+      filed.flatMap(({ before, application }) => (openFactOf(before) ? [application.applicationId] : [])),
+    ),
   });
 }
 
@@ -233,9 +287,27 @@ export const approved = (time: RecordedTime, ...filed: readonly Candidate[]): Re
   applications: [...time.applications, ...filed.map(({ application }) => application)],
 });
 
-/** The entries that count, the approved corrections applied. */
-export const effectiveEntries = (time: RecordedTime): TimeEntry[] =>
-  applyApprovedTimeCorrections(time.entries, time.applications, ORGANIZATION);
+/**
+ * The entries that count, the approved corrections applied. `tookAwayEnd` names those that took away
+ * an end they knew, which no check accepts.
+ */
+export const effectiveEntries = (time: RecordedTime, tookAwayEnd?: ReadonlySet<string>): TimeEntry[] =>
+  applyApprovedTimeCorrections(time.entries, time.applications, ORGANIZATION, tookAwayEnd);
+
+/** The same time once the clock ended what still runs, at the instant it is read. */
+export const clockedOut = (time: RecordedTime): RecordedTime => {
+  const segments = time.segments.map((segment) => ({
+    ...segment,
+    endedAt: segment.endedAt ?? new Date(time.now).toISOString(),
+  }));
+  const older = time.entries.filter(({ sourceKind }) => sourceKind === 'legacy_entry');
+  const sessions = [...Map.groupBy(segments, ({ sessionId }) => sessionId).values()];
+  return {
+    ...time,
+    segments,
+    entries: [...older, ...sessions.flatMap((session) => entriesOf(session, time.now))],
+  };
+};
 
 /** A proposed boundary. */
 export const boundary = (

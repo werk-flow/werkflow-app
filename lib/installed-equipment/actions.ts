@@ -4,7 +4,7 @@ import { readReplacementRenewalDate } from './replacement-renewal-reads';
 import { revalidatePath } from 'next/cache';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
-import { logReadFailure, logReadErrors } from '@/lib/data/read-request-cache';
+import { loggedRead, logReadFailure, logReadErrors } from '@/lib/data/read-request-cache';
 import { compareRecordNumbers } from '@/lib/format/record-number';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { readJobAssignmentOfUser, readOrganizationJob } from '@/lib/jobs/job-access-reads';
@@ -586,13 +586,17 @@ export async function linkInstalledEquipmentSource(
   if (parsed.data.targetType === 'document') {
     const versionNumber = parsed.data.documentVersionNumber;
     if (!versionNumber) return { success: false, error: 'installed_equipment_input_invalid' };
-    const { data: document, error: documentError } = await context.admin
-      .from('documents')
-      .select('current_version_number, storage_path, deleted_at')
-      .eq('id', parsed.data.targetId)
-      .eq('organization_id', context.organizationId)
-      .maybeSingle();
-    if (documentError || !document || document.deleted_at) {
+    const { data: document, error: documentError } = await loggedRead(
+      'linkInstalledEquipmentSource: document read failed',
+      context.admin
+        .from('documents')
+        .select('current_version_number, storage_path, deleted_at')
+        .eq('id', parsed.data.targetId)
+        .eq('organization_id', context.organizationId)
+        .maybeSingle(),
+    );
+    if (documentError) return { success: false, error: 'load_failed' };
+    if (!document || document.deleted_at) {
       return {
         success: false,
         error: 'installed_equipment_source_target_invalid',
@@ -601,14 +605,18 @@ export async function linkInstalledEquipmentSource(
     if (document.current_version_number === versionNumber) {
       documentStoragePath = document.storage_path;
     } else {
-      const { data: version, error: versionError } = await context.admin
-        .from('document_versions')
-        .select('storage_path')
-        .eq('document_id', parsed.data.targetId)
-        .eq('organization_id', context.organizationId)
-        .eq('version_number', versionNumber)
-        .maybeSingle();
-      if (versionError || !version) {
+      const { data: version, error: versionError } = await loggedRead(
+        'linkInstalledEquipmentSource: document version read failed',
+        context.admin
+          .from('document_versions')
+          .select('storage_path')
+          .eq('document_id', parsed.data.targetId)
+          .eq('organization_id', context.organizationId)
+          .eq('version_number', versionNumber)
+          .maybeSingle(),
+      );
+      if (versionError) return { success: false, error: 'load_failed' };
+      if (!version) {
         return {
           success: false,
           error: 'installed_equipment_document_version_invalid',

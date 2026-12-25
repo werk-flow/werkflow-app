@@ -164,7 +164,6 @@ export type StatusStates = {
   // Zeiterfassung
   /** The clock events on this device; `set_aside` is a chain that only the person can delete. „Konflikt“ is a marker. */
   clockEvent: Exclude<StoppedStatus, 'conflict'> | 'pending' | 'set_aside';
-  clockActivity: ClockActivityTone;
   timeEntry: Enums['time_entry_status'] | 'draft';
   timeCorrection: Enums['time_correction_status'];
   timePeriod: Enums['time_period_state'];
@@ -394,7 +393,6 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
     correction: 'waiting',
     unreadable: 'problem',
   },
-  clockActivity: { active: 'running', break: 'waiting', idle: 'quiet' },
   timeEntry: {
     approved: 'done',
     pending: 'waiting',

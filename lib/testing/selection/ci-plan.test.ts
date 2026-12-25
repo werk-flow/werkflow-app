@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
-import { CI_JOBS } from '../ci/dag';
+import { CI_DAG, CI_JOBS } from '../ci/dag';
 import {
   actionJobsOf,
   CI_JOB_BODIES,
@@ -21,7 +21,7 @@ import {
 import { CRITICAL_JOURNEYS, type ChangeTrigger } from './change-triggers';
 import type { DependencyChange } from './dependency-change';
 import { RUNNER_PILOTS } from './group-selection';
-import { readGroupDurations, type GroupDurations } from './group-durations';
+import { groupSecondsOf, readGroupDurations, type GroupDurations } from './group-durations';
 import { getTestGroups } from './test-groups';
 import { z } from '@/lib/zod';
 import { workflowsFolder } from '../ci-workflow';
@@ -546,18 +546,19 @@ test('the visual groups share shards of their own, the other groups always keep 
   expect(shards.flatMap((shard) => shard.groups.split(','))).toHaveLength(crowded.length + 1);
 });
 
-test('a full run of the registered groups fills the job budget by their recorded durations, the visual groups in shards of their own', () => {
+/** A full run of the registered groups, packed by their recorded durations. */
+const registeredFullRun = () => {
+  const recorded = readGroupDurations(repositoryRoot);
   const registered = getTestGroups(repositoryRoot).map((entry) => ({
     ...entry,
     executionInputs: entry.files,
     trigger: entry.changeTrigger,
   }));
-  const recorded = readGroupDurations(repositoryRoot);
-  const { browser, shards } = planFor([], {
-    groups: registered,
-    fullRun: 'Nightly run',
-    durations: recorded,
-  });
+  return { ...planFor([], { groups: registered, fullRun: 'Nightly run', durations: recorded }), recorded };
+};
+
+test('a full run of the registered groups fills the job budget by their recorded durations, the visual groups in shards of their own', () => {
+  const { browser, shards, recorded } = registeredFullRun();
   expect(shards).toHaveLength(MAX_SHARDS);
   const packed = shards.map((shard) => shard.groups.split(','));
   expect(packed.flat().sort()).toEqual(browser.map((entry) => entry.id).sort());
@@ -573,11 +574,30 @@ test('a full run of the registered groups fills the job budget by their recorded
     expect(seconds(ids)).toBeLessThanOrEqual(seconds(others.flat()) / others.length + longest);
 });
 
+/**
+ * The slowest shard of the seven full runs of 2026-12-22 to 2026-12-24 took 1.21 times its groups'
+ * medians, and a slower runner of 2026-12-21 about 1.3 times. A job spends about 6 min outside its
+ * tests: disk, install, stack, Playwright, build.
+ */
+const SLOW_RUNNER_FACTOR = 1.4;
+const BROWSER_JOB_SETUP_SECONDS = 6 * 60;
+
+test('every shard of a full run ends inside the Browser timeout on a slow runner', () => {
+  const { shards, recorded } = registeredFullRun();
+  const seconds = groupSecondsOf(recorded);
+  for (const { groups: ids } of shards)
+    expect(
+      ids.split(',').reduce((sum, id) => sum + seconds(id), 0) * SLOW_RUNNER_FACTOR +
+        BROWSER_JOB_SETUP_SECONDS,
+      `Raise MAX_SHARDS or split the longest group of this shard: ${ids}`,
+    ).toBeLessThan(CI_DAG.browser.timeoutMinutes * 60);
+});
+
 test('a capped plan takes the split of the shards whose longest shard is shortest, among every feasible split', () => {
   const visual = Array.from({ length: 5 }, (_, index) =>
     group(`audit:visual:set-${index}`, `tests/audit/visual/set-${index}.spec.ts`, ['*']),
   );
-  const others = Array.from({ length: 9 }, (_, index) =>
+  const others = Array.from({ length: 14 }, (_, index) =>
     group(`audit:other:${index}`, `tests/audit/other/${index}.spec.ts`, ['*']),
   );
   const recorded: GroupDurations = {
@@ -589,7 +609,7 @@ test('a capped plan takes the split of the shards whose longest shard is shortes
   expect(shards).toHaveLength(MAX_SHARDS);
   const load = (ids: string): number =>
     ids.split(',').reduce((sum, id) => sum + (recorded.groups[id] ?? recorded.defaultSeconds), 0);
-  // Five visual shards of 700 s and three of 1,350 s beat four and four (1,400 s).
+  // Five visual shards of 700 s and five of 1,350 s beat four and six (1,400 s).
   expect(Math.max(...shards.map((shard) => load(shard.groups)))).toBe(1350);
 });
 
@@ -657,7 +677,7 @@ test('when the shard budget binds, the visual and other shards split it by the s
   const visual = ['1', '2', '3'].map((index) =>
     group(`audit:visual:v${index}`, `tests/audit/visual/v${index}.spec.ts`, ['*'], 'release-only'),
   );
-  const others = Array.from({ length: 18 }, (_, index) =>
+  const others = Array.from({ length: 22 }, (_, index) =>
     group(`audit:other:${index}`, `tests/audit/other/${index}.spec.ts`, ['*']),
   );
   const seconds = Object.fromEntries([
@@ -669,9 +689,9 @@ test('when the shard budget binds, the visual and other shards split it by the s
     durations: { source: 'test', defaultSeconds: 60, groups: seconds },
   });
   const packed = shards.map((shard) => shard.groups.split(','));
-  // The targets want 3 visual and 14 other shards. 3 + 5 would load an other shard with 2,800 s.
+  // The targets want 3 visual and 18 other shards. 3 + 7 would load an other shard with 2,800 s.
   expect(packed.filter((ids) => ids[0]?.startsWith('audit:visual'))).toHaveLength(2);
-  expect(packed.filter((ids) => !ids[0]?.startsWith('audit:visual'))).toHaveLength(6);
+  expect(packed.filter((ids) => !ids[0]?.startsWith('audit:visual'))).toHaveLength(8);
   const load = (ids: string[]): number => ids.reduce((sum, id) => sum + (seconds[id] ?? 0), 0);
   expect(Math.max(...packed.map(load))).toBe(2100);
   expect(packed.flat().sort()).toEqual([...visual, ...others].map((entry) => entry.id).sort());

@@ -288,10 +288,11 @@ const VISUAL_GROUP = /^audit:visual(:|$)/;
 export const TARGET_SHARD_SECONDS = 15 * 60;
 /**
  * A selection never takes more shards than this. A full one fills them: the visual ones and the
- * others, each with about 13 to 20 min of tests (werk-flow/werkflow-planning#505). Fewer would take
- * the slowest shard past the Browser job's 45 min timeout.
+ * others, each with about 21 to 25 min of tests. ci-plan.test.ts fails when the longest no longer
+ * ends inside the Browser job's timeout on a slow runner. Raise this then, with `max-parallel` in
+ * ci.yml, or split the longest group.
  */
-export const MAX_SHARDS = 8;
+export const MAX_SHARDS = 10;
 /**
  * A component shard holds at most this many recorded seconds (group-durations.ts). The durations
  * are medians on GitHub's runners, and the slowest runner took up to 1.6 times a median, so even a
