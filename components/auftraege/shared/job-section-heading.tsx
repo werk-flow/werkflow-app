@@ -21,8 +21,9 @@ export function JobSectionHeading({
   /** Zero shows nothing: the empty state below says it in words. */
   count: number;
   /**
-   * What reads again in the background. The sign covers the count and has no room of its own, so neither
-   * the action nor the sections below move.
+   * What reads again in the background. The sign's negative margin is its width and one gap, so it takes
+   * no room: neither the action nor the sections below move. Where it reaches the action, a tap goes
+   * through it.
    */
   refreshing?: string | false;
   action?:
@@ -40,12 +41,8 @@ export function JobSectionHeading({
       >
         {title}
       </h2>
-      <span className="relative text-action tabular-nums text-muted-foreground">
-        {count > 0 && <span className={refreshing ? 'invisible' : undefined}>{count}</span>}
-        {refreshing && (
-          <InlinePending active label={refreshing} className="absolute top-1/2 left-0 -translate-y-1/2" />
-        )}
-      </span>
+      {count > 0 && <span className="text-action tabular-nums text-muted-foreground">{count}</span>}
+      {refreshing && <InlinePending active label={refreshing} className="pointer-events-none -mr-6.5" />}
       {action && (
         <Button
           type="button"

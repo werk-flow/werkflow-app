@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
+import { settleTransitions } from '../../lib/testing/scheme';
 
 // An Arbeitsbericht marks the fields its submit needs. A submit with an empty
 // Beginn keeps the button enabled, sends nothing, names the missing Beginn and
@@ -113,6 +114,8 @@ test('the list reads again without moving „Neu“ or the sections below', asyn
         document.documentElement.style.fontSize = `${size}px`;
         await document.fonts.ready;
       }, text);
+      // A pressed „Neu“ glides back for 100 ms.
+      await settleTransitions(page);
       const height = (await section.boundingBox())?.height;
       const create = await section.getByRole('button', { name: 'Neu', exact: true }).boundingBox();
       measured.push({ width, text, height, create });
@@ -128,4 +131,28 @@ test('the list reads again without moving „Neu“ or the sections below', asyn
   await page.evaluate(() => window.uiContractWorkArtifacts.releaseList?.());
   await expect(refreshing).toHaveCount(0);
   expect(during, 'the layout during the read is the layout after it').toEqual(await layouts());
+});
+
+// The sign stays transparent for its first second. When it took the count's place, each short read made
+// the number vanish and come back with nothing instead.
+test('the count of a filled list stays visible while the list reads again', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 768 });
+  await openContractFixture(page, 'work-artifact-customer-decision', { stylesheet: true });
+  const section = page.getByTestId('work-artifacts-section');
+  const create = section.getByRole('button', { name: 'Neu', exact: true });
+  const place = await create.boundingBox();
+  await section.getByRole('button', { name: /^Wartung Heizung/ }).click();
+  const report = page.getByRole('dialog', { name: 'Wartung Heizung', exact: true });
+  await expect(report).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractWorkArtifacts.holdList = true;
+  });
+  const footer = report.locator('[data-slot="dialog-footer"]');
+  await footer.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(report).toHaveCount(0);
+  await page.waitForFunction(() => window.uiContractWorkArtifacts.releaseList !== undefined);
+  await expect(section.getByRole('status', { name: 'Arbeitsnachweise werden aktualisiert' })).toBeVisible();
+  await expect(section.getByText('1', { exact: true })).toBeVisible();
+  await settleTransitions(page);
+  expect(await create.boundingBox()).toEqual(place);
 });
