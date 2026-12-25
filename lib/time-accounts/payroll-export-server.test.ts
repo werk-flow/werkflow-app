@@ -10,14 +10,14 @@ const { buildReservedPayrollExportPackage } = await import('./payroll-export-ser
 // Pauschale amounts as the new version's export.
 
 // A real client whose PostgREST answer is the reserved export row.
-function adminAnswering(exportRow: Record<string, unknown>) {
+function adminAnswering(exportRow: Record<string, unknown>, status = 200) {
   return createClient<Database>('http://localhost:54321', 'test-only', {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       fetch: Object.assign(
         async () =>
           new Response(JSON.stringify(exportRow), {
-            status: 200,
+            status,
             headers: { 'Content-Type': 'application/json' },
           }),
         { preconnect: fetch.preconnect },
@@ -53,4 +53,11 @@ test('a reservation that names a newer close version than the rows fails', async
     reservation,
   );
   expect(Object.keys(built.files)).toContain('pauschalen.csv');
+});
+
+test('a failed read of the reserved export keeps the code of the database', async () => {
+  const timeout = { code: '57014', message: 'canceling statement due to statement timeout' };
+  await expect(
+    buildReservedPayrollExportPackage(adminAnswering(timeout, 500), context, reservation),
+  ).rejects.toMatchObject({ code: '57014' });
 });

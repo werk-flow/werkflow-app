@@ -144,7 +144,8 @@ export async function reservePayrollExport(
       p_request_hash: hashPayload({ periodId, contentFingerprint }),
     }),
   );
-  if (reserveError || !exportId) throw new Error(reserveError?.message ?? 'export_reservation_failed');
+  if (reserveError) throw reserveError;
+  if (!exportId) throw new Error('export_reservation_failed');
   return { ...rows, exportId, supersedesExportId, period, closeVersion, mappingVersion };
 }
 
@@ -166,7 +167,8 @@ export async function buildReservedPayrollExportPackage(
     .eq('organization_id', context.orgId)
     .eq('id', exportId)
     .single();
-  if (exportRowError || !exportRow) throw new Error(exportRowError?.message ?? 'export_reservation_missing');
+  if (exportRowError) throw exportRowError;
+  if (!exportRow) throw new Error('export_reservation_missing');
   // The reservation names the close version current when it ran. A reopen and re-close since the
   // rows were read would give the new version the old rows and amounts: fail instead.
   if (exportRow.close_version_id !== closeVersion.id) throw new Error('close_version_changed');
