@@ -66,6 +66,22 @@ export function localThreadStarts(
   return threads.filter((thread) => isLocal(field(field(thread, 'target'), 'environmentId'), here)).length;
 }
 
+/** Whether a tool call starts a thread on this machine's own Codex account, T3's instance `codex`. */
+export function startsCodexHere(call: unknown, here: string | undefined): boolean {
+  const tool = THREAD_STARTS.exec(String(field(call, 'tool_name')))?.[1];
+  const input = field(call, 'tool_input');
+  if (tool === 't3_thread_launch')
+    return (
+      isLocal(field(input, 'environmentId'), here) &&
+      field(field(input, 'modelSelection'), 'instanceId') === 'codex'
+    );
+  const threads = field(input, 'threads');
+  return (Array.isArray(threads) ? threads : [input]).some((thread) => {
+    const target = field(thread, 'target');
+    return isLocal(field(target, 'environmentId'), here) && field(target, 'providerInstanceId') === 'codex';
+  });
+}
+
 /**
  * The refusal of a tool call that starts threads on a machine without room for
  * them, with the numbers and the ways on, or undefined. `call` is the hook's

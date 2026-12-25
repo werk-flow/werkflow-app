@@ -134,12 +134,12 @@ Between releases, merged migrations wait on DEV. `migrations:check`, `types:chec
 
 T3 Code gives every thread its own worktree and runs `scripts/setup-worktree.ts` in the background.
 
-- Wait for `.t3/setup-done` before any command. While it waits for its turn or for room, `.t3/setup-running` says why (`lib/testing/runner/setup-turn.ts`). On `.t3/setup-failed`, repair the cause and rerun `bun scripts/setup-worktree.ts`.
+- Wait for `.t3/setup-done` before any command. While it waits for a turn or room, `.t3/setup-running` says why (`lib/testing/runner/setup-turn.ts`). On `.t3/setup-failed`, fix it and rerun `bun scripts/setup-worktree.ts`.
 - After `bun.lock` or `lib/inventory/wholesaler-reader-pin.json` changes, run `bun install --frozen-lockfile`; until then `check:changed` and `test:verify` refuse.
 - A checkout keeps its own `.next`, workspace lock, `.agent-logs/` and ports (`lib/testing/runner/app-port.ts`).
-- Every worktree shares one local stack. Browser groups of several worktrees run side by side, except one that measures or restarts a stack service: it holds the stack alone (`lib/testing/runner/stack-lock.ts`).
+- Every worktree shares one local stack. Worktrees' browser groups run side by side, except one that measures or restarts a stack service: it holds the stack alone (`lib/testing/runner/stack-lock.ts`).
 - `bun run check:changed`, `test:verify`, `typecheck`, `build` (a test server's too), `lint` over 150 files and `test:unit` over 20 convention tests take a machine-wide slot (`lib/testing/runner/heavy-slot.ts`): the first unless the machine is blocked, further ones with room under the load line (`bun run room`). Serving and CI take none. A hook refuses direct whole-repository `tsc`, wider `eslint` or `next build`, naming the slot command (`lib/testing/runner/heavy-command.ts`). Other heavy work: `bun scripts/heavy.ts -- <command>`.
-- Hooks refuse a device boot without room, and a local thread start without room or above the load line (`lib/testing/runner/device-room.ts`, `child-start.ts`). Wait with `bun run room --wait device` or `--wait thread`. Shut it down afterwards.
+- Hooks refuse a device boot or local thread start without room, and a thread above the load line or at Codex's usage limit (`lib/testing/runner/device-room.ts`, `child-start.ts`, `codex-limit.ts`). Wait with `bun run room --wait device` or `--wait thread`. Shut devices down.
 - `supabase stop` affects every worktree; the edit guard refuses it while one holds the stack. A hook refuses a second stack (`lib/testing/runner/second-stack.ts`). [Reset steps](../../.claude/skills/supabase-live-workflow/SKILL.md#reset-the-shared-stack).
 
 ## Work on production
