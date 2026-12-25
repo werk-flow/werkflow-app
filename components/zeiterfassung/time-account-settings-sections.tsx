@@ -62,7 +62,10 @@ function PolicyChoiceButtons({
   );
 }
 
-/** The table row takes the bare controls; a card labels each one and puts the rules last. */
+/**
+ * The table row takes the bare controls; a card labels each one and puts the rules last. The row's date
+ * keeps a hidden label, because its field shows why a date is refused.
+ */
 function policyAssignmentCells(
   layout: PersonLayout,
   { choices, validFrom, reason }: { choices: ReactNode; validFrom: ReactNode; reason: ReactNode },
@@ -70,7 +73,14 @@ function policyAssignmentCells(
   return layout === 'row'
     ? [
         { key: 'policy', content: choices },
-        { key: 'validFrom', content: validFrom },
+        {
+          key: 'validFrom',
+          content: (
+            <Field label="Gültig ab" required hideLabel>
+              {validFrom}
+            </Field>
+          ),
+        },
         { key: 'reason', content: reason },
       ]
     : [

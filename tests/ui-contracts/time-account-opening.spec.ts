@@ -58,3 +58,24 @@ test('Enter in the opening date sends the correction as typed', async ({ page })
     { input: { openedOn: '2026-08-15', reason: 'Konto ab August führen' } },
   ]);
 });
+
+test('an opening date before 1900 stays at the row with its reason, and nothing is sent', async ({
+  page,
+}) => {
+  const row = page.getByRole('row').filter({ hasText: 'Kevin Kontrakt' });
+  await row
+    .getByRole('textbox', { name: 'Korrekturgrund des Eröffnungsdatums für Kevin Kontrakt', exact: true })
+    .fill('Konto ab August führen');
+  const date = row.getByRole('group', { name: 'Neues Eröffnungsdatum für Kevin Kontrakt' });
+  await date.focus();
+  await page.keyboard.type('1508202');
+  await row.getByRole('button', { name: 'Datum korrigieren' }).click();
+  await expect(row.getByText('Bitte wähle ein gültiges Datum.')).toBeVisible();
+  await expect(date).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  await page.keyboard.type('15082026');
+  await page.keyboard.press('Enter');
+  await expectHeldWrite(page, 'correct-opening-date');
+  await expect(row.getByText('Bitte wähle ein gültiges Datum.')).toHaveCount(0);
+});

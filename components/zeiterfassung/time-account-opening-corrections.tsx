@@ -61,14 +61,24 @@ function LockedOpeningDate({ account, layout }: { account: OpenedAccount; layout
   );
 }
 
-/** The date, reason and submit cells: bare in the table row, labelled on the phone card. */
+/**
+ * The date, reason and submit cells: labelled on the phone card, bare in the table row. The row's date
+ * keeps a hidden label, because its field shows why a date is refused.
+ */
 function correctionCells(
   layout: PersonLayout,
   controls: { openedOn: ReactNode; reason: ReactNode; submit: ReactNode },
 ): Array<{ key: string; content: ReactNode }> {
   if (layout === 'row')
     return [
-      { key: 'openedOn', content: controls.openedOn },
+      {
+        key: 'openedOn',
+        content: (
+          <Field label="Neues Eröffnungsdatum" required hideLabel>
+            {controls.openedOn}
+          </Field>
+        ),
+      },
       { key: 'reason', content: controls.reason },
       { key: 'submit', content: <div className="flex justify-end">{controls.submit}</div> },
     ];

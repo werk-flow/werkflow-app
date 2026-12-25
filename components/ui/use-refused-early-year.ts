@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { useFieldContext } from '@/components/ui/field';
+import { owningForm } from '@/components/ui/submit-on-enter';
 import { earlyDateError } from '@/lib/ui/date-segments';
 
 /**
@@ -17,7 +18,7 @@ export function useRefusedEarlyYear(
   const setControlError = useFieldContext()?.setControlError;
   const error = disabled ? null : earlyDateError(value);
   React.useEffect(() => {
-    const form = containerRef.current?.closest('form');
+    const form = containerRef.current && owningForm(containerRef.current);
     if (!error || !form) return;
     const refuse = (event: Event) => {
       event.preventDefault();
