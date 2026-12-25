@@ -103,7 +103,11 @@ import {
 import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
 import { unavailableNotice } from '../lib/testing/boat/boat-unavailable';
 import { heldBackHere, verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
-import { localDriftNotice } from '../lib/testing/local-stack/migration-drift';
+import {
+  lacksTreeMigrations,
+  localDriftNotice,
+  readMigrationDrift,
+} from '../lib/testing/local-stack/migration-drift';
 import { localSchemaChangeRefusal } from '../lib/testing/local-stack/stack-sync';
 
 // A run goes to a Boat machine when this workstation has a Boat key (lib/testing/boat/verify-on-boat.ts).
@@ -409,15 +413,19 @@ async function main(): Promise<void> {
       return { ...entry, reusable };
     },
   );
-  // Without Boat the heavy groups never run here by default; they are recorded blocked.
+  // Without Boat the heavy groups, and SQL groups the stack cannot answer, never run here by default; they are recorded blocked.
+  const stackLacksMigration =
+    boatUnavailable !== undefined && lacksTreeMigrations(readMigrationDrift(repository));
   const heldBack = new Set(
     boatUnavailable === undefined
       ? []
       : planning
-          .filter((entry) => !entry.reusable && heldBackHere(entry.group.id, options.untimed))
+          .filter(
+            (entry) => !entry.reusable && heldBackHere(entry.group.id, options.untimed, stackLacksMigration),
+          )
           .map((entry) => entry.group.id),
   );
-  const heldBackReason = `Boat was unavailable (${boatUnavailable ?? ''}), and a heavy group never runs on this workstation by default. Run it on Boat, or here with WERKFLOW_VERIFY_LOCAL=1.`;
+  const heldBackReason = `Boat was unavailable (${boatUnavailable ?? ''}), and this group does not run on this workstation by default. Run it on Boat, or here with WERKFLOW_VERIFY_LOCAL=1.`;
   const freshBrowserEntries = planning.filter(
     (entry) => !entry.reusable && BROWSER_KINDS.has(entry.group.kind) && !heldBack.has(entry.group.id),
   );
