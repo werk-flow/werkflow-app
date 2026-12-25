@@ -172,10 +172,12 @@ begin
   if pg_temp.waiting(org) is distinct from 'Bea' then
     raise exception 'after an ended access % wait', pg_temp.waiting(org);
   end if;
+  -- Stands for a request sent at the same moment as the end that committed just after it.
+  insert into public.account_deletion_requests (organization_id, user_id) values (org, employee);
   perform public.set_personnel_access_transition(owner_id, org, employee_record, 1, 'reactivate',
     clock_timestamp(), 'Rückkehr', gen_random_uuid(), repeat('b', 64));
   if pg_temp.asked(org, employee) is distinct from false then
-    raise exception 'a reactivation brought the old request back';
+    raise exception 'a reactivation kept a request that came just after the end';
   end if;
   if pg_temp.asked(other_org, employee) is distinct from true then
     raise exception 'an ended access deleted the request in another organization';
@@ -207,7 +209,12 @@ begin
   end if;
 end;
 $$;
+-- Deleting a login clears updated_by as supabase_auth_admin, which reads no personnel record. The test role cannot
+-- become that role, so this holds the setting instead of the deletion.
 do $$ begin
+  if (
+    select prosecdef from pg_proc where oid = 'app_private.settle_account_deletion_request()'::regprocedure
+  ) is distinct from true then raise exception 'settle_account_deletion_request does not run as its owner'; end if;
   if has_function_privilege('service_role', 'app_private.settle_account_deletion_request()', 'execute')
     or has_function_privilege('authenticated', 'app_private.settle_account_deletion_request()', 'execute')
     or has_function_privilege('anon', 'app_private.settle_account_deletion_request()', 'execute')
