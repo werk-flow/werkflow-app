@@ -33,6 +33,8 @@ type StandardState =
   | (RecordGroups &
       LoadingTools & {
         kind: 'loading';
+        /** One line for records whose titles are short; two by default. */
+        titleLines?: 1 | 2;
         badges?: boolean;
         customer?: boolean;
         address?: boolean;
@@ -101,7 +103,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
           />
           <div className="record-summary mb-4.5 flow-root pt-3 md:pt-0">
             <RecordHeading standard>
-              <RecordTitle title={title} />
+              <RecordTitle title={title} lines={state.kind === 'loading' ? state.titleLines : undefined} />
             </RecordHeading>
             <Summary state={state} />
             {state.kind === 'ready' && state.utility}
