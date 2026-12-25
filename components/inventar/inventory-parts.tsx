@@ -1,8 +1,9 @@
 import type { ReactElement, ReactNode } from 'react';
 import { FileUp, PackageSearch, Plus, RefreshCw, Warehouse } from 'lucide-react';
 
-import { SectionTitle } from '@/components/shared/section-title';
-import { cardProps } from '@/components/ui/card';
+import { ListPage } from '@/components/shared/list-page';
+import { ListRow } from '@/components/ui/list-row';
+import { ROLE_NAMES } from '@/lib/ui/nav-names';
 
 // The fixed parts of `/inventar`. The page and its loading screen render the
 // same ones, so a part that changes changes both.
@@ -46,8 +47,6 @@ export function inventoryCounts(items: number, locations: number, plannedItems: 
   return `${items} Artikel · ${locations} Lager · ${plannedItems} geplante Artikel`;
 }
 
-export const EMPLOYEE_INVENTORY_SUBTITLE = 'Bestände im Lager und in den Fahrzeugen';
-
 /** The tabs' words by value, in their order. */
 export const INVENTORY_TAB_LABELS = {
   all: 'Alle Artikel',
@@ -84,23 +83,31 @@ export function InventoryFilterFrame({
   );
 }
 
-/** One Lager as a field worker reads it: its name, its articles and their page. */
-export function EmployeePlaceFrame({
-  name,
-  label,
-  children,
-}: {
-  name: ReactNode;
-  label?: string;
-  /** The articles with their count line. */
-  children: ReactNode;
-}): ReactElement {
+/** The field worker's page around its results: loaded, loading and failed. */
+export function EmployeeInventoryFrame({ children }: { children: ReactNode }): ReactElement {
   return (
-    <section {...cardProps('min-w-0 gap-3 p-4')} aria-label={label}>
-      <SectionTitle as="h2" className="block leading-6 text-foreground wrap-anywhere">
-        {name}
-      </SectionTitle>
-      <div>{children}</div>
-    </section>
+    <ListPage title={ROLE_NAMES['/inventar'].field} summary="Bestände im Lager und in den Fahrzeugen">
+      {children}
+    </ListPage>
+  );
+}
+
+/** One article of a Lager. On a phone its name takes the whole first line, so no word breaks beside the button. */
+export function EmployeeStockRow({
+  name,
+  quantity,
+  action,
+  skeleton = false,
+}: Record<'name' | 'quantity' | 'action', ReactNode> & { skeleton?: boolean }): ReactElement {
+  return (
+    <ListRow
+      variant="result"
+      skeleton={skeleton}
+      className="flex min-h-13 flex-wrap items-center gap-x-3 gap-y-0.5 md:py-2.5"
+    >
+      <div className="min-w-0 basis-full text-sm font-semibold break-words md:flex-1">{name}</div>
+      <div className="mr-auto text-action tabular-nums">{quantity}</div>
+      {action}
+    </ListRow>
   );
 }

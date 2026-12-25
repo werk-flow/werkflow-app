@@ -2,6 +2,7 @@ Einstellungen
 Dokumente & Briefpapier
 Rechnungen
 Großhändler
+Kalender
 Großhändler
 Hier speicherst du die Zugangsdaten deiner Großhändler, die WerkFlow für ihren Shop und ihre Preise nutzen wird. Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.
 Gilt für Haustechnik Krämer GmbH

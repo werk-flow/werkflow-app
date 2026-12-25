@@ -91,6 +91,17 @@ const billingStep = {
   },
 } as const;
 
+const listControls = {
+  tabs: ['tabs-list', 'tabs-trigger'],
+  tools: ['input', 'button'],
+  primary: ['button'],
+} as const;
+const customerDesktop = {
+  rows: ['header', ['tabs', 'tools'], 'results'],
+  inside: { header: ['primary'] },
+  components: listControls,
+} as const;
+
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
@@ -99,6 +110,16 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     pattern: 'record-page',
     375: { rows: ['header', 'main', 'facts'], nested: billingStep },
     1280: { rows: ['header', ['facts', 'main']], nested: billingStep },
+  },
+  'admin-kunden': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'tools', 'tabs', 'results', 'primary'],
+      docked: ['primary'],
+      components: { ...listControls, results: ['list-row', 'dropdown-menu-trigger'] },
+    },
+    1280: customerDesktop,
+    1920: customerDesktop,
   },
 };
 
