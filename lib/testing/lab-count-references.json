@@ -107,9 +107,29 @@
           "rows": null
         },
         "document:/auftraege": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 17134, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 95412, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 1, "tolerance": 0 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 17450, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 87908, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 1, "tolerance": 0 }
+              },
+              "runKeys": ["2026-12-25T190737040Z-8f1c1f"],
+              "reason": "The job list's 10 loading rows use less markup: 12,530 instead of 19,310 characters, 85 % of the 7,972 characters the page lost against main's build at cc8b3d278. The job, its number, title, customer, status, priority, date and technician, every link and the page data's field names are in both pages."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17134, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 95412, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17450, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 87908, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -2912,7 +2932,23 @@
           "tolerance": 1
         },
         "componentRenders": {
-          "reference": 7596,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 7596,
+                "tolerance": 201
+              },
+              "to": {
+                "reference": 6402,
+                "tolerance": 201
+              },
+              "runKeys": ["2026-12-25T173147091Z-92e229"],
+              "reason": null
+            }
+          ],
+          "reference": 6402,
           "tolerance": 201
         }
       },
@@ -4212,9 +4248,23 @@
               },
               "runKeys": ["2026-12-25T065412421Z-965990"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 689,
+                "tolerance": 15
+              },
+              "to": {
+                "reference": 668,
+                "tolerance": 15
+              },
+              "runKeys": ["2026-12-25T173147091Z-92e229"],
+              "reason": null
             }
           ],
-          "reference": 689,
+          "reference": 668,
           "tolerance": 15
         }
       },
@@ -4622,7 +4672,23 @@
           "tolerance": 1
         },
         "componentRenders": {
-          "reference": 3907,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 3907,
+                "tolerance": 101
+              },
+              "to": {
+                "reference": 3080,
+                "tolerance": 101
+              },
+              "runKeys": ["2026-12-25T173147091Z-92e229"],
+              "reason": null
+            }
+          ],
+          "reference": 3080,
           "tolerance": 101
         }
       },
