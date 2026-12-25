@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 /**
@@ -21,7 +21,9 @@ export function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, sco
   const id = current === undefined ? undefined : keyOf(current);
   if (selection.scope !== scope || selection.id !== id || selection.index !== index)
     select({ scope, id, index });
-  return { current, choose: (next: string) => select((last) => ({ ...last, id: next })) };
+  // One identity for the hook's lifetime, so an effect may depend on it.
+  const choose = useCallback((next: string) => select((last) => ({ ...last, id: next })), []);
+  return { current, choose };
 }
 
 /** The preview beside a list, chosen by focus, click or hover; `useKeptRow` says which row it keeps. */

@@ -1,23 +1,21 @@
 'use client';
 
-import { useMemo, type ComponentProps } from 'react';
+import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { QUALIFICATION_RECORD_PLACEMENT } from './list-placements';
-import {
-  getCapabilityKindLabel,
-  type EmployeeCapabilityRecord,
-  type QualificationWorkspace,
-} from '@/lib/qualifications/types';
+import type { EmployeeCapabilityRecord, QualificationWorkspace } from '@/lib/qualifications/types';
 
+import { ManagementFormColumn } from './management-row';
 import { QualificationManagementApprenticeWarning } from './qualification-management-apprentice-warning';
 import {
   QualificationManagementDefinitionForm,
   QualificationManagementDefinitionList,
 } from './qualification-management-definitions';
-import { QualificationManagementGrantForm } from './qualification-management-grant-form';
+import { getCapabilityLabel, QualificationManagementGrantForm } from './qualification-management-grant-form';
 import { QualificationManagementRecordList } from './qualification-management-records';
+import { useQualificationManagementEditorFocus } from './use-qualification-management-editor-focus';
 import { useQualificationManagementGrantForm } from './use-qualification-management-grant-form';
 
 const getCapabilityRecordId = (record: EmployeeCapabilityRecord) => record.id;
@@ -49,7 +47,7 @@ function useQualificationManagementLookups(
     () =>
       activeCapabilities.map((capability) => ({
         value: capability.id,
-        label: `${capability.name} · ${getCapabilityKindLabel(capability.kind)}`,
+        label: getCapabilityLabel(capability),
       })),
     [activeCapabilities],
   );
@@ -57,30 +55,62 @@ function useQualificationManagementLookups(
   return { definitionById, employeeById, activeCapabilities, employeeOptions, capabilityOptions };
 }
 
+/**
+ * A saved or toggled entry shows in the first frame; a refusal restores the
+ * confirmed list. The echo ends when the refreshed entries arrive.
+ */
+function useCurrentRecordList(employeeCapabilities: QualificationWorkspace['employeeCapabilities']) {
+  const currentRecords = useMemo(
+    () => employeeCapabilities.filter((record) => !record.supersededAt),
+    [employeeCapabilities],
+  );
+  return useOptimisticList({
+    items: currentRecords,
+    getId: getCapabilityRecordId,
+    placement: QUALIFICATION_RECORD_PLACEMENT,
+  });
+}
+
 function QualificationManagementVocabulary({
   activeCapabilities,
-  anyBusy,
-  runAction,
-  refresh,
-}: ComponentProps<typeof QualificationManagementDefinitionList>) {
+  saving,
+  ...actions
+}: ComponentProps<typeof QualificationManagementDefinitionList> & { saving: boolean }) {
   return (
-    <section className="space-y-3">
-      <div>
-        <h2 className="text-sm font-semibold">Organisationsvokabular</h2>
-        <p className="text-sm text-muted-foreground">
-          Lege nur Begriffe an, die ihr in der täglichen Planung verwendet. WerkFlow liefert keine rechtliche
-          Bewertung.
-        </p>
+    <>
+      <ManagementFormColumn>
+        <QualificationManagementDefinitionForm saving={saving} {...actions} />
+      </ManagementFormColumn>
+      <div className="mt-4">
+        <QualificationManagementDefinitionList activeCapabilities={activeCapabilities} {...actions} />
       </div>
-      <QualificationManagementDefinitionForm anyBusy={anyBusy} runAction={runAction} refresh={refresh} />
+    </>
+  );
+}
 
-      <QualificationManagementDefinitionList
-        activeCapabilities={activeCapabilities}
-        anyBusy={anyBusy}
-        runAction={runAction}
-        refresh={refresh}
-      />
-    </section>
+type QualificationManagementSlots = Record<
+  'vocabulary' | 'grant' | 'results' | 'apprenticeWarning',
+  ReactNode
+>;
+
+/** Where the parts of the tab stand. The section below owns their state, so a part can move without it. */
+function QualificationManagementLayout({
+  vocabulary,
+  grant,
+  results,
+  apprenticeWarning,
+}: QualificationManagementSlots) {
+  return (
+    <div>
+      {vocabulary}
+      <div className="not-first:mt-7.5">
+        <ManagementFormColumn>{grant}</ManagementFormColumn>
+      </div>
+      <div className="not-first:mt-7.5">{results}</div>
+      <div className="not-first:mt-7.5">
+        <ManagementFormColumn>{apprenticeWarning}</ManagementFormColumn>
+      </div>
+    </div>
   );
 }
 
@@ -102,17 +132,7 @@ export function QualificationManagementSection({
 
   const refresh = () => router.refresh();
 
-  // A saved or toggled entry shows in the first frame; a refusal restores the
-  // confirmed list. The echo ends when the refreshed entries arrive.
-  const currentRecords = useMemo(
-    () => employeeCapabilities.filter((record) => !record.supersededAt),
-    [employeeCapabilities],
-  );
-  const recordList = useOptimisticList({
-    items: currentRecords,
-    getId: getCapabilityRecordId,
-    placement: QUALIFICATION_RECORD_PLACEMENT,
-  });
+  const recordList = useCurrentRecordList(employeeCapabilities);
   const settleRecord = (recordId: string) => {
     recordList.settle(recordId);
     refresh();
@@ -125,39 +145,52 @@ export function QualificationManagementSection({
     runAction: busy.run,
   });
 
+  const openEditor = useQualificationManagementEditorFocus({
+    records: recordList.items,
+    editing: grantForm.isRecordIdentityLocked,
+    anyBusy: busy.anyBusy,
+  });
+
+  const actions = { anyBusy: busy.anyBusy, runAction: busy.run };
+
   return (
-    <div className="@container/qualifications space-y-6">
-      <QualificationManagementVocabulary
-        activeCapabilities={activeCapabilities}
-        anyBusy={busy.anyBusy}
-        runAction={busy.run}
-        refresh={refresh}
-      />
-
-      <QualificationManagementGrantForm
-        form={grantForm}
-        employeeOptions={employeeOptions}
-        capabilityOptions={capabilityOptions}
-        anyBusy={busy.anyBusy}
-      />
-
-      <QualificationManagementRecordList
-        recordList={recordList}
-        definitionById={definitionById}
-        employeeById={employeeById}
-        form={grantForm}
-        anyBusy={busy.anyBusy}
-        runAction={busy.run}
-        settleRecord={settleRecord}
-      />
-
-      <QualificationManagementApprenticeWarning
-        apprenticeWarningEnabled={apprenticeWarningEnabled}
-        isAdmin={isAdmin}
-        anyBusy={busy.anyBusy}
-        runAction={busy.run}
-        refresh={refresh}
-      />
-    </div>
+    <QualificationManagementLayout
+      vocabulary={
+        <QualificationManagementVocabulary
+          activeCapabilities={activeCapabilities}
+          saving={busy.isBusy('create-definition')}
+          {...actions}
+          refresh={refresh}
+        />
+      }
+      grant={
+        <QualificationManagementGrantForm
+          form={grantForm}
+          employeeOptions={employeeOptions}
+          capabilityOptions={capabilityOptions}
+          saving={busy.isBusy('save-record')}
+          anyBusy={busy.anyBusy}
+        />
+      }
+      results={
+        <QualificationManagementRecordList
+          recordList={recordList}
+          definitionById={definitionById}
+          employeeById={employeeById}
+          form={grantForm}
+          onOpenEditor={openEditor}
+          {...actions}
+          settleRecord={settleRecord}
+        />
+      }
+      apprenticeWarning={
+        <QualificationManagementApprenticeWarning
+          apprenticeWarningEnabled={apprenticeWarningEnabled}
+          isAdmin={isAdmin}
+          {...actions}
+          refresh={refresh}
+        />
+      }
+    />
   );
 }

@@ -21,13 +21,10 @@ export function plannedGroups(
   shardGroups?: string,
 ): string[] {
   switch (job) {
+    case 'lint':
+      return groupList(outputs.selected_lint);
     case 'fast':
-      return [
-        ...groupList(outputs.selected_lint),
-        ...groupList(outputs.selected_static),
-        ...groupList(outputs.selected_unit),
-        'step:build',
-      ];
+      return [...groupList(outputs.selected_static), ...groupList(outputs.selected_unit), 'step:build'];
     case 'sql':
       return [...groupList(outputs.selected_sql), 'step:types', 'step:advisors', 'step:seed'];
     case 'components':

@@ -94,15 +94,31 @@ const ownTimeAccountSchema = z.strictObject({
   hasMoreEvents: z.boolean(),
 });
 
+/**
+ * A job an entry of the range names, as the employee's Verlauf names it: its
+ * number, and its title, empty when it has none.
+ */
+const ownTimeJobSchema = z.strictObject({ id: uuidSchema, jobNumber: nullableText, title: z.string() });
+
 export const ownTimeSchema = z.strictObject({
   /** The content version, also the `ETag`; the read time is outside it. */
   version: z.string(),
   confirmedAt: z.iso.datetime({ offset: true }),
   userId: uuidSchema,
   organizationId: uuidSchema,
+  /**
+   * The caller's own employee record in the organization, which every
+   * `time.correction_request` names. Null for a member without one.
+   */
+  employeeRecordId: uuidSchema.nullable(),
   from: localDateSchema,
   to: localDateSchema,
   entries: z.array(ownTimeEntrySchema),
+  /**
+   * The jobs `entries` name, once each. An entry's job that the Verlauf does
+   * not name either is missing here.
+   */
+  jobs: z.array(ownTimeJobSchema),
   timeAccount: ownTimeAccountSchema,
 });
 export type OwnTime = z.infer<typeof ownTimeSchema>;

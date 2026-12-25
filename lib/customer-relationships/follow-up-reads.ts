@@ -23,7 +23,7 @@ type SourceReference = {
   href: string | null;
 };
 
-export function toClientFollowUp(
+function toClientFollowUp(
   row: FollowUpRow,
   ownerName: string,
   ownerIsActiveManager: boolean,
@@ -88,20 +88,6 @@ export async function loadFollowUpOwners(
     }))
     .sort((left, right) => left.name.localeCompare(right.name, 'de'));
   return { success: true, owners, managerUserIds: new Set(userIds) };
-}
-
-/** One follow-up's source through the batch reader, so both share one label and link rule. */
-export async function loadSingleFollowUpSource(
-  context: ClientManagerContext,
-  clientId: string,
-  sourceType: FollowUpSourceType | null,
-  sourceId: string | null,
-): Promise<ActionResult<{ source: SourceReference | null }>> {
-  if (!sourceType || !sourceId) return { success: true, source: null };
-  const references = new Map<string, SourceReference>();
-  const loaded = await loadFollowUpSourceReferences(context, clientId, sourceType, [sourceId], references);
-  if (!loaded) return { success: false, error: 'source_load_failed' };
-  return { success: true, source: references.get(`${sourceType}:${sourceId}`) ?? null };
 }
 
 /** The ids of one source type, read into `references` keyed `<type>:<id>`. */
