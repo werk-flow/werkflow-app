@@ -154,7 +154,7 @@ grant execute on function public.remove_photo_case_file(uuid, text, uuid) to ser
 
 -- Turns the photos of the sent topic into documents of the Anfrage; the photos of a topic the customer left again go.
 -- A document names a member: here the one who gave the link, else the organization's Admin. metadata.photoCaseId says
--- that the customer sent it, and the history entry has no actor. The caller holds the case's row.
+-- that the customer sent it, metadata.documentId that this is the photo and no copy, and the history entry has no actor. The caller holds the case's row.
 create function app_private.file_photo_case_photos(
   p_case public.photo_cases, p_topic text, p_request_id uuid, p_request_number text
 )
@@ -186,7 +186,8 @@ begin
           uploaded_by, metadata
         ) values (
           v_document_id, p_case.organization_id, v_file.storage_path, v_name || '.jpg', v_name || '.jpg', 'photo',
-          'image/jpeg', v_file.size_bytes, v_member_id, jsonb_build_object('photoCaseId', p_case.id)
+          'image/jpeg', v_file.size_bytes, v_member_id,
+          jsonb_build_object('photoCaseId', p_case.id, 'documentId', v_document_id)
         );
         exit;
       exception when unique_violation then

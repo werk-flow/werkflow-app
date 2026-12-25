@@ -465,14 +465,14 @@ do $$
 declare
   v_case public.photo_cases := pg_temp.customer_case();
 begin
-  if (select jsonb_agg(jsonb_build_array(document.storage_path, document.uploaded_by, document.metadata, document.category,
+  if (select jsonb_agg(jsonb_build_array(document.storage_path, document.uploaded_by, document.metadata = jsonb_build_object('photoCaseId', v_case.id, 'documentId', document.id), document.category,
         link.request_id, event.actor_id, event.event_payload ->> 'source') order by document.storage_path)
       from public.documents document
       join public.document_links link on link.document_id = document.id and link.organization_id = document.organization_id
       join public.document_audit_events event on event.document_id = document.id and event.organization_id = document.organization_id
       where document.organization_id = '12760000-0000-4000-8000-000000000010')
       is distinct from (select jsonb_agg(jsonb_build_array(pg_temp.photo_path('12770000-0000-4000-8000-00000000000' || photo),
-        v_case.created_by, jsonb_build_object('photoCaseId', v_case.id), 'photo', v_case.request_id, null, 'photo_case')
+        v_case.created_by, true, 'photo', v_case.request_id, null, 'photo_case')
         order by photo) from unnest(array['4', '5']) as photo) then
     raise exception 'the sent photos are not documents of the Anfrage';
   end if;

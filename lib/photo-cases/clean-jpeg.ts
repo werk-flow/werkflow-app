@@ -11,6 +11,9 @@ const HUFFMAN_TABLES = 0xc4;
 const RESTART_INTERVAL = 0xdd;
 const COMMENT = 0xfe;
 
+/** A progressive photo has about ten. Thousands fit into a small file and keep a browser busy for many seconds. */
+const MAX_SCANS = 64;
+
 /** Baseline, extended and progressive: what a browser writes. */
 const isFrame = (marker: number) => marker >= 0xc0 && marker <= 0xc2;
 /** Location, camera, colour profile, preview pictures and comments: everything a picture can do without. */
@@ -86,6 +89,7 @@ export function cleanJpeg(input: Uint8Array): Buffer | null {
       next = scanEnd(bytes, end);
       if (frames !== 1 || next === end) return null;
       scans += 1;
+      if (scans > MAX_SCANS) return null;
     }
     kept.push(bytes.subarray(offset, next));
     offset = next;

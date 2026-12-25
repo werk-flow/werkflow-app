@@ -14,7 +14,10 @@ import { photoLinkSchema, type CustomerLink } from './customer-route';
 // A customer's photo on its way into the storage. The phone puts it under a staging key; only what the server
 // checked and cleaned stands under the photo's own key.
 
-/** A request about one photo. The page made its id up; it means a photo only inside the link's own case. */
+/**
+ * A request about one photo. The page made its id up; it means a photo only inside the link's own case. An id stands
+ * for one picture and is never used again: the first bytes stored under it stay.
+ */
 export const photoSchema = photoLinkSchema.extend({ id: uuidSchema.transform((id) => id.toLowerCase()) });
 
 /** The keys of a photo, built from the link's row alone, so another case's id names nothing here. */

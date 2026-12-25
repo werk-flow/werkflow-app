@@ -2,24 +2,18 @@ import { isJsonRecord } from '@/lib/supabase/json';
 
 /**
  * Whether a document began as a photo a customer sent through a photo link, without an account. Its row names the
- * member who gave the link, because a document always names one; only the database writes the mark. A copy carries
- * the mark too and is the work of the member who made it.
+ * member who gave the link, because a document always names one; only the database writes the mark. A copy takes the
+ * mark along with the id of the original, so it stays the work of the member who made it, also once that is deleted.
  */
-const beganWithCustomer = ({
-  metadata,
-  copiedFromDocumentId,
-}: {
-  metadata: unknown;
-  copiedFromDocumentId: unknown;
-}): boolean =>
-  isJsonRecord(metadata) && typeof metadata.photoCaseId === 'string' && copiedFromDocumentId === null;
+const beganWithCustomer = ({ id, metadata }: { id: unknown; metadata: unknown }): boolean =>
+  isJsonRecord(metadata) && typeof metadata.photoCaseId === 'string' && metadata.documentId === id;
 
 const FROM_CUSTOMER = 'Vom Kunden';
 
 /** How a list names who uploaded a photo a customer sent. Null for a later version, which a member uploaded. */
 export const customerUploaderLabel = (document: {
+  id: string;
   metadata: unknown;
-  copiedFromDocumentId: unknown;
   currentVersionNumber: number;
 }): string | null =>
   document.currentVersionNumber === 1 && beganWithCustomer(document) ? FROM_CUSTOMER : null;
@@ -33,9 +27,7 @@ export function clearFalseUploaders(
   documents: readonly Record<string, unknown>[],
   versions: readonly Record<string, unknown>[],
 ): void {
-  const photos = documents.filter((row) =>
-    beganWithCustomer({ metadata: row.metadata, copiedFromDocumentId: row.copied_from_document_id }),
-  );
+  const photos = documents.filter(({ id, metadata }) => beganWithCustomer({ id, metadata }));
   const ids = new Set(photos.map((row) => row.id));
   for (const row of photos) if (row.current_version_number === 1) row.uploaded_by = null;
   for (const row of versions)

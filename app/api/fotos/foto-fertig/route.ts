@@ -13,7 +13,8 @@ const uploadedSchema = photoSchema.extend({ topic: z.enum(PHOTO_TOPICS), slot: z
 
 /**
  * Stores what is left of an uploaded photo without metadata and registers it. A refused registration leaves a copy
- * the ticket already queued for the purge.
+ * the ticket already queued for the purge. After a lost answer the page asks for a new ticket, which says that the
+ * photo is stored; a second call here finds no upload.
  */
 export async function POST(request: Request): Promise<Response> {
   return handleLinkRequest(request, uploadedSchema, async (admin, link, { id, topic, slot }) => {

@@ -45,6 +45,19 @@ test('a photo cut short at any byte is refused', () => {
     expect(cleanJpeg(BARE_JPEG.subarray(0, length)), `the first ${length} bytes`).toBeNull();
 });
 
+test('a photo of more than 64 scans is refused', () => {
+  const withScans = (count: number) =>
+    Buffer.concat([
+      JPEG_START,
+      JPEG_TABLES,
+      jpegFrame(8, 8),
+      ...Array.from({ length: count }, () => JPEG_SCAN),
+      JPEG_END,
+    ]);
+  expect(cleanJpeg(withScans(64))).toEqual(withScans(64));
+  expect(cleanJpeg(withScans(65))).toBeNull();
+});
+
 test('a file that only claims to be a photo is refused', () => {
   const tooLong = jpegSegment(0xe1, LOCATION);
   tooLong.writeUInt16BE(0xffff, 2);
