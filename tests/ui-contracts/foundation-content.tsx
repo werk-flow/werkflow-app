@@ -1,6 +1,6 @@
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
-import { FoundationRecord, StandardRecord } from './foundation-record';
+import { FoundationRecord, StandaloneRecord, StandardRecord } from './foundation-record';
 import { SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
@@ -317,6 +317,12 @@ export function PageBlock() {
         note="Die Dokumente stehen je nach Platz unter den Angaben oder beim Material."
       >
         <StandardRecord />
+      </Group>
+      <Group
+        title="Detailseite ohne App-Rahmen"
+        note="Über dem Titel steht der Bereich. Der Schritt enthält das Formular, mit dem er erledigt wird."
+      >
+        <StandaloneRecord />
       </Group>
       <FormBlock />
       <Group

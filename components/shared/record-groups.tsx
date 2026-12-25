@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { SectionTitle } from './section-title';
-import { Section } from '@/components/shared/section';
+import { Section, type RegionState } from '@/components/shared/section';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -13,7 +13,15 @@ import {
   type StepAction,
 } from './record-actions';
 
-type Group = readonly (ComponentProps<typeof Section> & { id: string })[];
+type Group = readonly ({ id: string } & (
+  | (ComponentProps<typeof Section> & {
+      /** The content is several blocks: they stand apart at one distance. */
+      stacked?: true;
+      image?: never;
+    })
+  /** One private image at the section's width, whole, and never taller than most of the window. */
+  | { image: { src: string; alt: string } }
+))[];
 export type RecordGroups = {
   facts?: Group;
   main?: Group;
@@ -22,14 +30,23 @@ export type RecordGroups = {
   history?: Group;
 } & ({ kind: 'ready'; next?: RecordStep } | { kind: 'loading'; next?: LoadingStep });
 
-type LoadingStep = { action?: RecordLabel; detail?: boolean; secondary?: readonly RecordLabel[] };
-/** A title and optional detail without an action form the read-only next notice. */
+type LoadingStep = {
+  action?: RecordLabel;
+  detail?: boolean;
+  content?: ReactElement;
+  secondary?: readonly RecordLabel[];
+};
+/**
+ * A title and optional detail without an action form the read-only next notice. `content` is what the
+ * step works on, such as a form without a header: it brings the filled button, so the step has no `action`.
+ */
 type RecordStep =
   | (LoadingStep & { kind: 'loading' })
   | {
       kind?: 'ready';
       title: string;
       detail?: ReactNode;
+      content?: ReactNode;
       action?: StepAction;
       secondary?: readonly RecordAction[];
       feedback?: ReactElement;
@@ -74,6 +91,7 @@ function NextStep({ step }: { step: RecordStep }) {
             <ActionPlaceholder place="next" item={step.action} />
           ))}
       </div>
+      {step.content && <div className="space-y-6">{step.content}</div>}
       {!!step.secondary?.length && (
         <div className="flex flex-wrap gap-2">
           {ready
@@ -88,20 +106,39 @@ function NextStep({ step }: { step: RecordStep }) {
   );
 }
 
+/** The address is signed for one reader and expires, so no optimizer and no shared cache may keep the image. */
+function PrivateImage({ src, alt }: { src: string; alt: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- short-lived signed private URL; next/image optimization cannot cache it
+    <img src={src} alt={alt} className="h-auto max-h-[70dvh] w-full rounded-lg border object-contain" />
+  );
+}
+
+function groupState(state: RegionState, stacked?: true): RegionState {
+  const shown =
+    state.kind === 'loading'
+      ? ({ kind: 'ready', content: state.skeleton ?? <TextPlaceholder width="w-3/4" /> } as const)
+      : state;
+  return stacked && shown.kind === 'ready'
+    ? { kind: 'ready', content: <div className="space-y-4">{shown.content}</div> }
+    : shown;
+}
+
 function sections(group?: Group, fact = false) {
-  return group?.map(({ id, ...section }) => (
-    <div key={id} id={id} tabIndex={-1} className="min-w-0">
-      <Section
-        {...(fact && { density: 'fact' })}
-        {...section}
-        state={
-          section.state.kind === 'loading'
-            ? { kind: 'ready', content: section.state.skeleton ?? <TextPlaceholder width="w-3/4" /> }
-            : section.state
-        }
-      />
-    </div>
-  ));
+  return group?.map(({ id, ...item }) => {
+    if (item.image)
+      return (
+        <div key={id} id={id} tabIndex={-1} className="min-w-0">
+          <PrivateImage {...item.image} />
+        </div>
+      );
+    const { stacked, ...section } = item;
+    return (
+      <div key={id} id={id} tabIndex={-1} className="min-w-0">
+        <Section {...(fact && { density: 'fact' })} {...section} state={groupState(section.state, stacked)} />
+      </div>
+    );
+  });
 }
 
 /** Leave work, documents and history in source order. The facts track folds
