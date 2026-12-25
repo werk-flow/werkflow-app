@@ -173,21 +173,18 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
           title: 'Artikel',
           count: lines.length,
           content: (
-            <RecordBody
-              lead={
-                <FormPair>
-                  <Field density="form" label="Artikel in der Zählung suchen" htmlFor="stock-count-search">
-                    <SearchInput
-                      id="stock-count-search"
-                      placeholder="Name oder Artikelnummer …"
-                      value={search}
-                      onValueChange={setSearch}
-                    />
-                  </Field>
-                  <AddArticle count={count} />
-                </FormPair>
-              }
-            >
+            <RecordBody>
+              <FormPair>
+                <Field density="form" label="Artikel in der Zählung suchen" htmlFor="stock-count-search">
+                  <SearchInput
+                    id="stock-count-search"
+                    placeholder="Name oder Artikelnummer …"
+                    value={search}
+                    onValueChange={setSearch}
+                  />
+                </Field>
+                <AddArticle count={count} />
+              </FormPair>
               {/* Enter in a quantity field checks the differences, as the button does. */}
               <form id={COUNT_FORM_ID} onSubmit={review.start} aria-label="Gezählte Mengen">
                 {shown.length === 0 ? (

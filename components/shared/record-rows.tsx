@@ -348,28 +348,12 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
   );
 }
 
-/** What stands above a section's rows, fields or a sentence, and the quiet steps with their feedback below. */
-export function RecordBody({
-  lead,
-  answer,
-  children,
-  actions,
-  feedback,
-}: {
-  lead?: ReactNode;
-  /** What an earlier press of the steps brought back. It stands clear of the section's sentence. */
-  answer?: ReactNode;
-  children?: ReactNode;
-  actions?: ReactNode;
-  feedback?: ReactNode;
-}) {
-  return (
-    <div className="space-y-3">
-      {lead}
-      {answer && <div className="space-y-3 pt-2.5">{answer}</div>}
-      {children}
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-      {feedback}
-    </div>
-  );
+/** What a section holds besides its rows, one below the other. An `apart` part stands clear of the sentence above. */
+export function RecordBody({ apart, children }: { apart?: boolean; children: ReactNode }) {
+  return <div className={cn('space-y-3', apart && 'pt-2.5')}>{children}</div>;
+}
+
+/** The quiet steps below a section's content. */
+export function RecordBodySteps({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap gap-2">{children}</div>;
 }
