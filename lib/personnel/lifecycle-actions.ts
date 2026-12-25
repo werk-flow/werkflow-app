@@ -430,16 +430,16 @@ async function requirePersonnelUploadActor(request: {
   }
   const self = await getSelfContext();
   if (
-    self.success &&
-    self.employeeRecordId === request.employeeRecordId &&
-    request.accessClass === 'health_evidence'
+    !self.success ||
+    self.employeeRecordId !== request.employeeRecordId ||
+    request.accessClass !== 'health_evidence'
   ) {
-    const { admin, organizationId, actorId } = self;
-    return { success: true, admin, organizationId, actorId, affectedUserId: actorId };
+    // A failed read says nothing about the permission.
+    const unread = [manager, self].some((context) => !context.success && context.error === 'load_failed');
+    return { success: false, error: unread ? 'load_failed' : 'not_authorized' };
   }
-  // A failed read says nothing about the permission.
-  const unread = [manager, self].some((context) => !context.success && context.error === 'load_failed');
-  return { success: false, error: unread ? 'load_failed' : 'not_authorized' };
+  const { admin, organizationId, actorId } = self;
+  return { success: true, admin, organizationId, actorId, affectedUserId: actorId };
 }
 
 export type OwnPersonnelActions = {
