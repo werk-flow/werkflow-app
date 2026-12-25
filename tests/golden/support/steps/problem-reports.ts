@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 /** A file a test hands to a file input. */
 type FilePayload = { name: string; mimeType: string; buffer: Buffer };
+import { openAccountMenu } from './organization';
 import { confirmed, expectBannerAfter, selectFromSearchable } from './shared';
 
 // Problem reports (docs/features/problem-reports.md): the „Problem melden“
@@ -89,6 +90,12 @@ export function problemReportReceipt(page: Page, number: number): Locator {
 /** The receipt's „Meine Meldungen“ action, which opens the reporter's list. */
 export async function openOwnReportsFromReceipt(page: Page): Promise<void> {
   await page.getByRole('button', { name: PROBLEM_REPORT_COPY.ownReports, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: PROBLEM_REPORT_COPY.ownReports })).toBeVisible();
+}
+
+export async function openOwnReportsFromProfile(page: Page): Promise<void> {
+  await openAccountMenu(page);
+  await page.getByRole('menuitem', { name: PROBLEM_REPORT_COPY.ownReports, exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: PROBLEM_REPORT_COPY.ownReports })).toBeVisible();
 }
 
