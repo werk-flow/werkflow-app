@@ -12,7 +12,7 @@ The owner is not watching. Take the work from its current state to a merged PR o
 ## The grant
 
 - Commit, push and open the PR for this task's branch.
-- Merge with `gh pr merge <n> --squash --auto` once [the merge gate](../../../docs/technical/coderabbit.md#the-merge-gate) passes. The merge queue lands it.
+- Once [the merge gate](../../../docs/technical/coderabbit.md#the-merge-gate) passes, merge with the command it names. The merge queue lands it.
 - Run the app, drive a browser and take screenshots without asking.
 
 It never covers PROD, a release, real personal data, payments, deleting data outside the local stack, another branch, or a harness approval prompt.

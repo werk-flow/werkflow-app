@@ -17,7 +17,7 @@ import {
 import type { DependencyChange } from './dependency-change';
 import { deviceGraphRoots, deviceReason } from './device-selection';
 import { E_INVOICE_GRAPH_ROOTS, eInvoiceReason } from './e-invoice-selection';
-import { FAST_TIER_GRAPH_ROOTS, isTextOnly, prepareFastTier, tailwindScan } from './fast-tier';
+import { browserPlannedFiles, FAST_TIER_GRAPH_ROOTS, prepareFastTier, tailwindScan } from './fast-tier';
 import { GROUP_DURATIONS_FILE, readGroupDurations } from './group-durations';
 import { RUNTIME_LOADED_SUPPORT } from './group-selection';
 import { renderedSurfaceFiles, surfaceRoots } from './surface-closure';
@@ -173,7 +173,6 @@ export async function prepareRepositoryPlan(
     repository,
   );
   const fastTier = prepareFastTier({ groups, graph, subprocessInputs, tailwindScans });
-  const textOnly = (files: readonly string[] | undefined): boolean => isTextOnly(files, tailwindScans);
   const jobRoots = runnerGraphRoots(
     [],
     [
@@ -185,7 +184,7 @@ export async function prepareRepositoryPlan(
     ],
   );
   return Object.assign(
-    repositoryDiffPlanner(browserPlan, fastTier, textOnly, graph, inputs.durations, actionJobs),
+    repositoryDiffPlanner(browserPlan, fastTier, tailwindScans, graph, inputs.durations, actionJobs),
     {
       jobInputs: jobExecutionInputs(sourceImportGraph(repository, [...files], jobRoots, 'runtime'), jobRoots),
     },
@@ -195,7 +194,7 @@ export async function prepareRepositoryPlan(
 function repositoryDiffPlanner(
   browserPlan: ReturnType<typeof prepareCiPlan>,
   fastTier: ReturnType<typeof prepareFastTier>,
-  textOnly: (files: readonly string[] | undefined) => boolean,
+  tailwindScans: Awaited<ReturnType<typeof tailwindScan>>,
   graph: ReadonlyMap<string, readonly string[]>,
   durations: ReturnType<typeof readGroupDurations>,
   actionJobs: ReturnType<typeof actionJobsOf>,
@@ -204,7 +203,7 @@ function repositoryDiffPlanner(
     const changedFiles = change?.files;
     const rowChanges = change?.rowChanges ?? [];
     const plan = browserPlan({
-      changedFiles: textOnly(changedFiles) ? [] : changedFiles,
+      changedFiles: browserPlannedFiles(changedFiles, tailwindScans),
       rowChanges,
       dependencies: change?.dependencies ?? {},
       installedPatches: change?.installedPatches ?? [],
