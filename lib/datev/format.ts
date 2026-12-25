@@ -71,8 +71,15 @@ export type DatevFileResult<Totals, Field extends string> =
   | { success: true; fileName: string; bytes: Uint8Array<ArrayBuffer>; totals: Totals }
   | (ActionFailure<'datev_values_refused'> & { refusals: DatevRefusal<Field>[] });
 
-/** Code page 1252 from 0x80 to 0x9F; a space marks the five bytes it leaves undefined. */
-const CODE_PAGE_1252_FROM_0X80 = '€ ‚ƒ„…†‡ˆ‰Š‹Œ Ž  ‘’“”•–—˜™š›œ žŸ';
+/**
+ * The code points of code page 1252 from 0x80 to 0x9F; -1 marks the five bytes it leaves undefined.
+ * As numbers, because the app's fonts must draw every character that stands in a text of the code.
+ */
+const CODE_PAGE_1252_FROM_0X80 = [
+  0x20ac, -1, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, -1,
+  0x017d, -1, -1, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a,
+  0x0153, -1, 0x017e, 0x0178,
+];
 
 /**
  * The byte of a character, or null for a control character and for one code page 1252 lacks.
@@ -81,7 +88,7 @@ const CODE_PAGE_1252_FROM_0X80 = '€ ‚ƒ„…†‡ˆ‰Š‹Œ Ž  ‘’�
 function codePage1252Byte(character: string): number | null {
   const code = character.codePointAt(0) ?? 0;
   if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff)) return code;
-  const index = CODE_PAGE_1252_FROM_0X80.indexOf(character);
+  const index = CODE_PAGE_1252_FROM_0X80.indexOf(code);
   return index === -1 ? null : 0x80 + index;
 }
 

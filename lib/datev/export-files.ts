@@ -93,7 +93,7 @@ const personalAccountOf = (partner: Partner): DatevPersonalAccount => ({
   vatId: partner.vat_id,
 });
 
-type FailureOf<Result> = Extract<Result, { success: false }>;
+type FailureOf<Result> = Extract<Result, ActionFailure>;
 
 /** Both files by name, or why the batch gives none. */
 type ExportFilesResult =
