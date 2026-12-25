@@ -98,7 +98,8 @@ for (const width of [375, 1024])
     await page.evaluate(() => {
       window.uiContractWorkArtifacts.holdList = true;
     });
-    await report.getByText('Schließen', { exact: true }).last().click();
+    const footer = report.locator('[data-slot="dialog-footer"]');
+    await footer.getByRole('button', { name: 'Schließen', exact: true }).click();
     await expect(report).toHaveCount(0);
     const refreshing = section.getByRole('status', { name: 'Arbeitsnachweise werden aktualisiert' });
     await page.waitForFunction(() => window.uiContractWorkArtifacts.releaseList !== undefined);
