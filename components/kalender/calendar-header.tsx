@@ -59,7 +59,7 @@ export function CalendarHeader({
         }
         phoneAction={
           <Button {...action} variant="ghost" size="icon" label={label}>
-            <Plus className="size-5" />
+            <Plus className="size-5.5" />
           </Button>
         }
         queue={queue}
