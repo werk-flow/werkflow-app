@@ -41,7 +41,13 @@ export function lifecycleForm(
 /** While the view is stale, the dialog itself reads it again: closing it first would drop what is filled in. */
 export function retryWhileStale({ view }: PersonnelLifecycleController) {
   if (!view.isStale) return {};
-  return { secondaryAction: { label: 'Erneut versuchen', onClick: () => void view.replace() } };
+  return {
+    secondaryAction: {
+      label: 'Erneut versuchen',
+      onClick: () => void view.replace(),
+      pending: view.isRefreshing,
+    },
+  };
 }
 
 /** An edit answers these fields, so their messages do not outlive their cause. */

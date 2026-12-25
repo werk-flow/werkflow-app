@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
+import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
 import type { TimeTransitionResult } from '@/lib/time-tracking/types';
 import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import {
