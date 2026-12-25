@@ -74,21 +74,29 @@ if (queuePosition !== undefined)
     { stdio: 'inherit' },
   );
 // The head is pinned, so a push after the read above is refused.
-execFileSync(
-  'gh',
-  [
-    'api',
-    'graphql',
-    '-f',
-    `query=mutation($id: ID!, $head: GitObjectID!) {
+try {
+  execFileSync(
+    'gh',
+    [
+      'api',
+      'graphql',
+      '-f',
+      `query=mutation($id: ID!, $head: GitObjectID!) {
       enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head, jump: true }) {
         mergeQueueEntry { position state }
       }
     }`,
-    '-f',
-    `id=${pull.id}`,
-    '-f',
-    `head=${pull.headRefOid}`,
-  ],
-  { stdio: 'inherit' },
-);
+      '-f',
+      `id=${pull.id}`,
+      '-f',
+      `head=${pull.headRefOid}`,
+    ],
+    { stdio: 'inherit' },
+  );
+} catch (cause) {
+  if (queuePosition === undefined) throw cause;
+  throw new Error(
+    `#${number} left the queue and did not get back in. Clear GitHub's reason above, then run this again.`,
+    { cause },
+  );
+}
