@@ -19,6 +19,12 @@ type QualificationAssessmentRequest = {
 };
 
 type AssessedEmployee = Pick<Tables<'employee_records'>, 'id' | 'user_id' | 'first_name' | 'last_name'>;
+/** What the assessment reads about its people beside this evaluation; a read that failed is null. */
+type AssessedPeopleReads = {
+  records: Promise<AssessedEmployee[] | null>;
+  profileNames: Promise<ReadonlyMap<string, string> | null>;
+  targetRows: Promise<{ conditionRows: Tables<'employment_conditions'>[] } | null>;
+};
 type EmploymentConditionStart = { validFrom: string; employmentType: EmploymentType };
 
 function qualificationReadFailed(read: string, error: { message: string; code?: string }): null {
@@ -29,16 +35,10 @@ function qualificationReadFailed(read: string, error: { message: string; code?: 
   return null;
 }
 
-/** The job's requirements, the apprentice setting, the assessed people and their employment conditions. */
-async function loadAssignmentContext(input: {
-  admin: AdminClient;
-  orgId: string;
-  jobId: string | null;
-  employeeRecordIds: string[];
-  latestDate: string;
-}) {
-  const { admin, orgId, employeeRecordIds } = input;
-  const [requirementsResult, settingsResult, employeesResult, conditionsResult] = await Promise.all([
+/** The job's requirements and the apprentice setting. */
+async function loadAssignmentContext(input: { admin: AdminClient; orgId: string; jobId: string | null }) {
+  const { admin, orgId } = input;
+  const [requirementsResult, settingsResult] = await Promise.all([
     input.jobId
       ? admin
           .from('job_capability_requirements')
@@ -54,32 +54,8 @@ async function loadAssignmentContext(input: {
       .select('apprentice_warning_enabled')
       .eq('organization_id', orgId)
       .maybeSingle(),
-    readInBatches(employeeRecordIds, (batch) =>
-      admin
-        .from('employee_records')
-        .select('id, user_id, first_name, last_name')
-        .eq('organization_id', orgId)
-        .in('id', [...batch]),
-    ),
-    // The condition valid on each date is chosen in memory below, so the
-    // pages only need a stable order.
-    readInBatches(employeeRecordIds, (batch) =>
-      readCompleteRows(
-        (from, to) =>
-          admin
-            .from('employment_conditions')
-            .select('employee_record_id, employment_type, valid_from')
-            .eq('organization_id', orgId)
-            .in('employee_record_id', [...batch])
-            .lte('valid_from', input.latestDate)
-            .order('id')
-            .range(from, to),
-        LIST_ROW_CAP,
-      ),
-    ),
   ]);
-  const contextError =
-    requirementsResult.error ?? settingsResult.error ?? employeesResult.error ?? conditionsResult.error;
+  const contextError = requirementsResult.error ?? settingsResult.error;
   if (contextError) return qualificationReadFailed('assignment context', contextError);
   // A job holds at most 100 requirements (the write path refuses more).
   if ((requirementsResult.data?.length ?? 0) > 100) {
@@ -88,30 +64,21 @@ async function loadAssignmentContext(input: {
       message: 'More than 100 requirements on one job.',
     });
   }
-  if (employeesResult.data.length !== employeeRecordIds.length) {
-    return qualificationReadFailed('employee records', {
-      code: 'employee_not_found',
-      message: 'An assigned employee record is missing.',
-    });
-  }
   return {
     requirementRows: requirementsResult.data ?? [],
     apprenticeWarningEnabled: settingsResult.data?.apprentice_warning_enabled ?? false,
-    employees: employeesResult.data,
-    conditionRows: conditionsResult.data,
   };
 }
 
-/** The required capabilities' definitions, the assessed people's capability records and their profiles. */
+/** The required capabilities' definitions and the assessed people's capability records. */
 async function loadCapabilityContext(input: {
   admin: AdminClient;
   orgId: string;
   employeeRecordIds: string[];
   capabilityIds: string[];
-  userIds: string[];
 }) {
   const { admin, orgId, employeeRecordIds, capabilityIds } = input;
-  const [definitionsResult, recordsResult, profilesResult] = await Promise.all([
+  const [definitionsResult, recordsResult] = await Promise.all([
     readInBatches(capabilityIds, (batch) =>
       admin
         .from('organization_capabilities')
@@ -139,19 +106,12 @@ async function loadCapabilityContext(input: {
           ),
         )
       : Promise.resolve({ data: [], error: null }),
-    readInBatches(input.userIds, (batch) =>
-      admin
-        .from('profiles')
-        .select('id, first_name, last_name')
-        .in('id', [...batch]),
-    ),
   ]);
-  const capabilityError = definitionsResult.error ?? recordsResult.error ?? profilesResult.error;
-  if (capabilityError) return qualificationReadFailed('capabilities or profiles', capabilityError);
+  const capabilityError = definitionsResult.error ?? recordsResult.error;
+  if (capabilityError) return qualificationReadFailed('capabilities', capabilityError);
   return {
     definitionRows: definitionsResult.data,
     capabilityRows: recordsResult.data,
-    profiles: profilesResult.data,
   };
 }
 
@@ -171,7 +131,7 @@ function assignmentCandidatesOn(input: {
   employees: Map<string, AssessedEmployee>;
   conditionsByEmployee: Map<string, EmploymentConditionStart[]>;
   capabilityRecordsByEmployee: Map<string, EmployeeCapabilityRecord[]>;
-  profileNames: Map<string, string>;
+  profileNames: ReadonlyMap<string, string>;
 }): AssignmentCandidate[] {
   const { assessment } = input;
   return assessment.employeeRecordIds.flatMap((employeeRecordId) => {
@@ -199,18 +159,15 @@ export async function loadPlanningQualificationEvaluations(input: {
   orgId: string;
   jobId: string | null;
   assessments: QualificationAssessmentRequest[];
+  /** Reads the caller has started; the requirements and capabilities do not wait for them. */
+  people: AssessedPeopleReads;
 }): Promise<AssignmentEvaluation[] | null> {
   const employeeRecordIds = [
     ...new Set(input.assessments.flatMap((assessment) => assessment.employeeRecordIds)),
   ];
   if (employeeRecordIds.length === 0) return [];
-  const latestDate = input.assessments
-    .map((assessment) => assessment.localDate)
-    .sort()
-    .at(-1);
-  if (!latestDate) return [];
 
-  const context = await loadAssignmentContext({ ...input, employeeRecordIds, latestDate });
+  const context = await loadAssignmentContext(input);
   if (!context) return null;
   const capabilityIds = [...new Set(context.requirementRows.map((requirement) => requirement.capability_id))];
   const capabilities = await loadCapabilityContext({
@@ -218,9 +175,14 @@ export async function loadPlanningQualificationEvaluations(input: {
     orgId: input.orgId,
     employeeRecordIds,
     capabilityIds,
-    userIds: context.employees.flatMap((employee) => (employee.user_id ? [employee.user_id] : [])),
   });
   if (!capabilities) return null;
+  const [records, profileNames, targetRows] = await Promise.all([
+    input.people.records,
+    input.people.profileNames,
+    input.people.targetRows,
+  ]);
+  if (!records || !profileNames || !targetRows) return null;
   const requiredCapabilityIds = new Set(capabilityIds);
   const definitions = new Map(
     capabilities.definitionRows.map((definition) => [definition.id, toCapabilityDefinition(definition)]),
@@ -246,18 +208,12 @@ export async function loadPlanningQualificationEvaluations(input: {
       .map((record): [string, EmployeeCapabilityRecord] => [record.employeeRecordId, record]),
   );
   const conditionsByEmployee = groupByEmployee(
-    context.conditionRows.map((condition): [string, EmploymentConditionStart] => [
+    targetRows.conditionRows.map((condition): [string, EmploymentConditionStart] => [
       condition.employee_record_id,
       { validFrom: condition.valid_from, employmentType: toEmploymentType(condition.employment_type) },
     ]),
   );
-  const profileNames = new Map(
-    capabilities.profiles.map((profile) => [
-      profile.id,
-      [profile.first_name, profile.last_name].filter(Boolean).join(' '),
-    ]),
-  );
-  const employees = new Map(context.employees.map((employee) => [employee.id, employee]));
+  const employees = new Map(records.map((employee) => [employee.id, employee]));
 
   return input.assessments.map((assessment) =>
     resolveAssignmentEvaluation({

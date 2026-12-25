@@ -8,6 +8,9 @@ export default function MehrStack() {
   return (
     <Stack screenOptions={STACK_OPTIONS}>
       <Stack.Screen name="index" options={{ title: 'Mehr' }} />
+      <Stack.Screen name="profil" options={{ title: 'Profil' }} />
+      <Stack.Screen name="organisation" options={{ title: 'Organisation wählen' }} />
+      <Stack.Screen name="uebergeben" options={{ title: 'Gerät übergeben' }} />
       <Stack.Screen name="ueber" options={{ title: 'Über WerkFlow' }} />
     </Stack>
   );
