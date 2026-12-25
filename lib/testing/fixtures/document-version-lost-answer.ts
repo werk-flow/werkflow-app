@@ -304,14 +304,15 @@ for (const [label, firstTry] of Object.entries(firstTries)) {
     const first = await firstTry();
     if (moment === 'between the tries') commitVersion(otherUploadPath);
     else beforeTicket = () => commitVersion(otherUploadPath);
-    const current = Number(contract.current_version_number) + (moment === 'between the tries' ? 0 : 1);
+    const current: number =
+      Number(contract.current_version_number) + (moment === 'between the tries' ? 0 : 1);
     assertFailed(await tryUpload(first, 0), 'version_conflict', `${label}, ${moment}`);
     assert.equal(contract.storage_path, otherUploadPath, `${label}, ${moment}: the version was replaced`);
     assert.equal(contract.current_version_number, current);
   }
 
   // Without a version in between, the retry sends the file and saves it under the first number.
-  const expected = Number(contract.current_version_number) + 1;
+  const expected: number = Number(contract.current_version_number) + 1;
   const saved = await tryUpload(await firstTry(), 1);
   assert.equal(saved.status, 'saved', label);
   assert.equal(contract.current_version_number, expected, label);
