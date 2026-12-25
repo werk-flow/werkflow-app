@@ -46,7 +46,7 @@ const OUTPUTS: Record<string, string> = {
 };
 const NO_PHONE = { android: 'No phone change.', ios: 'No phone change.' };
 const PLAN: RunPlan = {
-  jobs: ['plan', 'fast', 'sql', 'components', 'browser', 'check'],
+  jobs: ['plan', 'lint', 'fast', 'sql', 'components', 'browser', 'check'],
   skips: { ...NO_PHONE, invoices: 'No e-invoice check.', midnight: 'No hold.' },
   shards: [
     { shard: 1, groups: 'golden:p1-01' },
@@ -286,10 +286,11 @@ test('Plan and Check run on the host, every planned job and shard through the ex
   expect(started(w).at(0)).toBe('host:plan');
   expect(started(w).at(-1)).toBe('host:check');
   expect(started(w).slice(1, -1).sort()).toEqual(
-    ['jobs:browser-1', 'jobs:browser-2', 'jobs:components-1', 'jobs:fast', 'jobs:sql'].sort(),
+    ['jobs:browser-1', 'jobs:browser-2', 'jobs:components-1', 'jobs:fast', 'jobs:lint', 'jobs:sql'].sort(),
   );
   expect(report(w)).toEqual({
     plan: { result: 'success' },
+    lint: { result: 'success' },
     fast: { result: 'success' },
     sql: { result: 'success' },
     components: { result: 'success' },
@@ -458,7 +459,7 @@ test('the executor never runs more jobs at once than the runner allows', async (
   const w = world();
   await runCommit(input({}, 2), w.deps, new AbortController().signal);
   expect(w.peak()).toBe(2);
-  expect(started(w)).toHaveLength(7);
+  expect(started(w)).toHaveLength(8);
 });
 
 test('a run off GitHub Actions starts no device job and fails, so it never stands for a phone proof', async () => {
@@ -643,9 +644,9 @@ test('a plan of another attempt or a failed plan runs no job, and Check still ru
 
 test('a stopped run cancels its jobs, starts no other, and still runs Check', async () => {
   const controller = new AbortController();
-  const w = world({ onStart: (unit) => unit.job === 'fast' && controller.abort(), exits: { check: 1 } });
+  const w = world({ onStart: (unit) => unit.job === 'lint' && controller.abort(), exits: { check: 1 } });
   const outcome = await runCommit(input({}, 1), w.deps, controller.signal);
-  expect(started(w)).toEqual(['host:plan', 'jobs:fast', 'host:check']);
+  expect(started(w)).toEqual(['host:plan', 'jobs:lint', 'host:check']);
   expect(report(w).fast).toEqual({ result: 'cancelled' });
   expect(outcome.exitCode, w.log.join('\n')).toBe(1);
 });

@@ -20,6 +20,8 @@ import { readRegion, requireRead, type TimeAccountRead } from './read-support';
 // stored zeros are placeholders (werk-flow/werkflow-planning#264).
 
 export type TimeAccountOverview = {
+  /** The caller's own employee record; null for a member without one. */
+  employeeRecordId: string | null;
   account: {
     id: string;
     currentBalanceMinutes: number;
@@ -62,6 +64,15 @@ export async function readOwnTimeAccountOverview(
   );
 }
 
+const NO_EMPLOYEE_RECORD: TimeAccountOverview = {
+  employeeRecordId: null,
+  account: null,
+  events: [],
+  periods: [],
+  hasMoreEvents: false,
+  hasMorePeriods: false,
+};
+
 async function readTimeAccountOverview(context: ActionContext): Promise<TimeAccountOverview> {
   const admin = createSupabaseAdminClient();
   const employee = requireRead(
@@ -72,8 +83,7 @@ async function readTimeAccountOverview(context: ActionContext): Promise<TimeAcco
       .eq('user_id', context.userId)
       .maybeSingle(),
   );
-  if (!employee)
-    return { account: null, events: [], periods: [], hasMoreEvents: false, hasMorePeriods: false };
+  if (!employee) return NO_EMPLOYEE_RECORD;
   const [accountResult, periodResult] = await Promise.all([
     admin
       .from('time_accounts')
@@ -133,6 +143,7 @@ async function readTimeAccountOverview(context: ActionContext): Promise<TimeAcco
       : Promise.resolve([]),
   ]);
   return toTimeAccountOverview({
+    employeeRecordId: employee.id,
     account,
     periods,
     hasMorePeriods: periodRows.length > OVERVIEW_PERIOD_LIMIT,
@@ -144,6 +155,7 @@ async function readTimeAccountOverview(context: ActionContext): Promise<TimeAcco
 const SETUP_GAP_KINDS: UncomputedResultCause[] = ['missing_policy', 'missing_opening_balance'];
 
 function toTimeAccountOverview(input: {
+  employeeRecordId: string;
   account: Pick<Tables<'time_accounts'>, 'id' | 'opened_on' | 'current_balance_minutes'> | null;
   periods: Pick<
     Tables<'time_periods'>,
@@ -156,8 +168,9 @@ function toTimeAccountOverview(input: {
     'id' | 'event_kind' | 'effective_date' | 'minutes' | 'reason'
   >[];
 }): TimeAccountOverview {
-  const { account, periods, hasMorePeriods, outcomes, events } = input;
+  const { employeeRecordId, account, periods, hasMorePeriods, outcomes, events } = input;
   return {
+    employeeRecordId,
     account: account
       ? {
           id: account.id,
