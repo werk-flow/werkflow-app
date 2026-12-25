@@ -114,7 +114,7 @@ test('a permanent or unknown refusal ends the start immediately', async () => {
     [409, 'idempotency_key_reused'],
     [402, 'billing_required'],
     [429, 'trial_compute_limit_reached'],
-    [503, 'service_unavailable'],
+    [503, 'maintenance'],
   ] as const) {
     const { outcome, creations, waits } = await start([() => Response.json({ code }, { status })]);
     expect(outcome instanceof BoatError && [outcome.status, outcome.code], code).toEqual([status, code]);

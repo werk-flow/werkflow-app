@@ -184,12 +184,16 @@ test.each([
   [429, 'rate_limited', 19],
   [429, 'member_limit_reached', 60],
   [429, 'limit_reached', 75],
+  [503, 'service_unavailable', 120],
 ] as const)(
   'Boat %i %s holds the head before a fresh capacity and price check',
   async (status, code, seconds) => {
     const run = queue();
     run.state.refusals.push(
-      Response.json({ error: { code }, retryAfterSeconds: seconds === 60 ? 1 : seconds }, { status }),
+      Response.json(
+        { error: { code }, retryAfterSeconds: seconds === 60 || seconds === 120 ? 1 : seconds },
+        { status },
+      ),
     );
     await run.start();
     expect(run.starts()).toBe(2);
@@ -199,13 +203,15 @@ test.each([
   },
 );
 
-test('three member and plan refusals combined end the run', async () => {
+test.each([
+  [429, ['member_limit_reached', 'limit_reached', 'member_limit_reached'], 60_000],
+  [503, ['service_unavailable', 'service_unavailable', 'service_unavailable'], 120_000],
+])('three %i refusals of %j end the run', async (status, codes, wait) => {
   const run = queue();
-  for (const code of ['member_limit_reached', 'limit_reached', 'member_limit_reached'])
-    run.state.refusals.push(Response.json({ code }, { status: 429 }));
-  await expect(run.start()).rejects.toThrow('member_limit_reached');
+  for (const code of codes) run.state.refusals.push(Response.json({ code }, { status }));
+  await expect(run.start()).rejects.toThrow(codes[2]);
   expect(run.starts()).toBe(3);
-  expect(run.waits).toEqual([60000, 60000]);
+  expect(run.waits).toEqual([wait, wait]);
 });
 
 test('a full house for 30 minutes ends without a create or repeated status lines', async () => {

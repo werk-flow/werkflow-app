@@ -58,7 +58,7 @@ A failed browser group's world is cleaned on its machine before the machine goes
 
 Each run starts a fresh machine and deletes it when the run ends, including after a failure or Ctrl-C. The runner refuses a plan that would outlast the machine's three hours (`runLife` in `lib/testing/boat/run-machine.ts`).
 
-Runs and snapshot builds share the workstation's [start queue](../../lib/testing/boat/start-queue.ts). The oldest live waiter checks the [price and budget](boat-budget.md#how-the-limit-works) and waits for a free start and room under the member cap across all workstations. It reports changes in position and reason. Interrupting a run releases its place. Capacity and rate refusals respect Boat's retry delay. Member and plan refusals also limit attempts.
+Runs and snapshot builds share the workstation's [start queue](../../lib/testing/boat/start-queue.ts). The oldest live waiter checks the [price and budget](boat-budget.md#how-the-limit-works) and waits for a free start and room under the member cap across all workstations. It reports changes in position and reason. Interrupting a run releases its place. Capacity and rate refusals respect Boat's retry delay. Member and plan refusals, and Boat's answer that a machine could not start (`503 service_unavailable`), also limit attempts.
 
 An interruption skips or cancels the usage read so deletion can start at once. If the workstation process dies, the next run removes leftovers with the same `checkout` label, a digest of host and path. Boat erases the machine at its deadline even if no run follows.
 
