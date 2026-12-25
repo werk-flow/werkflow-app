@@ -1,5 +1,6 @@
 import { ClipboardCheck, Trash2 } from 'lucide-react';
 
+import { LoadingField } from '@/components/loading-states/loading-field';
 import { FormPair } from '@/components/shared/form-pair';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { ListRow } from '@/components/ui/list-row';
@@ -7,16 +8,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { STOCK_COUNT_CRUMB } from '@/lib/inventory/stock-count-crumb';
 
 const LOADING_LINES = [0, 1, 2, 3, 4, 5];
-
-/** A labelled field, drawn without the form parts: they are client code this page would load before the count. */
-function LoadingField({ label }: { label: string }) {
-  return (
-    <div className="grid gap-1.5">
-      <p className="text-action leading-normal font-medium">{label}</p>
-      <Skeleton className="h-11 md:h-9" />
-    </div>
-  );
-}
 
 /** The two searches and one row per article with its count field. */
 function CountEntrySkeleton() {
