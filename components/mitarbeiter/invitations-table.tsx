@@ -47,13 +47,28 @@ const INVITATION_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'actions', header: hiddenHeader('Aktionen'), action: true },
 ];
 
-function displayStatusFor(invite: Invite) {
+/** Reads the clock, so a row resolves it once for its pill and its menu. */
+function displayStatusFor(invite: Invite): Invite['status'] {
   const isExpired = invite.status === 'pending' && new Date(invite.expires_at) < new Date();
-  return { isExpired, displayStatus: isExpired ? ('expired' as const) : invite.status };
+  return isExpired ? 'expired' : invite.status;
 }
 
 // Plain functions, not components: a wrapper costs one more render in every row.
 const roleBadge = (invite: Invite) => <Badge variant="accent">{ROLE_LABELS[invite.invited_role]}</Badge>;
+/**
+ * A long address may break before its „@“ and after a hyphen, so inside a word only where one part alone is
+ * wider than the line. It stays one run of text: a box around each half would hide it from the page search.
+ */
+const mailAddress = (email: string) => {
+  const at = email.lastIndexOf('@');
+  return (
+    <span className="min-w-0">
+      {email.slice(0, at)}
+      <wbr />
+      {email.slice(at)}
+    </span>
+  );
+};
 const statusPill = (state: Invite['status']) => (
   <StatusPill domain="invitation" state={state}>
     {STATUS_LABELS[state]}
@@ -67,13 +82,12 @@ type RowBusy = {
 
 type InviteRowProps = { invite: Invite; busy: RowBusy; waitForChange: () => Promise<void> };
 
-function inviteMenu({ invite, busy, waitForChange }: InviteRowProps) {
+function inviteMenu({ invite, busy, waitForChange }: InviteRowProps, status: Invite['status']) {
   return (
     <InviteActionsMenu
       inviteId={invite.id}
       inviteEmail={invite.email}
-      status={invite.status}
-      isExpired={displayStatusFor(invite).isExpired}
+      status={status}
       busy={busy}
       waitForChange={waitForChange}
     />
@@ -82,14 +96,15 @@ function inviteMenu({ invite, busy, waitForChange }: InviteRowProps) {
 
 function InvitePhoneRow(props: InviteRowProps) {
   const { invite, busy } = props;
+  const status = displayStatusFor(invite);
   return (
     <div role="group" aria-label={invite.email} {...unconfirmedMarker(busy.isBusy)}>
       <ListResultRow
-        title={invite.email}
-        status={statusPill(displayStatusFor(invite).displayStatus)}
+        title={mailAddress(invite.email)}
+        status={statusPill(status)}
         subtitle={ROLE_LABELS[invite.invited_role]}
         meta={`Eingeladen: ${formatBerlin(invite.created_at, 'shortYearDate')} · Läuft ab: ${formatBerlin(invite.expires_at, 'shortYearDate')}`}
-        actions={inviteMenu(props)}
+        actions={inviteMenu(props, status)}
       />
     </div>
   );
@@ -97,19 +112,20 @@ function InvitePhoneRow(props: InviteRowProps) {
 
 function InviteTableRow(props: InviteRowProps) {
   const { invite, busy } = props;
+  const status = displayStatusFor(invite);
   return (
     <TableRow>
       <TableCell identity className="font-semibold wrap-anywhere">
         <span className="flex items-center gap-2">
-          {invite.email}
+          {mailAddress(invite.email)}
           <InlinePending active={busy.isBusy} />
         </span>
       </TableCell>
       <TableCell>{roleBadge(invite)}</TableCell>
-      <TableCell>{statusPill(displayStatusFor(invite).displayStatus)}</TableCell>
+      <TableCell>{statusPill(status)}</TableCell>
       <TableCell className="tabular-nums">{formatBerlin(invite.created_at, 'date')}</TableCell>
       <TableCell className="tabular-nums">{formatBerlin(invite.expires_at, 'date')}</TableCell>
-      <TableActionsCell className="text-right">{inviteMenu(props)}</TableActionsCell>
+      <TableActionsCell className="text-right">{inviteMenu(props, status)}</TableActionsCell>
     </TableRow>
   );
 }
@@ -119,7 +135,7 @@ function PendingInvitePhoneRow({ invite }: { invite: Invite }) {
   return (
     <div data-pending-row="" {...unconfirmedMarker(true)} className="opacity-70">
       <ListResultRow
-        title={invite.email}
+        title={mailAddress(invite.email)}
         status={statusPill('pending')}
         subtitle={ROLE_LABELS[invite.invited_role]}
         meta={<Skeleton className="h-4 w-40" />}
@@ -135,7 +151,7 @@ function PendingInviteTableRow({ invite }: { invite: Invite }) {
       columns={INVITATION_COLUMNS}
       label={PENDING_LABEL}
       cells={{
-        email: <span className="font-semibold wrap-anywhere">{invite.email}</span>,
+        email: <span className="font-semibold wrap-anywhere">{mailAddress(invite.email)}</span>,
         role: roleBadge(invite),
         status: statusPill('pending'),
         actions: '',
