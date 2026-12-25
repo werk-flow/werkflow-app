@@ -197,6 +197,8 @@ const createAdmin = () => {
     },
     // Not async: a set-returning function's answer chains `order` and `range`.
     rpc: (name: string, args: Record<string, unknown> = {}) => {
+      // The days' approved corrections: none. A read, so neither recorded nor refused.
+      if (name === 'read_time_correction_applications') return admin.rpc(name, args);
       rpcCalls.push({ name, args });
       if (rpcRefusal)
         return Promise.resolve({ data: null, error: { code: 'P0001', message: rpcRefusal }, count: null });

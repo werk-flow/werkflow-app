@@ -356,18 +356,6 @@ describe('Any other correction stays accepted', () => {
       ),
     'an ended shift changes beside a running one': () =>
       verdict(together(endedInBreak, runningSincePlain), edit('shift-0', boundary('clock_in', at('07:00')))),
-    'a clock-in that resumed after a break moves': () =>
-      verdict(
-        {
-          ...olderShift('older', at('08:00'), [work(at('12:00')), pause(at('12:30')), work(at('16:00'))]),
-          entries: [
-            ...olderShift('older', at('08:00'), [work(at('12:00')), pause(at('12:30')), work(at('16:00'))])
-              .entries,
-            ...olderShift('resumed', at('12:30'), [work(at('16:00'))]).entries.slice(0, 1),
-          ],
-        },
-        edit('resumed/0', boundary('clock_in', at('12:35'))),
-      ),
     'a start alone is added after an ended shift': () =>
       verdict(endedInWork, {
         kind: 'missed_clock',
@@ -390,6 +378,47 @@ describe('Any other correction stays accepted', () => {
     expect(verdict(leftOpen, end)).toBeNull();
     expect(verdict(leftOpen, edit('shift-0', boundary('clock_in', at('09:00'))))).toBeNull();
     expect(verdict(leftOpen, remove('shift-0'))).toBeNull();
+  });
+});
+
+test('A clock-in that resumed at a break end does not move alone: the work after the break would lose its end', () => {
+  const refusal = verdict(
+    {
+      ...olderShift('older', at('08:00'), [work(at('12:00')), pause(at('12:30')), work(at('16:00'))]),
+      entries: [
+        ...olderShift('older', at('08:00'), [work(at('12:00')), pause(at('12:30')), work(at('16:00'))])
+          .entries,
+        ...olderShift('resumed', at('12:30'), [work(at('16:00'))]).entries.slice(0, 1),
+      ],
+    },
+    edit('resumed/0', boundary('clock_in', at('12:35'))),
+  );
+  expect(refusal).toBe('correction_timeline_conflict');
+});
+
+describe('Added time that takes up work at its own break end', () => {
+  const of = (id: string) => [{ kind: 'correction_application' as const, id, version: 'version' }];
+  const start = [
+    boundary('clock_in', at('08:00')),
+    boundary('break_start', at('10:00')),
+    boundary('break_end', at('10:30')),
+  ];
+  const block = [...start, boundary('clock_in', at('10:30')), boundary('clock_out', at('14:00'))];
+  const once: RecordedTime = { ...together(), applications: [applied('block', block)] };
+  const twice: RecordedTime = {
+    ...once,
+    applications: [...once.applications, applied('again', block, of('block'))],
+  };
+
+  test.each([
+    ['added', once, 'block'],
+    ['added and corrected', twice, 'again'],
+  ])('is one shift when %s: it keeps its end, and is deleted only whole', (_name, time, source) => {
+    const replacedBy = (facts: TimeCorrectionFact[]) =>
+      refusalOf(time, { before: block, application: applied('later', facts, of(source)) });
+    expect(replacedBy(start)).toBe('correction_timeline_conflict');
+    expect(replacedBy([...start, boundary('clock_out', at('14:00'))])).toBeNull();
+    expect(replacedBy([])).toBeNull();
   });
 });
 

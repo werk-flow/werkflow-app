@@ -1,0 +1,96 @@
+import 'server-only';
+import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
+import { readRecordedTime } from '@/lib/time-corrections/recorded-time';
+import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
+import { mapInWindows } from '@/lib/supabase/query-batches';
+import type { AdminClient } from '@/lib/supabase/admin';
+import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
+import { entryBusinessDate } from './closed-period-dates';
+import type { TimeEntry } from './types';
+import { validateDayEntrySequence } from './validation';
+import type { TimeValidationFailure } from './validation-messages';
+import { windowReadEnd } from './work-sessions';
+
+// The days that time entered by hand goes into, as the week reads them: clocked, entered and
+// corrected time together. addManualEntry (manual-entry-staging.ts) and the approval
+// (review-actions.ts) check new entries against them.
+
+type DayWindow = {
+  organizationId: string;
+  userIds: string[];
+  fromMs: number;
+  toMs: number;
+};
+
+async function readWindow(admin: AdminClient, window: DayWindow): Promise<TimeEntry[] | null> {
+  const { organizationId, userIds, fromMs, toMs } = window;
+  const recorded = await readRecordedTime(admin, {
+    organizationId,
+    userIds,
+    from: new Date(fromMs).toISOString(),
+    to: new Date(windowReadEnd(toMs)).toISOString(),
+  });
+  return (
+    recorded &&
+    correctedEntriesInWindow(recorded.entries, recorded.applications, organizationId, { fromMs, toMs })
+  );
+}
+
+/**
+ * One person's entries on the Berlin day of an instant; null when a read fails. An end at midnight
+ * closes the day before, so that day is read as well. Running time ends about now.
+ */
+export async function readRecordedDay(
+  admin: AdminClient,
+  scope: { organizationId: string; userId: string; day: Date },
+): Promise<TimeEntry[] | null> {
+  return readWindow(admin, {
+    organizationId: scope.organizationId,
+    userIds: [scope.userId],
+    fromMs: getLocalDayStart(new Date(scope.day.getTime() - 1)).getTime(),
+    toMs: getLocalDayEnd(scope.day).getTime(),
+  });
+}
+
+/**
+ * The recorded entries of each day that holds one of the entries, for the people with an entry on that
+ * day; null when a read fails. A selection may span months, so no read asks for the days between.
+ */
+export async function readDaysOfEntries(
+  admin: AdminClient,
+  organizationId: string,
+  entries: readonly Pick<TimeEntry, 'userId' | 'entryType' | 'timestamp'>[],
+): Promise<TimeEntry[] | null> {
+  const windows = [...Map.groupBy(entries, entryBusinessDate).values()].flatMap((ofDay): DayWindow[] =>
+    ofDay.slice(0, 1).map((entry) => ({
+      organizationId,
+      userIds: [...new Set(ofDay.map(({ userId }) => userId))],
+      fromMs: getLocalDayStart(correctionDayOwner(entry)).getTime(),
+      toMs: getLocalDayEnd(correctionDayOwner(entry)).getTime(),
+    })),
+  );
+  const days = await mapInWindows(
+    windows,
+    (window) => readWindow(admin, window),
+    (day) => day === null,
+  );
+  return days.includes(null) ? null : days.flatMap((day) => day ?? []);
+}
+
+/**
+ * The rule that new entries break on one of their days, null when every day keeps its order. A day
+ * that is out of order without them is not theirs to repair.
+ */
+export function faultOfNewEntries(
+  entries: readonly TimeEntry[],
+  newIds: ReadonlySet<string>,
+): TimeValidationFailure | null {
+  const days = Map.groupBy(entries, (entry) => `${entry.userId}:${entryBusinessDate(entry)}`);
+  for (const day of days.values()) {
+    const others = day.filter(({ id }) => !newIds.has(id));
+    if (others.length === day.length || !validateDayEntrySequence(others, others).valid) continue;
+    const result = validateDayEntrySequence(day, others);
+    if (!result.valid) return result.failure;
+  }
+  return null;
+}

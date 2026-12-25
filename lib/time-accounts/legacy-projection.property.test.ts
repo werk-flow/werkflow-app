@@ -4,7 +4,7 @@ import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { berlinMonth, legacyEntriesAround, yearMonthArbitrary } from '@/lib/testing/time-account-arbitraries';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
-import { recordedEntry } from '@/lib/testing/time-correction-arbitraries';
+import { AFTER_ALL, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
@@ -123,26 +123,27 @@ describe('Entries projected into a period', () => {
   });
 });
 
-/** An end of the period that lies after every drawn entry. */
-const AFTER_ALL = '2100-01-01T00:00:00.000Z';
-
 describe('A sequence without its clock-out', () => {
-  test('is open exactly when the last approved entry is no clock-out or a break end follows work, in any read order', () => {
+  test('is open exactly when the last approved entry is no clock-out or an entry leaves open time without its end, in any read order', () => {
     fc.assert(
       fc.property(
         monthTurnArbitrary.chain(({ entries }) =>
           fc.tuple(fc.constant(entries), fc.shuffledSubarray(entries, { minLength: entries.length })),
         ),
         ([entries, shuffled]) => {
-          const types = entries
-            .filter((entry) => entry.status === 'approved')
-            .map(({ entryType }) => entryType);
-          const lastIsNoEnd = types.length > 0 && types.at(-1) !== 'clock_out';
-          const breakEndFollowsWork = types.some(
-            (type, index) =>
-              type === 'break_end' && ['clock_in', 'break_end'].includes(types[index - 1] ?? 'clock_out'),
-          );
-          const open = lastIsNoEnd || breakEndFollowsWork;
+          const counted = entries.filter(({ status }) => status === 'approved');
+          const last = counted.at(-1);
+          const lacksItsEnd = counted.some((entry, index) => {
+            const next = counted[index + 1];
+            if (entry.entryType === 'clock_out' || !next || next.entryType === 'clock_out') return false;
+            const isBreak = entry.entryType === 'break_start';
+            // Work ends at a break start, a break at a break end.
+            if (next.entryType !== 'clock_in') return (next.entryType === 'break_end') !== isBreak;
+            // A clock-in less than a minute after a break end goes on with that work.
+            const distance = Date.parse(next.timestamp) - Date.parse(entry.timestamp);
+            return entry.entryType !== 'break_end' || distance >= 60_000;
+          });
+          const open = (last !== undefined && last.entryType !== 'clock_out') || lacksItsEnd;
           expect(hasUnclosedLegacySequence(entries, AFTER_ALL)).toBe(open);
           expect(hasUnclosedLegacySequence(shuffled, AFTER_ALL)).toBe(open);
         },

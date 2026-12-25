@@ -22,6 +22,7 @@ const CORRECTION_REVIEW_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   correction_timeline_conflict: TIME_CORRECTION_FAILURE_MESSAGES.correction_timeline_conflict,
   correction_crosses_midnight: TIME_CORRECTION_FAILURE_MESSAGES.correction_crosses_midnight,
   correction_timeline_unavailable: TIME_CORRECTION_FAILURE_MESSAGES.correction_timeline_unavailable,
+  future_timestamp: TIME_CORRECTION_FAILURE_MESSAGES.future_timestamp,
 };
 const DECISION_NOT_SAVED = 'Die Entscheidung konnte nicht gespeichert werden.';
 

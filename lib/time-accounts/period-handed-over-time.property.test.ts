@@ -9,7 +9,6 @@ import {
   segmentEdit,
   weekMissesEnd,
   weekSeconds,
-  workAfterBreakMissesEnd,
 } from '@/lib/testing/fixtures/live-session-corrections';
 import { at, WORK } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
@@ -253,7 +252,7 @@ if (ownProcess)
       await fc.assert(
         fc.asyncProperty(handedOverArbitrary, async (time) => {
           const { work, rest, blocked } = await prepareLiveTime(time);
-          const missesEnd = weekMissesEnd(time, DAYS) || workAfterBreakMissesEnd(time, DAYS);
+          const missesEnd = weekMissesEnd(time, DAYS);
           const week = weekSeconds(time, DAYS);
           // The one difference: a break that lost its end counts nothing here, and it blocks.
           const overWork = breakOverWorkSeconds(time, DAYS);

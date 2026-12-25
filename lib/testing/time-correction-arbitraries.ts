@@ -18,6 +18,8 @@ import {
 
 export const MINUTE_MS = 60_000;
 export const DAY_MINUTES = 24 * 60;
+/** An end of the period that lies after every drawn entry. */
+export const AFTER_ALL = '2100-01-01T00:00:00.000Z';
 
 /** The Berlin wall time `YYYY-MM-DDTHH:MM` of an instant by the EU rule, without Intl. */
 export function oracleBerlinWallTime(instant: number): string {

@@ -22,6 +22,8 @@ const recordlessId = '6f000000-0000-4000-8000-000000000004';
 const strangerId = '6f000000-0000-4000-8000-000000000005';
 
 const openDay = '2026-10-13T06:00:00.000Z';
+/** The day before, on which approved time already starts. */
+const recordedDay = '2026-10-12T06:00:00.000Z';
 const closedDay = '2026-09-15T06:00:00.000Z';
 const entries = {
   unknown: '6f000000-0000-4000-8000-0000000000ff',
@@ -31,6 +33,7 @@ const entries = {
   fitterClosedDecided: '6f000000-0000-4000-8000-000000000104',
   adminDecided: '6f000000-0000-4000-8000-000000000105',
   recordlessPending: '6f000000-0000-4000-8000-000000000106',
+  fitterConflicting: '6f000000-0000-4000-8000-000000000109',
   strangerPending: '6f000000-0000-4000-8000-000000000107',
   foreignPending: '6f000000-0000-4000-8000-000000000108',
 };
@@ -80,7 +83,9 @@ const world = installActionWorld({
   profiles: [],
   time_entries: [
     entry(entries.fitterPending, fitterId, 'pending'),
-    entry(entries.fitterDecided, fitterId, 'approved'),
+    entry(entries.fitterDecided, fitterId, 'approved', recordedDay),
+    // A second start before the first one ended.
+    entry(entries.fitterConflicting, fitterId, 'pending', '2026-10-12T07:00:00.000Z'),
     entry(entries.fitterClosed, fitterId, 'pending', closedDay),
     entry(entries.fitterClosedDecided, fitterId, 'approved', closedDay),
     entry(entries.adminDecided, adminId, 'approved'),
@@ -131,10 +136,20 @@ mock.module('@/lib/supabase/admin', () => ({
             .then(onFulfilled, onRejected);
         return query;
       },
-      rpc: async (name: string, args: Record<string, unknown>) => {
-        await answered(`rpc/${name}`);
-        world.rpcCalls.push({ name, args });
-        return world.rpc({ name, args });
+      rpc: (name: string, args: Record<string, unknown>) => {
+        // The corrections of the days, read page by page: there are none.
+        if (name === 'read_time_correction_applications') {
+          const read = {
+            order: () => read,
+            range: () =>
+              answered(`rpc/${name}`).then(() => (failing.has(name) ? lost : { data: [], error: null })),
+          };
+          return read;
+        }
+        return answered(`rpc/${name}`).then(() => {
+          world.rpcCalls.push({ name, args });
+          return world.rpc({ name, args });
+        });
       },
     };
   },
@@ -193,7 +208,9 @@ const stateReads = [
 ];
 
 // Approving costs five waits: the caller, the entries, the responsibility
-// beside the closed months, the write alone, and the stamp of the write.
+// beside the closed months and the time recorded on the entries' days, the
+// write alone, and the stamp of the write.
+const dayReads = ['rpc/read_time_correction_applications', 'time_entries', 'time_segments'];
 signInAs(world, 'admin');
 world.callerId = adminId;
 for (const first of answerOrders) {
@@ -202,7 +219,7 @@ for (const first of answerOrders) {
   assert.deepEqual(approval.rounds, [
     ['identity'],
     ['time_entries'],
-    [...stateReads, 'time_periods'],
+    [...stateReads, ...dayReads, 'time_periods'].toSorted(),
     ['rpc/review_time_entries'],
     ['time_entries'],
   ]);
@@ -245,6 +262,9 @@ const refusals: Refusal[] = [
   // The entry's state before the closed month.
   { ...asAdmin, entryIds: [entries.fitterClosedDecided], error: 'entry_not_pending' },
   { ...asAdmin, entryIds: [entries.fitterPending, entries.fitterClosed], error: 'period_closed' },
+  // The closed month before the conflict with the time of its day.
+  { ...asAdmin, entryIds: [entries.fitterConflicting, entries.fitterClosed], error: 'period_closed' },
+  { ...asAdmin, entryIds: [entries.fitterConflicting], error: 'correction_timeline_conflict' },
   // A failed read refuses.
   { ...asAdmin, entryIds: [entries.fitterPending], failing: ['time_entries'], error: 'fetch_failed' },
   ...stateReads.map((table) => ({
@@ -253,14 +273,23 @@ const refusals: Refusal[] = [
     failing: [table],
     error: 'responsibility_load_failed',
   })),
+  ...['time_segments', 'read_time_correction_applications'].map((read) => ({
+    ...asAdmin,
+    entryIds: [entries.fitterPending],
+    failing: [read],
+    error: 'fetch_failed',
+  })),
   { ...asAdmin, entryIds: [entries.fitterPending], failing: ['time_periods'], error: 'unexpected_error' },
-  // A failed read of the closed months comes last, like the closed month itself.
+  // A failed read of the closed months or of the recorded days comes last, like what it would find.
   ...[
     { ...asAdmin, entryIds: [entries.strangerPending], error: 'target_not_found' },
     { ...asAdmin, entryIds: [entries.adminDecided], error: 'self_approval_not_allowed' },
     { ...asFitter, entryIds: [entries.recordlessPending], error: 'not_responsible' },
     { ...asAdmin, entryIds: [entries.fitterDecided], error: 'entry_not_pending' },
-  ].map((refusal) => ({ ...refusal, failing: ['time_periods'] })),
+  ].flatMap((refusal) => [
+    { ...refusal, failing: ['time_periods'] },
+    { ...refusal, failing: ['time_segments'] },
+  ]),
 ];
 const statusesBefore = tableRows(world, 'time_entries').map((row) => row.status);
 for (const refusal of refusals) {

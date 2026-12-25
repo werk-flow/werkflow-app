@@ -1,6 +1,7 @@
 import type { RecordedEntry } from '@/lib/time-corrections/corrected-sessions';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
+import { resumesAtBreakEnd } from '@/lib/time-tracking/transition-pairs';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { TimeActivityInterval } from './types';
 
@@ -37,21 +38,19 @@ function isEndedBy(entry: TimeEntry, next: TimeEntry): boolean {
 
 /**
  * What becomes of the time an entry starts. The next entry ends it, or it is `open`: its end is
- * missing, and it counts nothing. `none`: the entry starts no time. Two older entries pair, but a
- * break end ends no work: the start of that break is missing, or waits, or was refused. One the clock
- * wrote to end older time (`isHandOver`) pairs as in the week and on its day only.
- * Where corrected or live time takes part, they pair as in the week: a break start or clock-out ends
- * work, a break end or clock-out ends a break, and time that goes on as a break also ends at the next
- * start of its day. So hours whose end a correction removed never go unnoticed.
+ * missing, and it counts nothing. `none`: the entry starts no time, or a clock-in goes on with it.
+ * Entries pair as in the week, on any days: a break start or clock-out ends work, a break end or
+ * clock-out ends a break, and time that goes on as a break also ends at the next start of its day. One
+ * the clock wrote to end older time (`isHandOver`) pairs on its day only. So hours never go unnoticed
+ * when an end or a break start is missing, waits, was refused or was removed by a correction.
  */
 export function timeStartedAt(approved: readonly RecordedEntry[], index: number): 'ended' | 'open' | 'none' {
   const [entry, next] = [approved[index], approved[index + 1]];
   if (!entry || entry.entryType === 'clock_out') return 'none';
   if (!next) return 'open';
+  if (resumesAtBreakEnd(entry, next)) return 'none';
   const hasHandOver = entry.isHandOver || next.isHandOver;
-  const areOlder =
-    !hasHandOver && isOlderEntry(entry) && isOlderEntry(next) && next.entryType !== 'break_end';
-  if (areOlder || (isEndedBy(entry, next) && (!hasHandOver || isOnOneDay(entry, next)))) return 'ended';
+  if (isEndedBy(entry, next) && (!hasHandOver || isOnOneDay(entry, next))) return 'ended';
   return Date.parse(entry.timestamp) === Date.parse(next.timestamp) ? 'none' : 'open';
 }
 

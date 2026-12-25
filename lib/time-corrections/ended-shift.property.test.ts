@@ -17,8 +17,9 @@ import {
   type Piece,
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
-import { MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
+import { AFTER_ALL, MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
+import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
 import { correctedStart, openFactOf } from '@/lib/time-corrections/projection';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
@@ -206,6 +207,27 @@ function correct(time: RecordedTime, draws: readonly Draw[], batch: boolean): Re
 const drawsArbitrary = (kinds?: readonly Draw['kind'][]) =>
   fc.array(drawArbitrary(kinds), { minLength: 1, maxLength: 4 });
 
+type Minutes = { work: number; rest: number };
+
+/** What the week counts for a day. */
+function weekMinutes(day: TimeEntry[]): Minutes {
+  const minutes = (sessions: readonly { durationMinutes: number | null }[]) =>
+    sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
+  return { work: minutes(calculateWorkSessions(day)), rest: minutes(calculateBreakSessions(day)) };
+}
+
+/** What the Zeitkonto counts for a day of time from before live capture. */
+function accountMinutes(day: TimeEntry[]): Minutes {
+  const minutes = (onBreak: boolean) =>
+    buildLegacyIntervals(day, 'person-record')
+      .filter(({ activityKind }) => (activityKind === 'break') === onBreak)
+      .reduce(
+        (sum, { startedAt, endedAt }) => sum + (Date.parse(endedAt) - Date.parse(startedAt)) / MINUTE_MS,
+        0,
+      );
+  return { work: minutes(false), rest: minutes(true) };
+}
+
 describe('Accepted corrections of ended shifts', () => {
   test('leave every day of every person with the end of its last shift, and every shift with its own', () => {
     fc.assert(
@@ -228,22 +250,63 @@ describe('Accepted corrections of ended shifts', () => {
         drawsArbitrary(['delete', 'edit', 'reassign', 'add']),
         fc.boolean(),
         (time, draws, batch) => {
-          for (const day of daysOf(correct(time, draws, batch))) {
-            const minutes = (sessions: readonly { durationMinutes: number | null }[]) =>
-              sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
-            const account = (onBreak: boolean) =>
-              buildLegacyIntervals(day, 'person-record')
-                .filter(({ activityKind }) => (activityKind === 'break') === onBreak)
-                .reduce(
-                  (sum, { startedAt, endedAt }) =>
-                    sum + (Date.parse(endedAt) - Date.parse(startedAt)) / MINUTE_MS,
-                  0,
-                );
-            expect({
-              work: minutes(calculateWorkSessions(day)),
-              rest: minutes(calculateBreakSessions(day)),
-            }).toEqual({ work: account(false), rest: account(true) });
-          }
+          for (const day of daysOf(correct(time, draws, batch)))
+            expect(weekMinutes(day)).toEqual(accountMinutes(day));
+        },
+      ),
+    );
+  });
+});
+
+/** Older shifts of which some lost their clock-out, so that a later clock-in follows open time. */
+const forgottenEndsArbitrary = fc
+  .tuple(endedTimeArbitrary('older'), fc.array(fc.boolean(), { minLength: 3, maxLength: 3 }))
+  .map(([time, forgotten]) => {
+    const ends = time.entries.filter(({ entryType }) => entryType === 'clock_out');
+    const lost = new Set(ends.filter((_, index) => forgotten[index]));
+    return { ...time, entries: time.entries.filter((entry) => !lost.has(entry)) };
+  });
+
+/** The clock-ins of a day that follow time without its end, one that goes on after a break aside. */
+const startsInOpenTime = (day: readonly TimeEntry[]): number =>
+  day.filter((entry, index) => {
+    const previous = day[index - 1];
+    if (entry.entryType !== 'clock_in' || !previous || previous.entryType === 'clock_out') return false;
+    const distance = Date.parse(entry.timestamp) - Date.parse(previous.timestamp);
+    return previous.entryType !== 'break_end' || distance >= MINUTE_MS;
+  }).length;
+
+describe('Accepted corrections of days that miss an end', () => {
+  test('count the same in the week and the Zeitkonto, or a missing end blocks the month', () => {
+    fc.assert(
+      fc.property(
+        forgottenEndsArbitrary,
+        drawsArbitrary(['delete', 'edit', 'reassign', 'add']),
+        fc.boolean(),
+        (time, draws, batch) => {
+          for (const day of daysOf(correct(time, draws, batch)))
+            if (!hasUnclosedLegacySequence(day, AFTER_ALL))
+              expect(weekMinutes(day)).toEqual(accountMinutes(day));
+        },
+      ),
+    );
+  });
+
+  test('never add a clock-in inside open time to a day', () => {
+    fc.assert(
+      fc.property(
+        forgottenEndsArbitrary,
+        drawsArbitrary(['add', 'add', 'edit', 'delete']),
+        fc.boolean(),
+        (time, draws, batch) => {
+          const keyOf = (day: readonly TimeEntry[]) =>
+            day
+              .slice(0, 1)
+              .map((entry) => `${entry.userId} ${dayOf(entry)}`)
+              .join();
+          const before = new Map(daysOf(time).map((day) => [keyOf(day), startsInOpenTime(day)]));
+          for (const day of daysOf(correct(time, draws, batch)))
+            expect(startsInOpenTime(day)).toBeLessThanOrEqual(before.get(keyOf(day)) ?? 0);
         },
       ),
     );

@@ -16,6 +16,7 @@ import { useOptimisticList, type OptimisticList } from '@/hooks/use-optimistic-l
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
 import { createSaveEchoes, type SaveEchoes } from '@/lib/realtime/save-echoes';
 import { reviewSaveEcho } from '@/lib/time-tracking/review-save-echo';
+import { CORRECTION_TIMELINE_CONFLICT } from '@/lib/time-corrections/messages';
 import { PendingApprovalsHeader, type ConfirmedSessions } from './pending-approvals-header';
 import { combinePendingApprovalItems, PendingApprovalsList } from './pending-approvals-list';
 
@@ -42,6 +43,8 @@ const APPROVAL_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   not_authorized: 'Du darfst diesen Antrag nicht bearbeiten.',
   request_not_found: 'Der Antrag wurde nicht gefunden.',
   request_already_reviewed: 'Der Antrag wurde bereits bearbeitet.',
+  // An approval checks the entries again beside the time recorded on their days since.
+  correction_timeline_conflict: CORRECTION_TIMELINE_CONFLICT,
   entry_not_pending: 'Ein Eintrag wurde bereits bearbeitet. Die Ansicht wurde aktualisiert.',
   unexpected_error: 'Die Freigabe konnte nicht gespeichert werden.',
 };

@@ -198,9 +198,12 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     if (dot !== -1 && (arrow === -1 || dot < arrow)) {
       const embedded = column.slice(0, dot);
       this.filterEmbed(embedded, fieldTest(column.slice(dot + 1), test));
-      return this.where(
-        (row) => Array.isArray(row[embedded]) || this.outerEmbeds.has(embedded) || test(row[column]),
-      );
+      return this.where((row) => {
+        const item = row[embedded];
+        if (Array.isArray(item) || this.outerEmbeds.has(embedded)) return true;
+        if (typeof item !== 'object' || item === null) return test(row[column]);
+        return test(Reflect.get(item, column.slice(dot + 1)));
+      });
     }
     return this.where(fieldTest(column, test));
   }
@@ -303,7 +306,8 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
 
   private run(): QueryResult {
     if (this.operation === 'update' || this.operation === 'delete') this.beforeWrite(this.table);
-    const rows = this.tables[this.table] ?? [];
+    const stored = this.tables[this.table] ?? [];
+    const rows = this.operation === 'select' ? stored.map((row) => this.withPerson(row)) : stored;
     let affected: Row[];
     if (this.operation === 'insert') {
       affected = (Array.isArray(this.payload) ? this.payload : [this.payload]).map((row) => ({
@@ -381,6 +385,13 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       });
       return cut.length > 0 ? { ...row, ...Object.fromEntries(cut) } : row;
     });
+  }
+
+  /** A row that joins its `person` by `employee_record_id` reads the seeded employee record, unless the row seeds one. */
+  private withPerson(row: Row): Row {
+    if (!this.innerEmbeds.has('person') || 'person' in row || !('employee_record_id' in row)) return row;
+    const person = this.tables.employee_records?.find(({ id }) => id === row.employee_record_id);
+    return { ...row, person: person ?? null };
   }
 
   /** A `!inner` embed keeps its parent only while one embedded row passes every filter on it (PostgREST). */

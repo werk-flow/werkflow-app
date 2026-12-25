@@ -1,0 +1,40 @@
+import { describe, expect, test } from 'bun:test';
+import { resumesAtBreakEnd } from './transition-pairs';
+import type { TimeEntryType } from './types';
+
+const entry = (entryType: TimeEntryType, timestamp: string) => ({ entryType, timestamp });
+
+describe('A clock-in after a break end', () => {
+  test.each([
+    ['at the break end', '2026-11-04T07:30:00.000Z', '2026-11-04T07:30:00.000Z', true],
+    [
+      'a millisecond later, as the former clock wrote it',
+      '2026-11-04T07:30:00.000Z',
+      '2026-11-04T07:30:00.001Z',
+      true,
+    ],
+    [
+      'a millisecond later, in the next calendar minute',
+      '2026-11-04T07:30:59.999Z',
+      '2026-11-04T07:31:00.000Z',
+      true,
+    ],
+    ['just under a minute later', '2026-11-04T07:30:20.000Z', '2026-11-04T07:31:19.999Z', true],
+    ['across midnight in Berlin', '2026-11-04T22:59:59.999Z', '2026-11-04T23:00:00.000Z', true],
+    ['a minute later', '2026-11-04T07:30:20.000Z', '2026-11-04T07:31:20.000Z', false],
+    ['a minute later across midnight', '2026-11-04T22:59:30.000Z', '2026-11-04T23:00:30.000Z', false],
+    ['before it', '2026-11-04T07:30:00.001Z', '2026-11-04T07:30:00.000Z', false],
+  ])('%s goes on with the work: %#', (_name, breakEnd, clockIn, resumes) => {
+    expect(resumesAtBreakEnd(entry('break_end', breakEnd), entry('clock_in', clockIn))).toBe(resumes);
+  });
+
+  test('is the only pair that goes on', () => {
+    const types: TimeEntryType[] = ['clock_in', 'clock_out', 'break_start', 'break_end'];
+    const at = '2026-11-04T07:30:00.000Z';
+    const pairs = types.flatMap((first) => types.map((second) => [first, second] as const));
+    expect(pairs.filter(([first, second]) => resumesAtBreakEnd(entry(first, at), entry(second, at)))).toEqual(
+      [['break_end', 'clock_in']],
+    );
+    expect(resumesAtBreakEnd(null, entry('clock_in', at))).toBe(false);
+  });
+});

@@ -18,8 +18,13 @@ const TYPES = { i: 'clock_in', s: 'break_start', e: 'break_end', o: 'clock_out' 
 type Letter = keyof typeof TYPES;
 type Drawn = { letter: Letter; day: number; minute: number; isRemoved: boolean };
 
-/** Clock-ins that open work, breaks inside it, a break end that a clock-in resumes, and a day that may end open. */
-const IN_ORDER = /^(?:i(?:sei?)*s?o)*(?:i(?:sei?)*s?)?$/;
+/** Clock-ins that open work, breaks inside it, and ends, of which any may be missing. */
+const IN_ORDER_BUT_ENDS = /^(?:i(?:se)*s?o?)*$/;
+/** The times that a later clock-in follows without their end: no two entries here share a minute. */
+const missingEnds = (word: string) => word.match(/[ise](?=i)/g)?.length ?? 0;
+/** In order, with no more ends missing than were recorded so. */
+const isInOrder = (word: string, before = '') =>
+  IN_ORDER_BUT_ENDS.test(word) && missingEnds(word) <= missingEnds(before);
 
 /** Entries of two days in any order of types, at different minutes; an end may lie on the day's last midnight. */
 const recordedArbitrary: fc.Arbitrary<Omit<Drawn, 'isRemoved'>[]> = fc
@@ -109,7 +114,8 @@ describe('A save that only removes entries', () => {
         const before = calendarWords(drawn);
         const after = calendarWords(drawn.filter(({ isRemoved }) => !isRemoved));
         const isAllowed = after.every(
-          (word, day) => IN_ORDER.test(word) || (removesPairs(drawn) && !IN_ORDER.test(before[day] ?? '')),
+          (word, day) =>
+            isInOrder(word, before[day]) || (removesPairs(drawn) && !isInOrder(before[day] ?? '')),
         );
         expect(rule === null).toBe(isAllowed);
       }),

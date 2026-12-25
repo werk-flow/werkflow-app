@@ -177,7 +177,7 @@ function roleDefaults(): void {
   world.tables.organization_responsibility_delegations = [];
 }
 
-/** Asserts the decision reached its database function once, or the refusal and no database call. */
+/** Asserts the decision wrote through its database function once, or the refusal and no write. */
 async function expectDecision(
   decide: () => Promise<unknown>,
   functionName: string,
@@ -185,15 +185,14 @@ async function expectDecision(
 ): Promise<void> {
   world.rpcCalls.length = 0;
   const result = await decide();
+  // A review of time also reads the days it would count on, beside the responsibility.
+  const written = world.rpcCalls.map(({ name }) => name).filter((name) => !name.startsWith('read_'));
   if (expected === 'decided') {
     assert.equal(field(result, 'success'), true, `the holder was refused: ${JSON.stringify(result)}`);
-    assert.deepEqual(
-      world.rpcCalls.map(({ name }) => name),
-      [functionName],
-    );
+    assert.deepEqual(written, [functionName]);
   } else {
     assert.deepEqual(result, { success: false, error: expected });
-    assert.equal(world.rpcCalls.length, 0, `${expected}: a refused decision reached the database`);
+    assert.deepEqual(written, [], `${expected}: a refused decision reached the database`);
   }
 }
 
@@ -235,6 +234,24 @@ await review(bueroEntries, 'self_approval_not_allowed');
 actAs(adminId, 'admin');
 assert.deepEqual(await queuedTimeUsers(), [bueroId, employeeId]);
 await review(bueroEntries, 'decided');
+
+// Whoever left the organization has no role in it: their entry waits, also for
+// the admin, and so does the rest of the selection.
+const memberships = world.tables.organization_members;
+world.tables.organization_members = memberships?.filter((row) => row.user_id !== employeeId) ?? [];
+await review(employeeEntries, 'target_not_found');
+await review([...bueroEntries, ...employeeEntries], 'target_not_found');
+assert.deepEqual(await queuedTimeUsers(), [bueroId]);
+actAs(bueroId, 'buero');
+assert.deepEqual(await queuedTimeUsers(), []);
+
+// The role the person has now decides: Büro sees no entry of another Büro member.
+world.tables.organization_members =
+  memberships?.map((row) => (row.user_id === employeeId ? { ...row, role: 'buero' } : row)) ?? [];
+assert.deepEqual(await queuedTimeUsers(), []);
+actAs(adminId, 'admin');
+assert.deepEqual(await queuedTimeUsers(), [bueroId, employeeId]);
+world.tables.organization_members = memberships ?? [];
 
 // Selected time approvers Admin and field worker (P1-05): the field worker
 // approves Büro's entry but never their own; Büro, no longer a holder, sees

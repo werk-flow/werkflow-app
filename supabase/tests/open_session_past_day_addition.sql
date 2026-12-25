@@ -14,7 +14,11 @@ set local role postgres;
 -- 2. The office approves an addition first, and a phone then sends a clock-in
 --    it captured without signal inside those hours. The late event is refused
 --    as out of order; one captured after the addition still records.
--- 3. An approval holds its organization's timeline revision row until it
+-- 3. A time the person added by hand still waits for the office, and their phone
+--    sends a clock-in it captured without signal inside those hours. It is
+--    refused too, so an approval that was checked before it arrived finds no
+--    session over the same hours; one captured after the added time records.
+-- 4. An approval holds its organization's timeline revision row until it
 --    commits, so a late event locks that row of each of the person's
 --    organizations before it reads their corrections. A second session cannot
 --    see this file's uncommitted rows, so pgrowlocks reads the row locks from
@@ -49,6 +53,12 @@ insert into auth.users (
   '00000000-0000-0000-0000-000000000000',
   'authenticated', 'authenticated', 'late-offline-event-employee@example.test', '', now(),
   '{}'::jsonb, '{"first_name":"Offline","last_name":"Nachtrag"}'::jsonb, now(), now()
+),
+(
+  '44700000-0000-0000-0000-000000000004',
+  '00000000-0000-0000-0000-000000000000',
+  'authenticated', 'authenticated', 'late-offline-event-pending@example.test', '', now(),
+  '{}'::jsonb, '{"first_name":"Pending","last_name":"Nachtrag"}'::jsonb, now(), now()
 );
 
 insert into public.organizations (id, name, admin_id, unique_code)
@@ -75,6 +85,10 @@ values
 (
   '44700000-0000-0000-0000-000000000010',
   '44700000-0000-0000-0000-000000000003', 'employee'
+),
+(
+  '44700000-0000-0000-0000-000000000010',
+  '44700000-0000-0000-0000-000000000004', 'employee'
 );
 
 set local role service_role;
@@ -240,6 +254,47 @@ begin
 end;
 $$;
 
+do $$
+declare
+  c_org constant uuid := '44700000-0000-0000-0000-000000000010';
+  c_employee constant uuid := '44700000-0000-0000-0000-000000000004';
+  v_added_from timestamptz := date_trunc('minute', now() - interval '23 hours');
+  v_result jsonb;
+begin
+  insert into public.time_entries (organization_id, user_id, entry_type, timestamp, is_manual, status)
+  values
+    (c_org, c_employee, 'clock_in', v_added_from, true, 'pending'),
+    (c_org, c_employee, 'clock_out', v_added_from + interval '9 hours', true, 'pending');
+
+  begin
+    perform public.transition_time_activity(
+      p_organization_id => c_org, p_actor_id => c_employee,
+      p_operation_id => '44700000-0000-0000-0000-000000000024',
+      p_request_hash => repeat('a', 64), p_action => 'start',
+      p_segment_kind => 'work', p_allocation_kind => 'unallocated',
+      p_captured_at => v_added_from + interval '1 hour', p_sent_at => now()
+    );
+    raise exception 'a late offline clock-in inside an added time that waits for approval was recorded';
+  exception when others then
+    if sqlerrm is distinct from 'time_transition_captured_out_of_order' then raise; end if;
+  end;
+  if exists (
+    select 1 from public.time_sessions
+    where organization_id = c_org and user_id = c_employee
+  ) then raise exception 'the refused late clock-in left a session beside the added time'; end if;
+
+  v_result := public.transition_time_activity(
+    p_organization_id => c_org, p_actor_id => c_employee,
+    p_operation_id => '44700000-0000-0000-0000-000000000025',
+    p_request_hash => repeat('b', 64), p_action => 'start',
+    p_segment_kind => 'work', p_allocation_kind => 'unallocated',
+    p_captured_at => v_added_from + interval '10 hours', p_sent_at => now()
+  );
+  if v_result->>'outcome' is distinct from 'active'
+  then raise exception 'a late offline clock-in after the added time was refused'; end if;
+end;
+$$;
+
 reset role;
 do $$
 declare
@@ -248,7 +303,7 @@ declare
     where oid = 'app_private.transition_time_activity'::regproc
   );
 begin
-  -- Part 2's recorded late clock-in ran in the first organization only, so
+  -- The recorded late clock-ins of parts 2 and 3 ran in the first organization only, so
   -- only the read's own lock holds the second organization's row.
   if not exists (
     select 1

@@ -1,0 +1,418 @@
+// Time added to a day that already holds time (werk-flow/werkflow-planning#1156), in the world of
+// time-correction-day-world.ts: a Zeitkorrektur, „Zeit nachtragen“, their approval and the calendar's
+// deletion, through the real actions. Prints the answers and the minutes of every case as JSON.
+import assert from 'node:assert/strict';
+import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
+import type { TimeEntryType } from '@/lib/time-tracking/types';
+import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
+import { ORGANIZATION_A } from './action-boundary-world';
+import {
+  approveLatest,
+  as,
+  at,
+  boundary,
+  clock,
+  emptyDay,
+  endAt,
+  goTo,
+  minutes,
+  newId,
+  now,
+  onThePhone,
+  onTheWeb,
+  rowsOf,
+  startAt,
+  text,
+  weekEntries,
+  workerId,
+  world,
+  type Submission,
+} from './time-correction-day-world';
+
+const { addManualEntry, deleteEntriesBatch } = await import('@/lib/time-tracking/entry-write-actions');
+const { reviewEntries } = await import('@/lib/time-tracking/review-actions');
+
+/** The table's defaults for what an insert leaves out. */
+function storeDefaults(): void {
+  for (const row of rowsOf('time_entries')) {
+    row.operation_id ??= null;
+    row.created_at ??= now();
+    row.updated_at ??= now();
+  }
+}
+
+/** What happens after the approval checked the days and before the database function saves it. */
+let beforeReview: (() => Promise<void>) | null = null;
+const correctionFunctions = world.rpc;
+world.rpc = async (call) => {
+  const named = call.args.p_entry_ids;
+  if (call.name !== 'review_time_entries' && call.name !== 'delete_time_entries')
+    return correctionFunctions(call);
+  assert.ok(Array.isArray(named));
+  const meanwhile = beforeReview;
+  beforeReview = null;
+  await meanwhile?.();
+  if (call.name === 'review_time_entries')
+    for (const row of rowsOf('time_entries').filter(({ id }) => named.includes(id)))
+      row.status = call.args.p_decision;
+  else world.tables.time_entries = rowsOf('time_entries').filter(({ id }) => !named.includes(id));
+  return { data: named.length, error: null };
+};
+
+type Entry = readonly [TimeEntryType, string];
+
+/** Clock entries from before live capture; a time may carry a millisecond offset. */
+function older(...entries: ReadonlyArray<readonly [TimeEntryType, string, number?]>): void {
+  for (const [entry_type, time, offset = 0] of entries)
+    rowsOf('time_entries').push({
+      id: newId(),
+      organization_id: ORGANIZATION_A,
+      user_id: workerId,
+      entry_type,
+      timestamp: new Date(Date.parse(at(time)) + offset).toISOString(),
+      is_manual: false,
+      job_id: null,
+      status: 'approved',
+      operation_id: null,
+      created_at: at('00:00'),
+      updated_at: at('00:00'),
+      reviewed_by: null,
+      reviewed_at: null,
+    });
+}
+
+const added = (...entries: Entry[]): Submission => ({
+  kind: 'missed_clock',
+  source: null,
+  proposedFacts: entries.map(([entryType, time]) => boundary(entryType, time, { activityKind: 'work' })),
+});
+const work = (from: string, until: string): Submission => added(['clock_in', from], ['clock_out', until]);
+
+/** Files a correction and, when it is accepted, approves it. */
+async function file(time: string, submission: Submission, filing = onTheWeb): Promise<string> {
+  goTo(time);
+  as('employee');
+  const answer = String(await filing(submission));
+  return answer === 'accepted' ? approveLatest() : answer;
+}
+
+/** Corrects the one entry the week lists at that time. */
+async function correctAt(
+  time: string,
+  [entryType, listedAt]: Entry,
+  change: Pick<Submission, 'kind' | 'proposedFacts'>,
+): Promise<string> {
+  goTo(time);
+  const entry = (await weekEntries()).find(
+    (listed) =>
+      listed.entryType === entryType &&
+      Math.abs(Date.parse(listed.timestamp) - Date.parse(at(listedAt))) < 1000,
+  );
+  const source = entry && entryCorrectionSource(entry);
+  assert.ok(source, `the week lists no ${entryType} at ${listedAt}`);
+  return file(time, { ...change, source });
+}
+const removal = { kind: 'delete' as const, proposedFacts: [] };
+const breakEndAt = (time: string) => ({
+  kind: 'edit' as const,
+  proposedFacts: [boundary('break_end', time)],
+});
+
+type ByHand = Awaited<ReturnType<typeof addManualEntry>>;
+
+/** „Zeit nachtragen“ by the person at a time of the day. */
+async function byHand(time: string, ...entries: Entry[]): Promise<ByHand> {
+  goTo(time);
+  as('employee');
+  const result = await addManualEntry({
+    organizationId: ORGANIZATION_A,
+    targetUserId: workerId,
+    entries: entries.map(([entryType, wallTime]) => ({ entryType, timestamp: at(wallTime) })),
+  });
+  storeDefaults();
+  return result;
+}
+
+async function decide(filed: ByHand, decision: 'approved' | 'rejected'): Promise<string> {
+  if (!filed.success) return filed.error;
+  as('admin');
+  const review = await reviewEntries(
+    filed.entries.map(({ id }) => id),
+    decision,
+  );
+  return review.success ? decision : review.error;
+}
+
+/** The office deletes one block of the calendar's day. */
+async function deleteBlock(index: number): Promise<string> {
+  goTo('34:00');
+  const block = calculateCalendarWorkBlocks(await weekEntries())[index];
+  assert.ok(block);
+  as('admin');
+  const result = await deleteEntriesBatch(block.sourceEntries.map(({ id }) => id));
+  return result.success ? 'deleted' : result.error;
+}
+
+const shiftSince = async (start: string): Promise<void> => {
+  await clock(start, 'start', 'work');
+  await clock('08:00', 'switch', 'break');
+  await clock('08:30', 'switch', 'work');
+};
+const FORGOTTEN = [
+  ['clock_in', '06:00'],
+  ['break_start', '08:00'],
+  ['break_end', '08:30'],
+] as const;
+/** The day the older rule accepted: the work after the break has no end. */
+const FAULTY = [...FORGOTTEN, ['clock_in', '11:00'], ['clock_out', '12:00']] as const;
+const LIVE_DAY = async (): Promise<void> => {
+  await shiftSince('06:00');
+  await clock('15:00', 'end');
+};
+/** What the former clock wrote when work resumed on another job. */
+const formerPair = (): void => older(...FORGOTTEN, ['clock_in', '08:30', 1], ['clock_out', '10:00']);
+
+type Case = () => Promise<unknown>;
+const cases: Record<string, Case> = {
+  'added inside running work after a break': async () => {
+    await shiftSince('06:00');
+    const answer = await file('13:00', work('11:00', '12:00'));
+    await clock('15:00', 'end');
+    return answer;
+  },
+  'added inside a running break': async () => {
+    await clock('06:00', 'start', 'work');
+    await clock('08:00', 'switch', 'break');
+    const answer = await file('13:00', work('11:00', '12:00'));
+    await clock('15:00', 'end');
+    return answer;
+  },
+  'added inside a clocked break': async () => {
+    await LIVE_DAY();
+    return file('16:00', work('08:05', '08:25'));
+  },
+  'added inside the break of an older day': async () => {
+    older(...FORGOTTEN, ['clock_out', '10:00']);
+    return file('34:00', work('08:05', '08:25'));
+  },
+  'a start alone on a past day': async () => {
+    older(['clock_in', '06:00'], ['clock_out', '10:00']);
+    return file('34:00', added(['clock_in', '11:00']));
+  },
+  'added after a forgotten end of an older day': async () => {
+    older(...FORGOTTEN);
+    return file('34:00', work('11:00', '12:00'));
+  },
+  'the forgotten end added': async () => {
+    older(...FORGOTTEN);
+    return file('34:00', added(['clock_out', '10:00']));
+  },
+  'by hand inside running work': async () => {
+    await shiftSince('06:00');
+    const answer = await decide(
+      await byHand('13:00', ['clock_in', '11:00'], ['clock_out', '12:00']),
+      'approved',
+    );
+    await clock('15:00', 'end');
+    return answer;
+  },
+  'by hand inside ended work': async () => {
+    await LIVE_DAY();
+    return decide(await byHand('16:00', ['clock_in', '11:00'], ['clock_out', '12:00']), 'approved');
+  },
+  'by hand inside a clocked break': async () => {
+    await LIVE_DAY();
+    return decide(await byHand('16:00', ['clock_in', '08:05'], ['clock_out', '08:25']), 'approved');
+  },
+  'by hand, a clock-out alone inside running work': async () => {
+    await clock('06:00', 'start', 'work');
+    const answer = await decide(await byHand('13:00', ['clock_out', '11:00']), 'approved');
+    await clock('15:00', 'end');
+    return answer;
+  },
+  'by hand beside clocked work': async () => {
+    await LIVE_DAY();
+    return decide(await byHand('18:00', ['clock_in', '16:00'], ['clock_out', '17:00']), 'approved');
+  },
+  'by hand, filed before this rule, over clocked work': async () => {
+    await LIVE_DAY();
+    older(['clock_in', '11:00'], ['clock_out', '12:00']);
+    const rows = rowsOf('time_entries');
+    for (const row of rows) Object.assign(row, { status: 'pending', is_manual: true });
+    goTo('16:00');
+    as('admin');
+    const ids = rows.map(({ id }) => text(id));
+    const approval = await reviewEntries(ids, 'approved');
+    assert.ok(!approval.success);
+    const rejection = await reviewEntries(ids, 'rejected');
+    return [approval.error, rejection.success ? 'rejected' : rejection.error];
+  },
+  'by hand, over work clocked between the check and the approval': async () => {
+    const filed = await byHand('12:00', ['clock_in', '09:00'], ['clock_out', '10:00']);
+    beforeReview = async () => {
+      await clock('09:30', 'start', 'work');
+      await clock('11:00', 'end');
+    };
+    return decide(filed, 'approved');
+  },
+  'a clock-out by hand rejected after later time was approved': async () => {
+    older(...FORGOTTEN);
+    const end = await byHand('13:00', ['clock_out', '10:00']);
+    const later = await byHand('13:05', ['clock_in', '11:00'], ['clock_out', '12:00']);
+    return [await decide(later, 'approved'), await decide(end, 'rejected')];
+  },
+  'the same without a break': async () => {
+    older(['clock_in', '06:00']);
+    const end = await byHand('13:00', ['clock_out', '10:00']);
+    const later = await byHand('13:05', ['clock_in', '11:00'], ['clock_out', '12:00']);
+    return [await decide(later, 'approved'), await decide(end, 'rejected')];
+  },
+  'the resumed block deleted in the calendar': async () => {
+    older(
+      ...FORGOTTEN,
+      ['clock_in', '08:30', 1],
+      ['clock_out', '10:00'],
+      ['clock_in', '11:00'],
+      ['clock_out', '12:00'],
+    );
+    return deleteBlock(1);
+  },
+  'an older start left open the day before': async () => {
+    older(['clock_in', '06:00'], ['clock_in', '30:00'], ['clock_out', '31:00']);
+  },
+  'a faulty day': async () => older(...FAULTY),
+  'a faulty day, its later work ends later': async () => {
+    older(...FAULTY);
+    return correctAt('34:00', ['clock_out', '12:00'], endAt('12:30'));
+  },
+  'a faulty day, its start earlier': async () => {
+    older(...FAULTY);
+    return correctAt('34:00', ['clock_in', '06:00'], startAt('05:30'));
+  },
+  'a faulty day, other time added': async () => {
+    older(...FAULTY);
+    return file('34:00', work('13:00', '14:00'));
+  },
+  'a faulty day, time added before its later work: the fault moves': async () => {
+    older(...FAULTY);
+    return file('34:00', work('09:00', '10:00'));
+  },
+  'a faulty day, its later work deleted, then its end added': async () => {
+    older(...FAULTY);
+    return [
+      await correctAt('34:00', ['clock_in', '11:00'], removal),
+      await correctAt('34:10', ['clock_out', '12:00'], endAt('10:00')),
+    ];
+  },
+  'the pair of the former clock': async () => formerPair(),
+  'the pair of the former clock, its break end alone': async () => {
+    formerPair();
+    return correctAt('34:00', ['break_end', '08:30'], breakEndAt('08:15'));
+  },
+  'the pair of the former clock, its second start deleted first': async () => {
+    formerPair();
+    return [
+      await correctAt('34:00', ['clock_in', '08:30'], removal),
+      await correctAt('34:10', ['break_end', '08:30'], breakEndAt('08:45')),
+    ];
+  },
+  'work added at an older break end': async () => {
+    older(...FORGOTTEN);
+    return file('34:00', work('08:30', '10:00'));
+  },
+  'work added at an older break end, and deleted again': async () => {
+    older(...FORGOTTEN);
+    return [
+      await file('34:00', work('08:30', '10:00')),
+      await correctAt('34:10', ['clock_in', '08:30'], removal),
+    ];
+  },
+  'work added at an older break end, and the break end moved the long way': async () => {
+    older(...FORGOTTEN);
+    return [
+      await file('34:00', work('08:30', '10:00')),
+      await correctAt('34:10', ['break_end', '08:30'], breakEndAt('08:45')),
+      await correctAt('34:20', ['clock_in', '08:30'], removal),
+      await correctAt('34:30', ['break_end', '08:30'], breakEndAt('08:45')),
+      await file('34:40', work('08:45', '10:00')),
+    ];
+  },
+};
+
+/** Every order in which the missing ends of a day can be added. */
+const orders = (ends: readonly string[]): string[][] =>
+  ends.length === 0
+    ? [[]]
+    : ends.flatMap((end) => orders(ends.filter((other) => other !== end)).map((rest) => [end, ...rest]));
+/** A day with that many ends missing after a break, each stretch 60 minutes of work, 30 of break, then open. */
+function dayWithMissingEnds(count: number): string[] {
+  const hours = Array.from({ length: count }, (_, index) => 4 + index * 4);
+  const clockTime = (hour: number, minute = '00') => `${String(hour).padStart(2, '0')}:${minute}`;
+  for (const hour of hours)
+    older(
+      ['clock_in', clockTime(hour)],
+      ['break_start', clockTime(hour + 1)],
+      ['break_end', clockTime(hour + 1, '30')],
+    );
+  older(['clock_in', clockTime(4 + count * 4)], ['clock_out', clockTime(5 + count * 4)]);
+  return hours.map((hour) => clockTime(hour + 2));
+}
+
+const results: Record<string, unknown> = {};
+async function play(name: string, run: Case): Promise<void> {
+  world.tables = emptyDay();
+  const answer = (await run()) ?? null;
+  const { week, zeitkonto, blockedBy } = await minutes();
+  // The former clock wrote a second start one millisecond late, which no screen shows.
+  for (const counted of [week, zeitkonto]) counted.work = Math.round(counted.work);
+  results[name] = { answer, week, zeitkonto, blockedBy };
+}
+for (const [name, run] of Object.entries(cases)) await play(name, run);
+
+const repairs: Record<string, unknown> = {};
+for (const count of [1, 2, 3]) {
+  world.tables = emptyDay();
+  for (const order of orders(dayWithMissingEnds(count))) {
+    world.tables = emptyDay();
+    dayWithMissingEnds(count);
+    const steps = [];
+    for (const end of order) {
+      const answer = await file('34:00', added(['clock_out', end]));
+      const { week, zeitkonto, blockedBy } = await minutes();
+      steps.push([answer, week.work, zeitkonto.work, blockedBy.join()]);
+    }
+    repairs[order.join(' ')] = steps;
+  }
+}
+
+/** Time ahead: `filed` at 13:00, and a request stored before the rule approved at 13:00 and at 18:00. */
+const ahead: Record<string, unknown> = {};
+for (const [name, submission] of Object.entries({
+  'later that day': work('16:00', '17:00'),
+  'five minutes ahead': work('12:00', '13:05'),
+  'more than five minutes ahead': work('12:00', '13:06'),
+})) {
+  world.tables = emptyDay();
+  goTo('13:00');
+  as('employee');
+  const web = await onTheWeb(submission);
+  world.tables = emptyDay();
+  goTo('13:00');
+  const phone = await onThePhone(submission);
+  world.tables = emptyDay();
+  goTo('18:00');
+  as('employee');
+  assert.equal(await onTheWeb(submission), 'accepted');
+  goTo('13:00');
+  const early = await approveLatest();
+  goTo('18:00');
+  ahead[name] = { web, phone, early, later: early === 'approved' ? early : await approveLatest() };
+}
+world.tables = emptyDay();
+await shiftSince('06:00');
+ahead['beside running work, within the tolerance'] = await file('13:00', work('13:02', '13:04'));
+world.tables = emptyDay();
+older(['clock_in', '08:00'], ['clock_out', '17:00']);
+ahead['a kept end that is still to come'] = await correctAt('13:00', ['clock_in', '08:00'], startAt('07:30'));
+
+process.stdout.write(JSON.stringify({ results, repairs, ahead }));

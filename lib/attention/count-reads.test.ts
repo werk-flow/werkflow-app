@@ -162,7 +162,7 @@ test.skipIf(ISOLATED)('the attention count read cases pass in an isolated proces
     `${stdout}
 ${stderr}`,
   ).toBe(0);
-  expect(stderr).toContain('12 pass');
+  expect(stderr).toContain('13 pass');
 });
 
 if (ISOLATED) {
@@ -296,6 +296,43 @@ if (ISOLATED) {
         expect(managerSetOrganizations).toEqual([ORG]);
       } finally {
         overdueJobs = [];
+      }
+    });
+
+    test('a submitted time is a task of the approver of that person’s role, and adds only the names', async () => {
+      const COLLEAGUE = '3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c';
+      const FITTER = '4a3b2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d';
+      const LEAVER = '5b4c3d2e-1f0a-4b9c-8d8e-7f6a5b4c3d2e';
+      const [ownMembership] = rowsOf('organization_members');
+      seededRows = {
+        // Whoever left the organization keeps the entry and has no membership.
+        time_entries: [USER, COLLEAGUE, FITTER, LEAVER].map((userId, index) => ({
+          id: `6c5d4e3f-2a1b-4c0d-9e8f-7a6b5c4d3e2${index}`,
+          organization_id: ORG,
+          user_id: userId,
+          entry_type: 'clock_in',
+          status: 'pending',
+          timestamp: '2025-01-02T07:00:00Z',
+          created_at: `2025-01-02T08:0${index}:00Z`,
+          job_id: null,
+        })),
+      };
+      const membersSeenBy = (viewerRole: Role) => [
+        { ...ownMembership, role: viewerRole },
+        { ...ownMembership, user_id: COLLEAGUE, role: 'buero' },
+        { ...ownMembership, user_id: FITTER, role: 'employee' },
+      ];
+      try {
+        seededRows.organization_members = membersSeenBy('buero');
+        const buero = await readAs('buero', getAttentionCounts);
+        expect(buero.result).toMatchObject({ success: true, counts: { actionableCount: 1 } });
+        // The roles come from the responsibility read the derivation holds already.
+        expect(buero.queries).toEqual([...MANAGER_COUNT_QUERIES, 'profiles'].sort());
+        seededRows.organization_members = membersSeenBy('admin');
+        const admin = await readAs('admin', getAttentionCounts);
+        expect(admin.result).toMatchObject({ success: true, counts: { actionableCount: 2 } });
+      } finally {
+        seededRows = {};
       }
     });
 

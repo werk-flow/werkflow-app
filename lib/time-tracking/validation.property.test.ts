@@ -1,9 +1,14 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
+import { AFTER_ALL } from '@/lib/testing/time-correction-arbitraries';
+import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
+import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
+import { compareTimeEntries } from './entry-order';
 import type { TimeEntry, TimeEntryType } from './types';
 import type { TimeValidationCode } from './validation-messages';
 import { validateDayEntrySequence, validateManualEntries } from './validation';
+import { calculateBreakSessions, calculateWorkSessions } from './work-sessions';
 
 // Property tests (docs/technical/testing.md, "Property tests"). The rules come from
 // docs/features/time-tracking.md, "Manual entries" and "Added time as a timeline": every entry
@@ -116,7 +121,60 @@ describe('A day’s entry sequence', () => {
   });
 });
 
+/** What the week counts for the entries of one day, and what the Zeitkonto counts. */
+const minutesOf = (entries: TimeEntry[]) => {
+  const week = (sessions: readonly { durationMinutes: number | null }[]) =>
+    sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
+  const account = (onBreak: boolean) =>
+    buildLegacyIntervals(entries, 'record')
+      .filter(({ activityKind }) => (activityKind === 'break') === onBreak)
+      .reduce(
+        (sum, { startedAt, endedAt }) => sum + (Date.parse(endedAt) - Date.parse(startedAt)) / MINUTE_MS,
+        0,
+      );
+  return {
+    week: { work: week(calculateWorkSessions(entries)), rest: week(calculateBreakSessions(entries)) },
+    zeitkonto: { work: account(false), rest: account(true) },
+  };
+};
+
 describe('A manual pair of clock-in and clock-out', () => {
+  test('that is taken counts the same in the week and the Zeitkonto, or a missing end blocks', () => {
+    fc.assert(
+      fc.property(
+        dayWithPlaceArbitrary,
+        fc.integer({ min: 1, max: 90 }),
+        fc.boolean(),
+        ([day, index, share], minutes, beforeTheDay) => {
+          // Every shift but the last lost its clock-out.
+          const recorded = day.entries.filter(
+            ({ entryType }, place) => entryType !== 'clock_out' || place === day.entries.length - 1,
+          );
+          const [base, next] = [day.entries[index], day.entries[index + 1]];
+          if (!base) throw new Error('index within the day');
+          const from = Date.parse(base.timestamp);
+          const span = (next ? Date.parse(next.timestamp) : from + 60 * MINUTE_MS) - from;
+          // Time after a missing end is refused, so half of the pairs lie before all of the day.
+          const [first] = day.entries;
+          const start =
+            beforeTheDay && first
+              ? Date.parse(first.timestamp) - (minutes + 1) * MINUTE_MS
+              : from + Math.floor((span * share) / MINUTE_MS) * MINUTE_MS;
+          const pair = (['clock_in', 'clock_out'] as const).map((entryType, end) => ({
+            entryType,
+            timestamp: new Date(start + end * minutes * MINUTE_MS).toISOString(),
+          }));
+          if (!validateManualEntries(recorded, pair).valid) return;
+          const added = pair.map(({ entryType, timestamp }) => extra(base, entryType, Date.parse(timestamp)));
+          const taken = [...recorded, ...added].sort(compareTimeEntries);
+          if (hasUnclosedLegacySequence(taken, AFTER_ALL)) return;
+          const { week, zeitkonto } = minutesOf(taken);
+          expect(week).toEqual(zeitkonto);
+        },
+      ),
+    );
+  });
+
   test('is refused inside recorded work and taken in a free gap of the same day', () => {
     fc.assert(
       fc.property(dayWithPlaceArbitrary, ([day, index]) => {

@@ -103,8 +103,11 @@ async function runFixture(): Promise<void> {
         table === 'time_entries' && database.refusesEntryWrites
           ? refusingWrites(admin.from(table))
           : admin.from(table),
-      rpc: async (name: string, args?: Record<string, unknown>) =>
-        database.refusesEntryWrites ? triggerRefusal : admin.rpc(name, args),
+      // The trigger refuses writes only: the read of approved corrections still answers.
+      rpc: (name: string, args?: Record<string, unknown>) =>
+        database.refusesEntryWrites && name !== 'read_time_correction_applications'
+          ? Promise.resolve(triggerRefusal)
+          : admin.rpc(name, args),
     };
   };
 

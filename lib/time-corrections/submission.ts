@@ -378,11 +378,5 @@ export async function proposeSubmission(input: {
     ...merged.snapshot,
     facts: splitCorrectionFactsAtMidnight(merged.snapshot.facts),
   };
-  if (
-    submission.calendarAdjustment &&
-    proposed.facts.some((fact) => Date.parse(fact.timestamp) > Date.now())
-  ) {
-    return { success: false, error: 'future_timestamp' };
-  }
   return { success: true, before, proposed, sources };
 }

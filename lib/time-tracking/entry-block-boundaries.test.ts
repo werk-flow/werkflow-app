@@ -444,6 +444,33 @@ async function runFixture(): Promise<void> {
   });
   setSystemTime();
 
+  // Work that started again later than its break ended lacks an end. The block stays correctable, and
+  // no save leaves another end out.
+  const resumedAt = (time: string) => {
+    reset();
+    tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_in', `2026-07-15T${time}:00.000Z`));
+  };
+  resumedAt('11:00');
+  assert.deepEqual(await save({ changes: [{ id: clockOut, timestamp: '2026-07-15T14:10:00.000Z' }] }), {
+    success: true,
+  });
+  resumedAt('10:30');
+  await expectRefusal(
+    {
+      entries: [
+        ...recordedEntries()
+          .slice(0, 4)
+          .map(({ id }) => id),
+        uuid(4, 7),
+      ].map((id) => ({
+        id,
+        version: VERSION,
+      })),
+      changes: [{ id: uuid(4, 7), timestamp: '2026-07-15T10:31:00.000Z' }],
+    },
+    'sequence_clock_in_while_open',
+  );
+
   // Stamped work that ended in a break: the break is free for the block.
   reset();
   tables.time_segments = [
