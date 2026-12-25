@@ -41,7 +41,7 @@ export const ownClockSchema = z.strictObject({
   recoveryReason: z.string().nullable(),
   /** The recorded start of the shift, which an approved correction does not move. */
   clockInTime: instantSchema.nullable(),
-  /** Since when the running activity counts, with an approved correction of its start applied. */
+  /** Since when the running activity counts. An approved correction of its start moves it on a `canonical` clock only. */
   statusStartedAt: instantSchema.nullable(),
   currentActivity: timeActivitySelectionSchema.nullable(),
   currentJob: clockJobSchema.nullable(),
