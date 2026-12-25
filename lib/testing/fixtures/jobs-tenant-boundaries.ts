@@ -6,6 +6,7 @@
 // organization B. A refused call writes nothing.
 import { setSystemTime } from 'bun:test';
 import assert from 'node:assert/strict';
+import type { JobStatus } from '@/lib/jobs/types';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
 import { databaseSnapshot } from './workforce-boundary-support';
 
@@ -35,7 +36,9 @@ const finishedJobId = '8a000000-0000-4000-8000-000000000014';
 const timedSpanJobId = '8a000000-0000-4000-8000-000000000015';
 const allDaySpanJobId = '8a000000-0000-4000-8000-000000000016';
 const summerJobId = '8a000000-0000-4000-8000-000000000017';
-const ownClientJob = (id: string, status = 'nicht_begonnen') => ({
+const midnightAllDayJobId = '8a000000-0000-4000-8000-000000000018';
+const midnightTimedJobId = '8a000000-0000-4000-8000-000000000019';
+const ownClientJob = (id: string, status: JobStatus = 'nicht_bearbeitet') => ({
   id,
   organization_id: ORGANIZATION_A,
   client_id: ownClientId,
@@ -109,6 +112,9 @@ const world = installActionWorld({
     // 01:30 in Berlin in summer time.
     visit(summerJobId, { start_at: '2027-06-30T23:30:00.000Z', end_at: '2027-07-01T04:00:00.000Z' }),
     visit(summerJobId, { start_date: '2027-07-01', end_date_exclusive: '2027-07-02' }),
+    // Both end with the 19th in Berlin.
+    visit(midnightAllDayJobId, { start_date: '2026-12-19', end_date_exclusive: '2026-12-20' }),
+    visit(midnightTimedJobId, { start_at: '2026-12-19T19:00:00.000Z', end_at: '2026-12-19T23:00:00.000Z' }),
     visit(finishedJobId, timed('2026-12-15', '06:30', '14:15')),
     visit(foreignJobId, timed('2026-12-15', '06:30', '14:15'), { organization_id: ORGANIZATION_B }),
   ],
@@ -120,6 +126,8 @@ const world = installActionWorld({
 const { createJob, getJobsForClient, getJobsForMember, getNextJobNumber, getParkedJobs } = await import(
   '@/lib/jobs/actions'
 );
+const { readNextVisits } = await import('@/lib/jobs/next-visits');
+const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
 const {
   createProjectInstructionItem,
   getJobInstructionItems,
@@ -193,6 +201,25 @@ assert.deepEqual(ownWork.nextVisits, {
   [allDaySpanJobId]: { date: '2026-12-08', endDate: '2026-12-11', startAt: null, endAt: null },
   [summerJobId]: { date: '2027-07-01', endDate: '2027-07-01', startAt: null, endAt: null },
 });
+// Midnight passes while the visits are read: two that end with the day are both still there or both over.
+const midnightVisits = async (instant: string) => {
+  let clock = Date.parse(instant);
+  const RealDate = Date;
+  globalThis.Date = new Proxy(RealDate, {
+    construct: (target, args) => (args.length === 0 ? new target(clock++) : Reflect.construct(target, args)),
+  });
+  try {
+    const jobIds = [midnightAllDayJobId, midnightTimedJobId];
+    return Object.keys((await readNextVisits(createSupabaseAdminClient(), ORGANIZATION_A, jobIds)) ?? {});
+  } finally {
+    globalThis.Date = RealDate;
+  }
+};
+assert.deepEqual((await midnightVisits('2026-12-19T22:59:59.999Z')).toSorted(), [
+  midnightAllDayJobId,
+  midnightTimedJobId,
+]);
+assert.deepEqual(await midnightVisits('2026-12-19T23:00:00.000Z'), []);
 // Visits that could not be read never read as "no visit", and the work itself stays.
 world.failingTables.add('planning_occurrences');
 const withoutVisits = await getJobsForClient(ownClientId);

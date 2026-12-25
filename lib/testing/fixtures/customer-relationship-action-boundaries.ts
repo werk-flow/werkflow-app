@@ -140,17 +140,53 @@ world.rpc = ({ name }) => {
   else world.tables.client_communication_preferences = [preferenceRow];
   return { data: null, error: { message: 'The operation timed out.' } };
 };
+// The form sends every note it shows, the empty ones too, and the database keeps those as null.
+const settingsAsSent = {
+  preferredContactId: undefined,
+  preferredChannel: 'email',
+  doNotContactInstruction: '',
+  contactTimeNote: '',
+  languageNote: ' ',
+  accessibilityNote: '',
+  sourceNote: '',
+} as const;
+const preferenceAsSent = { ...preference, sourceNote: '' };
 for (const [repeat, answer] of [
   [false, { success: false, error: 'save_failed' }],
   [true, { success: true }],
 ] as const) {
-  assert.deepEqual(
-    await saveCustomerCommunicationSettings(ownClientId, { preferredChannel: 'email' }, repeat),
-    answer,
-  );
-  assert.deepEqual(await saveCustomerCommunicationPreference(ownClientId, preference, repeat), answer);
+  assert.deepEqual(await saveCustomerCommunicationSettings(ownClientId, settingsAsSent, repeat), answer);
+  assert.deepEqual(await saveCustomerCommunicationPreference(ownClientId, preferenceAsSent, repeat), answer);
 }
 assert.deepEqual(history, bothWrites);
+
+// The customer's own number names no Ansprechpartner: the check answers by the customer's rules, and a
+// reasoned exception is stored without one. Without a warning there is nothing to except.
+world.rpc = () => ({ data: null, error: null });
+world.rpcCalls.length = 0;
+const ownNumber = { contactId: null, channel: 'phone', purpose: 'appointment_service' } as const;
+const exception = { ...ownNumber, reason: 'Notdienst' };
+world.tables.client_communication_settings = [];
+world.tables.client_communication_preferences = [];
+assert.deepEqual(await evaluateCustomerCommunicationGuidance(ownClientId, ownNumber), {
+  success: true,
+  data: { state: 'unknown', source: 'unconfigured', warnings: [] },
+});
+assert.deepEqual(await recordCustomerCommunicationException(ownClientId, exception), {
+  success: false,
+  error: 'exception_not_required',
+});
+assert.equal(world.rpcCalls.length, 0);
+world.tables.client_communication_preferences = [{ ...preferenceRow, purpose: 'appointment_service' }];
+assert.deepEqual(await evaluateCustomerCommunicationGuidance(ownClientId, ownNumber), {
+  success: true,
+  data: { state: 'disallowed', source: 'customer', warnings: ['disallowed_channel'] },
+});
+assert.deepEqual(await recordCustomerCommunicationException(ownClientId, exception), { success: true });
+assert.deepEqual(
+  world.rpcCalls.map(({ name, args }) => [name, args.p_contact_id, args.p_warnings, args.p_reason]),
+  [['record_client_communication_exception', null, ['disallowed_channel'], 'Notdienst']],
+);
 
 // Once the follow-up is saved the answer is a success, also when every read behind the write would fail:
 // a reported failure makes the office create it again.

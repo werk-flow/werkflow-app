@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { addLocalDays, formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { logReadErrors } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
@@ -19,8 +19,9 @@ export async function readNextVisits(
   orgId: string,
   jobIds: readonly string[],
 ): Promise<Record<string, NextJobVisit> | null> {
-  const today = getBusinessTodayIso();
-  const now = new Date().toISOString();
+  // One look at the clock: at midnight two could end an all-day visit and a timed one on different days.
+  const now = new Date();
+  const today = formatBerlinLocalDate(now);
   const visits = await readInBatches(jobIds, (ids) =>
     readCompleteRows(
       (from, to) =>
@@ -30,7 +31,7 @@ export async function readNextVisits(
           .eq('organization_id', orgId)
           .in('job_id', [...ids])
           .eq('status', 'scheduled')
-          .or(`end_at.gt.${now},end_date_exclusive.gt.${today}`)
+          .or(`end_at.gt.${now.toISOString()},end_date_exclusive.gt.${today}`)
           .order('id')
           .range(from, to),
       LIST_ROW_CAP,
