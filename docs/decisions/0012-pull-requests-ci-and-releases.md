@@ -127,3 +127,7 @@ This replaces the amendment of 2026-12-23. It held merges at 15,000 job-minutes 
 - **Nobody holds a push because of the minutes.** Avoiding waste stays right: one push per review round, no needless proof branch.
 
 `BUDGET_LINE` in `ops/ci-alert.py` (`werk-flow/werkflow-planning`) holds the current line and the steps so far (werk-flow/werkflow-planning#503).
+
+## Amendment 2026-12-25: Claude Opus reviews while every Codex account is at its limit
+
+The owner decided: "just always try astra across both accounts first and if both of them are currently empty then go for opus 5.6 on high as the reviewer". The instructions, budget and stop rules stay the same, and no kind of PR is split off. Before, review rounds waited for a usage reset. The [`astra-loop` skill](../../.claude/skills/astra-loop/SKILL.md) owns the order.
