@@ -13,6 +13,7 @@ import type {
 } from '@/lib/qualifications/types';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { useRenewedDateFields } from './use-renewed-date-fields';
 
 export type QualificationManagementRecordListState = ReturnType<
   typeof useOptimisticList<EmployeeCapabilityRecord>
@@ -39,7 +40,10 @@ function useQualificationManagementGrantFields() {
     validUntil?: string | undefined;
   }>({});
 
+  const { dateFieldsKey, renewDateFields } = useRenewedDateFields();
+
   const resetGrantForm = () => {
+    renewDateFields();
     setEmployeeRecordId('');
     setCapabilityId('');
     setValidFrom(getBusinessTodayIso());
@@ -82,6 +86,7 @@ function useQualificationManagementGrantFields() {
     setGrantError,
     grantFieldErrors,
     setGrantFieldErrors,
+    dateFieldsKey,
     resetGrantForm,
   };
 }
