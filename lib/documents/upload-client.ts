@@ -88,10 +88,11 @@ export type UploadFailureReason =
   | 'uploader_changed';
 
 /**
- * The upload whose bytes reached storage. A retry first registers these
- * bytes instead of sending the file again, so a registration whose answer
- * got lost never registers the file twice. A new version also keeps its
- * number and the upload's own identity.
+ * The upload a retry continues. The retry first registers its stored bytes
+ * instead of sending the file again, so a registration whose answer got lost
+ * never registers the file twice. A new version also keeps its number and the
+ * upload's own identity, from its ticket on: its transfer may have failed, so
+ * its bytes may be missing.
  */
 export type TransferredUpload = {
   documentId: string;
@@ -271,7 +272,9 @@ export async function uploadWorkArtifactSignatureDirect({
  * Uploads a new version of a document. A retry with the earlier try's
  * `transferred` registers the stored bytes first, like `uploadDocumentDirect`:
  * when the lost answer of the earlier try had saved them, the retry is saved.
- * When another upload saved a version meanwhile, the try is a `version_conflict`.
+ * When another upload saved a version meanwhile, the try is a `version_conflict`,
+ * also when the earlier try stored no bytes: the retry never sends the file as
+ * a later version than the first ticket's.
  */
 export async function uploadDocumentVersionDirect({
   documentId,
@@ -293,7 +296,6 @@ export async function uploadDocumentVersionDirect({
       // The lost answer of the earlier try had saved this upload's version.
       if (result.error === 'already_finalized') return { status: 'saved', saved: null };
       if (result.error !== 'file_missing') return failedUpload(refusalReason(result.error), stored);
-      stored = null;
     }
     const ticketResult = await createDocumentVersionUploadTicket({
       documentId,
@@ -301,11 +303,14 @@ export async function uploadDocumentVersionDirect({
       fileSizeBytes: file.size,
       mimeType: file.type || null,
     });
-    if (!ticketResult.success) return failedUpload(refusalReason(ticketResult.error), null);
-    await putFileWithProgress(ticketResult.ticket.uploadUrl, file, onProgress, signal);
-    const { versionNumber, uploadId, storagePath } = ticketResult.ticket;
+    if (!ticketResult.success) return failedUpload(refusalReason(ticketResult.error), stored);
+    const { versionNumber, uploadId, storagePath, uploadUrl } = ticketResult.ticket;
+    if (stored?.version && stored.version.versionNumber !== versionNumber) {
+      return failedUpload('version_conflict', stored);
+    }
     const version = { versionNumber, uploadId };
     stored = { documentId, version, storagePath };
+    await putFileWithProgress(uploadUrl, file, onProgress, signal);
     const result = await registerVersion(version);
     if (result.success) return { status: 'saved', saved: result.version };
     return failedUpload(refusalReason(result.error), stored);
