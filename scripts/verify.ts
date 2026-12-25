@@ -958,7 +958,7 @@ async function main(): Promise<void> {
   // The run's last line, after the summary and the archive pruning.
   if (heldBack.size)
     console.log(
-      `[verify] NOT A PASS: ${heldBack.size} heavy groups did not run because Boat was unavailable (${boatUnavailable ?? ''}). See the block after the plan.`,
+      `[verify] NOT A PASS: ${heldBack.size} groups did not run because Boat was unavailable (${boatUnavailable ?? ''}). See the block after the plan.`,
     );
 }
 
