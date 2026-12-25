@@ -94,6 +94,13 @@ const listDesktop = {
   components: listControls,
 } as const;
 
+const ownReports = {
+  pattern: 'list-page',
+  375: { rows: ['header', 'results'], components: { results: ['list-row', 'badge'] } },
+  1280: { rows: ['header', 'results'], components: { results: ['badge'] } },
+  1920: { rows: ['header', 'results'], components: { results: ['badge'] } },
+} as const;
+
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
@@ -122,6 +129,8 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     1280: listDesktop,
     1920: listDesktop,
   },
+  'admin-meldungen': ownReports,
+  'employee-meldungen': ownReports,
 };
 
 /** The arrangement a screen shows at a width. */

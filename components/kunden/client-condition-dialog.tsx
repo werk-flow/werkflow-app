@@ -3,18 +3,10 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -59,6 +51,7 @@ function PriceRow({
   onChange,
   onRemove,
   errors,
+  disabled,
 }: {
   row: ConditionPriceRow;
   /** The picked Leistung's label from the version the form was filled from: no read needed for it. */
@@ -66,6 +59,7 @@ function PriceRow({
   onChange: (row: ConditionPriceRow) => void;
   onRemove: () => void;
   errors: Record<string, string | undefined>;
+  disabled: boolean;
 }) {
   // Only a Leistung picked in this dialog reads its label; the picker searches once it opens.
   const search = useJobEntityOptions(
@@ -80,39 +74,53 @@ function PriceRow({
   const leistungId = conditionFieldId.leistung(row.key);
   const priceId = conditionFieldId.price(row.key);
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_auto]">
-      <Field
-        label="Leistung"
-        htmlFor={leistungId}
-        required
-        error={errors[leistungId]}
-        className="col-span-2 sm:col-span-1"
-      >
-        <SearchableSelect
-          id={leistungId}
-          value={row.leistungId}
-          onChange={(value) => onChange({ ...row, leistungId: value })}
-          options={options}
-          onSearchChange={search.onSearchChange}
-          loading={search.loading}
-          loadFailure={search.loadFailure}
-          onLoadMore={search.onLoadMore}
-          placeholder="Leistung wählen…"
-          searchPlaceholder="Nummer oder Name…"
-          emptyMessage="Keine Leistung gefunden"
-        />
-      </Field>
-      <Field label="Preis netto je Einheit" htmlFor={priceId} required error={errors[priceId]}>
-        <Input
-          kind={AMOUNT_KIND}
-          value={row.price}
-          onChange={(event) => onChange({ ...row, price: event.target.value })}
-          placeholder="0,00"
-        />
-      </Field>
-      <Button type="button" size="icon" label="Eigenen Preis entfernen" variant="ghost" onClick={onRemove}>
-        <Trash2 className="size-4" />
-      </Button>
+    <li>
+      <FormPair>
+        <Field density="form" label="Leistung" htmlFor={leistungId} required error={errors[leistungId]}>
+          <SearchableSelect
+            id={leistungId}
+            disabled={disabled}
+            value={row.leistungId}
+            onChange={(value) => onChange({ ...row, leistungId: value })}
+            options={options}
+            onSearchChange={search.onSearchChange}
+            loading={search.loading}
+            loadFailure={search.loadFailure}
+            onLoadMore={search.onLoadMore}
+            placeholder="Leistung wählen…"
+            searchPlaceholder="Nummer oder Name…"
+            emptyMessage="Keine Leistung gefunden"
+          />
+        </Field>
+        <Field
+          density="form"
+          label="Preis netto je Einheit"
+          htmlFor={priceId}
+          required
+          error={errors[priceId]}
+        >
+          {/* In the field, so an error below it does not move the button off the input's line. */}
+          <div className="flex gap-2">
+            <Input
+              kind={AMOUNT_KIND}
+              disabled={disabled}
+              value={row.price}
+              onChange={(event) => onChange({ ...row, price: event.target.value })}
+              placeholder="0,00"
+            />
+            <Button
+              type="button"
+              size="icon"
+              label="Eigenen Preis entfernen"
+              variant="ghost"
+              disabled={disabled}
+              onClick={onRemove}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
+        </Field>
+      </FormPair>
     </li>
   );
 }
@@ -121,12 +129,15 @@ type FormPartProps = {
   form: ConditionForm;
   onChange: (form: ConditionForm) => void;
   errors: Record<string, string | undefined>;
+  /** While the save runs, no control takes an edit the save would not carry. */
+  disabled: boolean;
 };
 
 /** The first day the new version applies. */
-function ValidFromField({ form, onChange, errors, disabled }: FormPartProps & { disabled: boolean }) {
+function ValidFromField({ form, onChange, errors, disabled }: FormPartProps) {
   return (
     <Field
+      density="form"
       label="Gültig ab"
       htmlFor={conditionFieldId.validFrom}
       required
@@ -135,7 +146,6 @@ function ValidFromField({ form, onChange, errors, disabled }: FormPartProps & { 
       <DatePicker
         id={conditionFieldId.validFrom}
         ariaLabel="Gültig ab"
-        // Its date segments are no native inputs: the fieldset does not disable them.
         disabled={disabled}
         value={parseIsoLocalDate(form.validFrom)}
         // The picker answers the local midnight of the chosen day: keep that calendar day.
@@ -146,18 +156,24 @@ function ValidFromField({ form, onChange, errors, disabled }: FormPartProps & { 
 }
 
 /** A discount in percent on the list price per kind of line. */
-function DiscountFields({ form, onChange, errors }: FormPartProps) {
+function DiscountFields({ form, onChange, errors, disabled }: FormPartProps) {
   return (
-    <fieldset className="space-y-3">
-      <legend className="text-sm font-medium">Rabatt auf den Listenpreis in Prozent</legend>
-      <div className="grid gap-3 sm:grid-cols-3">
+    <>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-x-6">
         {CONDITION_LINE_KINDS.map((kind) => {
           const id = conditionFieldId.discount(kind);
           return (
-            <Field key={kind} label={CONDITION_LINE_KIND_LABELS[kind]} htmlFor={id} error={errors[id]}>
+            <Field
+              key={kind}
+              density="form"
+              label={CONDITION_LINE_KIND_LABELS[kind]}
+              htmlFor={id}
+              error={errors[id]}
+            >
               <Input
                 inputMode="decimal"
                 autoComplete="off"
+                disabled={disabled}
                 value={form.discounts[kind]}
                 onChange={(event) =>
                   onChange({ ...form, discounts: { ...form.discounts, [kind]: event.target.value } })
@@ -168,11 +184,11 @@ function DiscountFields({ form, onChange, errors }: FormPartProps) {
           );
         })}
       </div>
-      <p className="text-sm text-muted-foreground">
+      <p className="text-action text-muted-foreground">
         Material sind Artikel. Arbeit und Anfahrt sind Leistungen dieser Art; andere Leistungen bekommen
         keinen Rabatt.
       </p>
-    </fieldset>
+    </>
   );
 }
 
@@ -181,6 +197,7 @@ function OwnPriceFields({
   form,
   onChange,
   errors,
+  disabled,
   newest,
 }: FormPartProps & { newest: CustomerCondition | null }) {
   const labels = new Map(
@@ -194,11 +211,10 @@ function OwnPriceFields({
         : form.prices.filter((row) => row.key !== key),
     });
   return (
-    <fieldset className="space-y-3">
-      <legend className="text-sm font-medium">Eigene Preise für Leistungen</legend>
-      <p className="text-sm text-muted-foreground">Ein eigener Preis ersetzt Listenpreis und Rabatt.</p>
+    <>
+      <p className="text-action text-muted-foreground">Ein eigener Preis ersetzt Listenpreis und Rabatt.</p>
       {form.prices.length > 0 && (
-        <ul className="space-y-3">
+        <ul className="grid grid-cols-1 gap-4 md:gap-4.5">
           {form.prices.map((row) => (
             <PriceRow
               key={row.key}
@@ -207,6 +223,7 @@ function OwnPriceFields({
               onChange={(next) => setRow(row.key, next)}
               onRemove={() => setRow(row.key, null)}
               errors={errors}
+              disabled={disabled}
             />
           ))}
         </ul>
@@ -216,6 +233,8 @@ function OwnPriceFields({
           type="button"
           variant="outline"
           size="sm"
+          className="justify-self-start"
+          disabled={disabled}
           onClick={() =>
             onChange({
               ...form,
@@ -227,11 +246,11 @@ function OwnPriceFields({
           Eigenen Preis hinzufügen
         </Button>
       ) : (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-action text-muted-foreground">
           Ein Stand hat höchstens {MAX_CONDITION_LEISTUNG_PRICES} eigene Preise.
         </p>
       )}
-    </fieldset>
+    </>
   );
 }
 
@@ -270,8 +289,7 @@ export function ClientConditionDialog({
   const parsed = parseConditionForm(form);
   const errors = attempted && !parsed.ok ? parsed.errors : {};
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (!parsed.ok) {
       focusFirstInvalidField(parsed.errors);
@@ -295,36 +313,32 @@ export function ClientConditionDialog({
       setError(result ? describeFailure(result.error, FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED);
     });
   };
+  const part = { form, onChange: setForm, errors, disabled: pending };
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={pending}>
-      <DialogContent size="2xl">
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>{newest ? 'Konditionen ändern' : 'Konditionen festlegen'}</DialogTitle>
-            <DialogDescription>
-              Die Konditionen gelten ab ihrem Tag für neue Positionen in Angeboten. Positionen, die es schon
-              gibt, behalten ihren Preis.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            {/* While the save runs, no field takes an edit the save would not carry. */}
-            <fieldset disabled={pending} className="space-y-6">
-              <ValidFromField form={form} onChange={setForm} errors={errors} disabled={pending} />
-              <DiscountFields form={form} onChange={setForm} errors={errors} />
-              <OwnPriceFields form={form} onChange={setForm} errors={errors} newest={newest} />
-              <ErrorText>{error}</ErrorText>
-            </fieldset>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={pending} disabled={pending}>
-              Konditionen speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={newest ? 'Konditionen ändern' : 'Konditionen festlegen'}
+      description="Die Konditionen gelten ab ihrem Tag für neue Positionen in Angeboten. Positionen, die es schon gibt, behalten ihren Preis."
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: 'Konditionen speichern', pending },
+          error,
+          sections: [
+            { fields: <ValidFromField {...part} /> },
+            { title: 'Rabatt auf den Listenpreis in Prozent', fields: <DiscountFields {...part} /> },
+            {
+              title: 'Eigene Preise für Leistungen',
+              fields: <OwnPriceFields {...part} newest={newest} />,
+            },
+          ],
+        },
+      }}
+    />
   );
 }
