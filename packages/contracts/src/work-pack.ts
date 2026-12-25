@@ -79,9 +79,16 @@ export const fieldWorkPackSchema = z.object({
       name: z.string(),
       unit: z.string(),
       plannedQuantity: z.number(),
+      /** The caller's own bookings on the line. */
       takenQuantity: z.number(),
       usedQuantity: z.number(),
       returnedQuantity: z.number(),
+      /** Additive: older apps ignore these. The job's totals over every person's bookings. */
+      jobTakenQuantity: z.number(),
+      jobUsedQuantity: z.number(),
+      jobReturnedQuantity: z.number(),
+      /** The Lager to take the line from, or null when the office named none. */
+      preferredLocation: z.object({ id: z.string(), name: z.string() }).nullable(),
     }),
   ),
   ownTime: workPackListSchema(

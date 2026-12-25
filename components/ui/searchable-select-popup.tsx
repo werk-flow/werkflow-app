@@ -267,8 +267,10 @@ export function SearchableSelectTrigger({
 export function SearchableOptionLabel({ option }: { option: SearchableSelectOption }) {
   return (
     <div className="min-w-0 flex-1 overflow-hidden">
-      <p className="font-medium truncate">{option.label}</p>
-      {option.description && <p className="text-xs text-muted-foreground truncate">{option.description}</p>}
+      <p className="font-medium wrap-anywhere">{option.label}</p>
+      {option.description && (
+        <p className="text-xs text-muted-foreground wrap-anywhere">{option.description}</p>
+      )}
     </div>
   );
 }

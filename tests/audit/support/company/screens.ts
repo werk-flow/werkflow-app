@@ -1,3 +1,4 @@
+import { WORK_OPENERS } from '../dialog-openers/work';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { inactiveKiSuggestions } from '../../../../lib/testing/drift/ki-suggestions';
 import { expectKiHistory } from '../../../../lib/testing/drift/ki-history';
@@ -116,6 +117,13 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'employee',
     route: '/kalender',
     shows: ['Trinkwasserstränge Haus 3 erneuern'],
+  },
+  {
+    id: 'dialog-auftrag-erstellen',
+    role: 'admin',
+    route: '/auftraege',
+    dialog: WORK_OPENERS['work.create'],
+    shows: ['Kunde und Ort', 'Auftrag anlegen'],
   },
   {
     id: 'admin-auftraege',
@@ -492,12 +500,17 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/qualifikationen',
     shows: ['Sachkunde Kältemittel, Kategorie I'],
   },
-  { id: 'admin-meldungen', role: 'admin', route: '/meldungen', shows: ['Zwischensumme je Titel'] },
+  {
+    id: 'admin-meldungen',
+    role: 'admin',
+    route: '/meldungen',
+    shows: ['Zwischensumme je Titel', 'Der Kalender zeigt beim Drucken', 'Noch keine Antwort'],
+  },
   {
     id: 'employee-meldungen',
     role: 'employee',
     route: '/meldungen',
-    shows: ['Pausen werden jetzt auch ohne Netz gespeichert'],
+    shows: ['Beim Aufmaß springt die Seite', 'Pausen werden jetzt auch ohne Netz gespeichert', 'Erledigt'],
   },
   {
     id: 'admin-arbeitsvorlagen',

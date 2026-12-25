@@ -15,6 +15,11 @@ import { SidebarLink as Link } from './sidebar-link';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 
+// The shell loads before every page. Without these imports, the bundler can cut the loaders in them into a
+// script of their own, one more request on the way to /einstellungen/mitarbeiter and /zeiterfassung
+// (audit:lab:office, lab.admin.settings-open and lab.admin.tasks-open). What they load still waits for its use.
+import '@/components/settings/responsibility-delegation-lazy-dialog';
+import '@/components/zeiterfassung/zeiterfassung-lazy-sections';
 import { Skeleton } from '@/components/ui/skeleton';
 import { logError } from '@/lib/logging';
 import { restoreOfflineShell } from '@/lib/offline/service-worker-caches';

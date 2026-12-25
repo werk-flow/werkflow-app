@@ -3,6 +3,8 @@ import type { ActionResult } from '@/lib/action-result';
 import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { getJobDisplayTitle } from '@/lib/jobs/types';
 import type { AdminClient } from '@/lib/supabase/admin';
+import { correctedStart } from '@/lib/time-corrections/projection';
+import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { Tables } from '@werkflow/database-types';
 import { projectedTransitionEntries } from './canonical-entries';
@@ -163,7 +165,7 @@ export async function readClockJobs(
 
 /**
  * The live state of the open canonical session, with today's totals
- * (`clockTotalsState`); the running segment counts from its start on the client.
+ * (`clockTotalsState`); the running segment counts from its corrected start on the client.
  */
 export async function buildCanonicalClockState(
   admin: AdminClient,
@@ -172,13 +174,16 @@ export async function buildCanonicalClockState(
     totals: ClockTotalsState;
     session: OpenSession;
     day: CanonicalClockDay;
+    /** The approved corrections of the day, only the caller's own facts (`loadPersonCorrections`). */
+    applications: readonly TimeCorrectionApplicationProjection[];
     now: Date;
   },
 ): Promise<ActionResult<{ state: LiveClockState }>> {
-  const { organizationId, session } = input;
+  const { organizationId, session, applications } = input;
   const current =
     input.day.segments.findLast((segment) => segment.sessionId === session.id && segment.endedAt === null) ??
     null;
+  const currentStart = current && correctedStart(current, applications);
   // The activity a break interrupted is read across the whole session, so a
   // break that crosses the Berlin midnight still resumes the right job.
   let resumeActivity: TimeActivitySelection | null = current ? toTimeActivitySelection(current) : null;
@@ -203,8 +208,8 @@ export async function buildCanonicalClockState(
       isClockedIn: true,
       isOnBreak: current?.kind === 'break',
       clockInTime: session.started_at,
-      statusStartedAt: current?.startedAt ?? session.started_at,
-      breakStartTime: current?.kind === 'break' ? current.startedAt : null,
+      statusStartedAt: currentStart ?? session.started_at,
+      breakStartTime: current?.kind === 'break' ? currentStart : null,
       activeJobId: current?.jobId ?? null,
       activeJobInfo: jobs.activeJobInfo,
       captureModel: 'canonical',

@@ -53,6 +53,40 @@ test('global choices load another page and preserve selection through another se
   await expect(page.getByLabel('Auswahl')).toHaveText('second');
 });
 
+test('at 375 px the open customer list grows each row to show its full name and description', async ({
+  page,
+}) => {
+  const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+  if (!css) throw new Error('Run the styled contracts through test:ui.');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addStyleTag({ path: css });
+  await page.getByRole('combobox', { name: 'Kunden' }).click();
+  await page.clock.runFor(1);
+  await page.evaluate(() =>
+    window.optionContract.resolve(0, [
+      { value: 'short', label: 'Muster GmbH', description: 'Berlin' },
+      {
+        value: 'long',
+        label: 'Wohnungsbaugenossenschaft Musterstadt und Umgebung eG',
+        description: 'Abteilung für Heizungsmodernisierung und Trinkwasserversorgung',
+      },
+    ]),
+  );
+  const short = await page.getByRole('option', { name: /Muster GmbH/ }).evaluate((row) => row.clientHeight);
+  const long = page.getByRole('option', { name: /Wohnungsbaugenossenschaft.*Trinkwasserversorgung/ });
+  expect(
+    await long.evaluate(
+      (row, height) => ({
+        taller: row.clientHeight > height,
+        clipped: Array.from(row.querySelectorAll('p')).some(
+          (line) => line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight,
+        ),
+      }),
+      short,
+    ),
+  ).toEqual({ taller: true, clipped: false });
+});
+
 test('obsolete search and old organization responses cannot replace current choices', async ({ page }) => {
   await page.getByRole('combobox', { name: 'Kunden' }).click();
   await page.clock.runFor(1);

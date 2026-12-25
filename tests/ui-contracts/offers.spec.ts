@@ -3,6 +3,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { saveOfferContentSchema } from '@/lib/offers/action-schemas';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { expectDockedActions } from './dialog-actions';
 import { switchScheme } from '../../lib/testing/scheme';
 
 // „Angebot anlegen“ (docs/features/commercial-and-finance.md): the submit
@@ -63,6 +64,45 @@ test('a header save without title sends nothing, and a refused save keeps the in
   await expect(title).toHaveValue('Austausch Gas-Brennwerttherme');
   await expect(save).toBeEnabled();
 });
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the offer keeps the customer and the submit action on a failed save`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await page.getByRole('button', { name: 'Neues Angebot' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Angebot anlegen' });
+    const title = dialog.getByRole('textbox', { name: 'Titel' });
+    await expect(title).toBeFocused();
+    await title.fill('Wartung');
+    const customer = dialog.getByRole('combobox', { name: 'Kunde' });
+    await customer.click();
+    await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      window.uiContractSavedRelations = true;
+      window.optionContract.resolve(0, [{ value: 'customer', label: 'Hausverwaltung' }]);
+    });
+    await page.getByRole('option', { name: 'Hausverwaltung' }).click();
+    const site = dialog.getByRole('combobox', { name: 'Einsatzort' });
+    const contact = dialog.getByRole('combobox', { name: 'Ansprechperson' });
+    await expect(site).toBeEnabled();
+    await expect(contact).toBeEnabled();
+    await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
+    const top = (control: Locator) =>
+      control.evaluate(
+        (node) => node.getBoundingClientRect().top - (node.closest('form')?.getBoundingClientRect().top ?? 0),
+      );
+    if (width === 375) expect(await top(contact)).toBeGreaterThan(await top(site));
+    else expect(await top(contact)).toBe(await top(site));
+    const create = dialog.getByRole('button', { name: 'Angebot anlegen' });
+    await create.click();
+    await expect(dialog.getByRole('alert')).toContainText('Das Angebot konnte nicht gespeichert werden.');
+    await expect(title).toHaveValue('Wartung');
+    await expect(customer).toContainText('Hausverwaltung');
+    await expect(create).toBeInViewport({ ratio: 1 });
+  });
+}
 
 // A save whose answer was lost: the page renders that save, and the repeated
 // press of the unchanged form answers the same version. The page already

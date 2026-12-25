@@ -5,7 +5,7 @@ name: CI
 # scripts/ci/job.ts, the same on any runner, and runs its groups through scripts/verify.ts, the
 # engine of a local run. This file adds only what GitHub owns: triggers, runners, caches, tokens
 # and artifacts. The required check is `Check` at the end of this file.
-# - A pull request's run, draft or ready, is the fast tier: Fast, SQL and
+# - A pull request's run, draft or ready, is the fast tier: Lint, Fast, SQL and
 #   E-invoices, each running only the groups the plan selects for the diff
 #   (lib/testing/selection/fast-tier.ts, e-invoice-selection.ts). A job whose selection is empty is
 #   skipped with the plan's reason.
@@ -109,13 +109,27 @@ jobs:
         with:
           job: plan
 
-  # Lint, the static gates, Unit, then the run's one production build, which every browser shard serves.
+  # ESLint over the whole repository, alone on its runner (lib/testing/ci/dag.ts).
+  lint:
+    name: Lint
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'lint')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/ci-job
+        with:
+          job: lint
+
+  # The static gates, Unit, then the run's one production build, which every browser shard serves.
   fast:
     name: Fast
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'fast')
     runs-on: ubuntu-24.04
-    # The former Lint, Static gates, Unit and Build jobs had 20 min each; the build follows the rest.
+    # The former Static gates, Unit and Build jobs had 20 min each; the build follows the rest.
     # The midnight hold counts it (CI_FAST_JOB_TIMEOUT_MS); a test keeps the two in step.
     timeout-minutes: 30
     # migrations:order reads the open pull requests' migrations; the approval reads the PR's labels.
@@ -337,17 +351,17 @@ jobs:
 
   browser:
     name: Browser ${{ matrix.shard }}
-    # A shard serves the Fast job's build. `midnight` is skipped on almost every run, and a skipped
-    # need skips this job by default.
-    needs: [plan, fast, midnight]
-    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'browser') && needs.fast.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.midnight.result) }}
+    # A shard serves the Fast job's build, and a run whose Lint failed cannot land. `midnight` is
+    # skipped on almost every run and Lint may be reused, and a skipped need skips this job by default.
+    needs: [plan, lint, fast, midnight]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'browser') && needs.fast.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.lint.result) && contains(fromJSON('["success", "skipped"]'), needs.midnight.result) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       # Only the queue's run, a push to main and a full run start shards, every shard at once: the
       # queue and the release wait on them.
-      max-parallel: 8
+      max-parallel: 10
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.shards || '[]') }}
     steps:
@@ -381,7 +395,7 @@ jobs:
   check:
     name: Check
     if: always()
-    needs: [plan, fast, sql, components, invoices, android, ios, midnight, browser]
+    needs: [plan, lint, fast, sql, components, invoices, android, ios, midnight, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Reads the body of a pull request that converts a screen (lib/testing/ci/design-comparison.ts).

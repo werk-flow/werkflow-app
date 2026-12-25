@@ -6,6 +6,7 @@ import 'server-only';
 // become public action arguments.
 
 import type { ActionFailure } from '@/lib/action-result';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { getResponsibilitiesStrandedByMemberRemoval } from '@/lib/responsibilities/server';
 import { strandedResponsibilityOf } from '@/lib/responsibilities/types';
 import { bueroMayManage, type OrgRole } from '@/lib/roles';
@@ -22,16 +23,17 @@ export async function memberTargetRefusal(
   admin: AdminClient,
   removal: { organizationId: string; callerId: string; callerRole: OrgRole; memberId: string },
 ): Promise<ActionFailure | null> {
-  const { data: targetMember, error: targetError } = await admin
-    .from('organization_members')
-    .select('user_id, role')
-    .eq('organization_id', removal.organizationId)
-    .eq('user_id', removal.memberId)
-    .single();
-
-  if (targetError || !targetMember) {
-    return { success: false, error: 'member_not_found' };
-  }
+  const { data: targetMember, error: targetError } = await loggedRead(
+    'removeMember: member read failed',
+    admin
+      .from('organization_members')
+      .select('user_id, role')
+      .eq('organization_id', removal.organizationId)
+      .eq('user_id', removal.memberId)
+      .maybeSingle(),
+  );
+  if (targetError) return { success: false, error: 'load_failed' };
+  if (!targetMember) return { success: false, error: 'member_not_found' };
 
   const targetRole = targetMember.role;
 

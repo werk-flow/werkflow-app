@@ -42,6 +42,7 @@ const OUTPUTS: Record<string, string> = {
   component_shards: '[]',
   selected_invoices: '',
   selected_devices: '',
+  text_only: 'false',
 };
 const PLAN: RunPlan = {
   jobs: ['plan', 'fast', 'sql', 'browser', 'check'],

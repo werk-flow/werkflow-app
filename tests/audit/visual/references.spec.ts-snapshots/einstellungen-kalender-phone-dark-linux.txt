@@ -3,6 +3,7 @@ Dokumente & Briefpapier
 Rechnungen
 Großhändler
 Kalender
+Zeiterfassung
 Kalender
 Legt fest, wie Termine, Einsätze und Planungsansichten funktionieren.
 Gilt für Haustechnik Krämer GmbH

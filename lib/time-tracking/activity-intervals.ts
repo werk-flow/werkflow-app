@@ -229,6 +229,72 @@ export function jobIntervalEntries(dayEntries: readonly TimeEntry[], jobId: stri
   return [...entries.values()];
 }
 
+/** Whether an interval has no length: a correction can move a start onto its end. */
+const isEmptyInterval = (interval: ActivityInterval): boolean =>
+  interval.state === 'closed' && Date.parse(interval.start.timestamp) === Date.parse(interval.end.timestamp);
+
+/**
+ * The job's time before a break that no work followed: it ends with that break, and a clock-out ends
+ * the break, so the job's time ends where the day does (`recordedVisitWindow`). Null for other time.
+ * The next interval in time order may be another one: time whose deletion waits lies among them.
+ */
+function lastBreakOf(
+  work: ActivityInterval,
+  intervals: readonly ActivityInterval[],
+): ActivityInterval | null {
+  if (work.state !== 'closed') return null;
+  const pause = intervals.find(({ kind, start }) => kind === 'break' && start?.id === work.end.id);
+  if (!pause || isEmptyInterval(pause)) return null;
+  return pause.end === null || pause.end.entryType === 'clock_out' ? pause : null;
+}
+
+/**
+ * One job's time in one person's day as start and end pairs, the form a recorded segment of the job
+ * has: each counted time of the job with the instant that ends it. An end that another activity sets
+ * is the job's own here, so nothing of another job is among them; a break is there only as the end
+ * of the day (`lastBreakOf`). Time without its end keeps its start alone; the start that superseded
+ * it names no job. An end that only the midnight of running time sets keeps the id of that live
+ * segment, one of `runningIds`, so a reader that leaves out running time leaves the pair out.
+ */
+export function jobTimePairs(
+  dayEntries: readonly TimeEntry[],
+  jobId: string,
+  now: Date,
+  runningIds: ReadonlySet<string>,
+): TimeEntry[] {
+  const intervals = pairActivityIntervals(dayEntries, now);
+  return intervals.flatMap((interval) => {
+    if (!isCountedJobTime(interval, jobId) || isEmptyInterval(interval)) return [];
+    const { status } = interval;
+    if (interval.state === 'unopened') return [{ ...interval.end, status }];
+    const start: TimeEntry = { ...interval.start, status, entryType: 'clock_in' };
+    // A prefix, because a correction may name its facts `a` and `a:end`.
+    const at = (role: string, timestamp: string): TimeEntry => ({
+      ...start,
+      id: `job-${role}:${start.id}`,
+      timestamp,
+    });
+    if (interval.state === 'closed') {
+      const { end } = interval;
+      const lastBreak = lastBreakOf(interval, intervals);
+      if (lastBreak) {
+        const pause: TimeEntry = { ...at('break', end.timestamp), entryType: 'break_start' };
+        if (!lastBreak.end) return [start, pause];
+        return [start, pause, { ...at('end', lastBreak.end.timestamp), entryType: 'clock_out' }];
+      }
+      const namesNoOther = end.jobId === jobId || (end.jobId === null && end.entryType === 'clock_out');
+      const own = namesNoOther ? end : at('end', end.timestamp);
+      const isCutOnly = end.entryType === 'clock_out' && runningIds.has(end.canonicalSegmentId ?? '');
+      const { canonicalSegmentId } = isCutOnly ? end : own;
+      return [start, { ...own, canonicalSegmentId, status, entryType: 'clock_out' }];
+    }
+    const next = interval.state === 'unclosed' ? interval.supersededBy : null;
+    if (!next || next.jobId === jobId) return [start];
+    const marker = { ...at('superseded', next.timestamp), jobId: null };
+    return [start, { ...marker, canonicalSegmentId: undefined, activitySelection: undefined }];
+  });
+}
+
 /** One job's activities of one person, oldest first, without breaks and momentary taps. */
 export function jobActivityIntervals(
   entries: readonly TimeEntry[],

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import { KI_LIVE_PROTOCOL, type KiLiveEvent } from '@/lib/ai/live/events';
 import type { AiThreadWindow } from '@/lib/ai/thread-types';
@@ -154,6 +154,255 @@ test('a saved turn shows its times, and its whole answer offers „Kopieren“ a
     .poll(() => page.evaluate(() => window.uiContractKiTurn.calls.map((call) => call.text)))
     .toEqual(['Wann kommt Murat?', 'Wann kommt Murat?']);
   await expect(again).toHaveCount(0);
+});
+
+const jobOptions = ['Heizung prüfen', 'Leitung erneuern', 'Speicher entkalken', 'Bad sanieren'].map(
+  (label, index) => ({
+    label,
+    value: `00000000-0000-4000-8000-0000000000d${index}`,
+    userId: null,
+    description: undefined,
+  }),
+);
+
+async function openJobAnswer(
+  page: Page,
+  role: 'admin' | 'buero' | 'employee',
+  earlier: AiThreadWindow['messages'] = [],
+) {
+  const turn: AiThreadWindow = {
+    hasOlder: false,
+    messages: [
+      ...earlier,
+      {
+        role: 'user',
+        key: 'jobs:user',
+        sequence: 101,
+        status: 'complete',
+        text: 'Welche Aufträge warten?',
+        failure: null,
+      },
+      {
+        role: 'assistant',
+        key: 'jobs:assistant',
+        sequence: 102,
+        status: 'complete',
+        text: 'Zwölf Aufträge warten.',
+        at: '2026-03-30T22:15:00Z',
+        failure: null,
+      },
+      {
+        role: 'tool',
+        key: 'jobs:tool:1',
+        sequence: 103,
+        status: 'complete',
+        revision: 2,
+        control: 'read',
+        label: 'Aufträge',
+        outcome: 'ok',
+        doing: null,
+        summary: '12 Aufträge gefunden',
+        source: { label: 'Aufträge · Ohne Termin', href: '/auftraege' },
+        hasDetail: true,
+        approval: null,
+        jobs: {
+          total: 12,
+          rows: jobOptions.map(({ label, value }, index) => ({
+            label,
+            number: `A-${index}`,
+            customer: 'Testbetrieb',
+            place: 'Kassel',
+            href: index === 3 ? '/auftraege/projekt/P-3' : `/auftraege/A-${index}`,
+            project: index === 3,
+            ...(index !== 3 && { planningId: value }),
+            waitingSince: index === 2 ? '2026-03-29' : '2026-03-28',
+          })),
+        },
+      },
+    ],
+  };
+  await page.clock.setFixedTime(new Date('2026-04-06T22:15:00Z'));
+  await page.addInitScript(
+    ({ id, turn, role }) => {
+      window.uiContractKiOpenThreadId = id;
+      window.uiContractKiWindows = { [id]: turn };
+      window.uiContractKiRole = role;
+    },
+    { id: THREAD_A, turn, role },
+  );
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  const list = timeline(page).getByRole('list', { name: 'Aufträge ohne Termin' });
+  await expect(list.getByRole('listitem')).toHaveCount(3);
+  return list;
+}
+
+test('job rows count Berlin dates up to the saved answer across the clock change and expand only stored matches without reading again', async ({
+  page,
+}) => {
+  const list = await openJobAnswer(page, 'employee');
+  await expect(list.getByRole('button', { name: 'Planen' })).toHaveCount(0);
+  await expect(
+    list.getByRole('listitem').filter({ hasText: 'Heizung prüfen' }).getByText('seit 3 Tagen'),
+  ).toHaveAttribute('data-slot', 'marker');
+  await expect(list.getByText('seit 2 Tagen')).not.toHaveAttribute('data-slot', 'marker');
+  const reads = await page.evaluate(() => window.uiContractKiReadInputs.length);
+  await page.getByRole('button', { name: '1 weiteren anzeigen' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(4);
+  await expect(list.getByRole('link', { name: /Projekt · Bad sanieren/ })).toHaveAttribute(
+    'href',
+    '/auftraege/projekt/P-3',
+  );
+  await expect(timeline(page)).toContainText('4 von 12 Treffern');
+  await expect(timeline(page).getByRole('link', { name: 'Aufträge · Ohne Termin' })).toHaveAttribute(
+    'href',
+    '/auftraege',
+  );
+  expect(await page.evaluate(() => window.uiContractKiReadInputs.length)).toBe(reads);
+  expect(await page.evaluate(() => window.uiContractKiDetailReads)).toEqual([]);
+});
+
+test('the whole phone row opens the job and offers no planning action even to the office', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const list = await openJobAnswer(page, 'admin');
+  await expect(
+    list.getByRole('link', { name: /Heizung prüfen.*A-0 · Testbetrieb.*seit 3 Tagen/ }),
+  ).toHaveAttribute('href', '/auftraege/A-0');
+  await expect(list.getByRole('button')).toHaveCount(0);
+  await expect(list).not.toContainText('Kassel');
+});
+
+test('a job that gained a date after the answer explains that another visit is possible', async ({
+  page,
+}) => {
+  const list = await openJobAnswer(page, 'admin');
+  await page.evaluate(() => {
+    window.uiContractKiPlannedDate = '2026-04-08';
+  });
+  await list
+    .getByRole('listitem')
+    .filter({ hasText: 'Heizung prüfen' })
+    .getByRole('button', { name: 'Planen' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Termin planen' });
+  await expect(dialog).toHaveAccessibleDescription(
+    'Dieser Auftrag hat schon einen Termin. Du kannst einen weiteren planen.',
+  );
+  await expect(dialog.getByRole('combobox', { name: /Auftrag/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('a job closed since the answer explains why planning cannot continue and never substitutes another job', async ({
+  page,
+}) => {
+  const list = await openJobAnswer(page, 'admin');
+  await page.evaluate(() => {
+    window.uiContractKiJobStatus = 'fertig';
+  });
+  await list
+    .getByRole('listitem')
+    .filter({ hasText: 'Heizung prüfen' })
+    .getByRole('button', { name: 'Planen' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Termin planen' });
+  await expect(dialog.getByRole('alert')).toContainText('Der Arbeitsstand des Auftrags');
+  await expect(dialog.getByRole('button', { name: 'Planung prüfen und speichern' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.planningOptionContract.requests)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+/** Plans the first job from its row with the keyboard and saves that same job. */
+async function planFirstJob(page: Page, list: Locator) {
+  const first = list.getByRole('listitem').filter({ hasText: 'Heizung prüfen' });
+  await first.getByRole('button', { name: 'Planen' }).press('Enter');
+  await expect.poll(() => page.evaluate(() => window.planningOptionContract.requests.length)).toBe(1);
+  await page.evaluate(
+    (options) => window.planningOptionContract.resolve(0, options, options.slice(0, 1)),
+    jobOptions,
+  );
+  const dialog = page.getByRole('dialog', { name: 'Termin planen' });
+  await dialog.getByRole('button', { name: 'Planung prüfen und speichern' }).press('Enter');
+  await expect.poll(() => page.evaluate(() => window.calendarWriteContract.calls.length)).toBe(1);
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
+  await expect(dialog).toHaveCount(0);
+  await expect(first).toContainText('Termin wurde geplant.');
+  return first;
+}
+
+test('after a job is planned from its row, keyboard focus stays in the row on the job', async ({ page }) => {
+  const list = await openJobAnswer(page, 'buero');
+  const first = await planFirstJob(page, list);
+  await expect(first.getByRole('button', { name: 'Planen' })).toHaveCount(0);
+  await expect(first.getByRole('link', { name: /Heizung prüfen/ })).toBeFocused();
+});
+
+test('an expanded job list and a planned job stay as they are when the answer leaves the view and returns', async ({
+  page,
+}) => {
+  const earlier = Array.from({ length: 40 }, (_, index) => ({
+    role: 'user' as const,
+    key: `earlier-${index}:user`,
+    sequence: index + 1,
+    status: 'complete' as const,
+    text: `Frühere Frage ${index + 1}`,
+    failure: null,
+  }));
+  const list = await openJobAnswer(page, 'buero', earlier);
+  await page.getByRole('button', { name: '1 weiteren anzeigen' }).click();
+  await planFirstJob(page, list);
+  const body = page.getByRole('main').locator('[data-page-body]');
+  await body.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(list).toHaveCount(0);
+  await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(list.getByRole('listitem')).toHaveCount(4);
+  const first = list.getByRole('listitem').filter({ hasText: 'Heizung prüfen' });
+  await expect(first).toContainText('Termin wurde geplant.');
+  await expect(first.getByRole('button', { name: 'Planen' })).toHaveCount(0);
+  await expect(
+    list
+      .getByRole('listitem')
+      .filter({ hasText: 'Leitung erneuern' })
+      .getByRole('button', { name: 'Planen' }),
+  ).toBeVisible();
+});
+
+test('planning from a chat preselects the clicked job and confirms only the job actually saved', async ({
+  page,
+}) => {
+  const list = await openJobAnswer(page, 'buero');
+  const first = list.getByRole('listitem').filter({ hasText: 'Heizung prüfen' });
+  await expect(first).toContainText('Testbetrieb · Kassel');
+  await first.getByRole('button', { name: 'Planen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Termin planen' });
+  await expect(dialog).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.planningOptionContract.requests[0]?.selectedIds))
+    .toEqual([jobOptions[0]?.value]);
+  await page.evaluate(
+    (options) => window.planningOptionContract.resolve(0, options, options.slice(0, 1)),
+    jobOptions,
+  );
+  const picker = dialog.getByRole('combobox', { name: /Auftrag/ });
+  await expect(picker).toContainText('Heizung prüfen');
+  await picker.click();
+  await page.getByRole('option', { name: 'Leitung erneuern' }).click();
+  await dialog.getByRole('button', { name: 'Planung prüfen und speichern' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.calendarWriteContract.calls[0]?.input))
+    .toMatchObject({ jobId: jobOptions[1]?.value });
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
+  await expect(dialog).toHaveCount(0);
+  await expect(first.getByRole('button', { name: 'Planen' })).toBeFocused();
+  await expect(list.getByRole('listitem').filter({ hasText: 'Leitung erneuern' })).toContainText(
+    'Termin wurde geplant.',
+  );
 });
 
 /** A saved turn whose whole answer ends with a Vorschlag that still waits. */

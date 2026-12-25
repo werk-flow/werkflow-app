@@ -16,7 +16,7 @@ import type { TimeValidationFailure } from './validation-messages';
 // organization of a named job. The action authorizes the caller first.
 
 /** The user's complete entries on the timestamps' local days; null when a read fails or overflows. */
-async function getUserEntriesOnDays(
+export async function getUserEntriesOnDays(
   admin: AdminClient,
   userId: string,
   orgId: string,
@@ -47,6 +47,20 @@ async function getUserEntriesOnDays(
   const failed = results.find((result) => result.error)?.error;
   if (failed) logReadFailure('Error fetching user entries:', { code: failed.code });
   return failed ? null : results.flatMap((result) => result.data);
+}
+
+/** A caller-supplied job must belong to the entry's organization before it is written; null when it does. */
+export async function refuseForeignJob(
+  admin: AdminClient,
+  organizationId: string,
+  jobId: string,
+): Promise<ActionFailure | null> {
+  const { data: job, error } = await loggedRead(
+    'refuseForeignJob: jobs read failed',
+    admin.from('jobs').select('id').eq('id', jobId).eq('organization_id', organizationId).maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  return job ? null : { success: false, error: 'job_not_found' };
 }
 
 type EntryEditFields = z.infer<typeof updateEntryInputSchema>['fields'];
@@ -120,21 +134,5 @@ export async function refuseEntryEdit(
   const editRefusal = validateEntryEdit(dayRows, entry, fields, targetTimestamp);
   if (editRefusal) return { success: false, ...editRefusal };
 
-  // A caller-supplied job must belong to the entry's organization before it is written.
-  if (fields.jobId) {
-    const { data: job, error: jobError } = await loggedRead(
-      'updateEntry: jobs read failed',
-      admin
-        .from('jobs')
-        .select('id')
-        .eq('id', fields.jobId)
-        .eq('organization_id', entry.organization_id)
-        .maybeSingle(),
-    );
-    if (jobError) return { success: false, error: 'load_failed' };
-    if (!job) {
-      return { success: false, error: 'job_not_found' };
-    }
-  }
-  return null;
+  return fields.jobId ? refuseForeignJob(admin, entry.organization_id, fields.jobId) : null;
 }
