@@ -9,6 +9,8 @@ import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { holdWrite } from './held-write-boundary';
+import { FormBody } from '@/components/shared/form-body';
+import { Field } from '@/components/ui/field';
 import { RecordPage } from '@/components/shared/record-page';
 import { RequestStatusBadge } from '@/components/anfragen/request-badges';
 import { RecordTitle } from '@/components/shared/record-title';
@@ -47,6 +49,77 @@ export function FoundationRecord() {
         }}
       />
     </Group>
+  );
+}
+
+const PHOTO =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="gray"/></svg>',
+  );
+
+/** A record outside the app shell: it names its area, reads itself again, and its step holds the form it works on. */
+export function StandaloneRecord() {
+  const [note, setNote] = useState('Rückruf am Vormittag');
+  const [saved, setSaved] = useState(note);
+  return (
+    <RecordPage
+      variant="standard"
+      eyebrow="Werkstatt"
+      back={{ label: 'Anfragen', href: '/anfragen' }}
+      fallback="Anfrage"
+      refresh="Anfrage aktualisieren"
+      state={{
+        kind: 'ready',
+        title: 'Heizkörper im Dachgeschoss bleiben kalt',
+        customer: 'Hausverwaltung Mitte',
+        next: {
+          title: 'Anfrage',
+          content: (
+            <>
+              <p>Bitte vor dem Termin anrufen.</p>
+              <FormBody
+                state={{
+                  kind: 'ready',
+                  sections: [
+                    {
+                      title: 'Bearbeitung',
+                      fields: (
+                        <Field density="form" label="Antwort" htmlFor="grundlagen-antwort">
+                          <Input value={note} onChange={(event) => setNote(event.target.value)} />
+                        </Field>
+                      ),
+                    },
+                  ],
+                  onSubmit: (event) => {
+                    event.preventDefault();
+                    setSaved(note);
+                  },
+                  submit: { label: 'Speichern', pending: false },
+                }}
+              />
+            </>
+          ),
+        },
+        main: [
+          { id: 'foto', image: { src: PHOTO, alt: 'Foto zur Anfrage' } },
+          {
+            id: 'eingang',
+            title: 'Eingang',
+            stacked: true,
+            state: {
+              kind: 'ready',
+              content: (
+                <>
+                  <p>Gemeldet von Anna Beispiel.</p>
+                  <p>Gespeicherte Antwort: {saved}</p>
+                </>
+              ),
+            },
+          },
+        ],
+      }}
+    />
   );
 }
 

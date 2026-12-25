@@ -1,6 +1,6 @@
 // check:changed scans lib/testing/{interaction-audit/baseline,journey-clicks,lab-shift-baseline}.json
 // check:changed scans lib/testing/skeleton-geometry/*.json
-// check:changed scans lib/testing/drift/{converted-files,unconverted-screens}.json
+// check:changed scans lib/testing/drift/{converted-files,unconverted-screens}.json lib/testing/drift/converted/*.json
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
 // check:changed scans lib/ui/{forbidden-action,primary-actions,status-map}-baseline.json
 // check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts
@@ -13,10 +13,11 @@
 // check:changed scans lib/{security/rate-limit-inventory,testing/spec-support/{confirmed-locators,persisted-returns}}.test.ts
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   committedFileText,
+  folderText,
   growthProblems,
   listEntries,
   SHRINK_ONLY_LISTS,
@@ -39,6 +40,11 @@ function publicationBase(): string {
 
 function workingTreeText(file: string): string | null {
   const path = resolve(repositoryRoot, file);
+  if (file.endsWith('/'))
+    return folderText(
+      readdirSync(path).map((name) => `${file}${name}`),
+      workingTreeText,
+    );
   return existsSync(path) ? readFileSync(path, 'utf8') : null;
 }
 
