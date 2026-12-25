@@ -769,6 +769,16 @@ do $$ begin
     or not has_function_privilege('service_role', 'public.read_attention_first_sets(uuid,uuid,boolean,date,timestamptz,timestamptz,integer)', 'execute')
     then raise exception 'read_attention_first_sets is not service-role only'; end if;
 end $$;
+-- A later `create or replace` that leaves out a setting drops it without an error, and the plan follows young
+-- statistics again (migration 20271222120010 says why each is there). So a rewrite carries all three on.
+do $$ declare
+  losing constant text := (select string_agg(name, ', ') from unnest(array['read_attention_first_sets','read_office_attention_sets',
+    'read_manager_attention_sets','read_open_absences','list_pending_dispatch_recipients']) name
+    where (select bool_and(coalesce(proconfig,'{}') @> array['enable_seqscan=off','jit=off','plan_cache_mode=force_generic_plan'])
+      from pg_proc where pronamespace = 'public'::regnamespace and proname = name) is not true);
+begin
+  if losing is not null then raise exception 'a rewrite dropped the plan settings of %', losing; end if;
+end $$;
 
 create function pg_temp.sets(o integer, p integer, p_office boolean, p_limit integer default 100) returns jsonb language sql stable as $$
   select public.read_attention_first_sets(pg_temp.id('org',1,0),pg_temp.id('user',o,p),p_office,today,now()-interval '60 days',now()+interval '90 days',p_limit) from run $$;
