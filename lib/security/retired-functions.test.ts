@@ -78,6 +78,10 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   reserve_ai_run: 'start_ai_turn',
   start_ai_turn: 'start_ai_turn_with_files',
   start_ai_turn_with_files: 'start_ai_turn_declining_cards',
+  // The first sets of Aufgaben, read in one call.
+  list_handover_candidate_projects: 'read_attention_first_sets',
+  list_pending_dispatch_recipients: 'read_attention_first_sets',
+  read_office_attention_sets: 'read_attention_first_sets',
   // The weekly numbers, one function per rule so a later start page reuses them.
   berlin_day_end_or_now: 'count_overdue_items_at',
   count_berlin_workdays: 'count_overdue_items_at',
