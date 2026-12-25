@@ -47,6 +47,11 @@ export type CalendarWorkBlock = {
   breakPolicyAt?: string;
 };
 
+/** Names the block's button in every view, so the focus finds the block again where it moved to. */
+export function timeBlockFocusKey(block: CalendarWorkBlock): string {
+  return `time-block:${block.id}`;
+}
+
 type OpenBlockState = {
   block: Omit<CalendarWorkBlock, 'end' | 'endEntry' | 'isOpen' | 'isOnBreak' | 'isComposite' | 'isPending'>;
   segmentType: 'work' | 'break';
