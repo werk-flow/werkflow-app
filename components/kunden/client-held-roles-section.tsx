@@ -1,9 +1,7 @@
 'use client';
 
-import { Building2 } from 'lucide-react';
-
+import { Section } from '@/components/shared/section';
 import { TextLink } from '@/components/ui/text-link';
-import { SectionTitle } from '@/components/shared/section-title';
 import {
   SITE_ROLE_KINDS,
   SITE_ROLE_LABELS,
@@ -16,12 +14,12 @@ import { formatGermanDate } from '@/lib/utils';
 
 function HeldRoleLine({ role, today }: { role: ClientSiteRole; today: string }) {
   return (
-    <li className="space-y-0.5">
+    <li className="grid gap-0.5">
       <p className="flex flex-wrap gap-x-2">
         <TextLink href={`/kunden/${role.siteClientId}#einsatzorte`}>{role.siteName}</TextLink>
         {role.siteAddress && <span className="text-muted-foreground">{role.siteAddress}</span>}
       </p>
-      <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+      <p className="flex flex-wrap gap-x-2 text-muted-foreground">
         <span>bei {role.siteClientName}</span>
         <span>{describeSiteRolePeriod(role, today, formatGermanDate)}</span>
         {role.siteSourceNumber && <span>Objektnr. {role.siteSourceNumber}</span>}
@@ -30,26 +28,19 @@ function HeldRoleLine({ role, today }: { role: ClientSiteRole; today: string }) 
   );
 }
 
-/**
- * The Einsatzorte of other customers this customer owns, manages or pays
- * for: a Hausverwaltung's buildings, an owner's flats. Ended roles follow
- * under „Früher“. Nothing while the customer holds none.
- */
-export function ClientHeldRolesCard({ clientId, roles }: { clientId: string; roles: ClientSiteRole[] }) {
-  const held = roles.filter((role) => role.holderClientId === clientId && role.siteClientId !== clientId);
-  // Hidden while empty: most customers hold no role at another customer's site.
-  if (held.length === 0) return null;
+/** The roles the customer holds at other customers' Einsatzorte: a Hausverwaltung's buildings, an owner's flats. */
+export function heldSiteRoles(clientId: string, roles: readonly ClientSiteRole[]): ClientSiteRole[] {
+  return roles.filter((role) => role.holderClientId === clientId && role.siteClientId !== clientId);
+}
+
+/** What the customer owns, manages or pays for elsewhere, by role. Ended roles follow under „Früher“. */
+export function ClientHeldRolesSection({ held }: { held: ClientSiteRole[] }) {
   return (
-    <section
-      id="rollen"
-      aria-labelledby="rollen-title"
-      className="scroll-mt-4 rounded-lg border bg-card p-4 sm:p-5"
-    >
-      <SectionTitle id="rollen-title" icon={<Building2 className="size-4" />} className="mb-3">
-        Rollen an Einsatzorten
-      </SectionTitle>
-      {renderHeldRoles(held)}
-    </section>
+    <Section
+      title="Rollen an Einsatzorten"
+      density="fact"
+      state={{ kind: 'ready', content: renderHeldRoles(held) }}
+    />
   );
 }
 
@@ -57,14 +48,14 @@ function renderHeldRoles(held: ClientSiteRole[]) {
   const today = berlinToday();
   const ended = held.filter((role) => siteRoleState(role, today) === 'ended');
   return (
-    <div className="space-y-4">
+    <div className="grid gap-4 text-action">
       {SITE_ROLE_KINDS.map((kind) => {
         const open = held.filter((role) => role.role === kind && siteRoleState(role, today) !== 'ended');
         if (open.length === 0) return null;
         return (
-          <div key={kind} className="space-y-2">
-            <p className="text-sm font-medium">{SITE_ROLE_LABELS[kind]}</p>
-            <ul className="space-y-2 text-sm">
+          <div key={kind} className="grid gap-1.5">
+            <p className="text-sm font-semibold">{SITE_ROLE_LABELS[kind]}</p>
+            <ul className="grid gap-2">
               {open.map((role) => (
                 <HeldRoleLine key={role.id} role={role} today={today} />
               ))}
@@ -73,9 +64,9 @@ function renderHeldRoles(held: ClientSiteRole[]) {
         );
       })}
       {ended.length > 0 && (
-        <div className="space-y-2 border-t pt-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Früher</p>
-          <ul className="space-y-2 text-sm">
+        <div className="grid gap-1.5">
+          <p className="text-sm font-semibold">Früher</p>
+          <ul className="grid gap-2">
             {ended.map((role) => (
               <li key={role.id} className="flex flex-wrap gap-x-2 text-muted-foreground">
                 <span>{SITE_ROLE_LABELS[role.role]}:</span>

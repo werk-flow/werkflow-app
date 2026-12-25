@@ -1,6 +1,5 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -51,11 +50,7 @@ function clientIdentityFields(
     },
     {
       label: 'Typ',
-      value: (
-        <Badge variant="secondary" className="text-xs">
-          {CLIENT_TYPE_LABELS[client.clientType]}
-        </Badge>
-      ),
+      value: CLIENT_TYPE_LABELS[client.clientType],
       editableConfig: {
         type: 'select',
         currentValue: client.clientType,
@@ -115,16 +110,6 @@ function clientContactFields(
     );
   return [
     {
-      label: 'E-Mail',
-      value: contactLink('email', client.email),
-      editableConfig: {
-        type: 'text',
-        currentValue: client.email ?? '',
-        onSave: (v) => saveClientField({ email: v }),
-        placeholder: 'E-Mail-Adresse',
-      },
-    },
-    {
       label: 'Telefon',
       value: contactLink('phone', client.phone),
       editableConfig: {
@@ -132,6 +117,16 @@ function clientContactFields(
         currentValue: client.phone ?? '',
         onSave: (v) => saveClientField({ phone: v }),
         placeholder: 'Telefonnummer',
+      },
+    },
+    {
+      label: 'E-Mail',
+      value: contactLink('email', client.email),
+      editableConfig: {
+        type: 'text',
+        currentValue: client.email ?? '',
+        onSave: (v) => saveClientField({ email: v }),
+        placeholder: 'E-Mail-Adresse',
       },
     },
     {

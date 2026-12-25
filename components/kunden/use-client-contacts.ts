@@ -21,7 +21,7 @@ import {
   type ContactDialogState,
 } from './client-relation-drafts';
 import { CONTACT_PLACEMENT } from './list-placements';
-import { toggleRelationActive } from './toggle-relation-active';
+import { archiveOpenedRelation, toggleRelationActive } from './toggle-relation-active';
 import type { RelationRowTasks } from './use-relation-row-tasks';
 
 interface ClientContactsState {
@@ -34,6 +34,8 @@ interface ClientContactsState {
   openContactEditor: (contact: ClientContact) => void;
   saveContact: () => void;
   toggleContactActive: (contact: ClientContact) => void;
+  /** Closes the editor and archives its contact; null while none is open or it is archived already. */
+  archiveContact: (() => void) | null;
 }
 
 /** A new contact's dialog; the first active contact starts as the primary one. */
@@ -87,7 +89,6 @@ export function useClientContacts({
   setSectionError: (error: string | null) => void;
 }): ClientContactsState {
   const router = useRouter();
-  const { settleRow } = rowTasks;
   const contactList = useOptimisticList({
     items: contacts,
     getId: getRelationId,
@@ -99,13 +100,8 @@ export function useClientContacts({
 
   const { active: activeContacts, inactive: inactiveContacts } = splitByActive(contactList.items);
 
-  function openNewContact(): void {
-    setContactDialog(newContactDialogState(activeContacts.length === 0));
-  }
-
-  function openContactEditor(contact: ClientContact): void {
-    setContactDialog(contactEditorDialogState(contact));
-  }
+  const openNewContact = () => setContactDialog(newContactDialogState(activeContacts.length === 0));
+  const openContactEditor = (contact: ClientContact) => setContactDialog(contactEditorDialogState(contact));
 
   function saveContact(): void {
     if (!contactDialog) return;
@@ -132,7 +128,7 @@ export function useClientContacts({
       }
       showBanner({ variant: 'success', message: 'Ansprechpartner gespeichert.' });
       for (const id of demoted) contactList.settle(id);
-      if (stored) return settleRow(contactList, echoId, waitForContacts);
+      if (stored) return rowTasks.settleRow(contactList, echoId, waitForContacts);
       contactList.commit(echoId, result.contact);
       router.refresh();
     })();
@@ -158,5 +154,11 @@ export function useClientContacts({
     openContactEditor,
     saveContact,
     toggleContactActive,
+    archiveContact: archiveOpenedRelation(
+      activeContacts,
+      contactDialog?.contactId,
+      setContactDialog,
+      toggleContactActive,
+    ),
   };
 }
