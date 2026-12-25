@@ -434,6 +434,8 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'document_retention.sql',
       'document_origin.sql',
       'document_registration_after_deletion.sql',
+      'document_names.sql',
+      'document_names_concurrency.sql',
     ],
     ['documents', 'work'],
   ],
