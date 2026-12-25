@@ -4,8 +4,10 @@ import {
   type ClosedTimePeriod,
 } from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
+import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
-import { atMidnight, isSession, partsOfShiftEnd } from './shift-end';
+import { getLocalDayEnd } from '@werkflow/domain/berlin';
+import { atMidnight, isOpenTooLong, isSession, partsOfShiftEnd } from './shift-end';
 import { correctionFactIdOf, type TimeCorrectionKind } from './types';
 
 type EntrySource = { kind: NonNullable<TimeEntry['sourceKind']>; id: string };
@@ -206,10 +208,18 @@ export type HistoryWindow = {
 const holdsClosedMonth = (rows: readonly TimeEntry[], { closedPeriods = [] }: HistoryWindow): boolean =>
   rows.some((row) => isEntryInClosedPeriod(row, closedPeriods));
 
-/** Whether the dialog can name a time to the minute inside the interval. */
-const hasMinuteInside = ({ start, end }: SplitInterval): boolean => {
-  const nextMinute = (Math.floor(Date.parse(start.timestamp) / 60_000) + 1) * 60_000;
-  return nextMinute < Date.parse(end.timestamp);
+/**
+ * Whether the dialog can name a time to the minute that splits the interval into two pieces the
+ * server accepts (`isOpenTooLong`): the first full minute, or for a long interval the last one that
+ * the first piece may run to.
+ */
+const canSplit = ({ start, end }: SplitInterval): boolean => {
+  const from = new Date(start.timestamp);
+  const longest = Math.max(from.getTime() + UNUSUALLY_LONG_SESSION_MS, getLocalDayEnd(from).getTime() + 1);
+  const isLong = longest < Date.parse(end.timestamp);
+  const minute = Math.floor((isLong ? longest : from.getTime() + 60_000) / 60_000) * 60_000;
+  const second = { entryType: 'clock_in' as const, timestamp: new Date(minute).toISOString() };
+  return minute < Date.parse(end.timestamp) && !isOpenTooLong(second, end);
 };
 
 /** Whether two entries are boundaries of one source: one segment, one correction, or the entry itself. */
@@ -288,7 +298,7 @@ export function canChooseEntryCorrectionKind(
   // The server refuses what does not leave running time running for its person (`stopsRunningActivity`).
   if (entry.isRunning && (kind === 'delete' || kind === 'split' || kind === 'reassign')) return false;
   // The history passes null when it cannot prove the bounds. Other callers omit the interval.
-  if (kind === 'split') return interval === undefined || (interval !== null && hasMinuteInside(interval));
+  if (kind === 'split') return interval === undefined || (interval !== null && canSplit(interval));
   if ((kind === 'delete' || kind === 'reassign') && history) {
     const own = history.entries.filter((row) => isOneSource(row, entry));
     if (holdsClosedMonth(own, history)) return false;
