@@ -146,7 +146,7 @@ describe('the employment state in a member row', () => {
   });
 });
 
-test('an invited address may break before its „@“ and its dots, in the table and on the phone', () => {
+test('an invited address may break before its „@“ and stays one text, in the table and on the phone', () => {
   const markup = renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
       <BannerProvider>
@@ -170,8 +170,8 @@ test('an invited address may break before its „@“ and its dots, in the table
       </BannerProvider>
     </AppRouterContext.Provider>,
   );
-  const halves = markup.replaceAll('<wbr/>', '|').match(/(?<=inline-block">)[^<]+/g);
-  expect(halves).toEqual(['hanna|.handwerk', '@example|.test', 'hanna|.handwerk', '@example|.test']);
+  // Nothing but the break inside the address, so the page search still finds it whole.
+  expect(markup.split('hanna.handwerk<wbr/>@example.test')).toHaveLength(3);
 });
 
 describe('the status badge and hours display', () => {

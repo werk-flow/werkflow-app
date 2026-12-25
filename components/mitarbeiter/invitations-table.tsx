@@ -1,6 +1,5 @@
 'use client';
 
-import { Fragment } from 'react';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { PageActionButton } from '@/components/shared/page-action';
 import { Badge, StatusPill } from '@/components/ui/badge';
@@ -56,21 +55,20 @@ function displayStatusFor(invite: Invite): Invite['status'] {
 
 // Plain functions, not components: a wrapper costs one more render in every row.
 const roleBadge = (invite: Invite) => <Badge variant="accent">{ROLE_LABELS[invite.invited_role]}</Badge>;
-/** A long address breaks before its „@“, then before a dot, and inside a word only where that is wider than the line. */
-const mailAddress = (email: string) => (
-  <span className="min-w-0">
-    {email.split(/(?=@)/).map((half) => (
-      <span key={half} className="inline-block">
-        {half.split(/(?=\.)/).map((part, index) => (
-          <Fragment key={index}>
-            {index > 0 && <wbr />}
-            {part}
-          </Fragment>
-        ))}
-      </span>
-    ))}
-  </span>
-);
+/**
+ * A long address breaks before its „@“, and inside a half only where that is wider than the line. It stays
+ * one run of text: a box around each half would hide the address from the browser's page search.
+ */
+const mailAddress = (email: string) => {
+  const at = email.lastIndexOf('@');
+  return (
+    <span className="min-w-0">
+      {email.slice(0, at)}
+      <wbr />
+      {email.slice(at)}
+    </span>
+  );
+};
 const statusPill = (state: Invite['status']) => (
   <StatusPill domain="invitation" state={state}>
     {STATUS_LABELS[state]}
