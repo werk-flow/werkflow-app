@@ -47,7 +47,10 @@ test('open Anfragen name the late callback before their state, and the section h
   const open = section([request]);
   expect(open).toContain('href="/anfragen/request-1"');
   expect(text(open)).toBe(
-    'Offene Anfragen 1 09.12.2026 Heizung fällt aus AN-0001 · Rückruf bis 10.12.2026, 10:00 In Klärung',
+    'Offene Anfragen 1 09.12.2026 Heizung fällt aus Rückruf bis 10.12.2026, 10:00 · AN-0001 In Klärung',
   );
   expect(text(section([{ ...request, callbackOverdue: true }]))).toEndWith('Rückruf überfällig');
+  expect(text(section([{ ...request, callbackDueAt: null }]))).toEndWith(
+    'Heizung fällt aus AN-0001 In Klärung',
+  );
 });
