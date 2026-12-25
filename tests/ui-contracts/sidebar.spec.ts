@@ -392,7 +392,9 @@ for (const width of [375, 1280, 1920]) {
     await page.evaluate(() => {
       window.settingsTitleCounts = [];
       new MutationObserver(() =>
-        window.settingsTitleCounts?.push(document.querySelectorAll('main h1').length),
+        window.settingsTitleCounts?.push(
+          [...document.querySelectorAll('main h1')].filter((title) => title.checkVisibility()).length,
+        ),
       ).observe(document.body, { childList: true, subtree: true });
     });
 
@@ -505,6 +507,69 @@ test('unsaved settings survive a visit to another area, and each settings page k
   await expect(title).toHaveText('Einstellungen');
   await settings.getByRole('link', { name: JOBS }).click();
   await expect(title).toHaveText(JOBS);
+});
+
+test('unsaved entries and the scroll position survive a change between a page with its own frame and a shared one', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin', 375, '/einstellungen/auftraege-projekte', 'section', JOBS);
+  const main = page.getByRole('main');
+  const area = (name: string) =>
+    main.getByRole('navigation', { name: 'Einstellungsbereiche' }).getByRole('link', { name, exact: true });
+  const title = main.getByRole('heading', { level: 1 });
+  const jobNumber = main.getByRole('checkbox', { name: 'Auftragsnummer' });
+  const days = main.getByRole('textbox', { name: 'Fällige Wartungen anzeigen' });
+  const firstName = main.getByRole('textbox', { name: 'Vorname' });
+  const body = main.locator('[data-page-body]').filter({ visible: true });
+  const scrolled = () => body.evaluate((region) => region.scrollTop);
+  await page.setViewportSize({ width: 375, height: 500 });
+  await jobNumber.uncheck();
+  await days.fill('30');
+  await body.evaluate((region) => region.scrollTo(0, 90));
+
+  await area('Profil').click();
+  await expect(title).toHaveText('Einstellungen');
+  await firstName.fill('Mara');
+  await area(JOBS).click();
+  await expect(title).toHaveText(JOBS);
+  await expect(jobNumber).not.toBeChecked();
+  await expect(days).toHaveValue('30');
+  expect(await scrolled()).toBe(90);
+
+  await page.goBack();
+  await expect(title).toHaveText('Einstellungen');
+  await expect(firstName).toHaveValue('Mara');
+});
+
+test('the focus never goes to a settings page that is out of view', async ({ page }) => {
+  await openSettings(page, 'admin', 375, '/einstellungen/profil');
+  const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
+  const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
+  const choose = async (name: string) => {
+    await trigger.click();
+    await sheet.getByRole('link', { name }).click();
+    await expect(sheet).toHaveCount(0);
+  };
+  await choose(JOBS);
+  await page.evaluate(() => window.sidebarSettingsLoaded?.());
+  await expect(page.getByRole('heading', { name: JOBS, level: 1 })).toBeFocused();
+  await choose('Profil');
+  await expect(page.getByRole('heading', { name: 'Profil' })).toBeFocused();
+  await choose(JOBS);
+  await expect(page.getByRole('heading', { name: JOBS, level: 1 })).toBeFocused();
+
+  // The phone's Back button changes the page under the open sheet.
+  await trigger.click();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Profil', includeHidden: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: JOBS, level: 1, includeHidden: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
 });
 
 test('a settings page with its own frame never shows the shared one on a direct visit', async ({ page }) => {

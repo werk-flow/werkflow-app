@@ -29,21 +29,17 @@ export function SettingsShell({ children }: { children: ReactNode }) {
   const role = activeOrg?.role ?? 'employee';
   const nav = useSettingsNavigation();
   const route = getSettingsRoute(useSettingsPathname());
+  const { ownsFrame } = route;
   return (
     <PageShell className="bg-background" rail={<SettingsNavColumn {...nav} />}>
-      {route.ownsFrame ? (
-        children
-      ) : (
-        <>
-          <PageHeader title="Einstellungen" nav={<SettingsNav {...nav} />} />
-          <PageBody className="min-w-0 pt-3">
-            <div style={AREA_COLUMN}>
-              <SectionHeading route={route} role={role} organization={activeOrg?.name} />
-              {children}
-            </div>
-          </PageBody>
-        </>
-      )}
+      {!ownsFrame && <PageHeader title="Einstellungen" nav={<SettingsNav {...nav} />} />}
+      {/* One place for the page in both frames: Next keeps a left page's entries in it. */}
+      <PageBody className="min-w-0 pt-3" passThrough={ownsFrame}>
+        <div {...(ownsFrame ? { className: 'contents' } : { style: AREA_COLUMN })}>
+          {!ownsFrame && <SectionHeading route={route} role={role} organization={activeOrg?.name} />}
+          {children}
+        </div>
+      </PageBody>
     </PageShell>
   );
 }

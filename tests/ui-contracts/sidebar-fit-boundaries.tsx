@@ -33,7 +33,7 @@ declare global {
     sidebarSettingsLoaded?: () => void;
     /** The membership read of the settings failed. */
     sidebarSettingsFailed?: boolean;
-    /** How many page titles each commit of a navigation left on the page. */
+    /** How many page titles each commit of a navigation left in view. */
     settingsTitleCounts?: number[];
     /** Every page title the settings showed since the page load. */
     settingsTitles?: Set<string | null>;
@@ -56,22 +56,22 @@ const PROFILE = {
   avatarUrl: null,
 };
 
-/** `path` is the settings page that is mounted, `current` where the person is. */
-type SettingsVisit = { path: string; current: string; loading: boolean };
+/** `pages` are the mounted settings pages, the last visited one first; `current` is where the person is. */
+type SettingsVisit = { pages: string[]; current: string; loading: boolean };
 
-/** Like the router: another area hides the settings and keeps them mounted, another settings page loads first. */
+/** Like the router: what the person leaves is hidden and stays mounted, a page they open anew loads first. */
 function visitSettings(visit: SettingsVisit, current: string | 'loaded'): SettingsVisit {
   if (current === 'loaded') return { ...visit, loading: false };
-  const returns = visit.current !== visit.path && current === visit.path;
-  if (returns || !current.startsWith('/einstellungen/')) return { ...visit, current };
-  return { path: current, current, loading: true };
+  if (!current.startsWith('/einstellungen/')) return { ...visit, current };
+  const others = visit.pages.filter((page) => page !== current);
+  return { pages: [current, ...others], current, loading: others.length === visit.pages.length };
 }
 
 // Next's link boundary renders anchors. Let the browser own Back and update the
 // fixture on the same history changes the router would publish.
 function SettingsFixture() {
   const [visit, navigate] = useReducer(visitSettings, {
-    path: window.location.pathname,
+    pages: [window.location.pathname],
     current: window.location.pathname,
     loading: false,
   });
@@ -94,6 +94,7 @@ function SettingsFixture() {
       window.removeEventListener('popstate', back);
     };
   }, []);
+  const inSettings = visit.current === visit.pages[0];
   if (window.sidebarSettings === 'loading')
     return (
       <UserProfileProvider initialProfile={PROFILE}>
@@ -104,13 +105,17 @@ function SettingsFixture() {
     return (
       <UserProfileProvider initialProfile={PROFILE}>
         <ContractPathname value={visit.current}>
-          <Activity mode={visit.current === visit.path ? 'visible' : 'hidden'}>
+          <Activity mode={inSettings ? 'visible' : 'hidden'}>
             <SettingsFrame>
-              <SettingsRoute path={visit.path} loading={visit.loading} />
+              {visit.pages.map((path, index) => (
+                <Activity key={path} mode={index === 0 ? 'visible' : 'hidden'}>
+                  <SettingsRoute path={path} loading={index === 0 && visit.loading} />
+                </Activity>
+              ))}
             </SettingsFrame>
             <RenderedPath />
           </Activity>
-          {visit.current !== visit.path && <h1>Aufträge</h1>}
+          {!inSettings && <h1>Aufträge</h1>}
         </ContractPathname>
       </UserProfileProvider>
     );
@@ -172,6 +177,7 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
     );
   return (
     <>
+      <Input aria-label="Vorname" />
       <div style={{ height: 1600 }} />
       <FileInput buttonLabel="Datei auswählen" fileName={null} onSelect={() => undefined} />
     </>

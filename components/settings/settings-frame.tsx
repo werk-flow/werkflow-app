@@ -6,7 +6,13 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
-import { AREA_PICKER_CLASS, AreaPickerContext, SettingsNavGroups, focusDestination } from './settings-nav';
+import {
+  AREA_PICKER_CLASS,
+  AreaPickerContext,
+  SettingsNavGroups,
+  focusDestination,
+  focusPicker,
+} from './settings-nav';
 import { SettingsShell } from './settings-shell';
 import { useSettingsNavigation } from './use-settings-header';
 
@@ -33,8 +39,6 @@ function AreaPicker({ children }: { children: ReactNode }) {
         <PlainButton
           aria-label={ariaLabel}
           title={ariaLabel}
-          // The page's own button takes the focus of the one that left with the loading screen.
-          data-focus-key="settings-areas"
           className={cn(AREA_PICKER_CLASS, 'hover:bg-hover')}
         >
           <ChevronDown className="size-4" />
@@ -50,7 +54,8 @@ function AreaPicker({ children }: { children: ReactNode }) {
         size="panel"
         aria-describedby={undefined}
         onCloseAutoFocus={(event) => {
-          if (selected.current) event.preventDefault();
+          event.preventDefault();
+          if (!selected.current) focusPicker();
           focusDestination(selected.current);
           selected.current = null;
         }}

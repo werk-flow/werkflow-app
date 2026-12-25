@@ -76,6 +76,12 @@ export function focusDestination(href: string | null) {
   title.focus();
 }
 
+/** The sheet closed without a choice. The button that opened it can be gone or on a page that is hidden by now. */
+export function focusPicker() {
+  const picker = mounted.strip?.nextElementSibling;
+  if (picker instanceof HTMLElement) picker.focus();
+}
+
 /**
  * The phone's link strip with a button that opens the grouped list. The column replaces both from lg up.
  * Outside the settings frame it takes no input and shows the button's icon in the same place.
