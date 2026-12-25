@@ -1,8 +1,9 @@
 'use client';
 
-import { Fragment, useState, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
 import { FormPair } from '@/components/shared/form-layout';
+import { SectionTitle } from '@/components/shared/section-title';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -152,6 +153,19 @@ export function RevealedImportRows<Row>({
         </Button>
       )}
     </>
+  );
+}
+
+/** Such rows under a heading of their own. */
+export function ImportRowsSection<Row>({
+  title,
+  ...rows
+}: { title: string } & ComponentProps<typeof RevealedImportRows<Row>>) {
+  return (
+    <section aria-label={title} className="space-y-1">
+      <SectionTitle className="text-foreground">{title}</SectionTitle>
+      <RevealedImportRows {...rows} />
+    </section>
   );
 }
 

@@ -47,30 +47,5 @@ export const PURCHASE_ORDER_COLUMNS: readonly SkeletonColumn[] = [
 export const ORDER_COLUMNS_BESIDE_PREVIEW = PURCHASE_ORDER_COLUMNS.filter(({ id }) => id !== 'lines');
 
 // Position and the supplier's article number sit in the article cell, so the table fits a tablet beside the sidebar.
-export const PURCHASE_ORDER_LINE_COLUMNS: readonly SkeletonColumn[] = [
-  {
-    id: 'article',
-    header: 'Artikel',
-    className: 'min-w-40 px-0',
-    skeleton: <Skeleton className="h-4 w-48 max-w-full" />,
-  },
-  {
-    id: 'quantity',
-    header: 'Menge',
-    numeric: true,
-    skeleton: <Skeleton className="ml-auto h-4 w-16" />,
-  },
-  {
-    id: 'received',
-    header: 'Geliefert',
-    numeric: true,
-    skeleton: <Skeleton className="ml-auto h-4 w-16" />,
-  },
-  {
-    id: 'price',
-    header: 'Netto-Preis',
-    numeric: true,
-    className: 'pr-0',
-    skeleton: <Skeleton className="ml-auto h-4 w-20" />,
-  },
-];
+export const ORDER_LINE_HEADERS = ['Artikel', 'Menge', 'Geliefert', 'Netto-Preis'];
+export const ORDER_LINES_LABEL = 'Positionen';

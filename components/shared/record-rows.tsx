@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ChevronRight, FileText, Image, ReceiptText, Truck, Warehouse, type LucideIcon } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import { Children, type ComponentProps, type ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { ListRow } from '@/components/ui/list-row';
@@ -80,7 +80,31 @@ type RecordItem =
   | DatedRow
   | FileRow
   | { kind: 'quantity'; title: string; quantity: string; status: ReactNode }
-  | { kind: 'history'; date: string; children: ReactNode };
+  | LineRow
+  | HistoryRow;
+
+type LineRow = {
+  kind: 'line';
+  title: string;
+  /** At the row's right end, or below the title where both do not fit. */
+  amount?: string;
+  /** What the amount changed by, strong beside it. */
+  change?: string;
+  /** The muted lines below the title. An empty one is left out. */
+  details?: readonly ReactNode[];
+  /** The fields that decide about the line. */
+  children?: ReactNode;
+};
+type HistoryRow = {
+  kind: 'history';
+  date: string;
+  title?: string | null;
+  /** What happened in it, one line each. */
+  lines?: readonly { id: string; text: string }[];
+  /** Who recorded it. */
+  closing?: string;
+  children?: ReactNode;
+};
 
 /** A placeholder bar inside its text line, so the row keeps the height of its words. */
 function LoadingBar({ second, className }: { second?: boolean; className: string }) {
@@ -185,22 +209,85 @@ function QuantitySummary({
   );
 }
 
+/** A line of an order, a basket or a count: what it is and how much, what else is known, and its fields. */
+function LineSummary({ item, loading }: { item: LineRow; loading: boolean }) {
+  const details = Children.toArray(item.details);
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+        <div className="min-w-0 flex-1 basis-48 font-semibold wrap-anywhere">
+          {loading ? <LoadingBar className="h-3.5 w-3/4" /> : item.title}
+        </div>
+        {!loading && item.amount && (
+          <div className="tabular-nums">
+            {item.amount}
+            {item.change && <span className="ml-3 font-semibold">{item.change}</span>}
+          </div>
+        )}
+      </div>
+      {details.length > 0 && (
+        <div className="mt-0.5 text-xs tabular-nums text-muted-foreground wrap-anywhere">
+          {details.map((detail, index) =>
+            loading ? (
+              <LoadingBar key={index} second className="h-3 w-1/2" />
+            ) : (
+              <div key={index}>{detail}</div>
+            ),
+          )}
+        </div>
+      )}
+      {item.children && <div className="mt-3">{item.children}</div>}
+    </>
+  );
+}
+
+function HistoryEntry({ title, lines, closing, children }: HistoryRow) {
+  return (
+    <div>
+      {title && <p className="font-semibold">{title}</p>}
+      {lines && (
+        <ul className="space-y-0.5">
+          {lines.map(({ id, text }) => (
+            <li key={id}>{text}</li>
+          ))}
+        </ul>
+      )}
+      {children}
+      {closing && <p className="mt-0.5 text-muted-foreground">{closing}</p>}
+    </div>
+  );
+}
+
+/** A date beside what happened then. */
+function HistorySummary({ item, loading }: { item: HistoryRow; loading: boolean }) {
+  return (
+    <ListRow
+      variant="record"
+      skeleton={loading}
+      className="grid gap-4 text-action wrap-anywhere"
+      style={{ gridTemplateColumns: '110px minmax(0, 1fr)' }}
+    >
+      {loading ? (
+        <LoadingBar className="h-3 w-2/3" />
+      ) : (
+        <div className="tabular-nums text-muted-foreground">{item.date}</div>
+      )}
+      {loading ? <LoadingBar className="h-3 w-3/4" /> : <HistoryEntry {...item} />}
+    </ListRow>
+  );
+}
+
 /** Compose in a divide-y list. A file's menu is a sibling of its link, never inside it. */
 export function RecordRow({ loading = false, ...item }: RecordItem & { loading?: boolean }) {
-  if (item.kind === 'history')
+  if (item.kind === 'history') return <HistorySummary item={item} loading={loading} />;
+  if (item.kind === 'line')
     return (
       <ListRow
         variant="record"
         skeleton={loading}
-        className="grid gap-4 text-action wrap-anywhere"
-        style={{ gridTemplateColumns: '110px minmax(0, 1fr)' }}
+        className={cn('flex min-h-13 flex-col justify-center', item.children && 'py-3')}
       >
-        {loading ? (
-          <LoadingBar className="h-3 w-2/3" />
-        ) : (
-          <div className="tabular-nums text-muted-foreground">{item.date}</div>
-        )}
-        {loading ? <LoadingBar className="h-3 w-3/4" /> : <div>{item.children}</div>}
+        <LineSummary item={item} loading={loading} />
       </ListRow>
     );
   if (item.kind === 'quantity')
@@ -257,6 +344,32 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
           {loading ? <Skeleton className="size-4" /> : item.actions}
         </div>
       )}
+    </div>
+  );
+}
+
+/** What stands above a section's rows, fields or a sentence, and the quiet steps with their feedback below. */
+export function RecordBody({
+  lead,
+  answer,
+  children,
+  actions,
+  feedback,
+}: {
+  lead?: ReactNode;
+  /** What an earlier press of the steps brought back. It stands clear of the section's sentence. */
+  answer?: ReactNode;
+  children?: ReactNode;
+  actions?: ReactNode;
+  feedback?: ReactNode;
+}) {
+  return (
+    <div className="space-y-3">
+      {lead}
+      {answer && <div className="space-y-3 pt-2.5">{answer}</div>}
+      {children}
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {feedback}
     </div>
   );
 }

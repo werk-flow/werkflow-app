@@ -5,6 +5,7 @@ import { ArrowLeft, ClipboardCheck, RotateCw } from 'lucide-react';
 
 import type { RecordAction } from '@/components/shared/record-actions';
 import type { RecordStep } from '@/components/shared/record-groups';
+import { RecordBody, RecordRow } from '@/components/shared/record-rows';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
@@ -54,18 +55,20 @@ function DifferenceList({
   return (
     <ul className="divide-y" aria-label="Differenzen">
       {differences.map((line) => (
-        <li key={line.itemId} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
-          <div className="min-w-0 flex-1 basis-48 text-sm">
-            <p className="font-semibold wrap-anywhere">{line.name}</p>
-            {changedItemIds.includes(line.itemId) ? (
-              <ErrorText>Der Bestand hat sich seit der Prüfung geändert. Prüfe die neue Differenz.</ErrorText>
-            ) : null}
-          </div>
-          <p className="text-sm tabular-nums">
-            {formatInventoryQuantity(line.reviewedOnHand ?? line.onHand, line.unit, 3)} →{' '}
-            {formatInventoryQuantity(line.counted ?? 0, line.unit, 3)}
-            <span className="ml-3 font-semibold">{formatDifference(line)}</span>
-          </p>
+        <li key={line.itemId}>
+          <RecordRow
+            kind="line"
+            title={line.name}
+            amount={`${formatInventoryQuantity(line.reviewedOnHand ?? line.onHand, line.unit, 3)} → ${formatInventoryQuantity(line.counted ?? 0, line.unit, 3)}`}
+            change={formatDifference(line)}
+            details={[
+              changedItemIds.includes(line.itemId) && (
+                <ErrorText>
+                  Der Bestand hat sich seit der Prüfung geändert. Prüfe die neue Differenz.
+                </ErrorText>
+              ),
+            ]}
+          />
         </li>
       ))}
     </ul>
@@ -255,23 +258,25 @@ export function CountReview({
     <CountRecord
       count={count}
       next={step}
-      {...(!stale && {
-        section: {
-          title: 'Differenzen',
-          count: listed.length,
-          content:
-            listed.length === 0 ? (
-              <EmptyState
-                size="compact"
-                title="Keine Differenzen."
-                reason="Jede gezählte Menge stimmt mit dem Bestand."
-                nextStep="Die Buchung schließt die Zählung ohne Korrektur."
-              />
-            ) : (
-              <DifferenceList differences={listed} changedItemIds={changedItemIds} />
-            ),
-        },
-      })}
+      section={
+        stale
+          ? undefined
+          : {
+              title: 'Differenzen',
+              count: listed.length,
+              content:
+                listed.length === 0 ? (
+                  <EmptyState
+                    size="compact"
+                    title="Keine Differenzen."
+                    reason="Jede gezählte Menge stimmt mit dem Bestand."
+                    nextStep="Die Buchung schließt die Zählung ohne Korrektur."
+                  />
+                ) : (
+                  <DifferenceList differences={listed} changedItemIds={changedItemIds} />
+                ),
+            }
+      }
     />
   );
 }
@@ -294,8 +299,7 @@ export function BookedCount({ count }: { count: StockCount }) {
           note: `Gebucht am ${formatBerlinDateTime(count.bookedAt)} von ${bookedBy}.`,
         }),
         content: (
-          <div className="space-y-2">
-            <p className="text-action text-muted-foreground">{reviewSummary(count)}</p>
+          <RecordBody lead={<p className="text-action text-muted-foreground">{reviewSummary(count)}</p>}>
             {differences.length === 0 ? (
               <EmptyState
                 size="compact"
@@ -306,7 +310,7 @@ export function BookedCount({ count }: { count: StockCount }) {
             ) : (
               <DifferenceList differences={differences} />
             )}
-          </div>
+          </RecordBody>
         ),
       }}
     />

@@ -4,9 +4,8 @@ import { TAKE_OVER_DETAIL } from '@/components/inventar/ids-basket-step';
 import { LoadingField } from '@/components/loading-states/loading-field';
 import { FormPair } from '@/components/shared/form-pair';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { RecordRow } from '@/components/shared/record-rows';
 import { Section } from '@/components/shared/section';
-import { ListRow } from '@/components/ui/list-row';
-import { Skeleton } from '@/components/ui/skeleton';
 import { PURCHASE_ORDERS_CRUMB } from '@/lib/inventory/orders-crumb';
 
 const LOADING_POSITIONS = [1, 2];
@@ -16,23 +15,12 @@ function BasketLinesSkeleton() {
   return (
     <div className="divide-y" inert>
       {LOADING_POSITIONS.map((position) => (
-        <ListRow key={position} skeleton variant="record" className="space-y-3 py-3">
-          <div className="min-w-0 space-y-1">
-            <div className="flex h-5 items-center">
-              <Skeleton className="h-3.5 w-3/4" />
-            </div>
-            <div className="flex h-4 items-center">
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-            <div className="flex h-4 items-center">
-              <Skeleton className="h-3 w-1/2" />
-            </div>
-          </div>
+        <RecordRow key={position} kind="line" loading title="" details={['Art.-Nr.', 'Preis']}>
           <FormPair>
             <LoadingField label={`Übernahme von Position ${position}`} />
             <LoadingField label={`Artikel für Position ${position}`} />
           </FormPair>
-        </ListRow>
+        </RecordRow>
       ))}
     </div>
   );

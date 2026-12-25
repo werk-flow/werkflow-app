@@ -1,5 +1,6 @@
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
+import { FoundationLines } from './foundation-lines';
 import { FoundationRecord, StandardRecord } from './foundation-record';
 import { SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
@@ -318,6 +319,7 @@ export function PageBlock() {
       >
         <StandardRecord />
       </Group>
+      <FoundationLines />
       <FormBlock />
       <Group
         title="Arbeitszeit"

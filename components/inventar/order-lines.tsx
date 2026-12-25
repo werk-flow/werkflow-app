@@ -1,9 +1,7 @@
-import { ListRow } from '@/components/ui/list-row';
-import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { RecordTable } from '@/components/shared/record-table';
 import type { PurchaseOrderLine } from '@/lib/inventory/order-schemas';
 import { formatInventoryQuantity } from '@/lib/inventory/types';
-import { PURCHASE_ORDER_LINE_COLUMNS } from './order-columns';
+import { ORDER_LINE_HEADERS, ORDER_LINES_LABEL } from './order-columns';
 
 const formatCents = (cents: number): string =>
   (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
@@ -41,66 +39,35 @@ function convertedLabel(line: PurchaseOrderLine): string | null {
 
 /** An order's lines: a table, on a phone one row each. */
 export function PurchaseOrderLines({ lines }: { lines: readonly PurchaseOrderLine[] }) {
-  const rows = lines.map((line) => ({
-    line,
-    reason: missingReason(line),
-    converted: convertedLabel(line),
-  }));
   return (
-    <>
-      <ul className="divide-y text-action md:hidden" aria-label="Positionen">
-        {rows.map(({ line, reason, converted }) => (
-          <ListRow asChild key={line.id} variant="record">
-            <li>
-              <div className="flex justify-between gap-4 text-sm font-semibold">
-                <span className="min-w-0 wrap-anywhere">
-                  {line.position}. {line.shortText}
-                </span>
-                <span className="shrink-0 tabular-nums">
-                  {formatInventoryQuantity(line.quantity, line.unitText, 3)}
-                </span>
-              </div>
-              <div className="mt-0.5 text-muted-foreground tabular-nums wrap-anywhere">
-                {line.supplierArticleNumber && <p>Art.-Nr. {line.supplierArticleNumber}</p>}
-                {reason && <p>{reason}</p>}
-                {converted && <p>In Basiseinheit: {converted}</p>}
-                <p>Geliefert: {receivedLabel(line)}</p>
-                {line.priceCents !== null && <p>Netto-Preis: {orderLinePriceLabel(line)}</p>}
-              </div>
-            </li>
-          </ListRow>
-        ))}
-      </ul>
-      <div className="hidden md:block">
-        <Table scrollLabel="Tabelle der Positionen">
-          <ColumnsTableHeader columns={PURCHASE_ORDER_LINE_COLUMNS} />
-          <TableBody>
-            {rows.map(({ line, reason, converted }) => (
-              <TableRow key={line.id}>
-                <TableCell className="min-w-40 px-0 wrap-anywhere">
-                  <span className="font-semibold">
-                    {line.position}. {line.shortText}
-                  </span>
-                  {line.supplierArticleNumber && (
-                    <span className="block text-xs text-muted-foreground">
-                      Art.-Nr. {line.supplierArticleNumber}
-                    </span>
-                  )}
-                  {reason && <span className="block text-xs text-muted-foreground">{reason}</span>}
-                </TableCell>
-                <TableCell numeric>
-                  {formatInventoryQuantity(line.quantity, line.unitText, 3)}
-                  {converted && <span className="block text-xs text-muted-foreground">= {converted}</span>}
-                </TableCell>
-                <TableCell numeric>{receivedLabel(line)}</TableCell>
-                <TableCell numeric className="pr-0">
-                  {orderLinePriceLabel(line)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </>
+    <RecordTable
+      label={ORDER_LINES_LABEL}
+      headers={ORDER_LINE_HEADERS}
+      rows={lines.map((line) => {
+        const reason = missingReason(line);
+        const converted = convertedLabel(line);
+        const quantity = formatInventoryQuantity(line.quantity, line.unitText, 3);
+        const received = receivedLabel(line);
+        const price = orderLinePriceLabel(line);
+        const known = [line.supplierArticleNumber && `Art.-Nr. ${line.supplierArticleNumber}`, reason];
+        return {
+          id: line.id,
+          title: `${line.position}. ${line.shortText}`,
+          amount: quantity,
+          details: [
+            ...known,
+            converted && `In Basiseinheit: ${converted}`,
+            `Geliefert: ${received}`,
+            line.priceCents !== null && `Netto-Preis: ${price}`,
+          ],
+          second: known,
+          cells: [
+            { value: quantity, second: converted && `= ${converted}` },
+            { value: received },
+            { value: price },
+          ],
+        };
+      })}
+    />
   );
 }

@@ -2,53 +2,12 @@
 
 import { Ban, PackagePlus } from 'lucide-react';
 
-import { PURCHASE_ORDER_LINE_COLUMNS } from '@/components/inventar/order-columns';
+import { ORDER_LINE_HEADERS, ORDER_LINES_LABEL } from '@/components/inventar/order-columns';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { RecordTable } from '@/components/shared/record-table';
 import { Section } from '@/components/shared/section';
-import { ListRow } from '@/components/ui/list-row';
-import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonTable } from '@/components/ui/skeleton-table';
 import { PURCHASE_ORDERS_CRUMB } from '@/lib/inventory/orders-crumb';
-
-const LOADING_LINES = [0, 1];
-
-/** The lines: rows on a phone, the table's own columns from the tablet on. */
-function PurchaseOrderLinesSkeleton() {
-  return (
-    <>
-      <div className="divide-y md:hidden">
-        {LOADING_LINES.map((line) => (
-          <ListRow key={line} skeleton variant="record">
-            <div className="flex h-5 items-center">
-              <Skeleton className="h-3.5 w-3/4" />
-            </div>
-            <div className="mt-0.5 space-y-2 py-1">
-              <Skeleton className="h-3 w-1/3" />
-              <Skeleton className="h-3 w-1/2" />
-              <Skeleton className="h-3 w-1/2" />
-            </div>
-          </ListRow>
-        ))}
-      </div>
-      <div className="hidden md:block">
-        <SkeletonTable
-          columns={PURCHASE_ORDER_LINE_COLUMNS}
-          rows={LOADING_LINES.length}
-          className="rounded-none border-0"
-        />
-      </div>
-    </>
-  );
-}
-
-function TargetPlaceholder() {
-  return (
-    <div className="flex h-5 items-center">
-      <Skeleton className="h-3.5 w-3/4" />
-    </div>
-  );
-}
 
 const LOADING_DETAILS = ['Kommission', 'Angelegt'].map((label) => ({ label, value: '' }));
 
@@ -73,7 +32,10 @@ export function PurchaseOrderPageSkeleton() {
             id: 'positionen',
             title: 'Positionen',
             count: null,
-            state: { kind: 'loading', skeleton: <PurchaseOrderLinesSkeleton /> },
+            state: {
+              kind: 'loading',
+              skeleton: <RecordTable loading label={ORDER_LINES_LABEL} headers={ORDER_LINE_HEADERS} />,
+            },
           },
         ],
         facts: [
@@ -82,13 +44,7 @@ export function PurchaseOrderPageSkeleton() {
           // An order goes to a job, a project or a Lager, so a bar stands for the word too.
           {
             id: 'ziel',
-            region: (
-              <Section
-                density="fact"
-                title="Lieferziel"
-                state={{ kind: 'loading', skeleton: <TargetPlaceholder /> }}
-              />
-            ),
+            region: <Section density="fact" title="Lieferziel" state={{ kind: 'loading' }} />,
           },
         ],
         side: {
