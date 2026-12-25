@@ -12,11 +12,13 @@ import {
   openCustomerPhone,
   openCustomerQuestions,
   redeemCustomerCode,
+  refusedCustomerCode,
   sendCustomerEntry,
+  SENT_TEXTS,
 } from './support/steps/customer-photos';
 import { dismissDialog, hydratedAndSettled } from './support/steps/interaction';
 import { REQUEST_DETAIL_TEXT } from './support/steps/requests';
-import { testData } from './support/steps/shared';
+import { testData, visibleText } from './support/steps/shared';
 
 // E20 — „Fotos vor der Fahrt“ (@E20): what a customer sends through the office's link becomes an Anfrage. The rules
 // and refusals below the browser belong to supabase/tests/photo_cases.sql and lib/photo-cases/*.test.ts, the states
@@ -70,9 +72,8 @@ test('Ein Kunde schickt sein Anliegen vom Handy, und im Büro rückt die Anzeige
   await openAufgaben(bueroPage);
   await requestTaskLink(bueroPage, expectDefined(request.requestNumber, 'the number of the Anfrage')).click();
   await bueroPage.waitForURL(`**/anfragen/${request.id}`);
-  await expect(bueroPage.getByText(REQUEST_DETAIL_TEXT.sentByCustomer)).toBeVisible();
-  await expect(bueroPage.getByText('Was geht nicht? Das warme Wasser')).toBeVisible();
-  await expect(bueroPage.getByText('Musterweg 5, 12345 Musterstadt')).toBeVisible();
+  for (const text of [REQUEST_DETAIL_TEXT.sentByCustomer, ...SENT_TEXTS])
+    await expect(visibleText(bueroPage, text)).toBeVisible();
 
   // The code the office read out opens the same case on another phone, once.
   for (const title of ['Alles ist angekommen', 'Geben Sie Ihren Code ein']) {
@@ -80,8 +81,7 @@ test('Ein Kunde schickt sein Anliegen vom Handy, und im Büro rückt die Anzeige
     try {
       await other.page.goto('/fotos');
       await redeemCustomerCode(other.page, code);
-      if (title === 'Geben Sie Ihren Code ein')
-        await expect(other.page.getByText('Dieser Code passt nicht.')).toBeVisible();
+      if (title === 'Geben Sie Ihren Code ein') await expect(refusedCustomerCode(other.page)).toBeVisible();
       await expect(customerStep(other.page, title)).toBeVisible();
     } finally {
       await other.context.close();

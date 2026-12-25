@@ -8,6 +8,7 @@ import {
   openCustomerContact,
   openCustomerQuestions,
   redeemCustomerCode,
+  refusedCustomerCode,
   sendCustomerEntry,
 } from '../../../golden/support/steps/customer-photos';
 import type { TestWorld } from '../../../golden/support/world';
@@ -116,7 +117,7 @@ const customerSteps: readonly StandaloneCaptureSpec[] = [
     ...customerPage,
     visit: async (page) => {
       await redeemCustomerCode(page, 'ACDE-FGHJ');
-      await expect(page.getByText('Dieser Code passt nicht.')).toBeVisible();
+      await expect(refusedCustomerCode(page)).toBeVisible();
     },
   },
   {

@@ -4,15 +4,15 @@ import { resolve } from 'node:path';
 for (const [rule, fixture] of [
   [
     'photo links answer only Admin and Büro of a released organization, for its own cases, and are stored as hashes',
-    'photo-case-boundaries.ts',
+    '../testing/fixtures/photo-case-boundaries.ts',
   ],
   [
     "the customer's page gives one answer to every link that opens nothing, and takes the organization from the link alone",
-    'photo-customer-boundaries.ts',
+    '../testing/fixtures/photo-customer-boundaries.ts',
   ],
 ] as const)
   test(rule, async () => {
-    const child = Bun.spawn([process.execPath, resolve(import.meta.dir, '../testing/fixtures', fixture)], {
+    const child = Bun.spawn([process.execPath, resolve(import.meta.dir, fixture)], {
       cwd: resolve(import.meta.dir, '../..'),
       stdout: 'pipe',
       stderr: 'pipe',

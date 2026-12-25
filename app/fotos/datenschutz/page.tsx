@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import { SectionTitle } from '@/components/shared/section-title';
 import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
 import { BackButton } from './back-button';
 
@@ -30,12 +31,12 @@ export default function PhotoPrivacyPage() {
     <StandaloneScreen guest>
       <div className="w-full max-w-md space-y-6 wrap-anywhere">
         <StandaloneTitle>Datenschutz</StandaloneTitle>
-        <p className="rounded-lg border border-warning-line bg-warning-soft p-4 text-sm text-warning-soft-foreground">
+        <p className="rounded-lg bg-warning-soft p-4 text-sm text-warning-soft-foreground">
           Entwurf: Dieser Text wird noch rechtlich geprüft und ergänzt.
         </p>
         {SECTIONS.map(({ title, text }) => (
           <section key={title} className="space-y-1">
-            <h2 className="font-semibold">{title}</h2>
+            <SectionTitle as="h2">{title}</SectionTitle>
             <p className="text-sm">{text}</p>
           </section>
         ))}

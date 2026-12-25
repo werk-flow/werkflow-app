@@ -1,5 +1,6 @@
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { openPage } from '../streamed-content';
+import { visibleText } from './shared';
 
 // The page behind a photo link, as the office's customer uses it on a phone without an account.
 
@@ -58,3 +59,8 @@ export async function redeemCustomerCode(page: Page, code: string): Promise<void
   await page.getByRole('textbox', { name: 'Code' }).fill(code);
   await press(page, 'Weiter');
 }
+
+export const refusedCustomerCode = (page: Page): Locator => visibleText(page, 'Dieser Code passt nicht.');
+
+/** What the office reads on the Anfrage after „Das warme Wasser“ and `fillCustomerContact`. */
+export const SENT_TEXTS = ['Was geht nicht? Das warme Wasser', 'Musterweg 5, 12345 Musterstadt'] as const;

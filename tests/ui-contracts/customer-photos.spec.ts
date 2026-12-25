@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The page behind a photo link (docs/features/automations.md): the gas warning never waits, every step can be passed
@@ -23,7 +24,7 @@ async function openLink(page: Page, answer: string | null): Promise<void> {
     window.location.hash = 'firstLink';
   });
   await expectHeldWrite(page, 'open');
-  await expect(page.getByText('Riecht es nach Gas?')).toBeVisible();
+  await expect(visibleText(page, 'Riecht es nach Gas?')).toBeVisible();
   await answerHeldWrite(page, answer);
 }
 
@@ -76,7 +77,7 @@ test('every step can be passed without an answer', async ({ page }) => {
   await press(page, 'Heizung');
   await press(page, 'Trotzdem weiter');
   await press(page, 'Absenden');
-  await expect(page.getByText('Hier fehlt noch die Straße.')).toBeVisible();
+  await expect(visibleText(page, 'Hier fehlt noch die Straße.')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Straße und Hausnummer' })).toBeFocused();
   await press(page, 'Trotzdem senden');
   await expectHeldWrite(page, 'open', 'send');
@@ -102,7 +103,7 @@ test('a link that opens nothing leads to the code, whose repeat is the same atte
   await openLink(page, 'photo_link_invalid');
   await expect(heading(page, 'Dieser Link gilt nicht mehr')).toBeVisible();
   await press(page, 'Weiter');
-  await expect(page.getByText('Bitte geben Sie den Code ein.')).toBeVisible();
+  await expect(visibleText(page, 'Bitte geben Sie den Code ein.')).toBeVisible();
   await page.getByRole('textbox', { name: 'Code' }).fill('ACDEFGHJ');
   await press(page, 'Weiter');
   await expectHeldWrite(page, 'open', 'redeem');
@@ -122,7 +123,7 @@ test('a link that opens nothing leads to the code, whose repeat is the same atte
 
 test('a page that could not load offers another try, and a limit names itself', async ({ page }) => {
   await openLink(page, 'too_many_for_link');
-  await expect(page.getByText('in einer Stunde 60-mal benutzt')).toBeVisible();
+  await expect(visibleText(page, 'in einer Stunde 60-mal benutzt')).toBeVisible();
   await press(page, 'Erneut versuchen');
   await expectHeldWrite(page, 'open', 'open');
   await answerHeldWrite(page, 'sent');

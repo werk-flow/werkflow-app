@@ -31,6 +31,34 @@ const MISSING: Contact = {
 const normalized = (field: ContactField, text: string): { value: string; invalid?: string } =>
   FIELDS[field].kind?.normalize(text) ?? { value: text.trim() };
 
+function ContactInput({
+  name,
+  value,
+  problem,
+  disabled,
+  onChange,
+}: {
+  name: ContactField;
+  value: string;
+  problem: string | undefined;
+  disabled: boolean;
+  onChange: (changes: Partial<Contact>) => void;
+}) {
+  const { label, kind, autoComplete } = FIELDS[name];
+  return (
+    <Field density="form" label={label} htmlFor={name} error={problem}>
+      <Input
+        kind={kind}
+        autoComplete={autoComplete}
+        value={value}
+        maxLength={CUSTOMER_TEXT_LIMITS[name]}
+        disabled={disabled}
+        onChange={(event) => onChange({ [name]: event.target.value })}
+      />
+    </Field>
+  );
+}
+
 /** Address and phone. A gap is named once; „Trotzdem senden“ then sends what stands there. */
 export function ContactStep({
   draft,
@@ -72,21 +100,13 @@ export function ContactStep({
     if (!focusFirstInvalidField(problems)) send();
   };
   const field = (name: ContactField) => (
-    <Field
-      density="form"
-      label={FIELDS[name].label}
-      htmlFor={name}
-      error={attempted ? problems[name] : undefined}
-    >
-      <Input
-        kind={FIELDS[name].kind}
-        autoComplete={FIELDS[name].autoComplete}
-        value={draft[name]}
-        maxLength={CUSTOMER_TEXT_LIMITS[name]}
-        disabled={isPending}
-        onChange={(event) => onChange({ [name]: event.target.value })}
-      />
-    </Field>
+    <ContactInput
+      name={name}
+      value={draft[name]}
+      problem={attempted ? problems[name] : undefined}
+      disabled={isPending}
+      onChange={onChange}
+    />
   );
   const incomplete = Object.values(problems).some(Boolean);
   return (

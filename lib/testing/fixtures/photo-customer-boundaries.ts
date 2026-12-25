@@ -3,6 +3,7 @@
 // organization of nobody and hashes only. supabase/tests/photo_cases.sql proves what the functions do.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { z } from '@/lib/zod';
 import { installActionWorld, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { companyProfileRow } from './company-profile-rows';
 
@@ -86,7 +87,8 @@ async function call(step: Step, body: unknown, headers: Record<string, string> =
   );
   assert.equal(response.headers.get('set-cookie'), null, `${step} sets no cookie`);
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
-  return { status: response.status, body: await response.json() };
+  const answer: unknown = await response.json();
+  return { status: response.status, body: answer };
 }
 const storeCalls = () => world.rpcCalls.filter(({ name }) => name !== 'consume_rate_limit');
 const withToken = (step: Step, token: string) =>
@@ -186,10 +188,10 @@ assert.ok(!JSON.stringify(world.rpcCalls).includes(TOKENS.valid), 'the database 
 // A code yields one link per attempt: a repeat names the same one, another attempt finds the code used.
 const first = await call('code', BODIES.code);
 assert.equal(first.status, 200);
-assert.match(first.body.token, /^[A-Za-z0-9]{43}$/);
-assert.equal(storeCalls()[0]?.args.p_link_hash, hash(first.body.token));
+const { token: yielded } = z.object({ token: z.string().regex(/^[A-Za-z0-9]{43}$/) }).parse(first.body);
+assert.equal(storeCalls()[0]?.args.p_link_hash, hash(yielded));
 const sent = JSON.stringify(world.rpcCalls);
-assert.ok(!sent.includes('ACDE') && !sent.includes(first.body.token), 'the database receives hashes only');
+assert.ok(!sent.includes('ACDE') && !sent.includes(yielded), 'the database receives hashes only');
 assert.deepEqual(await call('code', { ...BODIES.code, code: ' acdefghj ' }), first, 'however it was typed');
 const otherAttempt = { ...BODIES.code, attemptKey: ATTEMPT.replace(/1$/, '2') };
 assert.deepEqual(await call('code', otherAttempt), REFUSED);

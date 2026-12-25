@@ -19,6 +19,7 @@ import {
   PHOTO_TOPIC_LABELS,
   PHOTO_TOPIC_QUESTIONS,
   PHOTO_TOPICS,
+  type PhotoTopic,
 } from '@/lib/photo-cases/customer-form';
 import { describeOpenFailure, describeSendFailure } from '@/lib/photo-cases/customer-messages';
 import { CodeForm } from './code-form';
@@ -65,6 +66,76 @@ function Received({ business, moved = false }: { business: CustomerBusiness; mov
   );
 }
 
+type Go = (step: CustomerDraft['step'], changes?: Partial<CustomerDraft>) => void;
+
+function TopicStep({ draft, go }: { draft: CustomerDraft; go: Go }) {
+  return (
+    <div className="grid gap-2">
+      {PHOTO_TOPICS.map((option) => (
+        <Button
+          key={option}
+          size="choice"
+          variant={option === draft.topic ? 'selected' : 'outline'}
+          // Another topic asks other questions; the customer's own sentence stays.
+          onClick={() =>
+            go('questions', { topic: option, answers: option === draft.topic ? draft.answers : {} })
+          }
+        >
+          {PHOTO_TOPIC_LABELS[option]}
+        </Button>
+      ))}
+      <Button variant="ghost" size="form-submit" onClick={() => go('start')}>
+        Zurück
+      </Button>
+    </div>
+  );
+}
+
+function QuestionsStep({
+  topic,
+  draft: { answers, text },
+  change,
+  go,
+}: {
+  topic: PhotoTopic;
+  draft: CustomerDraft;
+  change: (changes: Partial<CustomerDraft>) => void;
+  go: Go;
+}) {
+  return (
+    <div className="space-y-5">
+      {PHOTO_TOPIC_QUESTIONS[topic].map((question) => (
+        <Field key={question.id} density="form" label={question.label}>
+          <RadioGroup
+            options={question.options}
+            value={answers[question.id] ?? ''}
+            onChange={(value) => change({ answers: { ...answers, [question.id]: value } })}
+          />
+        </Field>
+      ))}
+      <Field
+        density="form"
+        label="Beschreiben Sie es kurz"
+        description="Ein Satz genügt. Mit dem Mikrofon auf Ihrer Tastatur können Sie ihn auch sprechen."
+      >
+        <Textarea
+          value={text}
+          maxLength={CUSTOMER_TEXT_LIMITS.text}
+          onChange={(event) => change({ text: event.target.value })}
+        />
+      </Field>
+      <div className="space-y-2">
+        <Button size="form-submit" onClick={() => go('contact')}>
+          {text.trim() || Object.keys(answers).length > 0 ? 'Weiter' : 'Trotzdem weiter'}
+        </Button>
+        <Button variant="ghost" size="form-submit" onClick={() => go('topic')}>
+          Zurück
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function CustomerSteps({
   token,
   business,
@@ -81,7 +152,7 @@ function CustomerSteps({
   const { run, isPending } = useServerAction(send);
   const change = (changes: Partial<CustomerDraft>) => setDraft((current) => ({ ...current, ...changes }));
   useEffect(() => writeCustomerDraft(token, sent ? null : draft), [token, draft, sent]);
-  const go = (step: CustomerDraft['step'], changes: Partial<CustomerDraft> = {}) => {
+  const go: Go = (step, changes = {}) => {
     setMoved(true);
     setError(null);
     change({ ...changes, step });
@@ -104,57 +175,13 @@ function CustomerSteps({
   if (step === 'topic' || topic === null)
     return (
       <GuestFrame title="Worum geht es?" business={business} moved={moved}>
-        <div className="grid gap-2">
-          {PHOTO_TOPICS.map((option) => (
-            <Button
-              key={option}
-              size="choice"
-              variant={option === topic ? 'selected' : 'outline'}
-              // Another topic asks other questions; the customer's own sentence stays.
-              onClick={() => go('questions', { topic: option, answers: option === topic ? answers : {} })}
-            >
-              {PHOTO_TOPIC_LABELS[option]}
-            </Button>
-          ))}
-          <Button variant="ghost" size="form-submit" onClick={() => go('start')}>
-            Zurück
-          </Button>
-        </div>
+        <TopicStep draft={draft} go={go} />
       </GuestFrame>
     );
   if (step === 'questions')
     return (
       <GuestFrame title={PHOTO_TOPIC_LABELS[topic]} business={business} moved={moved}>
-        <div className="space-y-5">
-          {PHOTO_TOPIC_QUESTIONS[topic].map((question) => (
-            <Field key={question.id} density="form" label={question.label}>
-              <RadioGroup
-                options={question.options}
-                value={answers[question.id] ?? ''}
-                onChange={(value) => change({ answers: { ...answers, [question.id]: value } })}
-              />
-            </Field>
-          ))}
-          <Field
-            density="form"
-            label="Beschreiben Sie es kurz"
-            description="Ein Satz genügt. Mit dem Mikrofon auf Ihrer Tastatur können Sie ihn auch sprechen."
-          >
-            <Textarea
-              value={text}
-              maxLength={CUSTOMER_TEXT_LIMITS.text}
-              onChange={(event) => change({ text: event.target.value })}
-            />
-          </Field>
-          <div className="space-y-2">
-            <Button size="form-submit" onClick={() => go('contact')}>
-              {text.trim() || Object.keys(answers).length > 0 ? 'Weiter' : 'Trotzdem weiter'}
-            </Button>
-            <Button variant="ghost" size="form-submit" onClick={() => go('topic')}>
-              Zurück
-            </Button>
-          </div>
-        </div>
+        <QuestionsStep topic={topic} draft={draft} change={change} go={go} />
       </GuestFrame>
     );
   return (

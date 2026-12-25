@@ -25,7 +25,7 @@ export function GasWarning() {
   return (
     <div
       role="note"
-      className="space-y-3 rounded-lg border border-destructive-line bg-destructive-soft p-4 text-sm text-destructive-soft-foreground"
+      className="space-y-3 rounded-lg bg-destructive-soft p-4 text-sm text-destructive-soft-foreground"
     >
       <p className="text-base font-semibold">Riecht es nach Gas?</p>
       <p>

@@ -8,7 +8,7 @@ const businessSchema = z.object({ name: z.string(), phone: z.string().nullable()
 export type CustomerBusiness = z.output<typeof businessSchema>;
 
 /** What a link opens. `invalid` is one answer for every link that opens nothing, whatever the reason. */
-export type OpenedLink = { state: 'ready' | 'received'; business: CustomerBusiness } | { state: 'invalid' };
+type OpenedLink = { state: 'ready' | 'received'; business: CustomerBusiness } | { state: 'invalid' };
 
 export type CustomerActions = {
   open: (token: string, signal: AbortSignal) => Promise<ActionResult<{ link: OpenedLink }>>;
