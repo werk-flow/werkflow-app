@@ -273,13 +273,34 @@ assert.deepEqual(await ticket(colleagueRecordId, 'admin_restricted'), notAuthori
 assert.deepEqual(await cleanup(colleagueRecordId, 'admin_restricted'), notAuthorized);
 assert.deepEqual(await finalize(colleagueRecordId, 'health_evidence'), notAuthorized);
 assert.deepEqual(await ticket(colleagueRecordId, 'health_evidence'), notAuthorized);
-// Their own Admin-only file is no exception, and a failed read of the record is no refusal.
+// Their own Admin-only file is no exception.
 assert.deepEqual(await ticket(ownRecordId, 'admin_restricted'), notAuthorized);
 assert.deepEqual(await cleanup(ownRecordId, 'admin_restricted'), notAuthorized);
 assert.deepEqual(await finalize(ownRecordId, 'admin_restricted'), notAuthorized);
-world.failingTables.add('employee_records');
-assert.deepEqual(await ticket(ownRecordId, 'health_evidence'), { success: false, error: 'load_failed' });
-world.failingTables.delete('employee_records');
+
+// A failed read of the record is no refusal and no permission, also when only the first read fails.
+const loadFailed = { success: false, error: 'load_failed' };
+async function whileFirstRecordReadFails(read: () => Promise<unknown>): Promise<unknown> {
+  const { failingTables } = world;
+  let failed = false;
+  world.failingTables = new Set(failingTables);
+  world.failingTables.has = (table) => {
+    if (table !== 'employee_records' || failed) return failingTables.has(table);
+    failed = true;
+    return true;
+  };
+  const result = await read();
+  world.failingTables = failingTables;
+  assert.ok(failed, 'the action read no record');
+  return result;
+}
+assert.deepEqual(
+  await whileFirstRecordReadFails(() => ticket(colleagueRecordId, 'personnel_standard')),
+  loadFailed,
+);
+assert.deepEqual(await whileFirstRecordReadFails(() => ticket(ownRecordId, 'health_evidence')), loadFailed);
+signInAs(world, 'employee');
+assert.deepEqual(await whileFirstRecordReadFails(() => ticket(ownRecordId, 'health_evidence')), loadFailed);
 
 // An Admin of organization A reaches no record, plan or document of organization B.
 signInAs(world, 'admin');
