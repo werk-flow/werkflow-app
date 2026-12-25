@@ -3,11 +3,17 @@ import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { ListPage } from '@/components/shared/list-page';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { parseListPage } from '@/lib/ui/list-pagination';
-import { DocumentLibraryToolbar } from '@/components/dokumente/document-library-toolbar';
+import { DocumentLibraryFrame } from '@/components/dokumente/document-library-frame';
+import { documentLibraryTools } from '@/components/dokumente/document-library-toolbar';
+import { DocumentTrashSkeleton } from '@/components/dokumente/document-library-view-switch';
+import { DocumentViewerDialog } from '@/components/dokumente/document-viewer-dialog';
+import { useDocumentViewer } from '@/components/dokumente/use-document-viewer';
 import { useDocumentLibraryNavigation } from '@/components/dokumente/use-document-library-navigation';
 import { DOCUMENT_LIBRARY_LINK_FILTERS } from '@/lib/documents/types';
+import { contractDocument } from './document-upload-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { useInventoryFilters } from '@/components/inventar/use-inventory-filters';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
@@ -70,13 +76,34 @@ export function ListNavigationFixture(): React.JSX.Element {
   );
 }
 
-/** The document library's search toolbar on its real navigation hook; the URL is the route state. */
+const LINKED_DOCUMENT = contractDocument('vertrag', 'Vertrag.pdf');
+
+/** The linked document in the real viewer. `gelesen=nein` in the URL is a failed read, which brings no document. */
+function LinkedDocumentViewer(): React.JSX.Element {
+  const searchParams = useSearchParams();
+  const initialDocumentId = searchParams.get('document');
+  const readFailed = searchParams.get('gelesen') === 'nein';
+  const { viewerDocument, closeDocumentViewer } = useDocumentViewer({
+    initialDocumentId,
+    initialDocument: initialDocumentId && !readFailed ? LINKED_DOCUMENT : null,
+    readFailed,
+  });
+  return (
+    <DocumentViewerDialog
+      document={viewerDocument}
+      open={viewerDocument !== null}
+      onOpenChange={(open) => !open && closeDocumentViewer()}
+    />
+  );
+}
+
+/** The document library's tools on its real navigation hook; the URL is the route state. */
 export function DocumentSearchFixture(): React.JSX.Element {
   const searchParams = useSearchParams();
   const linkFilter =
     DOCUMENT_LIBRARY_LINK_FILTERS.find((filter) => filter === searchParams.get('link')) ?? 'all';
   const navigation = useDocumentLibraryNavigation({
-    view: 'all',
+    view: searchParams.get('view') === 'all' ? 'all' : 'folders',
     initialSearchQuery: searchParams.get('q') ?? '',
     category: 'all',
     linkFilter,
@@ -90,27 +117,25 @@ export function DocumentSearchFixture(): React.JSX.Element {
     },
     clearSelection: () => undefined,
   });
+  // One view creates something here and the other nothing, as the library's views do.
+  const primary = { label: 'Erstellen', docked: true, kind: 'menu', disabled: false } as const;
+  const creates = searchParams.get('view') === 'all';
   return (
-    <main>
-      <h1>Komponentenverträge</h1>
-      <DocumentLibraryToolbar
-        visibleView="all"
-        searchQuery={navigation.searchQuery}
-        category="all"
-        linkFilter={linkFilter}
-        viewSwitch={null}
-        onSearchQueryChange={navigation.setSearchQuery}
-        onSubmitSearch={(query) =>
-          navigation.updateSearch(query === undefined ? {} : { nextSearchQuery: query })
-        }
-        onCategoryChange={(nextCategory) => navigation.updateSearch({ nextCategory })}
-        onLinkFilterChange={(nextLinkFilter) => navigation.updateSearch({ nextLinkFilter })}
+    <ListPage
+      title="Komponentenverträge"
+      primary={{ ...primary, menu: (trigger) => (creates ? trigger : null) }}
+    >
+      <DocumentLibraryFrame
+        tools={documentLibraryTools({ navigation, category: 'all', linkFilter })}
+        jump={<DocumentTrashSkeleton />}
+        results={{ kind: 'ready', content: null }}
       />
+      <LinkedDocumentViewer />
       {/* The shown result list: it renders in the URL commit itself. */}
       <output aria-label="Angezeigte Suche">{searchParams.get('q') ?? ''}</output>
       <output aria-label="Bibliotheksstatus">
         {navigation.pendingView === null ? 'Bereit' : 'Wird geladen'}
       </output>
-    </main>
+    </ListPage>
   );
 }

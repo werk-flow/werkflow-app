@@ -101,6 +101,17 @@ const ownReports = {
   1920: { rows: ['header', 'results'], components: { results: ['badge'] } },
 } as const;
 
+const documentControls = {
+  tabs: ['button'],
+  tools: ['input', 'button'],
+  primary: ['dropdown-menu-trigger'],
+} as const;
+const documentDesktop = {
+  rows: ['header', ['tabs', 'tools'], 'filters', 'results'],
+  inside: { header: ['primary'] },
+  components: { ...documentControls, tools: ['input'], filters: ['popover-trigger'] },
+} as const;
+
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
@@ -117,6 +128,16 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   },
   'admin-meldungen': ownReports,
   'employee-meldungen': ownReports,
+  'admin-dokumente': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'tools', 'tabs', 'results', 'primary'],
+      docked: ['primary'],
+      components: { ...documentControls, results: ['list-row', 'dropdown-menu-trigger'] },
+    },
+    1280: documentDesktop,
+    1920: documentDesktop,
+  },
 };
 
 /** The arrangement a screen shows at a width. */

@@ -37,7 +37,6 @@ import {
   getLinkBadges,
   getUploaderName,
   getUserDisplayName,
-  summarizeLinks,
 } from './document-library-file-labels';
 
 // State tints layered on top of the `select` interaction: the row's hover
@@ -94,6 +93,8 @@ type DocumentLibraryTableRowShellProps = DocumentLibraryTableRowProps & {
   name: string;
   /** Type and links, under the name until the screen has room for their columns. */
   summary: string;
+  /** How many further links the summary leaves out; it stays whole where the summary is cut. */
+  moreLinks?: number;
   /** More lines under the name, such as the document's archive state. */
   detail?: ReactNode;
   uploadedBy: string;
@@ -143,11 +144,12 @@ export function RowIdentity({
   icon,
   name,
   summary,
+  moreLinks = 0,
   wideSummary,
   detail,
   isItemPending = false,
   onOpen,
-}: Pick<DocumentLibraryTableRowShellProps, 'name' | 'summary' | 'detail'> & {
+}: Pick<DocumentLibraryTableRowShellProps, 'name' | 'summary' | 'moreLinks' | 'detail'> & {
   icon?: ReactNode;
   /** The second line once the type and links have their own columns, where something is left to say. */
   wideSummary?: string;
@@ -181,8 +183,9 @@ export function RowIdentity({
         <div className={ROW_NAME_CLASS}>{title}</div>
       )}
       <div className={cn('space-y-0.5 text-xs text-muted-foreground', icon && 'pl-6')}>
-        <p className="truncate 2xl:hidden" title={summary}>
-          {summary}
+        <p className="flex gap-1 2xl:hidden" title={summary}>
+          <span className="truncate">{summary}</span>
+          {moreLinks > 0 && <span className="shrink-0">+{moreLinks}</span>}
         </p>
         {wideSummary && (
           <p className="hidden truncate 2xl:block" title={wideSummary}>
@@ -238,6 +241,7 @@ function DocumentLibraryTableRowShell({
   icon,
   name,
   summary,
+  moreLinks = 0,
   detail,
   uploadedBy,
   date,
@@ -284,6 +288,7 @@ function DocumentLibraryTableRowShell({
               icon={icon}
               name={name}
               summary={summary}
+              moreLinks={moreLinks}
               detail={detail}
               isItemPending={isItemPending}
               onOpen={() => {
@@ -359,17 +364,13 @@ function DocumentLinkBadges({ links }: { links: string[] }): ReactNode {
           key={link}
           variant="tint"
           // The first link is the one to read: the second gives way.
-          className={cn('border-0 font-normal', index === 0 ? 'max-w-4/5' : 'min-w-0 shrink')}
+          className={index === 0 ? 'max-w-4/5' : 'min-w-0 shrink'}
           title={link}
         >
           <span className="truncate">{link}</span>
         </Badge>
       ))}
-      {links.length > 2 && (
-        <Badge variant="muted" className="border-0 font-normal">
-          +{links.length - 2}
-        </Badge>
-      )}
+      {links.length > 2 && <Badge variant="muted">+{links.length - 2}</Badge>}
     </div>
   );
 }
@@ -398,7 +399,8 @@ export function DocumentLibraryTableDocumentRow({
         className: 'size-4 shrink-0 text-muted-foreground',
       })}
       name={document.displayName}
-      summary={[type, summarizeLinks(links)].filter(Boolean).join(' · ')}
+      summary={[type, links[0]].filter(Boolean).join(' · ')}
+      moreLinks={links.length - 1}
       detail={
         <>
           <DocumentOriginLabel origin={document.origin} />

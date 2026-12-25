@@ -14,6 +14,7 @@ import {
   visibleText,
 } from './shared';
 import { DOCUMENT_UPLOAD_TIMEOUT_MS } from '../timeouts';
+import { pressKey } from './interaction';
 
 /**
  * The documents area: the library under /dokumente, its dialogs and the
@@ -27,15 +28,11 @@ const LIBRARY = {
   uploadFiles: 'Dateien hochladen',
   newFolder: 'Neuer Ordner',
   searchLabel: 'Dokumente suchen',
-  // „Filter“ with its active count, never an empty library's „Filter zurücksetzen“.
-  filterToggle: /^Filter(?:\s*\d+)?$/,
-  linkFilter: 'Verknüpfung filtern',
-  categoryFilter: 'Kategorie filtern',
   trash: 'Papierkorb',
   foldersView: 'Dokumente',
 } as const;
 
-/** Link filter options of the library (document-library-filter-panel.tsx). */
+/** Link filter options of the library (document-library-toolbar.tsx). */
 const LINK_FILTER_LABELS: Record<DocumentLibraryLinkFilter, string> = {
   all: 'Alle Verknüpfungen',
   jobs: 'Aufträge',
@@ -241,29 +238,42 @@ export function documentLibrarySearch(page: Page): Locator {
   return page.getByRole('textbox', { name: LIBRARY.searchLabel, exact: true });
 }
 
-export function documentLibraryFilterToggle(page: Page): Locator {
-  return page.getByRole('button', { name: LIBRARY.filterToggle });
-}
-
 export function documentLibraryTrashButton(page: Page): Locator {
   return page.getByRole('button', { name: LIBRARY.trash });
 }
 
 /** The view tab that returns from „Alle Dateien“ to the folder view. */
+/** The path of the opened folder; the top level has none. */
+export function documentFolderPath(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Ordnerpfad' });
+}
+
+export function documentFolderPathTop(page: Page): Locator {
+  return documentFolderPath(page).getByRole('link', { name: LIBRARY.foldersView, exact: true });
+}
+
 export function documentLibraryFoldersViewLink(page: Page): Locator {
   return page.getByRole('main').getByRole('link', { name: LIBRARY.foldersView, exact: true });
 }
 
-/** Chooses a link filter in the open filter panel. */
-export async function chooseDocumentLinkFilter(page: Page, filter: DocumentLibraryLinkFilter): Promise<void> {
-  await page.getByRole('combobox', { name: LIBRARY.linkFilter }).click();
-  await page.getByRole('option', { name: LINK_FILTER_LABELS[filter], exact: true }).click();
+/** Opens one filter above the desktop list, chooses in it and closes it again. */
+async function chooseDocumentFilter(page: Page, filter: 'Kategorie' | 'Verknüpfung', option: string) {
+  // The chip of an active filter starts with the same words and ends with „entfernen“.
+  const trigger = page.getByRole('button', { name: new RegExp(`^${filter}: (?!.* entfernen$)`) });
+  const choice = page.getByRole('combobox', { name: `${filter} filtern` });
+  await trigger.click();
+  await choice.click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+  await pressKey(page, 'Escape', { into: choice });
+  await expect(choice).toHaveCount(0);
 }
 
-/** Chooses a category filter in the open filter panel. */
+export async function chooseDocumentLinkFilter(page: Page, filter: DocumentLibraryLinkFilter): Promise<void> {
+  await chooseDocumentFilter(page, 'Verknüpfung', LINK_FILTER_LABELS[filter]);
+}
+
 export async function chooseDocumentCategoryFilter(page: Page, category: DocumentCategory): Promise<void> {
-  await page.getByRole('combobox', { name: LIBRARY.categoryFilter }).click();
-  await page.getByRole('option', { name: DOCUMENT_CATEGORY_LABELS[category], exact: true }).click();
+  await chooseDocumentFilter(page, 'Kategorie', DOCUMENT_CATEGORY_LABELS[category]);
 }
 
 export function documentFileActionsButton(page: Page, fileName: string): Locator {

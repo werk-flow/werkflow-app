@@ -43,7 +43,16 @@ export const DOCUMENT_COLUMNS: readonly SkeletonColumn<DocumentTableSortColumn>[
   },
   {
     id: 'name-with-details',
-    header: 'Name',
+    // The sort buttons' words and room, so the loading head shows what stands there.
+    header: (
+      <div className="flex flex-wrap gap-2">
+        {[NAME, TYPE, LINKED_TO].map(({ label }) => (
+          <span key={label} className="py-0.5 pr-5.5">
+            {label}
+          </span>
+        ))}
+      </div>
+    ),
     sort: [NAME, TYPE, LINKED_TO],
     className: '2xl:hidden',
     skeleton: nameSkeleton,

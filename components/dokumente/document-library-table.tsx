@@ -6,6 +6,7 @@ import { ListSelectionSurface } from '@/components/shared/list-drop-surface';
 import { ColumnsTableHeader, SkeletonRows } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
 import type { DocumentFolder, OrganizationDocument } from '@/lib/documents/types';
+import { cn } from '@/lib/utils';
 import {
   DocumentLibraryEmptyState,
   DocumentLibraryMobileListSkeleton,
@@ -49,6 +50,8 @@ type DocumentLibraryTableProps = DocumentRowActions & {
   isTrashView: boolean;
   empty: DocumentLibraryEmpty;
   isPending: boolean;
+  /** A pager follows the rows, so the area ends with them. */
+  paged: boolean;
   isItemPending: (itemId: string) => boolean;
   onOpenFolder: (folder: DocumentFolder) => void;
   onRenameFolder: (folder: DocumentFolder) => void;
@@ -219,7 +222,7 @@ export function DocumentLibraryTable(props: DocumentLibraryTableProps): ReactEle
 
   return (
     <ListSelectionSurface
-      className="hidden md:block"
+      className={cn('hidden md:block', props.paged && 'min-h-0')}
       ref={tableContainerRef}
       rectangle={rectangleSelection.selectionBoxStyle}
       onPointerDown={rectangleSelection.handlePointerDown}

@@ -133,6 +133,7 @@ export function DocumentRowsFixture(): ReactElement {
         {...shared}
         {...rowActions}
         isPending={false}
+        paged={false}
         isItemPending={() => false}
         onSelectAllVisible={() => {
           setFolderIds(new Set([folder.id]));

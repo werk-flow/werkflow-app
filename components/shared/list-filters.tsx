@@ -82,7 +82,11 @@ export function ListFilterSheet({ filters, loading }: Props) {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="outline" className={trigger}>
+        <Button
+          variant="outline"
+          className={trigger}
+          aria-label={count ? `Filter, ${count} aktiv` : undefined}
+        >
           {words}
         </Button>
       </SheetTrigger>

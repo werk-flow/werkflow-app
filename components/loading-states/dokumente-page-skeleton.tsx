@@ -1,67 +1,42 @@
 'use client';
 
+import { DocumentLibraryBreadcrumbsSkeleton } from '@/components/dokumente/document-library-breadcrumbs';
 import {
-  BREADCRUMB_CLASS,
-  BREADCRUMB_ROW_CLASS,
+  DOCUMENT_PRIMARY,
   DocumentLibraryFrame,
-  DocumentLibraryToolbarCard,
-} from '@/components/dokumente/document-library-layout';
+  viewTakesUploads,
+} from '@/components/dokumente/document-library-frame';
 import { DocumentTableSkeleton } from '@/components/dokumente/document-library-table';
-import { DocumentLibraryViewSwitchSkeleton } from '@/components/dokumente/document-library-view-switch';
+import { DocumentTrashSkeleton } from '@/components/dokumente/document-library-view-switch';
 import { WorkContextSkeleton } from '@/components/dokumente/document-work-context-view';
-import { PageHeaderActions } from '@/components/shared/page-action';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ListPageSkeleton } from '@/components/shared/list-page-frame';
+import type { DocumentLibraryView } from '@/lib/documents/types';
 
-export const DOKUMENTE_SUBTITLE = 'Organisiere Dateien, Bilder, Verträge und Auftragsdokumente an einem Ort.';
-
-type DokumenteSkeletonView = 'folders' | 'work' | 'all' | 'trash';
-
-export function DokumenteTabContentSkeleton({ view }: { view: DokumenteSkeletonView }) {
-  if (view === 'work') {
-    return <WorkContextSkeleton />;
-  }
-
-  return <DocumentTableSkeleton />;
+export function DokumenteTabContentSkeleton({ view }: { view: DocumentLibraryView }) {
+  return view === 'work' ? <WorkContextSkeleton /> : <DocumentTableSkeleton />;
 }
 
-// The page owns the header; like the library, this fills its action slot.
-export function DokumenteContentSkeleton() {
+export function DokumentePageSkeleton({
+  view = 'folders',
+  inFolder = false,
+}: {
+  view?: DocumentLibraryView;
+  inFolder?: boolean;
+}) {
   return (
-    <DocumentLibraryFrame>
-      <PageHeaderActions>
-        <Skeleton className="h-9 w-52" />
-      </PageHeaderActions>
-
-      <DocumentLibraryToolbarCard
-        viewSwitch={<DocumentLibraryViewSwitchSkeleton />}
-        search={<Skeleton className="h-9 w-full" />}
-        actions={<Skeleton className="h-9 shrink-0 lg:w-24" />}
+    <ListPageSkeleton
+      title="Dokumente"
+      primary={
+        viewTakesUploads(view)
+          ? DOCUMENT_PRIMARY
+          : { ...DOCUMENT_PRIMARY, kind: 'menu', disabled: true, menu: () => null }
+      }
+    >
+      <DocumentLibraryFrame
+        jump={<DocumentTrashSkeleton />}
+        notice={inFolder && <DocumentLibraryBreadcrumbsSkeleton />}
+        results={{ kind: 'loading', skeleton: <DokumenteTabContentSkeleton view={view} /> }}
       />
-
-      <div className={BREADCRUMB_ROW_CLASS}>
-        <div className={BREADCRUMB_CLASS}>
-          <Skeleton className="h-5 w-20" />
-        </div>
-      </div>
-
-      <DocumentTableSkeleton />
-    </DocumentLibraryFrame>
-  );
-}
-
-export function DokumentePageSkeleton() {
-  return (
-    <PageShell>
-      <PageHeader
-        title="Dokumente"
-        subtitle={DOKUMENTE_SUBTITLE}
-        actions={<Skeleton className="h-9 w-52" />}
-      />
-      <PageBody>
-        <DokumenteContentSkeleton />
-      </PageBody>
-    </PageShell>
+    </ListPageSkeleton>
   );
 }
