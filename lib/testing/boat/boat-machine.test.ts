@@ -1,4 +1,4 @@
-import { expect, jest, spyOn, test } from 'bun:test';
+import { afterEach, expect, jest, setSystemTime, spyOn, test } from 'bun:test';
 import { temporaryDirectory } from '../temporary-directory';
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
@@ -78,6 +78,80 @@ test('a script that printed its whole done line ends the wait, though Boat keeps
   expect(result).toEqual({ exitCode: 90, oomKilled: false });
   expect(stopped).toEqual(['/api/v1/sandboxes/bx_test/commands/7']);
   expect(lines.join('\n')).toContain('Boat still reports it running');
+});
+
+afterEach(() => {
+  setSystemTime();
+});
+
+/** A run whose status reads get `answers`' next entry, each a minute after the last one. */
+function polledRun(answers: (() => Response)[], signal = new AbortController().signal) {
+  const calls: string[] = [];
+  let clock = Date.parse('2026-12-22T19:47:08Z');
+  setSystemTime(clock);
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+    calls.push(`${init?.method} ${new URL(url).pathname.split('/').at(-1)}`);
+    if (url.endsWith('/commands')) return Response.json({ processId: 7 });
+    if (init?.method === 'DELETE') return Response.json({ operation: { id: 'op', status: 'pending' } });
+    if (!url.includes('/commands/7')) return Response.json({ code: 'not_found' }, { status: 404 });
+    setSystemTime((clock += 60_000));
+    const answer = answers.shift();
+    if (!answer) throw new Error('no answer left');
+    return answer();
+  });
+  const lines: string[] = [];
+  const machine = { id: 'bx_test', client, log: (line: string) => lines.push(line), pollMs: 1 };
+  const write = { stdout: () => undefined, stderr: () => undefined };
+  const outcome = withMachine(machine, signal, () => runScript(machine, 'true', write, signal)).catch(
+    (error: unknown) => error,
+  );
+  return { outcome, calls, lines };
+}
+const badGateway = () => new Response('<html>Bad gateway</html>', { status: 502 });
+const exited = () => Response.json({ status: 'exited', running: false, exitCode: 0, stdout: '', stderr: '' });
+const statusReads = (calls: readonly string[]) => calls.filter((call) => call === 'GET 7').length;
+
+// werk-flow/werkflow-planning#1133: a 502 ended a run of 23 groups after 11 had passed.
+test('a run waits out a Boat outage of 14 minutes, and each outage counts from its own start', async () => {
+  const outage = Array.from({ length: 15 }, () => badGateway);
+  const running = () =>
+    Response.json({ status: 'running', running: true, exitCode: null, stdout: '', stderr: '' });
+  const { outcome, lines } = polledRun([...outage, running, ...outage, exited]);
+  expect(await outcome).toEqual({ exitCode: 0, oomKilled: false });
+  expect(lines.filter((line) => line.includes('waits up to 15 min for Boat'))).toHaveLength(2);
+});
+
+test('a run gives up once an outage has lasted 15 minutes, however many reads failed', async () => {
+  const { outcome, calls } = polledRun(Array.from({ length: 40 }, () => badGateway));
+  expect(String(await outcome)).toContain('502');
+  expect(statusReads(calls)).toBe(16);
+});
+
+test.each([
+  [404, 'not_found'],
+  [401, 'unauthorized'],
+  [403, 'api_key_expired'],
+])('a %i answer ends the run at its first read', async (status, code) => {
+  const { outcome, calls } = polledRun([() => Response.json({ code }, { status }), exited]);
+  expect(String(await outcome)).toContain(code);
+  expect(statusReads(calls)).toBe(1);
+});
+
+test('Ctrl-C during an outage ends the wait at once and deletes the machine', async () => {
+  const interrupt = new AbortController();
+  const { outcome, calls } = polledRun(
+    [
+      badGateway,
+      () => {
+        interrupt.abort(new Error('interrupted'));
+        return badGateway();
+      },
+    ],
+    interrupt.signal,
+  );
+  expect(String(await outcome)).toContain('interrupted');
+  expect(statusReads(calls)).toBe(2);
+  expect(calls).toContain('DELETE bx_test');
 });
 
 test('an interrupted lost start gets a fresh deletion deadline after a 9 s lookup', async () => {
