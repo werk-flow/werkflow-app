@@ -58,7 +58,7 @@ import { repository, run, step, verify } from './run';
 
 // One CI job's body, the same on GitHub Actions (.github/workflows/ci.yml) and on any other runner
 // (docs/technical/testing.md, "CI"). lib/testing/ci/dag.ts holds the jobs, their needs and events.
-// Usage: bun scripts/ci/job.ts <plan|fast|sql|components|invoices|android|ios|midnight|browser|check>
+// Usage: bun scripts/ci/job.ts <plan|lint|fast|sql|components|invoices|android|ios|midnight|browser|check>
 // `midnight` waits for the plan's hold only on GitHub Actions. Any other runner starts it when
 // `bun scripts/ci/schedule.ts due` names its run, and a start before the hold ends fails.
 // The job exits 0 when it passed. It reads plain environment variables only:
@@ -432,10 +432,19 @@ const buildCommands = [
   [process.execPath, ['run', 'build'], { EMAIL_OTP_HASH_SECRET: otpSecret }],
 ] as const;
 
+async function lint(): Promise<boolean> {
+  recordVerify(await verify(verificationGroups(), []));
+  return everyGroupPassed();
+}
+
 async function fast(): Promise<boolean> {
-  // Lint, the static gates and Unit overlap (verify.ts --jobs). The build follows, so the type check
-  // and the linter read the checkout without the build's generated types, as they always did.
+  // The static gates and Unit overlap (verify.ts --jobs). The build follows, so the type check reads
+  // the checkout without the build's generated types, as the linter does in its own job.
   if (verificationGroups().length) recordVerify(await verify(verificationGroups(), ['--jobs', '4']));
+  if (result.groups.some((group) => group.id === 'step:text-tests'))
+    record([
+      await step('step:text-tests', [[process.execPath, ['scripts/ci/text-tests.ts', result.base ?? '']]]),
+    ]);
   // The host part on the CI mirror runs only the groups that read outside the tree, without the build.
   if (!result.groups.some((group) => group.id === 'step:build')) return everyGroupPassed();
   const tar = environment.CI_BUILD_TAR;
@@ -698,6 +707,7 @@ function check(): boolean {
 
 const bodies: Record<CiJob, () => Promise<boolean> | boolean> = {
   plan,
+  lint,
   fast,
   sql,
   components,

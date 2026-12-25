@@ -1,23 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useLayoutEffect } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useServerAction } from '@/hooks/use-server-action';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useBanner } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -27,6 +17,15 @@ import { toLocalDateString } from '@/lib/utils';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { logError } from '@/lib/logging';
+
+const END_DATE_FAILURES = [
+  'invalid_dates',
+  'invalid_range',
+  'range_too_long',
+  'half_day_needs_single_day',
+  'overlap_conflict',
+];
+const END_DATE_FAILED = 'Das Enddatum konnte nicht gespeichert werden.';
 
 export function ManagerEndDialog({
   report,
@@ -44,68 +43,90 @@ export function ManagerEndDialog({
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
   const endDateError = endDate ? undefined : 'Bitte wähle ein Enddatum aus.';
-  const shownEndDateError = attempted ? endDateError : undefined;
+  const [refusal, setRefusal] = useState<string>();
+  useLayoutEffect(() => {
+    if (refusal) focusFirstInvalidField({ 'manager-sickness-end': refusal });
+  }, [refusal]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
     setError(null);
+    setRefusal(undefined);
     setAttempted(true);
     if (focusFirstInvalidField({ 'manager-sickness-end': endDateError })) return;
 
     try {
       const result = await runSave({ reportId: report.id, endDate });
       if (result.success) {
-        showBanner({
-          variant: 'success',
-          message: 'Das Enddatum wurde gespeichert.',
-        });
+        showBanner({ variant: 'success', message: 'Das Enddatum wurde gespeichert.' });
         onClose(true);
       } else {
-        setError(
-          describeFailure(
-            result.error,
-            SICKNESS_ERROR_MESSAGES,
-            'Das Enddatum konnte nicht gespeichert werden.',
-          ),
-        );
+        const message = describeFailure(result.error, SICKNESS_ERROR_MESSAGES, END_DATE_FAILED);
+        if (END_DATE_FAILURES.includes(result.error)) setRefusal(message);
+        else setError(message);
       }
     } catch (submitError) {
       logError('Error ending sickness report:', submitError);
-      setError('Das Enddatum konnte nicht gespeichert werden.');
+      setError(END_DATE_FAILED);
     }
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose(false)} pending={isSaving}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Enddatum setzen</DialogTitle>
-          <DialogDescription>Krankmeldung vom {formatSicknessRange(report)}.</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <DialogBody className="grid gap-4 py-4">
-            <Field label="Letzter Tag" htmlFor="manager-sickness-end" required error={shownEndDateError}>
-              <DatePicker
-                ariaLabel="Letzter Tag"
-                value={endDate ? new Date(`${endDate}T00:00:00`) : undefined}
-                onChange={(date) => setEndDate(date ? toLocalDateString(date) : '')}
-                disabled={isSaving}
-              />
-            </Field>
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onClose(false)} disabled={isSaving}>
-              Abbrechen
-            </Button>
-            <Button pending={isSaving} type="submit" disabled={isSaving}>
-              {isSaving ? 'Wird gespeichert…' : 'Enddatum speichern'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      size="md"
+      onOpenChange={(open) => !open && onClose(false)}
+      title="Enddatum setzen"
+      description={`Krankmeldung vom ${formatSicknessRange(report)}.`}
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [
+            {
+              fields: (
+                <EndDateField
+                  error={attempted ? (endDateError ?? refusal) : undefined}
+                  value={endDate}
+                  disabled={isSaving}
+                  onChange={(date) => {
+                    setRefusal(undefined);
+                    setEndDate(date ? toLocalDateString(date) : '');
+                  }}
+                />
+              ),
+            },
+          ],
+          onSubmit: handleSubmit,
+          submit: { label: 'Enddatum speichern', pending: isSaving, pendingLabel: 'Wird gespeichert…' },
+          error,
+        },
+      }}
+    />
+  );
+}
+
+function EndDateField({
+  error,
+  value,
+  disabled,
+  onChange,
+}: {
+  error: string | undefined;
+  value: string;
+  disabled: boolean;
+  onChange: (date: Date | undefined) => void;
+}) {
+  return (
+    <Field density="form" label="Letzter Tag" htmlFor="manager-sickness-end" required error={error}>
+      <DatePicker
+        ariaLabel="Letzter Tag"
+        value={value ? new Date(`${value}T00:00:00`) : undefined}
+        onChange={onChange}
+        disabled={disabled}
+      />
+    </Field>
   );
 }
 
@@ -154,40 +175,39 @@ export function EvidenceDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose(false)} pending={isSaving}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Nachweis verwalten</DialogTitle>
-          <DialogDescription>
-            Ob ein Nachweis verlangt wird, entscheidet der Betrieb. WerkFlow vermerkt nur den Status – Dateien
-            werden hier nicht gespeichert.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <DialogBody className="grid gap-4 py-4">
-            <EvidenceDialogFields
-              evidenceRequired={evidenceRequired}
-              setEvidenceRequired={setEvidenceRequired}
-              received={received}
-              setReceived={setReceived}
-              isSaving={isSaving}
-            />
-
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onClose(false)} disabled={isSaving}>
-              Abbrechen
-            </Button>
-            <Button pending={isSaving} type="submit" disabled={isSaving}>
-              {isSaving ? 'Wird gespeichert…' : 'Speichern'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      size="md"
+      onOpenChange={(open) => !open && onClose(false)}
+      title="Nachweis verwalten"
+      description="Ob ein Nachweis verlangt wird, entscheidet der Betrieb. WerkFlow vermerkt nur den Status – Dateien werden hier nicht gespeichert."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [
+            {
+              fields: (
+                <EvidenceDialogFields
+                  evidenceRequired={evidenceRequired}
+                  setEvidenceRequired={setEvidenceRequired}
+                  received={received}
+                  setReceived={setReceived}
+                  isSaving={isSaving}
+                />
+              ),
+            },
+          ],
+          onSubmit: handleSubmit,
+          submit: { label: 'Speichern', pending: isSaving, pendingLabel: 'Wird gespeichert…' },
+          error,
+        },
+      }}
+    />
   );
 }
+
+const CANCEL_FAILED = 'Die Meldung konnte nicht storniert werden.';
 
 export function ManagerCancelDialog({
   report,
@@ -221,51 +241,49 @@ export function ManagerCancelDialog({
         });
         onClose(true);
       } else {
-        setError(
-          describeFailure(
-            result.error,
-            SICKNESS_ERROR_MESSAGES,
-            'Die Meldung konnte nicht storniert werden.',
-          ),
-        );
+        setError(describeFailure(result.error, SICKNESS_ERROR_MESSAGES, CANCEL_FAILED));
       }
     } catch (submitError) {
       logError('Error cancelling sickness report:', submitError);
-      setError('Die Meldung konnte nicht storniert werden.');
+      setError(CANCEL_FAILED);
     }
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose(false)} pending={isSaving}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Krankmeldung stornieren</DialogTitle>
-          <DialogDescription>
-            Die Krankmeldung vom {formatSicknessRange(report)} wird storniert und zählt nicht mehr als
-            Abwesenheit.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <DialogBody className="grid gap-4 py-4">
-            <ManagerCancelReasonField
-              reason={reason}
-              setReason={setReason}
-              error={attempted ? reasonError : undefined}
-              isSaving={isSaving}
-            />
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onClose(false)} disabled={isSaving}>
-              Abbrechen
-            </Button>
-            <Button pending={isSaving} type="submit" variant="destructive" disabled={isSaving}>
-              {isSaving ? 'Wird storniert…' : 'Stornieren'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      size="md"
+      onOpenChange={(open) => !open && onClose(false)}
+      title="Krankmeldung stornieren"
+      description={`Die Krankmeldung vom ${formatSicknessRange(report)} wird storniert und zählt nicht mehr als Abwesenheit.`}
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: handleSubmit,
+          submit: {
+            label: 'Stornieren',
+            variant: 'destructive',
+            pending: isSaving,
+            pendingLabel: 'Wird storniert…',
+          },
+          error,
+          sections: [
+            {
+              fields: (
+                <ManagerCancelReasonField
+                  reason={reason}
+                  setReason={setReason}
+                  error={attempted ? reasonError : undefined}
+                  isSaving={isSaving}
+                />
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 }
 
@@ -324,7 +342,7 @@ type ManagerCancelReasonFieldProps = {
 
 function ManagerCancelReasonField({ reason, setReason, error, isSaving }: ManagerCancelReasonFieldProps) {
   return (
-    <Field label="Grund" htmlFor="cancel-sickness-reason" required error={error}>
+    <Field density="form" label="Grund" htmlFor="cancel-sickness-reason" required error={error}>
       <Textarea
         placeholder="z. B. versehentlich erfasst"
         value={reason}

@@ -5,6 +5,7 @@ import {
   calendarTarget,
   calendarEventTarget,
   firstVisibleBrowserTimestamp,
+  jobRowAssigneeTarget,
   usableContentTarget,
   observeBrowserDuringMutation,
   standaloneCalendarVisitTarget,
@@ -58,6 +59,46 @@ test('browser observation rejects hidden streamed content and detects the same v
   await expect(page.evaluate(firstVisibleBrowserTimestamp, target.observation)).rejects.toThrow(
     'multiple matching elements',
   );
+});
+
+test('a confirmed assignment needs its exact visible job number, alone or beside other fields', async ({
+  page,
+}) => {
+  const target = jobRowAssigneeTarget(page, 'AUF-42', 'Kim Weber');
+  const row = (content: string) =>
+    `<tr><td>${content}</td><td><span aria-label="Kim Weber">KW</span></td></tr>`;
+  const copies = [
+    'AUF-420',
+    '<span>AUF-42</span>0',
+    '<span style="display:inline-block">AUF-42</span>0',
+    '<span hidden>AUF-42</span>',
+    '<a>Nachtrag zu AUF-42</a><div><span>AUF-43</span></div>',
+    'AUF-42 A',
+    '<span>AUF-42</span>AUF-42',
+  ]
+    .map(row)
+    .join('');
+  await page.setContent(`<table>${copies}</table>`);
+  await expect(target.locator).toHaveCount(0);
+  expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
+  for (const number of [
+    'AUF-42',
+    'AUF-<strong>42</strong>',
+    'AUF-<strong style="display:inline-block">42</strong>',
+    '<a>Wartung</a><div style="display:flex"><span>AUF-42</span><span>· Werkstatt</span></div>',
+    'Wartung <span>AUF-42</span> · Werkstatt',
+  ]) {
+    await page.setContent(`<table>${copies}${row(number)}</table>`);
+    await expect(target.locator).toBeVisible();
+    expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBeGreaterThan(0);
+    await target.locator.evaluate((element) => element.closest('tr')?.setAttribute('data-unconfirmed', ''));
+    await expect(target.locator).toHaveCount(0);
+    expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
+  }
+  const spaced = jobRowAssigneeTarget(page, 'AUF 42', 'Kim Weber');
+  await page.setContent(`<table>${copies}${row('AUF 42')}</table>`);
+  await expect(spaced.locator).toBeVisible();
+  expect(await page.evaluate(firstVisibleBrowserTimestamp, spaced.observation)).toBeGreaterThan(0);
 });
 
 test('event observation preserves title matching, occurrence ordinal and zero-size visibility', async ({

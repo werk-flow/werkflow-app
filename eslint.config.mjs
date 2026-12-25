@@ -14,7 +14,9 @@ import { LAB_DIGEST_SUPPORT_FILES } from './eslint-rules/playwright-wait-rules.m
 import { fieldSyncRules } from './eslint-rules/field-sync-rules.mjs';
 import { packageRules } from './eslint-rules/package-rules.mjs';
 import { phoneRules } from './eslint-rules/phone-rules.mjs';
+import { planningRules } from './eslint-rules/planning-rules.mjs';
 import { qualityRules } from './eslint-rules/quality-rules.mjs';
+import { compileOnlyReactCode } from './eslint-rules/react-compiler-gate.mjs';
 import { realtimeRules } from './eslint-rules/realtime-rules.mjs';
 import { toolingCatchRules } from './eslint-rules/tooling-catch-rules.mjs';
 import { testHygieneRules } from './eslint-rules/test-hygiene-rules.mjs';
@@ -1171,6 +1173,14 @@ const derivedStateEffectExceptions = [
   },
 ];
 
+// The React Compiler's rules skip a file without React code (eslint-rules/react-compiler-gate.mjs).
+const nextVitalsGated = nextVitals.map((entry) => {
+  const reactHooks = entry.plugins?.['react-hooks'];
+  return reactHooks
+    ? { ...entry, plugins: { ...entry.plugins, 'react-hooks': compileOnlyReactCode(reactHooks) } }
+    : entry;
+});
+
 const eslintConfig = defineConfig([
   {
     files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}'],
@@ -1182,7 +1192,7 @@ const eslintConfig = defineConfig([
   // @next/next/no-location-assign-relative-destination, which keeps internal
   // navigation on the router; a deliberate full document load goes through
   // loadDocument (lib/navigation/document-load.ts).
-  ...nextVitals,
+  ...nextVitalsGated,
   ...nextTs,
   // Override default ignores of eslint-config-next.
   globalIgnores([
@@ -1268,7 +1278,13 @@ const eslintConfig = defineConfig([
     files: ['**/*.{ts,tsx}'],
     ignores: ['supabase/functions/**'],
     languageOptions: {
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+        // No rule reads JSDoc from TypeScript's tree, and in a .ts file it changes no type. A
+        // JavaScript file, whose JSDoc does, keeps it. Each lint part parses 2 s less.
+        jsDocParsingMode: 'type-info',
+      },
     },
     plugins: { quality: qualityRules },
     rules: {
@@ -1804,6 +1820,14 @@ const eslintConfig = defineConfig([
       'realtime/no-interval': ['error', { allow: intervalAllowList }],
       '@eslint-community/eslint-comments/no-restricted-disable': ['error', 'realtime/no-interval'],
     },
+  },
+  // Visits of a period come from an index: no overlap filter of its own reads
+  // them from the table (werk-flow/werkflow-planning#1099).
+  {
+    files: productFiles,
+    ignores: ['**/*.test.{ts,tsx}'],
+    plugins: { planning: planningRules },
+    rules: { 'planning/no-visit-period-filter': 'error' },
   },
   // The provider itself owns channels, auth listeners, and catch-up.
   {
