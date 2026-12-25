@@ -424,12 +424,10 @@ async function requirePersonnelUploadActor(request: {
   const manager = await requireManagerRecord(request.employeeRecordId);
   if (!manager.success && manager.error === 'load_failed') return manager;
   if (manager.success) {
-    const { admin, organizationId, actorId, userId, role } = manager;
     const allowed =
-      mayManageAccessClass(request.accessClass, canAdminister(role)) ||
-      (request.accessClass === 'health_evidence' && userId === actorId);
-    if (!allowed) return { success: false, error: 'not_authorized' };
-    return { success: true, admin, organizationId, actorId };
+      mayManageAccessClass(request.accessClass, canAdminister(manager.role)) ||
+      (request.accessClass === 'health_evidence' && manager.userId === manager.actorId);
+    return allowed ? manager : { success: false, error: 'not_authorized' };
   }
   const self = await getSelfContext();
   if (!self.success && self.error === 'load_failed') return self;
@@ -438,12 +436,9 @@ async function requirePersonnelUploadActor(request: {
     self.employeeRecordId !== request.employeeRecordId ||
     request.accessClass !== 'health_evidence'
   ) {
-    // A failed read says nothing about the permission.
-    const unread = [manager, self].some((context) => !context.success && context.error === 'load_failed');
-    return { success: false, error: unread ? 'load_failed' : 'not_authorized' };
+    return { success: false, error: 'not_authorized' };
   }
-  const { admin, organizationId, actorId } = self;
-  return { success: true, admin, organizationId, actorId };
+  return self;
 }
 
 export type OwnPersonnelActions = {
