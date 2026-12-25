@@ -1,4 +1,4 @@
-import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { openPage } from '../streamed-content';
 import { visibleText } from './shared';
 
@@ -16,11 +16,12 @@ export const customerWords = (page: Page): Locator =>
 export const customerAnswer = (page: Page, answer: string): Locator =>
   page.getByRole('radio', { name: answer, exact: true });
 
-/** A customer's phone without any session; the caller closes the context. */
-export async function openCustomerPhone(
+/** What a customer does on a phone of their own, without any session. */
+export async function onCustomerPhone(
   browser: Browser,
   baseURL: string | undefined,
-): Promise<{ context: BrowserContext; page: Page }> {
+  act: (page: Page) => Promise<void>,
+): Promise<void> {
   const context = await browser.newContext({
     ...(baseURL ? { baseURL } : {}),
     locale: 'de-DE',
@@ -29,7 +30,11 @@ export async function openCustomerPhone(
     hasTouch: true,
     isMobile: true,
   });
-  return { context, page: await openPage(context) };
+  try {
+    await act(await openPage(context));
+  } finally {
+    await context.close();
+  }
 }
 
 /** Opens the link and passes the first two steps. */

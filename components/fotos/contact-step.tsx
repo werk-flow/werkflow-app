@@ -28,7 +28,7 @@ const MISSING: Contact = {
 };
 
 /** The text as it is sent: Enter sends it before the field, once left, would write it this way itself. */
-const normalized = (field: ContactField, text: string): { value: string; invalid?: string } =>
+const contactValue = (field: ContactField, text: string): { value: string; invalid?: string } =>
   FIELDS[field].kind?.normalize(text) ?? { value: text.trim() };
 
 function ContactInput({
@@ -76,7 +76,7 @@ export function ContactStep({
   error: string | null;
 }) {
   const [attempted, setAttempted] = useState(false);
-  const read = (field: ContactField) => normalized(field, draft[field]);
+  const read = (field: ContactField) => contactValue(field, draft[field]);
   const problem = (field: ContactField): string | undefined => {
     const { value, invalid } = read(field);
     return value ? invalid : MISSING[field];

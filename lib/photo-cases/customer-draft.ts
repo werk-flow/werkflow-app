@@ -18,12 +18,12 @@ const draftSchema = z.object({
 });
 export type CustomerDraft = z.output<typeof draftSchema>;
 
-const draftKey = (token: string): string => `werkflow:fotos:${token}`;
+const customerDraftKey = (token: string): string => `werkflow:fotos:${token}`;
 
 export function readCustomerDraft(token: string): CustomerDraft {
   let stored: unknown = {};
   try {
-    stored = JSON.parse(tabStorage()?.getItem(draftKey(token)) ?? '{}');
+    stored = JSON.parse(tabStorage()?.getItem(customerDraftKey(token)) ?? '{}');
   } catch {
     // best-effort: a storage that refuses the read or a copy that does not parse holds no draft.
   }
@@ -33,8 +33,8 @@ export function readCustomerDraft(token: string): CustomerDraft {
 /** Keeps the draft, or forgets it with `null` once everything was sent. */
 export function writeCustomerDraft(token: string, draft: CustomerDraft | null): void {
   try {
-    if (draft) tabStorage()?.setItem(draftKey(token), JSON.stringify(draft));
-    else tabStorage()?.removeItem(draftKey(token));
+    if (draft) tabStorage()?.setItem(customerDraftKey(token), JSON.stringify(draft));
+    else tabStorage()?.removeItem(customerDraftKey(token));
   } catch {
     // best-effort: without storage the entry lives as long as the page.
   }

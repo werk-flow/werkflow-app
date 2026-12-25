@@ -28,7 +28,7 @@ const STATUS = {
 } as const;
 type Refusal = keyof typeof STATUS;
 
-const refuse = (error: Refusal): Response =>
+const refuseCustomer = (error: Refusal): Response =>
   Response.json({ error }, { status: STATUS[error], headers: privateHeaders });
 
 export const answerCustomer = (body: Record<string, unknown>): Response =>
@@ -36,19 +36,19 @@ export const answerCustomer = (body: Record<string, unknown>): Response =>
 
 /** The answer to a failed database call: the one for every token that opens nothing, or a retryable failure. */
 export function refuseCall(error: { message: string }, label: string): Response {
-  if (error.message === 'photo_link_invalid') return refuse('photo_link_invalid');
+  if (error.message === 'photo_link_invalid') return refuseCustomer('photo_link_invalid');
   logError(label, error);
-  return refuse('unavailable');
+  return refuseCustomer('unavailable');
 }
 
 /** Counts one attempt; a limiter that cannot decide refuses. */
 async function overLimit(check: RateLimitCheck, refusal: Refusal): Promise<Response | null> {
   const verdict = await consumeRateLimit(check);
   if (verdict === 'allowed') return null;
-  return refuse(verdict === 'limited' ? refusal : 'unavailable');
+  return refuseCustomer(verdict === 'limited' ? refusal : 'unavailable');
 }
 
-async function readJson(request: Request): Promise<unknown> {
+async function readCustomerBody(request: Request): Promise<unknown> {
   const bytes = await readCappedBody(request.body, BODY_LIMIT);
   if (typeof bytes === 'string') return null;
   try {
@@ -66,16 +66,16 @@ export async function handleCustomerRequest<Input>(
   schema: z.ZodType<Input>,
   answer: (admin: AdminClient, input: Input) => Promise<Response>,
 ): Promise<Response> {
-  if (!verifySameOriginJsonRequest(request).allowed) return refuse('forbidden_origin');
+  if (!verifySameOriginJsonRequest(request).allowed) return refuseCustomer('forbidden_origin');
   try {
     const limited = await overLimit(photoPageIpCheck(limit, request.headers), 'too_many_from_address');
     if (limited) return limited;
-    const parsed = schema.safeParse(await readJson(request));
-    if (!parsed.success) return refuse('invalid_input');
+    const parsed = schema.safeParse(await readCustomerBody(request));
+    if (!parsed.success) return refuseCustomer('invalid_input');
     return await answer(createSupabaseAdminClient(), parsed.data);
   } catch (error) {
     logError('photoCustomerRoute: unexpected error', error);
-    return refuse('unavailable');
+    return refuseCustomer('unavailable');
   }
 }
 
@@ -106,7 +106,7 @@ export function handleLinkRequest<Input extends { token: string }>(
       .eq('token_hash', hash)
       .maybeSingle();
     if (error) return refuseCall(error, 'photoCustomerRoute: token read failed');
-    if (!data) return refuse('photo_link_invalid');
+    if (!data) return refuseCustomer('photo_link_invalid');
     const organizationId = data.organization_id;
     return (
       (await overLimit(

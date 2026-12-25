@@ -2,14 +2,21 @@ import { expectDefined } from '../../lib/testing/spec-support/expect-defined';
 import { expect, test } from './support/fixtures';
 import { readSentRequest, releaseAutomations } from './support/db/photo-cases';
 import { openAufgaben, requestTaskLink } from './support/steps/attention';
-import { createPhotoLink, photoCaseStage, photoLinkCode, photoLinkDialog } from './support/steps/automations';
+import {
+  createPhotoLink,
+  photoCaseStage,
+  photoLinkAddress,
+  photoLinkCode,
+  photoLinkDialog,
+  photoLinkMessageButton,
+} from './support/steps/automations';
 import {
   customerAnswer,
   customerStep,
   customerWords,
   fillCustomerContact,
+  onCustomerPhone,
   openCustomerContact,
-  openCustomerPhone,
   openCustomerQuestions,
   redeemCustomerCode,
   refusedCustomerCode,
@@ -34,13 +41,14 @@ test('Ein Kunde schickt sein Anliegen vom Handy, und im Büro rückt die Anzeige
   await releaseAutomations(world.orgId);
   await bueroPage.goto('/automationen');
   await hydratedAndSettled(bueroPage);
-  const address = await createPhotoLink(bueroPage, customer);
-  const code = await photoLinkCode(photoLinkDialog(bueroPage, customer));
-  await dismissDialog(photoLinkDialog(bueroPage, customer));
+  await createPhotoLink(bueroPage, customer);
+  const dialog = photoLinkDialog(bueroPage, customer);
+  const address = photoLinkAddress(await photoLinkMessageButton(dialog, 'E-Mail').getAttribute('href'));
+  const code = await photoLinkCode(dialog).innerText();
+  await dismissDialog(dialog);
   await expect(photoCaseStage(bueroPage, 'Link gesendet', 1)).toBeVisible();
 
-  const { context, page: phone } = await openCustomerPhone(browser, baseURL);
-  try {
+  await onCustomerPhone(browser, baseURL, async (phone) => {
     await test.step('Der Kunde öffnet den Link, und das Büro sieht es ohne Neuladen', async () => {
       await openCustomerQuestions(phone, address, 'Heizung');
       await expect(photoCaseStage(bueroPage, 'Geöffnet', 1)).toBeVisible();
@@ -61,11 +69,9 @@ test('Ein Kunde schickt sein Anliegen vom Handy, und im Büro rückt die Anzeige
       await expect(customerStep(phone, 'Alles ist angekommen')).toBeVisible();
       await phone.reload();
       await expect(customerStep(phone, 'Alles ist angekommen')).toBeVisible();
-      expect(await context.cookies(), 'the page sets no cookie').toEqual([]);
+      expect(await phone.context().cookies(), 'the page sets no cookie').toEqual([]);
     });
-  } finally {
-    await context.close();
-  }
+  });
 
   await expect(photoCaseStage(bueroPage, 'Bereit', 1)).toBeVisible();
   const request = await readSentRequest(world.orgId, customer);
@@ -77,14 +83,11 @@ test('Ein Kunde schickt sein Anliegen vom Handy, und im Büro rückt die Anzeige
 
   // The code the office read out opens the same case on another phone, once.
   for (const title of ['Alles ist angekommen', 'Geben Sie Ihren Code ein']) {
-    const other = await openCustomerPhone(browser, baseURL);
-    try {
-      await other.page.goto('/fotos');
-      await redeemCustomerCode(other.page, code);
-      if (title === 'Geben Sie Ihren Code ein') await expect(refusedCustomerCode(other.page)).toBeVisible();
-      await expect(customerStep(other.page, title)).toBeVisible();
-    } finally {
-      await other.context.close();
-    }
+    await onCustomerPhone(browser, baseURL, async (other) => {
+      await other.goto('/fotos');
+      await redeemCustomerCode(other, code);
+      if (title === 'Geben Sie Ihren Code ein') await expect(refusedCustomerCode(other)).toBeVisible();
+      await expect(customerStep(other, title)).toBeVisible();
+    });
   }
 });
