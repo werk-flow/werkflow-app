@@ -63,7 +63,7 @@ export function createLeaving({
    * back during a send and tap something else: the newest tap wins, also one on the organization they are in.
    */
   return async function leaveAfterAsking(leaving: Leaving): Promise<boolean> {
-    const { scope, ask, askUnsaved, leave } = leaving;
+    const { scope, ask, askUnsaved } = leaving;
     taps += 1;
     const tap = taps;
     const signIn = session.binding()?.signIn;
@@ -86,13 +86,16 @@ export function createLeaving({
         if (!holdsTap()) break;
         const choice = await askUnsaved({ canSave: wrongClock !== 'refused' });
         if (!isWanted()) return false;
-        givenUp = choice === 'leave' ? unsaved : null;
-        clock.giveUp(givenUp);
         if (choice === 'stay') return false;
+        if (choice === 'leave') givenUp = unsaved;
         // With signal the tap is then with the server, and the next question need not name it.
-        if (choice === 'save' && (await clock.saveAgain()))
-          await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
+        else if (await clock.saveAgain()) await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
       }
+      return true;
+    }
+    function leave(): true {
+      clock.giveUp(givenUp, leaving.scope === 'organization' ? leaving.to : null);
+      leaving.leave();
       return true;
     }
     let tried = false;
@@ -101,10 +104,7 @@ export function createLeaving({
       const binding = session.binding();
       if (!binding || !isWanted()) return false;
       const { userId, organizationId } = binding;
-      if (isThere()) {
-        leave();
-        return true;
-      }
+      if (isThere()) return leave();
       const owner = { userId, organizationId: organizationId ?? '' };
       let counts: LeavingQuestion['counts'] = null;
       let stopped = false;
@@ -126,10 +126,7 @@ export function createLeaving({
       }
       if (!isWanted()) return false;
       if (holdsTap()) continue;
-      if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0) {
-        leave();
-        return true;
-      }
+      if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0) return leave();
       if (session.visit() === null) {
         // Android never shows a dialog that opens in the background, and it never answers. What waits may be
         // sent by the return, so it is counted again.
@@ -141,8 +138,7 @@ export function createLeaving({
       if (choice === 'stay' || !isWanted()) return false;
       if (choice === 'leave') {
         if (holdsTap()) continue;
-        leave();
-        return true;
+        return leave();
       }
       await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
       tried = true;

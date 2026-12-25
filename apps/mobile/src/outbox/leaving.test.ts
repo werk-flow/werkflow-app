@@ -412,6 +412,42 @@ describe('a tap the phone did not store', () => {
     expect(clock.state()).toMatchObject({ unsaved: null, ready: true });
   });
 
+  test('stays when its person gave it up, but did not leave after all', async () => {
+    const stays: Record<string, (phone: Awaited<ReturnType<typeof unsavedBreak>>) => Promise<void>> = {
+      'back at the next question': async ({ leaving, session, store }) => {
+        const count = store.count;
+        store.count = async () => ({ here: 1, elsewhere: 0 });
+        const asks = { ask: async () => 'stay' as const, askUnsaved: async () => 'leave' as const };
+        expect(await leaving({ scope: 'person', ...asks, leave: session.signOutHere })).toBe(false);
+        store.count = count;
+      },
+      'the server did not answer': async ({ changes, client, server }) => {
+        expect(await changes()).toBe(true);
+        server.me = () => Promise.reject(new Error('cut'));
+        expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('offline');
+      },
+      'back to their own organization': async ({ changes, client }) => {
+        expect(await changes()).toBe(true);
+        expect(await changes(ORGANIZATION)).toBe(true);
+        expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+      },
+    };
+    for (const [name, stay] of Object.entries(stays)) {
+      const phone = await unsavedBreak('leave');
+      const { clock, server, session, signIn } = phone;
+      const { me } = server;
+      const tap = clock.state().unsaved;
+      await stay(phone);
+      server.me = me;
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      session.end(binding, 'expired');
+      await signIn('anna');
+      expect(tap, name).not.toBeNull();
+      expect(clock.state().unsaved, name).toBe(tap);
+    }
+  });
+
   test('stays for the return when it was made while the server was asked for the chosen organization', async () => {
     const { client, server, clock, disk, changes } = await unsavedBreak();
     disk.meddle = () => undefined;

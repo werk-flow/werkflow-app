@@ -95,10 +95,10 @@ export function createClock({
   let online = true;
   /**
    * The taps the phone's store did not take, by their owner. One outlives its session and organization and
-   * waits for its person, until the app closes. Only `givenUp` goes: its person was asked and left all the same.
+   * waits for its person, until the app closes. Only `givenUp` goes, and only with the leaving it was given up for.
    */
   const unsaved = new Map<string, ClockTap>();
-  let givenUp: ClockTap | null = null;
+  let givenUp: { tap: ClockTap | null; to: string | null } = { tap: null, to: null };
   let acting = false;
   /** Counts the reads. Only the latest one answers. */
   let latest = 0;
@@ -117,7 +117,9 @@ export function createClock({
       next = { scope: `${owner}:${generation}`, owner };
     }
     if (next?.scope === holder?.scope) return;
-    if (holder && unsaved.get(holder.owner) === givenUp) unsaved.delete(holder.owner);
+    const to = binding?.organizationId ?? null;
+    if (holder && unsaved.get(holder.owner) === givenUp.tap && to === givenUp.to)
+      unsaved.delete(holder.owner);
     holder = next;
     facts = START;
     latest += 1;
@@ -296,8 +298,11 @@ export function createClock({
     /** Saves the tap that did not reach the phone's store, with the time it was made. */
     saveAgain: async (): Promise<boolean> =>
       state.unsaved && !acting && wrongClock() !== 'refused' ? keep(state.unsaved) : false,
-    /** The person leaves although `tap` is not saved, so it goes with their session or organization; null when they stay. */
-    giveUp: (tap: ClockTap | null): void => void (givenUp = tap),
+    /**
+     * The person now leaves for the organization `to`, or signs out (null), although `tap` is not saved. A change
+     * the server does not confirm leaves the tap where it is.
+     */
+    giveUp: (tap: ClockTap | null, to: string | null): void => void (givenUp = { tap, to }),
     /**
      * Whether the clock runs while its person is about to leave, and whether the phone can end it. Time
      * that stopped is asked about anyway, and an end would only wait behind it.
