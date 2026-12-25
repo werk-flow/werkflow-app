@@ -19,7 +19,7 @@ insert into public.clients (id, organization_id, name, client_type)
 select ('13370000-0000-4000-8000-0000000000' || n)::uuid, '13370000-0000-4000-8000-000000000010', name, kind
 from (values (20, 'Yachtclub Hafenblick', 'gewerblich'::public.client_type), (21, 'Gaststätte Alter Hafen', 'gewerblich'),
   (22, 'Hafenkontor Neuhausen GmbH', 'gewerblich'), (23, 'Familie Cramer', 'privat'), (24, 'Erika Mustermann', 'privat'),
-  (25, 'Bäckerei Möhring', 'gewerblich')) customer (n, name, kind);
+  (25, 'Bäckerei Möhring', 'gewerblich'), (28, 'Möhring', 'gewerblich')) customer (n, name, kind);
 insert into public.clients (id, organization_id, name, client_type)
 values ('13370000-0000-4000-8000-000000000029', '13370000-0000-4000-8000-000000000011', 'Hafenmeisterei Süd', 'gewerblich');
 insert into public.inventory_suppliers (id, organization_id, name)
@@ -260,6 +260,7 @@ begin
   perform pg_temp.expect('a part of the matches', pg_temp.search('hafen', 1) #> '{rows}', jsonb_build_array(answer #> '{rows,0}'));
   perform pg_temp.expect('all matches are counted', pg_temp.search('hafen', 1) -> 'total', '3');
   perform pg_temp.expect('by number', pg_temp.search('10031') #> '{rows,0,name}', '"Hafenkontor Neuhausen GmbH"');
+  perform pg_temp.expect('the exact name before a longer one', pg_temp.search('möhring', 1) #> '{rows,0,name}', '"Möhring"');
   perform pg_temp.expect('a blank search finds nobody', pg_temp.search('  '), '{"total":0,"numbered_count":6,"rows":[]}');
   perform pg_temp.refused('a page of no size', $q$select pg_temp.search('hafen', 0)$q$, 'invalid_input');
 

@@ -154,8 +154,8 @@ $$;
 revoke all on function app_private.accounting_customers(uuid, uuid[]) from public, anon, authenticated;
 grant execute on function app_private.accounting_customers(uuid, uuid[]) to service_role;
 
--- The customers whose name or account number holds p_search, those without a number too: the exact number first, then
--- by name. total counts every match, numbered_count every customer with a number. A blank search finds nobody.
+-- The customers whose name or account number holds p_search, those without a number too: an exact name or number first,
+-- then by name. total counts every match, numbered_count every customer with a number. A blank search finds nobody.
 -- Refusals: not_authorized, invalid_input.
 create function app_private.search_accounting_customers(
   p_actor_id uuid, p_organization_id uuid, p_search text default '', p_limit integer default 20
@@ -168,8 +168,8 @@ begin
   if coalesce(p_limit, 0) not between 1 and 100 then raise exception 'invalid_input'; end if;
   return (
     with matching as materialized (
-      select c.id, row_number() over (order by own.account_number is not distinct from v_search desc, lower(c.name), c.id)
-        as place
+      select c.id, row_number() over (order by lower(c.name) = v_search or own.account_number is not distinct from v_search
+        desc, lower(c.name), c.id) as place
       from public.clients c
       left join public.accounting_partner_accounts own
         on own.client_id = c.id and own.organization_id = p_organization_id
@@ -196,8 +196,8 @@ returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare
   v_first integer;
   v_last integer;
-  v_wanted integer;
-  v_free integer[];
+  v_missing boolean;
+  v_rows jsonb;
 begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   -- Each given customer once, and each one of this organization.
@@ -207,36 +207,39 @@ begin
   end if;
   select given.first_number, given.last_number into v_first, v_last
   from app_private.accounting_number_range(p_organization_id) given;
-  v_wanted := cardinality(p_client_ids) - (select count(*) from public.accounting_partner_accounts own
-    where own.organization_id = p_organization_id and own.client_id = any (p_client_ids));
-  with taken as materialized (
+  -- One statement, so a number saved meanwhile is never both a customer's and another one's proposal.
+  with asked as materialized (
+    select customer.detail, given.place, state.is_open,
+      count(*) filter (where state.is_open) over (order by given.place)::integer as turn
+    from unnest(p_client_ids) with ordinality given (id, place)
+    join app_private.accounting_customers(p_organization_id, p_client_ids) customer on customer.client_id = given.id
+    cross join lateral (select customer.detail -> 'account' = 'null' as is_open) state
+  ), taken as materialized (
     select distinct used.account_number::integer as number from (
       select own.account_number from public.accounting_partner_accounts own where own.organization_id = p_organization_id
       union all select partner.account_number from public.accounting_export_partners partner
       where partner.organization_id = p_organization_id
     ) used where used.account_number::integer between v_first and v_last
-  ), known as (
-    select coalesce(max(taken.number), v_first - 1) as highest, count(*)::integer as amount from taken
+  ), known as materialized (
+    select coalesce(max(taken.number), v_first - 1) as highest, count(*)::integer as amount,
+      (select count(*)::integer from asked where asked.is_open) as wanted
+    from taken
   ), candidate as (
-    select generate_series(known.highest + 1, least(v_last, known.highest + v_wanted)) as number from known
+    select generate_series(known.highest + 1, least(v_last, known.highest + known.wanted)) as number from known
     union
     -- As many as are taken and wanted together always hold as many free ones as are wanted.
-    select generate_series(v_first, least(v_last, v_first + known.amount + v_wanted - 1)) from known
-  )
-  select array(select candidate.number from candidate cross join known
+    select generate_series(v_first, least(v_last, v_first + known.amount + known.wanted - 1)) from known
+  ), free as (
+    select candidate.number, row_number() over (order by candidate.number < known.highest, candidate.number) as turn
+    from candidate cross join known
     where not exists (select 1 from taken where taken.number = candidate.number)
-    order by candidate.number < known.highest, candidate.number limit v_wanted) into v_free;
-  if v_first is not null and cardinality(v_free) < v_wanted then raise exception 'account_numbers_used_up'; end if;
-  return (
-    select coalesce(jsonb_agg(asked.detail || jsonb_build_object('proposed_number',
-      case when asked.is_open then v_free[asked.turn]::text end) order by asked.place), '[]')
-    from (
-      select customer.detail, given.place, state.is_open,
-        count(*) filter (where state.is_open) over (order by given.place)::integer as turn
-      from unnest(p_client_ids) with ordinality given (id, place)
-      join app_private.accounting_customers(p_organization_id, p_client_ids) customer on customer.client_id = given.id
-      cross join lateral (select customer.detail -> 'account' = 'null' as is_open) state
-    ) asked);
+  )
+  select coalesce(bool_or(asked.is_open and free.number is null), false),
+    coalesce(jsonb_agg(asked.detail || jsonb_build_object('proposed_number', free.number::text) order by asked.place), '[]')
+  into v_missing, v_rows
+  from asked left join free on asked.is_open and free.turn = asked.turn;
+  if v_first is not null and v_missing then raise exception 'account_numbers_used_up'; end if;
+  return v_rows;
 end $$;
 revoke all on function app_private.propose_accounting_numbers(uuid, uuid, uuid[]) from public, anon, authenticated;
 grant execute on function app_private.propose_accounting_numbers(uuid, uuid, uuid[]) to service_role;
