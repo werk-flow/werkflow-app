@@ -42,7 +42,9 @@ function workingTreeText(file: string): string | null {
   const path = resolve(repositoryRoot, file);
   if (file.endsWith('/'))
     return folderText(
-      readdirSync(path).map((name) => `${file}${name}`),
+      readdirSync(path)
+        .filter((name) => !name.startsWith('.'))
+        .map((name) => `${file}${name}`),
       workingTreeText,
     );
   return existsSync(path) ? readFileSync(path, 'utf8') : null;

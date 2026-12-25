@@ -22,7 +22,9 @@ const PAGE = z.strictObject({
 // file selects every test that reads it.
 const FOLDER = join(__dirname, 'converted');
 
+// Finder and editors leave hidden files that git ignores.
 export const CONVERTED_PAGES = readdirSync(FOLDER)
+  .filter((file) => !file.startsWith('.'))
   .toSorted()
   .map((file) => ({ file, ...PAGE.parse(JSON.parse(readFileSync(join(FOLDER, file), 'utf8'))) }));
 

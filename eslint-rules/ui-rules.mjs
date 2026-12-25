@@ -2309,9 +2309,9 @@ const hoverApartFromSelectedRule = {
 const CONVERTED_PAGES = resolve(REPOSITORY_ROOT, 'lib/testing/drift/converted');
 export const CONVERTED_FILES = new Set([
   ...Object.values(convertedScreens).flat(),
-  ...readdirSync(CONVERTED_PAGES).flatMap(
-    (page) => JSON.parse(readFileSync(resolve(CONVERTED_PAGES, page), 'utf8')).files,
-  ),
+  ...readdirSync(CONVERTED_PAGES)
+    .filter((page) => !page.startsWith('.'))
+    .flatMap((page) => JSON.parse(readFileSync(resolve(CONVERTED_PAGES, page), 'utf8')).files),
 ]);
 /**
  * The page frame, Tabs and Card, by import specifier, and what wraps the frame outside a pattern part.

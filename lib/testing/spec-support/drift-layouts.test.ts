@@ -75,7 +75,9 @@ test('each converted screen has a layout of its own pattern, and only table scre
 });
 
 test('a page file’s layout is held to the same types as a layout in code', () => {
-  for (const layout of [LIST, DIALOG, ...Object.values(LAYOUTS)]) {
+  const bulkBarInForm = { pattern: 'form', rows: ['fields'], nested: { fields: BULK_BAR } } as const;
+  const twoLevels: Layout = { ...DIALOG, 375: { rows: ['header', 'body'], nested: { body: bulkBarInForm } } };
+  for (const layout of [LIST, DIALOG, twoLevels, ...Object.values(LAYOUTS)]) {
     const text = JSON.stringify(layout);
     expect(JSON.stringify(readLayout(JSON.parse(text)))).toHaveLength(text.length);
   }

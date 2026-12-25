@@ -30,9 +30,6 @@ const PATTERN_REGIONS = {
   'bulk-bar': ['count', 'actions', 'clear'],
 } as const;
 
-/** The layouts of the page files alone; an entry in code for one of their screens would hide the page's. */
-export const PAGE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = pageLayouts();
-
 /** A part that lays out a screen or a layer. `section` and `page-tabs` sit inside any region and have no spec. */
 type LayoutPattern = keyof typeof PATTERN_REGIONS;
 type RegionOf<P extends LayoutPattern> = (typeof PATTERN_REGIONS)[P][number];
@@ -100,8 +97,7 @@ const customerDesktop = {
 } as const;
 
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
-export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
-  ...PAGE_LAYOUTS,
+export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
   ...DIALOG_LAYOUTS,
   'admin-kunden': {
@@ -116,6 +112,9 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   },
 };
 
+/** The entries above and those of the page files (./converted.ts), which no screen may share. */
+export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = { ...CODE_LAYOUTS, ...pageLayouts() };
+
 /** A layout as a page file holds it, held to the types above: each region is one of its part. */
 function layoutSchema() {
   const arrangement = <const R extends readonly [string, ...string[]]>(regions: R) => {
@@ -126,6 +125,12 @@ function layoutSchema() {
       inside: z.partialRecord(region, rows).exactOptional(),
       docked: z.array(region).exactOptional(),
       components: z.partialRecord(region, z.array(z.string())).exactOptional(),
+      nested: z
+        .partialRecord(
+          region,
+          z.lazy((): z.ZodType<Nested> => nested),
+        )
+        .exactOptional(),
     };
   };
   const nestable = {
@@ -145,7 +150,6 @@ function layoutSchema() {
     const width = z.strictObject({
       ...arrangement(regions),
       detailBeside: z.array(region).exactOptional(),
-      nested: z.partialRecord(region, nested).exactOptional(),
     });
     return z.strictObject({
       pattern: z.literal(pattern),
