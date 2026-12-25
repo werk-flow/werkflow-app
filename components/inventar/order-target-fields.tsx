@@ -1,6 +1,7 @@
 'use client';
 
-import { Field } from '@/components/ui/field';
+import { FormPair } from '@/components/shared/form-pair';
+import { Field, type FieldProps } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
@@ -12,7 +13,7 @@ import type { PurchaseOrderTarget } from '@/lib/inventory/order-schemas';
 type TargetKind = PurchaseOrderTarget['kind'];
 type Location = { id: string; name: string; isActive: boolean };
 
-const TARGET_KINDS: Record<TargetKind, string> = {
+export const TARGET_KINDS: Record<TargetKind, string> = {
   job: 'Auftrag',
   project: 'Projekt',
   location: 'Lager',
@@ -27,6 +28,7 @@ export const TARGET_REQUIRED: Record<TargetKind, string> = {
 
 /** The kind of target and the target itself; the target's control has the id `${idPrefix}-target`. */
 export function OrderTargetFields({
+  density,
   idPrefix,
   label,
   kind,
@@ -36,7 +38,7 @@ export function OrderTargetFields({
   locations,
   disabled,
   error,
-}: {
+}: Pick<FieldProps, 'density'> & {
   idPrefix: string;
   label: string;
   kind: TargetKind;
@@ -48,8 +50,8 @@ export function OrderTargetFields({
   error: string | undefined;
 }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
-      <Field label={label} htmlFor={`${idPrefix}-target-kind`}>
+    <FormPair>
+      <Field {...(density && { density })} label={label} htmlFor={`${idPrefix}-target-kind`}>
         <Select
           disabled={disabled}
           value={kind}
@@ -67,7 +69,13 @@ export function OrderTargetFields({
           </SelectContent>
         </Select>
       </Field>
-      <Field label={TARGET_KINDS[kind]} htmlFor={`${idPrefix}-target`} required error={error}>
+      <Field
+        {...(density && { density })}
+        label={TARGET_KINDS[kind]}
+        htmlFor={`${idPrefix}-target`}
+        required
+        error={error}
+      >
         <TargetPicker
           id={`${idPrefix}-target`}
           kind={kind}
@@ -77,7 +85,7 @@ export function OrderTargetFields({
           disabled={disabled}
         />
       </Field>
-    </div>
+    </FormPair>
   );
 }
 
