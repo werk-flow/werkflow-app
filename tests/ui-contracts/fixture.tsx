@@ -186,6 +186,7 @@ import { PersonnelLifecycleSection } from '@/components/mitarbeiter/personnel-li
 import { PersonnelOwnActionsSection } from '@/components/mitarbeiter/personnel-own-actions-section';
 import { AufgabenContractFixture } from './aufgaben-boundaries';
 import { JoinRequestsSection } from '@/components/mitarbeiter/join-requests-section';
+import { CalendarOrganizationContext } from './calendar-service-boundaries';
 import { initializePersonnelBoundary } from './personnel-boundaries';
 import { TaskSectionsAnchorContractFixture, TaskSectionsContractFixture } from './task-section-boundaries';
 import { OfficeStartContractFixture } from './office-start-boundaries';
@@ -604,11 +605,13 @@ function PersonnelContractFixture(): React.JSX.Element {
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <PersonnelLifecycleSection
-          data={personnelInitialData}
-          canManage={window.uiContractPersonnelSetup?.canManage ?? true}
-          canAdministerAccess={canAdministerAccess}
-        />
+        <CalendarOrganizationContext value="00000000-0000-4000-8000-000000000001">
+          <PersonnelLifecycleSection
+            data={personnelInitialData}
+            canManage={window.uiContractPersonnelSetup?.canManage ?? true}
+            canAdministerAccess={canAdministerAccess}
+          />
+        </CalendarOrganizationContext>
       </main>
     </BannerProvider>
   );

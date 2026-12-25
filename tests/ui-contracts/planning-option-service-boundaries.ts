@@ -9,6 +9,8 @@ declare global {
   interface Window {
     planningOptionContract: {
       defaults: string[];
+      /** Set before a read: every read answers at once with these people instead of waiting for `resolve`. */
+      answer?: PlanningOption[];
       requests: Array<PlanningOptionRequest & { signal?: AbortSignal }>;
       resolve: (
         index: number,
@@ -42,10 +44,16 @@ export function readPlanningOptionContract(
   input: unknown,
   signal?: AbortSignal,
 ): Promise<PlanningOptionResult> {
+  const request = planningOptionRequestSchema.parse(input);
   const index =
     window.planningOptionContract.requests.push({
-      ...planningOptionRequestSchema.parse(input),
+      ...request,
       ...(signal ? { signal } : {}),
     }) - 1;
+  const { answer } = window.planningOptionContract;
+  if (answer) {
+    const selected = answer.filter((option) => request.selectedIds.includes(option.value));
+    return Promise.resolve({ success: true, options: answer, selected, hasMore: false });
+  }
   return new Promise((resolve) => pending.set(index, resolve));
 }

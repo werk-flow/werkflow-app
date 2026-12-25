@@ -12,7 +12,7 @@ import {
   PersonnelLifecycleUploadFields,
 } from './personnel-lifecycle-dialog-parts';
 import { PersonnelLifecycleDocumentsList } from './personnel-lifecycle-documents-list';
-import { lifecycleForm } from './personnel-lifecycle-form';
+import { lifecycleForm, retryWhileStale } from './personnel-lifecycle-form';
 import { PersonnelLifecycleHandoverDialog } from './personnel-lifecycle-handover';
 import {
   PersonnelLifecyclePlanDialog,
@@ -43,6 +43,7 @@ function PersonnelLifecycleUploadDialog(props: PersonnelLifecycleUploadDialogPro
       description="Die Datei wird direkt in den privaten Speicher geladen. Sie erscheint nicht in der normalen Dokumentenbibliothek."
       state={{
         kind: 'form',
+        ...retryWhileStale(lifecycle),
         form: lifecycleForm(lifecycle, {
           fields: <PersonnelLifecycleUploadFields {...props} />,
           submit: { label: 'Hochladen', pendingLabel: 'Wird hochgeladen…' },
@@ -106,6 +107,7 @@ export function PersonnelLifecycleSection({
         description="Die Änderung gilt nur für diese Organisation. Das globale Konto bleibt unberührt."
         state={{
           kind: 'form',
+          ...retryWhileStale(lifecycle),
           form: lifecycleForm(lifecycle, {
             fields: <PersonnelLifecycleAccessFields lifecycle={lifecycle} transitions={transitions} />,
             submit: SAVE,
@@ -122,6 +124,7 @@ export function PersonnelLifecycleSection({
         description="Historische Zuordnungen bleiben erhalten. Offene Arbeit übergibst du über „Arbeit übergeben“."
         state={{
           kind: 'form',
+          ...retryWhileStale(lifecycle),
           form: lifecycleForm(lifecycle, {
             fields: <PersonnelLifecycleEmploymentFields lifecycle={lifecycle} transitions={transitions} />,
             submit: SAVE,

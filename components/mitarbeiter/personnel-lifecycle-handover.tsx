@@ -10,7 +10,7 @@ import type { PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
 import { openWorkCounts, visitsFrom, type OpenWorkJob } from '@/lib/personnel/open-work';
 import { formatGermanDate, toLocalDateString } from '@/lib/utils';
 
-import { clearFieldErrors, lifecycleForm } from './personnel-lifecycle-form';
+import { clearFieldErrors, lifecycleForm, retryWhileStale } from './personnel-lifecycle-form';
 import type { PersonnelLifecycleHandover } from './use-personnel-lifecycle-handover';
 import type { PersonnelLifecycleController } from './use-personnel-lifecycle-view';
 
@@ -228,6 +228,7 @@ export function PersonnelLifecycleHandoverDialog({ lifecycle, handover }: Handov
         description="Wähle pro Auftrag, wer übernimmt. Die Person kommt ins Auftragsteam und übernimmt die Einsätze ab dem Übergabedatum."
         state={{
           kind: 'form',
+          ...retryWhileStale(lifecycle),
           form: lifecycleForm(lifecycle, {
             fields: (
               <>

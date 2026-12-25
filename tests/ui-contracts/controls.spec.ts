@@ -1,9 +1,10 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
 import { WORK_EXECUTION_LABELS, workTransitionActionLabel } from '@/lib/work-lifecycle/types';
 import { LIVE_READ_HELD_ATTRIBUTE, LIVE_READ_PENDING_ATTRIBUTE } from '@/lib/ui/route-refresh-signal';
-import { loadContractBundle, openContractFixture } from './open-fixture';
+import { loadContractBundle } from './open-fixture';
+import { chooseFileInGerman, uploadPersonnelContractFile } from './personnel-support';
 
 const pageErrors = new WeakMap<Page, string[]>();
 
@@ -896,25 +897,6 @@ test('unmount cancels an outstanding refresh without a failure banner', async ({
   await expect(page.getByRole('alert').filter({ hasText: 'aktualisiert' })).toHaveCount(0);
 });
 
-/**
- * werk-flow/werkflow-planning#309: the field „Datei“ is a German button that
- * opens the file chooser and shows the chosen file's name, never the browser's
- * own „Choose File No file chosen“ in the browser's language.
- */
-async function chooseFileInGerman(
-  page: Page,
-  dialog: Locator,
-  buttonText: string,
-  file: { name: string; mimeType: string; buffer: Buffer },
-): Promise<void> {
-  const button = dialog.getByRole('button', { name: `Datei ${buttonText}`, exact: true });
-  await expect(button).toHaveText(buttonText);
-  const chooser = page.waitForEvent('filechooser');
-  await button.click();
-  await (await chooser).setFiles(file);
-  await expect(dialog.getByText(file.name, { exact: true })).toBeVisible();
-}
-
 test(
   'a file picker accessible name includes its field label and visible button text',
   { annotation: { type: 'fixture', description: 'personnel' } },
@@ -926,22 +908,6 @@ test(
     );
   },
 );
-
-async function uploadPersonnelContractFile(page: Page): Promise<void> {
-  const section = page.getByRole('main').getByTestId('personnel-lifecycle');
-  await section.getByRole('button', { name: 'Datei', exact: true }).click();
-  const dialog = page.getByRole('dialog', {
-    name: 'Geschützte Personalunterlage',
-    exact: true,
-  });
-  await chooseFileInGerman(page, dialog, 'Datei auswählen', {
-    name: 'willkommen-contract.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('Protected contract fixture'),
-  });
-  await dialog.getByRole('textbox', { name: 'Dokumentart', exact: true }).fill('Willkommensunterlage');
-  await dialog.getByRole('button', { name: 'Hochladen', exact: true }).click();
-}
 
 test(
   'personnel upload reads its saved document despite unchanged route props and no Realtime',
@@ -1094,241 +1060,6 @@ test(
     expect(await page.evaluate(() => window.uiContractPersonnel.uploads)).toBe(0);
   },
 );
-
-test(
-  'a personnel dialog on a view that failed to refresh says so and saves nothing',
-  { annotation: { type: 'fixture', description: 'personnel' } },
-  async ({ page }) => {
-    await page.evaluate(() => {
-      window.uiContractPersonnel.refuseEmploymentStep = true;
-      window.uiContractPersonnel.rejectRead = true;
-    });
-    const section = page.getByRole('main').getByTestId('personnel-lifecycle');
-    await section.getByRole('button', { name: 'Übergang erfassen', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Beschäftigungsübergang erfassen', exact: true });
-    const reason = dialog.getByLabel('Grund');
-    await reason.fill('Kündigung liegt vor');
-    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-    await expect(dialog.getByText('Der Personalprozess konnte nicht aktualisiert werden.')).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
-    await expect(reason).toHaveValue('Kündigung liegt vor');
-    expect(await page.evaluate(() => window.uiContractPersonnel.employmentSteps)).toEqual(['record_notice']);
-    // The retried read lets the next save through again.
-    await page.evaluate(() => {
-      window.uiContractPersonnel.rejectRead = false;
-    });
-    await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-    await section.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-    await section.getByRole('button', { name: 'Übergang erfassen', exact: true }).click();
-    await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
-  },
-);
-
-/** Opens the record again as the given role sees it, with one long requirement and one long file name. */
-async function openLongPersonnelRecord(
-  page: Page,
-  role: { canManage: boolean; canAdministerAccess: boolean },
-  width = 'auto',
-): Promise<Locator> {
-  await page.addInitScript((access) => {
-    window.uiContractPersonnelSetup = {
-      ...access,
-      snapshot: {
-        plans: [
-          {
-            id: 'contract-plan',
-            name: 'Einarbeitung',
-            state: 'in_progress',
-            targetStartDate: null,
-            version: 1,
-            requirements: [
-              {
-                id: 'contract-requirement',
-                planId: 'contract-plan',
-                requirementType: 'manual',
-                title: 'Unterweisung für Arbeiten an gasführenden Leitungen und Druckbehältern bestätigen',
-                description: null,
-                state: 'pending',
-                isRequired: true,
-                blocksAccess: true,
-                ownerEmployeeRecordId: null,
-                dueDate: '2026-10-14',
-                blockerReason: null,
-                version: 1,
-              },
-            ],
-          },
-        ],
-        documents: [
-          {
-            id: 'contract-document',
-            documentId: 'contract-file',
-            displayName: 'Arbeitsvertrag_unterschrieben_mit_Nachtrag_und_Zusatzvereinbarung_2026.pdf',
-            documentType: 'Arbeitsvertrag',
-            accessClass: 'personnel_standard',
-            evidenceState: 'valid',
-            validUntil: null,
-            currentVersionNumber: 1,
-            releasedToEmployee: false,
-            deletedAt: null,
-            version: 1,
-          },
-        ],
-      },
-    };
-  }, role);
-  // The page margin (PageBody), which the row's text actions may reach into.
-  await openContractFixture(page, 'personnel', {
-    stylesheet: true,
-    extraCss: `body { padding: 1rem } main { width: ${width} }`,
-  });
-  return page.getByRole('main').getByTestId('personnel-lifecycle');
-}
-
-for (const { place, viewport, column, actionHeight } of [
-  { place: 'on a phone', viewport: 375, column: 'auto', actionHeight: 44 },
-  { place: 'in the narrow record column', viewport: 1280, column: '476px', actionHeight: 30 },
-])
-  test(`a long personnel requirement and file name stay whole, with their actions below, ${place}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: viewport, height: 812 });
-    const admin = { canManage: true, canAdministerAccess: true };
-    const section = await openLongPersonnelRecord(page, admin, column);
-    for (const { title, action } of [
-      { title: /^Unterweisung für Arbeiten/, action: 'Erledigen' },
-      { title: /^Arbeitsvertrag_unterschrieben/, action: 'Öffnen' },
-    ]) {
-      const row = section.getByRole('listitem').filter({ hasText: title });
-      const words = row.getByText(title);
-      expect(await words.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-      const wordsBox = expectDefined(await words.boundingBox(), 'the title box');
-      const actionBox = expectDefined(
-        await row.getByRole('button', { name: action, exact: true }).boundingBox(),
-        'the action box',
-      );
-      expect(actionBox.y).toBeGreaterThanOrEqual(wordsBox.y + wordsBox.height);
-      expect(actionBox.height).toBeGreaterThanOrEqual(actionHeight);
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport);
-  });
-
-for (const { role, access, offered } of [
-  {
-    role: 'Büro',
-    access: { canManage: true, canAdministerAccess: false },
-    offered: ['Anforderung', 'Erledigen', 'Erlassen', 'Abbrechen', 'Datei', 'Öffnen', 'Freigeben'],
-  },
-  { role: 'a reader', access: { canManage: false, canAdministerAccess: false }, offered: ['Öffnen'] },
-])
-  test(`the personnel process offers ${role} only the actions of that role`, async ({ page }) => {
-    const section = await openLongPersonnelRecord(page, access);
-    await expect(section.getByRole('button')).toHaveText(offered);
-  });
-
-test('a personnel upload offers an Admin every access class', async ({ page }) => {
-  const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: true });
-  await section.getByRole('button', { name: 'Datei', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
-  await dialog.getByRole('combobox', { name: 'Zugriffsklasse' }).click();
-  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
-    /^Personalunterlage/,
-    /^Nur Admin/,
-    /^Gesundheitsnachweis/,
-  ]);
-});
-
-test('a personnel upload shows Büro its one access class as a value and saves it', async ({ page }) => {
-  const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: false });
-  await section.getByRole('button', { name: 'Datei', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
-  await expect(dialog.getByRole('group', { name: 'Zugriffsklasse' })).toHaveText('Personalunterlage');
-  await expect(dialog.getByText('Admin und Büro; Freigabe an die betroffene Person möglich')).toBeVisible();
-  await expect(dialog.getByRole('combobox')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-  await uploadPersonnelContractFile(page);
-  await expect(dialog).toHaveCount(0);
-  expect(await page.evaluate(() => window.uiContractPersonnel.uploads)).toBe(1);
-  expect(await page.evaluate(() => window.uiContractPersonnel.snapshot.documents.at(-1))).toMatchObject({
-    displayName: 'willkommen-contract.txt',
-    accessClass: 'personnel_standard',
-  });
-});
-
-/** Fills the open upload dialog with a file only Admins may see. */
-async function fillAdminUpload(page: Page, dialog: Locator): Promise<void> {
-  await chooseFileInGerman(page, dialog, 'Datei auswählen', {
-    name: 'abmahnung-contract.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('Protected contract fixture'),
-  });
-  await dialog.getByRole('textbox', { name: 'Dokumentart', exact: true }).fill('Abmahnung');
-  await dialog.getByRole('combobox', { name: 'Zugriffsklasse' }).click();
-  await page.getByRole('option', { name: /^Nur Admin/ }).click();
-}
-
-const becomeOffice = (page: Page) =>
-  page.evaluate(() => window.dispatchEvent(new Event('contract-personnel-becomes-office')));
-
-const LOST_PERMISSION = 'Du hast keine Berechtigung für diese Aktion.';
-
-test('a viewer who becomes Büro no longer sees an Admin file, and an Admin upload draft is dropped', async ({
-  page,
-}) => {
-  const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: true });
-  const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
-  const add = section.getByRole('button', { name: 'Datei', exact: true });
-  await add.click();
-  await fillAdminUpload(page, dialog);
-  await dialog.getByRole('button', { name: 'Hochladen', exact: true }).click();
-  await expect(section.getByText('abmahnung-contract.txt', { exact: true })).toBeVisible();
-  await add.click();
-  await fillAdminUpload(page, dialog);
-  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await becomeOffice(page);
-  await expect(section.getByText('abmahnung-contract.txt', { exact: true })).toHaveCount(0);
-  await expect(section.getByText(/^Arbeitsvertrag_unterschrieben/)).toBeVisible();
-  await add.click();
-  await expect(dialog.getByRole('group', { name: 'Zugriffsklasse' })).toHaveText('Personalunterlage');
-  await expect(dialog.getByRole('textbox', { name: 'Dokumentart', exact: true })).toHaveValue('');
-  await expect(dialog.getByText('abmahnung-contract.txt', { exact: true })).toHaveCount(0);
-});
-
-test('an upload that is refused because its viewer became Büro keeps its dialog and says so', async ({
-  page,
-}) => {
-  const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: true });
-  const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
-  await section.getByRole('button', { name: 'Datei', exact: true }).click();
-  await fillAdminUpload(page, dialog);
-  await page.evaluate(() => {
-    window.uiContractPersonnel.holdUpload = true;
-    window.uiContractPersonnel.rejectUpload = true;
-  });
-  await dialog.getByRole('button', { name: 'Hochladen', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.uiContractPersonnel.releaseUpload !== null)).toBe(true);
-  await becomeOffice(page);
-  await page.evaluate(() => window.uiContractPersonnel.releaseUpload?.());
-  await expect(dialog.getByRole('button', { name: 'Hochladen', exact: true })).toBeDisabled();
-  await expect(dialog.getByText(LOST_PERMISSION)).toBeVisible();
-  await expect(dialog.getByRole('group', { name: 'Zugriffsklasse' })).toHaveText('Nur Admin');
-});
-
-for (const { opener, title } of [
-  { opener: 'Zugang steuern', title: 'Organisationszugang steuern' },
-  { opener: 'Übergang erfassen', title: 'Beschäftigungsübergang erfassen' },
-])
-  test(`${title} blocks its save once the viewer became Büro`, async ({ page }) => {
-    const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: true });
-    await section.getByRole('button', { name: opener, exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: title, exact: true });
-    await dialog.getByLabel('Grund').fill('Kündigung liegt vor');
-    await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
-    await becomeOffice(page);
-    await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
-    await expect(dialog.getByText(LOST_PERMISSION)).toBeVisible();
-  });
 
 test(
   'personnel upload rejection keeps the dialog open without a successful save or reconciliation read',

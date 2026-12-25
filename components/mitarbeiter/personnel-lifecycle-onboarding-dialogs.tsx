@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 
-import { clearFieldErrors, lifecycleForm } from './personnel-lifecycle-form';
+import { clearFieldErrors, lifecycleForm, retryWhileStale } from './personnel-lifecycle-form';
 import { REQUIREMENT_TYPES } from './personnel-lifecycle-options';
 import type {
   PersonnelLifecyclePlan,
@@ -77,6 +77,7 @@ export function PersonnelLifecyclePlanDialog({ lifecycle, plan }: PersonnelLifec
       description="Du kannst leer beginnen oder eine veröffentlichte Vorlage als bearbeitbare Kopie verwenden. Bestandsdaten gelten nie automatisch als erledigt."
       state={{
         kind: 'form',
+        ...retryWhileStale(lifecycle),
         form: lifecycleForm(lifecycle, {
           fields: <PersonnelLifecyclePlanFields lifecycle={lifecycle} plan={plan} />,
           submit: { label: 'Plan anlegen', pendingLabel: 'Wird angelegt…' },
@@ -185,6 +186,7 @@ export function PersonnelLifecycleRequirementDialog({
       description="Die Anforderung verweist später auf vorhandene Nachweise. Sie kopiert keine Fachdaten."
       state={{
         kind: 'form',
+        ...retryWhileStale(lifecycle),
         form: lifecycleForm(lifecycle, {
           fields: <PersonnelLifecycleRequirementFields lifecycle={lifecycle} requirements={requirements} />,
           submit: { label: 'Speichern', pendingLabel: 'Wird gespeichert…' },
