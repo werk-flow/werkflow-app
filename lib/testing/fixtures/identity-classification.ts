@@ -46,6 +46,7 @@ const REJECTED_IDENTITY_CODES = [
   'refresh_token_not_found',
   'refresh_token_already_used',
   'user_banned',
+  'validation_failed',
 ];
 const { proxy } = await import('../../../proxy');
 const { getAuthenticatedUser } = await import('@/lib/data/cached');
@@ -55,6 +56,10 @@ const errors: Array<{ error: AuthError; rejected: boolean }> = [
     error: new AuthApiError('rejected', 401, code),
     rejected: true,
   })),
+  // A rate limit or a fault decides nothing about the person, whatever code it carries.
+  ...REJECTED_IDENTITY_CODES.flatMap((code) =>
+    [429, 500].map((status) => ({ error: new AuthApiError('fault', status, code), rejected: false })),
+  ),
   { error: new AuthSessionMissingError(), rejected: true },
   { error: new AuthRetryableFetchError('gateway', 503), rejected: false },
   { error: new AuthApiError('server', 500, 'unexpected_failure'), rejected: false },

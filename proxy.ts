@@ -8,6 +8,7 @@ import { RETURN_PATH_PARAM } from '@/lib/auth/return-path';
 import { getSupabasePublishableKey, getSupabaseUrl } from '@/lib/env/public';
 import { logError } from '@/lib/logging';
 import { HEALTH_PATH, hasHealthCheckToken } from '@/lib/security/health-token';
+import { keepSessionThroughOutage } from '@/lib/supabase/session-guard';
 
 // Paths authorized by a capability in the path alone, never by a session: the
 // IDS Connect return address (security.md, "Requests"). The matcher leaves them
@@ -43,22 +44,22 @@ export async function proxy(req: NextRequest) {
     },
   });
 
+  const sessionGuard = keepSessionThroughOutage(fetch, (cookiesToSet) => {
+    cookiesToSet.forEach(({ name, value }) => req.cookies.set(name, value));
+    response = NextResponse.next({
+      request: {
+        headers: req.headers,
+      },
+    });
+    cookiesToSet.forEach(({ name, value, options }) => response.cookies.set({ name, value, ...options }));
+  });
   const supabase = createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+    global: { fetch: sessionGuard.fetch },
     cookies: {
       getAll() {
         return req.cookies.getAll();
       },
-      setAll(
-        cookiesToSet: { name: string; value: string; options: Parameters<typeof response.cookies.set>[2] }[],
-      ) {
-        cookiesToSet.forEach(({ name, value }) => req.cookies.set(name, value));
-        response = NextResponse.next({
-          request: {
-            headers: req.headers,
-          },
-        });
-        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set({ name, value, ...options }));
-      },
+      setAll: sessionGuard.setAll,
     },
   });
 

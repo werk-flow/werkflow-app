@@ -77,6 +77,7 @@ describe('Supabase Auth on the phone', () => {
   test('only a wrong password is called one', async () => {
     for (const [answer, kind] of [
       [json(400, { error_code: 'invalid_credentials', msg: '' }), 'wrong_credentials'],
+      [json(400, { error_code: 'validation_failed', msg: '' }), 'wrong_credentials'],
       [json(400, { error_code: 'email_not_confirmed', msg: '' }), 'unconfirmed_email'],
       [json(429, { error_code: 'over_request_rate_limit', msg: '' }), 'failed'],
       [json(503, {}), 'failed'],
@@ -90,6 +91,7 @@ describe('Supabase Auth on the phone', () => {
     for (const [answer, kind] of [
       [session, 'session'],
       [json(400, { error_code: 'refresh_token_not_found', msg: '' }), 'rejected'],
+      [json(400, { error_code: 'validation_failed', msg: '' }), 'rejected'],
       [json(403, { error_code: 'session_not_found', msg: '' }), 'rejected'],
       [json(429, { error_code: 'over_request_rate_limit', msg: '' }), 'failed'],
       // A gateway in front of Auth names no code.
