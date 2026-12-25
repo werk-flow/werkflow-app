@@ -105,7 +105,11 @@ function JobDetailAssignDialogFooter({ assignment, onOpenChange }: JobDetailAssi
 
   return (
     <DialogFooter>
-      <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isAssigning}>
+      <Button
+        variant="outline"
+        onClick={() => onOpenChange(false)}
+        disabled={isAssigning || isExpandingAssignmentTeam}
+      >
         Abbrechen
       </Button>
       <Button
