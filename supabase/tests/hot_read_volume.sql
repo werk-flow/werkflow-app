@@ -358,7 +358,7 @@ do $$ declare
     -- a day before it to the midnight that closes it (lib/time-tracking/entry-window-projections.ts, readWindowProjections).
     'zeiterfassung-week-corrections', jsonb_build_array('{time_correction_applications,time_correction_application_spans}',
       $q$select id from public.read_time_correction_applications(%1$L,array[%3$L]::uuid[],'2026-10-03T22:00:00Z','2026-10-11T22:00:00Z')$q$),
-    -- The clock: the approved corrections of the worker's day and the day before (lib/time-tracking/clock-state-actions.ts, readTodaysCorrections).
+    -- The clock: the approved corrections of the worker's day and the day before (lib/time-tracking/current-clock-state.ts, readTodaysCorrections).
     'clock-day-corrections', jsonb_build_array('{time_correction_applications,time_correction_application_spans}',
       $q$select id from public.read_time_correction_applications(%1$L,array[%3$L]::uuid[],'2026-10-05T22:00:00Z','2026-10-07T21:59:59.999Z')$q$),
     -- Kalender: the approved corrections of the whole organization's week (getTimeEntries without a person).
