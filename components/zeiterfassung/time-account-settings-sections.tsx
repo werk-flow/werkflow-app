@@ -315,7 +315,14 @@ function PendingDecisionForm({ request }: { request: PendingAdjustment }) {
   );
 }
 
-function PendingTimeAccountAdjustment({ request }: { request: PendingAdjustment }) {
+function PendingTimeAccountAdjustment({
+  request,
+  canApprove,
+}: {
+  request: PendingAdjustment;
+  /** The reader asked the approval scope and whether the caller proposed it. */
+  canApprove: boolean;
+}) {
   return (
     <ListRow variant="result" className="flex flex-col gap-x-4 gap-y-2 md:flex-row md:justify-between">
       <div className="min-w-0 wrap-anywhere">
@@ -327,8 +334,7 @@ function PendingTimeAccountAdjustment({ request }: { request: PendingAdjustment 
           {request.reason}
         </p>
       </div>
-      {/* The reader asked the approval scope and whether the caller proposed it. */}
-      {request.canApprove ? (
+      {canApprove ? (
         <PendingDecisionForm request={request} />
       ) : request.ownProposal ? (
         <OwnPendingTimeAccountAdjustment request={request} />
@@ -354,7 +360,11 @@ export function PendingTimeAccountAdjustments({
         content: (
           <div className="divide-y">
             {pendingAdjustments.map((request) => (
-              <PendingTimeAccountAdjustment key={request.id} request={request} />
+              <PendingTimeAccountAdjustment
+                key={request.id}
+                request={request}
+                canApprove={request.canApprove}
+              />
             ))}
           </div>
         ),
