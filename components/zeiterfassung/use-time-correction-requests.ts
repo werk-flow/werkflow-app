@@ -1,7 +1,7 @@
 'use client';
 
 import { useBanner } from '@/components/ui/banner';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { describeBatchRefusal, describeFailure } from '@werkflow/copy/action-messages';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import {
@@ -10,13 +10,20 @@ import {
   reviewTimeCorrectionsBatch,
   withdrawTimeCorrection,
 } from '@/lib/time-corrections/actions';
+import { TIME_CORRECTION_FAILURE_MESSAGES } from '@/lib/time-corrections/messages';
 import type { TimeCorrectionRequest } from '@/lib/time-corrections/types';
 
 // The area's own sentences; describeFailure adds the shared ones
 // (invalid_input, period_closed, ...) from lib/action-messages.ts.
 const CORRECTION_REVIEW_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   comment_required: 'Bitte gib für Rückfrage oder Ablehnung einen Kommentar an.',
+  // An approval checks the timeline again and refuses with the submission's own codes.
+  correction_ends_running_time: TIME_CORRECTION_FAILURE_MESSAGES.correction_ends_running_time,
+  correction_timeline_conflict: TIME_CORRECTION_FAILURE_MESSAGES.correction_timeline_conflict,
+  correction_crosses_midnight: TIME_CORRECTION_FAILURE_MESSAGES.correction_crosses_midnight,
+  correction_timeline_unavailable: TIME_CORRECTION_FAILURE_MESSAGES.correction_timeline_unavailable,
 };
+const DECISION_NOT_SAVED = 'Die Entscheidung konnte nicht gespeichert werden.';
 
 type TimeCorrectionRequestActionsInput = {
   view: { invalidate: () => void; refresh: () => Promise<void> };
@@ -72,10 +79,8 @@ async function reviewRequest(
       operationId: crypto.randomUUID(),
     }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
-      list.revert(
-        request.id,
-        describeCorrectionFailure(result.error, 'Die Entscheidung konnte nicht gespeichert werden.'),
-        (message) => showBanner({ variant: 'error', message }),
+      list.revert(request.id, describeCorrectionFailure(result.error, DECISION_NOT_SAVED), (message) =>
+        showBanner({ variant: 'error', message }),
       );
       // A refusal often means the request changed elsewhere; read it again.
       await refresh();
@@ -167,7 +172,7 @@ async function reviewSelection(
   if (!result.success) {
     list.revert(
       batch.map((request) => request.id),
-      'Kein Antrag wurde geändert. Die Liste wurde neu geladen.',
+      describeBatchRefusal(result.error, describeCorrectionFailure(result.error, DECISION_NOT_SAVED)),
       (message) => showBanner({ variant: 'error', message }),
     );
     await view.refresh();

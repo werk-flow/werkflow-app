@@ -1,8 +1,7 @@
 'use client';
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import { ClockAlert } from 'lucide-react';
-
+import { Marker } from '@/components/ui/marker';
 import { SectionError } from '@/components/ui/section-error';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
@@ -72,7 +71,6 @@ export function ProvisionalTimeSummary({
     return (
       <SectionError
         title="Offene Korrekturen und Nachträge konnten nicht geladen werden"
-        className="mb-4"
         onRetry={view.replace}
       />
     );
@@ -81,15 +79,14 @@ export function ProvisionalTimeSummary({
   const delta = summary.proposedMinutes - summary.beforeMinutes;
   return (
     <StaleRegion stale={view.isStale} onRetry={view.replace}>
-      <div className="mb-4 flex items-start gap-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-sm">
-        <ClockAlert className="mt-0.5 size-4 shrink-0 text-warning-soft-foreground" />
-        <div>
-          <p className="font-medium">Vorgemerkte Zeit: {formatSignedDuration(delta)}</p>
-          <p className="text-muted-foreground">
+      <Marker family="waiting" wrap>
+        <span className="min-w-0 text-sm">
+          <span className="block font-semibold">Vorgemerkte Zeit: {formatSignedDuration(delta)}</span>
+          <span className="block font-normal text-muted-foreground">
             {pendingSentence(summary)} Diese Änderung ist noch nicht in den freigegebenen Summen enthalten.
-          </p>
-        </div>
-      </div>
+          </span>
+        </span>
+      </Marker>
     </StaleRegion>
   );
 }

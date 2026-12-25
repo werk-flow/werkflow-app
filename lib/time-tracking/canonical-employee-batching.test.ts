@@ -68,6 +68,7 @@ test('205 users and their employee records are read in gateway-safe batches', as
     success: true,
     entries: [],
     recordByUser: new Map(userIds.map((userId) => [userId, `record-${userId}`])),
+    runningSegments: new Map(),
   });
   expectGatewaySafeBatches('employee_records', 205);
   expectGatewaySafeBatches('time_segments', 205);

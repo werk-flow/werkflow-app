@@ -32,6 +32,7 @@ const REFUSAL_VERDICTS: Record<TimeCorrectionSubmitRefusal, FieldSyncVerdict> = 
   invalid_time_order: INVALID,
   correction_open_time_too_long: INVALID,
   correction_crosses_midnight: INVALID,
+  correction_ends_running_time: INVALID,
   future_timestamp: INVALID,
   time_correction_multiple_intervals: INVALID,
   time_correction_split_keeps_session_bounds: INVALID,

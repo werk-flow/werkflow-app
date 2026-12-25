@@ -127,6 +127,8 @@ export type TimeEntry = {
   /** The place of a standby segment's entries (`standby-rule.ts`); absent on every other activity. */
   standbyContext?: TimeStandbyContext | undefined;
   canonicalSegmentId?: string | undefined;
+  /** Present on every entry of a live segment that has no end yet, also when the read stops before now. */
+  isRunning?: true | undefined;
   /** Stable optimistic-lock source for a correction request. */
   sourceKind?: 'legacy_entry' | 'canonical_segment' | 'correction_application' | undefined;
   sourceVersion?: string | undefined;

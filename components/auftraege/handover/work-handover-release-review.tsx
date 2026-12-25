@@ -9,7 +9,6 @@ import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkHandoverReview } from './use-work-handover-review';
 import type { WorkHandoverActions } from './work-handover-actions';
 import { FeedbackText } from './work-handover-feedback';
-import { unassessedFacts } from './work-handover-gates';
 
 type WorkHandoverReleaseReviewProps = {
   initialWorkspace: WorkHandoverWorkspace;
@@ -100,6 +99,7 @@ export function WorkHandoverReleaseReview({
     activeClocks,
     overrideable,
     warnings,
+    unassessed,
     attempted,
     reason,
     setReason,
@@ -152,10 +152,8 @@ export function WorkHandoverReleaseReview({
           Wähle oben mindestens einen Inhalt aus. Dann öffnest du die Vorschau und gibst frei.
         </p>
       )}
-      {unassessedFacts(initialWorkspace.gateSnapshot).length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Nicht automatisch bewertet: {unassessedFacts(initialWorkspace.gateSnapshot).join(', ')}.
-        </p>
+      {unassessed.length > 0 && (
+        <p className="text-xs text-muted-foreground">Nicht automatisch bewertet: {unassessed.join(', ')}.</p>
       )}
     </div>
   );

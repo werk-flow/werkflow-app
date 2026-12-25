@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import assert from 'node:assert/strict';
 
 import {
   getAllowedWorkTransitions,
@@ -270,6 +271,12 @@ describe('work lifecycle', () => {
         },
       }).success,
     ).toBe(false);
+  });
+
+  test('keeps JSON null in the gate snapshot and payload of a recorded transition', () => {
+    const history = [{ ...databaseSnapshot.history[0], gate_snapshot: null, event_payload: null }];
+    const parsed = parseWorkLifecycleSnapshot({ ...databaseSnapshot, history });
+    assert.deepEqual(parsed.success && parsed.snapshot.history, history);
   });
 
   test('rejects a transition fingerprint with the wrong size', () => {

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { toJson } from '@/lib/supabase/json';
+import type { Json } from '@werkflow/database-types';
 
 /**
  * Appends one row to the employee record's audit trail on its own, for an
@@ -16,7 +16,7 @@ export async function recordEmployeeRecordEvent(
     orgId: string;
     employeeRecordId: string;
     eventType: string;
-    eventPayload?: Record<string, unknown>;
+    eventPayload?: Record<string, Json>;
     actorId: string;
   },
 ): Promise<void> {
@@ -24,7 +24,7 @@ export async function recordEmployeeRecordEvent(
     organization_id: input.orgId,
     employee_record_id: input.employeeRecordId,
     event_type: input.eventType,
-    event_payload: toJson(input.eventPayload ?? {}),
+    event_payload: input.eventPayload ?? {},
     created_by: input.actorId,
   });
   if (error) logError('Failed to record employee record event:', error);

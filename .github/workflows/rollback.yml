@@ -103,7 +103,7 @@ jobs:
 
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: 2.116.0
+          version: 2.121.0
 
       # Before traffic moves: the target's function source beside this workflow's deploy script,
       # which an older commit may lack. A failure here leaves production as it was.

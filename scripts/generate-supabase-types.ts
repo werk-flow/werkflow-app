@@ -142,7 +142,7 @@ const { formatted, source: SOURCE } = await types();
 
 if (!CHECK_ONLY) {
   writeFileSync(OUTPUT_PATH, formatted, 'utf8');
-  console.log(`[types:generate] Wrote ${SOURCE} types with Supabase 2.116.0 and Prettier 3.6.2.`);
+  console.log(`[types:generate] Wrote ${SOURCE} types with Supabase 2.121.0 and Prettier 3.6.2.`);
   process.exit(0);
 }
 
@@ -165,4 +165,4 @@ if (current !== formatted) {
   );
 }
 
-console.log(`[types:check] ${SOURCE} types match Supabase 2.116.0 and Prettier 3.6.2.`);
+console.log(`[types:check] ${SOURCE} types match Supabase 2.121.0 and Prettier 3.6.2.`);

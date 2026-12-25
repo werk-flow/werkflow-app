@@ -9,7 +9,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { HandoverFeedback, HandoverOperation } from './work-handover-feedback';
-import { gateCount, OVERRIDEABLE_GATES, WARNING_GATES } from './work-handover-gates';
+import type { WorkHandoverGates } from './work-handover-gates';
 
 const ERROR_MESSAGES = {
   work_handover_not_authorized: 'Du bist für diese Übergabe nicht zuständig.',
@@ -72,17 +72,6 @@ function workspaceAuthorityIdentityOf(initialWorkspace: WorkHandoverWorkspace): 
   });
 }
 
-function overrideableGatesOf(gateSnapshot: WorkHandoverWorkspace['gateSnapshot']) {
-  return OVERRIDEABLE_GATES.flatMap(([key, label]) => {
-    const count = gateCount(gateSnapshot, key);
-    return count > 0 ? [{ key, label, count }] : [];
-  });
-}
-
-function warningGateLabelsOf(gateSnapshot: WorkHandoverWorkspace['gateSnapshot']) {
-  return WARNING_GATES.flatMap(([key, label]) => (gateCount(gateSnapshot, key) > 0 ? [label] : []));
-}
-
 /** The per-operation feedback readers and writers over the current render's feedback state. */
 function handoverFeedbackHelpers(
   feedback: HandoverFeedback | null,
@@ -103,7 +92,7 @@ function handoverFeedbackHelpers(
 }
 
 /** The reviewer's selection, reasons, preview and per-operation feedback over the authoritative workspace props. */
-export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace) {
+export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace, gates: WorkHandoverGates) {
   const { refresh: refreshRoute, isPending: isRefreshing } = useRouterRefresh();
   const [selectedKeys, setSelectedKeys] = useState(initialWorkspace.selectedSourceKeys);
   const [localPackageVersion, setLocalPackageVersion] = useState({
@@ -143,15 +132,6 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace) {
     // reasons outside the reset avoids losing reviewer input on refresh.
   }
   const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
-  const overrideable = useMemo(
-    () => overrideableGatesOf(initialWorkspace.gateSnapshot),
-    [initialWorkspace.gateSnapshot],
-  );
-  const warnings = useMemo(
-    () => warningGateLabelsOf(initialWorkspace.gateSnapshot),
-    [initialWorkspace.gateSnapshot],
-  );
-  const activeClocks = gateCount(initialWorkspace.gateSnapshot, 'activeJobClocks');
   const packageVersion =
     localPackageVersion.base === initialWorkspace.packageVersion
       ? localPackageVersion.value
@@ -183,9 +163,7 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace) {
     isBusy,
     anyBusy,
     selectedKeySet,
-    overrideable,
-    warnings,
-    activeClocks,
+    ...gates,
     packageVersion,
     canEdit,
     canPreview,

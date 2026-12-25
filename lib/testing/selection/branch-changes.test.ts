@@ -1,11 +1,11 @@
-// Rule test: a checkout without a passed report selects from its whole branch, committed or not,
+// Rule test: a checkout without a baseline report selects from its whole branch, committed or not,
 // so a clean tree verified after its commit still selects the groups that commit touched.
 import { expect, spyOn, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { branchInputChanges } from './branch-changes';
+import { branchBase, branchInputChanges, reportsOnBase } from './branch-changes';
 import { temporaryDirectory } from '../temporary-directory';
 
 function branch() {
@@ -32,12 +32,12 @@ test("a clean tree's committed changes since the merge base with origin/main are
   git('add', '.');
   commit('branch');
   expect(execFileSync('git', ['status', '--porcelain'], { cwd: repository, encoding: 'utf8' })).toBe('');
-  expect(branchInputChanges(repository, inputs)).toEqual(['lib/jobs.ts']);
+  expect(branchInputChanges(repository, inputs, branchBase(repository))).toEqual(['lib/jobs.ts']);
 
   writeFileSync(join(repository, 'lib', 'edited.ts'), 'export {};\n');
   git('add', 'lib/edited.ts');
   writeFileSync(join(repository, 'lib', 'new.ts'), 'export {};\n');
-  expect(branchInputChanges(repository, inputs).sort()).toEqual([
+  expect(branchInputChanges(repository, inputs, branchBase(repository)).sort()).toEqual([
     'lib/edited.ts',
     'lib/jobs.ts',
     'lib/new.ts',
@@ -55,9 +55,18 @@ test('without origin/main it says so and selects from the changes since HEAD', (
     warned.push(line);
   });
   try {
-    expect(branchInputChanges(repository, inputs)).toEqual(['lib/new.ts']);
+    expect(branchInputChanges(repository, inputs, branchBase(repository))).toEqual(['lib/new.ts']);
   } finally {
     warn.mockRestore();
   }
   expect(warned).toEqual([expect.stringContaining('[verify] No merge base with origin/main')]);
+});
+
+test('only a report that names the current merge base ran on it; without one every report stays', () => {
+  const old = { id: 'before the field', mergeBase: undefined };
+  const before = { id: 'before the merge', mergeBase: 'a' };
+  const after = { id: 'after the merge', mergeBase: 'b' };
+  expect(reportsOnBase([old, before, after], 'b')).toEqual([after]);
+  expect(reportsOnBase([old, before], 'b')).toEqual([]);
+  expect(reportsOnBase([old, before, after], undefined)).toEqual([old, before, after]);
 });

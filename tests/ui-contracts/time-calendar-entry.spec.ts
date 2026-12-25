@@ -38,15 +38,18 @@ async function typeInto(page: Page, group: Locator, keys: readonly string[]): Pr
   for (const key of keys) await page.keyboard.press(key);
 }
 
-/** Presses „Speichern“, accepts each write and answers the instant each entry was given. */
-async function save(page: Page, dialog: Locator, writes: number): Promise<Record<string, string>> {
+/** Presses „Speichern“, accepts the one save of the block and answers the instant each changed entry was given. */
+async function save(page: Page, dialog: Locator, writes: 0 | 1 = 1): Promise<Record<string, string>> {
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-  for (let count = 1; count <= writes; count += 1) {
-    await expectHeldWrite(page, 'update-entry', ...Array<string>(count - 1).fill('update-entry'));
+  if (writes) {
+    await expectHeldWrite(page, 'save-entry-block');
+    // Only the server's answer closes the dialog.
+    await expect(dialog).toBeVisible();
     await answerHeldWrite(page, null);
   }
-  // The saved dialog stays open and leaves its edit form.
-  await expect(dialog.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Arbeitszeit wurde gespeichert.');
+  await expect(page.getByRole('button', { name: 'Eintrag öffnen', exact: true })).toBeFocused();
   return page.evaluate(() => Object.fromEntries(window.uiContractEntryTimes));
 }
 
@@ -96,7 +99,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
         const dialog = await editBlock(page, block);
         await expectShown(dialog, day, EARLY_TIMES);
         await typeInto(page, field(dialog, 'Arbeitsende'), ['ArrowRight', '4', '5']);
-        expect(await save(page, dialog, 1)).toEqual({ clock_out: changed });
+        expect(await save(page, dialog)).toEqual({ clock_out: changed });
       });
     }
 
@@ -145,7 +148,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
         const dialog = await editBlock(page, block);
         await typeInto(page, field(dialog, 'Datum des Arbeitsblocks'), dayKeys);
         await expectShown(dialog, day, EARLY_TIMES);
-        expect(await save(page, dialog, 4)).toEqual(written);
+        expect(await save(page, dialog)).toEqual(written);
       });
     }
 
@@ -155,7 +158,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
         await expect(field(dialog, 'Pausenbeginn')).toHaveText('02:20');
         // Over 01:20, which exists only as summer time.
         await typeInto(page, field(dialog, 'Pausenbeginn'), ['ArrowDown', 'ArrowUp', 'ArrowRight', '3', '0']);
-        expect(await save(page, dialog, 1)).toEqual({ break_start: at0230 });
+        expect(await save(page, dialog)).toEqual({ break_start: at0230 });
       });
 
       test(`02:20 in the ${hour} repeated hour typed again or moved away and back is not written`, async ({
@@ -191,7 +194,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
       await typeInto(page, day, ['ArrowUp']);
       await expectShown(dialog, '25.10.2026', ['00:30', '02:30', '04:00', '07:00']);
       // Recorded in winter time, typed on a day of summer time: still the second 02:30.
-      expect(await save(page, dialog, 1)).toEqual({ break_start: '2026-10-25T01:30:00.000Z' });
+      expect(await save(page, dialog)).toEqual({ break_start: '2026-10-25T01:30:00.000Z' });
     });
 
     test('an hour typed over the skipped one is the hour typed, and the skipped hour shows as stored', async ({
@@ -210,7 +213,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
       await expect(end).toHaveText('03:30');
       await typeInto(page, end, ['2', '1']);
       await expect(end).toHaveText('21:30');
-      expect(await save(page, dialog, 1)).toEqual({ clock_out: '2026-03-29T19:30:00.000Z' });
+      expect(await save(page, dialog)).toEqual({ clock_out: '2026-03-29T19:30:00.000Z' });
     });
 
     test('a year typed halfway changes nothing until it is complete', async ({ page }) => {
@@ -258,4 +261,57 @@ test('a block another person moves while its edit form is open keeps the day and
   await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
   await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
   await expectShown(dialog, '17.07.2026', ['00:15', '05:50', '06:20', '15:10']);
+});
+
+test('a save refused because another person changed the block keeps the typed times, and the reopened block saves', async ({
+  page,
+}) => {
+  const dialog = await editBlock(page, SUMMER_BLOCK);
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['ArrowRight', '4', '5']);
+  const changed = {
+    ...SUMMER_BLOCK,
+    clock_in: '2026-07-14T22:15:00.000Z',
+    version: '2026-10-02T08:00:00.123456Z',
+  };
+  await readBlock(page, changed);
+
+  const saveButton = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  const attempts: Array<Parameters<typeof expectHeldWrite>> = [
+    [page, 'save-entry-block'],
+    [page, 'save-entry-block', 'save-entry-block'],
+  ];
+  for (const attempt of attempts) {
+    await saveButton.click();
+    await expectHeldWrite(...attempt);
+    await answerHeldWrite(page, null);
+    await expect(dialog.getByRole('alert')).toContainText(
+      'Dieser Eintrag wurde gerade von jemand anderem geändert.',
+    );
+    await expectShown(dialog, '15.07.2026', ['00:45', '05:50', '06:20', '15:45']);
+  }
+  expect(await page.evaluate(() => window.uiContractEntryTimes)).toEqual([]);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Eintrag öffnen', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await expectShown(dialog, '15.07.2026', ['00:15', '05:50', '06:20', '15:10']);
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['ArrowRight', '4', '5']);
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-entry-block', 'save-entry-block', 'save-entry-block');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractEntryTimes)).toEqual([
+    ['clock_out', '2026-07-15T13:45:00.000Z'],
+  ]);
+});
+
+test('a failed save keeps the dialog open with the typed times', async ({ page }) => {
+  const dialog = await editBlock(page, SUMMER_BLOCK);
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['ArrowRight', '4', '5']);
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-entry-block');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(dialog.getByRole('alert')).toContainText('Die Änderung konnte nicht gespeichert werden.');
+  await expectShown(dialog, '15.07.2026', ['00:45', '05:50', '06:20', '15:45']);
 });

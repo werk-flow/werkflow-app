@@ -368,6 +368,8 @@ test.describe('A4 Abwesenheitscluster @AUDIT-W1-A4', () => {
     await expect(correctionReason).toBeFocused();
     await sicknessCorrectionField(dialog, 'half-day').click();
     await correctionReason.fill(`A4 telefonisch auf halbtags korrigiert ${world.runId}`);
+    await expect(correctionReason).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(dialog.getByText(SICKNESS_COPY.correctionReasonRequired)).toHaveCount(0);
     await saveCorrection.click();
     await expect(dialog).toHaveCount(0);
 

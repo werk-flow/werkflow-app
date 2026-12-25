@@ -673,6 +673,30 @@ describe('what the clock shows', () => {
     expect(view?.state?.todayMinutes).toBe(60);
   });
 
+  test('two events with midnight between them each count for their own Berlin day', async () => {
+    // Work since 20:00, read at 00:30 the next day; a break at 23:00, and the end at 01:00 after it.
+    const overnight = {
+      ...WORKING,
+      statusStartedAt: '2026-11-09T19:00:00.000Z',
+      clockInTime: '2026-11-09T19:00:00.000Z',
+      fetchedAt: '2026-11-09T23:30:00.000Z',
+    };
+    const pause = command('switch', { selection: createActivitySelection('break') });
+    await capture(WORKER, pause, { base: overnight, at: '2026-11-10T22:00:00.000Z' });
+    const onBreak = clockDeviceView(await readTimeOutbox(WORKER), new Date('2026-11-10T22:00:00.000Z'));
+    // 00:00 to 23:00 of that day; the evening before is not today's, though „Seit“ still names it.
+    expect(onBreak?.state).toMatchObject({
+      todayMinutes: 1380,
+      workMinutes: 1380,
+      clockInTime: '2026-11-09T19:00:00.000Z',
+    });
+
+    await capture(WORKER, command('end'), { at: '2026-11-11T00:00:00.000Z' });
+    const ended = clockDeviceView(await readTimeOutbox(WORKER), new Date('2026-11-11T00:00:00.000Z'));
+    // Only the break from 00:00 to 01:00 falls on the last day.
+    expect(ended?.state).toMatchObject({ todayMinutes: 60, workMinutes: 0, trackedBreakMinutes: 60 });
+  });
+
   test('the unsent events are applied at their captured times', async () => {
     await capture(WORKER, command('start'), { at: '2026-11-11T07:00:00.000Z' });
     await capture(WORKER, command('switch', { selection: createActivitySelection('break') }), {

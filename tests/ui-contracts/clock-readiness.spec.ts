@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import type { LiveClockState } from '@/lib/time-tracking/types';
+import { expectGone } from '../golden/support/steps/shared';
 import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
 import { CLOCK_ORGANIZATION_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
+import { CLOCKED_OUT_STATE } from './clock-unsent-support';
 import { loadContractBundle } from './open-fixture';
 
 declare global {
@@ -15,7 +17,10 @@ declare global {
   }
 }
 
-async function mountClock(page: Page, options: { withStyles?: boolean } = {}): Promise<void> {
+async function mountClock(
+  page: Page,
+  options: { withStyles?: boolean; fixture?: 'clock' | 'clock-overview' } = {},
+): Promise<void> {
   assertWorkspaceTestLock();
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
@@ -27,10 +32,10 @@ async function mountClock(page: Page, options: { withStyles?: boolean } = {}): P
   );
   await page.goto('http://localhost/ui-contracts');
   if (options.withStyles) await page.addStyleTag({ path: css });
-  await page.evaluate(() => {
-    window.uiContractFixture = 'clock';
+  await page.evaluate((fixture) => {
+    window.uiContractFixture = fixture;
     window.clockContract = { transitions: [], directResult: null, resolveTransition: null };
-  });
+  }, options.fixture ?? 'clock');
   await loadContractBundle(page);
 }
 
@@ -302,6 +307,50 @@ test('unknown clock state blocks real controls and direct calls until the canoni
   });
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel('Zeitstatus', { exact: true })).toHaveText('Bereit: 8');
+});
+
+test('the overview keeps the clock usable while its own time failed to load, and the failed part alone reads again', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date(RUNNING_CLOCK_STATE.fetchedAt) });
+  let clock: LiveClockState = CLOCKED_OUT_STATE;
+  await page.route('**/api/time-tracking-state?**', (route) =>
+    route.fulfill({ json: { success: true, state: clock } }),
+  );
+  await mountClock(page, { fixture: 'clock-overview', withStyles: true });
+  const failure = page
+    .getByRole('alert')
+    .filter({ hasText: 'Deine Arbeitszeit konnte nicht geladen werden' });
+  const actions = page.getByRole('group', { name: 'Nächste Aktion' });
+  await expect(failure).toBeVisible();
+  const answerTransition = async (count: number, next: LiveClockState): Promise<void> => {
+    await expect.poll(() => page.evaluate(() => window.clockContract.transitions.length)).toBe(count);
+    clock = next;
+    await page.evaluate(() => window.clockContract.resolveTransition?.());
+  };
+
+  // In and out, with the failure on screen the whole time.
+  await actions.getByRole('button', { name: 'Arbeit starten', exact: true }).click();
+  await answerTransition(1, RUNNING_CLOCK_STATE);
+  await actions.getByRole('button', { name: 'Erfassung beenden', exact: true }).click();
+  await answerTransition(2, CLOCKED_OUT_STATE);
+  await expect(actions.getByRole('button', { name: 'Arbeit starten', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => window.clockContract.transitions.map(({ action }) => action))).toEqual([
+    'start',
+    'end',
+  ]);
+  await expect(failure).toBeVisible();
+
+  // The retry brings the day and the week; the clock's actions stay the element they were.
+  const mounted = await actions.elementHandle();
+  if (!mounted) throw new Error('The clock actions must be on the page.');
+  await failure.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(
+    page.getByRole('main').getByText('Du bist nicht eingestempelt.', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel(/^Mo: Anwesenheit/)).toBeVisible();
+  await expectGone(failure);
+  expect(await actions.evaluate((element, before) => element === before, mounted)).toBe(true);
 });
 
 /** Holds the first clock GET until the test releases it; every later GET answers session version 8. */

@@ -18,6 +18,8 @@ import {
 } from '@/lib/testing/live-day-arbitraries';
 import { applyApprovedTimeCorrections, correctedEntriesInWindow } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
+import { applyTransitionEcho } from '@werkflow/domain/clock-echo';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { liveMinutes } from '@werkflow/domain/live-minutes';
 import { todayRunningSince } from './helpers';
 import { computeZeiterfassungLiveTotals } from './live-totals';
@@ -35,6 +37,16 @@ const { clockTotalsState } = await import('./canonical-clock-state');
 afterEach(() => setSystemTime());
 
 const DAY_WINDOW = { fromMs: LIVE_DAY_START.getTime(), toMs: LIVE_DAY_END.getTime() };
+
+/** What the dashboard shows of a clock state; today counts the running activity from midnight at the earliest. */
+function shownTotals(state: LiveClockState, target: number | undefined, nowMs: number) {
+  const presence = liveMinutes(
+    state.todayMinutes,
+    todayRunningSince(state.isClockedIn ? state.statusStartedAt : null, nowMs),
+    nowMs,
+  );
+  return { presence, totals: computeZeiterfassungLiveTotals(state, presence, target, nowMs) };
+}
 
 /** The dashboard's totals at `nowMs`, from the clock state the server builds of the day's corrected entries. */
 function dashboardTotals(
@@ -56,13 +68,7 @@ function dashboardTotals(
     clockTotalsState(dayEntries, policy, day.running !== null, now),
     day.nowMs,
   );
-  // As the dashboard's clock: today counts the running activity from midnight at the earliest.
-  const presence = liveMinutes(
-    state.todayMinutes,
-    todayRunningSince(state.isClockedIn ? state.statusStartedAt : null, day.nowMs),
-    day.nowMs,
-  );
-  return { presence, totals: computeZeiterfassungLiveTotals(state, presence, target, day.nowMs) };
+  return { state, ...shownTotals(state, target, day.nowMs) };
 }
 
 describe('Today’s live totals on the dashboard', () => {
@@ -138,6 +144,29 @@ describe('Today’s live totals on the dashboard', () => {
           expect(after.workMinutes + after.overtimeMinutes).toBe(
             before.workMinutes + before.overtimeMinutes + counted,
           );
+        },
+      ),
+    );
+  });
+
+  test('stay the same when the running activity ends, also one from the day before', () => {
+    fc.assert(
+      fc.property(
+        liveDayArbitrary.filter((day) => day.running !== null),
+        fc.integer({ min: 0, max: 1200 }),
+        liveDayPolicyArbitrary,
+        liveDayTargetArbitrary,
+        (day, startedEarlier, policy, target) => {
+          const { state } = dashboardTotals(day, policy, target);
+          const startMs = Date.parse(state.statusStartedAt ?? '') - startedEarlier * 60_000;
+          const running = { ...state, statusStartedAt: new Date(startMs).toISOString() };
+          const ended = applyTransitionEcho(
+            running,
+            null,
+            { outcome: 'ended', sessionId: 'session', segmentId: null, version: 2, recoveryReason: null },
+            new Date(day.nowMs),
+          );
+          expect(shownTotals(ended, target, day.nowMs)).toEqual(shownTotals(running, target, day.nowMs));
         },
       ),
     );

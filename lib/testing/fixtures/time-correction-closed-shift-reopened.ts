@@ -1,16 +1,28 @@
 // The actual submission, phone operation and approval of a Zeitkorrektur over
 // the in-memory database (werk-flow/werkflow-planning#1170): a correction never
 // leaves a shift without its end that had one. The last part of a live-captured
-// shift also owns the shift's clock-out, so its deletion is refused when it is
-// filed, on the web and on the phone, and again when a request that was stored
-// before is approved, alone or in a batch. A correction of a shift that still
-// runs, one that moves an end and one that ends an open day stay accepted.
+// shift also owns the shift's clock-out, so its deletion ends the shift where
+// the break before it began and corrects every part the shift keeps. A request
+// for that deletion alone, stored before, is refused when it is approved. The
+// part that still runs is refused with its own answer. A correction that moves an
+// end and one that ends an open day stay accepted.
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
-import type { TimeCorrectionFact } from '@/lib/time-corrections/types';
+import {
+  isTimeCorrectionSnapshot,
+  normalizeTimestampSourceVersion,
+  type TimeCorrectionFact,
+} from '@/lib/time-corrections/types';
 import { toTimeSegmentFact } from '@/lib/time-tracking/segments';
-import { ORGANIZATION_A, installActionWorld, signInAs, type ActionWorld } from './action-boundary-world';
+import { z } from '@/lib/zod';
+import {
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+  type ActionWorld,
+} from './action-boundary-world';
 
 setSystemTime(new Date('2026-11-06T16:00:00.000Z'));
 
@@ -62,7 +74,37 @@ const running = session(id(30), 31, [
   ['break', '2026-11-06T11:00:00.000Z', '2026-11-06T11:30:00.000Z'],
   ['work', '2026-11-06T11:30:00.000Z', null],
 ]);
-const segments = [...endedInWork, ...endedInBreak, ...running];
+// A switch of the job without a break at 10:00, then work 10:00 to 12:00 and 12:30 to 14:00.
+const switched = session(id(50), 51, [
+  ['work', '2026-10-29T07:00:00.000Z', '2026-10-29T09:00:00.000Z'],
+  ['work', '2026-10-29T09:00:00.000Z', '2026-10-29T11:00:00.000Z'],
+  ['break', '2026-10-29T11:00:00.000Z', '2026-10-29T11:30:00.000Z'],
+  ['work', '2026-10-29T11:30:00.000Z', '2026-10-29T13:00:00.000Z'],
+]);
+// Two works that touch at a switch, without any break.
+const switchedOnly = session(id(60), 61, [
+  ['work', '2026-10-28T07:00:00.000Z', '2026-10-28T09:00:00.000Z'],
+  ['work', '2026-10-28T09:00:00.000Z', '2026-10-28T11:00:00.000Z'],
+]);
+// The same person's shift in another company.
+const elsewhere = session(id(70), 71, [
+  ['work', '2026-10-27T07:00:00.000Z', '2026-10-27T11:00:00.000Z'],
+  ['break', '2026-10-27T11:00:00.000Z', '2026-10-27T11:30:00.000Z'],
+]).map((row) => ({ ...row, organization_id: ORGANIZATION_B }));
+// A colleague's shift.
+const colleagues = session(id(80), 81, [
+  ['work', '2026-10-26T07:00:00.000Z', '2026-10-26T11:00:00.000Z'],
+  ['break', '2026-10-26T11:00:00.000Z', '2026-10-26T11:30:00.000Z'],
+]).map((row) => ({ ...row, employee_record_id: adminRecordId }));
+const segments = [
+  ...endedInWork,
+  ...endedInBreak,
+  ...running,
+  ...switched,
+  ...switchedOnly,
+  ...elsewhere,
+  ...colleagues,
+];
 const [lastWork, lastBreak, runningWork] = [id(13), id(22), id(33)];
 
 const legacyEntry = (suffix: number, entryType: string, timestamp: string) => ({
@@ -121,10 +163,14 @@ const world: ActionWorld = installActionWorld({
   time_correction_request_sources: [],
 });
 world.accessTokens = { [accessToken]: workerId };
+/** The approved corrections the database answers. */
+const applications: Record<string, unknown>[] = [];
 const written: string[] = [];
-world.rpc = ({ name }) => {
-  if (name === 'read_time_correction_applications') return { data: [], error: null };
+let filed: Record<string, unknown> = {};
+world.rpc = ({ name, args }) => {
+  if (name === 'read_time_correction_applications') return { data: applications, error: null };
   written.push(name);
+  if (name === 'create_time_correction_request') filed = args;
   return { data: { requestId: id(900), status: 'approved', replayed: false }, error: null };
 };
 
@@ -136,6 +182,7 @@ const { POST } = await import('@/app/api/field-sync/v1/operations/route');
 let operations = 0;
 const operationId = () => id(1000 + (operations += 1));
 const refused = { success: false, error: 'correction_timeline_conflict' };
+const stillRuns = { success: false, error: 'correction_ends_running_time' };
 
 type Submission = Pick<Parameters<typeof submitTimeCorrection>[0], 'kind' | 'source' | 'proposedFacts'>;
 const deletionOf = (kind: 'canonical_segment' | 'legacy_entry', sourceId: string): Submission => ({
@@ -143,7 +190,7 @@ const deletionOf = (kind: 'canonical_segment' | 'legacy_entry', sourceId: string
   source: { kind, id: sourceId },
   proposedFacts: [],
 });
-const boundary = (entryType: 'clock_out' | 'break_end', timestamp: string) => ({
+const boundary = (entryType: 'clock_in' | 'clock_out' | 'break_end', timestamp: string) => ({
   factId: 'boundary',
   employeeRecordId: workerRecordId,
   entryType,
@@ -191,12 +238,71 @@ async function outcomeOf(call: () => Promise<unknown>): Promise<{ result: unknow
 }
 
 const takesAwayTheEnd: ReadonlyArray<readonly [string, Submission]> = [
-  ['the last work', deletionOf('canonical_segment', lastWork)],
-  ['the final break', deletionOf('canonical_segment', lastBreak)],
+  ['the break between two works', deletionOf('canonical_segment', id(12))],
+  ['the first work, which holds the start', deletionOf('canonical_segment', id(11))],
   ['the clock-out of older time', deletionOf('legacy_entry', olderEnd)],
 ];
+/** What a deletion corrects, and the boundaries it leaves: a shift ends where its last break began. */
+const endsTheShift: ReadonlyArray<
+  readonly [what: string, segmentId: string, sources: readonly string[], left: readonly string[]]
+> = [
+  [
+    'the last work',
+    lastWork,
+    [id(11), id(12), id(13)],
+    ['clock_in 2026-11-02T07:00:00.000Z', 'clock_out 2026-11-02T11:00:00.000Z'],
+  ],
+  [
+    'the final break',
+    lastBreak,
+    [id(21), id(22)],
+    ['clock_in 2026-11-03T07:00:00.000Z', 'clock_out 2026-11-03T11:00:00.000Z'],
+  ],
+  [
+    'the last work of a shift that switched its job before the break',
+    id(54),
+    [id(52), id(53), id(54)],
+    ['clock_in 2026-10-29T09:00:00.000Z', 'clock_out 2026-10-29T11:00:00.000Z'],
+  ],
+  // As before: the work before the switch already holds its own end.
+  ['work after a switch without a break', id(62), [id(62)], []],
+];
+const boundariesOf = (facts: readonly TimeCorrectionFact[]) =>
+  facts.map(({ entryType, timestamp }) => `${entryType} ${new Date(timestamp).toISOString()}`);
+const filedSources = () =>
+  z
+    .array(z.strictObject({ kind: z.literal('canonical_segment'), id: z.string(), version: z.string() }))
+    .parse(filed.p_sources);
+/** The facts of a snapshot the filed request stores. */
+function filedFacts(key: 'p_before_snapshot' | 'p_proposed_snapshot'): TimeCorrectionFact[] {
+  const snapshot = z.json().parse(filed[key]);
+  assert.ok(isTimeCorrectionSnapshot(snapshot), key);
+  return snapshot.facts;
+}
+/** The filed request names every part the deletion changes with its version, and holds their recorded time. */
+function assertFiled([what, , sources, left]: (typeof endsTheShift)[number]): void {
+  const rows = segments.filter((row) => sources.includes(row.id));
+  assert.deepEqual(
+    filedSources(),
+    rows.map((row) => ({
+      kind: 'canonical_segment',
+      id: row.id,
+      version: normalizeTimestampSourceVersion(row.updated_at),
+    })),
+    what,
+  );
+  const session = segments.filter((row) => row.session_id === rows[0]?.session_id).map(toTimeSegmentFact);
+  assert.deepEqual(
+    boundariesOf(filedFacts('p_before_snapshot')),
+    boundariesOf(
+      rows.flatMap((row) => createSegmentCorrectionSnapshot(toTimeSegmentFact(row), session, workerId).facts),
+    ),
+    what,
+  );
+  assert.deepEqual(boundariesOf(filedFacts('p_proposed_snapshot')), left, what);
+}
+const lastRunningPart = deletionOf('canonical_segment', runningWork);
 const staysAccepted: ReadonlyArray<readonly [string, Submission]> = [
-  ['the last part of a shift that still runs', deletionOf('canonical_segment', runningWork)],
   [
     'an earlier end',
     {
@@ -225,11 +331,32 @@ for (const role of ['employee', 'admin'] as const) {
       { result: refused, writes: [] },
       `${role} files a deletion of ${what}`,
     );
+  assert.deepEqual(
+    await outcomeOf(() => submit(lastRunningPart)),
+    { result: stillRuns, writes: [] },
+    `${role} files a deletion of the part that still runs`,
+  );
   for (const [what, submission] of staysAccepted) {
     const { result, writes } = await outcomeOf(() => submit(submission));
     assert.equal(Reflect.get(Object(result), 'success'), true, `${role}, ${what}: ${JSON.stringify(result)}`);
     assert.deepEqual(writes, ['create_time_correction_request'], what);
   }
+  for (const shiftEnd of endsTheShift) {
+    const { result, writes } = await outcomeOf(() => submit(deletionOf('canonical_segment', shiftEnd[1])));
+    assert.equal(
+      Reflect.get(Object(result), 'success'),
+      true,
+      `${role}, ${shiftEnd[0]}: ${JSON.stringify(result)}`,
+    );
+    assert.deepEqual(writes, ['create_time_correction_request'], shiftEnd[0]);
+    assertFiled(shiftEnd);
+  }
+  // A colleague's part, the person's own in another company and one that does not exist answer alike.
+  for (const foreign of [id(82), id(72), id(999)])
+    assert.deepEqual(await outcomeOf(() => submit(deletionOf('canonical_segment', foreign))), {
+      result: { success: false, error: 'source_not_found' },
+      writes: [],
+    });
 }
 signInAs(world, 'employee');
 world.callerId = workerId;
@@ -239,12 +366,73 @@ for (const [what, submission] of takesAwayTheEnd)
     { result: 'version_conflict', writes: [] },
     `the phone files a deletion of ${what}`,
   );
+assert.deepEqual(await outcomeOf(() => sendFromPhone(lastRunningPart)), { result: 'invalid', writes: [] });
 for (const [what, submission] of staysAccepted)
   assert.deepEqual(
     await outcomeOf(() => sendFromPhone(submission)),
     { result: 'accepted', writes: ['create_time_correction_request'] },
     `the phone: ${what}`,
   );
+for (const shiftEnd of endsTheShift) {
+  assert.deepEqual(
+    await outcomeOf(() => sendFromPhone(deletionOf('canonical_segment', shiftEnd[1]))),
+    { result: 'accepted', writes: ['create_time_correction_request'] },
+    `the phone: ${shiftEnd[0]}`,
+  );
+  assertFiled(shiftEnd);
+}
+
+/** Files a correction as the person and stores what the database would. */
+async function file(requestId: string, submission: Submission): Promise<void> {
+  signInAs(world, 'employee');
+  world.callerId = workerId;
+  const result = await submit(submission);
+  assert.equal(result.success, true, JSON.stringify(result));
+  const sources = filedSources();
+  const common = { organization_id: ORGANIZATION_A, request_id: requestId, revision: 1 };
+  world.tables.time_correction_requests?.push({
+    id: requestId,
+    organization_id: ORGANIZATION_A,
+    subject_user_id: workerId,
+  });
+  world.tables.time_correction_request_revisions?.push({
+    ...common,
+    before_snapshot: filed.p_before_snapshot,
+    proposed_snapshot: filed.p_proposed_snapshot,
+  });
+  world.tables.time_correction_request_sources?.push(
+    ...sources.map(({ id: segmentId, version }, ordinal) => ({
+      ...common,
+      ordinal,
+      source_kind: 'canonical_segment',
+      source_version: version,
+      time_segment_id: segmentId,
+    })),
+  );
+  signInAs(world, 'admin');
+  world.callerId = adminId;
+}
+/** Runs a check with stored requests approved. */
+async function withApproved(requestIds: readonly string[], check: () => Promise<void>): Promise<void> {
+  for (const requestId of requestIds) {
+    const revision = world.tables.time_correction_request_revisions?.find(
+      (row) => row.request_id === requestId,
+    );
+    assert.ok(revision);
+    applications.push({
+      id: requestId,
+      request_id: requestId,
+      revision: 1,
+      applied_at: '2026-11-06T15:45:00.000Z',
+      applied_by: adminId,
+      source_fingerprint: 'version',
+      applied_snapshot: revision.proposed_snapshot,
+      before_snapshot: revision.before_snapshot,
+    });
+  }
+  await check();
+  applications.length = 0;
+}
 
 /** Stores a submitted request for a live segment, as one filed before this rule is stored. */
 function storeRequest(
@@ -305,19 +493,18 @@ const approveTogether = (...requestIds: string[]) =>
     decision: 'approve',
     comment: null,
   });
-for (const requestId of [storedWork, storedBreak]) {
-  assert.deepEqual(await outcomeOf(() => approve(requestId)), { result: refused, writes: [] });
-  assert.deepEqual(await outcomeOf(() => approveTogether(storedRunning, requestId)), {
-    result: refused,
-    writes: [],
-  });
-}
-for (const requestId of [storedRunning, storedEdit]) {
-  const { result, writes } = await outcomeOf(() => approve(requestId));
-  assert.equal(Reflect.get(Object(result), 'success'), true, JSON.stringify(result));
-  assert.deepEqual(writes, ['decide_time_correction']);
-}
-assert.deepEqual(await outcomeOf(() => approveTogether(storedRunning, storedEdit)), {
+for (const call of [
+  () => approve(storedWork),
+  () => approve(storedBreak),
+  () => approveTogether(storedWork, storedBreak),
+])
+  assert.deepEqual(await outcomeOf(call), { result: refused, writes: [] });
+for (const call of [() => approve(storedRunning), () => approveTogether(storedRunning, storedEdit)])
+  assert.deepEqual(await outcomeOf(call), { result: stillRuns, writes: [] });
+const { result, writes } = await outcomeOf(() => approve(storedEdit));
+assert.equal(Reflect.get(Object(result), 'success'), true, JSON.stringify(result));
+assert.deepEqual(writes, ['decide_time_correction']);
+assert.deepEqual(await outcomeOf(() => approveTogether(storedEdit)), {
   result: { success: true },
   writes: ['decide_time_correction_batch'],
 });
@@ -332,3 +519,46 @@ const declined = await outcomeOf(() =>
   }),
 );
 assert.deepEqual(declined.writes, ['decide_time_correction']);
+
+// The deletion of a last part, filed now, is approved alone and in a batch.
+const [endsWork, endsBreak, movesStart, movesEnd] = [id(601), id(602), id(603), id(604)];
+await file(endsWork, deletionOf('canonical_segment', lastWork));
+await file(endsBreak, deletionOf('canonical_segment', lastBreak));
+await file(movesStart, {
+  kind: 'edit',
+  source: { kind: 'canonical_segment', id: id(11) },
+  proposedFacts: [boundary('clock_in', '2026-11-02T06:00:00.000Z')],
+});
+await file(movesEnd, {
+  kind: 'edit',
+  source: { kind: 'canonical_segment', id: lastWork },
+  proposedFacts: [boundary('clock_out', '2026-11-02T14:00:00.000Z')],
+});
+for (const requestId of [endsWork, endsBreak]) {
+  const approved = await outcomeOf(() => approve(requestId));
+  assert.equal(Reflect.get(Object(approved.result), 'success'), true, JSON.stringify(approved.result));
+  assert.deepEqual(approved.writes, ['decide_time_correction']);
+}
+assert.deepEqual(await outcomeOf(() => approveTogether(endsWork, endsBreak)), {
+  result: { success: true },
+  writes: ['decide_time_correction_batch'],
+});
+// Two corrections of one shift wait: the first approval wins, and both together are refused.
+for (const other of [movesStart, movesEnd]) {
+  for (const requestIds of [
+    [endsWork, other],
+    [other, endsWork],
+  ])
+    assert.deepEqual(await outcomeOf(() => approveTogether(...requestIds)), { result: refused, writes: [] });
+  await withApproved([endsWork], async () =>
+    assert.deepEqual(await outcomeOf(() => approve(other)), { result: refused, writes: [] }),
+  );
+  await withApproved([other], async () => {
+    assert.deepEqual(await outcomeOf(() => approve(endsWork)), { result: refused, writes: [] });
+    // Filed after that approval, the deletion is refused too.
+    assert.deepEqual(await outcomeOf(() => submit(deletionOf('canonical_segment', lastWork))), {
+      result: refused,
+      writes: [],
+    });
+  });
+}

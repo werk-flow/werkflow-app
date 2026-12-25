@@ -178,7 +178,7 @@ jobs:
 
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: 2.116.0
+          version: 2.121.0
 
       # Migrations first, so production code never runs ahead of its schema. They are
       # expand-only, so the running production build keeps working against the new schema.

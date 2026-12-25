@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, type LucideIcon } from 'lucide-react';
 
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import type { ReadFailure } from '@/hooks/use-client-read';
@@ -16,6 +16,7 @@ import type { ReadFailure } from '@/hooks/use-client-read';
  */
 type SelectWithCreateProps<T> = {
   id?: string | undefined;
+  icon?: LucideIcon | undefined;
   items: T[];
   /** Maps a domain item to its option; `value` doubles as the item identity. */
   getOption: (item: T) => SearchableSelectOption;
@@ -45,6 +46,7 @@ type SelectWithCreateProps<T> = {
 
 export function SelectWithCreate<T>({
   id,
+  icon,
   items,
   getOption,
   value,
@@ -91,6 +93,7 @@ export function SelectWithCreate<T>({
     <>
       <SearchableSelect
         id={id}
+        icon={icon}
         options={options}
         value={value}
         onChange={onValueChange}

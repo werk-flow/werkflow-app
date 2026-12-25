@@ -69,7 +69,7 @@ end $$;
 
 do $$
 declare
-  register constant text := $q$select app_private.register_supplier_invoice('10631000-0000-4000-8000-000000000001',
+  register constant text := $q$select public.register_supplier_invoice('10631000-0000-4000-8000-000000000001',
     '10631000-0000-4000-8000-000000000010', gen_random_uuid(), '10631000-0000-4000-8000-000000000%1$s',
     '10631000-0000-4000-8000-000000000010/%1$s', encode(sha256('%1$s'), 'hex'), 'typed', '{"kind":"invoice",
       "supplier_id":"10631000-0000-4000-8000-000000000020","invoice_number":"%2$s","net_cents":100,"tax_cents":19,

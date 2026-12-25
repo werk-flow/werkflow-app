@@ -121,6 +121,27 @@ describe('the personnel detail status card', () => {
   });
 });
 
+test("the week card names a member's school days without addressing the reader", () => {
+  const [monday, ...rest] = weekTargets;
+  if (!monday) throw new Error('the week has no Monday');
+  const markup = renderCard(todayTarget, {
+    weekData: [
+      {
+        date: monday.date,
+        label: 'Mo',
+        totalMinutes: 60,
+        workMinutes: 60,
+        breakMinutes: 0,
+        overtimeMinutes: 0,
+      },
+    ],
+    weekTargets: [{ ...monday, absence: { type: 'school', portion: 'full' } }, ...rest],
+  });
+  expect(markup.replace(/<[^>]*>/g, '')).toMatch(
+    /Berufsschule diese Woche: Mo\., \d\d\.\d\d\. An diesen Tagen gilt das normale Tagesziel als erfüllt\./,
+  );
+});
+
 /** A member clocked out today after `workMinutes` without a break, under manual breaks. */
 function clockedOut(workMinutes: number): MemberStatus {
   return {

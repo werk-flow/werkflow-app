@@ -3,10 +3,15 @@ import { StandaloneForm } from '@/components/shared/standalone-form';
 import { Plus, UserRound, HardHat } from 'lucide-react';
 import { AreaNav } from '@/components/shared/area-nav';
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { DatePicker } from '@/components/ui/date-picker';
+import { TimeInput } from '@/components/ui/time-input';
+import { parseHoursInputToMinutes } from '@/lib/jobs/planned-working';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { RadioGroup } from '@/components/ui/radio-group';
-import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searchable-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SelectWithCreate } from '@/components/ui/select-with-create';
+import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { useState, type ReactElement } from 'react';
 import { FormPair } from '@/components/shared/form-body';
 import { FormGroupsLayout } from '@/components/shared/form-layout';
@@ -56,9 +61,22 @@ export function FoundationForm() {
           {
             title: 'Gespräch',
             fields: (
-              <Field label="Notiz" description="Was möchtest du klären?">
-                <Textarea value={note} onChange={(event) => setNote(event.target.value)} />
-              </Field>
+              <>
+                <Field density="form" label="Eingang über">
+                  <Select defaultValue="telefon" disabled={pending}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="telefon">Telefon</SelectItem>
+                      <SelectItem value="email">E-Mail</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Notiz" description="Was möchtest du klären?">
+                  <Textarea value={note} onChange={(event) => setNote(event.target.value)} />
+                </Field>
+              </>
             ),
           },
         ],
@@ -314,6 +332,8 @@ function FormGroupsExample() {
 }
 
 export function FormReadFixture() {
+  const [date, setDate] = useState<Date>();
+  const [time, setTime] = useState('');
   const next = {
     checking: 'notice',
     notice: 'loading',
@@ -341,6 +361,14 @@ export function FormReadFixture() {
       <Button variant="outline" onClick={() => setGrouped(true)}>
         Einstellungen
       </Button>
+      <FormPair>
+        <Field density="form" label="Geplantes Datum">
+          <DatePicker value={date} onChange={setDate} />
+        </Field>
+        <Field density="form" label="Geplante Uhrzeit">
+          <TimeInput value={time} onChange={setTime} />
+        </Field>
+      </FormPair>
       <Button variant="outline" onClick={() => setPhase(next[phase])}>
         Lesestatus ändern
       </Button>
@@ -381,7 +409,15 @@ function PlanningFields() {
     <>
       <FormPair>
         <Field density="form" label="Kontakt">
-          <SearchableSelect icon={UserRound} options={contacts} value={contact} onChange={setContact} />
+          <SelectWithCreate
+            icon={UserRound}
+            items={contacts}
+            getOption={(option) => option}
+            value={contact}
+            onValueChange={setContact}
+            createLabel="Kontakt anlegen"
+            renderCreateDialog={() => null}
+          />
         </Field>
         <Field density="form" label="Team">
           <SearchableMultiSelect
@@ -406,7 +442,11 @@ function PlanningFields() {
           />
         </Field>
         <Field density="form" label="Geschätzte Dauer">
-          <DurationHoursInput value={duration} onChange={setDuration} />
+          <DurationHoursInput
+            value={duration}
+            onChange={setDuration}
+            data-minutes={parseHoursInputToMinutes(duration)}
+          />
         </Field>
       </FormPair>
     </>

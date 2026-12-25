@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import {
   dueActionErrorsById,
   dueActionReasonRequired,
+  dueActionRefusal,
+  dueActionRefusalHolds,
   missingDueActionFields,
   type MaintenanceDueActionValues,
 } from './due-action-fields';
@@ -71,6 +73,60 @@ describe('the due action dialog asks only for what the chosen action sends', () 
     expect(missing({ ...named, nextAction: 'none', nextActionNote: 'x'.repeat(1001) })).toHaveProperty(
       'nextActionNote',
     );
+  });
+
+  test('a failed submit goes through the fields in the order the dialog shows them', () => {
+    const everything = missing({
+      ...VALUES,
+      action: 'complete',
+      completedOn: '',
+      scopeOutcome: 'partial',
+      nextAction: 'return_visit',
+      reason: 'ab',
+    });
+    const marked = Object.entries(dueActionErrorsById(everything)).filter(([, error]) => error);
+    expect(marked.map(([id]) => id)).toEqual([
+      'due-completed',
+      'due-defects',
+      'due-next-action-date',
+      'due-next-action-owner',
+      'due-evidence',
+      'due-reason',
+    ]);
+  });
+
+  test('a refusal belongs to the field it is about, any other failure to none', () => {
+    expect(dueActionRefusal('maintenance_completion_date_invalid', VALUES)?.field).toBe('completedOn');
+    expect(dueActionRefusal('maintenance_due_evidence_mismatch', VALUES)?.field).toBe('evidenceIds');
+    expect(dueActionRefusal('maintenance_next_action_owner_invalid', VALUES)?.field).toBe(
+      'nextActionOwnerId',
+    );
+    expect(dueActionRefusal('maintenance_return_date_taken', VALUES)?.field).toBe('nextActionTargetDate');
+    expect(dueActionRefusal('maintenance_stale_version', VALUES)).toBeNull();
+  });
+
+  test('a refusal ends with the choice it was about and survives every other change', () => {
+    const sent: MaintenanceDueActionValues = {
+      ...VALUES,
+      action: 'complete',
+      scopeOutcome: 'partial',
+      nextAction: 'warranty_check',
+    };
+    const owner = dueActionRefusal('maintenance_next_action_owner_invalid', sent);
+    const date = dueActionRefusal('maintenance_next_action_date_invalid', sent);
+    if (!owner || !date) throw new Error('Both codes name a field.');
+    expect(dueActionRefusalHolds(owner, { ...sent, reason: 'Notiz' })).toBe(true);
+    expect(dueActionRefusalHolds(owner, { ...sent, nextAction: 'return_visit' })).toBe(true);
+    expect(dueActionRefusalHolds(owner, { ...sent, nextActionOwnerId: 'other' })).toBe(false);
+    expect(dueActionRefusalHolds(date, { ...sent, nextActionOwnerId: 'other' })).toBe(true);
+    // The date is judged against the completion and by the kind of the step.
+    expect(dueActionRefusalHolds(date, { ...sent, completedOn: '2026-11-13' })).toBe(false);
+    expect(dueActionRefusalHolds(date, { ...sent, nextAction: 'return_visit' })).toBe(false);
+    // Without an owned next step the dialog shows neither field, so no refusal can stand there.
+    for (const refusal of [owner, date]) {
+      expect(dueActionRefusalHolds(refusal, { ...sent, scopeOutcome: 'complete' })).toBe(false);
+      expect(dueActionRefusalHolds(refusal, { ...sent, nextAction: 'none' })).toBe(false);
+    }
   });
 
   test('a complete visit asks for no Mängel and no next step', () => {

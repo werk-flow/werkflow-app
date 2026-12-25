@@ -286,6 +286,9 @@ assert.deepEqual(
 );
 const [connected] = tableRows(world, 'employee_record_events');
 assert.ok(connected);
+const [personnelInvite] = invitesFor('rita@example.test');
+assert.ok(personnelInvite);
+assert.deepEqual(connected.event_payload, { invite_id: personnelInvite.id, email: 'rita@example.test' });
 assert.deepEqual(
   [connected.organization_id, connected.employee_record_id, connected.event_type, connected.created_by],
   [ORGANIZATION_A, ownRecordId, 'invite_connected', CALLER_ID],

@@ -1,6 +1,17 @@
+import 'server-only';
+
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 
-export const OVERRIDEABLE_GATES: Array<[string, string]> = [
+/** The closing checks as the review shows them: only the entries that apply, each with its label. */
+export type WorkHandoverGates = {
+  activeClocks: number;
+  /** Open checks that need a reasoned exception. */
+  overrideable: Array<{ key: string; label: string; count: number }>;
+  warnings: string[];
+  unassessed: string[];
+};
+
+const OVERRIDEABLE_GATES: Array<[string, string]> = [
   ['incompleteRequiredInstructions', 'Pflichtanweisungen offen'],
   ['reopenedInstructionPredecessors', 'Vorgänger erneut offen'],
   ['incompleteInstructionEvidence', 'Pflichtnachweise fehlen'],
@@ -14,7 +25,7 @@ export const OVERRIDEABLE_GATES: Array<[string, string]> = [
   ['requiredSignatures', 'Unterschrift ausstehend'],
 ];
 
-export const WARNING_GATES: Array<[string, string]> = [
+const WARNING_GATES: Array<[string, string]> = [
   ['missingOptionalPhotos', 'Keine optionalen Fotos ausgewählt oder verknüpft'],
   ['missingDispatchContext', 'Kein Einsatzauftrag vorhanden'],
   ['missingTimeContext', 'Keine Zeitbuchung vorhanden'],
@@ -33,13 +44,13 @@ const UNASSESSED_FACT_LABELS = {
 } satisfies Record<string, string>;
 const UNASSESSED_FACT_LABEL_BY_CODE: Record<string, string> = UNASSESSED_FACT_LABELS;
 
-export function gateCount(snapshot: WorkHandoverWorkspace['gateSnapshot'], key: string): number {
+function gateCount(snapshot: WorkHandoverWorkspace['gateSnapshot'], key: string): number {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return 0;
   const value = snapshot[key];
   return typeof value === 'number' ? value : 0;
 }
 
-export function unassessedFacts(snapshot: WorkHandoverWorkspace['gateSnapshot']): string[] {
+function unassessedFacts(snapshot: WorkHandoverWorkspace['gateSnapshot']): string[] {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return [];
   const value = snapshot.notAssessable;
   return Array.isArray(value)
@@ -49,4 +60,20 @@ export function unassessedFacts(snapshot: WorkHandoverWorkspace['gateSnapshot'])
           : [],
       )
     : [];
+}
+
+/**
+ * Read on the server, so the review's script, which every job page prefetches, carries no list of all
+ * possible checks (audit:lab:office, lab.office.job-open).
+ */
+export function workHandoverGatesOf(snapshot: WorkHandoverWorkspace['gateSnapshot']): WorkHandoverGates {
+  return {
+    activeClocks: gateCount(snapshot, 'activeJobClocks'),
+    overrideable: OVERRIDEABLE_GATES.flatMap(([key, label]) => {
+      const count = gateCount(snapshot, key);
+      return count > 0 ? [{ key, label, count }] : [];
+    }),
+    warnings: WARNING_GATES.flatMap(([key, label]) => (gateCount(snapshot, key) > 0 ? [label] : [])),
+    unassessed: unassessedFacts(snapshot),
+  };
 }
