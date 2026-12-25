@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import ts from 'typescript';
 
 // The ratchet behind every list the repository calls shrink-only: reviewed
@@ -514,6 +514,15 @@ function lossProblems(
   return [...base.keys()]
     .filter((key) => !current.has(key))
     .map((key) => `${list.id} (${list.file}) lost "${key}"`);
+}
+
+/** The merge base with main, the branch every pull request merges into: what the change adds to. */
+export function publicationBase(repositoryRoot: string): string {
+  return execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], {
+    cwd: repositoryRoot,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
 }
 
 /**
