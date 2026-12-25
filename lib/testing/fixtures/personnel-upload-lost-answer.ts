@@ -28,12 +28,15 @@ function commitDocument(documentId: string, storagePath: string): void {
     storage_path: storagePath,
     size_bytes: 8,
     mime_type: 'application/pdf',
+    current_version_number: 1,
   });
 }
 
 /** What the next registration call does; every later one commits and answers. */
 type Registration = 'lost_before_commit' | 'lost_after_commit' | 'refused' | 'answered';
 let nextRegistration: Registration = 'answered';
+/** Runs once, after the next registration committed and before the action reads again. */
+let afterCommit: ((documentId: string) => unknown) | null = null;
 const lostAnswer = { data: null, error: { code: '', message: 'TypeError: fetch failed' } };
 
 world.rpc = ({ name, args }) => {
@@ -46,6 +49,8 @@ world.rpc = ({ name, args }) => {
   const documentId = String(args.p_document_id);
   if (!tableRows(world, 'documents').some((row) => row.id === documentId))
     commitDocument(documentId, String(args.p_storage_path));
+  afterCommit?.(documentId);
+  afterCommit = null;
   return registration === 'lost_after_commit' ? lostAnswer : { data: documentId, error: null };
 };
 
@@ -146,8 +151,28 @@ assert.deepEqual([...bucket.keys()], [], 'an empty file left its copy or its sta
 const twice = await transferDocument();
 assert.deepEqual(await Promise.all([twice.finalize(), twice.finalize()]), [twice.saved, twice.saved]);
 assert.equal(twice.registered().length, 1);
-assert.ok(bucket.has(String(twice.registered()[0]?.storage_path)), 'the registered file is gone');
-assert.equal(bucket.has(twice.stagingPath), false, 'two tries at once left the staged upload');
+assert.deepEqual(
+  [...bucket.keys()],
+  [String(twice.registered()[0]?.storage_path)],
+  'two tries at once left another object or removed the registered file',
+);
+
+// Without proof that the document holds another copy, the finalize keeps its
+// own one: a new version moved the document's key, or the read failed.
+for (const settle of [
+  (documentId: string) => {
+    const document = tableRows(world, 'documents').find((row) => row.id === documentId);
+    Object.assign(document ?? {}, { current_version_number: 2, storage_path: 'next-version' });
+  },
+  () => world.failingTables.add('documents'),
+]) {
+  const unproven = await transferDocument();
+  afterCommit = settle;
+  assert.deepEqual(await unproven.finalize(), unproven.saved);
+  world.failingTables.delete('documents');
+  assert.equal(bucket.size, 1, 'a finalize without proof removed its copy or left the staged upload');
+  assert.equal(bucket.has(unproven.stagingPath), false);
+}
 
 // The other try commits and removes the staged upload after this one found no registration.
 const readObject = bucket.get.bind(bucket);
@@ -185,3 +210,11 @@ assert.deepEqual(await unread.finalize(), unread.saved);
 const absent = await transferDocument();
 bucket.clear();
 assert.deepEqual(await absent.finalize(), { success: false, error: 'file_missing' });
+
+// A failed read of the person's record is no refusal: the browser repeats the finalize.
+const unreadRecord = await transferDocument();
+world.failingTables.add('employee_records');
+assert.deepEqual(await unreadRecord.finalize(), { success: false, error: 'load_failed' });
+world.failingTables.delete('employee_records');
+assert.ok(bucket.has(unreadRecord.stagingPath), 'a failed read removed the staged upload');
+assert.deepEqual(await unreadRecord.finalize(), unreadRecord.saved);

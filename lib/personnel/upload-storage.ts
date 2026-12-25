@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { Tables } from '@werkflow/database-types';
 import type { ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@/lib/documents/types';
@@ -33,12 +34,16 @@ type PersonnelUpload = {
 export async function readPersonnelUploadOwner(
   { admin, organizationId, documentId }: PersonnelUpload,
   label: string,
-): Promise<{ size_bytes: number; mime_type: string | null } | null | undefined> {
+): Promise<
+  | Pick<Tables<'documents'>, 'size_bytes' | 'mime_type' | 'storage_path' | 'current_version_number'>
+  | null
+  | undefined
+> {
   const { data, error } = await loggedRead(
     label,
     admin
       .from('documents')
-      .select('size_bytes, mime_type')
+      .select('size_bytes, mime_type, storage_path, current_version_number')
       .eq('organization_id', organizationId)
       .eq('id', documentId)
       .maybeSingle(),
@@ -130,6 +135,28 @@ export async function discardRefusedPersonnelUpload(
   if (!isConfirmedWriteRefusal(error)) return;
   if (accepted.copied) await discardUploadAndCopy(upload, accepted.storagePath);
   else await discardStagedPersonnelUpload(upload);
+}
+
+/**
+ * Removes the staged upload of a registered document, and the finalize's own
+ * copy when the database answered it as a replay of another finalize, whose
+ * copy the document holds. Only the first version is sure to hold the key it
+ * was registered with; without that proof the copy stays.
+ */
+export async function discardRegisteredPersonnelUpload(
+  upload: PersonnelUpload,
+  accepted: { storagePath: string; copied: boolean },
+): Promise<void> {
+  if (accepted.copied) {
+    const owner = await readPersonnelUploadOwner(
+      upload,
+      'discardRegisteredPersonnelUpload: documents read failed',
+    );
+    if (owner?.current_version_number === 1 && owner.storage_path !== accepted.storagePath) {
+      return discardUploadAndCopy(upload, accepted.storagePath);
+    }
+  }
+  await discardStagedPersonnelUpload(upload);
 }
 
 /** Removes the staging object of a registered or abandoned upload, never a copy a document registered. */

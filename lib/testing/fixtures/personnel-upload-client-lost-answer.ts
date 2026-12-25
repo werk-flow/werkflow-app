@@ -72,6 +72,7 @@ world.rpc = ({ name, args }) => {
       storage_path: String(args.p_storage_path),
       size_bytes: 8,
       mime_type: 'application/pdf',
+      current_version_number: 1,
     });
   }
   // The action's own answer gets lost on its way to the browser.

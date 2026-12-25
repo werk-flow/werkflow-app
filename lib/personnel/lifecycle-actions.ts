@@ -15,8 +15,9 @@ import type { Json } from '@werkflow/database-types';
 import { createSignedUploadUrl } from '@/lib/storage/r2';
 import {
   acceptPersonnelUpload,
-  discardStagedPersonnelUpload,
+  discardRegisteredPersonnelUpload,
   discardRefusedPersonnelUpload,
+  discardStagedPersonnelUpload,
   readPersonnelUploadOwner,
 } from './upload-storage';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES, DOCUMENT_STORAGE_BUCKET } from '@/lib/documents/types';
@@ -429,14 +430,16 @@ async function requirePersonnelUploadActor(request: {
   }
   const self = await getSelfContext();
   if (
-    !self.success ||
-    self.employeeRecordId !== request.employeeRecordId ||
-    request.accessClass !== 'health_evidence'
+    self.success &&
+    self.employeeRecordId === request.employeeRecordId &&
+    request.accessClass === 'health_evidence'
   ) {
-    return { success: false, error: 'not_authorized' };
+    const { admin, organizationId, actorId } = self;
+    return { success: true, admin, organizationId, actorId, affectedUserId: actorId };
   }
-  const { admin, organizationId, actorId } = self;
-  return { success: true, admin, organizationId, actorId, affectedUserId: actorId };
+  // A failed read says nothing about the permission.
+  const unread = [manager, self].some((context) => !context.success && context.error === 'load_failed');
+  return { success: false, error: unread ? 'load_failed' : 'not_authorized' };
 }
 
 export type OwnPersonnelActions = {
@@ -789,7 +792,7 @@ export async function finalizePersonnelDocumentUpload(
     await discardRefusedPersonnelUpload(upload, head, error);
     return { success: false, error: lifecycleFailureCode(error) };
   }
-  await discardStagedPersonnelUpload(upload);
+  await discardRegisteredPersonnelUpload(upload, head);
   revalidatePersonnel();
   return { success: true, data: { documentId: data } };
 }
