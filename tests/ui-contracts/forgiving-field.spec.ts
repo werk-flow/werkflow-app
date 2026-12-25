@@ -87,6 +87,12 @@ test('a date its owner reads differently keeps the digits typed', async ({ page 
   await expect(page.getByLabel('Gespeicherter Beginn')).toHaveText('0020-07-10T12:34');
 });
 
+test('the calendar opens on the month of the date the field holds, not on the current one', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-03-08T11:00:00Z'));
+  await formDate(page).getByRole('button', { name: 'Kalender öffnen' }).click();
+  await expect(page.getByRole('grid', { name: 'Dezember 2026' })).toBeVisible();
+});
+
 test('Enter in the calendar picks its day and submits nothing', async ({ page }) => {
   await formDate(page).focus();
   await formDate(page).getByRole('button', { name: 'Kalender öffnen' }).click();
