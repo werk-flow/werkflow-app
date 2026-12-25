@@ -126,7 +126,7 @@ test('the last settled entry leaves the finished list', async ({ page }) => {
   await openAufgaben(page, [MATERIAL]);
   await settle(page, MATERIAL);
   await expect(section(page)).toHaveCount(0);
-  await expect(page.getByText('Alles erledigt.')).toBeVisible();
+  await expect(page.getByTestId('aufgaben-content').getByText('Alles erledigt.')).toBeVisible();
 });
 
 test('a failed read says so instead of an empty list, and its retry shows the entries', async ({ page }) => {
