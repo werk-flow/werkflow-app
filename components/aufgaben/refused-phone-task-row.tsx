@@ -18,16 +18,16 @@ const lazyRefusedPhoneTaskDialog = lazyDialog(() =>
 export function RefusedPhoneTaskRow({
   task,
   settlement,
-  neighbourId,
+  focusReturn,
 }: {
   task: RefusedPhoneTask;
   settlement: RefusedPhoneSettlement;
-  /** The entry that takes the focus when this one leaves with its dialog. */
-  neighbourId: string | undefined;
+  /** The `data-focus-key` that takes the focus when this entry leaves with its dialog. */
+  focusReturn: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div data-focus-return={neighbourId}>
+    <div data-focus-return={focusReturn}>
       <ListRow asChild interactive variant="plain">
         <PlainButton
           focusAppearance="surface"

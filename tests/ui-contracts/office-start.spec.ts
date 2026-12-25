@@ -75,6 +75,16 @@ test('with nothing open the office start says so, but only while its read is cur
   ).toHaveCount(0);
 });
 
+test('with only personnel tasks open the office start leads to Aufgaben instead of saying that all is done', async ({
+  page,
+}) => {
+  const start = page.getByTestId('office-start-personnel-only');
+  await expect(start.getByText('Keine weiteren Aufgaben hier.')).toBeVisible();
+  await expect(start.getByRole('link', { name: 'Aufgaben öffnen' })).toHaveAttribute('href', '/aufgaben');
+  await expect(start.getByText('Alles erledigt.')).toHaveCount(0);
+  await expect(start.getByText('Max Mustermann')).toHaveCount(0);
+});
+
 test('a failed Aufgaben read shows its retry; a loading one its placeholder', async ({ page }) => {
   const failed = page.getByTestId('office-start-attention-failed');
   await expect(

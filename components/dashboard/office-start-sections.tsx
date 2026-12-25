@@ -25,7 +25,8 @@ export type OfficeStartRead<T> = Pick<LiveViewState<T>, 'data' | 'isLoading' | '
 
 /**
  * What needs Büro and Admin now, from the Aufgaben overview, due maintenance
- * included. „Nothing open“ needs the read current.
+ * included. „Nothing open“ needs the read current and no task left out here:
+ * with personnel tasks only, the page leads to Aufgaben without naming them.
  */
 export function OfficeStartView({
   attention,
@@ -33,7 +34,8 @@ export function OfficeStartView({
   attention: OfficeStartRead<{ tasks: readonly AttentionTask[] }>;
 }) {
   const sections = attention.data ? groupOfficeStartTasks(attention.data.tasks) : null;
-  const nothingOpen = sections?.length === 0 && !attention.isStale;
+  const nothingHere = sections?.length === 0 && !attention.isStale;
+  const nothingOpen = attention.data?.tasks.length === 0;
   return (
     <section
       className="mx-auto max-w-3xl space-y-6"
@@ -43,12 +45,24 @@ export function OfficeStartView({
       <h2 id="office-start-heading" className="text-sm font-semibold">
         Was jetzt ansteht
       </h2>
-      {nothingOpen && (
+      {nothingHere && nothingOpen && (
         <EmptyState
           size="compact"
           title="Alles erledigt."
           reason="Keine Aufgabe ist offen; neue erscheinen hier sofort."
           done
+        />
+      )}
+      {nothingHere && !nothingOpen && (
+        <EmptyState
+          size="compact"
+          title="Keine weiteren Aufgaben hier."
+          reason="Was noch offen ist, findest du in Aufgaben."
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link href="/aufgaben">Aufgaben öffnen</Link>
+            </Button>
+          }
         />
       )}
       <AttentionRegion attention={attention} sections={sections} />

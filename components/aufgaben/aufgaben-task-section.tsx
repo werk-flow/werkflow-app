@@ -152,11 +152,19 @@ export const SECTION_PRESENTATION: Record<
   },
 };
 
+const TASKS_HEADING_ID = 'aufgaben-heading';
+
 /** „Offene Aufgaben“ above its groups, for the page and its skeleton. */
 export function AufgabenTaskSectionFrame({ children }: { children: React.ReactNode }) {
   return (
-    <section className="space-y-4" aria-labelledby="aufgaben-heading">
-      <h2 id="aufgaben-heading" className="text-sm font-semibold">
+    <section className="space-y-4" aria-labelledby={TASKS_HEADING_ID}>
+      {/* It takes the focus of the last entry's dialog when the entry leaves with it. */}
+      <h2
+        id={TASKS_HEADING_ID}
+        tabIndex={-1}
+        data-focus-key={TASKS_HEADING_ID}
+        className="text-sm font-semibold focus-control"
+      >
         Offene Aufgaben
       </h2>
       {children}
@@ -246,7 +254,9 @@ function TaskGroup({
                 key={taskKey(task)}
                 task={task}
                 settlement={settlement}
-                neighbourId={(section.tasks[index + 1] ?? section.tasks[index - 1])?.sourceId}
+                focusReturn={
+                  (section.tasks[index + 1] ?? section.tasks[index - 1])?.sourceId ?? TASKS_HEADING_ID
+                }
               />
             );
           })}
