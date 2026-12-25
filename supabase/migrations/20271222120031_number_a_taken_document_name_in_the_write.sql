@@ -50,9 +50,11 @@ declare
   v_name constant text := btrim(p_name);
   v_extension constant text := coalesce(substring(v_name from '^.+(\.[^.]+)$'), '');
   v_base constant text := left(v_name, char_length(v_name) - char_length(v_extension));
-  v_taken bigint := 0;
-  v_free bigint := 1;
-  v_middle bigint;
+  -- numeric, because names that use the powers of two as numbers would double
+  -- a bigint past its range.
+  v_taken numeric := 0;
+  v_free numeric := 1;
+  v_middle numeric;
 begin
   if not app_private.is_document_name_taken(p_organization_id, p_folder_id, v_name) then
     return v_name;
@@ -64,7 +66,7 @@ begin
     v_free := v_free * 2;
   end loop;
   while v_free - v_taken > 1 loop
-    v_middle := (v_taken + v_free) / 2;
+    v_middle := div(v_taken + v_free, 2);
     if app_private.is_document_name_taken(
       p_organization_id, p_folder_id, v_base || ' (' || v_middle || ')' || v_extension
     ) then
