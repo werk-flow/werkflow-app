@@ -13,7 +13,7 @@ describe('CodeRabbit review command', () => {
       '--agent',
       '--uncommitted',
       '--include-untracked',
-      '-c',
+      '--context',
       'AGENTS.md',
     ]);
   });
@@ -22,7 +22,7 @@ describe('CodeRabbit review command', () => {
     expect(buildCodeRabbitReviewArguments(['--type=uncommitted', '--include-untracked'])).toEqual([
       'review',
       '--agent',
-      '-c',
+      '--context',
       'AGENTS.md',
       '--uncommitted',
       '--include-untracked',
@@ -32,7 +32,7 @@ describe('CodeRabbit review command', () => {
     );
   });
 
-  test('keeps an explicit scope and context without adding conflicting defaults', () => {
+  test('keeps an explicit scope and config file beside the default context', () => {
     expect(
       buildCodeRabbitReviewArguments([
         '--',
@@ -41,25 +41,31 @@ describe('CodeRabbit review command', () => {
         '--base-commit',
         'abc123',
         '-c',
-        'AGENTS.md',
         '.coderabbit.yaml',
       ]),
     ).toEqual([
       'review',
       '--agent',
+      '--context',
+      'AGENTS.md',
       '--committed',
       '--base-commit',
       'abc123',
       '-c',
-      'AGENTS.md',
       '.coderabbit.yaml',
     ]);
+  });
+
+  // An explicit config file makes the CLI skip `.coderabbit.yaml` with our path rules.
+  test('names no config file of its own', () => {
+    for (const scope of [[], ['--committed'], ['--base', 'main']])
+      expect(buildCodeRabbitReviewArguments(scope)).not.toContain('-c');
   });
 
   test('keeps current committed and base scopes without adding local changes', () => {
     for (const scope of [['--committed'], ['--base', 'main'], ['--base-commit=abc123']]) {
       const argumentsForReview = buildCodeRabbitReviewArguments(scope);
-      expect(argumentsForReview).toEqual(['review', '--agent', '-c', 'AGENTS.md', ...scope]);
+      expect(argumentsForReview).toEqual(['review', '--agent', '--context', 'AGENTS.md', ...scope]);
       expect(argumentsForReview).not.toContain('--uncommitted');
       expect(argumentsForReview).not.toContain('--include-untracked');
     }
@@ -70,14 +76,14 @@ describe('CodeRabbit review command', () => {
       'review',
       '--agent',
       '--include-untracked',
-      '-c',
+      '--context',
       'AGENTS.md',
       '--uncommitted',
     ]);
     expect(buildCodeRabbitReviewArguments(['-t', 'uncommitted', '--include-untracked'])).toEqual([
       'review',
       '--agent',
-      '-c',
+      '--context',
       'AGENTS.md',
       '--uncommitted',
       '--include-untracked',
@@ -86,14 +92,14 @@ describe('CodeRabbit review command', () => {
       'review',
       '--agent',
       '--uncommitted',
-      '-c',
+      '--context',
       'AGENTS.md',
       '--include-untracked',
     ]);
     expect(buildCodeRabbitReviewArguments(['-t=committed'])).toEqual([
       'review',
       '--agent',
-      '-c',
+      '--context',
       'AGENTS.md',
       '--committed',
     ]);
