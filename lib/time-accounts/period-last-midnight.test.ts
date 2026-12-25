@@ -158,6 +158,18 @@ if (ownProcess)
       expect([next.work / 60, next.blocked]).toEqual([120, []]);
     });
 
+    // The start is the next period's, so the evening's end is missing: it must not close as four hours.
+    test.each(['clock_in', 'break_start'] as const)(
+      'an evening without its end before a %s at the last midnight blocks the period',
+      async (startsNext) => {
+        const { work, rest, blocked } = await prepareLiveTime(
+          older(['clock_in', at('20:00')], [startsNext, MIDNIGHT], ['clock_out', at('02:00', 1)]),
+          LAST_DAYS,
+        );
+        expect({ work, rest, blocked }).toEqual({ work: 0, rest: 0, blocked: ['missing_clock'] });
+      },
+    );
+
     // „Zeit ohne Zuordnung“ asks for an approval, so it names only time of the period.
     test.each([
       ['ends before the first midnight', older(['clock_in', at('08:00')], ['clock_out', at('12:00')]), []],

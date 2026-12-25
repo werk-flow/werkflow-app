@@ -159,7 +159,7 @@ function startPeriodActivityReads(
           .select('*')
           .eq('organization_id', context.orgId)
           .gte('timestamp', dayBeforePeriod(bounds))
-          // The last midnight included: an end there closes the period's last day (`isInEntryWindow`).
+          // An end at the last midnight closes the last day; `readCorrectedSessions` drops a start there.
           .lte('timestamp', endInstant)
           .order('id')
           .range(from, to),
