@@ -1,17 +1,12 @@
 Kalender
-12.01.–18.01.
-Heute
 Einsätze
-Parkplatz
-Kalendereintrag
+0 geparkt
 Tag
-Plantafel
+Woche
 Monat
-Arbeitszeiten
-Termine
-Mitarbeiter (
-4
-)
+12.01.–18.01. · KW 3
+Heute
+Alle
 Mo
 12.01.
 Abluft der Backstube prüfen
@@ -40,6 +35,9 @@ nicht gesendet
 Kevin Schmid
 Mi
 14.01.
+Heizungsverteilung Haus B erneuern
+A-2026-0201
+Wohnungsbaugenossenschaft Neckartal eG · Uferweg 12, 70190 Stuttgart
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
