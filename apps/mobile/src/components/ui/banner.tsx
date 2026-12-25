@@ -26,16 +26,32 @@ export function Banner({
   const { box, symbol, text, role } = TONES[tone];
   return (
     <View className={`rounded-lg border ${box}`} style={styles.banner}>
-      <Icon symbol={symbol} size={20} role={role} />
-      <View style={styles.content}>
-        <Text tone={text}>{message}</Text>
-        {action && <Button variant="outline" {...action} />}
+      <View style={styles.said}>
+        <Icon symbol={symbol} size={20} role={role} />
+        <View style={styles.message}>
+          <Text tone={text}>{message}</Text>
+        </View>
       </View>
+      {action && (
+        <View style={styles.action}>
+          <Button variant="outline" {...action} />
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  content: { flex: 1, alignItems: 'flex-start', gap: 8 },
+  // The step stands beside a short message, so it takes little of a small screen, and below a long one.
+  banner: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    padding: 12,
+  },
+  said: { flexDirection: 'row', gap: 8, maxWidth: '100%' },
+  message: { flexShrink: 1 },
+  action: { maxWidth: '100%' },
 });
