@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, type RefObject } from 'react';
+import { keepPlace } from './page-body-place';
 
 const FOCUSABLE =
   'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -64,13 +65,15 @@ function followPageBody(body: HTMLElement): () => void {
  * content fits, it is a plain container again, so no page gains a tab stop
  * it does not need.
  *
+ * Every body also keeps the person's scroll position (`keepPlace`).
+ *
  * The app shell runs this once for every `PageBody` inside its `<main>`. A
  * client component inside the server-rendered `PageBody` put its client
  * reference, with the route's whole chunk list, into every route payload
  * (about 1.3 KB each) and pushed the job detail's segment past the prefetch
  * inlining size (docs/technical/performance.md).
  */
-export function usePageBodyKeyboardScroll(main: RefObject<HTMLElement | null>): void {
+export function usePageBodies(main: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const root = main.current;
     if (!root) return undefined;
@@ -80,12 +83,16 @@ export function usePageBodyKeyboardScroll(main: RefObject<HTMLElement | null>): 
     const sync = (): void => {
       frame = 0;
       const bodies = new Set(root.querySelectorAll<HTMLElement>('[data-page-body]'));
-      for (const [body, stop] of followed) {
-        if (bodies.has(body)) continue;
-        stop();
+      const gone = [...followed.keys()].filter((body) => !bodies.has(body));
+      for (const body of gone) {
+        followed.get(body)?.();
         followed.delete(body);
       }
-      for (const body of bodies) if (!followed.has(body)) followed.set(body, followPageBody(body));
+      for (const body of bodies) {
+        if (followed.has(body)) continue;
+        const stops = [followPageBody(body), keepPlace(body, gone)];
+        followed.set(body, () => stops.forEach((stop) => stop()));
+      }
     };
     const schedule = (): void => {
       if (frame === 0) frame = requestAnimationFrame(sync);
