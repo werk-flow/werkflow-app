@@ -201,14 +201,15 @@ create function pg_temp.seed_corrections() returns void language plpgsql as $$ b
   where application.organization_id in (select large_org from hot_ids union all select small_org from hot_ids);
 end $$;
 -- WerkFlow KI is on in both; each worker has one card that waits. The history's cards expired
--- unanswered or were decided.
+-- unanswered or were decided. The entry that waits is stored last: a walk through its thread stops there,
+-- and would look like one row if it came first.
 create function pg_temp.seed_ki() returns void language sql as $$
   insert into public.ai_organization_settings(organization_id,enabled) select pg_temp.org(o),true from generate_series(1,2) o;
   insert into public.ai_threads(id,organization_id,user_id) select pg_temp.id('thread',o,1),pg_temp.org(o),pg_temp.worker(o)
   from generate_series(1,2) o;
   insert into public.ai_thread_items(organization_id,thread_id,sequence,kind,status,idempotency_key,body)
   select pg_temp.org(o),pg_temp.id('thread',o,1),c,'tool_call','complete','hot:tool:'||c,'{"approval":{"title":"Neue Anfrage"}}'
-  from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
+  from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1) order by c desc;
   insert into public.ai_approvals(organization_id,thread_id,user_id,item_key,tool_call_id,tool_name,arguments,arguments_hash,
     status,created_at,expires_at,decided_at)
   select pg_temp.org(o),pg_temp.id('thread',o,1),pg_temp.worker(o),'hot:tool:'||c,'call-'||c,'anfrage_anlegen','{}',
@@ -283,6 +284,38 @@ select run,run||'/hot-read/trash/'||d,'datei.pdf','Datei '||d,1,owner,now() from
 insert into public.time_entries(organization_id,user_id,entry_type,timestamp,status,is_manual)
 select pg_temp.id('young-company',c,0),pg_temp.id('young-clerk',c,0),'clock_in','2025-11-02T07:00:00Z'::timestamptz+(n*36+c%36)*interval '1 day',
   case when n<=2 then 'pending' else 'approved' end::public.time_entry_status,true from generate_series(1,500) c, generate_series(1,10) n;
+-- Every other measured table as well, one row that waits and nine of the past per thread, plan, job and person.
+-- Statistics that know one row of each make those as selective as the waiting row itself, and the planner may
+-- walk the whole past of a thread or a plan to find it (werk-flow/werkflow-planning#1273).
+create temp table young on commit drop as
+select pg_temp.id('young-company',c,0) company, pg_temp.id('young-clerk',c,0) person, pg_temp.id('young-thread',c,0) thread,
+  pg_temp.id('young-plan',c,0) plan, pg_temp.id('young-row',c,n) id, n, n=1 waits, current_date-n*30 as day, now()-n*interval '30 days' as at
+from generate_series(1,500) c, generate_series(1,10) n;
+insert into public.ai_thread_items(organization_id,thread_id,sequence,kind,status,idempotency_key,body)
+select company,thread,n,'tool_call','complete','hot:tool:'||n,'{}' from young;
+insert into public.ai_approvals(organization_id,thread_id,user_id,item_key,tool_call_id,tool_name,arguments,arguments_hash,
+  status,created_at,expires_at,decided_at)
+select company,thread,person,'hot:tool:'||n,'call-'||n,'anfrage_anlegen','{}',md5(n::text)||md5(n::text),
+  case when waits then 'pending' else 'executed' end::public.ai_approval_status,at,at+interval '1 day',case when not waits then at end from young;
+insert into public.maintenance_due_work(id,organization_id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,
+  due_date,window_start_date,window_end_date,status,scope_outcome,completed_on,created_by,updated_by)
+select id,company,plan,plan,day,day,day-7,day+7,case when waits then 'open' else 'completed' end::public.maintenance_due_status,
+  case when not waits then 'complete'::public.maintenance_scope_outcome end,case when not waits then day end,person,person from young;
+insert into public.vacation_requests(organization_id,employee_record_id,start_date,end_date,status,decided_at)
+select company,person,day,day,case when waits then 'pending' else 'approved' end,case when not waits then at end from young;
+insert into public.sickness_reports(organization_id,employee_record_id,start_date,end_date,updated_at) select company,person,day,day,at from young;
+insert into public.work_artifacts(id,organization_id,job_id,kind,status,current_revision_id,created_by)
+select id,company,plan,'defect',case when waits then 'submitted' else 'approved' end::public.work_artifact_status,id,person from young;
+insert into public.work_artifact_defect_details(revision_id,organization_id,description,severity,location,due_date,state,resolution_summary)
+select id,company,'Tropft','high','Bad',day,case when waits then 'open' else 'resolved' end::public.work_artifact_defect_state,
+  case when not waits then 'Abgedichtet' end from young;
+insert into public.time_correction_applications(id,organization_id,request_id,revision,applied_by,operation_id,source_fingerprint,
+  before_snapshot,applied_snapshot,responsibility_snapshot)
+select id,company,id,1,person,id,md5(n::text)||md5(n::text),'{}','{}','{}' from young;
+insert into public.time_correction_application_spans(application_id,organization_id,snapshot,user_id,span)
+select id,company,'after',person,tstzrange(at,at+interval '8 hours') from young;
+insert into public.personnel_documents(organization_id,employee_record_id,document_id,document_type,access_class)
+select company,person,id,'contract','personnel_standard' from young;
 -- One visit of one person: a company and a person look as selective as a week, so a planner that is
 -- offered an index of either walks its whole past.
 create function pg_temp.seed_young_visits(p_from integer, p_to integer, p_start timestamptz) returns void language sql as $$
@@ -302,6 +335,16 @@ analyze public.job_assignments;
 analyze public.clients;
 analyze public.documents;
 analyze public.document_links;
+analyze public.ai_thread_items;
+analyze public.ai_approvals;
+analyze public.maintenance_due_work;
+analyze public.vacation_requests;
+analyze public.sickness_reports;
+analyze public.work_artifacts;
+analyze public.work_artifact_defect_details;
+analyze public.time_correction_applications;
+analyze public.time_correction_application_spans;
+analyze public.personnel_documents;
 -- 40 more in the measured week after the statistics, so a read that forgets the organization shows.
 select pg_temp.seed_young_visits(2,41,'2026-10-05T06:00:00Z');
 select pg_temp.seed_ki();
