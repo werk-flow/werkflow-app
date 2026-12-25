@@ -31,19 +31,37 @@ const STATES = {
 
 export type PillState = keyof typeof STATES;
 
-/** A state in a word, with its family's symbol and colour. */
+/** A state in a word, with its family's symbol and colour. A label its place has no room for wraps. */
 export function StatusPill({ state, label }: { state: PillState; label: string }) {
   const { box, symbol, role, tone } = STATES[state];
   return (
     <View className={`rounded-sm ${box}`} style={styles.pill}>
-      {symbol && <Icon symbol={symbol} size={13} role={role} />}
-      <Text size="hint" weight="semibold" tone={tone}>
-        {label}
-      </Text>
+      {symbol && (
+        <View aria-hidden style={styles.symbol}>
+          <Icon symbol={symbol} size={13} role={role} />
+          {/* As high as one line at every text size, so the symbol stands beside the first. */}
+          <Text size="hint">{'\u200b'}</Text>
+        </View>
+      )}
+      <View style={styles.label}>
+        <Text size="hint" weight="semibold" tone={tone}>
+          {label}
+        </Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    flexShrink: 1,
+    maxWidth: '100%',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  symbol: { flexDirection: 'row', alignItems: 'center' },
+  label: { flexShrink: 1 },
 });
