@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
 import { matchesIfNoneMatch } from '@/lib/field-sync/if-none-match';
+import { refuseOutdatedApp } from '@/lib/field-sync/app-version';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { readFieldSyncToday } from '@/lib/field-sync/today';
@@ -24,6 +25,8 @@ function refuse(status: number, verdict: FieldSyncVerdict): NextResponse {
 }
 
 export async function GET(request: Request): Promise<NextResponse> {
+  const outdated = refuseOutdatedApp(request);
+  if (outdated) return outdated;
   try {
     const caller = await resolveFieldSyncContext(request);
     if (!caller.success) return refuse(caller.extra.status, caller.extra.verdict);

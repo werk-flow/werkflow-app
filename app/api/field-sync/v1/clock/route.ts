@@ -2,6 +2,7 @@ import { withReadRequest } from '@/lib/data/read-request-cache';
 import { ownClockSchema } from '@werkflow/contracts/own-clock';
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
 import { matchesIfNoneMatch } from '@/lib/field-sync/if-none-match';
+import { refuseOutdatedApp } from '@/lib/field-sync/app-version';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import { logError } from '@/lib/logging';
 import { readOwnClock } from '@/lib/time-tracking/own-clock-read';
@@ -18,6 +19,8 @@ function refuse(status: number, verdict: FieldSyncVerdict): NextResponse {
 }
 
 export async function GET(request: Request): Promise<NextResponse> {
+  const outdated = refuseOutdatedApp(request);
+  if (outdated) return outdated;
   return withReadRequest(request, async () => {
     try {
       const caller = await resolveFieldSyncContext(request);
