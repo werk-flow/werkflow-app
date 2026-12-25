@@ -956,6 +956,34 @@ test('a refresh that fails later keeps what stands in the fields of its group', 
   await expect(label).toHaveValue('Betriebsruhe');
 });
 
+test('one failed refresh behind two groups shows one notice, holds both with their drafts and leaves the rest', async ({
+  page,
+}) => {
+  await openGroups(page, 1280);
+  const main = page.getByRole('main');
+  const minutes = page.getByRole('textbox', { name: 'Automatische Schwelle (Minuten)' });
+  await minutes.fill('360');
+  await page.getByRole('textbox', { name: 'Bundesland' }).fill('Hessen');
+  await minutes.press('Enter');
+  await answerHeldWrite(page, 'unread');
+  const retry = main.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toHaveCount(1);
+  const held = main.locator('#pausenregel [inert], #feiertagskalender [inert]');
+  await expect(held).toHaveCount(2);
+  await expect(main.locator('[inert]')).toHaveCount(2);
+  await main.locator('#feiertagskalender form').dispatchEvent('submit');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ kind }) => kind))).toEqual([
+    'saveRule',
+  ]);
+  await page.getByLabel('Bezeichnung (optional)').press('Enter');
+  await expectHeldWrite(page, 'saveRule', 'addDay');
+  await answerHeldWrite(page, null);
+  await retry.click();
+  await expect(held).toHaveCount(0);
+  await expect(minutes).toHaveValue('360');
+  await expect(page.getByRole('textbox', { name: 'Bundesland' })).toHaveValue('Hessen');
+});
+
 test('an empty submit shows the whole first invalid field, its error included, above the docked save', async ({
   page,
 }) => {
