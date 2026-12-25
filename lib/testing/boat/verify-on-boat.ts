@@ -53,6 +53,8 @@ export const SNAPSHOT_NAME = 'werkflow-verify';
 const HOME = '/home/user';
 /** remote-verify.sh's exit code when setup failed before test:verify started. */
 const SETUP_FAILED = 90;
+/** Its exit code when a setup step ran out of time, which another machine may not. */
+const SETUP_TIMED_OUT = 91;
 /**
  * Groups whose medians measure this workstation's wall clock. Every other group may run on Boat:
  * lab groups count requests, payloads and renders, which repeat on any machine (CI gates on them),
@@ -721,6 +723,21 @@ async function startMachine(
   }
 }
 
+/**
+ * Some Boat machines read their disk many times slower than others, so a setup that ran out of time
+ * gets one more machine before the run gives Boat up (werk-flow/werkflow-planning#1264).
+ */
+export async function withSecondMachine(
+  attempt: () => Promise<BoatOutcome | 'setup timed out'>,
+): Promise<BoatOutcome> {
+  const first = await attempt();
+  if (first !== 'setup timed out') return first;
+  say('Setup ran out of time on this machine; the run starts once more on a new one.');
+  const second = await attempt();
+  if (second !== 'setup timed out') return second;
+  return { unavailable: 'the setup ran out of time on two Boat machines.' };
+}
+
 export async function runOnBoat(input: {
   args: readonly string[];
   repository: string;
@@ -743,44 +760,47 @@ export async function runOnBoat(input: {
   // packRun read the repository with git, so its .git entry exists.
   const form = lstatSync(join(repository, '.git')).isFile() ? 'linked' : 'main';
   const client = retryingStart(boatClient(input.key, boatBudget(input.use)), { signal, log: say });
-  const machine = await startMachine(client, repository, signal);
-  if ('unavailable' in machine) return machine;
-  return withMachine(
-    machine,
-    signal,
-    async (): Promise<BoatOutcome> => {
-      let code: number;
-      try {
-        signal.throwIfAborted();
-        await uploadRun(machine, { repository, folder, bundle: packed.bundle }, { signal, log: say });
-        signal.throwIfAborted();
-        const command = ['bash', '~/remote-verify.sh', repository, packed.head, form, ...args].map(
-          (word, index) => (index === 1 ? word : shellQuote(word)),
-        );
-        const result = await runScript(
-          machine,
-          command.join(' '),
-          { stdout: (text) => process.stdout.write(text), stderr: (text) => process.stderr.write(text) },
-          signal,
-        );
-        if (result.exitCode === SETUP_FAILED || result.oomKilled)
-          return {
-            unavailable: `the Boat machine ${result.oomKilled ? 'ran out of memory' : 'failed to set up'}.`,
-          };
-        await importResults(machine, { folder, repository }, { signal, log: say });
-        // The machine pruned only its copy of the archive; the workstation's shrinks as after a local run.
-        console.info(pruneRunArchive('prune'));
-        code = result.exitCode;
-        input.remoteExit?.(code);
-        if (changedInputs(before, captureInputSnapshot(repository)).length) {
-          console.error('Inputs changed during verification; this report cannot qualify acceptance.');
-          code = 1;
+  return withSecondMachine(async () => {
+    const machine = await startMachine(client, repository, signal);
+    if ('unavailable' in machine) return machine;
+    return withMachine(
+      machine,
+      signal,
+      async (): Promise<BoatOutcome | 'setup timed out'> => {
+        let code: number;
+        try {
+          signal.throwIfAborted();
+          await uploadRun(machine, { repository, folder, bundle: packed.bundle }, { signal, log: say });
+          signal.throwIfAborted();
+          const command = ['bash', '~/remote-verify.sh', repository, packed.head, form, ...args].map(
+            (word, index) => (index === 1 ? word : shellQuote(word)),
+          );
+          const result = await runScript(
+            machine,
+            command.join(' '),
+            { stdout: (text) => process.stdout.write(text), stderr: (text) => process.stderr.write(text) },
+            signal,
+          );
+          if (result.exitCode === SETUP_TIMED_OUT && !result.oomKilled) return 'setup timed out';
+          if (result.exitCode === SETUP_FAILED || result.oomKilled)
+            return {
+              unavailable: `the Boat machine ${result.oomKilled ? 'ran out of memory' : 'failed to set up'}.`,
+            };
+          await importResults(machine, { folder, repository }, { signal, log: say });
+          // The machine pruned only its copy of the archive; the workstation's shrinks as after a local run.
+          console.info(pruneRunArchive('prune'));
+          code = result.exitCode;
+          input.remoteExit?.(code);
+          if (changedInputs(before, captureInputSnapshot(repository)).length) {
+            console.error('Inputs changed during verification; this report cannot qualify acceptance.');
+            code = 1;
+          }
+          return code;
+        } catch (error) {
+          return unavailable(error, signal);
         }
-        return code;
-      } catch (error) {
-        return unavailable(error, signal);
-      }
-    },
-    packed.tested,
-  );
+      },
+      packed.tested,
+    );
+  });
 }
