@@ -80,7 +80,7 @@ function orTerm(term: string): (row: Row) => boolean {
   }
   const compare = comparators[operator];
   if (!compare) throw new Error(`The in-memory admin does not implement the "${operator}" or-filter.`);
-  return (row) => compare(...comparable(row[column], value));
+  return (row) => row[column] != null && compare(...comparable(row[column], value));
 }
 
 /** The comma-separated terms of a PostgREST filter list, keeping each `and(…)` group whole. */
@@ -172,7 +172,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this.compare(column, (field) => field === value);
   }
   neq(column: string, value: unknown): this {
-    return this.compare(column, (field) => field !== value);
+    return this.compare(column, (field) => field != null && field !== value);
   }
   is(column: string, value: unknown): this {
     return this.where((row) => (row[column] ?? null) === value);
@@ -180,12 +180,12 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   in(column: string, values: readonly unknown[]): this {
     return this.compare(column, (field) => values.includes(field));
   }
-  /** A null column fails the comparison, as in SQL; as text, `null` would sort after every date. */
+  /** A null column fails this and every other comparison, as in SQL; as text, `null` would sort after every date. */
   gte(column: string, value: string): this {
-    return this.compare(column, (field) => (field ?? null) !== null && String(field) >= value);
+    return this.compare(column, (field) => field != null && String(field) >= value);
   }
   lte(column: string, value: string): this {
-    return this.compare(column, (field) => String(field) <= value);
+    return this.compare(column, (field) => field != null && String(field) <= value);
   }
   /**
    * A dotted column filters the items of a seeded embedded array; it drops a parent row only when
@@ -208,10 +208,10 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     this.embedFilters.set(embedded, [...(this.embedFilters.get(embedded) ?? []), keep]);
   }
   lt(column: string, value: string): this {
-    return this.where((row) => String(row[column]) < value);
+    return this.where((row) => row[column] != null && String(row[column]) < value);
   }
   gt(column: string, value: string): this {
-    return this.where((row) => String(row[column]) > value);
+    return this.where((row) => row[column] != null && String(row[column]) > value);
   }
   /**
    * PostgREST's `match`, Postgres `~`, for patterns that read the same in JavaScript, and `ilike` with `%` as
@@ -456,7 +456,7 @@ async function runTimeEntryBatch(tables: InMemoryTables, name: string, args: Row
 }
 
 // update_time_entry applies the named fields of one entry of the
-// organization. Its own-entry refusal and its audit event run in SQL:
+// organization. Its permission check and its audit event run in SQL:
 // supabase/tests/own_time_entry_changes.sql.
 async function updateTimeEntry(tables: InMemoryTables, args: Row): Promise<QueryResult> {
   const changes = typeof args.p_changes === 'object' && args.p_changes !== null ? args.p_changes : {};
@@ -477,8 +477,9 @@ const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value : []);
 
 // save_time_entry_block applies the changes, removals and new breaks of one
 // person's recorded block, unless other time of the organization was written
-// since the caller read it. Its other refusals, its locks and its audit events
-// run in SQL: supabase/tests/time_entry_block_saves.sql.
+// since the caller read it. A new break's end takes the job of the work before
+// it. Its other refusals, its locks and its audit events run in SQL:
+// supabase/tests/time_entry_block_saves.sql.
 function saveTimeEntryBlock(tables: InMemoryTables, args: Row): QueryResult {
   const entries = (tables.time_entries ??= []);
   const revision = (tables.time_timeline_revisions ?? []).find(
@@ -495,13 +496,28 @@ function saveTimeEntryBlock(tables: InMemoryTables, args: Row): QueryResult {
   }
   const removed = Array.isArray(args.p_removed_ids) ? args.p_removed_ids : [];
   tables.time_entries = entries.filter((row) => !(block.includes(row) && removed.includes(row.id)));
+  const interruptedJob = (breakEnd: unknown): unknown =>
+    block
+      .filter(
+        (row) =>
+          ['clock_in', 'break_end'].includes(String(row.entry_type)) &&
+          !removed.includes(row.id) &&
+          !['rejected', 'pending_delete'].includes(String(row.status)) &&
+          Date.parse(String(row.timestamp)) < Date.parse(String(breakEnd)),
+      )
+      .sort(
+        (left, right) =>
+          Date.parse(String(left.timestamp)) - Date.parse(String(right.timestamp)) ||
+          Number(left.entry_type === 'clock_in') - Number(right.entry_type === 'clock_in'),
+      )
+      .at(-1)?.job_id ?? null;
   tables.time_entries.push(
     ...rowsOf(args.p_added).map((added) => ({
       id: crypto.randomUUID(),
       organization_id: args.p_organization_id,
       user_id: args.p_user_id,
       ...added,
-      job_id: null,
+      job_id: added.entry_type === 'break_end' ? interruptedJob(added.timestamp) : null,
       is_manual: true,
       status: 'approved',
       reviewed_by: args.p_actor_id,
