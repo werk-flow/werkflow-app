@@ -66,7 +66,7 @@ export const CORE_SELECTION: readonly { name: string; pattern: RegExp; groups: r
     // did not select the group, and the nightly turned red.
     name: 'Caller identity',
     pattern:
-      /^(lib\/auth\/identity-errors\.ts$|lib\/supabase\/(server|session-guard|fetch-with-timeout)\.ts$|lib\/data\/(cached|read-request-cache)\.ts$|lib\/org\/(action|page)-context\.ts$|lib\/field-sync\/caller\.ts$)/,
+      /^(lib\/auth\/identity-errors\.ts$|lib\/supabase\/(server|session-guard|fetch-with-timeout|admin)\.ts$|lib\/security\/same-origin\.ts$|lib\/data\/(cached|read-request-cache)\.ts$|lib\/org\/(action|page)-context\.ts$|lib\/field-sync\/caller\.ts$)/,
     groups: ['audit:security:caller-identity'],
   },
   {

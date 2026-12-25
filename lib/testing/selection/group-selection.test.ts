@@ -175,6 +175,8 @@ test('the critical journeys, the core table and the visual references are the wh
     ['lib/auth/identity-errors.ts', [...CRITICAL, account, caller, VISUAL]],
     ['lib/supabase/server.ts', [...CRITICAL, caller, VISUAL]],
     ['lib/supabase/session-guard.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/supabase/admin.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/security/same-origin.ts', [...CRITICAL, caller, VISUAL]],
     ['lib/org/action-context.ts', [...CRITICAL, caller, VISUAL]],
     ['lib/org/page-context.ts', [...CRITICAL, caller, VISUAL]],
     ['lib/field-sync/caller.ts', [...CRITICAL, caller, VISUAL]],
