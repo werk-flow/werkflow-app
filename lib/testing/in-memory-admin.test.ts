@@ -176,14 +176,43 @@ test('a ->> filter on a nested value is refused instead of answered differently 
   await expect(Promise.resolve(query)).rejects.toThrow('not modeled');
 });
 
-test('a filter two levels deep through single embeds is refused instead of emptying the outer one', async () => {
-  const query = createInMemoryAdmin({
-    jobs: [{ id: 'job', project: { id: 'project', client: { id: 'client', organization_id: 'other' } } }],
-  })
-    .from('jobs')
-    .select('id, project:projects(id, client:clients(id))')
-    .eq('project.client.organization_id', 'own');
-  await expect(Promise.resolve(query)).rejects.toThrow('not modeled');
+test('a filter below a single embed empties only the inner embed; `!inner` on the way takes the outer one along', async () => {
+  const read = async (select: string, column: string) => {
+    const { data } = await createInMemoryAdmin({
+      jobs: [
+        {
+          id: 'job',
+          project: {
+            id: 'project',
+            client: { id: 'client', organization_id: 'other' },
+            assigned: [
+              { id: 'own', organization_id: 'own' },
+              { id: 'foreign', organization_id: 'other' },
+            ],
+          },
+        },
+      ],
+    })
+      .from('jobs')
+      .select(select)
+      .eq(column, column.startsWith('project.client') ? 'own' : 'none');
+    return Array.isArray(data) ? data.map((row) => row.project) : data;
+  };
+  const client = 'project.client.organization_id';
+  const assigned = 'project.assigned.organization_id';
+
+  expect(await read('id, project:projects(id, client:clients(id))', client)).toMatchObject([
+    { id: 'project', client: null, assigned: [{ id: 'own' }, { id: 'foreign' }] },
+  ]);
+  expect(await read('id, project:projects(id, assigned:jobs(id))', assigned)).toMatchObject([
+    { id: 'project', client: { id: 'client' }, assigned: [] },
+  ]);
+  expect(await read('id, project:projects!inner(id, client:clients(id))', client)).toMatchObject([
+    { id: 'project', client: null },
+  ]);
+  expect(await read('id, project:projects(id, client:clients!inner(id))', client)).toEqual([null]);
+  expect(await read('id, project:projects(id, assigned:jobs!inner(id))', assigned)).toEqual([null]);
+  expect(await read('id, project:projects!inner(id, client:clients!inner(id))', client)).toEqual([]);
 });
 
 test('a filter on an embed the select names never drops its parent; an embedded ->> filter tests each item; an embed limit keeps its first items, [] when unseeded', async () => {
