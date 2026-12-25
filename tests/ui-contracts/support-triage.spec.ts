@@ -107,6 +107,56 @@ test('an unsaved answer survives „Original öffnen“ and the refresh it start
   await expect(answerField(page)).toHaveValue(ANSWER);
 });
 
+test('nothing of the original is on the page before the press, which brings its text, facts and files', async ({
+  page,
+}) => {
+  const fileName = 'Ablauf-der-Planung-mit-allen-Einzelschritten.pdf';
+  await page.evaluate((name) => {
+    const state = window.uiContractSupport;
+    state.original = {
+      ...state.original,
+      context: {
+        routeTemplate: '/kalender',
+        recentActions: [{ controlLabel: 'Speichern', routeTemplate: '/kalender' }],
+        clientErrors: [],
+        appVersion: '2026.11.02',
+        device: { platform: 'ios', browser: 'safari', viewport: { width: 390, height: 844 } },
+        offline: true,
+      },
+      attachments: [{ id: 'datei', fileName: name, mimeType: 'application/pdf', sizeBytes: 2048 }],
+    };
+    state.report = { ...state.report, attachmentCount: 1 };
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  }, fileName);
+  const main = page.getByRole('main');
+  await expect(main.getByText('dazu einen Anhang.')).toBeVisible();
+  const before = await main.evaluate((element) => element.outerHTML);
+  for (const secret of [ORIGINAL, fileName, 'Rita Melder', '2026.11.02'])
+    expect(before).not.toContain(secret);
+
+  await openOriginalButton(page).click();
+  await expect(main.getByText('Gemeldet von Rita Melder')).toBeFocused();
+  await expect(main.getByText(ORIGINAL)).toBeVisible();
+  await expect(main.getByText('1. „Speichern“ auf /kalender')).toBeVisible();
+  await expect(main.getByText('2026.11.02')).toBeVisible();
+
+  // Each download asks the server again; its refusal shows at the files.
+  await page.getByRole('button', { name: `„${fileName}“ herunterladen` }).click();
+  await expect(main.getByText('Diesen Anhang gibt es nicht mehr. Seine Frist ist abgelaufen.')).toBeVisible();
+});
+
+test('the page keeps its frame while it loads and shows no word of a report', async ({ page }) => {
+  await page.evaluate(() => {
+    window.uiContractSupport.loading = true;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: 'Meldungen' })).toHaveAttribute('href', '/support');
+  await expect(main.getByText('Bei [Kunde] speichert der Auftrag nicht.')).toHaveCount(0);
+  await expect(main.getByText('Muster Haustechnik GmbH')).toHaveCount(0);
+  await expect(main.getByRole('button')).toHaveCount(0);
+});
+
 test('an opening whose request fails says so and shows nothing of the original', async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractSupport.failNextRequest = true;

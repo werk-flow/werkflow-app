@@ -3,9 +3,8 @@
 import { createContext, useContext, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 
 import { AutomaticAnswerBadge } from '@/components/problem-reports/automatic-answer-badge';
+import { FormBody, FormPair } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -25,7 +24,7 @@ import {
   type SupportReport,
 } from '@/lib/problem-reports/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { NOT_SORTED } from './report-labels';
+import { NOT_SORTED, REPORT_PAGE } from './report-labels';
 
 // Support's triage of one report: status, bucket, assignee and the answer
 // the reporter reads. A save sends only the fields that differ from the
@@ -35,6 +34,7 @@ import { NOT_SORTED } from './report-labels';
 // when someone else changed that field since. The page then shows what is
 // saved under the field, keeps the edit, and the next press saves over it.
 
+const WORDS = REPORT_PAGE.triage;
 const RESPONSE_ID = 'support-triage-response';
 const NO_BUCKET = 'ohne';
 
@@ -110,8 +110,8 @@ type TriageFieldsProps = {
 function TriageFields({ report, draft, notes, onChange, disabled, responseError }: TriageFieldsProps) {
   return (
     <>
-      <div className="grid gap-4">
-        <Field label="Status" description={notes.status}>
+      <FormPair>
+        <Field density="form" label={WORDS.status} description={notes.status}>
           <Select value={draft.status} disabled={disabled} onValueChange={(status) => onChange({ status })}>
             <SelectTrigger>
               <SelectValue />
@@ -125,7 +125,7 @@ function TriageFields({ report, draft, notes, onChange, disabled, responseError 
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Einordnung" description={notes.bucket}>
+        <Field density="form" label={WORDS.bucket} description={notes.bucket}>
           <Select value={draft.bucket} disabled={disabled} onValueChange={(bucket) => onChange({ bucket })}>
             <SelectTrigger>
               <SelectValue />
@@ -140,8 +140,8 @@ function TriageFields({ report, draft, notes, onChange, disabled, responseError 
             </SelectContent>
           </Select>
         </Field>
-      </div>
-      <Field label="Zuständig" description={notes.assigneeId}>
+      </FormPair>
+      <Field density="form" label={WORDS.assignee} description={notes.assigneeId}>
         <SearchableSelect
           value={draft.assigneeId}
           onChange={(assigneeId) => onChange({ assigneeId })}
@@ -154,17 +154,15 @@ function TriageFields({ report, draft, notes, onChange, disabled, responseError 
         />
       </Field>
       <Field
+        density="form"
         label={
           <>
-            Antwort an die Person
-            {report.responseByAgent ? <AutomaticAnswerBadge className="ml-2 align-middle" /> : null}
+            {WORDS.response}
+            {report.responseByAgent ? <AutomaticAnswerBadge /> : null}
           </>
         }
         htmlFor={RESPONSE_ID}
-        description={
-          notes.response ??
-          'Sie liest das in „Meine Meldungen“, zum Beispiel „Behoben, ab morgen live“ oder warum es so bleibt.'
-        }
+        description={notes.response ?? WORDS.responseHint}
         error={responseError}
       >
         <Textarea
@@ -327,22 +325,31 @@ export function SupportTriageForm({ report }: { report: SupportReport }) {
     void save({ reportId: report.id, changes, expected });
   };
 
-  // The fields rest from the press until the saved report is on screen.
+  // The fields rest, and the button keeps its spinner, from the press until the saved report is on screen.
   const busy = isPending || isSettling;
   return (
-    <form onSubmit={submit} className="space-y-4" aria-busy={busy}>
-      <TriageFields
-        report={report}
-        draft={draft}
-        notes={notes}
-        onChange={change}
-        disabled={busy}
-        responseError={responseError}
-      />
-      <ErrorText>{error}</ErrorText>
-      <Button type="submit" pending={isPending} disabled={busy}>
-        Speichern
-      </Button>
-    </form>
+    <FormBody
+      state={{
+        kind: 'ready',
+        sections: [
+          {
+            title: WORDS.title,
+            fields: (
+              <TriageFields
+                report={report}
+                draft={draft}
+                notes={notes}
+                onChange={change}
+                disabled={busy}
+                responseError={responseError}
+              />
+            ),
+          },
+        ],
+        onSubmit: submit,
+        submit: { label: WORDS.submit, pending: busy },
+        error,
+      }}
+    />
   );
 }

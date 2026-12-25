@@ -32,5 +32,14 @@
     "components/loading-states/ki-page-skeleton.tsx"
   ],
   "employee-ki-start-leer": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"]
+  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
+  "support-meldung": [
+    "app/(support)/support/meldungen/[reportId]/page.tsx",
+    "app/(support)/support/meldungen/[reportId]/loading.tsx",
+    "components/loading-states/support-report-skeleton.tsx",
+    "components/support/report-context.tsx",
+    "components/support/support-original-section.tsx",
+    "components/support/support-report-detail.tsx",
+    "components/support/support-triage-form.tsx"
+  ]
 }

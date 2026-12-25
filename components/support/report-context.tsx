@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react';
+
+import { MetadataSection } from '@/components/shared/metadata-section';
 import type { ScrubbedProblemReportContext } from '@/lib/problem-reports/schemas';
 
 // The device capture of a report, on its page and with its original.
@@ -22,6 +25,46 @@ const BROWSER_LABELS: Record<string, string> = {
   andere: 'anderer Browser',
 };
 
+const LABELS = ['Seite', 'Gerät', 'App-Version', 'Verbindung', 'Letzte Schritte', 'Fehler'] as const;
+type ContextValues = Record<(typeof LABELS)[number], ReactNode>;
+
+function contextValues(context: ScrubbedProblemReportContext): ContextValues {
+  const { platform, browser, viewport } = context.device;
+  return {
+    Seite: context.routeTemplate,
+    Gerät: `${DEVICE_LABELS[platform]}, ${BROWSER_LABELS[browser]}, ${viewport.width} × ${viewport.height}`,
+    'App-Version': context.appVersion ?? <span className="text-muted-foreground">{REMOVED}</span>,
+    Verbindung: context.offline ? 'offline' : 'online',
+    'Letzte Schritte':
+      context.recentActions.length === 0 ? (
+        'keine aufgezeichnet'
+      ) : (
+        <ol>
+          {context.recentActions.map((action, index) => (
+            <li key={index}>
+              {index + 1}. {action.controlLabel ? `„${action.controlLabel}“ auf ` : ''}
+              {action.routeTemplate}
+            </li>
+          ))}
+        </ol>
+      ),
+    Fehler:
+      context.clientErrors.length === 0 ? (
+        'keine aufgezeichnet'
+      ) : (
+        <ul>
+          {context.clientErrors.map((clientError, index) => (
+            <li key={index}>
+              {[clientError.name, clientError.code, clientError.digest].filter(Boolean).join(' · ') ||
+                REMOVED}{' '}
+              auf {clientError.routeTemplate}
+            </li>
+          ))}
+        </ul>
+      ),
+  };
+}
+
 /**
  * What the reporter's device captured: the original capture, or the scrubbed
  * one, where the app version and an error's name may be removed.
@@ -29,56 +72,28 @@ const BROWSER_LABELS: Record<string, string> = {
 export function ReportContext({ context }: { context: ScrubbedProblemReportContext | null }) {
   if (!context)
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-action text-muted-foreground">
         Telefonisch aufgenommen: Zu dieser Meldung gibt es keine Angaben vom Gerät.
       </p>
     );
+  const values = contextValues(context);
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-      <dt className="text-muted-foreground">Seite</dt>
-      <dd className="break-words">{context.routeTemplate}</dd>
-      <dt className="text-muted-foreground">Gerät</dt>
-      <dd>
-        {DEVICE_LABELS[context.device.platform]}, {BROWSER_LABELS[context.device.browser]},{' '}
-        {context.device.viewport.width} × {context.device.viewport.height}
-      </dd>
-      <dt className="text-muted-foreground">App-Version</dt>
-      <dd className={context.appVersion === null ? 'text-muted-foreground' : 'break-words'}>
-        {context.appVersion ?? REMOVED}
-      </dd>
-      <dt className="text-muted-foreground">Verbindung</dt>
-      <dd>{context.offline ? 'offline' : 'online'}</dd>
-      <dt className="text-muted-foreground">Letzte Schritte</dt>
-      <dd>
-        {context.recentActions.length === 0 ? (
-          'keine aufgezeichnet'
-        ) : (
-          <ol className="list-decimal space-y-0.5 pl-5">
-            {context.recentActions.map((action, index) => (
-              <li key={index} className="break-words">
-                {action.controlLabel ? `„${action.controlLabel}“ auf ` : ''}
-                <span>{action.routeTemplate}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </dd>
-      <dt className="text-muted-foreground">Fehler</dt>
-      <dd>
-        {context.clientErrors.length === 0 ? (
-          'keine aufgezeichnet'
-        ) : (
-          <ul className="space-y-0.5">
-            {context.clientErrors.map((clientError, index) => (
-              <li key={index} className="break-words">
-                {[clientError.name, clientError.code, clientError.digest].filter(Boolean).join(' · ') ||
-                  REMOVED}{' '}
-                auf {clientError.routeTemplate}
-              </li>
-            ))}
-          </ul>
-        )}
-      </dd>
-    </dl>
+    <MetadataSection
+      variant="compact"
+      isEditable={false}
+      fields={LABELS.map((label) => ({ label, value: values[label] }))}
+    />
+  );
+}
+
+/** The same facts while the report loads. */
+export function ReportContextSkeleton() {
+  return (
+    <MetadataSection
+      variant="compact"
+      loading
+      isEditable={false}
+      fields={LABELS.map((label) => ({ label, value: null }))}
+    />
   );
 }

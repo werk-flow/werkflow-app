@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react';
 
+import { SupportReportPageSkeleton } from '@/components/loading-states/support-report-skeleton';
 import { SupportReportDetail } from '@/components/support/support-report-detail';
 import { TriageDraftProvider } from '@/components/support/support-triage-form';
 import { BannerProvider } from '@/components/ui/banner';
@@ -10,6 +11,7 @@ import type {
 } from '@/lib/problem-reports/schemas';
 import type {
   ProblemReportFileUploadTicketResult,
+  ProblemReportOriginal,
   ProblemReportOriginalResult,
   SubmitProblemReportResult,
   SupportReport,
@@ -29,6 +31,10 @@ export const SUPPORT_CONTRACT_ORIGINAL = 'Bei Familie Beispiel speichert der Auf
 type SupportContractState = {
   /** The report the next route refresh brings. */
   report: SupportReport;
+  /** What „Original öffnen“ answers. */
+  original: ProblemReportOriginal;
+  /** The next route refresh shows the page as it loads. */
+  loading: boolean;
   /** The next action call fails as a lost connection does, before any answer. */
   failNextRequest: boolean;
   /** The next route refresh fails its read, and the page shows the retry in place of the report. */
@@ -48,6 +54,13 @@ window.uiContractSupportFilings = [];
 window.uiContractSupport = {
   failNextRequest: false,
   failNextRead: false,
+  loading: false,
+  original: {
+    description: SUPPORT_CONTRACT_ORIGINAL,
+    reporterName: 'Rita Melder',
+    context: null,
+    attachments: [],
+  },
   report: {
     id: '33500000-0000-4000-8000-000000000020',
     number: 7,
@@ -134,15 +147,7 @@ export async function openProblemReportOriginal(): Promise<ProblemReportOriginal
       ...state.report.history,
     ],
   };
-  return {
-    success: true,
-    original: {
-      description: SUPPORT_CONTRACT_ORIGINAL,
-      reporterName: 'Rita Melder',
-      context: null,
-      attachments: [],
-    },
-  };
+  return { success: true, original: state.original };
 }
 
 export async function openProblemReportAttachment(): Promise<ActionResult<{ url: string }>> {
@@ -154,8 +159,10 @@ export async function openProblemReportAttachment(): Promise<ActionResult<{ url:
 export function SupportTriageContractFixture(): ReactElement {
   const [report, setReport] = useState(() => window.uiContractSupport.report);
   const [readFailed, setReadFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
   useEffect(() => {
     const adopt = (): void => {
+      setLoading(window.uiContractSupport.loading);
       setReadFailed(window.uiContractSupport.failNextRead);
       window.uiContractSupport.failNextRead = false;
       setReport(window.uiContractSupport.report);
@@ -169,7 +176,9 @@ export function SupportTriageContractFixture(): ReactElement {
       <main>
         <h1>Komponentenverträge</h1>
         <TriageDraftProvider>
-          {readFailed ? (
+          {loading ? (
+            <SupportReportPageSkeleton />
+          ) : readFailed ? (
             <p>Die Meldung konnte nicht geladen werden.</p>
           ) : (
             <SupportReportDetail report={report} />

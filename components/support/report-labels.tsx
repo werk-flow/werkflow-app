@@ -12,6 +12,31 @@ import type { SupportQueueEntry } from '@/lib/problem-reports/types';
 /** A report no bucket was chosen for yet. */
 export const NOT_SORTED = 'Nicht eingeordnet';
 
+/** Where a support page stands: its area, and the queue every other page leads back to. */
+export const SUPPORT_AREA = 'WerkFlow Support';
+export const SUPPORT_QUEUE_TITLE = 'Meldungen';
+export const SUPPORT_QUEUE_CRUMB = { label: SUPPORT_QUEUE_TITLE, href: '/support' } as const;
+
+/** The words of a report's page that its loading state measures or shows. */
+export const REPORT_PAGE = {
+  fallback: 'Meldung',
+  refresh: 'Meldung aktualisieren',
+  facts: 'Angaben vom Gerät',
+  original: 'Original',
+  openOriginal: 'Original öffnen',
+  history: 'Verlauf',
+  triage: {
+    title: 'Bearbeitung',
+    submit: 'Speichern',
+    status: 'Status',
+    bucket: 'Einordnung',
+    assignee: 'Zuständig',
+    response: 'Antwort an die Person',
+    responseHint:
+      'Sie liest das in „Meine Meldungen“, zum Beispiel „Behoben, ab morgen live“ oder warum es so bleibt.',
+  },
+} as const;
+
 export function BucketBadge({ bucket }: { bucket: SupportQueueEntry['bucket'] }) {
   if (bucket === null) return <span className="text-sm text-muted-foreground">{NOT_SORTED}</span>;
   return (

@@ -75,7 +75,7 @@ const OUTSIDE_SHELL_DETAIL_PAGES: readonly (Omit<DetailPage, 'route'> & { route:
   {
     route: '/support/meldungen/[reportId]',
     pages: ['components/support/support-report-detail.tsx'],
-    skeleton: 'components/loading-states/support-page-skeletons.tsx',
+    skeleton: 'components/loading-states/support-report-skeleton.tsx',
   },
 ];
 const ALL_DETAIL_PAGES = [...DETAIL_PAGES, ...OUTSIDE_SHELL_DETAIL_PAGES];

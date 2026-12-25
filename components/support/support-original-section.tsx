@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 
+import { RecordRow } from '@/components/shared/record-rows';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
@@ -18,12 +19,15 @@ import {
 } from '@/lib/problem-reports/support-actions';
 import { supportFailureMessage } from '@/lib/problem-reports/support-messages';
 import type { ProblemReportOriginal, SupportReport } from '@/lib/problem-reports/types';
+import { focusOnMount } from '@/lib/ui/focus-on-mount';
 
 import { ReportContext } from './report-context';
+import { REPORT_PAGE } from './report-labels';
 
 // The original evidence of one report. Nothing of it is on the page until
 // support presses „Original öffnen“; the server writes each opening into the
-// report's history before it answers.
+// report's history before it answers. The blocks take their distance from the
+// record page's section (`stacked`).
 
 const ORIGINALS_DELETED = 'Das Original ist nach seiner Frist gelöscht.';
 
@@ -74,31 +78,37 @@ function OriginalAttachments({
     });
   };
   return (
-    <div className="space-y-2">
-      <ul className="divide-y rounded-lg border">
+    <>
+      <ul className="divide-y">
         {attachments.map((file) => (
-          <li key={file.id} className="flex flex-wrap items-center gap-2 py-1.5 pr-2 pl-3 text-sm">
-            <span className="min-w-0 flex-1 break-words">
-              {file.fileName}{' '}
-              <span className="text-muted-foreground">({formatFileSize(file.sizeBytes)})</span>
-            </span>
-            <InlinePending active={busy.isBusy(file.id)} label="Anhang wird geöffnet" />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy.isBusy(file.id)}
-              aria-label={`„${file.fileName}“ herunterladen`}
-              onClick={() => open(file.id)}
-            >
-              <Download />
-              Herunterladen
-            </Button>
+          <li key={file.id}>
+            <RecordRow
+              kind="file"
+              icon={file.mimeType.startsWith('image/') ? 'photo' : 'document'}
+              title={file.fileName}
+              meta={formatFileSize(file.sizeBytes)}
+              actions={
+                <>
+                  <InlinePending active={busy.isBusy(file.id)} label="Anhang wird geöffnet" />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy.isBusy(file.id)}
+                    aria-label={`„${file.fileName}“ herunterladen`}
+                    onClick={() => open(file.id)}
+                  >
+                    <Download />
+                    Herunterladen
+                  </Button>
+                </>
+              }
+            />
           </li>
         ))}
       </ul>
       <ErrorText>{error}</ErrorText>
-    </div>
+    </>
   );
 }
 
@@ -110,7 +120,7 @@ export function SupportOriginalSection({ report }: { report: SupportReport }) {
 
   if (report.originalsDeleted || (opened && opened.original === null))
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-action text-muted-foreground">
         {ORIGINALS_DELETED}{' '}
         {report.scrubbedDescription === null
           ? 'Es bleibt der Verlauf.'
@@ -137,8 +147,8 @@ export function SupportOriginalSection({ report }: { report: SupportReport }) {
       }
     };
     return (
-      <div className="space-y-3">
-        <p className="text-sm text-muted-foreground">
+      <>
+        <p className="text-action text-muted-foreground">
           {originalSummary(report.attachmentCount)} Jedes Öffnen steht mit deinem Namen im Verlauf.
         </p>
         <ErrorText>{error}</ErrorText>
@@ -149,22 +159,21 @@ export function SupportOriginalSection({ report }: { report: SupportReport }) {
           disabled={isPending}
           onClick={() => void open()}
         >
-          Original öffnen
+          {REPORT_PAGE.openOriginal}
         </Button>
-      </div>
+      </>
     );
   }
   return (
-    <div className="space-y-4">
-      <p className="text-sm">
+    <>
+      {/* The pressed button is gone: the keyboard goes on at the first line it brought. */}
+      <p ref={focusOnMount} tabIndex={-1} className="outline-none">
         <span className="text-muted-foreground">Gemeldet von </span>
-        <span className="font-medium">{original.reporterName}</span>
+        {original.reporterName}
       </p>
-      <p className="rounded-lg border bg-panel p-3 text-sm break-words whitespace-pre-wrap">
-        {original.description}
-      </p>
+      <p className="whitespace-pre-wrap">{original.description}</p>
       <ReportContext context={original.context} />
       <OriginalAttachments reportId={report.id} attachments={original.attachments} onOpened={refresh} />
-    </div>
+    </>
   );
 }
