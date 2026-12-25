@@ -37,7 +37,8 @@ import { createPerformancePage, settleLiveShell } from './performance-steps';
 // page whose live shell has joined, runs the real user action, waits for the
 // usable result, and ends when a loaded document's live shell has confirmed
 // and caught up and the page is quiet again: settled, no request in flight,
-// and none for QUIET_MS, so the Realtime echo of the step's own write lands
+// and none for QUIET_MS. A step that saves first waits for the live change of
+// its own save (`ownChange` in lab-steps.ts), so the reads that follow it are
 // inside the window. One record per step goes to lab-counts.ndjson in the run
 // directory; the runner compares it with the reviewed references.
 //
@@ -48,8 +49,10 @@ import { createPerformancePage, settleLiveShell } from './performance-steps';
 // with the reason; it only shrinks.
 
 const REPOSITORY_ROOT = resolve(__dirname, '../../..');
-/** Longer than the Realtime debounce plus the observed delivery of the actor's own echo. */
+/** Longer than a running save holds its own echo (lib/realtime/own-writes.ts) plus the Realtime debounce. */
 const QUIET_MS = 2_000;
+/** Ten times the usual delivery of a save's own live change, and past the live target (LIVE_TARGET_MS). */
+const OWN_CHANGE_TIMEOUT_MS = 5_000;
 const QUIET_TIMEOUT_MS = 30_000;
 const IDLE_FRAMES = 180;
 /** Per-step diagnosis in the run directory; never compared, never a reference. */
@@ -309,6 +312,34 @@ async function takeWhenQuiet<Taken extends { moving: string | null }>(
   return clean.taken;
 }
 
+/**
+ * Waits for the live change of the step's own save. Without it the step has measured only a part of
+ * its work, so it fails. A change committed before the step, such as a seeded row that arrives late, is
+ * not the step's own. `savedSince` is this process's clock, the commit time the database's: the lab
+ * runs against the local stack, whose container uses this machine's kernel clock (on macOS its VM
+ * follows the host). The failure prints each change's delay, so clocks that disagree show.
+ */
+async function ownChangeArrived(
+  network: LabNetwork,
+  stepId: string,
+  table: string,
+  savedSince: number,
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        network.changed(table, savedSince)
+          ? 'arrived'
+          : `missing; in this step the channel said: ${network.channel().join('; ') || 'nothing'}`,
+      {
+        message: `${stepId}: the live change of its own save in ${table} arrives within ${OWN_CHANGE_TIMEOUT_MS} ms of the usable result`,
+        timeout: OWN_CHANGE_TIMEOUT_MS,
+        intervals: [100],
+      },
+    )
+    .toBe('arrived');
+}
+
 /** Lets the page sit for IDLE_FRAMES animation frames, about three seconds: the trigger of an idle step. */
 export async function idleFrames(page: Page): Promise<void> {
   await page.evaluate(
@@ -386,6 +417,7 @@ export async function recordLabStep(
   await expect(options.usable).toBeVisible({ timeout: 30_000 });
   const wallClockMs = Date.now() - started;
   await markUsable(page);
+  if (step.ownChange) await ownChangeArrived(network, stepId, step.ownChange, started);
   // A loaded document's database listener can confirm up to
   // POSTGRES_CONFIRMATION_TIMEOUT_MS (lib/realtime/channel-subscription.ts)
   // after join, past QUIET_MS, and only then starts the join catch-up. Every
@@ -395,8 +427,9 @@ export async function recordLabStep(
     const engine = await engineCounts(cdp);
     const moment = await readPageMoment(page);
     const traffic = network.read();
+    const channel = network.channel();
     const mark = await backend.mark(`${stepId}-end-${Date.now()}`);
-    return { moving: movedSince(quietActivity, moment, network), engine, moment, traffic, mark };
+    return { moving: movedSince(quietActivity, moment, network), engine, moment, traffic, channel, mark };
   });
   page.off('domcontentloaded', onDocument);
   // A dialog opened before the live shell settled holds the views' catch-up;
@@ -470,7 +503,7 @@ export async function recordLabStep(
   for (const request of backendRequests) backendByPath[request] = (backendByPath[request] ?? 0) + 1;
   appendFileSync(
     resolve(directory, LAB_DIAGNOSIS),
-    `${JSON.stringify({ stepId, routeRenders: traffic.routeRenderRequests, sequence: traffic.sequence, longTaskMs: Math.round(probe.longTaskMs), mainThreadMs: Math.round((end.engine.taskSeconds - start.engine.taskSeconds) * 1000), backendByPath, missingRows: traffic.missingRows, duplicateReads: traffic.duplicateReads, otherGatewayClients: gatewayWindow.foreign })}\n`,
+    `${JSON.stringify({ stepId, routeRenders: traffic.routeRenderRequests, sequence: traffic.sequence, channel: end.channel, longTaskMs: Math.round(probe.longTaskMs), mainThreadMs: Math.round((end.engine.taskSeconds - start.engine.taskSeconds) * 1000), backendByPath, missingRows: traffic.missingRows, duplicateReads: traffic.duplicateReads, otherGatewayClients: gatewayWindow.foreign })}\n`,
   );
   // A repeat of the same answer is a read the app did not need, whatever the step's references allow.
   if (traffic.duplicateReads.length)

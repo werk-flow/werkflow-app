@@ -1,3 +1,5 @@
+import type { RealtimeTable } from '../realtime/tables';
+
 /**
  * Registry of lab steps (docs/technical/performance.md). A lab step is one
  * user action of a journey (lib/testing/journeys.ts), recorded on the typical
@@ -41,9 +43,15 @@ export const LAB_METRICS = [
 
 export type LabMetric = (typeof LAB_METRICS)[number];
 export type LabRole = 'admin' | 'buero' | 'employee';
-type LabStepKind = 'cold-load' | 'navigation' | 'mutation' | 'idle';
+/**
+ * A step that saves names the table of its own save's live change: the recorder ends the step only
+ * after that change arrived, so the reads that follow it are counted.
+ */
+type LabStepKind =
+  | { readonly kind: 'mutation'; readonly ownChange: RealtimeTable }
+  | { readonly kind: 'cold-load' | 'navigation' | 'idle'; readonly ownChange?: never };
 
-export type LabStep = {
+type LabStepContract = {
   readonly id: string;
   /** Bump when the step's trigger or usable result changes meaning; old references stop applying. */
   readonly version: number;
@@ -51,7 +59,6 @@ export type LabStep = {
   readonly role: LabRole;
   /** The lab spec whose test records the step. */
   readonly file: string;
-  readonly kind: LabStepKind;
   readonly viewport: { readonly width: number; readonly height: number };
   /** CDP CPU throttling rate: 4 stands for a mid-range phone. Counts do not depend on it; long tasks do. */
   readonly cpuThrottle: 1 | 4;
@@ -61,6 +68,10 @@ export type LabStep = {
   readonly comparison: 'required' | 'calibrating';
   readonly description: string;
 };
+
+export type LabStep = LabStepContract & LabStepKind;
+
+type LabStepInput = Pick<LabStepContract, 'id' | 'journey' | 'budgets' | 'description'> & LabStepKind;
 
 export const LAB_SPEC_DIRECTORY = 'tests/audit/lab/';
 const FIELD_SPEC = `${LAB_SPEC_DIRECTORY}field.spec.ts`;
@@ -73,7 +84,7 @@ const SAVE = { routeRenders: 1 } as const;
 /** A navigation renders the destination once and saves nothing. */
 const NAVIGATION = { routeRenders: 1, actionRoundTrips: 0 } as const;
 
-function fieldStep(input: Pick<LabStep, 'id' | 'journey' | 'kind' | 'budgets' | 'description'>): LabStep {
+function fieldStep(input: LabStepInput): LabStep {
   return {
     ...input,
     version: 1,
@@ -85,9 +96,7 @@ function fieldStep(input: Pick<LabStep, 'id' | 'journey' | 'kind' | 'budgets' | 
   };
 }
 
-function officeStep(
-  input: Pick<LabStep, 'id' | 'journey' | 'kind' | 'budgets' | 'description'> & { role?: LabRole },
-): LabStep {
+function officeStep(input: LabStepInput & { role?: LabRole }): LabStep {
   const { role = 'buero', ...rest } = input;
   return {
     ...rest,
@@ -119,6 +128,7 @@ export const LAB_STEPS: readonly LabStep[] = [
     id: 'lab.field.checklist-tick',
     journey: 'field.checklist.tick',
     kind: 'mutation',
+    ownChange: 'job_instruction_items',
     budgets: SAVE,
     description: 'The field worker ticks an instruction done and the row shows it confirmed.',
   }),
@@ -126,6 +136,7 @@ export const LAB_STEPS: readonly LabStep[] = [
     id: 'lab.field.evidence-add',
     journey: 'field.evidence.add',
     kind: 'mutation',
+    ownChange: 'work_artifacts',
     budgets: SAVE,
     description: 'The field worker saves a new Arbeitsnachweis and the work pack lists it confirmed.',
   }),
@@ -133,6 +144,7 @@ export const LAB_STEPS: readonly LabStep[] = [
     id: 'lab.field.clock-in',
     journey: 'field.clock',
     kind: 'mutation',
+    ownChange: 'time_entries',
     budgets: SAVE,
     description:
       'The field worker starts work in the clock sheet and the clock shows the saved running state.',
@@ -149,6 +161,7 @@ export const LAB_STEPS: readonly LabStep[] = [
     id: 'lab.field.clock-out',
     journey: 'field.clock',
     kind: 'mutation',
+    ownChange: 'time_entries',
     budgets: SAVE,
     description: 'The field worker ends the recording and the clock shows the saved stopped state.',
   }),
@@ -185,6 +198,7 @@ export const LAB_STEPS: readonly LabStep[] = [
     id: 'lab.office.job-create',
     journey: 'office.job.create',
     kind: 'mutation',
+    ownChange: 'jobs',
     budgets: SAVE,
     description: 'The office saves a new job in the create dialog and the list shows the confirmed row.',
   }),
@@ -200,6 +214,7 @@ export const LAB_STEPS: readonly LabStep[] = [
     id: 'lab.office.visit-move',
     journey: 'office.calendar.move',
     kind: 'mutation',
+    ownChange: 'planning_occurrences',
     budgets: {},
     description: "The office drops a visit on another person's Plantafel cell and the move is confirmed.",
   }),
@@ -207,6 +222,7 @@ export const LAB_STEPS: readonly LabStep[] = [
     id: 'lab.office.time-approve',
     journey: 'office.time.approve',
     kind: 'mutation',
+    ownChange: 'time_entries',
     budgets: SAVE,
     description: 'The office approves an open time submission and the approval list confirms it.',
   }),

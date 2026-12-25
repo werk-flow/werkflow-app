@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { CDPSession } from '@playwright/test';
+import { z } from 'zod';
 
 import { JOIN_CATCH_UP, READ_CAUSE_HEADER } from '../../../lib/realtime/read-cause';
 import {
@@ -20,6 +21,10 @@ import { classifyRouteRequest, rendersRoute } from '../../../lib/testing/route-r
 // header value or query value other than the background-read kind and the
 // fixed read-cause value is kept. A GET's URL and JSON body are kept only as
 // one digest, which finds a read that brought the same answer twice.
+//
+// It also hears what the live channel told the page. Only received frames are read, never a sent one:
+// a join carries the user's token. Of a frame only the fields of the two schemas below are kept, so no
+// row content, id, topic or message text.
 
 type Tracked = {
   shape: string;
@@ -40,6 +45,44 @@ type Tracked = {
   /** Why the row count of a JSON body is missing: the body could not be read or parsed. */
   rowsMissing: string | null;
 };
+
+/** The database listener's answer: the channel is confirmed, or the subscription failed. */
+const listenerFrame = z.object({
+  event: z.literal('system'),
+  payload: z.object({ extension: z.literal('postgres_changes'), status: z.enum(['ok', 'error']) }),
+});
+const changeFrame = z.object({
+  event: z.literal('postgres_changes'),
+  payload: z.object({
+    data: z.object({
+      table: z.string(),
+      type: z.enum(['INSERT', 'UPDATE', 'DELETE']),
+      commit_timestamp: z.iso.datetime({ offset: true }),
+    }),
+  }),
+});
+const channelFrame = z.discriminatedUnion('event', [listenerFrame, changeFrame]);
+
+type ChannelMessage = { at: number } & (
+  | { said: 'confirmed' | 'error' }
+  | { said: 'INSERT' | 'UPDATE' | 'DELETE'; table: string; committedAt: number }
+);
+
+/** What the channel said in a text frame; null for a heartbeat, a join reply or another socket's text. */
+function channelMessage(text: string, at: number): ChannelMessage | null {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Not the channel's: every text frame of Realtime is JSON.
+    return null;
+  }
+  const { data: frame } = channelFrame.safeParse(body);
+  if (!frame) return null;
+  if (frame.event === 'system') return { at, said: frame.payload.status === 'ok' ? 'confirmed' : 'error' };
+  const { table, type, commit_timestamp } = frame.payload.data;
+  return { at, said: type, table, committedAt: Date.parse(commit_timestamp) };
+}
 
 type LabNetworkRead = {
   requests: number;
@@ -66,10 +109,14 @@ type LabNetworkRead = {
 export type LabNetwork = {
   reset: () => void;
   inFlight: () => string[];
-  /** Milliseconds since the last request started, received data or ended. */
+  /** Milliseconds since the last request started, received data or ended, or the last row change arrived. */
   quietForMs: () => number;
-  /** Changes whenever a request starts, receives data or ends. */
+  /** Changes whenever a request starts, receives data or ends, or the channel delivers a row change. */
   activity: () => number;
+  /** Whether the channel delivered a change of `table` that was committed at `since` or later. */
+  changed: (table: string, since: number) => boolean;
+  /** What the channel said since the reset, each with its milliseconds since then. */
+  channel: () => string[];
   read: () => LabNetworkRead;
 };
 
@@ -95,6 +142,7 @@ function rowsOf(text: string): { rows: number | null; missing: string | null } {
 
 export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promise<LabNetwork> {
   let tracked = new Map<string, Tracked>();
+  let messages: ChannelMessage[] = [];
   let lastActivity = Date.now();
   let resetAt = lastActivity;
   let activity = 0;
@@ -189,17 +237,35 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
     entry.failed = true;
     entry.finished = true;
   });
+  cdp.on('Network.webSocketFrameReceived', (event) => {
+    const message = channelMessage(event.response.payloadData, Date.now());
+    if (!message) return;
+    messages.push(message);
+    // The reads that follow a change wait out the Realtime debounce, so the quiet time starts here.
+    if ('table' in message) touch();
+  });
   await cdp.send('Network.enable');
 
   return {
     reset: () => {
       tracked = new Map();
+      messages = [];
       touch();
       resetAt = lastActivity;
     },
     inFlight: () => [...tracked.values()].filter((entry) => !entry.finished).map((entry) => entry.shape),
     quietForMs: () => (pending.size ? 0 : Date.now() - lastActivity),
     activity: () => activity,
+    changed: (table, since) =>
+      messages.some(
+        (message) => 'table' in message && message.table === table && message.committedAt >= since,
+      ),
+    channel: () =>
+      messages.map((message) =>
+        'table' in message
+          ? `${message.at - resetAt} ${message.table} ${message.said}, ${message.at - message.committedAt} ms after its commit`
+          : `${message.at - resetAt} ${message.said}`,
+      ),
     read: () => {
       const entries = [...tracked.values()];
       const payloads = new Map<string, LabNetworkRead['payloads'][number]>();

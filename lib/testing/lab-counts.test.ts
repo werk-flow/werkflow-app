@@ -28,6 +28,7 @@ const STEP: LabStep = {
   role: 'employee',
   file: 'tests/audit/lab/field.spec.ts',
   kind: 'mutation',
+  ownChange: 'job_instruction_items',
   viewport: { width: 375, height: 812 },
   cpuThrottle: 4,
   budgets: { routeRenders: 1 },
