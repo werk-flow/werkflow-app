@@ -44,7 +44,12 @@ class StoringRequest {
 Object.assign(globalThis, { XMLHttpRequest: StoringRequest });
 
 /** What each registration call does, in order; a call past the list commits and answers. */
-type Registration = 'lost_before_commit' | 'lost_after_commit' | 'connection_lost' | 'refused';
+type Registration =
+  | 'lost_before_commit'
+  | 'lost_after_commit'
+  | 'connection_lost'
+  | 'refused'
+  | 'refused_unlisted';
 let registrations: Registration[] = [];
 let registrationCalls = 0;
 const lostAnswer = { data: null, error: { code: '', message: 'TypeError: fetch failed' } };
@@ -56,6 +61,9 @@ world.rpc = ({ name, args }) => {
   if (registration === 'lost_before_commit') return lostAnswer;
   if (registration === 'refused')
     return { data: null, error: { code: 'P0001', message: 'invalid_document_type' } };
+  // A refusal the action does not list answers `mutation_failed`, like an unknown outcome.
+  if (registration === 'refused_unlisted')
+    return { data: null, error: { code: 'P0001', message: 'a_new_refusal' } };
   const documentId = String(args.p_document_id);
   if (!tableRows(world, 'documents').some((row) => row.id === documentId)) {
     world.tables.documents?.push({
@@ -117,3 +125,9 @@ const refused = await upload(['refused']);
 assert.deepEqual(refused.result, { success: false, error: 'invalid_document_type' });
 assert.equal(registrationCalls, 1, 'a refused upload was repeated');
 assert.deepEqual(refused.objects, []);
+
+// A refusal the helper takes for an unknown outcome discarded the upload: the
+// repeat finds nothing, and the first failure is the one to report.
+const unlisted = await upload(['refused_unlisted']);
+assert.deepEqual(unlisted.result, { success: false, error: 'mutation_failed' });
+assert.deepEqual(unlisted.objects, []);
