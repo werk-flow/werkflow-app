@@ -119,15 +119,6 @@ export const ARRIVED = {
   hint: 'Der Entwurf liegt jetzt beim Auftrag. Reiche ihn im Browser zur Prüfung ein.',
 };
 
-/**
- * What the phone says about the two answers whose words the owner has not signed off
- * (werk-flow/werkflow-planning#703). They say what they stand for, so nobody takes them for finished.
- */
-const OPEN_WORDS = {
-  referenceGone: '[Text offen: Bezug gelöscht, Text und Fotos bleiben, erneut senden]',
-  invalid: '[Text offen: Inhalt abgelehnt, erst ändern oder App aktualisieren, dann erneut senden]',
-};
-
 /** What a report on the phone shows, and which steps are offered for it. */
 export type ReportView = {
   state: 'open' | 'waiting' | 'sending' | 'problem';
@@ -140,8 +131,10 @@ const NOT_SENT = 'Nicht übertragen';
 function stoppedHint({ reason, since }: StoredReport): string {
   if (reason === PAST_LIMIT)
     return 'Seit über 7 Tagen nicht übertragen. Sende den Entwurf erneut oder lösche ihn.';
-  if (reason === REFERENCE_GONE) return OPEN_WORDS.referenceGone;
-  if (reason === 'invalid') return OPEN_WORDS.invalid;
+  if (reason === REFERENCE_GONE)
+    return 'Etwas, worauf sich der Entwurf bezogen hat, gibt es nicht mehr. Die Verknüpfung ist entfernt, Text und Fotos sind noch da. Sende ihn erneut.';
+  if (reason === 'invalid')
+    return 'Der Entwurf wurde so nicht angenommen. Ändere ihn oder aktualisiere die App, und sende ihn dann erneut.';
   return reason === NO_ACCESS
     ? `Du hast keinen Zugriff mehr auf diesen Auftrag. Der Entwurf wird nicht übertragen und am ${
         shownMoment(new Date(Date.parse(since) + DRAFT_NO_ACCESS_KEPT_MS)).day

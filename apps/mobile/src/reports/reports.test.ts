@@ -296,20 +296,30 @@ describe('a refused report', () => {
     await arrivedOnce(running, running.id, 1);
   });
 
-  test('loses only the reference the server does not hold, so sending it again helps', async () => {
-    const running = await writing();
-    const instructionItemId = 'd0000000-0000-4000-8000-000000000001';
-    await running.reports.finish(typed(running.report, { instructionItemId }));
-    refuseReport(running, { code: 'not_found', reference: 'instructionItemId' });
-    await signalBack(running);
-    expect(await stands(running)).toEqual([['stopped', 'reference_gone']]);
-    const opened = await running.reports.open(running.id);
-    expect(opened?.form.texts).toMatchObject(GOOD);
-    expect(opened?.form.texts.instructionItemId).toBeUndefined();
-    if (opened) await running.reports.finish(opened);
-    await quiet();
-    await arrivedOnce(running, running.id, 1);
-  });
+  test.each(['sent again', 'changed first'])(
+    'loses only the reference the server does not hold, so it arrives when %s',
+    async (way) => {
+      const running = await writing();
+      const instructionItemId = 'd0000000-0000-4000-8000-000000000001';
+      await running.reports.finish(typed(running.report, { instructionItemId }));
+      refuseReport(running, { code: 'not_found', reference: 'instructionItemId' });
+      await signalBack(running);
+      expect(await stands(running)).toEqual([['stopped', 'reference_gone']]);
+      const [stopped] = await running.reportStore.read(anna);
+      expect(stopped?.form?.texts).toMatchObject(GOOD);
+      expect(stopped?.form?.texts).not.toHaveProperty('instructionItemId');
+      if (way === 'sent again') await running.reports.resend(running.id);
+      else {
+        const opened = await running.reports.open(running.id);
+        if (opened) await running.reports.finish(opened);
+      }
+      await quiet();
+      const [draft] = running.phone.server.drafts.values();
+      expect(draft?.content).toMatchObject({ performedWork: GOOD.performedWork });
+      expect(draft?.content).not.toHaveProperty('instructionItemId');
+      await arrivedOnce(running, running.id, 1);
+    },
+  );
 
   test('for a lost job is never sent again and goes with its photos after seven days, whoever is there', async () => {
     for (const lost of ['photo', 'report'] as const) {

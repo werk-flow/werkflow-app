@@ -49,9 +49,8 @@ const PHONES_OWN = [
   'Der Entwurf wartet, bis jedes seiner Fotos',
   'Lass die App offen, bis alles übertragen ist.',
   'Wird übertragen, sobald du wieder Netz hast und die App offen ist.',
-  // The owner signs both off, or names others (werk-flow/werkflow-planning#703).
-  '[Text offen: Bezug gelöscht',
-  '[Text offen: Inhalt abgelehnt',
+  'Etwas, worauf sich der Entwurf bezogen hat, gibt es nicht mehr.',
+  'Der Entwurf wurde so nicht angenommen.',
 ];
 
 /** Words the web writes around a value, and how they stand there. */
