@@ -53,6 +53,30 @@ test.each(["trap 'exit 1' TERM", "trap '' TERM"])(
   },
 );
 
+test('new network interfaces get no address before the first container can start', () => {
+  const home = temporaryDirectory('boat-network-');
+  const source = readFileSync(join(import.meta.dir, '../../../scripts/boat/remote-verify.sh'), 'utf8');
+  for (const command of ['docker', 'sudo', 'bunx'])
+    writeFileSync(join(home, command), `#!/usr/bin/env bash\necho "${command} $*" >> "$HOME/calls"\n`, {
+      mode: 0o755,
+    });
+  const functions = source.slice(0, source.indexOf('phase "checking out'));
+  const stack = source.slice(
+    source.indexOf('phase "loading the stack'),
+    source.indexOf('# The status output'),
+  );
+  const { status } = spawnSync('bash', ['-c', `${functions}\n${stack}`, 'bash', home, 'head', 'main'], {
+    cwd: home,
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH}` },
+  });
+  expect(status).toBe(0);
+  const calls = readFileSync(join(home, 'calls'), 'utf8').split('\n');
+  const setting = calls.indexOf('sudo sysctl -q -w net.ipv6.conf.default.disable_ipv6=1');
+  expect(setting).toBeGreaterThanOrEqual(0);
+  expect(setting).toBeLessThan(calls.findIndex((call) => call.startsWith('bunx supabase start')));
+});
+
 test('a silent install timeout says that no log was available', () => {
   const { output } = runInstall(`${block}; cat < blocked`);
   expect(output).toContain('No log for bun install');
