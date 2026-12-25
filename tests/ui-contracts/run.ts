@@ -648,6 +648,20 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'today-refresh-session-boundaries.ts') };
             });
+            // The time area's lazy sections, whose downloads the lazy-sections contract answers. Next's build
+            // gives them the app router's `next/dynamic`.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:next\/dynamic|\.\/(?:vacation-approvals|pending-approvals|entry-history)|@\/components\/zeiterfassung\/time-correction-dialog-timeline-section)$/,
+              },
+              (args) => {
+                if (!args.importer.endsWith('zeiterfassung-lazy-sections.tsx')) return;
+                return args.path === 'next/dynamic'
+                  ? { path: join(repository, 'node_modules/next/dist/shared/lib/app-dynamic.js') }
+                  : { path: join(import.meta.dir, 'lazy-section-service-boundaries.tsx') };
+              },
+            );
             // The start page's refresh code, as a chunk that is gone after a deployment.
             builder.onResolve({ filter: /^@\/lib\/field-sync\/device\/today-refresh$/ }, (args) => {
               if (args.importer.endsWith('today-refresh-on-start.tsx'))
