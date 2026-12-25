@@ -11,11 +11,11 @@ import {
   carryOverLabReferences,
   labCarryoverSchema,
   labReferenceProblems,
-  labReferencesSchema,
   type LabReferences,
   type LabStepReference,
 } from './lab-counts';
 import { labMeasurementDigest } from './lab-count-context';
+import { parseLabReferences } from './lab-reference-file';
 import { getLabStep } from './lab-steps';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
@@ -55,7 +55,7 @@ for (const counter of [
 }
 
 test('every carry-over entry names a recorded reference and the current digest of its step', () => {
-  const references = labReferencesSchema.parse(referenceFile);
+  const references = parseLabReferences(referenceFile);
   const problems = labCarryoverSchema.parse(carryoverFile).entries.flatMap((entry) => {
     const recorded = references.steps.some(
       (step) => step.stepId === entry.stepId && step.context.measurementDigest === entry.fromDigest,

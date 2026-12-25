@@ -327,52 +327,125 @@ test('a browser pass counts only when it ran on the current content of the files
   ).toBe(false);
 });
 
+test('a pilot’s pass from before a registry row changed does not count, whatever else selects the pilot', () => {
+  const row = 'lib/testing/selection/dialog-inventory.ts';
+  const pilot = 'golden:p1-24a';
+  for (const [other, reason] of [
+    ['scripts/verify.ts', 'Runner integration pilot'],
+    ['tests/golden/p1-24a.spec.ts', 'Test execution dependency changed'],
+    ['lib/calendar/a.ts', 'Permission test, declared scope: planning'],
+  ] as const) {
+    const selection = groupSelections({
+      groups,
+      mode: 'change',
+      changedFiles: [row, other],
+      rowChanges: [row],
+      unresolvedGroupIds: [],
+    }).get(pilot);
+    expect(selection).toEqual({ reason, changedFiles: [other, row] });
+    const then = { [row]: '1', [other]: '1' };
+    expect(passedSinceSelection({ then, now: then, selection })).toBe(true);
+    expect(passedSinceSelection({ then, now: { ...then, [row]: '2' }, selection })).toBe(false);
+  }
+});
+
+const report = (
+  id: string,
+  scope: 'selected-groups' | 'all-required-groups',
+  results: Record<string, 'passed' | 'failed' | 'blocked'>,
+  selected = Object.keys(results),
+  mergeBase: string | undefined = 'base',
+) => ({
+  id,
+  mergeBase,
+  scope,
+  selected,
+  status:
+    Object.values(results).every((status) => status === 'passed') &&
+    selected.every((group) => group in results)
+      ? ('passed' as const)
+      : ('failed' as const),
+  results: Object.entries(results).map(([groupId, status]) => ({ groupId, status })),
+});
+
 test('the baseline is the latest passing automatic plan, or the explicit run that resolved its last failure', () => {
-  const report = (
-    id: string,
-    scope: 'selected-groups' | 'all-required-groups',
-    results: Record<string, 'passed' | 'failed' | 'blocked'>,
-    selected = Object.keys(results),
-  ) => ({
-    id,
-    scope,
-    selected,
-    status:
-      Object.values(results).every((status) => status === 'passed') &&
-      selected.every((group) => group in results)
-        ? ('passed' as const)
-        : ('failed' as const),
-    results: Object.entries(results).map(([groupId, status]) => ({ groupId, status })),
-  });
   const first = report('first', 'all-required-groups', { a: 'passed', b: 'passed' });
   const failed = report('failed', 'all-required-groups', { a: 'passed', b: 'failed', c: 'blocked' });
-  expect(selectionBaseline([])).toBeUndefined();
-  expect(selectionBaseline([first, failed])?.id).toBe('first');
+  expect(selectionBaseline([], 'base')).toBeUndefined();
+  expect(selectionBaseline([first, failed], 'base')?.id).toBe('first');
   // An explicit pass of one failed group is not yet a verified repair.
-  expect(selectionBaseline([first, failed, report('b', 'selected-groups', { b: 'passed' })])?.id).toBe(
-    'first',
-  );
   expect(
-    selectionBaseline([
-      first,
-      failed,
-      report('b', 'selected-groups', { b: 'passed' }),
-      report('c', 'selected-groups', { c: 'passed' }),
-    ])?.id,
+    selectionBaseline([first, failed, report('b', 'selected-groups', { b: 'passed' })], 'base')?.id,
+  ).toBe('first');
+  expect(
+    selectionBaseline(
+      [
+        first,
+        failed,
+        report('b', 'selected-groups', { b: 'passed' }),
+        report('c', 'selected-groups', { c: 'passed' }),
+      ],
+      'base',
+    )?.id,
   ).toBe('c');
   // The repair-mode run is an automatic plan: its pass is the new baseline.
   expect(
-    selectionBaseline([first, failed, report('repair', 'all-required-groups', { b: 'passed', c: 'passed' })])
-      ?.id,
+    selectionBaseline(
+      [first, failed, report('repair', 'all-required-groups', { b: 'passed', c: 'passed' })],
+      'base',
+    )?.id,
   ).toBe('repair');
   // An explicit run without an open failure never moves the baseline, and an aborted plan leaves its unrecorded groups open.
-  expect(selectionBaseline([first, report('explicit', 'selected-groups', { a: 'passed' })])?.id).toBe(
+  expect(selectionBaseline([first, report('explicit', 'selected-groups', { a: 'passed' })], 'base')?.id).toBe(
     'first',
   );
   const aborted = report('aborted', 'all-required-groups', { a: 'passed' }, ['a', 'b']);
-  expect(selectionBaseline([first, aborted, report('a-again', 'selected-groups', { a: 'passed' })])?.id).toBe(
-    'first',
-  );
+  expect(
+    selectionBaseline([first, aborted, report('a-again', 'selected-groups', { a: 'passed' })], 'base')?.id,
+  ).toBe('first');
+});
+
+test('after a merge of main the change is compared with the new merge base, not with a report from before it', () => {
+  const passed = report('before', 'all-required-groups', { a: 'passed' }, ['a'], 'old');
+  const own = ['lib/inventory/actions.ts'];
+  const fromMain = ['components/kalender/board/board-row.tsx', 'lib/time-tracking/c.ts'];
+  // As verify.ts compares: a baseline from before the merge also counts main's files, the merge base only the branch's.
+  const plan = (history: ReturnType<typeof report>[], mergeBase: string) =>
+    browserOnly(select(selectionBaseline(history, mergeBase) ? [...own, ...fromMain] : own));
+  expect(plan([passed], 'new')).toEqual([...CRITICAL, 'audit:wave-2:p1-13', VISUAL]);
+  // Probe: compared with the report, main's calendar files would select their permission group.
+  expect(plan([passed], 'old')).toContain('golden:p1-24a');
+
+  // On an unchanged base a repair still compares with the last passing plan.
+  const failed = report('failed', 'all-required-groups', { a: 'failed' }, ['a'], 'old');
+  expect(selectionBaseline([passed, failed], 'old')?.id).toBe('before');
+  // An explicit pass on the new base completes no plan of the old one: the rest of that plan never ran here.
+  const explicit = report('explicit', 'selected-groups', { a: 'passed' }, ['a'], 'new');
+  expect(selectionBaseline([passed, failed, explicit], 'new')).toBeUndefined();
+  // A report written before reports named their merge base is no baseline; the merge base is.
+  expect(selectionBaseline([{ ...passed, mergeBase: undefined }], 'new')).toBeUndefined();
+  // Without origin/main no merge base is known: the last passing plan covers more than the edits since HEAD.
+  expect(selectionBaseline([passed], undefined)?.id).toBe('before');
+});
+
+test('on a new merge base an unresolved group runs beside the groups of the change, not instead of them', () => {
+  const request = {
+    mode: 'change' as const,
+    groups,
+    changedFiles: ['lib/calendar/a.ts'],
+    unresolvedGroupIds: ['audit:wave-2:p1-13'],
+  };
+  expect(browserOnly([...groupSelections({ ...request, newBase: true }).keys()])).toEqual([
+    ...CRITICAL,
+    'golden:p1-24a',
+    'audit:wave-3:p1-24a',
+    'audit:wave-2:p1-13',
+    VISUAL,
+  ]);
+  expect(browserOnly([...groupSelections({ ...request, newBase: false }).keys()])).toEqual([
+    'audit:wave-2:p1-13',
+    VISUAL,
+  ]);
 });
 
 test('the plan names a wall-clock group whose scope owns a changed product file, without selecting it', () => {
