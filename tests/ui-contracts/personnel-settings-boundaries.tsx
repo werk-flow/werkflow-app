@@ -22,6 +22,8 @@ declare global {
       | ((change: {
           templates?: PersonnelSettingsRead['templates'];
           data?: Partial<ResponsibilitySettingsData> | null;
+          /** One responsibility's rule as somebody else saved it. */
+          rule?: EffectiveResponsibility;
           /** Mounts the page anew with this read, as a first visit. */
           anew?: boolean;
         }) => void)
@@ -81,6 +83,12 @@ const DATA: ResponsibilitySettingsData = {
   substituteAbsences: null,
 };
 
+const withRule = (
+  data: ResponsibilitySettingsData,
+  rule: EffectiveResponsibility | undefined,
+): ResponsibilitySettingsData =>
+  rule ? { ...data, effective: { ...data.effective, [rule.responsibility]: rule } } : data;
+
 export function PersonnelSettingsContractFixture(): React.JSX.Element {
   const [{ visit, role, data, templates }, setRead] = useState<PersonnelSettingsRead>({
     visit: 0,
@@ -94,7 +102,8 @@ export function PersonnelSettingsContractFixture(): React.JSX.Element {
         visit: current.visit + (change.anew ? 1 : 0),
         role: change.data?.currentUserRole ?? current.role,
         templates: change.templates === undefined ? current.templates : change.templates,
-        data: change.data === null ? null : { ...(current.data ?? DATA), ...change.data },
+        data:
+          change.data === null ? null : withRule({ ...(current.data ?? DATA), ...change.data }, change.rule),
       }));
   }, []);
   return (

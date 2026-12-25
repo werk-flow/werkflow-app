@@ -19,11 +19,14 @@ declare global {
   interface Window {
     /** The tables whose changes refresh the page. */
     uiContractPersonnelTables: string[];
+    /** The version of the rule that a preview reads; another admin's save gives it a new one. */
+    uiContractConfigurationId: string;
     /** What the delegation dialog's own read answers, and how often it asked. Null fails the read. */
     uiContractSubstituteAbsences: { spans: SubstituteAbsenceSpan[] | null; reads: number };
   }
 }
 window.uiContractPersonnelTables = [];
+window.uiContractConfigurationId = '00000000-0000-4000-8000-0000000000e9';
 window.uiContractSubstituteAbsences = { spans: [], reads: 0 };
 
 export function useRealtimeRouterRefresh({ tables }: { tables: readonly string[] }) {
@@ -54,7 +57,7 @@ export async function previewResponsibilityConfiguration(
     preview: {
       responsibility: input.responsibility,
       mode: input.mode,
-      expectedConfigurationId: '00000000-0000-4000-8000-0000000000e9',
+      expectedConfigurationId: window.uiContractConfigurationId,
       businessDate: '2037-03-02',
       effectiveHolderIds: input.employeeRecordIds,
       gainedHolderIds: input.employeeRecordIds.slice(1),

@@ -150,7 +150,6 @@ function ResponsibilityRule({
         }
       />
       <ConfigurationDialog
-        key={`configuration-${effective.configurationId ?? 'default'}`}
         data={data}
         responsibility={responsibility}
         open={configurationOpen}

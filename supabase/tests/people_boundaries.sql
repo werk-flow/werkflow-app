@@ -278,6 +278,15 @@ begin
   begin
     saved_configuration_id := public.apply_responsibility_configuration(
       org, 'time_approval', 'selected', array[holder_one_record], owner_user, configuration_id);
+    -- A change that was previewed before that save names the outdated version, so nobody
+    -- overwrites a rule they have not seen; the next one names the new version.
+    begin
+      perform public.apply_responsibility_configuration(
+        org, 'time_approval', 'selected', array[holder_two_record], owner_user, configuration_id);
+      raise exception 'an outdated responsibility change was saved';
+    exception when others then
+      if sqlerrm <> 'responsibility_configuration_changed' then raise; end if;
+    end;
     perform public.apply_responsibility_configuration(
       org, 'time_approval', 'selected', array[holder_one_record], owner_user, saved_configuration_id);
     begin

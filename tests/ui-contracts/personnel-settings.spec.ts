@@ -4,6 +4,7 @@ import {
   datePickerDigits,
   selectFromSearchable,
   typeIntoDatePicker,
+  textInDom,
   visibleText,
 } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -37,6 +38,30 @@ const delegation = (change: Partial<ResponsibilityDelegation>): ResponsibilityDe
   revokedOn: null,
   ...change,
 });
+
+const OUTDATED =
+  'Die Verantwortlichkeit wurde zwischenzeitlich geändert. Bitte prüfe die aktuelle Wirkung erneut.';
+/** Another admin names Berta alone: the next preview reads that version, and the page shows it. */
+async function saveElsewhere(page: Page, configurationId: string) {
+  await page.evaluate((next) => {
+    window.uiContractConfigurationId = next;
+  }, configurationId);
+  await show(page, {
+    rule: {
+      responsibility: 'time_approval',
+      configurationId,
+      mode: 'selected',
+      holders: [
+        {
+          employeeRecordId: BERTA,
+          userId: BERTA,
+          isLastingHolder: true,
+          source: { kind: 'direct_assignment', assignmentId: id('ec'), configurationId },
+        },
+      ],
+    },
+  });
+}
 
 test('a changed responsibility is previewed first, and only the confirmation saves it', async ({ page }) => {
   await openPage(page);
@@ -81,17 +106,60 @@ test('a changed responsibility is previewed first, and only the confirmation sav
   const saved = { ...chosen, expectedConfigurationId: id('e9') };
   expect((await inputs(page)).at(-1)).toEqual(saved);
   await answerHeldWrite(page, 'responsibility_configuration_changed');
-  await expect(
-    visibleText(
-      page,
-      'Die Verantwortlichkeit wurde zwischenzeitlich geändert. Bitte prüfe die aktuelle Wirkung erneut.',
-    ),
-  ).toBeVisible();
-  await expect(confirm).toBeEnabled();
+  // Somebody else saved meanwhile: the old effect is gone, the choice stays, and the second confirmation
+  // names the version whose effect was seen.
+  await expect(visibleText(page, OUTDATED)).toBeVisible();
+  await expect(effect).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
+  await saveElsewhere(page, id('ea'));
+  await expect(dialog.getByRole('checkbox', { name: /Emil Einsatz/ })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: /Berta Büro/ })).not.toBeChecked();
+  await preview.click();
+  expect((await inputs(page)).at(-1)).toEqual(chosen);
+  await answerHeldWrite(page, null);
+  await expect(effect).toBeVisible();
+  await expect(textInDom(page, OUTDATED)).toHaveCount(0);
   await confirm.click();
+  expect((await inputs(page)).at(-1)).toEqual({ ...chosen, expectedConfigurationId: id('ea') });
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
   await expect(visibleText(page, 'Zeitfreigaben wurden gespeichert.')).toBeVisible();
+});
+
+test('a rule saved elsewhere reaches an open dialog, and never a confirmation of the old effect', async ({
+  page,
+}) => {
+  await openPage(page);
+  const open = rule(page).getByRole('button', { name: 'Verantwortung ändern' });
+  const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
+  const berta = dialog.getByRole('checkbox', { name: /Berta Büro/ });
+  const ada = dialog.getByRole('checkbox', { name: /Ada Admin/ });
+  await open.click();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+
+  // Untouched, the dialog follows the saved rule.
+  await saveElsewhere(page, id('ea'));
+  await expect(berta).toBeChecked();
+  await expect(ada).not.toBeChecked();
+
+  // With a choice and its effect on screen, the choice stays and the effect has to be seen again.
+  await ada.check();
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  await answerHeldWrite(page, null);
+  await expect(dialog.getByTestId('effective-access-preview')).toBeVisible();
+  await saveElsewhere(page, id('eb'));
+  await expect(visibleText(page, OUTDATED)).toBeVisible();
+  await expect(dialog.getByTestId('effective-access-preview')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Änderung bestätigen' })).toHaveCount(0);
+  await expect(ada).toBeChecked();
+  await expect(berta).toBeChecked();
+
+  // Left without a save, it starts from the rule as it is now.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(ada).not.toBeChecked();
+  await expect(textInDom(page, OUTDATED)).toHaveCount(0);
 });
 
 test('a phone shows the effect before its button confirms, below a long list of people', async ({ page }) => {
