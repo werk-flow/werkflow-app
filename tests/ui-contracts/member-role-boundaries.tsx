@@ -1,10 +1,12 @@
 // The three places an admin changes a member's role: the list row's menu, the
 // detail header's menu and the profile's role field. Each records the role it
 // hands to the page's role change, so the contract sees what reaches the server.
+import { HoursDisplay } from '@/components/mitarbeiter/hours-display';
 import { MemberActionsMenu } from '@/components/mitarbeiter/member-actions-menu';
 import { MitarbeiterDetailActionsMenu } from '@/components/mitarbeiter/mitarbeiter-detail-member-actions';
 import { MitarbeiterDetailProfileSection } from '@/components/mitarbeiter/mitarbeiter-detail-profile-section';
 import { BannerProvider } from '@/components/ui/banner';
+import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets } from '@/lib/personnel/targets';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 
 declare global {
@@ -18,6 +20,7 @@ declare global {
 
 const ADMIN_ID = 'contract-admin';
 const HANNA = { id: 'contract-hanna', firstName: 'Hanna', lastName: 'Handwerk' };
+const LONG_CLOSURE = 'WeihnachtsbetriebsferienUndJahresabschlussinventurStandortNord';
 const BEA = { id: 'contract-bea', firstName: 'Bea', lastName: 'Büro' };
 
 /** Records the change and holds it open until the spec settles it, as the server would. */
@@ -45,6 +48,24 @@ function ListRowMenu({ member, role }: { member: typeof HANNA; role: OrgRole }):
         currentUserRole="admin"
         onRoleChange={(memberId, newRole) => record('list', memberId, newRole)}
       />
+    </section>
+  );
+}
+
+/** The day's progress in a member's row on a closure day whose label is one long word. */
+function DayWithLongReason(): React.JSX.Element {
+  const [target] = resolveDailyTargets(['2026-10-30'], {
+    schedules: [],
+    conditions: [],
+    calendar: {
+      ...EMPTY_HOLIDAY_CALENDAR,
+      closureDays: [{ closureDate: '2026-10-30', label: LONG_CLOSURE }],
+    },
+    employment: { entryDate: null, exitDate: null },
+  });
+  return (
+    <section aria-label="Tagesfortschritt">
+      <HoursDisplay target={target} />
     </section>
   );
 }
@@ -87,6 +108,7 @@ export function MemberRoleContractFixture(): React.JSX.Element {
           }))}
           onRoleChange={(role) => record('profile', HANNA.id, role)}
         />
+        <DayWithLongReason />
       </main>
     </BannerProvider>
   );
