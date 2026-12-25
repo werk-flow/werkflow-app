@@ -8,8 +8,10 @@
 -- 3. photo_case_tokens: the links and the codes to read out, as hashes only. Several hold at once, so a
 --    further link never ends the first one.
 -- 4. create_photo_case, issue_photo_case_link and delete_photo_case, each in one transaction.
+-- 5. get_caller_memberships also tells the office whether its organization has the release, so the app's start
+--    needs no request of its own for it.
 --
--- Expand-only: three new tables and their functions.
+-- Expand-only: three new tables and their functions, and one more field in the answer of get_caller_memberships.
 --
 -- Prevention: Tier 1 (the checks, RLS, the policy and the grants), Tier 2 supabase/tests/photo_cases.sql.
 
@@ -194,3 +196,69 @@ end;
 $$;
 revoke all on function public.delete_photo_case(uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.delete_photo_case(uuid, uuid, uuid) to service_role;
+
+-- As in 20271222120005_read_the_callers_memberships_in_one_call.sql, and the release for Admin and Büro. The grants
+-- stay as they are.
+create or replace function app_private.get_caller_memberships()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'user_id', caller.id,
+    -- The rows of loadMembershipCandidates (lib/data/cached.ts), only where the
+    -- person has effective access: RLS shows them no other organization either.
+    'memberships', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'organization_id', member.organization_id,
+        'role', member.role,
+        'joined_at', member.joined_at,
+        'organizations', jsonb_build_object(
+          'id', organization.id,
+          'name', organization.name,
+          'unique_code', organization.unique_code,
+          -- For the office's sidebar entry. A field worker gets null, so their browser learns nothing of the release.
+          'automation_releases', case when member.role in ('admin', 'buero') then (
+            select jsonb_build_object('organization_id', release.organization_id)
+            from public.automation_releases release where release.organization_id = organization.id
+          ) end,
+          'employee_records', coalesce((
+            select jsonb_agg(jsonb_build_object(
+              'id', employee.id,
+              'user_id', employee.user_id,
+              'personnel_access_lifecycles', coalesce((
+                select jsonb_agg(jsonb_build_object(
+                  'state', lifecycle.state,
+                  'scheduled_state', lifecycle.scheduled_state,
+                  'scheduled_for', lifecycle.scheduled_for
+                ))
+                from public.personnel_access_lifecycles lifecycle
+                where lifecycle.employee_record_id = employee.id
+                  and lifecycle.organization_id = employee.organization_id
+              ), '[]'::jsonb),
+              'personnel_onboarding_requirements', coalesce((
+                select jsonb_agg(jsonb_build_object('id', requirement.id))
+                from public.personnel_onboarding_requirements requirement
+                where requirement.employee_record_id = employee.id
+                  and requirement.organization_id = employee.organization_id
+                  and requirement.blocks_access
+                  and requirement.state not in ('fulfilled', 'waived', 'cancelled')
+              ), '[]'::jsonb)
+            ))
+            from public.employee_records employee
+            where employee.organization_id = member.organization_id
+              and employee.user_id = member.user_id
+          ), '[]'::jsonb)
+        )
+      ) order by member.joined_at, member.organization_id)
+      from public.organization_members member
+      join public.organizations organization on organization.id = member.organization_id
+      where member.user_id = caller.id
+        and app_private.p1_24_has_effective_access(member.organization_id, caller.id)
+    ), '[]'::jsonb)
+  )
+  from (select auth.uid() as id) caller
+  where caller.id is not null;
+$$;
