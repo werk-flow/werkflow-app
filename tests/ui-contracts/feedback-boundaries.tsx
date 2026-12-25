@@ -11,7 +11,7 @@ import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
 import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-artifacts-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
-import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
+import { useClientRelationSections } from '@/components/kunden/client-relation-sections';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
@@ -333,19 +333,24 @@ function RequestListHost(): React.JSX.Element {
 function ClientRelationsHost(): React.JSX.Element {
   const relations = useRouteProps(readClientRelations);
   const siteRoles = useRouteProps(readClientSiteRoles);
+  const sections = useClientRelationSections({
+    clientId: clientRelationContractId,
+    clientAddress: null,
+    contacts: relations.contacts,
+    sites: relations.sites,
+    siteRoles,
+    equipment: [],
+    equipmentLoadFailed: false,
+    doNotContact: null,
+    onRequestContact: () => undefined,
+    isCheckingContact: () => false,
+  });
   return (
-    <ClientRelationsSection
-      clientId={clientRelationContractId}
-      clientAddress={null}
-      contacts={relations.contacts}
-      sites={relations.sites}
-      siteRoles={siteRoles}
-      isAdminOrManager
-      equipment={[]}
-      equipmentLoadFailed={false}
-      onRequestContact={() => undefined}
-      isCheckingContact={() => false}
-    />
+    <div className="grid gap-6">
+      {sections.contacts}
+      {sections.sites}
+      {sections.dialogs}
+    </div>
   );
 }
 

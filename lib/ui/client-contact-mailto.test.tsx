@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { ClientContactsCard } from '@/components/kunden/client-contacts-card';
+import { ClientContactsSection } from '@/components/kunden/client-contacts-section';
 import type { ClientContact } from '@/lib/clients/types';
 
 const createdAt = '2026-10-01T08:00:00.000Z';
@@ -26,20 +26,21 @@ function contactWithEmail(email: string): ClientContact {
   };
 }
 
-/** The contacts card's markup for one stored email. */
-function renderedCard(email: string): string {
+/** The contacts' markup for one stored email. */
+function renderedContacts(email: string): string {
   return renderToStaticMarkup(
-    <ClientContactsCard
+    <ClientContactsSection
       sites={[]}
       activeContacts={[contactWithEmail(email)]}
       inactiveContacts={[]}
-      isAdminOrManager
+      doNotContact={null}
+      error={null}
       isPendingRow={() => false}
       onRequestContact={() => {}}
       isCheckingContact={() => false}
       onAddContact={() => {}}
       onEditContact={() => {}}
-      onToggleContactActive={() => {}}
+      onRestoreContact={() => {}}
     />,
   );
 }
@@ -51,7 +52,7 @@ describe('a contact mail link opens only for one address, and addresses exactly 
   test.each(['petra.pohl@example.de', 'max+service@example.de'])(
     'stored address %p is the one recipient',
     (email) => {
-      const [href, ...others] = mailtoHrefs(renderedCard(email));
+      const [href, ...others] = mailtoHrefs(renderedContacts(email));
       expect(others).toEqual([]);
       const url = new URL(href ?? '');
       expect(url.protocol).toBe('mailto:');
@@ -61,7 +62,7 @@ describe('a contact mail link opens only for one address, and addresses exactly 
   );
 
   test('a plain address stays readable in the link', () => {
-    expect(mailtoHrefs(renderedCard('petra.pohl@example.de'))).toEqual(['mailto:petra.pohl@example.de']);
+    expect(mailtoHrefs(renderedContacts('petra.pohl@example.de'))).toEqual(['mailto:petra.pohl@example.de']);
   });
 
   test.each([
@@ -72,7 +73,7 @@ describe('a contact mail link opens only for one address, and addresses exactly 
     'name@example.de%0A',
     'kein Postfach',
   ])('stored text %p that is not one address shows as text without a mail link', (email) => {
-    const markup = renderedCard(email);
+    const markup = renderedContacts(email);
     expect(mailtoHrefs(markup)).toEqual([]);
     expect(markup).toContain(email.replaceAll('&', '&amp;'));
   });
