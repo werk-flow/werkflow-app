@@ -31,11 +31,18 @@ async function requestList({
   return { page, query };
 }
 
-async function AnfragenData({ data }: { data: ReturnType<typeof requestList> }) {
+async function AnfragenData({
+  activeOrgId,
+  data,
+}: {
+  activeOrgId: string;
+  data: ReturnType<typeof requestList>;
+}) {
   const { page, query } = await data;
-  if (!page) return <AnfragenContent query={query} failed />;
+  if (!page) return <AnfragenContent activeOrgId={activeOrgId} query={query} failed />;
   return (
     <AnfragenContent
+      activeOrgId={activeOrgId}
       query={query}
       entries={page.entries}
       total={page.total}
@@ -108,7 +115,7 @@ export default async function AnfragenPage({
       }}
     >
       <Suspense fallback={<AnfragenContentSkeleton />}>
-        <AnfragenData data={data} />
+        <AnfragenData activeOrgId={activeOrgId} data={data} />
       </Suspense>
     </ListPage>
   );

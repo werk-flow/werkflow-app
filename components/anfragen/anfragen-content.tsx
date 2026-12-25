@@ -14,16 +14,16 @@ import { RequestResults } from './request-list-frame';
 import { RequestPreview, RequestRows } from './request-list-rows';
 import { useCallbackOverdue } from './use-callback-overdue';
 
-type AnfragenContentProps = { query: RequestListQuery } & (
+type AnfragenContentProps = { activeOrgId: string; query: RequestListQuery } & (
   | (RequestPage & { failed?: false })
   | { failed: true }
 );
 
-function useRequestPreview(entries: RequestListEntry[], queryKey: string) {
+function useRequestPreview(entries: RequestListEntry[], activeOrgId: string, queryKey: string) {
   // `ListContentFrame` shows its detail from the 2xl breakpoint; the server draws it for CSS to hide.
   const narrow = useMediaQuery('(width < 96rem)');
   const opener = useRef<HTMLButtonElement>(null);
-  const scope = JSON.stringify([entries[0]?.request.organizationId, queryKey, narrow]);
+  const scope = JSON.stringify([activeOrgId, queryKey, narrow]);
   const { current, choose } = useKeptRow(entries, (entry) => entry.request.id, scope);
   // A closed preview stays closed until the scope changes or a row is chosen.
   const [closed, setClosed] = useState<string>();
@@ -67,10 +67,10 @@ function emptyResults(hasAnyRequest: boolean, reset: () => void): RegionState {
  * Realtime event reads the current selection again.
  */
 export function AnfragenContent(props: AnfragenContentProps) {
-  const { query } = props;
+  const { activeOrgId, query } = props;
   const entries = props.failed ? [] : props.entries;
   const queryKey = JSON.stringify([query.status, query.search, query.page]);
-  const { current, opener, preview, close } = useRequestPreview(entries, queryKey);
+  const { current, opener, preview, close } = useRequestPreview(entries, activeOrgId, queryKey);
   const navigation = useListNavigation();
   // The typed text and the chosen tab stay ahead of the URL while the read is
   // under way, so both react in the first frame.

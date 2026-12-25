@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
 import { openContractFixture, openHydrationFixture } from './open-fixture';
 
 // The URL owns the request list. A tab change shows the chosen tab and the
@@ -106,6 +107,27 @@ test('a previewed request that leaves the list hands over to the one that takes 
   await expect(page.getByRole('table').getByRole('link')).toHaveText(['Wartung bestätigen']);
   await expect(pane).toHaveCount(0);
 });
+
+for (const { read, url, shown } of [
+  {
+    read: 'an empty',
+    url: '?ohne=contract-request-open&ohne=contract-request-due',
+    shown: 'Keine Anfragen gefunden',
+  },
+  { read: 'a failed', url: '?fehler=1', shown: 'Die Anfragen konnten nicht geladen werden' },
+])
+  test(`a closed preview stays closed over ${read} refresh`, async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openContractFixture(page, 'request-list', { stylesheet: true });
+    const pane = page.getByRole('complementary');
+    const show = (next: string) => page.evaluate((to) => window.listNavigationContract.commit(to), next);
+    await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+    await show(url);
+    await expect(visibleText(page, shown)).toBeVisible();
+    await show('?neu=1');
+    await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
+    await expect(pane).toHaveCount(0);
+  });
 
 for (const width of [1280, 1920])
   test(`the server draws the first column as wide as the live list at ${width} px`, async ({ page }) => {
