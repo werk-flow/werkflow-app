@@ -38,7 +38,8 @@ const TASK_OF_EVERY_KIND: AttentionTask[] = [
     workName: 'Stempelzeit',
     reason: 'Der Monat ist bereits abgeschlossen.',
     capturedAt: '2026-11-10T06:00:00Z',
-    jobLabel: null,
+    jobNumber: null,
+    jobTitle: null,
     links: [],
   },
   {

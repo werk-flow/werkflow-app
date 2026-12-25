@@ -17,7 +17,8 @@ const LATE_TIME: RefusedPhoneTask = {
   workName: 'Stempelzeit',
   reason: 'Die Zeit kam mehr als 24 Stunden nach dem Stempeln an. Dafür ist eine Zeitkorrektur nötig.',
   capturedAt: '2026-09-29T05:02:00Z',
-  jobLabel: 'A-2026-014 · Heizung warten',
+  jobNumber: 'A-2026-014',
+  jobTitle: 'Heizung warten',
   links: [
     { label: 'Zur Zeitkorrektur', href: '/zeiterfassung?tab=approvals' },
     { label: 'Zum Tag im Kalender', href: '/kalender?date=2026-09-29' },
@@ -32,7 +33,8 @@ const MATERIAL: RefusedPhoneTask = {
   workName: 'Materialbuchung',
   reason: 'Es war weniger Material entnommen oder verfügbar, als gebucht werden sollte.',
   capturedAt: '2026-09-30T12:40:00Z',
-  jobLabel: null,
+  jobNumber: null,
+  jobTitle: null,
   links: [],
 };
 
@@ -43,15 +45,41 @@ const CLOSED_MONTH: RefusedPhoneTask = {
   workName: 'Zeitkorrektur',
   reason: 'Der Monat ist bereits abgeschlossen. Ein Admin muss ihn zuerst wieder öffnen.',
   capturedAt: '2026-09-30T15:10:00Z',
-  jobLabel: null,
+  jobNumber: null,
+  jobTitle: null,
   links: [
     { label: 'Zu den Zeitkorrekturen', href: '/zeiterfassung?tab=history' },
     { label: 'Zu den Perioden', href: '/zeiterfassung/perioden' },
   ],
 };
 
+const CHANGED_TIME: RefusedPhoneTask = {
+  sourceType: 'field_sync_refusal',
+  sourceId: '00000000-0000-4000-8000-000000000704',
+  personName: 'Erika Musterfrau',
+  workName: 'Stempelzeit',
+  reason:
+    'Die Zeiterfassung war inzwischen auf einem anderen Stand, zum Beispiel durch eine Änderung im Büro oder auf einem anderen Gerät.',
+  capturedAt: '2026-10-01T05:58:00Z',
+  jobNumber: 'A-2026-021',
+  jobTitle: 'Bad sanieren',
+  links: [{ label: 'Zum Tag im Kalender', href: '/kalender?date=2026-10-01' }],
+};
+
+const LATER_TIME: RefusedPhoneTask = {
+  ...CHANGED_TIME,
+  sourceId: '00000000-0000-4000-8000-000000000705',
+  personName: 'Jonas Beispiel',
+  capturedAt: '2026-10-01T06:10:00Z',
+};
+
+/** More entries than the section shows at first, oldest first. */
+const BACKLOG = [LATE_TIME, MATERIAL, CLOSED_MONTH, CHANGED_TIME, LATER_TIME];
+
 const NOT_SETTLED =
   'Der Eintrag konnte nicht als erledigt markiert werden. Versuche es in einem Moment erneut.';
+
+const CAPTURE_STYLE = { stylesheet: true, extraCss: `${appFonts()} main { padding: 16px; }` };
 
 async function openAufgaben(
   page: Page,
@@ -94,8 +122,7 @@ test('an entry names person, work, reason and origin, and opens with its ways on
 
   await entry(page, LATE_TIME).click();
   const dialog = openedEntry(page, LATE_TIME);
-  await expect(dialog).toContainText(LATE_TIME.reason);
-  await expect(dialog).toContainText('Frag bei der Person nach');
+  await expect(dialog).toContainText(`${LATE_TIME.reason}WerkFlow kennt den Inhalt der Eingabe nicht.`);
   const links = dialog.getByRole('link');
   await expect(links).toHaveText(LATE_TIME.links.map((link) => link.label));
   expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual(
@@ -144,6 +171,67 @@ test('an entry whose settlement failed comes back to its place with the reason, 
   await expect(entry(page, LATE_TIME)).toHaveCount(0);
 });
 
+test('a long list shows its three oldest entries; the next one moves up with the focus', async ({ page }) => {
+  await openAufgaben(page, BACKLOG);
+  await expect(section(page).getByRole('heading')).toHaveText('Vom Handy nicht übernommen(5)');
+  await expect(section(page).getByText('Die 3 ältesten von 5')).toBeVisible();
+  await expect(entry(page, CLOSED_MONTH)).toBeVisible();
+  await expect(entry(page, CHANGED_TIME)).toHaveCount(0);
+
+  await settle(page, CLOSED_MONTH);
+  await expect(entry(page, CLOSED_MONTH)).toHaveCount(0);
+  await expect(entry(page, CHANGED_TIME)).toBeFocused();
+  await expect(section(page).getByText('Die 3 ältesten von 4')).toBeVisible();
+});
+
+test('the last entry of the opened list hands its focus to the one before it', async ({ page }) => {
+  await openAufgaben(page, BACKLOG);
+  await section(page).getByRole('button', { name: 'Alle anzeigen' }).click();
+  await settle(page, LATER_TIME);
+  await expect(entry(page, LATER_TIME)).toHaveCount(0);
+  await expect(entry(page, CHANGED_TIME)).toBeFocused();
+});
+
+test('an entry settled from the opened list comes back in sight, also after the list was closed', async ({
+  page,
+}) => {
+  await openAufgaben(page, BACKLOG);
+  await section(page).getByRole('button', { name: 'Alle anzeigen' }).click();
+  await settle(page, LATER_TIME);
+  await expectHeldWrite(page, 'settle-refused-phone-work');
+  await section(page).getByRole('button', { name: 'Weniger anzeigen' }).click();
+  await expect(entry(page, CHANGED_TIME)).toHaveCount(0);
+
+  await answerHeldWrite(page, 'settle_failed');
+  await expect(entry(page, LATER_TIME)).toBeVisible();
+  await expect(section(page).getByRole('alert')).toHaveText([NOT_SETTLED]);
+  await expect(entry(page, CHANGED_TIME)).toHaveCount(0);
+});
+
+test('an open entry stays open when an older one returns above it', async ({ page }) => {
+  await openAufgaben(page, BACKLOG);
+  await section(page).getByRole('button', { name: 'Alle anzeigen' }).click();
+  await settle(page, LATE_TIME);
+  await expectHeldWrite(page, 'settle-refused-phone-work');
+  await entry(page, CHANGED_TIME).click();
+  await expect(openedEntry(page, CHANGED_TIME)).toBeVisible();
+  await answerHeldWrite(page, 'settle_failed');
+  await expect(section(page).getByText(NOT_SETTLED)).toBeVisible();
+  await expect(openedEntry(page, CHANGED_TIME)).toBeVisible();
+});
+
+test('a job number stays on one line on the phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openAufgaben(page, [LATE_TIME], false, CAPTURE_STYLE);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const linesOf = (surface: Locator) =>
+    surface.getByText('A-2026-014', { exact: true }).evaluate((node) => node.getClientRects().length);
+  expect(await linesOf(entry(page, LATE_TIME))).toBe(1);
+  await entry(page, LATE_TIME).click();
+  await expect(openedEntry(page, LATE_TIME)).toBeVisible();
+  expect(await linesOf(openedEntry(page, LATE_TIME))).toBe(1);
+});
+
 test('the last settled entry leaves the finished list', async ({ page }) => {
   await openAufgaben(page, [MATERIAL]);
   await settle(page, MATERIAL);
@@ -161,8 +249,6 @@ test('a failed read says so instead of an empty list, and its retry shows the en
   await page.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(entry(page, LATE_TIME)).toBeVisible();
 });
-
-const CAPTURE_STYLE = { stylesheet: true, extraCss: `${appFonts()} main { padding: 16px; }` };
 
 /** Saves one state once its colours have settled; no state scrolls sideways. */
 async function captureState(page: Page, target: Page | Locator, file: string): Promise<void> {
@@ -182,9 +268,9 @@ for (const width of [375, 1280]) {
       const content = page.getByRole('main');
       const capture = (name: string, target: Page | Locator = content) =>
         captureState(page, target, `${name}-${width}-${colorScheme}.png`);
-      await openAufgaben(page, [LATE_TIME, MATERIAL, CLOSED_MONTH], false, CAPTURE_STYLE);
+      await openAufgaben(page, BACKLOG, false, CAPTURE_STYLE);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await expect(section(page).getByRole('button')).toHaveCount(3);
+      await expect(section(page).getByText('Die 3 ältesten von 5')).toBeVisible();
       await capture('liste');
       await entry(page, LATE_TIME).click();
       await expect(openedEntry(page, LATE_TIME)).toBeVisible();

@@ -6,7 +6,7 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { PlainButton } from '@/components/ui/plain-button';
-import { refusedPhoneOrigin } from './refused-phone-task-text';
+import { RefusedPhoneOrigin, refusedPhoneOrigin } from './refused-phone-origin';
 import type { RefusedPhoneSettlement, RefusedPhoneTask } from './use-refused-phone-settlement';
 
 // The start pages share this module's chunk and never open the dialog.
@@ -18,23 +18,24 @@ const lazyRefusedPhoneTaskDialog = lazyDialog(() =>
 export function RefusedPhoneTaskRow({
   task,
   settlement,
+  neighbourId,
 }: {
   task: RefusedPhoneTask;
   settlement: RefusedPhoneSettlement;
+  /** The entry that takes the focus when this one leaves with its dialog. */
+  neighbourId: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
-  const origin = refusedPhoneOrigin(task);
   return (
-    <div>
+    <div data-focus-return={neighbourId}>
       <ListRow asChild interactive variant="plain">
         <PlainButton
           focusAppearance="surface"
           className="w-full text-left"
           aria-haspopup="dialog"
-          aria-label={`${task.workName} von ${task.personName} öffnen, ${origin}`}
+          aria-label={`${task.workName} von ${task.personName} öffnen, ${refusedPhoneOrigin(task)}`}
           data-task-source={task.sourceId}
-          // One name for the section's rows: the entry leaves with its dialog, and focus goes on to the next one.
-          data-focus-key="refused-phone-work"
+          data-focus-key={task.sourceId}
           onPointerEnter={lazyRefusedPhoneTaskDialog.preload}
           onFocus={lazyRefusedPhoneTaskDialog.preload}
           onClick={() => setOpen(true)}
@@ -43,7 +44,9 @@ export function RefusedPhoneTaskRow({
             {task.personName} · {task.workName}
           </span>
           <span className="block text-sm wrap-anywhere">{task.reason}</span>
-          <span className="block text-xs text-muted-foreground tabular-nums wrap-anywhere">{origin}</span>
+          <span className="block text-xs text-muted-foreground tabular-nums wrap-anywhere">
+            <RefusedPhoneOrigin task={task} />
+          </span>
         </PlainButton>
       </ListRow>
       <ErrorText className="px-4 pb-3">{settlement.failures.get(task.sourceId)}</ErrorText>

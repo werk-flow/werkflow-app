@@ -51,7 +51,8 @@ describe('deriveRefusedPhoneTasks', () => {
       personName: 'Mara Monteurin',
       workName: 'Stempelzeit',
       reason: 'Die Zeit kam mehr als 24 Stunden nach dem Stempeln an. Dafür ist eine Zeitkorrektur nötig.',
-      jobLabel: 'A-7 · Heizung warten',
+      jobNumber: 'A-7',
+      jobTitle: 'Heizung warten',
     });
   });
 

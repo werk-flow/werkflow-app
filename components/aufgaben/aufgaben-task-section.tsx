@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlarmClock,
   Bot,
@@ -73,6 +73,7 @@ export const SECTION_PRESENTATION: Record<
     icon: <Smartphone className="size-4" />,
     title: 'Vom Handy nicht übernommen',
     testId: 'attention-refused-phone-tasks',
+    previewRows: BACKLOG_PREVIEW_ROWS,
   },
   overdueJob: {
     icon: <AlarmClock className="size-4" />,
@@ -211,7 +212,6 @@ function TaskGroup({
   const { icon, testId, previewRows } = SECTION_PRESENTATION[section.key];
   const title = sectionTitle(section);
   const [showAll, setShowAll] = useState(false);
-  const restId = useId();
   const anchor = attentionSectionAnchor(section.key);
   const groupRef = useRef<HTMLDivElement>(null);
   // „Alle in Aufgaben“ opens this section: the tasks arrive after the page, so
@@ -221,16 +221,12 @@ function TaskGroup({
   }, [anchor]);
   const total = section.tasks.length;
   const shown = previewRows ?? total;
-  const preview = section.tasks.slice(0, shown);
   // „Alle anzeigen“ renders the rest from the overview without a read; a long
-  // backlog stays out of the page until then.
-  const rest = section.tasks.slice(shown);
-  const row = (task: AttentionTask) =>
-    task.sourceType === 'field_sync_refusal' ? (
-      <RefusedPhoneTaskRow key={taskKey(task)} task={task} settlement={settlement} />
-    ) : (
-      <TaskRow key={taskKey(task)} task={task} />
-    );
+  // backlog stays out of the page until then. An entry whose settlement failed
+  // stays in sight with its reason.
+  const visible = section.tasks.filter(
+    (task, index) => showAll || index < shown || settlement.failures.has(task.sourceId),
+  );
 
   return (
     <div id={anchor} ref={groupRef} className="scroll-mt-4 space-y-2" data-testid={testId}>
@@ -240,27 +236,36 @@ function TaskGroup({
         {previewRows !== undefined && <span className="tabular-nums">({total})</span>}
       </h3>
       <Card className="gap-0 divide-y py-0">
-        {preview.map(row)}
-        {rest.length > 0 && (
-          <>
-            <div id={restId} hidden={!showAll} className="divide-y">
-              {showAll && rest.map(row)}
-            </div>
-            <div className="flex items-center justify-between gap-2 px-4 py-2">
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {showAll ? `Alle ${total}, die ältesten zuerst` : `Die ${shown} ältesten von ${total}`}
-              </p>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-expanded={showAll}
-                aria-controls={restId}
-                onClick={() => setShowAll((current) => !current)}
-              >
-                {showAll ? 'Weniger anzeigen' : 'Alle anzeigen'}
-              </Button>
-            </div>
-          </>
+        {/* One list: a row that moves across the preview's end keeps its focus and its open dialog. */}
+        <div className="divide-y">
+          {visible.map((task) => {
+            if (task.sourceType !== 'field_sync_refusal') return <TaskRow key={taskKey(task)} task={task} />;
+            const index = section.tasks.indexOf(task);
+            return (
+              <RefusedPhoneTaskRow
+                key={taskKey(task)}
+                task={task}
+                settlement={settlement}
+                neighbourId={(section.tasks[index + 1] ?? section.tasks[index - 1])?.sourceId}
+              />
+            );
+          })}
+        </div>
+        {total > shown && (
+          <div className="flex items-center justify-between gap-2 px-4 py-2">
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {showAll ? `Alle ${total}, die ältesten zuerst` : `Die ${shown} ältesten von ${total}`}
+            </p>
+            <Button
+              variant="ghost"
+              size="sm"
+              // No aria-controls: a closing dialog returns focus to the button that controls its row's container.
+              aria-expanded={showAll}
+              onClick={() => setShowAll((current) => !current)}
+            >
+              {showAll ? 'Weniger anzeigen' : 'Alle anzeigen'}
+            </Button>
+          </div>
         )}
       </Card>
     </div>

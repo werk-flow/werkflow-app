@@ -357,7 +357,8 @@ export type AttentionTask =
       /** The device's own time, which can be wrong. */
       capturedAt: string;
       /** The job the work names; null without one. */
-      jobLabel: string | null;
+      jobNumber: string | null;
+      jobTitle: string | null;
       links: RefusedPhoneWorkLink[];
     };
 

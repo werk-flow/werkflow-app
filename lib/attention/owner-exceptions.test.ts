@@ -178,7 +178,8 @@ describe('the exceptions on the owner start', () => {
         workName: 'Stempelzeit',
         reason: 'Der Monat ist bereits abgeschlossen.',
         capturedAt: '2026-11-18T08:00:00.000Z',
-        jobLabel: null,
+        jobNumber: null,
+        jobTitle: null,
         links: [],
       },
     ];

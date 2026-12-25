@@ -85,10 +85,6 @@ function waysOn(row: RefusedPhoneRow): RefusedPhoneWorkLink[] {
   return links;
 }
 
-function jobLabel(row: RefusedPhoneRow): string | null {
-  return [row.job_number, row.job_title].filter(Boolean).join(' · ') || null;
-}
-
 /** Only Admin and Büro read the refusal records, so nobody else gets these tasks. Oldest first, as the set is. */
 export function deriveRefusedPhoneTasks({
   office,
@@ -102,7 +98,8 @@ export function deriveRefusedPhoneTasks({
     workName: refusedWorkName(row.kind),
     reason: refusedWorkReason(row.kind, row.code),
     capturedAt: row.captured_at,
-    jobLabel: jobLabel(row),
+    jobNumber: row.job_number,
+    jobTitle: row.job_title,
     links: waysOn(row),
   }));
 }
