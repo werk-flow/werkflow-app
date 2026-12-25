@@ -144,6 +144,26 @@ if (ownProcess)
       expect(await prepare(time, employment)).toEqual({ people, findings });
     });
 
+    test.each<[string, LiveTime]>([
+      ['a shift', work(at('08:00', -2), at('16:00', -2))],
+      ['a shift until the first midnight', work(at('16:00', -2), at('00:00', -1))],
+      [
+        'older time until the first midnight',
+        {
+          ...NO_TIME,
+          older: olderTime([
+            ['clock_in', at('16:00', -2)],
+            ['clock_out', at('00:00', -1)],
+          ]),
+        },
+      ],
+    ])('%s on the last day of employment, the day before the period, finds nothing', async (_name, time) => {
+      const { result } = await prepareLiveTime(time, DAYS, {
+        rows: rowsOf({ entry: null, exit: '2026-11-04' }),
+      });
+      expect([result.employeePayload, result.findingPayload]).toEqual([[], []]);
+    });
+
     test('an older start without its end blocks for a person outside the employment too', async () => {
       const { blocked } = await prepareLiveTime(
         { ...NO_TIME, older: olderTime([['clock_in', at('08:00')]]) },
