@@ -298,7 +298,7 @@ const runOf = (name: string): DryRun => {
 };
 
 test('the dry runs keep the fleet design: a PR runs the fast tier, the queue the browser groups once, the landing nothing', () => {
-  expect(runOf('docs-only PR').plan.jobs).toEqual(['plan', 'lint', 'fast', 'check']);
+  expect(runOf('docs-only PR').plan.jobs).toEqual(['plan', 'fast', 'check']);
   expect(runOf('code PR').plan.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'check']);
   expect(runOf('tooling PR').plan.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'invoices', 'check']);
   for (const name of ['docs-only PR', 'code PR', 'tooling PR']) expect(runOf(name).plan.shards).toEqual([]);

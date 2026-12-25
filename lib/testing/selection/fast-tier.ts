@@ -17,6 +17,8 @@ export type FastTierPlan = {
   static: string[];
   lint: string[];
   reasons: Record<string, string>;
+  /** The diff is text alone, so Fast runs the text gates and the unit tests that read a changed file, and no build. */
+  textOnly: boolean;
   /** Groups with a concrete selecting input, including a file the unit suite exercises. */
   pathSelections: ReadonlySet<string>;
 };
@@ -24,14 +26,16 @@ export type FastTierPlan = {
 const LINT = 'static:lint';
 const UNIT_SCRIPT_PATHS = new Set(SCRIPT_UNIT_COVERAGE.map(({ path }) => path));
 /**
- * The static gates a documentation-only diff runs: those that read documentation (`docs:check`, and
- * `test:coverage`, which reads the flow catalog), and the dependency audit, which decision 0009
- * runs on every CI run because an advisory can appear without any change.
+ * The static gates a text-only diff runs: `docs:check`, and `test:coverage`, which reads the flow
+ * catalog. The dependency audit is not among them: text adds no package, and every code change and
+ * the nightly still audit.
  */
-const DOCS_GATES = ['static:docs', 'static:coverage', 'static:dependencies'];
+const TEXT_GATES = ['static:docs', 'static:coverage'];
 /**
  * Prose no build, bundle, database, formatter or component reads: Markdown anywhere, and plain text
- * and images under `docs/` and `.claude/`. Any other file is code, whatever its folder.
+ * and images under `docs/` and `.claude/`. Any other file is code, whatever its folder: a workflow, a
+ * hook, a setting and a generated file always take the whole fast tier. A skill or AGENTS.md is text:
+ * it steers agents, never the product, and the unit tests that read one still run.
  */
 export function isDocsFile(file: string): boolean {
   return (
@@ -145,9 +149,9 @@ const SQL_FILE_LISTS = 'lib/testing/selection/sql-file-lists.ts';
  * them for a change the contract runner or bundle reaches, any stylesheet or file Tailwind scans,
  * the contracts' support, or an unresolved import. SQL groups run for their own files, and all of them for any other
  * change under `supabase/`, the generated types or the SQL job's scripts. The unit suite runs in
- * every plan, because its convention tests read the repository at run time. The static gates run
- * in every plan; a diff of documentation alone runs only those that read it, the dependency audit
- * and Lint.
+ * every plan with code, because its convention tests read the repository at run time, as do Lint and
+ * the static gates. A diff of text alone (`isDocsFile`, and no file Tailwind scans) runs the gates
+ * that read text and the unit tests that read a changed file (scripts/ci/text-tests.ts).
  */
 type FastTierDiff = {
   changedFiles: readonly string[] | undefined;
@@ -206,9 +210,32 @@ function planFastTier(
   const unitFile = changed?.find(
     (file) => unitInputs.has(file) || UNIT_SCRIPT_PATHS.has(file) || file === 'bunfig.toml',
   );
+  const scans = input.tailwindScans;
+  // Tailwind reads Markdown under its sources too, so such a file is code here.
+  const textOnly =
+    input.fullReason === undefined &&
+    Object.keys(input.everyGroupOf).length === 0 &&
+    scans !== undefined &&
+    changed !== undefined &&
+    changed.length > 0 &&
+    changed.every((file) => isDocsFile(file) && !scans(file));
+  if (textOnly) {
+    const textGates = gates.filter((group) => TEXT_GATES.includes(group.id));
+    take(textGates, 'Only text changed', false);
+    return {
+      components: [],
+      unit: [],
+      sql: [],
+      static: textGates.map((group) => group.id),
+      lint: [],
+      reasons,
+      textOnly,
+      pathSelections,
+    };
+  }
   if (unitFile) take(ofKind('unit'), `Unit tests or their inputs changed (${unitFile})`);
   else take(ofKind('unit'), 'Unit suite: its convention tests read the repository at run time', false);
-  take(lint, 'Lint runs in every plan', false);
+  take(lint, 'Lint runs in every plan with code', false);
   if (changed === undefined || input.fullReason !== undefined) {
     const reason = input.fullReason ?? 'The diff against the base could not be read';
     for (const kind of ['ui', 'sql']) take(ofKind(kind), reason, false);
@@ -216,14 +243,7 @@ function planFastTier(
   } else {
     for (const [kind, reason] of Object.entries(input.everyGroupOf))
       take(kind === 'static' ? gates : ofKind(kind), reason, false);
-    const docsOnly = changed.length > 0 && changed.every(isDocsFile);
-    take(
-      docsOnly ? gates.filter((group) => DOCS_GATES.includes(group.id)) : gates,
-      docsOnly ? 'Documentation changed' : 'Static gates run in every plan',
-      false,
-    );
-    // Tailwind reads Markdown under its sources too.
-    const scans = input.tailwindScans;
+    take(gates, 'Static gates run in every plan with code', false);
     const restyled = changed.find((file) => !scans || scans(file));
     if (restyled) take(ofKind('ui'), `Tailwind scans it for class names (${restyled})`, scans !== undefined);
     // Otherwise documentation reaches no bundle, database or component, so only code changes select them.
@@ -242,6 +262,7 @@ function planFastTier(
     static: gates.filter((group) => group.id in reasons).map((group) => group.id),
     lint: lint.map((group) => group.id),
     reasons,
+    textOnly,
     pathSelections,
   };
 }
