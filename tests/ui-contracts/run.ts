@@ -275,6 +275,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 }
               },
             );
+            // The overview places the absence sections, which read and write outside the clock's contract.
+            builder.onResolve({ filter: /^\.\/(?:vacation|sickness)-section$/ }, (args) => {
+              if (args.importer.endsWith('zeiterfassung-dashboard.tsx'))
+                return { path: join(import.meta.dir, 'clock-overview-boundaries.tsx') };
+            });
             // The correction form is outside the clock's contract; the unsent section only opens it prefilled.
             builder.onResolve({ filter: /^@\/components\/manual-entry-dialog$/ }, (args) => {
               if (args.importer.endsWith('clock-unsent-events.tsx'))
@@ -295,9 +300,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('sidebar-link.tsx'))
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
-            // The sidebar fit contract renders the real app shell outside a Next.js app.
+            // The sidebar fit contract renders the real app shell outside a Next.js app. The shell only carries the
+            // delegation dialog's loader, and no contract opens that dialog, so its server actions stay out.
             builder.onResolve(
-              { filter: /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay)$/ },
+              {
+                filter:
+                  /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay|@\/components\/settings\/responsibility-delegation-lazy-dialog)$/,
+              },
               (args) => {
                 if (/components\/sidebar\/(app-shell|phone-tab-bar)\.tsx$/.test(args.importer))
                   return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
@@ -326,6 +335,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||
                 args.importer.endsWith('client-sites-card.tsx') ||
+                args.importer.endsWith('login-form.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
                 args.importer.endsWith('aufgaben-notifications-section.tsx') ||
@@ -333,6 +343,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('office-start-sections.tsx') ||
                 args.importer.endsWith('owner-start.tsx') ||
                 args.importer.endsWith('text-link.tsx') ||
+                args.importer.endsWith('shared/section.tsx') ||
                 args.importer.endsWith('client-duplicate-matches.tsx') ||
                 args.importer.endsWith('standalone-screen.tsx') ||
                 args.importer.endsWith('cancelled-checkout.tsx') ||
@@ -450,6 +461,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   args.importer.endsWith('use-maintenance-billing.ts')
                 )
                   return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
+              },
+            );
+            // A due item's actions and a contract's follow-up wait at the write gate.
+            builder.onResolve(
+              { filter: /^@\/lib\/(?:maintenance|customer-relationships)\/actions$/ },
+              (args) => {
+                if (
+                  args.importer.endsWith('maintenance-due-action-state.ts') ||
+                  args.importer.endsWith('maintenance-coverage-follow-up-dialog.tsx')
+                )
+                  return { path: join(import.meta.dir, 'maintenance-dialog-boundaries.tsx') };
               },
             );
             builder.onResolve(
@@ -711,7 +733,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(next\/navigation|@\/lib\/(settings\/email-change-actions|time-tracking\/(?:clock-state|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
+                  /^(next\/navigation|@\/lib\/(settings\/email-change-actions|time-tracking\/(?:clock-state|entry-block|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
               },
               () => ({
                 path: join(import.meta.dir, 'service-boundaries.ts'),

@@ -9,27 +9,23 @@ export type ClockActivityTone = 'active' | 'break' | 'idle';
 type ClockActivityStatus = {
   /** The hero's sentence, such as „Du bist gerade unterwegs.“ */
   sentence: string;
-  /** The status card's short badge. */
-  badge: string;
   tone: ClockActivityTone;
 };
 
 const ACTIVITY_STATUS = {
-  work: { sentence: 'Du arbeitest gerade.', badge: 'arbeitet', tone: 'active' },
-  travel: { sentence: 'Du bist gerade unterwegs.', badge: 'unterwegs', tone: 'active' },
-  break: { sentence: 'Du machst gerade Pause.', badge: 'Pause', tone: 'break' },
-  standby: { sentence: 'Du hast gerade Bereitschaft.', badge: 'Bereitschaft', tone: 'active' },
-  callout: { sentence: 'Du bist gerade im Notdienst.', badge: 'Notdienst', tone: 'active' },
+  work: { sentence: 'Du arbeitest gerade.', tone: 'active' },
+  travel: { sentence: 'Du bist gerade unterwegs.', tone: 'active' },
+  break: { sentence: 'Du machst gerade Pause.', tone: 'break' },
+  standby: { sentence: 'Du hast gerade Bereitschaft.', tone: 'active' },
+  callout: { sentence: 'Du bist gerade im Notdienst.', tone: 'active' },
   internal_activity: {
     sentence: 'Du erledigst gerade interne Arbeit.',
-    badge: 'intern',
     tone: 'active',
   },
 } as const satisfies Record<TimeSegmentKind, ClockActivityStatus>;
 
 const NOT_CLOCKED_IN: ClockActivityStatus = {
   sentence: 'Du bist nicht eingestempelt.',
-  badge: 'inaktiv',
   tone: 'idle',
 };
 

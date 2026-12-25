@@ -13,7 +13,7 @@ import { createInMemoryAdmin, type BeforeWrite, type InMemoryTables } from './in
 type FixtureRole = 'admin' | 'buero' | 'employee';
 type FixtureRow = Record<string, unknown>;
 type FixtureError = { code?: string; message: string };
-type RpcOutcome = { data: unknown; error: FixtureError | null };
+export type RpcOutcome = { data: unknown; error: FixtureError | null };
 type RpcCall = { name: string; args: FixtureRow };
 type FunctionCall = { name: string; body: FixtureRow };
 type InMemoryQuery = ReturnType<ReturnType<typeof createInMemoryAdmin>['from']>;

@@ -4,6 +4,9 @@
 
 const DEFAULT_RETURN_PATH = '/';
 
+/** The query parameter that carries the opened page from the proxy through the sign-in to `/`. */
+export const RETURN_PATH_PARAM = 'next';
+
 export function resolveSafeReturnPath(candidate: string | null | undefined, origin: string): string {
   if (!candidate || !candidate.startsWith('/') || candidate.startsWith('//') || candidate.startsWith('/\\')) {
     return DEFAULT_RETURN_PATH;
@@ -11,9 +14,15 @@ export function resolveSafeReturnPath(candidate: string | null | undefined, orig
 
   try {
     const resolved = new URL(candidate, origin);
-    if (resolved.origin !== origin) return DEFAULT_RETURN_PATH;
+    // Dot segments can leave a protocol-relative path: `/.//evil.example` resolves to `//evil.example`.
+    if (resolved.origin !== origin || resolved.pathname.startsWith('//')) return DEFAULT_RETURN_PATH;
     return `${resolved.pathname}${resolved.search}${resolved.hash}`;
   } catch {
     return DEFAULT_RETURN_PATH;
   }
+}
+
+/** `path` with the page the sign-in returns to, or `path` alone without one. */
+export function withReturnPath(path: string, returnPath: string | null | undefined): string {
+  return returnPath ? `${path}?${new URLSearchParams({ [RETURN_PATH_PARAM]: returnPath }).toString()}` : path;
 }
