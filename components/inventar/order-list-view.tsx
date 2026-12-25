@@ -20,10 +20,10 @@ import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { IdsWaitingBasketList } from './ids-basket-list';
 import { FactLine, TAB_CONTENT_CLASS, WholeNumbers } from './inventory-parts';
-import { ORDER_COLUMNS_BESIDE_PREVIEW, PURCHASE_ORDER_COLUMNS } from './order-columns';
+import { ORDER_COLUMNS_BESIDE_PREVIEW, PREVIEW_COLUMN_CLASS, PURCHASE_ORDER_COLUMNS } from './order-columns';
 import { orderHref } from './order-preview';
 import { orderTitle, positionCount, PurchaseOrderStateBadge, PurchaseOrderTarget } from './order-state-badge';
-import { PREVIEW_COLUMN_CLASS, PreviewButton, type RowPreview } from './row-preview';
+import { PreviewButton, type RowPreview } from './row-preview';
 
 /** The orders of `/inventar`: newest first, 50 to a page, below the baskets that wait. */
 export function PurchaseOrderListView({
