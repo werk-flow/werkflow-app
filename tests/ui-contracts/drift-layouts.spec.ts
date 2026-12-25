@@ -1115,6 +1115,19 @@ test.describe('list with a current result', () => {
   });
 });
 
+test('at 375 px every control of a list, its filter button included, has a size of the registry', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openContractFixture(page, 'list-page', { stylesheet: true, heading: 'Aufgaben' });
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
+  await placeGrundlagenProbes(page);
+  const findings = await inScope(page, 'main', () =>
+    grundlagenFindings(page, grundlagenReference().glyphs, SCOPE_ROOT),
+  );
+  expect(findings.filter(({ rule }) => rule === 'size')).toEqual([]);
+});
+
 test.describe('list results with long names', () => {
   test.use({ deviceScaleFactor: 2 });
   for (const width of [375, 1024, 1280, 1536, 1920]) {
