@@ -19,6 +19,7 @@ export type CustomerPhoto = CustomerPhotoName & {
 };
 
 type Motif = Pick<CustomerPhotoName, 'topic' | 'slot'>;
+export type PhotoProgress = CustomerPhoto['state'] | 'removing' | 'undeleted' | 'none';
 type Wish = {
   photo?: CustomerPhoto | undefined;
   /** The photos the server holds or may hold: a lost answer does not say. */
@@ -86,9 +87,12 @@ export class PhotoWishes {
   photoOf(motif: Motif): CustomerPhoto | undefined {
     return this.wishOf(keyOf(motif)).photo;
   }
-  /** Whether the customer took a photo back that the server still holds. */
-  undeletedOf(motif: Motif): boolean {
-    return this.wishOf(keyOf(motif)).undeleted !== undefined;
+  /** Where the motif's photo stands; without one, whether the server still holds what the customer took back. */
+  progressOf(motif: Motif): PhotoProgress {
+    const { photo, held, undeleted } = this.wishOf(keyOf(motif));
+    if (photo) return photo.state;
+    if (held.length === 0) return 'none';
+    return undeleted === undefined ? 'removing' : 'undeleted';
   }
   /** The photos of the topic the customer wants and the server has not confirmed. */
   missingOf(topic: PhotoTopic): CustomerPhoto[] {

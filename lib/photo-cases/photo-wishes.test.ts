@@ -54,11 +54,12 @@ test('a removal is kept from the press on, and a reload repeats it before sendin
 
   const reloaded = open([stored], first.unsettled());
   expect(reloaded.photos.photoOf(DEVICE)).toBeUndefined();
-  expect(reloaded.photos.undeletedOf(DEVICE)).toBe(true);
+  expect(reloaded.photos.progressOf(DEVICE)).toBe('undeleted');
   const settled = reloaded.photos.settle('heizung');
   expect(reloaded.calls()).toEqual([['remove', 'stored']]);
   await reloaded.answer(0, { success: true });
   expect(await settled).toBeNull();
+  expect(reloaded.photos.progressOf(DEVICE)).toBe('none');
   expect(reloaded.unsettled()).toEqual([]);
 });
 

@@ -10,7 +10,6 @@ import { RadioGroup } from '@/components/ui/radio-group';
 import { SectionError } from '@/components/ui/section-error';
 import { Textarea } from '@/components/ui/textarea';
 import { useClientRead } from '@/hooks/use-client-read';
-import { useServerAction } from '@/hooks/use-server-action';
 import type { CustomerActions, CustomerBusiness, CustomerPhotoName } from '@/lib/photo-cases/customer-client';
 import { readCustomerDraft, writeCustomerDraft, type CustomerDraft } from '@/lib/photo-cases/customer-draft';
 import {
@@ -18,16 +17,14 @@ import {
   PHOTO_TOPIC_LABELS,
   PHOTO_TOPIC_QUESTIONS,
   PHOTO_TOPICS,
-  type CustomerEntry,
   type PhotoTopic,
 } from '@/lib/photo-cases/customer-form';
-import { ALREADY_SENT, describeOpenFailure, describeSendFailure } from '@/lib/photo-cases/customer-messages';
+import { ALREADY_SENT, describeOpenFailure } from '@/lib/photo-cases/customer-messages';
 import { PHOTO_MOTIFS } from '@/lib/photo-cases/customer-motifs';
-import type { CustomerPhoto, PhotoWishes } from '@/lib/photo-cases/photo-wishes';
 import { CodeForm } from './code-form';
-import { ContactStep } from './contact-step';
 import { GasWarning, GuestFrame, StepActions, ThreeLinesSkeleton } from './guest-frame';
 import { GuidedPhoto } from './photo-step';
+import { SendStep } from './send-step';
 import { useCustomerPhotos } from './use-customer-photos';
 
 const START_TITLE = 'Was ist bei Ihnen los?';
@@ -170,69 +167,6 @@ function QuestionsStep({
   );
 }
 
-/** The last step. It sends once every call for the topic's photos has ended. */
-function SendStep({
-  token,
-  topic,
-  draft,
-  photos,
-  send,
-  change,
-  go,
-  onSent,
-}: {
-  token: string;
-  topic: PhotoTopic;
-  draft: CustomerDraft;
-  photos: PhotoWishes;
-  send: CustomerActions['send'];
-  change: (changes: Partial<CustomerDraft>) => void;
-  go: Go;
-  onSent: (sent: { repeated: boolean }) => void;
-}) {
-  const [error, setError] = useState<string | null>(null);
-  /** The photos a press named as missing. Nothing on this step changes by itself while a finger is on its way. */
-  const [named, setNamed] = useState<readonly string[]>([]);
-  const name = (missing: readonly CustomerPhoto[]) => {
-    setNamed(missing.map(({ id }) => id));
-    return missing.length > 0;
-  };
-  const { run, isPending } = useServerAction(async (entry: CustomerEntry, left: readonly string[]) => {
-    const failure = await photos.settle(topic);
-    if (failure) return { success: false as const, error: failure };
-    // The one rule: every photo of the topic is stored, or was named to the customer before this press.
-    const missing = photos.missingOf(topic);
-    if (missing.some(({ id }) => !left.includes(id))) {
-      name(missing);
-      return null;
-    }
-    return send(token, entry);
-  });
-  return (
-    <ContactStep
-      draft={draft}
-      namedPhotos={PHOTO_MOTIFS[topic].flatMap(({ slot, title }, index) => {
-        const photo = photos.photoOf({ topic, slot });
-        if (!photo || !named.includes(photo.id)) return [];
-        return [{ title, arrived: photo.state === 'stored', onShow: () => go('photos', { photo: index }) }];
-      })}
-      // One still on its way is waited for, not named.
-      onNameMissing={() => name(photos.missingOf(topic).filter(({ state }) => state === 'failed'))}
-      onChange={change}
-      onBack={() => go('questions')}
-      isPending={isPending}
-      error={error}
-      onSend={async (contact, withoutNamed) => {
-        setError(null);
-        const entry = { topic, answers: draft.answers, text: draft.text.trim(), ...contact };
-        const answer = await run(entry, withoutNamed ? named : []);
-        if (answer?.success) onSent({ repeated: answer.repeated });
-        else if (answer) setError(describeSendFailure(answer.error));
-      }}
-    />
-  );
-}
-
 function CustomerSteps({
   token,
   business,
@@ -299,8 +233,9 @@ function CustomerSteps({
         draft={draft}
         photos={photos}
         send={actions.send}
-        change={change}
-        go={go}
+        onChange={change}
+        onShowPhoto={(photo) => go('photos', { photo })}
+        onBack={() => go('questions')}
         onSent={setSent}
       />
     </GuestFrame>

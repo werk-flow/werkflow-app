@@ -247,7 +247,7 @@ export function GuidedPhoto({
         key={slot}
         motif={motif}
         photo={photos.photoOf({ topic, slot })}
-        undeleted={photos.undeletedOf({ topic, slot })}
+        undeleted={photos.progressOf({ topic, slot }) === 'undeleted'}
         phone={business.phone}
         onChoose={(file) => photos.choose({ topic, slot }, () => shrinkPhoto(file))}
         onRetry={(photo) => photos.retry(photo)}

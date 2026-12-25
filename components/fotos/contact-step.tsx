@@ -1,7 +1,7 @@
 'use client';
 
 import { Check } from 'lucide-react';
-import { useState, type FormEvent, type MouseEvent } from 'react';
+import { useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -9,6 +9,8 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { CustomerDraft } from '@/lib/photo-cases/customer-draft';
 import { CUSTOMER_TEXT_LIMITS } from '@/lib/photo-cases/customer-form';
+import { describeSendFailure } from '@/lib/photo-cases/customer-messages';
+import type { PhotoProgress } from '@/lib/photo-cases/photo-wishes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { PHONE_KIND, POSTAL_CODE_KIND } from '@/lib/ui/forgiving-input';
 import { inputKind, type InputKind } from '@/lib/ui/input-kind';
@@ -41,7 +43,7 @@ const FIELDS = {
   },
 } as const;
 type ContactField = keyof typeof FIELDS;
-type Contact = Record<ContactField, string>;
+export type Contact = Record<ContactField, string>;
 
 const MISSING: Contact = {
   street: 'Straße fehlt.',
@@ -74,26 +76,100 @@ const contactOf = (contact: Contact): Contact => ({
   phone: contactValue('phone', contact.phone).value,
 });
 
-type NamedPhoto = { title: string; arrived: boolean; onShow: () => void };
+type PhotoLine = { title: string; progress: PhotoProgress; onShow: () => void };
 
-/** Names a photo that did not arrive and leads back to it. One that arrives after all keeps the place until a press. */
-function NamedPhotoNotice({ photo, disabled }: { photo: NamedPhoto; disabled: boolean }) {
+const PHOTO_WORDS: Readonly<Record<PhotoProgress, string>> = {
+  uploading: 'wird noch übertragen.',
+  stored: 'ist jetzt da.',
+  failed: 'ist nicht angekommen.',
+  removing: 'wird noch entfernt.',
+  undeleted: 'ist noch nicht entfernt.',
+  none: 'ist entfernt.',
+};
+const UPLOAD_STATES: readonly PhotoProgress[] = ['uploading', 'stored', 'failed'];
+const REMOVAL_STATES: readonly PhotoProgress[] = ['removing', 'undeleted', 'none'];
+
+/** Keeps the room of every text its place can hold, so another text moves nothing. */
+function RoomFor({ texts, children }: { texts: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid text-sm *:col-start-1 *:row-start-1">
+      <div aria-hidden="true" className="invisible grid *:col-start-1 *:row-start-1">
+        {texts}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function PhotoSentence({ title, progress }: { title: string; progress: PhotoProgress }) {
+  return (
+    <p className={cn('flex items-center gap-2', progress === 'failed' && 'text-destructive')}>
+      {progress === 'stored' && <Check aria-hidden="true" className="size-4 shrink-0 text-success" />}
+      {`Das Foto „${title}“ ${PHOTO_WORDS[progress]}`}
+    </p>
+  );
+}
+
+/** Where one photo stands, with the way back to it. */
+function PhotoLineNotice({ line, disabled }: { line: PhotoLine; disabled: boolean }) {
+  const { title, progress, onShow } = line;
+  const states = UPLOAD_STATES.includes(progress) ? UPLOAD_STATES : REMOVAL_STATES;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="grid *:col-start-1 *:row-start-1">
-        <ErrorText className={cn(photo.arrived && 'invisible')}>
-          Das Foto „{photo.title}“ ist nicht angekommen.
-        </ErrorText>
-        {photo.arrived && (
-          <p role="status" className="flex items-center gap-2 text-sm">
-            <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
-            Das Foto „{photo.title}“ ist jetzt da.
-          </p>
-        )}
-      </div>
-      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={photo.onShow}>
+      <RoomFor
+        texts={states.map((state) => (
+          <PhotoSentence key={state} title={title} progress={state} />
+        ))}
+      >
+        {/* The page repeats a removal while it sends. */}
+        <PhotoSentence
+          title={title}
+          progress={progress === 'undeleted' && disabled ? 'removing' : progress}
+        />
+      </RoomFor>
+      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onShow}>
         Zum Foto
       </Button>
+    </div>
+  );
+}
+
+const KEEP_OPEN = 'Bitte lassen Sie die Seite offen.';
+/** The longest reason why sending failed: it takes the place of the waiting line. */
+const LONGEST_REASON = describeSendFailure('unavailable');
+
+/**
+ * What the last press started, in one live region: the press is announced once, then each result. The place of the
+ * waiting line stays after the wait, so nothing moves when the buttons unlock.
+ */
+function SendProgress({
+  lines,
+  sending,
+  isPending,
+  error,
+}: {
+  lines: readonly PhotoLine[];
+  sending: boolean;
+  isPending: boolean;
+  error: string | null;
+}) {
+  return (
+    <div aria-live="polite" className="space-y-4 empty:mb-0">
+      {lines.map((line) => (
+        <PhotoLineNotice key={line.title} line={line} disabled={isPending} />
+      ))}
+      {sending && (
+        <RoomFor texts={<p>{LONGEST_REASON}</p>}>
+          {isPending && (
+            <p>
+              {lines.length > 0
+                ? `Danach wird alles abgesendet. ${KEEP_OPEN}`
+                : `Ihre Angaben werden gesendet. ${KEEP_OPEN}`}
+            </p>
+          )}
+          <ErrorText>{error}</ErrorText>
+        </RoomFor>
+      )}
     </div>
   );
 }
@@ -132,31 +208,32 @@ const keepFocus = (event: MouseEvent): void => event.preventDefault();
 /** Address and phone. A press names each gap, also a photo that did not arrive; „Trotzdem senden“ then sends the rest. */
 export function ContactStep({
   draft,
-  namedPhotos,
-  onNameMissing,
-  onChange,
-  onSend,
-  onBack,
+  lines,
+  sending,
   isPending,
   error,
+  onChange,
+  onPress,
+  onBack,
 }: {
   draft: CustomerDraft;
-  namedPhotos: readonly NamedPhoto[];
-  /** Names the photos that have not arrived. False when none is missing. */
-  onNameMissing: () => boolean;
-  onChange: (changes: Partial<Contact>) => void;
-  onSend: (contact: Contact, withoutNamed: boolean) => void;
-  onBack: () => void;
+  /** The photos that were not settled at the last press. */
+  lines: readonly PhotoLine[];
+  /** Whether the last press sent, or named what is missing. */
+  sending: boolean;
   isPending: boolean;
   error: string | null;
+  onChange: (changes: Partial<Contact>) => void;
+  /** `contact` is null while a field has a gap. `anyway` leaves behind what was named. */
+  onPress: (contact: Contact | null, anyway: boolean) => void;
+  onBack: () => void;
 }) {
   const [attempted, setAttempted] = useState(false);
   const problems = contactProblems(draft);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setAttempted(true);
-    const missing = onNameMissing();
-    if (!focusFirstInvalidField(problems) && !missing) onSend(contactOf(draft), false);
+    onPress(focusFirstInvalidField(problems) ? null : contactOf(draft), false);
   };
   const field = (name: ContactField) => (
     <ContactInput
@@ -167,7 +244,9 @@ export function ContactStep({
       onChange={onChange}
     />
   );
-  const incomplete = namedPhotos.length > 0 || Object.values(problems).some(Boolean);
+  // From the press on, not only once a photo is lost: it would push „Zurück“ away under the finger.
+  const incomplete =
+    lines.some(({ progress }) => UPLOAD_STATES.includes(progress)) || Object.values(problems).some(Boolean);
   return (
     <form noValidate onSubmit={submit} className="space-y-4">
       {field('street')}
@@ -176,10 +255,7 @@ export function ContactStep({
         {field('city')}
       </div>
       {field('phone')}
-      {namedPhotos.map((photo) => (
-        <NamedPhotoNotice key={photo.title} photo={photo} disabled={isPending} />
-      ))}
-      <ErrorText>{error}</ErrorText>
+      <SendProgress lines={lines} sending={sending} isPending={isPending} error={error} />
       <StepActions>
         <Button type="submit" size="form-submit" pending={isPending} onMouseDown={keepFocus}>
           Absenden
@@ -190,7 +266,7 @@ export function ContactStep({
             variant="outline"
             size="form-submit"
             disabled={isPending}
-            onClick={() => onSend(contactOf(draft), true)}
+            onClick={() => onPress(contactOf(draft), true)}
           >
             Trotzdem senden
           </Button>
