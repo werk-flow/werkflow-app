@@ -3,8 +3,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { z } from '@/lib/zod';
-import { clockStatus } from '../golden/support/steps/time-tracking';
-import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
+import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
+import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import { loadContractBundle } from './open-fixture';
 
 // What the clock's unsent-event contracts share (clock-unsent*.spec.ts): the clock as the page
@@ -202,6 +202,19 @@ export function unsentSection(page: Page): Locator {
   return page.getByRole('region', { name: 'Noch nicht übertragen', exact: true });
 }
 
+/**
+ * Opens the clock's sheet once the server stopped the unsent chain. Until the clock read after that
+ * answer, the launcher is disabled on purpose (`actionsWait`, shown-clock-rule.ts): a click that found
+ * it enabled just before would open nothing.
+ */
+export async function openStoppedChain(
+  page: Page,
+  launcher: 'Zeiterfassung starten' | 'Laufende Zeiterfassung öffnen' = 'Zeiterfassung starten',
+): Promise<void> {
+  await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
+  await page.getByRole('button', { name: launcher, exact: true }).click();
+}
+
 /** A clock start without network, from the stopped clock's sheet. */
 export async function startWithoutNetwork(page: Page, server: Server): Promise<void> {
   await setNetwork(page, server, false);
@@ -279,4 +292,85 @@ export function recorded(server: Server): Envelope[] {
     else first.set(envelope.operationId, envelope);
   }
   return [...first.values()];
+}
+
+/** Keeps `chain` on the phone as kept clock actions on `base`, its first expecting `base`'s session, and goes online. */
+export async function keepLateChain(
+  page: Page,
+  base: LiveClockState,
+  chain: Array<[action: 'start' | 'switch' | 'end', capturedAt: string]>,
+  /** How many events the phone was given before: each gets an id of its own. */
+  before = 0,
+): Promise<void> {
+  await page.evaluate(
+    ({ userId, organizationId, base, chain, before }) => {
+      chain.forEach(([action, capturedAt], index) => {
+        const operationId = `50000000-0000-4000-8000-00000000030${before + index}`;
+        localStorage.setItem(
+          `werkflow:unsent:clock:${String(Date.parse(capturedAt)).padStart(15, '0')}:1:${operationId}`,
+          JSON.stringify({
+            userId,
+            organizationId,
+            operationId,
+            action,
+            selection: {
+              start: { kind: 'work', allocationKind: 'unallocated', jobId: null },
+              switch: { kind: 'break', allocationKind: 'none' },
+              end: null,
+            }[action],
+            expectedSessionId: base.sessionId,
+            expectedVersion: base.sessionVersion,
+            capturedAt,
+            triedOnline: false,
+            version: 1,
+            wipeGeneration: '',
+            base: index === 0 ? base : null,
+            readAt: index === 0 ? '2026-11-09T08:59:00.000Z' : null,
+          }),
+        );
+      });
+      window.dispatchEvent(new Event('online'));
+    },
+    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID, base, chain, before },
+  );
+}
+
+export const RUNNING_SINCE_SEVEN = {
+  ...RUNNING_CLOCK_STATE,
+  // The segment the kept clock shows running when the late chain begins.
+  currentSegmentId: 'recovered-segment',
+  clockInTime: '2026-11-09T07:00:00.000Z',
+  statusStartedAt: '2026-11-09T07:00:00.000Z',
+};
+
+/** The recorded entries of the late chain's segment, which the guided correction reads. */
+export async function recordReplacedSegment(
+  page: Page,
+  pieces: Array<[entryType: 'clock_in' | 'clock_out', timestamp: string]>,
+): Promise<void> {
+  await page.evaluate(
+    ({ userId, organizationId, pieces }) => {
+      window.clockReplacement = {
+        entries: pieces.map(([entryType, timestamp]) => ({
+          id: `piece-${entryType}-${timestamp}`,
+          userId,
+          organizationId,
+          entryType,
+          timestamp,
+          isManual: false,
+          jobId: null,
+          status: 'approved' as const,
+          reviewedBy: null,
+          reviewedAt: null,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          sourceKind: 'canonical_segment' as const,
+          canonicalSegmentId: 'recovered-segment',
+        })),
+        readFails: false,
+        reads: 0,
+      };
+    },
+    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID, pieces },
+  );
 }

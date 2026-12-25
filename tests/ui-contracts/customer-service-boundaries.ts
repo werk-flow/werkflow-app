@@ -1,4 +1,5 @@
 import type { UpdateClientInput, CreateClientInput } from '@/lib/clients/actions';
+import type { CommunicationGuidance, RelationshipActionResult } from '@/lib/customer-relationships/types';
 import type { CreateClientResult } from '@/lib/jobs/types';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import {
@@ -6,6 +7,14 @@ import {
   updateClientContactContract,
   updateClientSiteContract,
 } from './client-relation-boundaries';
+
+declare global {
+  interface Window {
+    /** The contact links the guard opened. */
+    uiContractOpenedLinks?: string[];
+    uiContractGuidance?: 'lost' | 'refused' | undefined;
+  }
+}
 
 /** The existing customer the create contract's refusal `possible_duplicates` names. */
 export const CONTRACT_DUPLICATE = {
@@ -75,6 +84,39 @@ export const updateClientContact = updateClientContactContract;
 export const updateClientSite = updateClientSiteContract;
 export const createClientContact = unexpectedWrite;
 export const createClientSite = unexpectedWrite;
+
+// The communication dialogs' saves and the contact guard's exception wait at the write gate; the
+// answer `transport` rejects the call, as a lost connection does.
+async function relationshipWrite(kind: string, ...input: unknown[]): Promise<RelationshipActionResult> {
+  const refusal = await holdWrite(kind, input);
+  if (refusal === 'transport') throw new TypeError('Failed to fetch');
+  return refusal === null ? { success: true } : { success: false, error: refusal };
+}
+export const saveCustomerCommunicationSettings = (...input: unknown[]) =>
+  relationshipWrite('save-communication-settings', ...input);
+export const saveCustomerCommunicationPreference = (...input: unknown[]) =>
+  relationshipWrite('save-communication-preference', ...input);
+export const recordCustomerCommunicationException = (...input: unknown[]) =>
+  relationshipWrite('record-communication-exception', ...input);
+export function loadDocument(url: string): void {
+  (window.uiContractOpenedLinks ??= []).push(url);
+}
+
+/** The contact guard's check: three warnings, unless a spec has it refused or its answer lost. */
+export async function evaluateCustomerCommunicationGuidance(): Promise<
+  RelationshipActionResult<CommunicationGuidance>
+> {
+  if (window.uiContractGuidance === 'lost') throw new TypeError('Failed to fetch');
+  if (window.uiContractGuidance === 'refused') return { success: false, error: 'load_failed' };
+  return {
+    success: true,
+    data: {
+      state: 'disallowed',
+      source: 'contact',
+      warnings: ['do_not_contact', 'wrong_contact', 'disallowed_channel'],
+    },
+  };
+}
 
 // The role editor's assignment can be refused while the selected holder stays in the draft.
 export async function assignClientSiteRole(input: unknown) {

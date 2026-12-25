@@ -85,6 +85,13 @@ async function runScenario(): Promise<void> {
         }),
     ],
     [
+      'finalizeDocumentUpload',
+      () =>
+        Reflect.apply(documents.finalizeDocumentUpload, undefined, [
+          { kind: 'library', documentId: missingId, fileName: 'rechnung.pdf', category: 'receipt' },
+        ]),
+    ],
+    [
       'getProjectDocumentsOverview',
       () => documents.getProjectDocumentsOverview(missingId, [{ id: 'x', jobNumber: null, title: 'A' }]),
     ],
