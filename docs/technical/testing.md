@@ -80,7 +80,7 @@ Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers
 - **Other groups** run nightly and at release.
 - A spec or support file selects the groups that import it. Registry rows alone (`REGISTRY_ROWS`) select only the runner pilots.
 - Captures and layout sweeps run when their tests or rendered inputs change. Wall-clock groups require full runs or `--group`.
-- CI always carries the unit suite and selects SQL and component groups by their inputs (`fast-tier.ts`).
+- CI selects SQL and component groups by input (`fast-tier.ts`) and carries the unit suite, except for [text alone](#ci).
 - **Selection coverage (Tier 2).** `test:coverage` requires a concrete source trigger and selecting path per group; fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions live in `selection-coverage.ts`.
 - Groups with changed specs or support run first.
 - `test:verify` refuses while a planned group's latest failure is unclassified.
@@ -102,11 +102,11 @@ After a failed release run, pass every failed group with `--group` before the ne
 
 `.github/workflows/ci.yml` runs on new PR heads, queue entries and pushes; `Check` is required ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#ci)). Jobs: `lib/testing/ci/dag.ts`, `scripts/ci/job.ts`.
 
-- **Tiers.** A PR runs the fast tier: Lint, Fast, SQL and E-invoices, skipped on empty selections. Integration adds Component contracts, browser shards and the [phone app](architecture.md#run-the-app-on-a-device).
+- **Tiers.** A PR runs the fast tier: Lint, Fast, SQL and E-invoices, skipped on empty selections. Text alone (`isTextOnly`) runs two gates and its readers' unit tests. Integration adds Component contracts, browser shards and the [phone app](architecture.md#run-the-app-on-a-device).
 - **Selection and cost.** Tier 2: Plan checks each PR against the [measured integration limit](../../lib/testing/selection/ci-cost-limit.json). Above it, require a verified integration input, an unreadable Git diff, an open `ci-alert` reference, or a `CI cost: <reason>` line with the owner's `approved: ci cost` label. `lib/testing/ci/cost-guard.ts` enforces the rule before reuse. Add the reason before the label. CI cost label changes rerun Plan.
 - **Reuse and Check.** A push of an integration-tested landing skips jobs; a CI runner's pass stands for its job on an identical tree and base (`lib/testing/ci/reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`).
 - **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. `release.yml` ships a commit only after its newest `Full run / Check` passed, or runs one.
-- **Date look-ahead.** The [monitoring cadence](recovery-and-incidents.md#monitoring) keeps each date's first and last window check with fewer repeats.
+- **Date look-ahead:** [cadence](recovery-and-incidents.md#monitoring).
 - **Caps.** Past the minutes line, [merges slow](coderabbit.md#the-merge-gate). `lib/testing/ci-caps.test.ts` checks PR cancelling, `max-parallel`, nightly skips, timeouts.
 - **Stand-in.** `scripts/ci/run-commit.ts` runs a commit (mirror: `CI_EXECUTOR=mirror`), `scripts/ci/queue.ts` the queue.
 - **Queue, Fast.** `health.yml`'s weekly `CI queue` job caps runner waits, `Fast`'s median and browser shards (`.github/scripts/ci-queue.sh`).
