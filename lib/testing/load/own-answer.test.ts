@@ -1,7 +1,7 @@
 // Rule test: an answer counts only when it is the one this person must get, whatever its status says.
 import { expect, test } from 'bun:test';
 
-import { answerFacts, officeView, wrongAnswer } from './own-answer';
+import { answerFacts, judgedWithoutText, officeView, wrongAnswer } from './own-answer';
 
 const id = (letter: string): string => `${letter.repeat(8)}-0000-4000-8000-${letter.repeat(12)}`;
 const ann = {
@@ -81,6 +81,16 @@ test("what the browser's answer held of the person, the replay's holds of the ot
   expect(wrongAnswer(request, `${ben.userId} AUF-4`, ben, facts)).toBeNull();
   expect(wrongAnswer(request, `${ben.userId} AUF-40`, ben, facts)).toContain('jobNumbers');
   expect(wrongAnswer(request, `${ben.userId} AUF-4 NEXT_REDIRECT`, ben, facts)).toContain('elsewhere');
+});
+
+test('an answer the browser kept nothing of is asked again, judged by its contract, or refused', () => {
+  const judged = (method: string, path: string, action = false, step: 'open' | 'clock-in' = 'open') =>
+    judgedWithoutText({ method, path, action, step });
+  expect(judged('GET', '/auftraege?_rsc=1')).toBe('ask again');
+  expect(judged('GET', '/api/time-tracking-state?kind=clock')).toBe('contract');
+  expect(judged('POST', '/dashboard', true, 'clock-in')).toBe('contract');
+  expect(judged('POST', '/dashboard', true)).toBe('nothing');
+  expect(judged('POST', '/api/anything')).toBe('nothing');
 });
 
 test('the office calendar shows who works and what is planned', () => {

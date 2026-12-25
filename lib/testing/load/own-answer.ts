@@ -95,6 +95,23 @@ export function wrongAnswer(
   return missing.length ? `the answer lacks the own ${missing.map(({ key }) => key).join(', ')}` : null;
 }
 
+/**
+ * How the replay is judged when the browser kept nothing of an answer: a page that cancels a read
+ * leaves no text. A page piece is asked once more as the same person; a route with a contract of its
+ * own needs no example; anything else cannot be judged.
+ */
+export function judgedWithoutText(request: {
+  method: string;
+  step: StepId;
+  path: string;
+  action: boolean;
+}): 'ask again' | 'contract' | 'nothing' {
+  const { pathname } = new URL(request.path, 'http://app.invalid');
+  if (request.action) return request.step === 'clock-in' ? 'contract' : 'nothing';
+  if (request.method !== 'GET') return 'nothing';
+  return pathname.startsWith('/api/') ? 'contract' : 'ask again';
+}
+
 const calendarSchema = z.looseObject({
   success: z.literal(true),
   entries: z.array(z.looseObject({ userId: z.string(), isRunning: z.boolean().optional() })),

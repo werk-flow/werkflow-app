@@ -331,6 +331,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
       onlyBrowser: surplus(browserRequests, replayRequests),
       onlyReplay: surplus(replayRequests, browserRequests),
       unknownRsc: state.recording.unknownRsc,
+      lostAnswers: state.recording.lostAnswers,
     };
     note(`browser and replay at the gateway ${JSON.stringify(difference, null, 1)}`);
     writeFileSync(

@@ -17,6 +17,7 @@ import { openPage } from '../../../golden/support/streamed-content';
 import { clockStateTarget } from '../../../golden/support/browser-observation';
 import { fieldWorkPackReady } from '../lab-journeys';
 import { clockSheetAction, openClockSheet, settleLiveShell } from '../performance-steps';
+import { answerText } from './answers';
 import type { Person } from './people';
 
 // One real browser opens the app, clocks in and opens the day's job. Its requests become the plan
@@ -38,6 +39,8 @@ export type Recording = {
   plan: ReplayPlan;
   /** What each answer held of the person, in the plan's order. */
   facts: AnswerFacts[];
+  /** Answers the browser kept nothing of, and what judges their replay instead. */
+  lostAnswers: string[];
   /** Cookies the page set for itself, which its later requests carry. */
   pageCookies: [string, string][];
   /** Requests whose `_rsc` value the replay cannot recompute; the server would redirect them. */
@@ -150,6 +153,7 @@ export async function recordJourney(input: {
     const known = [person.userId, person.recordId, organizationId, ...person.jobIds, ...person.jobNumbers];
     const unexplained: string[] = [];
     const facts: AnswerFacts[] = [];
+    const lostAnswers: string[] = [];
     for (const { request, endedAt, ...entry } of tracked) {
       if (endedAt === null) throw new Error(`${entry.shape} never ended.`);
       const headers = Object.fromEntries(
@@ -161,11 +165,13 @@ export async function recordJourney(input: {
       const ids = unexplainedIds(texts.join(' '), [...known, ...operationIds(entry.body ?? '')]);
       if (ids.length) unexplained.push(`${entry.shape}: ${ids.length} unknown ids`);
       if (entry.path.startsWith('/auth/')) unexplained.push(`${entry.shape}: the page spoke to Auth itself`);
-      requests.push({ ...entry, headers, endedAt });
-      const answer = await (await request.response())?.text();
-      if (answer === undefined) throw new Error(`${entry.shape} has no answer.`);
-      const own = answerFacts(answer, person);
+      const { text: answer, lost } = await answerText(context, request, { ...entry, headers });
+      if (lost) lostAnswers.push(lost);
+      // The server does the work of a read the page dropped before its answer, and answers the replay.
+      requests.push({ ...entry, status: entry.status ?? (lost ? 200 : null), headers, endedAt });
+      const own = answer === null ? { own: [], leaves: false } : answerFacts(answer, person);
       facts.push(own);
+      if (answer === null) continue;
       const wrong = wrongAnswer({ ...entry, action: 'next-action' in headers }, answer, person, own);
       if (wrong) unexplained.push(`${entry.shape}: ${wrong}`);
     }
@@ -177,6 +183,7 @@ export async function recordJourney(input: {
     return {
       plan: planReplay({ requests, stepStartedAt, channel: { openedAt, readyAt: readyAt ?? settledAt } }),
       facts,
+      lostAnswers,
       pageCookies: cookies
         .filter((cookie) => !/^sb-|^current_org_id$/.test(cookie.name))
         .map((cookie) => [cookie.name, cookie.value]),
