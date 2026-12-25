@@ -31,8 +31,8 @@ const SAVE_FAILED = 'Der Schritt konnte nicht gespeichert werden. Versuche es er
 const SAVE_UNCLEAR =
   'Ob der Schritt gespeichert ist, ist unklar. Versuche es erneut: Doppelt gespeichert wird er nicht.';
 /**
- * The step may be saved: the call to the database broke, not its transaction. After a lost answer the
- * same holds for a failed read, which tells nothing of the earlier press.
+ * The step may be saved: the call to the database broke, not its transaction. After an unclear press
+ * the same holds for a failed read, which tells nothing of that press.
  */
 const UNCLEAR_CODES: ReadonlySet<string> = new Set(['save_failed', 'unexpected_error']);
 /** The refusals of a save: this press saved nothing, an earlier one under its key still may. */
@@ -48,7 +48,7 @@ const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
   work_not_found: 'Diese Arbeit gibt es nicht mehr.',
 };
 
-/** A press the page knows no outcome of. */
+/** A press that named no saved step. The next one keeps its key. */
 type OpenPress = {
   key: string;
   /** What the office had typed. */
@@ -58,6 +58,8 @@ type OpenPress = {
   changed: boolean;
   /** A later press was refused, so `repeat` sends nothing old again. */
   refused: boolean;
+  /** This press or an earlier one under the key may have saved the step. */
+  unclear: boolean;
 };
 
 /** What a press asks to save, row by row, prefilled ones included. */
@@ -103,7 +105,6 @@ function useStepSave(review: BillingReview, onSaved: () => void): StepSave & { u
       const step = { expectedSteps: review.steps.length, ...values };
       const key = open?.key ?? crypto.randomUUID();
       const changed = open !== null && (open.changed || asksForOther({ typed, step }, open));
-      setOpen({ key, typed, step, changed, refused: false });
       // The save's stamp marks the Realtime echo of its billing review signal as this tab's own write.
       const result = await ownWrites
         .track(
@@ -115,9 +116,16 @@ function useStepSave(review: BillingReview, onSaved: () => void): StepSave & { u
         )
         .catch(() => null);
       if (!result?.success) {
-        if (result && result.error in REFUSAL_MESSAGES) setOpen(open && { ...open, refused: true });
+        const isRefused = result !== null && result.error in REFUSAL_MESSAGES;
+        const isBroken = !result || UNCLEAR_CODES.has(result.error);
+        const unclear = isBroken || (open?.unclear ?? false);
+        setOpen(
+          isRefused
+            ? open && { ...open, refused: true }
+            : { key, typed, step, changed, refused: false, unclear },
+        );
         setError(
-          !result || UNCLEAR_CODES.has(result.error) || (open && result.error === 'load_failed')
+          isBroken || (unclear && result.error === 'load_failed')
             ? SAVE_UNCLEAR
             : describeFailure(result.error, REFUSAL_MESSAGES, SAVE_FAILED),
         );

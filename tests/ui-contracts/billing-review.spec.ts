@@ -18,6 +18,7 @@ async function decide(page: Page, title: string, choice: string) {
   await page.getByRole('option', { name: choice, exact: true }).click();
 }
 
+const READ_FAILED = 'Die Daten konnten gerade nicht geladen werden. Versuche es in einem Moment erneut.';
 const UNCLEAR =
   'Ob der Schritt gespeichert ist, ist unklar. Versuche es erneut: Doppelt gespeichert wird er nicht.';
 
@@ -337,6 +338,17 @@ test('entries changed back after a lost answer are not billed again', async ({ p
   await pipeQuantity(page).fill('4');
   await pressAgain(page, null);
   await expectStepToCheck(page);
+});
+
+test('failed reads before any save never call the step unclear', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  await pressAgain(page, 'load_failed');
+  await expect(visibleText(page, READ_FAILED)).toBeVisible();
+  await pressAgain(page, 'load_failed');
+  // Both presses ended before the write, so nothing can be saved.
+  await expect(visibleText(page, READ_FAILED)).toBeVisible();
+  await expect(textInDom(page, UNCLEAR)).toHaveCount(0);
 });
 
 test('a refused retry keeps the key of a first press that may still arrive', async ({ page }) => {
