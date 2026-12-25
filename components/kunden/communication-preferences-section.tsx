@@ -14,6 +14,7 @@ import type {
   CommunicationPreferenceInput,
   CommunicationSettingsInput,
   CustomerRelationshipBundle,
+  RelationshipActionResult,
 } from '@/lib/customer-relationships/types';
 import type { ClientContact } from '@/lib/clients/types';
 import { CommunicationPreferenceDialog } from './communication-preference-dialog';
@@ -125,6 +126,18 @@ const NEW_PREFERENCE: CommunicationPreferenceInput = {
   state: 'unknown',
 };
 
+/**
+ * After a lost answer the server may hold the values already: the next save says it is a repeat, so the
+ * same values leave no second history entry. Only a success settles that; a refused repeat stays one.
+ */
+function useRepeatMark() {
+  const [repeat, setRepeat] = useState(false);
+  function noteAnswer(result: RelationshipActionResult | null) {
+    if (!result || result.success) setRepeat(!result);
+  }
+  return { repeat, noteAnswer };
+}
+
 /** The drafts, errors and saves behind the two communication dialogs. */
 function useCommunicationPreferenceEditors({
   clientId,
@@ -139,9 +152,8 @@ function useCommunicationPreferenceEditors({
   const [settingsDraft, setSettingsDraft] = useState<CommunicationSettingsInput>({});
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [preferenceError, setPreferenceError] = useState<string | null>(null);
-  // After a lost answer the server may hold the values already: the next save says it is a repeat, so
-  // the same values leave no second history entry.
-  const [answerLost, setAnswerLost] = useState(false);
+  const settingsRepeat = useRepeatMark();
+  const preferenceRepeat = useRepeatMark();
   const [preferenceDraft, setPreferenceDraft] = useState(NEW_PREFERENCE);
 
   function handlePreferenceOpenChange(open: boolean) {
@@ -160,10 +172,12 @@ function useCommunicationPreferenceEditors({
   function saveSettings() {
     setSettingsError(null);
     void runTask(async () => {
-      const result = await saveCustomerCommunicationSettings(clientId, settingsDraft, answerLost).catch(
-        () => null,
-      );
-      setAnswerLost(result === null);
+      const result = await saveCustomerCommunicationSettings(
+        clientId,
+        settingsDraft,
+        settingsRepeat.repeat,
+      ).catch(() => null);
+      settingsRepeat.noteAnswer(result);
       if (!result?.success) {
         setSettingsError(
           result ? 'Die allgemeinen Kontaktvorgaben konnten nicht gespeichert werden.' : ANSWER_LOST,
@@ -179,10 +193,12 @@ function useCommunicationPreferenceEditors({
   function savePreference() {
     setPreferenceError(null);
     void runTask(async () => {
-      const result = await saveCustomerCommunicationPreference(clientId, preferenceDraft, answerLost).catch(
-        () => null,
-      );
-      setAnswerLost(result === null);
+      const result = await saveCustomerCommunicationPreference(
+        clientId,
+        preferenceDraft,
+        preferenceRepeat.repeat,
+      ).catch(() => null);
+      preferenceRepeat.noteAnswer(result);
       if (!result?.success) {
         setPreferenceError(result ? 'Die Kontaktpräferenz konnte nicht gespeichert werden.' : ANSWER_LOST);
         return;
