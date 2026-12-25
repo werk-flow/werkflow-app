@@ -141,10 +141,28 @@
               },
               "runKeys": ["2026-12-25T073935429Z-4f8aae"],
               "reason": "Script files left the exact requests count; this step's file count and bytes start from today's build, so the limit of three extra files is measured from what the page loads now (owner decision 2026-12-25, werk-flow/werkflow-planning#1274)."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 668487, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 661508, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-25T100538897Z-9c5766"],
+              "reason": "#1467 loads the job page's dialogs only when they open, so the field start loads about 7 kB less; #1475 took its reference from a build before it"
             }
           ],
           "requests": { "reference": 36, "tolerance": 1 },
-          "encodedBytes": { "reference": 668487, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 661508, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
