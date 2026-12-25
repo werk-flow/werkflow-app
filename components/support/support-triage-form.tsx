@@ -158,7 +158,12 @@ function TriageFields({ report, draft, notes, onChange, disabled, responseError 
         label={
           <>
             {WORDS.response}
-            {report.responseByAgent ? <AutomaticAnswerBadge /> : null}
+            {/* The gap is text: it stays at the line's end when the badge wraps below the label. */}
+            {report.responseByAgent ? (
+              <>
+                &nbsp; <AutomaticAnswerBadge />
+              </>
+            ) : null}
           </>
         }
         htmlFor={RESPONSE_ID}

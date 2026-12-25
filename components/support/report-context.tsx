@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 import { MetadataSection } from '@/components/shared/metadata-section';
 import type { ScrubbedProblemReportContext } from '@/lib/problem-reports/schemas';
@@ -25,13 +25,24 @@ const BROWSER_LABELS: Record<string, string> = {
   andere: 'anderer Browser',
 };
 
+/** A route that breaks after a slash, so a narrow column keeps its parts whole. */
+function RoutePath({ template }: { template: string }) {
+  return template.split('/').map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && '/'}
+      {index > 1 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
+
 const LABELS = ['Seite', 'Gerät', 'App-Version', 'Verbindung', 'Letzte Schritte', 'Fehler'] as const;
 type ContextValues = Record<(typeof LABELS)[number], ReactNode>;
 
 function contextValues(context: ScrubbedProblemReportContext): ContextValues {
   const { platform, browser, viewport } = context.device;
   return {
-    Seite: context.routeTemplate,
+    Seite: <RoutePath template={context.routeTemplate} />,
     Gerät: `${DEVICE_LABELS[platform]}, ${BROWSER_LABELS[browser]}, ${viewport.width} × ${viewport.height}`,
     'App-Version': context.appVersion ?? <span className="text-muted-foreground">{REMOVED}</span>,
     Verbindung: context.offline ? 'offline' : 'online',
@@ -43,7 +54,7 @@ function contextValues(context: ScrubbedProblemReportContext): ContextValues {
           {context.recentActions.map((action, index) => (
             <li key={index}>
               {index + 1}. {action.controlLabel ? `„${action.controlLabel}“ auf ` : ''}
-              {action.routeTemplate}
+              <RoutePath template={action.routeTemplate} />
             </li>
           ))}
         </ol>
@@ -57,7 +68,7 @@ function contextValues(context: ScrubbedProblemReportContext): ContextValues {
             <li key={index}>
               {[clientError.name, clientError.code, clientError.digest].filter(Boolean).join(' · ') ||
                 REMOVED}{' '}
-              auf {clientError.routeTemplate}
+              auf <RoutePath template={clientError.routeTemplate} />
             </li>
           ))}
         </ul>
