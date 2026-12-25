@@ -63,6 +63,17 @@ export function selectedUnitFiles(
 export const isBroadUnitRun = (files: readonly string[]): boolean =>
   files.filter(isConventionTest).length > BROAD_CONVENTION_FILES;
 
+/**
+ * The processes of a whole-suite run, each with its files in their order: the product's tests, then the
+ * tests of the test tooling, which mostly wait for the processes they start. CI runs both at once
+ * (scripts/run-unit-tests.ts). As one process the suite held the build back for 6 minutes on a runner
+ * with an idle core (werk-flow/werkflow-planning#1228).
+ */
+export const unitRunParts = (files: readonly string[]): string[][] => {
+  const isTooling = (file: string): boolean => file.startsWith('./lib/testing/');
+  return [files.filter((file) => !isTooling(file)), files.filter(isTooling)].filter((part) => part.length);
+};
+
 /** Whether this process may run any number of convention tests: on CI, or inside a heavy slot. */
 export const mayRunBroadly = (environment: Readonly<Record<string, string | undefined>>): boolean =>
   environment.CI === 'true' || Boolean(environment[HEAVY_SLOT_VARIABLE]);
