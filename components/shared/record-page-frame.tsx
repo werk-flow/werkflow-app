@@ -26,7 +26,8 @@ type StandardState =
         badges?: ReactElement;
         customer?: ReactNode;
         address?: ReactNode;
-        utility?: ReactElement;
+        /** A line below the state; a sentence comes muted. */
+        utility?: ReactElement | string;
         feedback?: ReactNode;
         quick?: readonly RecordAction[];
       })
@@ -106,7 +107,12 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
               <RecordTitle title={title} lines={state.kind === 'loading' ? state.titleLines : undefined} />
             </RecordHeading>
             <Summary state={state} />
-            {state.kind === 'ready' && state.utility}
+            {state.kind === 'ready' &&
+              (typeof state.utility === 'string' ? (
+                <p className="mt-1 text-action text-muted-foreground">{state.utility}</p>
+              ) : (
+                state.utility
+              ))}
             {state.kind === 'ready' && state.feedback}
             <QuickActions state={state} />
           </div>

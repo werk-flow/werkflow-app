@@ -1,15 +1,16 @@
 'use client';
 
-import { useState, type ComponentProps, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { ClipboardCheck, Trash2 } from 'lucide-react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { FormPair } from '@/components/shared/form-layout';
+import { QuantityRow } from '@/components/shared/quantity-row';
 import type { RecordStep } from '@/components/shared/record-groups';
+import { RecordBody } from '@/components/shared/record-rows';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
@@ -27,10 +28,9 @@ import {
   reviewInventoryStockCount,
   addInventoryStockCountArticle,
 } from '@/lib/inventory/stock-count-actions';
-import { formatInventoryQuantity } from '@/lib/inventory/types';
+import { formatInventoryQuantity, getInventoryUnitLabel } from '@/lib/inventory/types';
 import { formatDecimalDe } from '@/lib/ui/decimal';
 import { filterByQuery } from '@/lib/ui/search';
-import { QuantityRow } from './quantity-row';
 import { CountRecord } from './stock-count-record';
 import { BookedCount, CountReview, describeCountFailure } from './stock-count-results';
 import { countInputId, useStockCountDrafts } from './use-stock-count-drafts';
@@ -173,18 +173,21 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
           title: 'Artikel',
           count: lines.length,
           content: (
-            <div className="space-y-3">
-              <FormPair>
-                <Field density="form" label="Artikel in der Zählung suchen" htmlFor="stock-count-search">
-                  <SearchInput
-                    id="stock-count-search"
-                    placeholder="Name oder Artikelnummer …"
-                    value={search}
-                    onValueChange={setSearch}
-                  />
-                </Field>
-                <AddArticle count={count} />
-              </FormPair>
+            <RecordBody
+              lead={
+                <FormPair>
+                  <Field density="form" label="Artikel in der Zählung suchen" htmlFor="stock-count-search">
+                    <SearchInput
+                      id="stock-count-search"
+                      placeholder="Name oder Artikelnummer …"
+                      value={search}
+                      onValueChange={setSearch}
+                    />
+                  </Field>
+                  <AddArticle count={count} />
+                </FormPair>
+              }
+            >
               {/* Enter in a quantity field checks the differences, as the button does. */}
               <form id={COUNT_FORM_ID} onSubmit={review.start} aria-label="Gezählte Mengen">
                 {shown.length === 0 ? (
@@ -203,7 +206,7 @@ function CountEntry({ count, onReviewed }: { count: StockCount; onReviewed: (rev
                   </ul>
                 )}
               </form>
-            </div>
+            </RecordBody>
           ),
         }}
       />
@@ -239,7 +242,7 @@ function CountLineRow({
       label={`${line.name}: gezählte Menge`}
       error={error}
       // The unit the field counts in: the draft's when one is open.
-      unit={drafts.unitOf(line)}
+      unit={getInventoryUnitLabel(drafts.unitOf(line))}
       saving={saving}
       enterKeyHint="done"
       readOnly={readOnly}
@@ -248,19 +251,8 @@ function CountLineRow({
       value={draft ?? (line.counted === null ? '' : formatDecimalDe(line.counted, 3))}
       onChange={(event) => drafts.edit(line, event.target.value)}
       onBlur={() => void drafts.save(line.itemId)}
-    >
-      {error && draft !== undefined ? (
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          className="px-0"
-          onClick={() => drafts.discard(line.itemId)}
-        >
-          Eingabe verwerfen
-        </Button>
-      ) : null}
-    </QuantityRow>
+      onDiscard={!!error && draft !== undefined && (() => drafts.discard(line.itemId))}
+    />
   );
 }
 
@@ -277,7 +269,7 @@ function AddArticle({ count }: { count: StockCount }) {
   });
   return (
     <Field density="form" label="Artikel hinzufügen" htmlFor="stock-count-add" error={error}>
-      <div className="flex items-center gap-2">
+      <InlinePending active={add.isPending} label="Artikel wird hinzugefügt">
         <SearchableSelect
           id="stock-count-add"
           value=""
@@ -299,8 +291,7 @@ function AddArticle({ count }: { count: StockCount }) {
           searchPlaceholder="Name oder Artikelnummer …"
           emptyMessage="Keine Artikel gefunden"
         />
-        <InlinePending active={add.isPending} label="Artikel wird hinzugefügt" />
-      </div>
+      </InlinePending>
     </Field>
   );
 }
@@ -308,17 +299,23 @@ function AddArticle({ count }: { count: StockCount }) {
 /** „Zählung verwerfen“, also offered when the count cannot be shown. */
 export function DiscardCount({
   countId,
-  ...dialog
-}: { countId: string } & Pick<
-  ComponentProps<typeof ConfirmActionDialog>,
-  'trigger' | 'open' | 'onOpenChange'
->) {
+  trigger,
+  open,
+  onOpenChange,
+}: {
+  countId: string;
+  trigger?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const router = useRouter();
   const { showBanner } = useBanner();
   const discard = useServerAction(discardInventoryStockCount);
   return (
     <ConfirmActionDialog
-      {...dialog}
+      trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
       title="Zählung verwerfen?"
       description={
         <p>Alle gezählten Mengen dieser Zählung gehen verloren. Der Bestand bleibt, wie er ist.</p>

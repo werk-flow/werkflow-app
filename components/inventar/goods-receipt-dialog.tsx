@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { QuantityRow } from '@/components/shared/quantity-row';
 import { FormPair } from '@/components/shared/form-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -12,9 +13,8 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { bookGoodsReceipt } from '@/lib/inventory/goods-receipt-actions';
 import type { PurchaseOrderDetail } from '@/lib/inventory/order-schemas';
-import { QuantityRow } from './quantity-row';
 import type { ReceivableLine } from './use-goods-receipt';
-import { formatInventoryQuantity } from '@/lib/inventory/types';
+import { formatInventoryQuantity, getInventoryUnitLabel } from '@/lib/inventory/types';
 import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
 
 /** The named refusals; an article that cannot go into a Lager is offered the work, where the order has one. */
@@ -286,7 +286,7 @@ function ReceiptLineRow({ line, form }: { line: ReceivableLine; form: ReceiptFor
       detail={`Offen: ${formatInventoryQuantity(line.open, line.baseUnit, 3)}`}
       label={`Eingegangene Menge von ${line.shortText}`}
       error={form.attempted ? form.errors[id] : undefined}
-      unit={line.baseUnit}
+      unit={getInventoryUnitLabel(line.baseUnit)}
       disabled={form.isPending}
       value={form.quantities[line.id] ?? ''}
       onChange={(event) => form.setQuantity(line.id, event.target.value)}

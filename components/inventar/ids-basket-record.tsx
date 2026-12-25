@@ -68,7 +68,7 @@ export function BasketRecord({
           </StatusPill>
         ),
         customer: targetLink,
-        ...(note && { utility: <p className="mt-1 text-action text-muted-foreground">{note}</p> }),
+        ...(note && { utility: note }),
         ...(next && { next }),
         main,
         facts: [
