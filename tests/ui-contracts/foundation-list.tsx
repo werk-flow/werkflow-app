@@ -9,7 +9,10 @@ import { Section, type RegionState } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { ListFigures } from '@/components/shared/list-figures';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
-import { ListPage, ListPageContent, ListPageRows, ListPageSplit } from '@/components/shared/list-page';
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
+import { ListPageSplit } from '@/components/shared/list-page-split';
+import { ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ListRange } from '@/components/shared/list-pagination';
 import {
   ListPreview,
@@ -102,22 +105,23 @@ function Results({
   return (
     <>
       <ListPageRows composed>
-        {ordered.map((task) => (
-          <ListResultRow
-            loading={loading}
-            key={task.number}
-            title={task.title}
-            subtitle={task.customer}
-            status={status}
-            link={{ href: '/aufgaben' }}
-            meta={
+        {ordered.map((task) => {
+          const row = {
+            subtitle: task.customer,
+            status,
+            link: { href: '/aufgaben' },
+            meta: (
               <>
                 {task.number} · Heute {progress} {team}
               </>
-            }
-            actions={action(task)}
-          />
-        ))}
+            ),
+          };
+          return loading ? (
+            <ListResultSkeleton key={task.number} {...row} actions />
+          ) : (
+            <ListResultRow key={task.number} {...row} title={task.title} actions={action(task)} />
+          );
+        })}
       </ListPageRows>
       <div className="hidden md:block">
         <Table list style={{ tableLayout: 'fixed' }}>
@@ -490,8 +494,9 @@ function TableExample({ initial = 'ready' }: { initial?: 'ready' | 'loading' | '
       finish={(task) => setDone(done.includes(task) ? done.filter((item) => item !== task) : [...done, task])}
     />
   );
+  const Frame = loading ? ListPageSkeleton : ListPage;
   return (
-    <ListPage
+    <Frame
       title="Aufgaben"
       phoneRefresh={{ label: 'Aufgaben aktualisieren' }}
       summary={
@@ -597,7 +602,7 @@ function TableExample({ initial = 'ready' }: { initial?: 'ready' | 'loading' | '
                   }
         }
       />
-    </ListPage>
+    </Frame>
   );
 }
 

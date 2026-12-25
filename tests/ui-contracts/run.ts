@@ -132,6 +132,19 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/clients\/(site-role-)?actions$/ }, () => ({
               path: join(import.meta.dir, 'customer-service-boundaries.ts'),
             }));
+            builder.onResolve({ filter: /^@\/lib\/customer-relationships\/actions$/ }, (args) => {
+              if (
+                /(?:communication-preferences-section|use-communication-contact-guard)\.tsx$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+            });
+            // The contact guard's tel: and mailto: links are recorded, not opened.
+            builder.onResolve({ filter: /^@\/lib\/navigation\/document-load$/ }, (args) => {
+              if (args.importer.endsWith('use-communication-contact-guard.tsx'))
+                return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+            });
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (
                 args.importer.endsWith('create-client-dialog.tsx') ||
@@ -229,6 +242,19 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/inventory\/stock-count-actions$/ }, () => ({
               path: join(import.meta.dir, 'stock-count-boundaries.ts'),
             }));
+            // The field worker's „Lager“ hands its page changes to its contract, with inert realtime.
+            builder.onResolve(
+              { filter: /^@\/hooks\/use-(?:list-navigation|realtime-router-refresh)$/ },
+              (args) => {
+                if (args.importer.endsWith('employee-inventory-content.tsx'))
+                  return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
+              },
+            );
+            // Its loading view reads the role from the same contract.
+            builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
+              if (args.importer.endsWith('inventar-page-skeleton.tsx'))
+                return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
+            });
             // The basket takeover and its OMD lookup answer through their contract's stand-ins: a line refusal, a
             // router whose refresh reads the fixture's next basket, and inert realtime.
             builder.onResolve(
@@ -330,8 +356,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('chat-page.tsx') ||
                 args.importer.endsWith('form-body.tsx') ||
                 args.importer.endsWith('area-nav.tsx') ||
+                args.importer.endsWith('settings-nav.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
+                args.importer.endsWith('list-result-frame.tsx') ||
                 args.importer.endsWith('record-rows.tsx') ||
                 args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||
@@ -351,7 +379,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('ki-panel.tsx') ||
                 args.importer.endsWith('ki-rows.tsx') ||
                 args.importer.endsWith('ki-record-list.tsx') ||
-                args.importer.endsWith('record-card-title.tsx')
+                args.importer.endsWith('record-card-title.tsx') ||
+                /\/components\/service\/equipment-[^/]+\.tsx$/.test(args.importer)
               )
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
             });
@@ -381,6 +410,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   args.importer.endsWith('service-case-detail-dialogs.tsx')
                 )
                   return { path: join(import.meta.dir, 'service-evidence-boundaries.ts') };
+              },
+            );
+            // The Anlage's page writes through held stand-ins; its documents and its edit and replace forms are outside this contract.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:@\/lib\/installed-equipment\/actions|@\/components\/(?:dokumente\/contextual-documents-section|organization\/organization-context)|\.\/equipment-(?:form-dialog|carry-over))$/,
+              },
+              (args) => {
+                if (/\/components\/service\/(?:use-)?equipment-/.test(args.importer))
+                  return { path: join(import.meta.dir, 'equipment-actions-boundaries.tsx') };
               },
             );
             builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
@@ -621,6 +661,20 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'today-refresh-session-boundaries.ts') };
             });
+            // The time area's lazy sections, whose downloads the lazy-sections contract answers. Next's build
+            // gives them the app router's `next/dynamic`.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:next\/dynamic|\.\/(?:vacation-approvals|pending-approvals|entry-history)|@\/components\/zeiterfassung\/time-correction-dialog-timeline-section)$/,
+              },
+              (args) => {
+                if (!args.importer.endsWith('zeiterfassung-lazy-sections.tsx')) return;
+                return args.path === 'next/dynamic'
+                  ? { path: join(repository, 'node_modules/next/dist/shared/lib/app-dynamic.js') }
+                  : { path: join(import.meta.dir, 'lazy-section-service-boundaries.tsx') };
+              },
+            );
             // The start page's refresh code, as a chunk that is gone after a deployment.
             builder.onResolve({ filter: /^@\/lib\/field-sync\/device\/today-refresh$/ }, (args) => {
               if (args.importer.endsWith('today-refresh-on-start.tsx'))

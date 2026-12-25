@@ -2,7 +2,7 @@
 
 import type { ActionFailure } from '@/lib/action-result';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { useServerAction } from '@/hooks/use-server-action';
 import { createMaintenancePlan, reviseMaintenancePlan } from '@/lib/maintenance/actions';
@@ -39,8 +39,8 @@ export type MaintenancePlanPendingDraft = {
 
 export type MaintenancePlanCreateSubmission = {
   draft: MaintenancePlanPendingDraft;
-  /** Never rejects; a failure carries the German message for the caller's banner. */
-  result: Promise<{ success: true } | (ActionFailure & { message: string })>;
+  /** Never rejects. The dialog stays open until it settles and shows a failure itself. */
+  result: Promise<{ success: true } | ActionFailure>;
 };
 
 type UseMaintenancePlanFormOptions = {
@@ -56,11 +56,21 @@ type UseMaintenancePlanFormOptions = {
   onCreated: (() => void) | undefined;
 };
 
+/** A choice the server can refuse, by its failure code. */
+const REFUSED_FIELDS = {
+  maintenance_plan_coverage_mismatch: 'maintenanceCoverageId',
+  maintenance_template_version_unavailable: 'templateVersionId',
+  maintenance_plan_equipment_mismatch: 'equipmentIds',
+  maintenance_overlap_reason_required: 'overlapReason',
+} as const;
+
+type RefusedField = (typeof REFUSED_FIELDS)[keyof typeof REFUSED_FIELDS];
+
 export type MaintenancePlanFormController = {
   form: MaintenancePlanFormState;
   setForm: Dispatch<SetStateAction<MaintenancePlanFormState>>;
   error: string | null;
-  fieldErrors: Partial<Record<MaintenancePlanRequiredField, string>>;
+  fieldErrors: Partial<Record<MaintenancePlanRequiredField | RefusedField, string>>;
   isPending: boolean;
   /** The chosen customer's sites and equipment, read when the customer is chosen. */
   clientOption: ReturnType<typeof useClientOption>;
@@ -68,29 +78,44 @@ export type MaintenancePlanFormController = {
   submit: () => void;
 };
 
-/** The create's outcome for the caller's banner; it never rejects. */
-function planSubmissionResult(
-  created: ReturnType<typeof createMaintenancePlan>,
-): MaintenancePlanCreateSubmission['result'] {
-  return created.then(
-    (outcome) =>
-      outcome.success
-        ? { success: true as const }
-        : {
-            success: false as const,
-            error: outcome.error,
-            message: describeFailure(
-              outcome.error,
-              MAINTENANCE_PLAN_ERROR_MESSAGES,
-              GENERIC_MAINTENANCE_PLAN_ERROR,
-            ),
-          },
-    () => ({
-      success: false as const,
-      error: 'unexpected_error',
-      message: GENERIC_MAINTENANCE_PLAN_ERROR,
-    }),
-  );
+type SaveFailure = { field: RefusedField | undefined; message: string; submitted: MaintenancePlanFormState };
+
+function refusedField(code: string, isRevision: boolean): RefusedField | undefined {
+  const field = Object.entries(REFUSED_FIELDS).find(([refusal]) => refusal === code)?.[1];
+  // A revision locks the contract, so its field cannot take the focus or a new choice.
+  return isRevision && field === 'maintenanceCoverageId' ? undefined : field;
+}
+
+/** A refusal stays beside its field until the refused choice changes; any other failure until the next attempt. */
+function usePlanSaveFailure(form: MaintenancePlanFormState, isRevision: boolean) {
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const field = failure?.field;
+  const holds =
+    field === 'overlapReason'
+      ? form.equipmentIds === failure?.submitted.equipmentIds && form.overlapReason.trim().length < 3
+      : field !== undefined && form[field] === failure?.submitted[field];
+  const refusal = holds ? failure?.message : undefined;
+  useEffect(() => {
+    focusFirstInvalidField({
+      'maintenance-coverage': field === 'maintenanceCoverageId' ? refusal : undefined,
+      'maintenance-template': field === 'templateVersionId' ? refusal : undefined,
+      'maintenance-equipment': field === 'equipmentIds' ? refusal : undefined,
+      'maintenance-overlap': field === 'overlapReason' ? refusal : undefined,
+    });
+  }, [field, refusal]);
+  return {
+    error: failure && !field ? failure.message : null,
+    refusals: field && refusal ? { [field]: refusal } : {},
+    clear: () => setFailure(null),
+    refuse: (code: string) =>
+      setFailure({
+        field: refusedField(code, isRevision),
+        message: describeFailure(code, MAINTENANCE_PLAN_ERROR_MESSAGES, GENERIC_MAINTENANCE_PLAN_ERROR),
+        submitted: form,
+      }),
+    failUnexpectedly: () =>
+      setFailure({ field: undefined, message: GENERIC_MAINTENANCE_PLAN_ERROR, submitted: form }),
+  };
 }
 
 /** Form state and the create/revise submit of the maintenance plan dialog. */
@@ -106,7 +131,7 @@ export function useMaintenancePlanForm({
   const [form, setForm] = useState<MaintenancePlanFormState>(() =>
     initial ? formFromPlan(initial) : (prefill ?? EMPTY_MAINTENANCE_PLAN_FORM),
   );
-  const [error, setError] = useState<string | null>(null);
+  const failure = usePlanSaveFailure(form, Boolean(initial));
   const [attempted, setAttempted] = useState(false);
   const mutationIdentity = useRef({
     planId: initial?.id ?? crypto.randomUUID(),
@@ -121,7 +146,7 @@ export function useMaintenancePlanForm({
   }
   const { run, isPending } = useServerAction(
     async (submittedCreate?: ReturnType<typeof createMaintenancePlan>) => {
-      setError(null);
+      failure.clear();
       const result = submittedCreate
         ? await submittedCreate
         : initial
@@ -131,9 +156,7 @@ export function useMaintenancePlanForm({
             })
           : await createMaintenancePlan(buildInput());
       if (!result.success) {
-        setError(
-          describeFailure(result.error, MAINTENANCE_PLAN_ERROR_MESSAGES, GENERIC_MAINTENANCE_PLAN_ERROR),
-        );
+        failure.refuse(result.error);
         return;
       }
       if (!initial && onCreated) return onCreated();
@@ -143,10 +166,9 @@ export function useMaintenancePlanForm({
     },
   );
   const missingFields = missingMaintenancePlanFields(form, Boolean(initial));
-  const fieldErrors = attempted ? missingFields : {};
+  const fieldErrors = attempted ? { ...failure.refusals, ...missingFields } : {};
 
   function submit(): void {
-    setError(null);
     setAttempted(true);
     const errorsById = Object.fromEntries(
       MAINTENANCE_PLAN_REQUIRED_FIELD_IDS.map(([key, id]) => [id, missingFields[key]]),
@@ -165,17 +187,17 @@ export function useMaintenancePlanForm({
           intervalMonths: Number(form.intervalMonths),
           status: form.status,
         },
-        result: planSubmissionResult(createResult),
+        result: createResult.catch(() => ({ success: false, error: 'unexpected_error' })),
       });
       // The pending list and this dialog observe the same request. Keep the
       // form mounted until the server accepts it so a correctable domain
       // error (for example a missing overlap reason) remains beside the
       // user's filled values.
-      void run(createResult).catch(() => setError(GENERIC_MAINTENANCE_PLAN_ERROR));
+      void run(createResult).catch(failure.failUnexpectedly);
       return;
     }
-    void run().catch(() => setError(GENERIC_MAINTENANCE_PLAN_ERROR));
+    void run().catch(failure.failUnexpectedly);
   }
 
-  return { form, setForm, error, fieldErrors, isPending, clientOption, site, submit };
+  return { form, setForm, error: failure.error, fieldErrors, isPending, clientOption, site, submit };
 }

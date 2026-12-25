@@ -167,6 +167,10 @@ test('on the mirror a job takes every step and group but those that read outside
     expect(partSteps(job, 'tree'), job).toEqual([...CI_DAG[job].prepare]);
   expect(partGroups(FAST_PLANNED, 'tree')).toEqual(['static:typecheck', 'unit:all', 'step:build']);
   expect(partGroups(FAST_PLANNED, 'host')).toEqual(['static:docs', 'static:migration-order', 'unit:all']);
+  // The text tests diff against the base, which only the host holds.
+  const text = ['static:docs', 'static:coverage', 'step:text-tests'];
+  expect(partGroups(text, 'tree')).toEqual(['static:coverage']);
+  expect(partGroups(text, 'host')).toEqual(['static:docs', 'step:text-tests']);
   const files = ['./lib/a.test.ts', './lib/testing/publication/shrink-only-lists.test.ts'];
   expect(partUnitFiles(files, 'tree')).toEqual(['./lib/a.test.ts']);
   expect(partUnitFiles(files, 'host')).toEqual(['./lib/testing/publication/shrink-only-lists.test.ts']);

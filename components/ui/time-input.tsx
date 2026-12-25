@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { clickedSegment } from '@/components/ui/clicked-segment';
-import { useFieldContext } from '@/components/ui/field';
+import { formControlClass, useFieldContext } from '@/components/ui/field';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import {
   TIME_SEGMENTS,
@@ -81,13 +81,21 @@ function TimeInputSegments({
   );
 }
 
-function timeInputClassName(disabled: boolean | undefined, form: boolean, className: string | undefined) {
+function timeInputClassName(
+  disabled: boolean | undefined,
+  field: ReturnType<typeof useFieldContext>,
+  className: string | undefined,
+) {
   return cn(
     'inline-flex h-9 w-full items-center gap-0.5 rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
     'focus-field',
     FIELD_WORKER_TARGET_CLASS,
-    form && 'h-11 md:h-9',
-    disabled && 'pointer-events-none cursor-not-allowed opacity-50',
+    field?.form && [
+      'h-11 md:h-9',
+      formControlClass(disabled, field.invalid),
+      field.invalid && 'border-destructive',
+    ],
+    disabled && ['pointer-events-none cursor-not-allowed', !field?.form && 'opacity-50'],
     className,
   );
 }
@@ -229,7 +237,7 @@ const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
           if (segment) handleSegmentClick(segment);
           onClick?.(event);
         }}
-        className={timeInputClassName(disabled, field?.form ?? false, className)}
+        className={timeInputClassName(disabled, field, className)}
         {...props}
       >
         <TimeInputSegments

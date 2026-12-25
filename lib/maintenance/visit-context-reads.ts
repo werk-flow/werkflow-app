@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
+import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import type { ServiceManagerContext } from '@/lib/service-cases/manager-context';
 import type { Tables } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
@@ -32,13 +33,16 @@ export async function readReplayedVisitJobNumber(
   if (!replayMatches || !replayJobId) {
     return { success: false, error: 'maintenance_idempotency_conflict' };
   }
-  const { data: replayJob, error: replayJobError } = await context.admin
-    .from('jobs')
-    .select('job_number')
-    .eq('organization_id', context.organizationId)
-    .eq('id', replayJobId)
-    .single();
-  if (replayJobError || !replayJob.job_number) {
+  const { data: replayJob, error: replayJobError } = await loggedRead(
+    'createMaintenanceVisit: earlier job read failed',
+    context.admin
+      .from('jobs')
+      .select('job_number')
+      .eq('organization_id', context.organizationId)
+      .eq('id', replayJobId)
+      .maybeSingle(),
+  );
+  if (replayJobError || !replayJob?.job_number) {
     return { success: false, error: 'maintenance_visit_context_failed' };
   }
   return { success: true, jobNumber: replayJob.job_number };
@@ -73,6 +77,7 @@ export async function readVisitDueContext(
       .in('id', [...batch]),
   );
   if (dueError) {
+    logReadErrors('createMaintenanceVisit: due work read failed', dueError);
     return { success: false, error: 'maintenance_visit_context_failed' };
   }
   if (dueRows.length !== dueWorkIds.length) {
@@ -97,6 +102,8 @@ export async function readVisitDueContext(
     ),
   ]);
   if (plansResult.error || revisionsResult.error) {
+    const error = plansResult.error ?? revisionsResult.error;
+    logReadErrors('createMaintenanceVisit: plan and revision read failed', error);
     return { success: false, error: 'maintenance_visit_context_failed' };
   }
   const plans = plansResult.data;
