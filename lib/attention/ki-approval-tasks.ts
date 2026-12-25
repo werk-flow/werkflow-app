@@ -3,7 +3,7 @@
 // author's confirmation and have not expired (werk-flow/werkflow-planning#536),
 // and the changes to the organization's memory it proposed, which any Admin or
 // Büro member reviews with its diff here and decides on the settings page (#539). The database returns them
-// with the office's pending sets (`./manager-sets`), so they cost no backend request.
+// with the office's pending sets (`./first-sets`), so they cost no backend request.
 
 import {
   ORGANIZATION_DOCUMENT_LABELS,
@@ -18,7 +18,6 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import type { ManagerAttentionSetsRead } from './manager-sets';
 import type { AttentionTask } from './types';
 
 const pendingApprovalRowSchema = z.object({
@@ -45,23 +44,18 @@ export const pendingApprovalSetSchema = z.object({
   ai_memory_proposals: z.array(memoryProposalRowSchema).max(LIST_ROW_CAP),
 });
 
-export type PendingApprovalRow = z.infer<typeof pendingApprovalRowSchema>;
-export type MemoryProposalRow = z.infer<typeof memoryProposalRowSchema>;
-
 /**
  * Each open approval of the caller, soonest expiry first, linking to its card
  * in the chat; none while WerkFlow KI is not released to the organization, as
  * the database leaves them out while it is switched off: no card can be
- * decided then. The set reader returns none for a role without confirm tools.
+ * decided then. A role without confirm tools has no office sets.
  */
-export async function deriveKiApprovalTasks(
+export function deriveKiApprovalTasks(
   context: ActionContext,
-  managerSets: ManagerAttentionSetsRead,
-): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (!isAiReleasedFor(context.orgId)) return { tasks: [], failed: false };
-  const sets = await managerSets;
-  if (sets.failed) return { tasks: [], failed: true };
-  const approvals = sets.kiApprovals.map(
+  { office }: { office: z.infer<typeof pendingApprovalSetSchema> | null },
+): AttentionTask[] {
+  if (!office || !isAiReleasedFor(context.orgId)) return [];
+  const approvals = office.ai_approvals.map(
     (row): AttentionTask => ({
       sourceType: 'ki_approval',
       sourceId: row.id,
@@ -71,7 +65,7 @@ export async function deriveKiApprovalTasks(
       expiresAt: row.expires_at,
     }),
   );
-  const proposals = sets.kiMemoryProposals.map(
+  const proposals = office.ai_memory_proposals.map(
     (row): AttentionTask => ({
       sourceType: 'ki_approval',
       sourceId: row.id,
@@ -82,5 +76,5 @@ export async function deriveKiApprovalTasks(
       diff: { alt: row.change.alt ?? null, neu: row.change.neu ?? null },
     }),
   );
-  return { tasks: [...approvals, ...proposals], failed: false };
+  return [...approvals, ...proposals];
 }

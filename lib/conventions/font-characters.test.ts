@@ -1,5 +1,5 @@
 // Rule test: the subset fonts in fonts/ hold every character of our own German copy.
-// check:changed scans fonts/* {app,components,lib}/**/*.{ts,tsx}
+// check:changed scans fonts/* {app,components,lib,packages/copy}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

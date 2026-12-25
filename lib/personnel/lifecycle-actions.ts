@@ -438,7 +438,9 @@ async function requirePersonnelUploadActor(request: {
     self.employeeRecordId !== request.employeeRecordId ||
     request.accessClass !== 'health_evidence'
   ) {
-    return { success: false, error: 'not_authorized' };
+    // A failed read says nothing about the permission.
+    const unread = [manager, self].some((context) => !context.success && context.error === 'load_failed');
+    return { success: false, error: unread ? 'load_failed' : 'not_authorized' };
   }
   const { admin, organizationId, actorId } = self;
   return { success: true, admin, organizationId, actorId };
