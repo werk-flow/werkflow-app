@@ -79,7 +79,9 @@ test('with only personnel tasks open the office start leads to Aufgaben instead 
   page,
 }) => {
   const start = page.getByTestId('office-start-personnel-only');
-  await expect(start.getByText('Keine weiteren Aufgaben hier.')).toBeVisible();
+  await expect(
+    start.getByText('Hier steht gerade nichts an. Andere offene Aufgaben findest du unter „Aufgaben“.'),
+  ).toBeVisible();
   await expect(start.getByRole('link', { name: 'Aufgaben öffnen' })).toHaveAttribute('href', '/aufgaben');
   await expect(start.getByText('Alles erledigt.')).toHaveCount(0);
   await expect(start.getByText('Max Mustermann')).toHaveCount(0);

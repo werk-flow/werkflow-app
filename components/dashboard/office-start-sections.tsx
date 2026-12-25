@@ -54,16 +54,17 @@ export function OfficeStartView({
         />
       )}
       {nothingHere && !nothingOpen && (
-        <EmptyState
-          size="compact"
-          title="Keine weiteren Aufgaben hier."
-          reason="Was noch offen ist, findest du in Aufgaben."
-          action={
-            <Button asChild variant="outline" size="sm">
-              <Link href="/aufgaben">Aufgaben öffnen</Link>
-            </Button>
-          }
-        />
+        <div className="space-y-3">
+          <EmptyState
+            size="compact"
+            title="Hier steht gerade nichts an."
+            reason="Andere offene Aufgaben findest du unter „Aufgaben“."
+            done
+          />
+          <Button asChild variant="outline" size="sm">
+            <Link href="/aufgaben">Aufgaben öffnen</Link>
+          </Button>
+        </div>
       )}
       <AttentionRegion attention={attention} sections={sections} />
     </section>

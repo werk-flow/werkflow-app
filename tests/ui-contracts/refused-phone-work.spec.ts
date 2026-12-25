@@ -208,6 +208,32 @@ test('an entry settled from the opened list comes back in sight, also after the 
   await expect(entry(page, CHANGED_TIME)).toHaveCount(0);
 });
 
+test('a returned entry of the closed list hands its focus to a row in sight when its next try gets through', async ({
+  page,
+}) => {
+  const rest = [6, 7, 8, 9, 10].map(
+    (n): RefusedPhoneTask => ({
+      ...CHANGED_TIME,
+      sourceId: `00000000-0000-4000-8000-0000000007${String(n).padStart(2, '0')}`,
+      personName: `Monteur ${n}`,
+    }),
+  );
+  const tasks = [...BACKLOG, ...rest];
+  const eighth = rest[2];
+  if (!eighth) throw new Error('The list has no eighth entry.');
+  await openAufgaben(page, tasks);
+  await section(page).getByRole('button', { name: 'Alle anzeigen' }).click();
+  await settle(page, eighth);
+  await expectHeldWrite(page, 'settle-refused-phone-work');
+  await section(page).getByRole('button', { name: 'Weniger anzeigen' }).click();
+  await answerHeldWrite(page, 'settle_failed');
+  await expect(entry(page, eighth)).toBeVisible();
+
+  await settle(page, eighth);
+  await expect(entry(page, eighth)).toHaveCount(0);
+  await expect(entry(page, CLOSED_MONTH)).toBeFocused();
+});
+
 test('an open entry stays open when an older one returns above it', async ({ page }) => {
   await openAufgaben(page, BACKLOG);
   await section(page).getByRole('button', { name: 'Alle anzeigen' }).click();

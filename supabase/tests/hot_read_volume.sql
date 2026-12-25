@@ -25,10 +25,10 @@ begin;
 lock table public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
   public.personnel_documents, public.time_entries, public.planning_occurrences,
   public.planning_occurrence_assignments, public.maintenance_due_work,
-  public.time_correction_applications, public.time_correction_application_spans,
+  public.time_correction_applications, public.time_correction_application_spans, public.time_correction_requests,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
   public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
-  public.account_deletion_requests, public.field_sync_refusals, public.time_correction_requests in share row exclusive mode;
+  public.account_deletion_requests, public.field_sync_refusals in share row exclusive mode;
 create temp table hot_ids as select gen_random_uuid() run, gen_random_uuid() owner,
   gen_random_uuid() large_org, gen_random_uuid() small_org, gen_random_uuid() large_worker, gen_random_uuid() small_worker;
 grant select on hot_ids to service_role;
@@ -435,7 +435,7 @@ do $$ declare
     -- Aufgaben: what waits for the office, the work to hand over, the due maintenance and the caller's own
     -- WerkFlow KI changes among it (lib/attention/first-sets.ts, readAttentionFirstSets).
     'aufgaben-office-sets', jsonb_build_array(
-      '{jobs,projects,planning_occurrences,maintenance_due_work,ai_approvals,time_entries,vacation_requests,sickness_reports,work_artifacts,account_deletion_requests,field_sync_refusals}',
+      '{jobs,projects,planning_occurrences,maintenance_due_work,ai_approvals,time_entries,vacation_requests,sickness_reports,work_artifacts,account_deletion_requests,field_sync_refusals,time_correction_requests}',
       format(first_sets, 'true')),
     -- Aufgaben: the same read for a field worker whom nobody named as an approver.
     'aufgaben-worker-sets', jsonb_build_array('{sickness_reports,work_artifacts}', format(first_sets, 'false')),

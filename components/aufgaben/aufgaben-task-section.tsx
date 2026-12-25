@@ -246,17 +246,17 @@ function TaskGroup({
       <Card className="gap-0 divide-y py-0">
         {/* One list: a row that moves across the preview's end keeps its focus and its open dialog. */}
         <div className="divide-y">
-          {visible.map((task) => {
+          {visible.map((task, position) => {
             if (task.sourceType !== 'field_sync_refusal') return <TaskRow key={taskKey(task)} task={task} />;
-            const index = section.tasks.indexOf(task);
+            // The row in this one's place once it has left: in the preview the next task, which moves up if it
+            // was hidden, below it the next returned entry. The last row hands over to the one before it.
+            const next = (position < shown ? section.tasks : visible)[position + 1];
             return (
               <RefusedPhoneTaskRow
                 key={taskKey(task)}
                 task={task}
                 settlement={settlement}
-                focusReturn={
-                  (section.tasks[index + 1] ?? section.tasks[index - 1])?.sourceId ?? TASKS_HEADING_ID
-                }
+                focusReturn={(next ?? visible[position - 1])?.sourceId ?? TASKS_HEADING_ID}
               />
             );
           })}
