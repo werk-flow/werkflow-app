@@ -135,7 +135,7 @@ begin
   end if;
 
   if pg_temp.supplier_of(waiting) is distinct from '2 Rohrhandel Ostermoor GmbH vorgeschlagen'
-    or pg_temp.detail(waiting) -> 'values' - array['supplier_id', 'supplier_name', 'supplier_proposed']
+    or (pg_temp.detail(waiting) -> 'values') - array['supplier_id', 'supplier_name', 'supplier_proposed']
       is distinct from read_values - array['supplier_id', 'supplier_name', 'supplier_proposed'] then
     raise exception 'the seller''s other invoice must get the proposal and keep every value and its source: % and %',
       read_values, pg_temp.detail(waiting) -> 'values';

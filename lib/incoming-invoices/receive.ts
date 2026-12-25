@@ -40,7 +40,7 @@ const refusal = writeRefusalFor(
   ]),
 );
 
-export type ReceivedInvoice = {
+type ReceivedInvoice = {
   supplierInvoiceId: string;
   /** Whether the invoice was registered with values; without them the office types them in. */
   hasValues: boolean;

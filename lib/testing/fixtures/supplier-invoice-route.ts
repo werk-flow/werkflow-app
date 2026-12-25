@@ -244,7 +244,7 @@ assert.deepEqual(await post({ documentId: MISSING_FILE, attemptKey: ATTEMPT }), 
   status: 503,
   answer: { error: 'load_failed' },
 });
-assert.deepEqual(world.rpcCalls, []);
+assert.equal(world.rpcCalls.length, 0);
 
 // An upload that is no document yet. The browser put its bytes under the ticket's staging key.
 const upload = { documentId: UPLOADED, attemptKey: ATTEMPT, fileName: ' beleg.xml ' };
