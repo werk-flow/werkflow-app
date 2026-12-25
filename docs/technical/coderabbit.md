@@ -14,7 +14,7 @@ Choose the level from the diff before you open the PR, and state it in the PR's 
 | --- | --- | --- |
 | 0 | No behavior effect: docs, comments, copy typos, agent instructions, formatting | Your own read of the diff |
 | 1 | Changes behavior: product code, tests, CI logic, scripts. The default | `astra-loop` until Astra approves or its budget of 3 rounds ends |
-| 2 | Touches security, authentication, permissions and RLS, a migration, personal data, data deletion, the Zeitkonto, time and payroll logic, or money logic such as prices, billing, Stripe and invoices (for example `supabase/`, `lib/auth/`, `lib/org/`, `lib/security/`, `lib/storage/`, `lib/time-tracking/`, `lib/time-accounts/`, `lib/time-corrections/`) | `astra-loop` until Astra approves or its budget of 5 rounds ends, then CodeRabbit's review, which [the broker](#the-coderabbit-queue) requests |
+| 2 | Touches security, authentication, permissions and RLS, a migration, personal data, data deletion, the Zeitkonto, time and payroll logic, or money logic such as prices, billing, Stripe and invoices (for example `supabase/`, `lib/auth/`, `lib/org/`, `lib/security/`, `lib/storage/`, `lib/time-tracking/`, `lib/time-accounts/`, `lib/time-corrections/`) | `astra-loop` until Astra approves or its budget of 5 rounds ends, then the external review that [the broker](#the-coderabbit-queue) assigns |
 
 - Every level also needs `Check` green on the latest commit.
 - Only level 2 requests and waits for an external review.
@@ -58,7 +58,7 @@ A PR is ready when all of these hold on its latest commit:
 
 Merge with `gh pr merge <n> --squash --auto`, after a fresh `git fetch` and a last look at the PR. The merge queue runs `ci.yml` on the PR on top of `main` and of the PRs ahead of it, and lands the PR when that run's `Check` passes ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#merging-and-the-merge-queue)). That run adds the PR's component contracts and browser groups. A runner without a queue runs them on the PR's up-to-date head instead. Keep watching. The queue's run reports its checks on the queue's own commit, not on your PR; when it fails, `merge-queue-notice.yml` comments on the PR, which wakes your watch. The merge itself ends the watch without a wake (T3 Code 0.1.9), so [the notifier](machine-setup.md#keep-the-agents-moving) sends each thread that links the merged PR one message, once. A settled or archived thread gets none. The notifier also catches a PR the queue dropped without a failed run, for example on its check timeout: still `OPEN`, out of the queue and with no run in progress, it wakes the PR's lead once nothing has moved for 20 minutes. On the comment, confirm with `gh pr view <n> --json state,autoMergeRequest`, classify the failure ([testing.md, "Failures"](testing.md#failures)), fix it in a push, and run the merge command again once the gate holds. Never use `--admin` or another bypass.
 
-When the CI minutes of the last 24 hours reach their line, ci-alert on netcup slows merges down and never stops them ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-25-the-ci-minutes-limit-slows-merges-down-never-stops-them-and-rises-step-by-step)). Near the line it starts no daytime full run. Past it, it takes PRs of [rank](#the-coderabbit-queue) 3 and 4 out of the merge queue, labels them `ci-budget-held` and queues them again one at a time. It never holds an alert fix. No push waits for the minutes. Leave auto-merge off on a held PR: ci-alert queues it when its turn comes and takes it out again if you queue it yourself.
+No push and no merge waits for the CI minutes. Past their line, ci-alert on netcup only opens an alert, and near it starts no daytime full run.
 
 ### The CodeRabbit queue
 
@@ -70,10 +70,14 @@ Every level 2 PR is ranked one of four ways:
 | --- | --- | --- |
 | 1 | Names an open `ci-alert` issue in its body | It unblocks everyone |
 | 2 | Changes money or time code (billing, Stripe, invoices, time tracking, the Zeitkonto, payroll) | A wrong amount or hour is the costliest defect |
-| 3 | Changes database or access code (`supabase/migrations/`, `supabase/tests/`, `lib/auth/`, `lib/org/`, `lib/security/`, `lib/storage/`) | A gap in access exposes another company's data |
+| 3 | Changes database or access code (`supabase/migrations/`, `supabase/tests/`, `lib/auth/`, `lib/org/`, `lib/security/`, `lib/storage/`, `app/(auth)/`, `app/auth/`) | A gap in access exposes another company's data |
 | 4 | Anything else | Lowest risk |
 
-The broker reads the rank from the PR's changed files and the open `ci-alert` issues, never from what a thread says. No PR moves to another vendor: it waits for CodeRabbit. The broker's code, `ops/coderabbit-queue.py` in `werk-flow/werkflow-planning`, owns its rate bands and request steps. It requests in rank order, oldest label first, and tells the PR's thread when it asks. It refuses a body with no review level or two different levels, and re-asks when CodeRabbit answers with a rate limit, "Review limit reached", "Head commit changed", or nothing for three hours.
+The broker reads the rank from the PR's changed files and the open `ci-alert` issues, never from what a thread says. Ranks 1 to 3 always wait for CodeRabbit.
+
+A rank 4 PR waits at most 4 hours. Then the broker removes the label and asks on the PR for one full security review by a fresh `claude-opus-5-6` at effort `high` that took no part in the build or an earlier round. That review is the PR's external review: start it like an [`astra-loop`](../../.claude/skills/astra-loop/SKILL.md) round, answer its findings the same way, and post its verdict on the PR. If a later push moves the PR to rank 1 to 3, add the label again.
+
+The broker's code, `ops/coderabbit-queue.py` in `werk-flow/werkflow-planning`, owns its rate bands and request steps. It requests in rank order, oldest label first, and tells the PR's thread when it asks. It refuses a body with no review level or two different levels, and re-asks when CodeRabbit answers with a rate limit, "Review limit reached", "Head commit changed", or nothing for three hours.
 
 Each machine logs its passes to `~/.local/state/coderabbit-queue.log`. Automatic review is off, so a PR without the label gets no external review.
 
