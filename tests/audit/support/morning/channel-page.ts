@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { startRealtimeSubscription } from '../../../../lib/realtime/channel-subscription';
 import { createListenerRegistry } from '../../../../lib/realtime/listener-registry';
 import { REALTIME_DELETION_TABLE, UNFILTERED_REALTIME_TABLES } from '../../../../lib/realtime/tables';
-import type { ChannelEvent, Joiner } from '../../../../lib/testing/load/live-channel-plan';
+import type { ChannelEvent, Joiner, ReceivedChange } from '../../../../lib/testing/load/live-channel-plan';
 import { requireEnv } from '../../../golden/support/env';
 
 // One open page that only wants its live channel (werk-flow/werkflow-planning#1286).
@@ -11,9 +11,12 @@ import { requireEnv } from '../../../golden/support/env';
 type PageOptions = { joiner: Joiner; token: string; organizationId: string; tables: readonly string[] };
 
 export type ChannelPage = {
+  openedAt: number;
   isReady: () => boolean;
   /** Everything the channel said until now. */
   events: () => ChannelEvent[];
+  /** The changes that reached the page over the channel it holds. */
+  changes: () => ReceivedChange[];
   close: () => Promise<void>;
 };
 
@@ -39,10 +42,13 @@ export function openChannelPage({ joiner, token, organizationId, tables }: PageO
   const client = createClient(
     requireEnv('NEXT_PUBLIC_SUPABASE_URL'),
     requireEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
-    { auth: { persistSession: false, autoRefreshToken: false }, realtime: REALTIME_OPTIONS },
+    // Without a session the client would replace the person's token by the public key as it connects,
+    // and Realtime would judge the channel again. The app's client has a session.
+    { accessToken: async () => token, realtime: REALTIME_OPTIONS },
   );
   const startedAt = Date.now();
   const events: ChannelEvent[] = [];
+  const changes: ReceivedChange[] = [];
   let ready = false;
   let closed = false;
   const note = (kind: ChannelEvent['kind'], text?: string): void => {
@@ -54,13 +60,22 @@ export function openChannelPage({ joiner, token, organizationId, tables }: PageO
   /** A channel bound as components/realtime/realtime-provider.tsx binds it, which keeps what happens to it. */
   const open = (topic: string) => {
     const channel = client.channel(topic);
+    let left = false;
     const filter = `organization_id=eq.${organizationId}`;
     for (const table of tables) {
       const unfiltered = UNFILTERED_REALTIME_TABLES.some((name) => name === table);
       channel.on(
         'postgres_changes',
         { event: '*', schema: 'public', table, ...(unfiltered ? {} : { filter }) },
-        () => undefined,
+        (payload) => {
+          if (left) return;
+          const changed = 'updated_at' in payload.new ? String(payload.new.updated_at) : '';
+          changes.push({
+            mark: Date.parse(changed),
+            committedAt: Date.parse(payload.commit_timestamp),
+            receivedAt: Date.now(),
+          });
+        },
       );
     }
     channel.on(
@@ -68,7 +83,6 @@ export function openChannelPage({ joiner, token, organizationId, tables }: PageO
       { event: 'INSERT', schema: 'public', table: REALTIME_DELETION_TABLE, filter },
       () => undefined,
     );
-    let left = false;
     channel.on('system', {}, (payload: unknown) => {
       const message = left ? null : databaseMessage(payload);
       if (message?.status === 'ok') note('ready');
@@ -104,8 +118,10 @@ export function openChannelPage({ joiner, token, organizationId, tables }: PageO
   else open(`${topicPrefix}-${crypto.randomUUID()}`).subscribe(() => undefined);
 
   return {
+    openedAt: startedAt,
     isReady: () => ready,
     events: () => [...events],
+    changes: () => [...changes],
     close: async () => {
       closed = true;
       stop();

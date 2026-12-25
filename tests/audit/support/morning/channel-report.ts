@@ -1,4 +1,9 @@
-import { ALL_TABLES, counted, type ChannelGroup } from '../../../../lib/testing/load/live-channel-plan';
+import {
+  ALL_TABLES,
+  counted,
+  WINDOW_MS,
+  type ChannelGroup,
+} from '../../../../lib/testing/load/live-channel-plan';
 import { summarize, type Summary } from '../../../../lib/testing/load/replay-plan';
 import type { GroupResult } from './channel-groups';
 import { DATABASE } from './machine';
@@ -21,7 +26,7 @@ const groupName = ({ pages, withinMs, joiner, tables }: ChannelGroup): string =>
 const COLUMNS = [
   'Group',
   'Pool',
-  'Never confirmed',
+  'Not confirmed within 60 s',
   'Confirmed after s',
   'Without live changes s',
   'Joins per page, mean / most',
@@ -34,7 +39,7 @@ function pagesRow(name: string, results: readonly GroupResult[]): string {
   return row([
     name,
     [...new Set(results.map((result) => result.pool))].join(', '),
-    `${facts.filter((fact) => fact.readyMs === null).length} of ${facts.length}`,
+    `${facts.filter((fact) => fact.readyMs === null || fact.readyMs > WINDOW_MS).length} of ${facts.length}`,
     spread(summarize(facts.flatMap((fact) => (fact.readyMs === null ? [] : [fact.readyMs])))),
     spread(summarize(facts.map((fact) => fact.withoutChangesMs))),
     `${(joins.reduce((sum, count) => sum + count, 0) / Math.max(1, joins.length)).toFixed(1)} / ${Math.max(0, ...joins)}`,
@@ -71,6 +76,40 @@ function machineRow(result: GroupResult): string {
   ]);
 }
 
+const CHANGE_COLUMNS = [
+  ...['Block', 'Group', 'Pool', 'Change', 'Confirmed pages', 'Got it'],
+  ...['Median / slowest tenth / slowest ms', 'Pages without it, and the log of those seconds'],
+];
+
+function changeRows({ block, group, pool, log, deliveries }: GroupResult): string[] {
+  return deliveries.map((side, index) => {
+    const head = [block, groupName(group), pool, index === 0 ? 'at once' : 'later'];
+    if ('missing' in side) return row([...head, 'not read', 'not read', 'not read', side.missing]);
+    const { confirmed, delaysMs, lost } = side.value;
+    const delays = summarize(delaysMs);
+    const reasons = lost.map(
+      ({ page, reason }) => `page ${page}: ${'value' in log ? reason : 'log not read'}`,
+    );
+    return row([
+      ...[...head, confirmed, delaysMs.length],
+      delays ? `${delays.median} / ${delays.p90} / ${delays.max}` : 'none',
+      reasons.join('; ') || 'none',
+    ]);
+  });
+}
+
+function repeatLines(results: readonly GroupResult[]): string[] {
+  const lines = results.flatMap(({ block, group, pool, repeats }) => {
+    const name = `${block}, ${groupName(group)}, pool ${pool}`;
+    if ('missing' in repeats) return [`- ${name}: not read (${repeats.missing})`];
+    return repeats.value.map(
+      ({ page, atMs, afterMs, reason }) =>
+        `- ${name}: page ${page} at ${seconds(atMs)} s, ${seconds(afterMs)} s after the confirmation before; ${reason}`,
+    );
+  });
+  return lines.length ? lines : ['- none'];
+}
+
 /** Lines of the run's own report; the raw events stand in the JSON beside it. */
 export function channelTable(results: readonly GroupResult[], notes: readonly string[]): string {
   const same = new Map<string, GroupResult[]>();
@@ -94,6 +133,16 @@ export function channelTable(results: readonly GroupResult[], notes: readonly st
     ]),
     row(Array.from({ length: 11 }, () => '---')),
     ...results.map(machineRow),
+    '',
+    "A change of the company's settings, right after the last confirmation and five seconds later: how long from its commit until it reached a page.",
+    '',
+    row(CHANGE_COLUMNS),
+    row(CHANGE_COLUMNS.map(() => '---')),
+    ...results.flatMap(changeRows),
+    '',
+    'Pages confirmed again on the same channel, and what Realtime logged in the ten seconds before:',
+    '',
+    ...repeatLines(results),
     ...(notes.length ? ['', ...notes.map((note) => `- ${note}`)] : []),
   ].join('\n')}\n`;
 }

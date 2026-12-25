@@ -47,6 +47,8 @@ export type ChannelEvent = {
 
 export type PageFacts = {
   readyMs: number | null;
+  /** Every confirmation; more than one means that Realtime subscribed the page again. */
+  confirmedAtMs: number[];
   joins: number;
   /** Within the first minute after opening. */
   withoutChangesMs: number;
@@ -73,9 +75,11 @@ export function pageFacts(events: readonly ChannelEvent[], windowMs = WINDOW_MS)
     if (kind === 'left' && events[index - 1]?.kind === 'joined') reasons.push(GIVEN_UP);
   }
   const readyAtEnd = readySince !== null;
+  const confirmedAtMs = events.flatMap(({ kind, atMs }) => (kind === 'ready' ? [atMs] : []));
   end(windowMs);
   return {
-    readyMs: events.find(({ kind }) => kind === 'ready')?.atMs ?? null,
+    readyMs: confirmedAtMs[0] ?? null,
+    confirmedAtMs,
     joins: events.filter(({ kind }) => kind === 'joined').length,
     withoutChangesMs: windowMs - withChangesMs,
     readyAtEnd,
@@ -110,4 +114,80 @@ export function realtimeFailures(lines: readonly string[]): string[] {
       .slice(0, 160);
     return [`${level}: ${short}`];
   });
+}
+
+/** Realtime's failures of these seconds; its log names the time of day in UTC. */
+function loggedBetween(log: readonly string[], fromMs: number, toMs: number): string {
+  const times = new Set<string>();
+  for (let at = fromMs; at < toMs + 1_000; at += 1_000)
+    times.add(new Date(Math.min(at, toMs)).toISOString().slice(11, 19));
+  const near = realtimeFailures(log.filter((line) => times.has(line.trimStart().slice(0, 8))));
+  return [...new Set(near)].join('; ') || 'no reason found';
+}
+
+/** Realtime waits 1 to 3 s before it subscribes a page again; the write itself takes its time too. */
+const BEFORE_CONFIRMATION_MS = 10_000;
+
+/** A confirmation of a page that was confirmed before, without a join, a failure or a leave between. */
+export type Repeat = { page: number; atMs: number; afterMs: number; reason: string };
+
+/**
+ * Which pages were confirmed again on the same channel, and what Realtime logged in the seconds before
+ * (werk-flow/werkflow-planning#1296). `openedAt` and the log are both in UTC.
+ */
+export function repeatedConfirmations(
+  pages: readonly { openedAt: number; events: readonly ChannelEvent[] }[],
+  log: readonly string[],
+): Repeat[] {
+  return pages.flatMap(({ openedAt, events }, index) =>
+    events.flatMap((event, position) => {
+      const before = events[position - 1];
+      if (event.kind !== 'ready' || before?.kind !== 'ready') return [];
+      const until = openedAt + event.atMs;
+      const reason = loggedBetween(log, until - BEFORE_CONFIRMATION_MS, until);
+      return [{ page: index + 1, atMs: event.atMs, afterMs: event.atMs - before.atMs, reason }];
+    }),
+  );
+}
+
+/** How long a page waits for a change before it counts as lost. */
+export const CHANGE_LIMIT_MS = 30_000;
+
+/** A change as a page got it; `mark` is the row's own time, which tells one change from another. */
+export type ReceivedChange = { mark: number; committedAt: number; receivedAt: number };
+/** One change of a row that every page listens to, and the pages that were confirmed as it was made. */
+export type MadeChange = { mark: number; madeAt: number; confirmed: readonly number[] };
+export type Delivery = {
+  confirmed: number;
+  /** From the commit to the page, for each page that got the change. */
+  delaysMs: number[];
+  lost: { page: number; reason: string }[];
+};
+
+const gotten = (changes: readonly ReceivedChange[], mark: number): ReceivedChange | undefined =>
+  // The database counts microseconds, a date only milliseconds.
+  changes.find((change) => Math.abs(change.mark - mark) <= 1);
+
+export const allGotten = (
+  pages: readonly { changes: readonly ReceivedChange[] }[],
+  { mark, confirmed }: MadeChange,
+): boolean => confirmed.every((index) => gotten(pages[index]?.changes ?? [], mark));
+
+export function deliveryOf(
+  pages: readonly { changes: readonly ReceivedChange[] }[],
+  made: MadeChange,
+  log: readonly string[],
+): Delivery {
+  const delaysMs: number[] = [];
+  const lost: Delivery['lost'] = [];
+  for (const index of made.confirmed) {
+    const change = gotten(pages[index]?.changes ?? [], made.mark);
+    if (change) delaysMs.push(change.receivedAt - change.committedAt);
+    else
+      lost.push({
+        page: index + 1,
+        reason: loggedBetween(log, made.madeAt - 1_000, made.madeAt + CHANGE_LIMIT_MS),
+      });
+  }
+  return { confirmed: made.confirmed.length, delaysMs, lost };
 }

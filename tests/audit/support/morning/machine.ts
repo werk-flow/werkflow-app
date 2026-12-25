@@ -286,6 +286,22 @@ export async function setRealtimePool(size: number): Promise<string> {
   return stored;
 }
 
+/**
+ * Changes the company's settings, which every member may read: a clock-in reaches only the person and
+ * the office. Returns the row's new time in milliseconds.
+ */
+export async function changeSettings(organizationId: string): Promise<number> {
+  const mark = Number(
+    await psql(
+      `insert into public.organization_settings (organization_id, updated_at) values ('${organizationId}', clock_timestamp())
+        on conflict (organization_id) do update set updated_at = excluded.updated_at
+        returning extract(epoch from updated_at) * 1000;`,
+    ),
+  );
+  if (!mark) throw new Error('The settings did not change.');
+  return mark;
+}
+
 /** No page is in Realtime's list, and nothing is being written into it. */
 export async function realtimeIsQuiet(): Promise<boolean> {
   const left = await psql(

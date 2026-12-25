@@ -26,7 +26,7 @@ export function openLiveChannel(token: string, organizationId: string): LiveChan
     requireEnv('NEXT_PUBLIC_SUPABASE_URL'),
     requireEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
     // eslint-disable-next-line playwright-spec/bounded-timeout -- the wait's length is a result of the measurement, or a restart of the whole stack
-    { auth: { persistSession: false, autoRefreshToken: false }, realtime: { timeout: READY_LIMIT_MS } },
+    { accessToken: async () => token, realtime: { timeout: READY_LIMIT_MS } },
   );
   const startedAt = Date.now();
   let changes = 0;

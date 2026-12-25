@@ -24,6 +24,7 @@ import { expect, test } from '../support/fixtures';
 import { measureGroup, type ChannelMachine, type GroupResult } from '../support/morning/channel-groups';
 import { channelTable } from '../support/morning/channel-report';
 import {
+  changeSettings,
   databaseLog,
   gatewayLog,
   joinStatements,
@@ -465,6 +466,7 @@ const CHANNEL_MACHINE: ChannelMachine = {
   watch: () => watchMachine([]),
   joinStatements,
   realtimeLog,
+  change: changeSettings,
   isQuiet: realtimeIsQuiet,
 };
 
