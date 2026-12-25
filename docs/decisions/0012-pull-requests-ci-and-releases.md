@@ -131,3 +131,7 @@ This replaces the amendment of 2026-12-23. It held merges at 15,000 job-minutes 
 ## Amendment 2026-12-25: Claude Opus reviews while every Codex account is at its limit
 
 The owner decided: "just always try astra across both accounts first and if both of them are currently empty then go for opus 5.6 on high as the reviewer". The instructions, budget and stop rules stay the same, and no kind of PR is split off. Before, review rounds waited for a usage reset. The [`astra-loop` skill](../../.claude/skills/astra-loop/SKILL.md) owns the order.
+
+## Amendment 2026-12-25: A CodeRabbit review may come from the command line
+
+The owner decided: "anything that needs a CodeRabbit review can just get the CLI review if the PR review currently isn't available because of the rate limit". On the Essentials plan the app gives one review an hour at our volume, and finished level 2 PRs waited for it. The same seat has a separate limit of five command-line reviews an hour. This changes rule 15: the broker hands out both kinds, and a PR gets one review, of either kind. It buys no credits. [coderabbit.md](../technical/coderabbit.md#the-coderabbit-queue) holds the current rule.
