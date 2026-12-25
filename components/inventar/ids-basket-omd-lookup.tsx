@@ -140,7 +140,6 @@ function FoundArticles({ found }: { found: OmdBasketLookup['found'] }) {
     <section aria-label="Beim Großhandel gefunden" className="space-y-1">
       <SectionTitle className="text-foreground">Beim Großhandel gefunden</SectionTitle>
       <RevealedImportRows
-        flat
         rows={found}
         rowKey={(article) => article.articleNumber}
         renderRow={(article) => (
