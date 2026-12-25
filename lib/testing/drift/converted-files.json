@@ -15,13 +15,10 @@
   "admin-ki-auftrag": ["components/ki/ki-panel.tsx"],
   "admin-ki-fehler": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-freigabe": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "admin-ki-gedaechtnis": ["app/(app)/ki/gedaechtnis/page.tsx", "components/ki/ki-memory.tsx"],
   "admin-ki-start": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "buero-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "buero-ki-gedaechtnis": ["app/(app)/ki/gedaechtnis/page.tsx", "components/ki/ki-memory.tsx"],
   "buero-ki-start": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "employee-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "employee-ki-gedaechtnis": ["app/(app)/ki/gedaechtnis/page.tsx", "components/ki/ki-memory.tsx"],
   "employee-ki-start": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-start-laedt": [
     "app/(app)/ki/(page)/page.tsx",

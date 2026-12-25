@@ -185,6 +185,7 @@ async function approval(): Promise<void> {
     listEntries,
     SHRINK_ONLY_LISTS,
     shrinkOnlyProblems,
+    touchesList,
   } = await import('../../lib/testing/publication/shrink-only-lists');
   /** The labels the change from `base` to `head` needs: one per list it grows. */
   const neededLabels = (
@@ -217,7 +218,7 @@ async function approval(): Promise<void> {
         fail(`The files changed since ${base} cannot be read.`)
       ).split('\n'),
     );
-    const touched = SHRINK_ONLY_LISTS.filter((list) => changed.has(list.file));
+    const touched = SHRINK_ONLY_LISTS.filter((list) => touchesList(list, changed));
     return neededLabels(base, 'HEAD', touched, false);
   };
   let result: boolean;
@@ -260,8 +261,8 @@ async function approval(): Promise<void> {
           fail(`The files ${commit} changed cannot be read.`)
         ).split('\n'),
       );
-      if (!SHRINK_ONLY_LISTS.some((list) => changed.has(list.file))) return [];
-      const touched = held.filter((list) => changed.has(list.file));
+      if (!SHRINK_ONLY_LISTS.some((list) => touchesList(list, changed))) return [];
+      const touched = held.filter((list) => touchesList(list, changed));
       const needed = neededLabels(parent, commit, touched, true);
       if (!needed.size) console.info(`${commit.slice(0, 9)} touches a shrink-only list and grows none`);
       return needed.size ? [{ commit, needed }] : [];

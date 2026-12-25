@@ -4,12 +4,16 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { git } from '../fixtures/ci-job-repository';
-import { committedFileText } from '../publication/shrink-only-lists';
+import { committedFileText, SHRINK_ONLY_LISTS, shrinkOnlyProblems } from '../publication/shrink-only-lists';
 import { temporaryDirectory } from '../temporary-directory';
 import { verifyDesignComparison } from './design-comparison';
 
 const LIST = 'lib/testing/drift/unconverted-screens.json';
 const PAGE = 'app/kunden/page.tsx';
+/** The page file that converts these screens (lib/testing/drift/converted.ts). */
+const pageFile = (...ids: string[]): Record<string, string> => ({
+  [`lib/testing/drift/converted/${ids[0]}.json`]: JSON.stringify({ screens: ids, files: [PAGE], layout: {} }),
+});
 const screens = (...ids: string[]): Record<string, string> => ({ [LIST]: JSON.stringify(ids, null, 2) });
 const line = (sha: string, elements = 12, open = 0): string =>
   `Mockup comparison: ${elements} elements, ${open} open, at ${sha}`;
@@ -159,6 +163,56 @@ test('two screens in one pull request are both named, and one current line cover
   const head = pr.commit({ ...screens('heute'), [PAGE]: 'new\n' });
   expect(pr.verdict('')).toContain('"kunden", "anlagen" left');
   expect(pr.verdict(line(head))).toBe('passed');
+});
+
+test('two pull requests that convert neighbouring screens merge without a conflict, each with its own comparison', () => {
+  const pr = pullRequest();
+  git(pr.root, 'branch', 'other');
+  const head = pr.commit({ ...pageFile('kunden'), [PAGE]: 'new\n' });
+  expect(pr.verdict('')).toContain('"kunden" left');
+  expect(pr.verdict(line(head))).toBe('passed');
+  git(pr.root, 'checkout', '--quiet', 'other');
+  const other = pr.commit({ ...pageFile('anlagen', 'anlagen-buero'), 'app/other.tsx': 'new\n' });
+  // The first one is on main now, and the second one merges with it, as GitHub's checkout does.
+  git(pr.root, 'checkout', '--quiet', 'main');
+  git(pr.root, 'merge', '--quiet', '--no-ff', '--message', 'first', 'branch');
+  git(pr.root, 'branch', '--quiet', '--force', 'branch', 'other');
+  expect(pr.verdict('')).toMatch(/^"anlagen" left/);
+  expect(pr.verdict(line(other))).toBe('passed');
+  git(pr.root, 'checkout', '--quiet', 'main');
+  git(pr.root, 'merge', '--quiet', '--no-ff', '--message', 'second', 'branch');
+  // The same two conversions as edits of the shared list conflict, because their lines are neighbours.
+  git(pr.root, 'checkout', '--quiet', '-B', 'left', pr.start);
+  pr.commit(screens('anlagen', 'heute'));
+  git(pr.root, 'checkout', '--quiet', '-B', 'right', pr.start);
+  pr.commit(screens('kunden', 'heute'));
+  expect(() => git(pr.root, 'merge', '--quiet', 'left')).toThrow();
+});
+
+test('a page file that leaves takes its screens back to the unconverted ones, which the ratchet refuses', () => {
+  const pr = pullRequest();
+  const files = { 'lib/testing/drift/converted-files.json': '{}', ...pageFile('kunden', 'kunden-buero') };
+  const base = pr.commit(files);
+  const lists = SHRINK_ONLY_LISTS.filter(({ id }) => id === 'converted screen files');
+  const problems = (head: string, growthApproved = false): string[] =>
+    shrinkOnlyProblems(
+      (file) => committedFileText(pr.root, base, file),
+      (file) => committedFileText(pr.root, head, file),
+      lists,
+      { growthApproved },
+    );
+  const lost = (key: string): string =>
+    `converted screen files (lib/testing/drift/converted-files.json) lost "${key}"`;
+  expect(problems(pr.commit(pageFile('anlagen')))).toEqual([]);
+  git(pr.root, 'rm', '--quiet', 'lib/testing/drift/converted/kunden.json');
+  const without = pr.commit(pageFile('kunden-buero'));
+  expect(problems(without)).toEqual([lost('kunden'), lost(`kunden#${PAGE}`)]);
+  expect(problems(without, true)).toEqual([]);
+  // An entry that moves between the file and the folder is no loss.
+  const moved = pr.commit({
+    'lib/testing/drift/converted-files.json': JSON.stringify({ kunden: [PAGE] }),
+  });
+  expect(problems(moved)).toEqual([]);
 });
 
 test('a renamed entry and a deleted list count as screens that left', () => {

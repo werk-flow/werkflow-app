@@ -1,7 +1,9 @@
+// check:changed scans lib/testing/drift/converted/*.json
 // Product-UI lint rules (design canon, werkflow-design skill). Each rule
 // names the incident or canon rule that motivated it so the why travels with
 // the no (decision 0005).
 
+import { readdirSync, readFileSync } from 'node:fs';
 import { posix, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import statusStyleBaseline from './ui-status-style-ratchet.json' with { type: 'json' };
@@ -2303,7 +2305,14 @@ const hoverApartFromSelectedRule = {
 // sets no layout, spacing or size by class or style. A class it cannot read, such as an imported
 // recipe, counts too, so none passes unread. Each finding is keyed like the composition rules;
 // pattern-parts-ratchet.json holds the reviewed ones and only shrinks.
-const CONVERTED_FILES = new Set(Object.values(convertedScreens).flat());
+// ESLint runs in Node, which cannot load lib/testing/drift/converted.ts; drift-screens.test.ts holds both equal.
+const CONVERTED_PAGES = resolve(REPOSITORY_ROOT, 'lib/testing/drift/converted');
+export const CONVERTED_FILES = new Set([
+  ...Object.values(convertedScreens).flat(),
+  ...readdirSync(CONVERTED_PAGES).flatMap(
+    (page) => JSON.parse(readFileSync(resolve(CONVERTED_PAGES, page), 'utf8')).files,
+  ),
+]);
 /**
  * The page frame, Tabs and Card, by import specifier, and what wraps the frame outside a pattern part.
  * lib/conventions/pattern-parts-lint.test.mjs also follows a converted file's imports to them.

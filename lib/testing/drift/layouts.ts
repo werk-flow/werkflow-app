@@ -4,6 +4,8 @@
 // lib/testing/spec-support/drift-layouts.test.ts holds each entry to its pattern's order rules and to the
 // registry. The lead approves every change to an entry.
 
+import { z } from '../../zod';
+import { CONVERTED_PAGES } from './converted';
 import { DIALOG_LAYOUTS } from './dialog-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 
@@ -96,6 +98,7 @@ const customerDesktop = {
 
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
+  ...pageLayouts(),
   ...KI_LAYOUTS,
   ...DIALOG_LAYOUTS,
   'admin-kunden': {
@@ -109,6 +112,70 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     1920: customerDesktop,
   },
 };
+
+/** A layout as a page file holds it, held to the types above: each region is one of its part. */
+function layoutSchema() {
+  const arrangement = <const R extends readonly [string, ...string[]]>(regions: R) => {
+    const region = z.enum(regions);
+    const rows = z.array(z.union([region, z.array(region)]));
+    return {
+      rows,
+      inside: z.partialRecord(region, rows).exactOptional(),
+      docked: z.array(region).exactOptional(),
+      components: z.partialRecord(region, z.array(z.string())).exactOptional(),
+    };
+  };
+  const nestable = {
+    floats: z.literal(true).exactOptional(),
+    when: z.literal('selected').exactOptional(),
+  };
+  const nested = z.discriminatedUnion('pattern', [
+    z.strictObject({ pattern: z.literal('form'), ...arrangement(PATTERN_REGIONS.form), ...nestable }),
+    z.strictObject({
+      pattern: z.literal('bulk-bar'),
+      ...arrangement(PATTERN_REGIONS['bulk-bar']),
+      ...nestable,
+    }),
+  ]);
+  const layout = <const P extends LayoutPattern>(pattern: P, regions: (typeof PATTERN_REGIONS)[P]) => {
+    const region = z.enum(regions);
+    const width = z.strictObject({
+      ...arrangement(regions),
+      detailBeside: z.array(region).exactOptional(),
+      nested: z.partialRecord(region, nested).exactOptional(),
+    });
+    return z.strictObject({
+      pattern: z.literal(pattern),
+      scope: z.enum(['main', 'layer']).exactOptional(),
+      375: width,
+      1280: width,
+      1920: width.exactOptional(),
+    });
+  };
+  return z.discriminatedUnion('pattern', [
+    layout('list-page', PATTERN_REGIONS['list-page']),
+    layout('record-page', PATTERN_REGIONS['record-page']),
+    layout('form', PATTERN_REGIONS.form),
+    layout('chat-page', PATTERN_REGIONS['chat-page']),
+    layout('chat-panel', PATTERN_REGIONS['chat-panel']),
+    layout('dialog', PATTERN_REGIONS.dialog),
+  ]);
+}
+
+/** Reads a page file's layout; one that breaks the types above throws. */
+export function readLayout(value: unknown): Layout {
+  return layoutSchema().parse(value);
+}
+
+/** The layout of each page file (./converted.ts); the screens of one page share the object. */
+function pageLayouts(): Record<string, Layout> {
+  return Object.fromEntries(
+    CONVERTED_PAGES.flatMap(({ screens, layout }) => {
+      const read = readLayout(layout);
+      return screens.map((screen) => [screen, read]);
+    }),
+  );
+}
 
 /** The arrangement a screen shows at a width. */
 export function arrangementAt(layout: Layout, width: LayoutWidth): Arrangement<string> {

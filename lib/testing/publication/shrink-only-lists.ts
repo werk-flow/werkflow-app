@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import ts from 'typescript';
+import { z } from 'zod';
 
 // The ratchet behind every list the repository calls shrink-only: reviewed
 // exceptions, assertion ceilings, and registries whose entries may leave but
@@ -37,6 +38,8 @@ type GrowthApprovalLabel = (typeof GROWTH_APPROVAL_LABELS)[number];
 export type ShrinkOnlyList = {
   readonly id: string;
   readonly file: string;
+  /** A folder, with its closing slash, whose page files hold more of the list's entries (`pageEntries`). */
+  readonly folder?: string;
   readonly extract: Extractor;
   /** The owner's label that lets this list grow; `approved: list growth` when unnamed. */
   readonly approval?: GrowthApprovalLabel;
@@ -87,7 +90,8 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
       extract: { kind: 'json', path: [kind] },
     }),
   ),
-  // Rule 7 of the drift guard (lib/testing/drift/screen-table.ts): a screen leaves it when converted.
+  // Rule 7 of the drift guard (lib/testing/drift/screen-table.ts): a page file takes its screens off it. The
+  // next list keeps every page file's screens, so none comes back.
   {
     id: 'unconverted screens',
     file: 'lib/testing/drift/unconverted-screens.json',
@@ -98,6 +102,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   {
     id: 'converted screen files',
     file: 'lib/testing/drift/converted-files.json',
+    folder: 'lib/testing/drift/converted/',
     extract: { kind: 'json', path: [] },
     direction: 'grow',
   },
@@ -303,6 +308,12 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   },
 ];
 
+/** What the ratchet and the design comparison read of a folder of page files, each by its path. */
+export const PAGE_FILES = z.record(
+  z.string(),
+  z.object({ screens: z.array(z.string()), files: z.array(z.string()) }),
+);
+
 type Entries = Map<string, number | null>;
 
 function addValue(entries: Entries, key: string, value: unknown): void {
@@ -470,6 +481,29 @@ export function listEntries(list: ShrinkOnlyList, text: string | null): ListEntr
   return variableEntries(list.file, text, list.extract.name);
 }
 
+/**
+ * The entries of the page files of a folder (lib/testing/drift/converted.ts), read as `folderText` gives
+ * them: each screen with its files, keyed as in a file that lists files by screen.
+ */
+function pageEntries(text: string): Entries {
+  const entries: Entries = new Map();
+  for (const { screens, files } of Object.values(PAGE_FILES.parse(JSON.parse(text))))
+    for (const screen of screens) addValue(entries, screen, files);
+  return entries;
+}
+
+/** The entries of a list's file and of its folder, or `null` when the file or the list is absent. */
+function entriesAt(list: ShrinkOnlyList, read: (path: string) => string | null): ListEntries | null {
+  const entries = listEntries(list, read(list.file));
+  const pages = entries && list.folder ? read(list.folder) : null;
+  return entries && pages !== null ? new Map([...entries, ...pageEntries(pages)]) : entries;
+}
+
+/** Whether a change to these files can move the list. */
+export function touchesList({ file, folder }: ShrinkOnlyList, changed: ReadonlySet<string>): boolean {
+  return changed.has(file) || (folder !== undefined && [...changed].some((path) => path.startsWith(folder)));
+}
+
 /** The key of a spread, in a record or an array: entries the extractor cannot list. */
 const SPREAD_KEY = /(^|[.#])\.\.\./;
 
@@ -516,11 +550,31 @@ function lossProblems(
     .map((key) => `${list.id} (${list.file}) lost "${key}"`);
 }
 
+/** A folder of JSON files as one JSON text: each file's content by its path. Null for a folder without files. */
+export function folderText(files: readonly string[], read: (file: string) => string | null): string | null {
+  const contents = files.map((file): [string, unknown] => [file, JSON.parse(read(file) ?? 'null')]);
+  return contents.length ? JSON.stringify(Object.fromEntries(contents)) : null;
+}
+
 /**
- * A file's text in a commit, or null when the commit does not hold the path.
+ * A file's text in a commit, or null when the commit does not hold the path. A path that ends with a
+ * slash is a folder of JSON files, read as `folderText` gives it.
  * Any other git failure throws, so a broken read never passes as a new list.
  */
 export function committedFileText(repositoryRoot: string, commit: string, file: string): string | null {
+  if (file.endsWith('/')) {
+    const listed = spawnSync('git', ['ls-tree', '-z', '--name-only', commit, file], {
+      cwd: repositoryRoot,
+      encoding: 'utf8',
+    });
+    if (listed.status !== 0)
+      throw new Error(
+        `git ls-tree ${commit} ${file} failed: ${listed.error?.message ?? listed.stderr.trim()}`,
+      );
+    return folderText(listed.stdout.split('\0').filter(Boolean), (path) =>
+      committedFileText(repositoryRoot, commit, path),
+    );
+  }
   const shown = spawnSync('git', ['show', `${commit}:${file}`], {
     cwd: repositoryRoot,
     encoding: 'utf8',
@@ -553,11 +607,10 @@ export function shrinkOnlyProblems(
   }: { growthApproved?: boolean; againstParent?: boolean } = {},
 ): string[] {
   return lists.flatMap((list) => {
-    const base = listEntries(list, readBase(list.file));
-    const currentText = readCurrent(list.file);
+    const base = entriesAt(list, readBase);
     // A tree that never held the file (a probe repository) has nothing to ratchet.
-    if (base === null && currentText === null) return [];
-    const current = listEntries(list, currentText);
+    if (base === null && readCurrent(list.file) === null) return [];
+    const current = entriesAt(list, readCurrent);
     if (current === null && base === null && againstParent) return [];
     if (current === null)
       return [`${list.id}: ${list.file} no longer holds the list; update SHRINK_ONLY_LISTS`];

@@ -12,6 +12,7 @@ import {
   layoutProblems,
   namedComponents,
   needsSelectedCapture,
+  readLayout,
   type Layout,
   type Nested,
 } from '../drift/layouts';
@@ -71,6 +72,28 @@ test('each converted screen has a layout of its own pattern, and only table scre
       layout && (layout.scope ?? 'main') === 'main' && layout.pattern !== SCREEN_TABLE[id]?.pattern,
   );
   expect(strays.map(([id]) => id)).toEqual([]);
+});
+
+test('a page file’s layout is held to the same types as a layout in code', () => {
+  for (const layout of [LIST, DIALOG, ...Object.values(LAYOUTS)]) {
+    const text = JSON.stringify(layout);
+    expect(JSON.stringify(readLayout(JSON.parse(text)))).toHaveLength(text.length);
+  }
+  const page = { rows: ['header', 'fields', 'actions'] };
+  const form = (narrow: object): object => ({ pattern: 'form', 375: { ...page, ...narrow }, 1280: page });
+  expect(() => readLayout(form({}))).not.toThrow();
+  for (const fault of [
+    { rows: ['results'] },
+    { docked: ['composer'] },
+    { inside: { main: ['fields'] } },
+    { row: [] },
+  ])
+    expect(() => readLayout(form(fault)), JSON.stringify(fault)).toThrow();
+  const nested = {
+    fields: { pattern: 'form', rows: ['fields', 'actions'], detailBeside: ['fields', 'actions'] },
+  };
+  expect(() => readLayout(form({ nested }))).toThrow();
+  expect(() => readLayout({ pattern: 'form', 375: page })).toThrow();
 });
 
 test('every layout keeps its pattern’s order rules', () => {

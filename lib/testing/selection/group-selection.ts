@@ -80,13 +80,15 @@ export function runnerPilotInputs(groupId: string, files: readonly string[]): st
 }
 
 /**
- * Test support a module loads by directory at run time, which no import names: the open
+ * Test support a module loads by directory at run time, which no import names, such as the open
  * acceptance sets, one file each (tests/audit/support/acceptance-sets.ts). A group that executes
  * the module executes every file of the directory, and a changed path under it selects that
  * group, a deleted file included.
  */
 export const RUNTIME_LOADED_SUPPORT: Readonly<Record<string, string>> = {
   'tests/audit/support/acceptance-sets.ts': 'tests/audit/support/acceptance-sets/',
+  // One file per converted page of the drift guard.
+  'lib/testing/drift/converted.ts': 'lib/testing/drift/converted/',
   // Playwright reads each visual reference, image and text, by its path.
   'tests/audit/visual/references.spec.ts': 'tests/audit/visual/references.spec.ts-snapshots/',
 };
