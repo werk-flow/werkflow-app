@@ -113,11 +113,6 @@ const ownReports = {
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
   ...DIALOG_LAYOUTS,
-  'buero-abrechnung-auftrag': {
-    pattern: 'record-page',
-    375: { rows: ['header', 'main', 'facts'], nested: billingStep },
-    1280: { rows: ['header', ['facts', 'main']], nested: billingStep },
-  },
   'admin-kunden': {
     pattern: 'list-page',
     375: {
@@ -127,6 +122,11 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     },
     1280: customerDesktop,
     1920: customerDesktop,
+  },
+  'buero-abrechnung-auftrag': {
+    pattern: 'record-page',
+    375: { rows: ['header', 'main', 'facts'], nested: billingStep },
+    1280: { rows: ['header', ['facts', 'main']], nested: billingStep },
   },
   'admin-meldungen': ownReports,
   'employee-meldungen': ownReports,
