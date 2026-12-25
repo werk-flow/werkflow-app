@@ -133,25 +133,33 @@ test('a form refuses a year before 1900, says so and saves the corrected one', a
   await expect(savedDates(page)).toHaveText('Wartung 2027-12-10');
 });
 
-test('editable details refuse a year before 1900 and save a year of two digits', async ({ page }) => {
-  const details = page.getByRole('region', { name: 'Angaben', exact: true });
-  const year = details.locator('[data-segment="year"]');
-  const save = details.getByRole('button', { name: 'Speichern' });
-  await details.getByRole('button', { name: /Eintritt/ }).click();
-  await year.click();
-  await page.keyboard.type('202');
-  await page.keyboard.press('Enter');
-  await save.click();
-  await expect(details.getByText('Bitte wähle ein gültiges Datum.')).toBeVisible();
-  await year.click();
-  await page.keyboard.type('2026');
-  // Nothing has changed, so the button waits. The press leaves the field, which completes the year and enables it.
-  await expect(save).toBeDisabled();
-  await year.click();
-  await page.keyboard.type('28');
-  await save.click({ force: true });
-  await expect(details.getByText('2028-12-10')).toBeVisible();
-});
+for (const [variant, title] of [
+  ['card', 'Angaben'],
+  ['compact', 'Fakten'],
+] as const) {
+  test(`${variant} details refuse a year before 1900 at the date and save a year of two digits`, async ({
+    page,
+  }) => {
+    const details = page.getByRole('region', { name: title, exact: true });
+    const year = details.locator('[data-segment="year"]');
+    const save = details.getByRole('button', { name: 'Speichern' });
+    await details.getByRole('button', { name: /Eintritt/ }).click();
+    await year.click();
+    await page.keyboard.type('202');
+    await page.keyboard.press('Enter');
+    await save.click();
+    await expect(details.getByText('Bitte wähle ein gültiges Datum.')).toBeVisible();
+    await expect(details.getByRole('group', { name: 'Datum', exact: true })).toBeFocused();
+    await year.click();
+    await page.keyboard.type('2026');
+    // Nothing has changed, so the button waits. The press leaves the field, which completes the year and enables it.
+    await expect(save).toBeDisabled();
+    await year.click();
+    await page.keyboard.type('28');
+    await save.click({ force: true });
+    await expect(details.getByText('2028-12-10')).toBeVisible();
+  });
+}
 
 test('a date with a time shows the year it stores', async ({ page }) => {
   const start = page.getByRole('group', { name: 'Beginn', exact: true });

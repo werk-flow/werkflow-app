@@ -112,11 +112,12 @@ function LateDateFilter() {
 }
 
 /** The editable details, which save a date without a form. */
-function DateDetails() {
+function DateDetails({ title, variant }: { title: string; variant: 'card' | 'compact' }) {
   const [day, setDay] = useState('2026-12-10');
   return (
     <MetadataSection
-      title="Angaben"
+      title={title}
+      variant={variant}
       isEditable
       fields={[
         {
@@ -153,7 +154,8 @@ export function ForgivingFieldContractFixture() {
       <DateForm />
       <DateChoice />
       <LateDateFilter />
-      <DateDetails />
+      <DateDetails title="Angaben" variant="card" />
+      <DateDetails title="Fakten" variant="compact" />
     </main>
   );
 }

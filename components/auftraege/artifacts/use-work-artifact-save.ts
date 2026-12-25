@@ -11,7 +11,12 @@ import type { DeviceDraftHandle } from './use-device-drafts';
 import type { WorkArtifactEditor } from './use-work-artifact-editor';
 import type { WorkArtifactTarget } from '@/lib/work-artifacts/types';
 import { contentForKind, iso, savedContent } from './work-artifact-content';
-import { CAPTURED_DATE_ID, workArtifactEarlyDates } from './work-artifact-early-dates';
+import {
+  CAPTURED_DATE_ID,
+  DUE_DATE_ID,
+  NEXT_VISIT_DATE_ID,
+  workArtifactEarlyDates,
+} from './work-artifact-early-dates';
 import { WORK_ARTIFACT_CONTROL_IDS, workArtifactFieldErrors } from './work-artifact-field-errors';
 
 type WorkArtifactSaveOptions = WorkArtifactTarget & {
@@ -88,13 +93,20 @@ function saveThroughDevice(
   });
 }
 
+/** Every control of each kind from top to bottom, so the first invalid one on the screen takes the focus. */
+const FIELD_ORDER = [
+  WORK_ARTIFACT_CONTROL_IDS.title,
+  CAPTURED_DATE_ID,
+  ...Object.values(WORK_ARTIFACT_CONTROL_IDS),
+  NEXT_VISIT_DATE_ID,
+  DUE_DATE_ID,
+];
+
 /** What keeps the form from saving, by control id: the save schema's own field rules and the dates before 1900. */
 function saveErrors({ kind, title, capturedAt, content }: WorkArtifactEditor, submit: boolean) {
   const issues = workArtifactFieldIssues({ kind, title, submit, content: contentForKind(kind, content) });
   return {
-    // „Titel“ and „Erfasst am“ stand above the kind's fields, so they take the focus first.
-    [WORK_ARTIFACT_CONTROL_IDS.title]: undefined,
-    [CAPTURED_DATE_ID]: undefined,
+    ...Object.fromEntries(FIELD_ORDER.map((id) => [id, undefined])),
     ...workArtifactFieldErrors(issues),
     ...workArtifactEarlyDates(kind, capturedAt, content),
   };

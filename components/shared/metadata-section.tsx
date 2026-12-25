@@ -127,7 +127,7 @@ function useMetadataSectionState(fields: MetadataField[]) {
 export type MetadataSectionState = ReturnType<typeof useMetadataSectionState>;
 
 /** Saving the edited value, behind the field's confirmation question when it asks for one. */
-function createFieldSaveHandlers(state: MetadataSectionState) {
+function createFieldSaveHandlers(state: MetadataSectionState, focusEditor: () => void) {
   const { editValue, currentConfig, pendingSaveConfirmation, runSave } = state;
   const { setEditingFieldLabel, setEditValue, setPendingSaveConfirmation, setSaveError } = state;
 
@@ -152,7 +152,10 @@ function createFieldSaveHandlers(state: MetadataSectionState) {
     if (!currentConfig) return;
     // Without a form the date field cannot refuse such a year itself.
     const dateError = currentConfig.type === 'date' && earlyDateError(parseIsoLocalDate(editValue));
-    if (dateError) return setSaveError(dateError);
+    if (dateError) {
+      focusEditor();
+      return setSaveError(dateError);
+    }
 
     const confirmation = currentConfig.confirmBeforeSave;
     if (confirmation?.shouldConfirm(editValue, currentConfig.currentValue)) {
@@ -180,7 +183,7 @@ function createFieldSaveHandlers(state: MetadataSectionState) {
   return { handleSave, handleConfirmSave };
 }
 
-/** Focuses the tab stop of a compact editor: a date or time is a group, and its calendar button is no stop. */
+/** Focuses the tab stop of an editor: a date or time is a group, and its calendar button is no stop. */
 function focusFieldControl(editor: Element | null | undefined) {
   const control = editor?.querySelector<HTMLElement>(
     ':is(input, textarea, button, [tabindex="0"]):not([tabindex="-1"])',
@@ -188,24 +191,24 @@ function focusFieldControl(editor: Element | null | undefined) {
   focusOnMount(control ?? null);
 }
 
-function useCompactEditorFocus() {
+function useEditorFocus() {
   const section = useRef<HTMLDivElement>(null);
-  /** After a discard. The next editor mounts while the question still traps focus. */
-  function focusEditor(event: Event) {
-    event.preventDefault();
+  /** After a refused date, and after a discard: the next editor mounts while the question still traps focus. */
+  function focusEditor(event?: Event) {
+    event?.preventDefault();
     focusFieldControl(section.current?.querySelector('[data-field-editor]'));
   }
   return { section, focusEditor };
 }
 
 export function MetadataSection({ title, fields, isEditable, variant, loading }: MetadataSectionProps) {
-  const { section, focusEditor } = useCompactEditorFocus();
+  const { section, focusEditor } = useEditorFocus();
   const compact = variant === 'compact';
   const Fields = compact ? 'dl' : 'div';
   const state = useMetadataSectionState(fields);
   const { editingFieldLabel, editValue, saveError, isPending, titleId, pendingSaveConfirmation } = state;
   const navigation = createFieldNavigationHandlers(fields, state);
-  const { handleSave, handleConfirmSave } = createFieldSaveHandlers(state);
+  const { handleSave, handleConfirmSave } = createFieldSaveHandlers(state, focusEditor);
   const row = { compact, isPending };
 
   return (
@@ -306,11 +309,7 @@ function MetadataFieldEditorRow({
       <div
         className={supportsInlineActions ? 'flex flex-col gap-2 sm:flex-row sm:items-start' : 'grid gap-2'}
       >
-        <div
-          ref={compact ? focusFieldControl : undefined}
-          className="min-w-0 flex-1"
-          data-field-editor={compact ? '' : undefined}
-        >
+        <div ref={compact ? focusFieldControl : undefined} className="min-w-0 flex-1" data-field-editor="">
           <MetadataFieldControl config={config} {...editorProps} />
         </div>
         <MetadataFieldActions

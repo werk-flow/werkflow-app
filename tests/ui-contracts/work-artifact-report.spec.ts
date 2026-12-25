@@ -70,6 +70,25 @@ test('a draft refuses each date before 1900 at its field and sends nothing', asy
   expect((await saves()).map((save) => save.capturedAt.slice(0, 10))).toEqual(['2026-11-15']);
 });
 
+test('a refused draft focuses the first invalid field on the screen, a year before 1900 included', async ({
+  page,
+}) => {
+  const dialog = await openNewReport(page);
+  const kind = dialog.getByRole('combobox', { name: 'Art des Arbeitsnachweises', exact: true });
+  await kind.click();
+  await page.getByRole('option', { name: 'Aufmaß', exact: true }).click();
+  // The closed list hands the focus back; keys typed before that would miss the date.
+  await expect(kind).toBeFocused();
+  const day = dialog.getByRole('group', { name: 'Aufmaßdatum', exact: true });
+  const place = dialog.getByRole('textbox', { name: 'Aufmaßort', exact: true });
+  await day.focus();
+  await page.keyboard.type('1511202');
+  await page.getByRole('button', { name: 'Als Entwurf speichern', exact: true }).click();
+  await expect(place).toHaveAttribute('aria-invalid', 'true');
+  await expect(day).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWorkArtifacts.saves)).toEqual([]);
+});
+
 test("Beginn and Ende come from today's recorded time and show on the submitted report", async ({ page }) => {
   await page.addInitScript(() => {
     window.uiContractRecordedVisit = {
