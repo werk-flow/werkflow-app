@@ -68,9 +68,14 @@ const emptyDay = () => ({
   })),
   profiles: people.map(({ userId }) => ({ id: userId, first_name: 'Erika', last_name: 'Beispiel' })),
   jobs: [
-    { id: jobId, organization_id: ORGANIZATION_A, job_number: 'A-1', title: 'Heizung', project_id: null },
-    { id: otherJobId, organization_id: ORGANIZATION_A, job_number: 'A-2', title: 'Bad', project_id: null },
-  ],
+    { id: jobId, job_number: 'A-1', title: 'Heizung' },
+    { id: otherJobId, job_number: 'A-2', title: 'Bad' },
+  ].map((job) => ({
+    ...job,
+    organization_id: ORGANIZATION_A,
+    project_id: null,
+    job_assignments: [{ user_id: workerId }],
+  })),
   ...openTimeAccountRows({
     organizationId: ORGANIZATION_A,
     recordId: workerRecordId,
@@ -140,6 +145,20 @@ function countsAsRecorded(segment: Row): boolean {
   const last = inForce && factsOf(inForce.applied_snapshot).at(-1);
   return !inForce || (last?.activityKind === segment.kind && last?.jobId === segment.job_id);
 }
+
+/** Takes the worker off a job; a colleague stays on it. */
+export function unassign(job: string): void {
+  const row = rowsOf('jobs').find(({ id: jobRowId }) => jobRowId === job);
+  assert.ok(row);
+  row.job_assignments = [{ user_id: adminId }];
+}
+
+/** Whether the database refuses the worker this job (`time_transition_job_not_assigned`). */
+const isUnassigned = (job: unknown): boolean =>
+  rowsOf('jobs').some(
+    ({ id: jobRowId, job_assignments: assigned }) =>
+      jobRowId === job && !(Array.isArray(assigned) && assigned.some((row) => row.user_id === workerId)),
+  );
 
 /** `transition_time_activity`: the open segment ends now, and a start or switch opens the next. */
 function transition(args: Row): Row {
@@ -279,7 +298,10 @@ function readApplications(args: Row): Row[] {
 world.rpc = ({ name, args }) => {
   if (name === 'read_time_correction_applications')
     return { data: structuredClone(readApplications(args)), error: null };
-  if (name === 'transition_time_activity') return { data: transition(args), error: null };
+  if (name === 'transition_time_activity')
+    return isUnassigned(args.p_job_id)
+      ? { data: null, error: { code: 'P0001', message: 'time_transition_job_not_assigned' } }
+      : { data: transition(args), error: null };
   if (name === 'create_time_correction_request') return { data: fileRequest(args), error: null };
   if (name === 'decide_time_correction') return { data: approveRequest(args), error: null };
   throw new Error(`${name} is outside this fixture`);
@@ -370,8 +392,9 @@ export const onThePhone: Filing = async (submission) => {
 };
 
 /** What the person's own clock shows now: its counter, and since when the activity runs. */
-export async function readClock() {
-  as('employee');
+export async function readClock(role: 'employee' | 'buero' | 'admin' = 'employee') {
+  signInAs(world, role);
+  world.callerId = workerId;
   const result = await getCurrentClockState(ORGANIZATION_A);
   assert.ok(result.success, JSON.stringify(result));
   const { state } = result;

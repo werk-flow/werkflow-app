@@ -22,6 +22,12 @@ test('the running clock goes on from the activity that a correction gave it', as
     breakSince: since,
     offers: [...resume, 'Anderer Auftrag …'],
   });
+  const HEATING = ['Weiter: Arbeit · Heizung · A-1', 'Weiter ohne Auftrag'];
+  const BATH = ['Weiter: Arbeit · Bad · A-2', 'Weiter ohne Auftrag'];
+  const overMidnight = {
+    before: { ...pause('22:00', BATH), shown: minutes(120, 119) },
+    after: { ...pause('22:00', BATH), shown: minutes(0, 1) },
+  };
   const works = (names: string, job: string) => ({ names, offers: ['Pause', 'Fahrt starten', job] });
   expect(JSON.parse(stdout)).toEqual({
     results: {
@@ -68,7 +74,7 @@ test('the running clock goes on from the activity that a correction gave it', as
         segments: 3,
       },
       'a break after work on another job': {
-        ...pause('12:00', ['Weiter: Arbeit · Bad · A-2', 'Weiter ohne Auftrag']),
+        ...pause('12:00', BATH),
         shown: minutes(240, 60),
         week: counted(300, 60),
         activities: ['08:00 work Bad', '12:00 break', '13:00 work Bad'],
@@ -104,10 +110,40 @@ test('the running clock goes on from the activity that a correction gave it', as
         segments: 4,
       },
     },
-    // The day's read holds no work of the evening before; the clock still resumes it.
-    afterMidnight: {
-      ...pause('22:00', ['Weiter: Arbeit · Heizung · A-1', 'Weiter ohne Auftrag']),
-      shown: minutes(0, 60),
+    // The clock still resumes the work of the evening before, also when its read holds the break alone.
+    afterMidnight: { ...pause('22:00', HEATING), shown: minutes(0, 60) },
+    aDayLater: { ...pause('22:00', HEATING), shown: minutes(0, 60) },
+    // The evening counts until midnight only, and its correction still names the job after it.
+    eveningCorrected: {
+      'before the break': overMidnight,
+      'during the break': overMidnight,
+    },
+    notAssigned: {
+      'a corrected job, a drive': {
+        ...works('Arbeit · Bad · A-2', 'Auftrag wechseln …'),
+        shown: minutes(300, 0),
+        activities: ['08:00 work Bad', '13:00 travel'],
+      },
+      'a corrected job, on after a break': {
+        ...pause('12:00'),
+        shown: minutes(240, 60),
+        activities: ['08:00 work Bad', '12:00 break', '13:00 work'],
+      },
+      'a lost assignment, a drive': {
+        ...works('Arbeit · Heizung · A-1', 'Auftrag wechseln …'),
+        shown: minutes(300, 0),
+        activities: ['08:00 work Heizung', '13:00 travel'],
+      },
+      'a lost assignment, on after a break': {
+        ...pause('12:00'),
+        shown: minutes(240, 60),
+        activities: ['08:00 work Heizung', '12:00 break', '13:00 work'],
+      },
+    },
+    driveToALostJob: {
+      names: 'Fahrt · Heizung · A-1',
+      offers: ['Arbeit starten', 'Arbeit an anderem Auftrag …', 'Pause'],
+      shown: minutes(60, 0),
     },
     // The automatic rule counts no recorded break: none after five hours, half an hour after six.
     automatic: { ...pause('12:00'), shown: minutes(300, 0), week: counted(330, 30) },

@@ -127,6 +127,7 @@ async function runFixture(): Promise<void> {
         description: null,
         job_number: 'A-1',
         status: 'in_bearbeitung',
+        job_assignments: [{ user_id: employee }],
       },
     ],
   };

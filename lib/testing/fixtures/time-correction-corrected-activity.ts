@@ -27,7 +27,9 @@ import {
   rules,
   runningSource,
   startCase,
+  unassign,
   weekEntries,
+  world,
   type Submission,
 } from './running-time-correction-world';
 
@@ -212,11 +214,68 @@ for (const [name, { play, next }] of Object.entries(cases)) {
   results[name] = { ...seen, week, activities: await activities(), segments: rowsOf('time_segments').length };
 }
 
-// The break began before midnight and after a job of that evening: the day's read holds neither.
+// The break began before midnight and after a job of that evening.
 startCase();
 await clock('20:00', 'start', 'work on the job');
 await clock('22:00', 'switch', 'break');
 const { seen: afterMidnight } = await look('25:00');
+// A day later the read holds the break alone.
+const { seen: aDayLater } = await look('49:00');
+
+// The evening's work moved to another job, before the break or during it: midnight changes no offer.
+const eveningCorrected: Record<string, unknown> = {};
+for (const approved of ['before the break', 'during the break']) {
+  startCase();
+  await clock('20:00', 'start', 'work on the job');
+  if (approved === 'before the break') await correctIt('20:20', toJob('20:00', otherJobId));
+  await clock('22:00', 'switch', 'break');
+  if (approved === 'during the break')
+    assert.equal(
+      await correctListed('22:30', { entryType: 'clock_in', at: '20:00' }, toJob('20:00', otherJobId)),
+      'approved',
+    );
+  const [{ seen: before }, { seen: after }] = [await look('23:59'), await look('24:01')];
+  eveningCorrected[approved] = { before, after };
+}
+
+/** The drive while working, or the first button on a break. */
+function nextActivity(state: LiveClockState): TimeActivitySelection {
+  const next = deriveClockActions(state).find(({ id }) => id === (state.isOnBreak ? 'resume' : 'travel'));
+  assert.ok(next?.kind === 'transition');
+  return next.selection;
+}
+
+// The person may not clock on the job that runs: a correction moved the work to it, or they lost it during
+// the shift. The clock names it and offers the next action without it, which the database accepts. Admin
+// and Büro clock on every job. A failed read of the job and its assignments answers neither way.
+const notAssigned: Record<string, unknown> = {};
+for (const [way, job] of [
+  ['a corrected job', otherJobId],
+  ['a lost assignment', jobId],
+] as const)
+  for (const next of ['a drive', 'on after a break'] as const) {
+    startCase();
+    await clock('08:00', 'start', 'work on the job');
+    if (job === otherJobId) await correctIt('08:20', toJob('08:00', otherJobId));
+    if (next === 'on after a break') await clock('12:00', 'switch', 'break');
+    unassign(job);
+    const { state, seen } = await look('13:00');
+    assert.equal(state.resumeJobInfo, null);
+    for (const role of ['buero', 'admin'] as const)
+      assert.equal(nextActivity((await readClock(role)).state).jobId, job, `${role} keeps the job`);
+    world.failingTables.add('jobs');
+    await assert.rejects(readClock(), /fetch_failed/);
+    world.failingTables.clear();
+    await clock('13:00', 'switch', nextActivity(state));
+    await clock('14:00', 'end');
+    notAssigned[`${way}, ${next}`] = { ...seen, activities: await activities() };
+  }
+
+// A drive to the job that the person lost: the work there goes on without it.
+startCase();
+await clock('08:00', 'start', { ...DRIVE, allocationKind: 'job', jobId });
+unassign(jobId);
+const { seen: driveToALostJob } = await look('09:00');
 
 // With automatic breaks nobody records a break, but the office can still correct work into one.
 startCase();
@@ -229,5 +288,13 @@ await clock('14:00', 'end');
 const { week: automaticWeek } = await minutes();
 
 process.stdout.write(
-  JSON.stringify({ results, afterMidnight, automatic: { ...automatic, week: automaticWeek } }),
+  JSON.stringify({
+    results,
+    afterMidnight,
+    aDayLater,
+    eveningCorrected,
+    notAssigned,
+    driveToALostJob,
+    automatic: { ...automatic, week: automaticWeek },
+  }),
 );
