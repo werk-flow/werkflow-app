@@ -9,9 +9,7 @@ import { ListResultFrame } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-type Row = Omit<ComponentProps<typeof ListResultFrame>, 'title'> & { title: string };
-
-export function ListResultRow({ title, actions, ...row }: Row) {
+export function ListResultRow({ title, actions, ...row }: ComponentProps<typeof ListResultFrame>) {
   const { link, pending } = row;
   return (
     <ListResultFrame
