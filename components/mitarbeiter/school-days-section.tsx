@@ -54,20 +54,23 @@ function SchoolDaysList({ recordId }: { recordId: string }) {
   const { view, dialogState, setDialogState, closeDialog } = state;
 
   return (
-    <section className="space-y-3" data-testid="school-days-section">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle icon={<GraduationCap className="size-4" />}>Berufsschule</SectionTitle>
+    <section className="min-w-0" data-testid="school-days-section">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle className="text-foreground" icon={<GraduationCap className="size-4" />}>
+          Berufsschule
+        </SectionTitle>
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="gap-1.5"
+          aria-label="Berufsschule erfassen"
           onClick={() => setDialogState({ mode: 'add' })}
         >
-          <Plus className="size-3.5" />
-          Berufsschule erfassen
+          <Plus className="size-4" />
+          <span className="hidden sm:inline">Berufsschule erfassen</span>
+          <span className="sm:hidden">Erfassen</span>
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="mb-2.5 text-xs text-muted-foreground">
         Ein Berufsschultag zählt wie ein Arbeitstag mit dem normalen Tagesziel. Zeit, die an diesem Tag
         zusätzlich erfasst wird, kommt obendrauf.
       </p>
@@ -86,7 +89,7 @@ function SchoolDaysList({ recordId }: { recordId: string }) {
       {dialogState.mode === 'end' && (
         <EndSchoolDayDialog schoolDay={dialogState.schoolDay} onClose={closeDialog} />
       )}
-      <CancelSchoolDayDialog state={state} />
+      {state.cancelTarget && <CancelSchoolDayDialog state={state} target={state.cancelTarget} />}
     </section>
   );
 }
@@ -110,7 +113,7 @@ function SchoolDayRows({ schoolDays, state }: { schoolDays: SchoolDay[]; state: 
     ...schoolDays.filter((schoolDay) => schoolDay.cancelledAt !== null),
   ];
   return (
-    <ul className="grid gap-2">
+    <ul className="divide-y">
       {ordered.map((schoolDay) => (
         <SchoolDayRow
           key={schoolDay.id}
@@ -124,22 +127,17 @@ function SchoolDayRows({ schoolDays, state }: { schoolDays: SchoolDay[]; state: 
   );
 }
 
-function CancelSchoolDayDialog({ state }: { state: SchoolDaysState }) {
-  const { cancelTarget, confirmCancel, cancelRequestError, cancel, busy } = state;
-  const pending = cancelTarget !== null && busy.isBusy(cancelTarget.id);
+function CancelSchoolDayDialog({ state, target }: { state: SchoolDaysState; target: SchoolDay }) {
+  const { confirmCancel, cancelRequestError, cancel, busy } = state;
+  const pending = busy.isBusy(target.id);
   return (
-    <AlertDialog
-      open={cancelTarget !== null}
-      onOpenChange={(open) => !open && confirmCancel(null)}
-      pending={pending}
-    >
+    <AlertDialog open onOpenChange={(open) => !open && confirmCancel(null)} pending={pending}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Berufsschule stornieren?</AlertDialogTitle>
           <AlertDialogDescription>
-            {cancelTarget ? `${describeSchoolDay(cancelTarget)}. ` : ''}
-            Die Tage zählen danach wieder mit dem normalen Tagesziel. Der Eintrag bleibt als storniert
-            sichtbar.
+            {describeSchoolDay(target)}. Die Tage zählen danach wieder mit dem normalen Tagesziel. Der Eintrag
+            bleibt als storniert sichtbar.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter error={cancelRequestError}>
@@ -149,7 +147,7 @@ function CancelSchoolDayDialog({ state }: { state: SchoolDaysState }) {
             pending={pending}
             onClick={(event) => {
               event.preventDefault();
-              if (cancelTarget) void cancel(cancelTarget);
+              void cancel(target);
             }}
           >
             {pending ? 'Wird storniert…' : 'Stornieren'}
@@ -181,10 +179,7 @@ function SchoolDayRow({
   const description = describeSchoolDay(schoolDay);
   const state = schoolDayState(schoolDay, getBusinessTodayIso());
   return (
-    <li
-      className="flex items-start justify-between gap-2 rounded-md border px-3 py-2.5"
-      data-school-day={schoolDay.id}
-    >
+    <li className="flex items-start justify-between gap-2 py-2.5" data-school-day={schoolDay.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="text-sm font-medium tabular-nums">{description}</span>
         <StatusPill domain="schoolDays" state={state}>

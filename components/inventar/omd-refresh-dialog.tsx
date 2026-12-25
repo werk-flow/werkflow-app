@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -248,16 +248,14 @@ function useOmdArticleFetch(itemId: string, onDraftChange: (importId: string | n
 
   const discard = (shown: OmdPreview) => {
     abandonOmdDraft(shown.importId);
+    setError(null);
     setPreview(null);
   };
 
   return { preview, error, isPending, fetchPrice, confirm, discard };
 }
 
-/**
- * „Beim Großhandel abrufen“ in an article's „Preise“ tab: today's price from
- * the wholesaler of its preferred supplier reference, shown before it is taken.
- */
+/** Preview today's price from the preferred wholesaler before accepting it. */
 export function OmdArticleFetch({
   itemId,
   onPendingChange,
@@ -273,37 +271,43 @@ export function OmdArticleFetch({
     onDraftChange,
   );
   useReportPending(isPending, onPendingChange);
+  const firstAction = useRef<HTMLButtonElement>(null);
+  const showingPreview = preview !== null;
+  const wasShowingPreview = useRef(showingPreview);
+  // Recover lost focus without interrupting someone already typing a manual price.
+  useLayoutEffect(() => {
+    if (isPending || wasShowingPreview.current === showingPreview) return;
+    wasShowingPreview.current = showingPreview;
+    const active = document.activeElement;
+    if (active === document.body || active === firstAction.current?.closest('[role="dialog"]')) {
+      firstAction.current?.focus();
+    }
+  }, [isPending, showingPreview]);
   return (
-    <section className="space-y-3 border-t pt-4" aria-label="Preis beim Großhandel">
-      <h3 className="text-sm font-semibold">Preis beim Großhandel</h3>
+    <>
       <p className="text-sm text-muted-foreground">
         Fragt den heutigen Preis beim bevorzugten Lieferanten ab. Bis „Übernehmen“ ändert sich nichts.
       </p>
       {preview && <OmdPreviewView preview={preview} />}
       <div className="flex flex-wrap gap-2">
-        {preview ? (
-          <>
-            <Button type="button" variant="outline" disabled={isPending} onClick={() => discard(preview)}>
-              Verwerfen
-            </Button>
-            <Button type="button" pending={isPending} disabled={isPending} onClick={() => confirm(preview)}>
-              Übernehmen
-            </Button>
-          </>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            pending={isPending}
-            disabled={isPending}
-            onClick={fetchPrice}
-          >
-            Beim Großhandel abrufen
+        <Button
+          ref={firstAction}
+          type="button"
+          variant="outline"
+          disabled={isPending}
+          pending={!preview && isPending}
+          onClick={preview ? () => discard(preview) : fetchPrice}
+        >
+          {preview ? 'Verwerfen' : 'Beim Großhandel abrufen'}
+        </Button>
+        {preview && (
+          <Button type="button" variant="outline" pending={isPending} onClick={() => confirm(preview)}>
+            Übernehmen
           </Button>
         )}
       </div>
       <ErrorText>{error}</ErrorText>
-    </section>
+    </>
   );
 }
 

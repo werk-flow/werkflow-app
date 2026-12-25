@@ -11,7 +11,7 @@ import { readWorkflow, workflowsFolder } from '../ci-workflow';
 import { getTestGroups } from '../selection/test-groups';
 import { CI_DAG, CI_EVENTS, CI_JOBS } from './dag';
 import {
-  GROUP_KIND_JOBS,
+  groupJob,
   HEALTH_CHECKS,
   INVENTORY_KEYS,
   type InventoryKey,
@@ -61,7 +61,7 @@ test('every registered test group has a kind whose job CI runs, or the reason CI
   const groups = getTestGroups(repositoryRoot);
   expect(groups.length).toBeGreaterThan(0);
   for (const group of groups) {
-    const carrier = GROUP_KIND_JOBS[group.kind];
+    const carrier = groupJob(group);
     if (typeof carrier === 'string') expect(CI_DAG[carrier].events.length, group.id).toBeGreaterThan(0);
     else expect(carrier.outside, group.id).not.toBe('');
   }

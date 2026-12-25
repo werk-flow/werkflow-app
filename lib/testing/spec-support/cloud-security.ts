@@ -1,5 +1,10 @@
-import { z } from 'zod';
-import { queryDevReadOnly } from '../../security/dev-management-api';
+import { OWN_USER_REALTIME_TABLES, REALTIME_DELETION_TABLE } from '../../realtime/tables';
+import { runDevReadOnlyQuery } from '../../security/dev-read-only-query';
+import { isJsonRecord } from '../../supabase/json';
+
+const WITHOUT_DELETION_NOTICE = [REALTIME_DELETION_TABLE, ...OWN_USER_REALTIME_TABLES]
+  .map((table) => `'${table}'`)
+  .join(',');
 
 // Keep this read-only query aligned with sql:security. It detects dashboard-only
 // grant drift, which local migration replay cannot observe.
@@ -59,7 +64,7 @@ union all
 select pt.tablename || ': missing deletion notification trigger'
 from pg_publication_tables pt join pg_namespace n on n.nspname=pt.schemaname
 join pg_class c on c.relname=pt.tablename and c.relnamespace=n.oid
-where pt.pubname='supabase_realtime' and pt.tablename <> 'realtime_deletions'
+where pt.pubname='supabase_realtime' and not (pt.schemaname='public' and pt.tablename in (${WITHOUT_DELETION_NOTICE}))
 and not exists (select 1 from pg_trigger t where t.tgrelid=c.oid and not t.tgisinternal
 and t.tgname='emit_realtime_deletion' and t.tgenabled='O' and t.tgtype=9
 and t.tgfoid=to_regprocedure('app_private.emit_realtime_deletion()'))
@@ -69,9 +74,19 @@ where not exists(select 1 from cron.job where jobname='werkflow-realtime-deletio
 and active and schedule='*/5 * * * *' and command='select app_private.prune_realtime_deletions()');
 `;
 
-const resultSchema = z.array(z.object({ problem: z.string() }));
-
-export async function getDevSecurityProblems(request: typeof fetch = fetch): Promise<string[]> {
-  const rows = await queryDevReadOnly('security metadata', CLOUD_SECURITY_QUERY, request);
-  return resultSchema.parse(rows).map((row) => row.problem);
+/**
+ * The problems DEV's live schema has, by object name. No Zod here: staging.yml runs this module
+ * without an install. Any answer but a list of problems throws, so it never counts as clean.
+ */
+export async function getDevSecurityProblems(
+  token: string,
+  request: typeof fetch = fetch,
+): Promise<string[]> {
+  const rows = await runDevReadOnlyQuery(token, 'security metadata', CLOUD_SECURITY_QUERY, request);
+  if (!Array.isArray(rows)) throw new Error('DEV security metadata query returned no list of problems.');
+  return rows.map((row: unknown) => {
+    if (!isJsonRecord(row) || typeof row.problem !== 'string')
+      throw new Error('DEV security metadata query returned no list of problems.');
+    return row.problem;
+  });
 }

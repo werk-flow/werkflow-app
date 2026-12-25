@@ -88,6 +88,8 @@ export const EQUIPMENT_STATE_LABELS: Record<EquipmentState, string> = {
 const EQUIPMENT_MUTATION_ERROR_MESSAGES: Record<string, string> = {
   installed_equipment_initial_state_invalid:
     'Der Startzustand muss „Unbekannt“, „Aktiv“ oder „Vorübergehend außer Betrieb“ sein.',
+  installed_equipment_job_target_invalid: 'Der Auftrag gehört nicht zu diesem Kunden und Einsatzort.',
+  installed_equipment_project_target_invalid: 'Das Projekt gehört nicht zu diesem Kunden und Einsatzort.',
   installed_equipment_source_target_invalid: 'Der gewählte Herkunftsnachweis gehört nicht zu dieser Anlage.',
   installed_equipment_replacement_cycle: 'Die Ersatzbeziehung würde einen ungültigen Kreislauf bilden.',
   installed_equipment_document_version_invalid: 'Die gewählte Dokumentversion ist nicht mehr verfügbar.',
