@@ -98,11 +98,9 @@ const ONE_USER_DAY = "one person's time rows of one day or one open session";
 const REVIEWED_UNPAGED_READS: Readonly<Record<string, string>> = {
   'app/(app)/anfragen/[requestId]/page.tsx::AnfrageDetailPage::client_request_events':
     'the history of one customer request',
-  'lib/attention/actions.ts::deriveOwnNotifications::vacation_requests': `${ONE_EMPLOYEE}, inside the 60-day notification window`,
   'lib/dispatch/server.ts::loadEmployeeDispatchCards::planning_dispatches':
     'the active dispatches of one job',
   'lib/documents/actions.ts::getDocumentDetails::document_versions': 'the versions of one document',
-  'lib/jobs/actions.ts::replaceJobAssignmentsAfterAssessment::job_assignments': ONE_JOB,
   'lib/jobs/update-preparation.ts::prepareJobUpdate::job_assignments': ONE_JOB,
   'lib/maintenance/actions.ts::createMaintenanceVisit::maintenance_due_work_events':
     'the replay events of one idempotency key',

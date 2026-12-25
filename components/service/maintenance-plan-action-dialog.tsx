@@ -3,22 +3,13 @@
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { useRef, useState, type ReactElement } from 'react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useServerAction } from '@/hooks/use-server-action';
 import { setMaintenancePlanArchived, transitionMaintenancePlan } from '@/lib/maintenance/actions';
 import type { MaintenancePlanItem, MaintenancePlanStatus } from '@/lib/maintenance/types';
-import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 
 const PLAN_ACTION_ERROR_MESSAGES: Record<string, string> = {
   maintenance_stale_version: 'Der Wartungsplan wurde inzwischen geändert. Bitte lade die Seite neu.',
@@ -42,14 +33,7 @@ function planActionTitle(toStatus: PlanTargetStatus | undefined, archived: boole
           : 'Wartungsplan wiederherstellen';
 }
 
-export function MaintenancePlanActionDialog({
-  open,
-  onOpenChange,
-  plan,
-  toStatus,
-  archived,
-  onSaved,
-}: {
+type PlanActionDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   plan: MaintenancePlanItem;
@@ -57,25 +41,25 @@ export function MaintenancePlanActionDialog({
   archived?: boolean;
   /** Settled by the caller (a live-view refresh); without it the action's response renders the route. */
   onSaved?: () => void;
-}): ReactElement {
+};
+
+function usePlanAction({ onOpenChange, plan, toStatus, archived, onSaved }: PlanActionDialogProps) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [reasonError, setReasonError] = useState<string | null>(null);
   const idempotencyKey = useRef(crypto.randomUUID());
   const { run, isPending } = useServerAction(async () => {
     setError(null);
-    const nextReasonError = reason.trim().length < 3 ? 'Gib eine kurze Begründung ein.' : undefined;
-    setReasonError(nextReasonError ?? null);
-    if (focusFirstInvalidField({ 'maintenance-action-reason': nextReasonError })) return;
     const input = {
       planId: plan.id,
       expectedVersion: plan.version,
       reason,
       idempotencyKey: idempotencyKey.current,
     };
-    const result = toStatus
-      ? await transitionMaintenancePlan({ ...input, toStatus })
-      : await setMaintenancePlanArchived({ ...input, archived: archived ?? true });
+    const result = await (
+      toStatus
+        ? transitionMaintenancePlan({ ...input, toStatus })
+        : setMaintenancePlanArchived({ ...input, archived: archived ?? true })
+    ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
       setError(
         describeFailure(result.error, PLAN_ACTION_ERROR_MESSAGES, 'Der Status konnte nicht geändert werden.'),
@@ -85,41 +69,59 @@ export function MaintenancePlanActionDialog({
     onOpenChange(false);
     onSaved?.();
   });
+  return { reason, setReason, error, isPending, run };
+}
+
+export function MaintenancePlanActionDialog(props: PlanActionDialogProps): ReactElement {
+  const { open, onOpenChange, plan, toStatus, archived } = props;
+  const reasonInput = useRef<HTMLTextAreaElement>(null);
+  const { reason, setReason, error, isPending, run } = usePlanAction(props);
+  const [attempted, setAttempted] = useState(false);
+  const reasonError = reason.trim().length < 3 ? REASON_MIN_3_MESSAGE : undefined;
   const title = planActionTitle(toStatus, archived);
+  const fields = (
+    <Field
+      density="form"
+      label="Begründung"
+      htmlFor="maintenance-action-reason"
+      required
+      error={attempted ? reasonError : undefined}
+    >
+      <Textarea
+        ref={reasonInput}
+        maxLength={1000}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+      />
+    </Field>
+  );
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {plan.planNumber}. Bestehende Fälligkeiten und Revisionen bleiben als Verlauf erhalten.
-          </DialogDescription>
-        </DialogHeader>
-        <Field
-          label="Begründung"
-          htmlFor="maintenance-action-reason"
-          required
-          error={reasonError}
-          className="py-2"
-        >
-          <Input value={reason} onChange={(event) => setReason(event.target.value)} />
-        </Field>
-        <ErrorText>{error}</ErrorText>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-            Abbrechen
-          </Button>
-          <Button
-            pending={isPending}
-            type="button"
-            variant={toStatus === 'terminated' ? 'destructive' : 'default'}
-            onClick={() => void run()}
-            disabled={isPending}
-          >
-            {title}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={`${plan.planNumber}. Bestehende Fälligkeiten und Revisionen bleiben als Verlauf erhalten.`}
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          onSubmit() {
+            setAttempted(true);
+            if (focusFirstInvalidField({ 'maintenance-action-reason': reasonError })) return;
+            reasonInput.current?.focus();
+            void run();
+          },
+          submit: {
+            label: title,
+            ...(toStatus === 'terminated' && { variant: 'destructive' }),
+            pending: isPending,
+          },
+          error,
+        },
+      }}
+    />
   );
 }

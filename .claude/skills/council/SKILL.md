@@ -21,7 +21,7 @@ Write the set-up into the climb's issue or brief, and get the owner's yes on it:
 - **Evidence:** how closeness to the goal is shown. Prefer a measurement (job-minutes, lab counts, timings, failure rates). Where none exists, such as UI and UX, name the rubric and the captures the council judges.
 - **Pass score:** the overall score out of 10 that every member must give, for example 9.
 - **Scope:** what may change and what stays out. Name the hard limits, such as "no lower coverage" or "no new paid service".
-- **Members:** one Claude member, always `claude-opus-5-6` with `effort: "high"`, and one GPT member, always `gpt-6.3-astra` with `reasoningEffort: "high"`. Only the owner names other members, for one climb.
+- **Members:** one Claude member and one GPT member, on the models that [step 2](#2-convene-a-round) reads.
 - **Round budget:** at most 4 rounds unless the owner sets another number.
 
 Only the owner changes the goal, the pass score, the scope or the budget, and only between rounds. A member never adds a goal.
@@ -30,11 +30,17 @@ Only the owner changes the goal, the pass score, the scope or the budget, and on
 
 Convene after a substantial batch of changes has landed, never for every small PR. Before a round, fix the known issues, answer open PR comments and run the relevant checks, so the council reviews the current state.
 
-1. Call `orchestrator_capabilities`. Pick `claude-opus-5-6` of the Claude provider and `gpt-6.3-astra` of the Codex provider, unless the owner named other members for this climb. Never pick another version of either by yourself. A missing member is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)); never substitute another model.
-2. Start every member at once with `delegate_task`: `role: "review"`, `mode: "async"`, `isolation: "worktree"`, high effort in `target.options` (`effort` for the Claude member, `reasoningEffort` for the GPT member; T3 refuses the other's name and defaults both to medium), and `clientRequestId: "council-<climb>-r<round>-<member>"`. Members never read each other's work.
+1. Before every round, read `ops/models.md` in `werk-flow/werkflow-planning`. It names both members' models and efforts, and says how to notice and get past a Codex usage limit, which T3 does not report:
+
+   ```bash
+   git -C ~/code/werkflow-planning fetch -q origin && git -C ~/code/werkflow-planning show origin/main:ops/models.md
+   ```
+
+   Then call `orchestrator_capabilities`.
+2. Start every member at once with `delegate_task`: `role: "review"`, `mode: "async"`, `isolation: "worktree"`, the `target` that `ops/models.md` names, and `clientRequestId: "council-<climb>-r<round>-<member>"`. Members never read each other's work.
 3. Start fresh members every round. Give each the brief below, the previous round's reviews and the ledger, so it checks the old findings before it looks for new ones.
-4. Do not edit what a member reads while it reviews. End your turn and wait for the completion notices. Do not poll.
-5. On a Codex usage limit, start the GPT member on a linked machine whose Codex login is another account. With every account at its limit, `schedule_task` a restart for a minute after the earliest reset. A timeout, an error or silence is no score: restart that member once, then record `no score`.
+4. Do not edit what a member reads while it reviews. End your turn and wait for the completion notices. Do not poll beyond the one look that `ops/models.md` asks for.
+5. At a Codex usage limit, follow `ops/models.md`. Any other timeout, an error or silence is no score: restart that member once, then record `no score`.
 6. When the first result arrives, check its findings against the source while the others run. Do not wait idle.
 
 Brief:

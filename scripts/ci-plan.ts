@@ -16,7 +16,7 @@ import { prepareSelection } from './ci/selection';
 // It writes `browser`, `shards`, `full`, `full_reason`, `tooling_reason` (a tooling change that
 // runs a sample, owner decision D3) and `midnight_until` to $GITHUB_OUTPUT when set, and the fast
 // tier's selection (lib/testing/selection/fast-tier.ts): `selected_components`, `component_shards`,
-// `selected_unit`, `selected_sql`, `selected_static` and `selected_lint`, and `selected_invoices`
+// `selected_unit`, `selected_sql`, `selected_static`, `selected_lint` and `text_only`, and `selected_invoices`
 // (lib/testing/selection/e-invoice-selection.ts) and `selected_devices`
 // (lib/testing/selection/device-selection.ts), each group list comma-separated and empty when
 // the run needs none.

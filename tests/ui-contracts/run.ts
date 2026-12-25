@@ -132,6 +132,19 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/clients\/(site-role-)?actions$/ }, () => ({
               path: join(import.meta.dir, 'customer-service-boundaries.ts'),
             }));
+            builder.onResolve({ filter: /^@\/lib\/customer-relationships\/actions$/ }, (args) => {
+              if (
+                /(?:communication-preferences-section|use-communication-contact-guard)\.tsx$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+            });
+            // The contact guard's tel: and mailto: links are recorded, not opened.
+            builder.onResolve({ filter: /^@\/lib\/navigation\/document-load$/ }, (args) => {
+              if (args.importer.endsWith('use-communication-contact-guard.tsx'))
+                return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+            });
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (
                 args.importer.endsWith('create-client-dialog.tsx') ||
@@ -325,7 +338,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^(next\/link|next\/navigation)$/ }, (args) => {
-              if (args.importer.endsWith('sidebar-link.tsx'))
+              if (
+                args.importer.endsWith('sidebar-link.tsx') ||
+                args.importer.endsWith('document-work-context-row-parts.tsx')
+              )
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
             // The sidebar fit contract renders the real app shell outside a Next.js app. The shell only carries the
@@ -414,6 +430,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'service-evidence-boundaries.ts') };
               },
             );
+            // The Bereitschaft dialogs save through these actions.
+            builder.onResolve({ filter: /^@\/lib\/on-call\/actions$/ }, (args) => {
+              if (/on-call-(?:shift|handover)-dialog\.tsx$/.test(args.importer))
+                return { path: join(import.meta.dir, 'on-call-service-boundaries.ts') };
+            });
             // The Anlage's page writes through held stand-ins; its documents and its edit and replace forms are outside this contract.
             builder.onResolve(
               {
@@ -470,6 +491,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/site-access-proposals\/actions$/ }, () => ({
               path: join(import.meta.dir, 'site-access-boundaries.tsx'),
             }));
+            // The job files contract uploads only: every other document action is outside it.
+            builder.onResolve({ filter: /^@\/lib\/documents\/(?:library-)?actions$/ }, (args) => {
+              if (
+                /\/(?:use-contextual-documents-row-actions|attach-document-dialog)\.tsx$/.test(args.importer)
+              )
+                return { path: join(import.meta.dir, 'document-upload-boundaries.tsx') };
+            });
             builder.onResolve({ filter: /^@\/lib\/documents\/actions$/ }, (args) => {
               if (args.importer.endsWith('document-link-dialog-state.ts'))
                 return { path: join(import.meta.dir, 'document-links-boundaries.tsx') };
@@ -663,12 +691,26 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'today-refresh-session-boundaries.ts') };
             });
+            // The time area's lazy sections, whose downloads the lazy-sections contract answers. Next's build
+            // gives them the app router's `next/dynamic`.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:next\/dynamic|\.\/(?:vacation-approvals|pending-approvals|entry-history)|@\/components\/zeiterfassung\/time-correction-dialog-timeline-section)$/,
+              },
+              (args) => {
+                if (!args.importer.endsWith('zeiterfassung-lazy-sections.tsx')) return;
+                return args.path === 'next/dynamic'
+                  ? { path: join(repository, 'node_modules/next/dist/shared/lib/app-dynamic.js') }
+                  : { path: join(import.meta.dir, 'lazy-section-service-boundaries.tsx') };
+              },
+            );
             // The start page's refresh code, as a chunk that is gone after a deployment.
             builder.onResolve({ filter: /^@\/lib\/field-sync\/device\/today-refresh$/ }, (args) => {
               if (args.importer.endsWith('today-refresh-on-start.tsx'))
                 return { path: join(import.meta.dir, 'today-refresh-service-boundaries.ts') };
             });
-            builder.onResolve({ filter: /^@\/lib\/time-accounts\/actions$/ }, () => ({
+            builder.onResolve({ filter: /^@\/lib\/time-accounts\/(decision-)?actions$/ }, () => ({
               path: join(import.meta.dir, 'time-account-boundaries.ts'),
             }));
             // The standby rule's save waits in the write gate until the spec answers it.

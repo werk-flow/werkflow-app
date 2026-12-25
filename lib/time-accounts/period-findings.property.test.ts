@@ -257,21 +257,31 @@ describe('The findings of a person’s period', () => {
     fc.assert(
       fc.property(findingsArbitrary, (drawn) => {
         const finding = findingsFor(drawn).find((item) => item.finding_kind === 'unallocated_time');
-        const unallocated = drawn.intervals.filter(
-          (interval) =>
-            interval.allocationKind === 'unallocated' &&
-            !['break', 'standby', 'internal_activity'].includes(interval.activityKind),
-        );
+        // The part in the month, as numbers: the module compares and cuts the texts.
+        const monthStart = berlinMidnightMs(drawn.period.start);
+        const monthEnd = berlinMidnightMs(drawn.period.endExclusive);
+        const unallocated = drawn.intervals
+          .filter(
+            (interval) =>
+              interval.allocationKind === 'unallocated' &&
+              !['break', 'standby', 'internal_activity'].includes(interval.activityKind),
+          )
+          .map((interval) => ({
+            activityKind: interval.activityKind,
+            from: Math.max(Date.parse(interval.startedAt), monthStart),
+            to: Math.min(Date.parse(interval.endedAt), monthEnd),
+          }))
+          .filter(({ from, to }) => from < to);
         if (unallocated.length === 0) {
           expect(finding).toBeUndefined();
           return;
         }
-        const expected = unallocated.map((interval) => ({
-          date: oracleDate(Date.parse(interval.startedAt)),
-          startedAt: interval.startedAt,
-          endedAt: interval.endedAt,
-          activityKind: interval.activityKind,
-          minutes: Math.round((Date.parse(interval.endedAt) - Date.parse(interval.startedAt)) / 60_000),
+        const expected = unallocated.map(({ activityKind, from, to }) => ({
+          date: oracleDate(from),
+          startedAt: new Date(from).toISOString(),
+          endedAt: new Date(to).toISOString(),
+          activityKind,
+          minutes: Math.round((to - from) / 60_000),
         }));
         expect(finding?.explanation).toEqual({
           count: expected.length,

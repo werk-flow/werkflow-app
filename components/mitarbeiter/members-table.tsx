@@ -1,36 +1,32 @@
 'use client';
 
-import { PageActionButton } from '@/components/shared/page-action';
-import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { ListRowActions } from '@/components/ui/row-actions';
-
-import { rowIntentPrefetch } from '@/lib/ui/row-intent';
-import { EmptyState } from '@/components/ui/empty-state';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { ListResultRow } from '@/components/shared/list-rows';
+import { PageActionButton } from '@/components/shared/page-action';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow } from '@/components/ui/list-row';
-import { Skeleton } from '@/components/ui/skeleton';
+import { TableActionsCell } from '@/components/ui/row-actions';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { MemberActionsMenu } from './member-actions-menu';
-import { STATUS_SKELETON, PROGRESS_SKELETON, memberColumns } from './members-table-columns';
-import { StatusBadge } from './status-badge';
-import { memberStatusVisibility, type StatusVisibility } from './member-status-visibility';
-import { HoursDisplay } from './hours-display';
-import { AccessStateBadge, EmploymentStateBadge } from './personnel-state-badges';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import type { OrgMemberInfo } from '@/lib/members/actions';
-import type { OrgRole } from '@/lib/roles';
-import { ROLE_LABELS } from '@/lib/roles';
-import type { MemberStatus } from '@/lib/time-tracking/member-day';
-import type { PersonnelListEntry } from '@/lib/personnel/record-read-actions';
-import { getAccessState, getEmploymentState } from '@/lib/personnel/types';
-import type { DailyTarget } from '@/lib/personnel/targets';
-import { formatBerlin } from '@/lib/utils';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import type { PersonnelListEntry } from '@/lib/personnel/record-read-actions';
+import type { DailyTarget } from '@/lib/personnel/targets';
+import { getEmploymentState } from '@/lib/personnel/types';
+import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
+import type { MemberStatus } from '@/lib/time-tracking/member-day';
+import { rowIntentPrefetch } from '@/lib/ui/row-intent';
+import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { formatBerlin } from '@/lib/utils';
+import { HoursDisplay } from './hours-display';
+import { MemberActionsMenu } from './member-actions-menu';
+import { memberStatusVisibility } from './member-status-visibility';
+import { memberColumns, PROGRESS_SKELETON, STATUS_SKELETON } from './members-table-columns';
+import { EmploymentStateBadge } from './personnel-state-badges';
+import { StatusBadge } from './status-badge';
 
 export type OrgMember = OrgMemberInfo;
 
@@ -66,334 +62,152 @@ interface MembersTableProps {
   removalBlockedByUserId?: Record<string, string> | undefined;
 }
 
-type MemberRowProps = {
-  member: OrgMember;
-  memberName: string;
-  canManageMembers: boolean;
-  statusVisibility: StatusVisibility;
-  currentUserId: string;
-  currentUserRole: OrgRole;
-  onRoleChange: RoleChangeHandler;
-  status?: MemberStatus | undefined;
-  isStatusLoading: boolean;
-  isBusy: boolean;
-  target?: DailyTarget | undefined;
-  personnel?: PersonnelListEntry | undefined;
-  removalBlockedMessage?: string | undefined;
-};
+/** What one member's row shows; the table and the phone list place the same parts. */
+function memberRow(
+  member: OrgMember,
+  {
+    currentUserId,
+    currentUserRole,
+    onRoleChange,
+    statusMap,
+    isStatusLoading,
+    isStatusUnavailable = false,
+    busyMemberIds,
+    targetsByUserId,
+    personnelByUserId,
+    removalBlockedByUserId,
+  }: MembersTableProps,
+) {
+  const id = member.user_id;
+  const name = `${member.first_name} ${member.last_name}`.trim() || member.email;
+  const status = statusMap?.[id];
+  const visibility = memberStatusVisibility(
+    { userId: currentUserId, role: currentUserRole },
+    { userId: id, role: member.role, hasStatus: Boolean(status) },
+    isStatusUnavailable,
+  );
+  const awaitsStatus = isStatusLoading && !status;
+  const personnel = personnelByUserId?.[id];
+  const employment = personnel && getEmploymentState(personnel.record);
+  const isBusy = busyMemberIds?.has(id) ?? false;
 
-type MemberStatusProps = Pick<MemberRowProps, 'status' | 'isStatusLoading' | 'statusVisibility' | 'target'>;
-
-/** The mobile card's status line; a skeleton while the first status read runs. */
-function MemberCardStatus({ status, isStatusLoading, statusVisibility, target }: MemberStatusProps) {
-  return isStatusLoading && !status ? (
-    <Skeleton className="h-[18px] w-40" />
-  ) : (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+  return {
+    id,
+    name,
+    email: member.email,
+    role: ROLE_LABELS[member.role],
+    joinedAt: member.joined_at,
+    href: `/mitarbeiter/${id}`,
+    isBusy,
+    presence: awaitsStatus ? (
+      STATUS_SKELETON
+    ) : (
       <StatusBadge
         status={status?.status}
         isClockedIn={status?.isClockedIn ?? false}
         isPending={status?.isPending ?? false}
-        visibility={statusVisibility}
+        visibility={visibility}
       />
-      <HoursDisplay status={status} visibility={statusVisibility} target={target} />
+    ),
+    // Everybody here is a member, so only another employment state says something new.
+    employment: employment && employment !== 'aktiv' && <EmploymentStateBadge state={employment} />,
+    day: awaitsStatus ? (
+      PROGRESS_SKELETON
+    ) : (
+      <HoursDisplay
+        status={status}
+        visibility={visibility}
+        target={targetsByUserId?.[id]}
+        exitShown={employment === 'ausgeschieden'}
+      />
+    ),
+    menu: (
+      <MemberActionsMenu
+        memberId={id}
+        memberName={name}
+        memberFirstName={member.first_name}
+        memberLastName={member.last_name}
+        memberRole={member.role}
+        currentUserId={currentUserId}
+        currentUserRole={currentUserRole}
+        removalBlockedMessage={removalBlockedByUserId?.[id]}
+        isBusy={isBusy}
+        onRoleChange={onRoleChange}
+      />
+    ),
+  };
+}
+
+type MemberRow = ReturnType<typeof memberRow>;
+
+function MemberPhoneRow({ row, showActions }: { row: MemberRow; showActions: boolean }) {
+  return (
+    <div role="group" aria-label={row.name} {...unconfirmedMarker(row.isBusy)}>
+      <ListResultRow
+        title={row.name}
+        link={{ href: row.href, title: `${row.name}, ${row.email}` }}
+        status={row.presence}
+        subtitle={`${row.role} · ${row.email}`}
+        meta={
+          <>
+            {row.employment}
+            <span className="mr-1 tabular-nums">
+              Beigetreten: {formatBerlin(row.joinedAt, 'shortYearDate')}
+            </span>
+            {row.day}
+          </>
+        }
+        actions={showActions && row.menu}
+      />
     </div>
   );
 }
 
-/** The desktop row's status and hours cells; skeletons while the first status read runs. */
-function MemberStatusCells({ status, isStatusLoading, statusVisibility, target }: MemberStatusProps) {
-  const showStatusSkeleton = isStatusLoading && !status;
-
-  return (
-    <>
-      <TableCell className="px-4">
-        {showStatusSkeleton ? (
-          STATUS_SKELETON
-        ) : (
-          <StatusBadge
-            status={status?.status}
-            isClockedIn={status?.isClockedIn ?? false}
-            isPending={status?.isPending ?? false}
-            visibility={statusVisibility}
-          />
-        )}
-      </TableCell>
-      <TableCell className="px-4">
-        {showStatusSkeleton ? (
-          PROGRESS_SKELETON
-        ) : (
-          <HoursDisplay status={status} visibility={statusVisibility} target={target} />
-        )}
-      </TableCell>
-    </>
-  );
-}
-
-type MemberRowMenuProps = Pick<
-  MemberRowProps,
-  | 'member'
-  | 'memberName'
-  | 'currentUserId'
-  | 'currentUserRole'
-  | 'removalBlockedMessage'
-  | 'isBusy'
-  | 'onRoleChange'
->;
-
-/** The row's actions menu for one member, on the card and in the table. */
-function MemberRowMenu({
-  member,
-  memberName,
-  currentUserId,
-  currentUserRole,
-  removalBlockedMessage,
-  isBusy,
-  onRoleChange,
-}: MemberRowMenuProps) {
-  return (
-    <MemberActionsMenu
-      memberId={member.user_id}
-      memberName={memberName}
-      memberFirstName={member.first_name}
-      memberLastName={member.last_name}
-      memberRole={member.role}
-      currentUserId={currentUserId}
-      currentUserRole={currentUserRole}
-      removalBlockedMessage={removalBlockedMessage}
-      isBusy={isBusy}
-      onRoleChange={onRoleChange}
-    />
-  );
-}
-
-// Mobile card component for a single member
-function MemberCard({
-  member,
-  memberName,
-  canManageMembers,
-  statusVisibility,
-  currentUserId,
-  currentUserRole,
-  onRoleChange,
-  status,
-  isStatusLoading,
-  isBusy,
-  target,
-  personnel,
-  removalBlockedMessage,
-}: MemberRowProps) {
+function MemberTableRow({ row, showActions }: { row: MemberRow; showActions: boolean }) {
   const router = useRouter();
-
-  return (
-    <ListRow interactive onClick={() => router.push(`/mitarbeiter/${member.user_id}`)}>
-      <div className="flex-1 min-w-0 space-y-1">
-        <div className="flex items-center gap-2">
-          <Link
-            href={`/mitarbeiter/${member.user_id}`}
-            className={cn('min-w-0 truncate text-sm font-medium', PRESS_FEEDBACK_CLASS)}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {memberName}
-          </Link>
-          <Badge variant="accent" className="border-0 px-1.5">
-            {ROLE_LABELS[member.role]}
-          </Badge>
-          <InlinePending active={isBusy} />
-        </div>
-        {personnel ? (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-            <EmploymentStateBadge state={getEmploymentState(personnel.record)} />
-            <AccessStateBadge state={getAccessState(personnel.record, personnel.hasPendingInvite)} />
-          </div>
-        ) : null}
-        <MemberCardStatus
-          status={status}
-          isStatusLoading={isStatusLoading}
-          statusVisibility={statusVisibility}
-          target={target}
-        />
-        <div className="text-xs text-muted-foreground">
-          <span className="block truncate">{member.email}</span>
-          <span>Beigetreten: {formatBerlin(member.joined_at, 'shortYearDate')}</span>
-        </div>
-      </div>
-      {canManageMembers && (
-        <ListRowActions>
-          <MemberRowMenu
-            member={member}
-            memberName={memberName}
-            currentUserId={currentUserId}
-            currentUserRole={currentUserRole}
-            removalBlockedMessage={removalBlockedMessage}
-            isBusy={isBusy}
-            onRoleChange={onRoleChange}
-          />
-        </ListRowActions>
-      )}
-    </ListRow>
-  );
-}
-
-// Desktop table row for a single member
-function MemberTableRow({
-  member,
-  memberName,
-  canManageMembers,
-  statusVisibility,
-  currentUserId,
-  currentUserRole,
-  onRoleChange,
-  status,
-  isStatusLoading,
-  isBusy,
-  target,
-  personnel,
-  removalBlockedMessage,
-}: MemberRowProps) {
-  const router = useRouter();
-
+  const { href } = row;
   return (
     <TableRow
       interactive
-      onClick={() => router.push(`/mitarbeiter/${member.user_id}`)}
-      {...rowIntentPrefetch(() => router.prefetch(`/mitarbeiter/${member.user_id}`))}
+      onClick={() => router.push(href)}
+      {...rowIntentPrefetch(() => router.prefetch(href))}
     >
-      <TableCell className="font-medium">
-        <div className="space-y-1">
-          <span className="flex items-center gap-2">
-            <Link href={`/mitarbeiter/${member.user_id}`} onClick={(event) => event.stopPropagation()}>
-              {memberName}
-            </Link>
-            <InlinePending active={isBusy} />
-          </span>
-          {personnel ? (
-            <span className="flex flex-wrap items-center gap-1.5">
-              <EmploymentStateBadge state={getEmploymentState(personnel.record)} />
-              <AccessStateBadge state={getAccessState(personnel.record, personnel.hasPendingInvite)} />
-            </span>
-          ) : null}
+      <TableCell identity className="max-w-0">
+        <div className="flex items-center gap-2">
+          <Link
+            href={href}
+            title={row.name}
+            onClick={(event) => event.stopPropagation()}
+            className="truncate rounded-sm font-semibold hover:underline focus-control"
+          >
+            {row.name}
+          </Link>
+          <InlinePending active={row.isBusy} />
+        </div>
+        <div title={row.email} className="truncate text-xs text-muted-foreground">
+          {row.email}
         </div>
       </TableCell>
-      <TableCell>{member.email}</TableCell>
-      <TableCell className="px-4">
-        <Badge variant="accent" className="border-0 px-2.5">
-          {ROLE_LABELS[member.role]}
-        </Badge>
+      <TableCell>
+        <Badge variant="accent">{row.role}</Badge>
       </TableCell>
-      <MemberStatusCells
-        status={status}
-        isStatusLoading={isStatusLoading}
-        statusVisibility={statusVisibility}
-        target={target}
-      />
-      <TableCell className="text-muted-foreground">{formatBerlin(member.joined_at, 'date')}</TableCell>
-      {canManageMembers && (
-        <TableCell>
-          <ListRowActions>
-            <MemberRowMenu
-              member={member}
-              memberName={memberName}
-              currentUserId={currentUserId}
-              currentUserRole={currentUserRole}
-              removalBlockedMessage={removalBlockedMessage}
-              isBusy={isBusy}
-              onRoleChange={onRoleChange}
-            />
-          </ListRowActions>
-        </TableCell>
-      )}
+      <TableCell>
+        <div className="flex flex-wrap items-center gap-2">
+          {row.presence}
+          {row.employment}
+        </div>
+      </TableCell>
+      <TableCell>{row.day}</TableCell>
+      <TableCell className="tabular-nums">{formatBerlin(row.joinedAt, 'date')}</TableCell>
+      {showActions && <TableActionsCell className="text-right">{row.menu}</TableActionsCell>}
     </TableRow>
   );
 }
 
-type MemberRowContext = {
-  canManageMembers: boolean;
-  currentUserId: string;
-  currentUserRole: OrgRole;
-  onRoleChange: RoleChangeHandler;
-  statusMap: Record<string, MemberStatus>;
-  isStatusLoading: boolean;
-  isStatusUnavailable: boolean;
-  busyMemberIds: ReadonlySet<string> | undefined;
-  targetsByUserId: Record<string, DailyTarget> | undefined;
-  personnelByUserId: Record<string, PersonnelListEntry> | undefined;
-  removalBlockedByUserId: Record<string, string>;
-};
-
-/** The props of one member's card or table row: its name, status visibility and row data. */
-function memberRowPropsFor(
-  member: OrgMember,
-  {
-    canManageMembers,
-    currentUserId,
-    currentUserRole,
-    onRoleChange,
-    statusMap,
-    isStatusLoading,
-    isStatusUnavailable,
-    busyMemberIds,
-    targetsByUserId,
-    personnelByUserId,
-    removalBlockedByUserId,
-  }: MemberRowContext,
-): MemberRowProps {
-  const memberName =
-    member.first_name || member.last_name ? `${member.first_name} ${member.last_name}`.trim() : member.email;
-  const statusVisibility = memberStatusVisibility(
-    { userId: currentUserId, role: currentUserRole },
-    { userId: member.user_id, role: member.role, hasStatus: Boolean(statusMap[member.user_id]) },
-    isStatusUnavailable,
-  );
-
-  return {
-    member,
-    memberName,
-    canManageMembers,
-    statusVisibility,
-    currentUserId,
-    currentUserRole,
-    onRoleChange,
-    status: statusMap[member.user_id],
-    isStatusLoading,
-    isBusy: busyMemberIds?.has(member.user_id) ?? false,
-    target: targetsByUserId?.[member.user_id],
-    personnel: personnelByUserId?.[member.user_id],
-    removalBlockedMessage: removalBlockedByUserId[member.user_id],
-  };
-}
-
-export function MembersTable({
-  members,
-  currentUserId,
-  currentUserRole,
-  onRoleChange,
-  statusMap = {},
-  isStatusLoading = false,
-  isStatusUnavailable = false,
-  busyMemberIds,
-  targetsByUserId,
-  personnelByUserId,
-  removalBlockedByUserId = {},
-}: MembersTableProps) {
-  const canManageMembers = canDoOfficeWork(currentUserRole);
-  const rowContext: MemberRowContext = {
-    canManageMembers,
-    currentUserId,
-    currentUserRole,
-    onRoleChange,
-    statusMap,
-    isStatusLoading,
-    isStatusUnavailable,
-    busyMemberIds,
-    targetsByUserId,
-    personnelByUserId,
-    removalBlockedByUserId,
-  };
-
-  // No loading prop on purpose: the list never turns into a skeleton over data
-  // it already has (feedback canon); `MembersTableSkeleton` serves loading.tsx.
-
+// No loading prop on purpose: the list never turns into a skeleton over data
+// it already has (feedback canon); `MembersTableSkeleton` serves loading.tsx.
+export function MembersTable(props: MembersTableProps) {
+  const { members, currentUserRole } = props;
   if (members.length === 0) {
     return (
       <EmptyState
@@ -404,22 +218,21 @@ export function MembersTable({
     );
   }
 
+  const showActions = canDoOfficeWork(currentUserRole);
+  const rows = members.map((member) => memberRow(member, props));
   return (
     <>
-      {/* Mobile view - Card layout */}
-      <div className="space-y-2 md:hidden">
-        {members.map((member) => (
-          <MemberCard key={member.user_id} {...memberRowPropsFor(member, rowContext)} />
+      <div className="divide-y md:hidden">
+        {rows.map((row) => (
+          <MemberPhoneRow key={row.id} row={row} showActions={showActions} />
         ))}
       </div>
-
-      {/* Desktop view - Table layout */}
       <div className="hidden md:block">
-        <Table>
-          <ColumnsTableHeader columns={memberColumns(canManageMembers)} />
+        <Table list>
+          <ColumnsTableHeader columns={memberColumns(showActions)} />
           <TableBody>
-            {members.map((member) => (
-              <MemberTableRow key={member.user_id} {...memberRowPropsFor(member, rowContext)} />
+            {rows.map((row) => (
+              <MemberTableRow key={row.id} row={row} showActions={showActions} />
             ))}
           </TableBody>
         </Table>
