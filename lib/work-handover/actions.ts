@@ -174,10 +174,9 @@ async function buildCurrentExport(
     return { item, source };
   });
   const admin = createSupabaseAdminClient();
-  const summaries = await loadFrozenSummaries(admin, loaded.organizationId, {
-    targetType: loaded.workspace.targetType,
-    targetId: loaded.workspace.targetId,
-  });
+  // The database's own spelling of the id: the reviewer's comes from the address, and the time is matched by text.
+  const { targetType, targetId } = loaded.workspace.targetSnapshot;
+  const summaries = await loadFrozenSummaries(admin, loaded.organizationId, { targetType, targetId });
   const sources = selectedSources.map(({ source }) => ({
     label: source.label,
     customerPayload: source.customerPayload,

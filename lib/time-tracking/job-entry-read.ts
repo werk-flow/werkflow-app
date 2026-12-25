@@ -293,7 +293,7 @@ function jobDays(
  * approved corrections once for its whole request; the jobs' days are read
  * once for all of them.
  */
-export async function readJobsTimeEntries(
+async function readJobsTimeEntries(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   scope: JobReadScope,
   jobIds: readonly string[],
@@ -338,6 +338,37 @@ export async function readJobsTimeEntries(
   }));
 }
 
+/**
+ * The entries of each job up to now, with the approved corrections and the days read once for all of
+ * them; null when a read fails. Reads without authorization: the caller has established the jobs'
+ * organization and that the reader may see everyone's time, or names the one person in `onlyUserId`.
+ */
+export async function readCorrectedJobTime(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  scope: { organizationId: string; jobIds: readonly string[]; onlyUserId: string | null },
+): Promise<Array<{ jobId: string; entries: TimeEntry[] }> | null> {
+  const { organizationId, jobIds, onlyUserId } = scope;
+  if (jobIds.length === 0) return [];
+  const projectionTime = new Date().toISOString();
+  const correctionApplications = await loadApprovedCorrectionProjection(admin, {
+    organizationId,
+    from: '1970-01-01T00:00:00.000Z',
+    to: projectionTime,
+    ...(onlyUserId === null ? {} : { userIds: [onlyUserId] }),
+  });
+  return readJobsTimeEntries(
+    admin,
+    {
+      organizationId,
+      userId: onlyUserId ?? '',
+      isManager: onlyUserId === null,
+      projectionTime,
+      correctionApplications,
+    },
+    jobIds,
+  );
+}
+
 /** Establishes job access before reading its time entries. */
 export async function readTimeEntriesForJob(
   context: ActionContext,
@@ -364,24 +395,11 @@ export async function readJobTimeEntriesFor(
   try {
     const admin = createSupabaseAdminClient();
     const isManager = context.isManagerOrAbove;
-    const projectionTime = new Date().toISOString();
-    const correctionApplications = await loadApprovedCorrectionProjection(admin, {
+    const jobs = await readCorrectedJobTime(admin, {
       organizationId: job.organization_id,
-      from: '1970-01-01T00:00:00.000Z',
-      to: projectionTime,
-      ...(!isManager ? { userIds: [context.userId] } : {}),
+      jobIds: [job.id],
+      onlyUserId: isManager ? null : context.userId,
     });
-    const jobs = await readJobsTimeEntries(
-      admin,
-      {
-        organizationId: job.organization_id,
-        userId: context.userId,
-        isManager,
-        projectionTime,
-        correctionApplications,
-      },
-      [job.id],
-    );
     const entries = jobs?.[0]?.entries;
     if (!entries) return { success: false, error: 'fetch_failed' };
     const participants = await loadJobParticipants(admin, isManager, entries);

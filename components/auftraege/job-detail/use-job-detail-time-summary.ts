@@ -3,15 +3,12 @@
 import { useCallback, useMemo } from 'react';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { liveMinutes } from '@/lib/time-tracking/helpers';
+import { collectJobWorkSessions } from '@/lib/time-tracking/job-work-sessions';
 import type { JobTimeParticipant, TimeEntry } from '@/lib/time-tracking/types';
 import type { JobAssignmentWithProfile } from '@/lib/jobs/types';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { getSessionPersonName } from './job-detail-person';
-import {
-  collectJobSessionPeople,
-  collectJobWorkSessions,
-  sumJobMinutesPerEmployee,
-} from './job-detail-time-sessions';
+import { collectJobSessionPeople, sumJobMinutesPerEmployee } from './job-detail-time-sessions';
 
 /** What one successful read of a job's time returned. */
 export type JobRecordedTime = { entries: TimeEntry[]; participants: JobTimeParticipant[] };
