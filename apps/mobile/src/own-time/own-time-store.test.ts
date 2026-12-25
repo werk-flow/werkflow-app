@@ -66,7 +66,7 @@ test('it is asked for only while a screen shows it, and a second visit shows the
   await signIn('anna');
   expect(server.asked).toBe(0);
   const leave = ownTime.show();
-  expect(ownTime.state()).toEqual({ time: null, noAnswer: null });
+  expect(ownTime.state()).toEqual({ time: null, noAnswer: null, filed: null });
   await settled();
   expect(ownTime.state().time?.days).toHaveLength(2);
   await checked('confirmed');
@@ -153,4 +153,51 @@ test('a sign-out, another person and another organization leave nothing of it, a
     await settled();
     expect(ownTime.state().time, change).toBeNull();
   }
+});
+
+const OPERATION = 'e0000000-0000-4000-8000-000000000001';
+const CORRECTION = { timestamp: '2026-12-22T10:00:00.000Z', reason: 'Früher los.' };
+const verdict = (outcome: string, code: string) => ({
+  results: [{ operationId: OPERATION, outcome, code }],
+});
+
+test('a filed correction shows at once, and an answer asked for before it does not hide it', async () => {
+  const { server, ownTime, signIn } = app();
+  await signIn('anna');
+  ownTime.show();
+  await settled();
+  const entry = ownTime.state().time?.days[1]?.intervals[0]?.end;
+  if (!entry) throw new Error('No entry.');
+  server.reply = () => verdict('conflict', 'version_conflict');
+  expect(await ownTime.correct(OPERATION, entry, CORRECTION)).toBe('changed');
+  expect(ownTime.state().filed).toBeNull();
+  const before = Promise.withResolvers<Reply>();
+  server.reply = () => before.promise;
+  void ownTime.reload();
+  server.reply = () => verdict('accepted', 'accepted');
+  expect(await ownTime.correct(OPERATION, entry, CORRECTION)).toBe('filed');
+  before.resolve(ownTimeAnswer());
+  await settled();
+  expect(ownTime.state().filed).toEqual(entry.correctionSource);
+  server.reply = () => ownTimeAnswer();
+  await ownTime.reload();
+  expect(ownTime.state().filed).toBeNull();
+});
+
+test('an answer to a correction means nothing to the next person', async () => {
+  const { server, session, ownTime, signIn } = app();
+  await signIn('anna');
+  ownTime.show();
+  await settled();
+  const entry = ownTime.state().time?.days[1]?.intervals[0]?.end;
+  if (!entry) throw new Error('No entry.');
+  const late = Promise.withResolvers<Reply>();
+  server.reply = () => late.promise;
+  const sent = ownTime.correct(OPERATION, entry, CORRECTION);
+  server.reply = () => 'offline';
+  session.signOutHere();
+  late.resolve(verdict('accepted', 'accepted'));
+  expect(await sent).toBe('ended');
+  expect(await ownTime.correct(OPERATION, entry, CORRECTION)).toBe('ended');
+  expect(ownTime.state().filed).toBeNull();
 });

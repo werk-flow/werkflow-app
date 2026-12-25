@@ -26,6 +26,8 @@ const VARIANTS = {
   },
   /** Ends or deletes something, after a question. */
   danger: { box: 'active:bg-muted', tone: 'danger', symbolRole: 'destructive', role: 'button' },
+  /** An action on one row of a list, beside many like it. */
+  quiet: { box: 'active:bg-muted', tone: 'link', symbolRole: 'primary-text', role: 'button' },
   /** Opens a web page in the browser. */
   link: { box: 'active:bg-muted', tone: 'link', symbolRole: 'primary-text', role: 'link' },
 } as const;
@@ -53,9 +55,10 @@ export function Button({
   onPress,
 }: ButtonProps) {
   const { box, tone, symbolRole, role } = VARIANTS[variant];
+  const isPlain = variant === 'link' || variant === 'quiet';
   const words = (
     <Text
-      size={variant === 'link' ? 'body' : 'button'}
+      size={isPlain ? 'body' : 'button'}
       weight={variant === 'link' ? 'regular' : 'semibold'}
       tone={tone}
       align={align}
@@ -72,7 +75,7 @@ export function Button({
       disabled={busy}
       onPress={onPress}
       className={`rounded-md ${box} ${busy ? 'opacity-50' : ''}`}
-      style={[styles.button, variant === 'link' ? styles.link : styles.box, symbol && styles.withSymbol]}
+      style={[styles.button, isPlain ? styles.plain : styles.box, symbol && styles.withSymbol]}
     >
       {symbol && <Icon symbol={symbol} size={18} role={symbolRole} />}
       {symbol ? <View style={styles.shrink}>{words}</View> : words}
@@ -136,7 +139,7 @@ export function ListAction({
 const styles = StyleSheet.create({
   button: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
   box: { paddingHorizontal: 16 },
-  link: { paddingHorizontal: 8 },
+  plain: { paddingHorizontal: 8 },
   listAction: { flexDirection: 'row', justifyContent: 'flex-start', gap: 12 },
   words: { flex: 1 },
   withSymbol: { flexDirection: 'row', gap: 8, paddingHorizontal: 12 },

@@ -8,6 +8,7 @@ const SYMBOLS = {
   'arrow-left-right': '\ue24a',
   'briefcase-business': '\ue5d5',
   check: '\ue06c',
+  'chevron-left': '\ue06e',
   'chevron-right': '\ue06f',
   'circle-alert': '\ue077',
   'circle-x': '\ue084',

@@ -38,7 +38,7 @@ export function Text({
   weight?: keyof typeof WEIGHTS;
   tone?: keyof typeof TONES;
   /** Where the lines of a text that wraps stand. */
-  align?: 'left' | 'right';
+  align?: 'left' | 'right' | 'center';
   selectable?: boolean;
   children: ReactNode;
 }) {

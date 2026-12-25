@@ -1,5 +1,7 @@
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { formatBerlin } from '@werkflow/copy/berlin-labels';
 import { UNCALCULATED_CAUSE_LABELS } from '@werkflow/copy/time-account';
+import type { CorrectionFailure } from '@/own-time/correction';
 import type { OwnTimeAccount } from '@/own-time/own-time';
 import type { NoAnswer } from '@/session/auth';
 
@@ -79,3 +81,44 @@ const NO_SIGNAL =
 /** What stands in place of own time when the server did not answer. */
 export const noOwnTime = (noAnswer: NoAnswer, failed: string): string =>
   noAnswer === 'offline' ? NO_SIGNAL : failed;
+
+export const CORRECT = 'Korrigieren';
+export const CORRECT_END = 'Ende korrigieren';
+/** Which recorded time a correction moves, and what the server has for it. */
+export const recordedTime = (edge: 'start' | 'end', timestamp: string): string =>
+  `${edge === 'end' ? 'Ende' : 'Beginn'} ${formatBerlin(timestamp, 'time')}, ${formatBerlin(timestamp, 'weekdayDate')}`;
+
+// The form of a correction: components/zeiterfassung/time-correction-dialog*.tsx and its modules.
+export const CORRECTION_TITLE = 'Zeitkorrektur';
+export const CORRECTION_NOTE = 'Deine Änderung geht zur Prüfung.';
+/** New words: the phone keeps no correction, so it has to reach the server at once. */
+export const CORRECTION_NEEDS_SIGNAL = 'Zum Einreichen brauchst du Empfang.';
+export const CORRECTION_DAY = 'Datum';
+export const CORRECTION_TIME = 'Neue Zeit';
+export const CORRECTION_REASON = 'Grund';
+/** The web's „Speichern“ would leave open where: on this phone, or with the office (docs/technical/phone-design.md). */
+export const CORRECTION_SEND = 'Zur Prüfung einreichen';
+export const CORRECTION_FILED = 'Die Korrektur wurde zur Prüfung eingereicht.';
+/** The unchanged time is a new sentence: on the web it reaches the office as a correction of nothing. */
+export const TIME_PROBLEMS = {
+  missing: 'Bitte gib Datum und Uhrzeit an.',
+  unchanged: 'Diese Zeit ist schon so erfasst. Gib die richtige Zeit an.',
+};
+export const REASON_PROBLEMS = { missing: 'Bitte gib einen Grund an.' };
+/**
+ * Why a correction was not filed, and what to do next. The server's answer to the phone names fewer
+ * causes than its answer to the web, so three sentences are new and cover each cause it may have.
+ */
+export const CORRECTION_FAILURES: Record<CorrectionFailure, string> = {
+  offline:
+    'Gerade kein Netz. Deine Angaben bleiben hier stehen. Reiche sie ein, sobald du wieder Empfang hast.',
+  failed: 'Die Korrektur konnte nicht gespeichert werden.',
+  changed:
+    'Der Eintrag hat sich geändert, oder die neue Zeit passt nicht zu deinen anderen Zeiten. Prüfe deine Zeiteinträge und korrigiere dann erneut.',
+  closed_period: SHARED_FAILURE_MESSAGES.period_closed,
+  invalid:
+    'Mit dieser Zeit geht die Korrektur nicht. Das Ende muss nach dem Beginn liegen, und keine Zeit darf in der Zukunft liegen.',
+  forbidden: 'Diesen Eintrag kannst du nicht korrigieren. Wende dich an dein Büro.',
+  earlier_stands:
+    'Diese Korrektur wurde schon mit anderen Angaben gesendet. Die frühere Fassung gilt, deine Änderungen sind nicht gespeichert.',
+};

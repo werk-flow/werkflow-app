@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { readOwnClock } from './clock/own-clock';
+import { sendCorrection } from './own-time/correction';
+import { correctionPayload } from './own-time/correction-payload';
 import { ownTimeRange, readOwnTime, reviewOf } from './own-time/own-time';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
@@ -120,11 +122,52 @@ test('own time has each state a screen tells apart, and is empty for everybody e
   expect(new Set(activities.map(({ status }) => status))).toEqual(
     new Set(['approved', 'pending', 'rejected']),
   );
-  expect(new Set(activities.map(reviewOf))).toEqual(new Set([null, 'in_review', 'month_closed']));
+  expect(new Set(activities.map((activity) => reviewOf(activity)))).toEqual(
+    new Set([null, 'in_review', 'month_closed']),
+  );
   expect(new Set(activities.map(({ state }) => state))).toEqual(new Set(['closed', 'unclosed']));
   expect(account.periods.map(({ state }) => state)).toEqual(['closed', 'reopened', 'prepared']);
   const nothing = await read('monteur');
   expect([nothing.days, nothing.account.account, nothing.account.periods]).toEqual([[], null, []]);
+});
+
+test('a correction is filed once, shows as open from then on, and is refused while the flow says so', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('zeiten');
+  const binding = session.binding();
+  if (!binding) throw new Error('Nobody is signed in.');
+  const read = async () => {
+    const answer = await readOwnTime(client.request, binding, ownTimeRange('2026-12-23'));
+    if (answer.kind !== 'ok') throw new Error(answer.kind);
+    return answer.value;
+  };
+  const endOf = async (jobTitle: string) => {
+    const { days, jobs, employeeRecordId } = await read();
+    const job = jobs.find(({ title }) => title === jobTitle);
+    const activity = days.flatMap(({ intervals }) => intervals).find(({ jobId }) => jobId === job?.id);
+    if (!activity?.end || !employeeRecordId) throw new Error(`No time on ${jobTitle}.`);
+    return { entry: activity.end, employeeRecordId, review: reviewOf(activity) };
+  };
+  const { entry, employeeRecordId, review } = await endOf('Heizung warten');
+  const send = (operationId: string, reason: string) =>
+    sendCorrection(
+      client,
+      binding,
+      operationId,
+      correctionPayload(entry, employeeRecordId, { timestamp: entry.timestamp, reason }),
+    );
+  const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+  expect(review).toBeNull();
+  await network(true, '&refuses=true');
+  expect(await send(first, 'Früher los.')).toBe('closed_period');
+  await network(false);
+  expect(await send(first, 'Früher los.')).toBe('offline');
+  await network(true);
+  expect(await send(first, 'Früher los.')).toBe('filed');
+  expect(await send(first, 'Früher los.')).toBe('filed');
+  expect(await send(first, 'Später los.')).toBe('earlier_stands');
+  expect(await send(second, 'Früher los.')).toBe('changed');
+  expect((await endOf('Heizung warten')).review).toBe('in_review');
 });
 
 test('the clock starts clocked out, records each tap once, and refuses while the flow says so', async () => {

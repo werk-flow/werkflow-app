@@ -1,0 +1,64 @@
+# A person asks the office to correct a recorded time: a problem in the form is named, without signal
+# everything typed stays, and once the server has the request the entry shows that it is checked. A
+# closed month says so.
+appId: ${APP_ID}
+name: Time correction
+tags:
+  - E16-F06
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: zeiten
+- runFlow: ../steps/signed-in.yaml
+- tapOn: Mehr
+- tapOn: Zeiteinträge
+- tapOn: Ende korrigieren, Arbeit 07:24–11:45
+- assertVisible:
+    id: screen-zeitkorrektur
+# The whole date, which an iPhone's own formatter once left without day and month.
+- assertVisible: .*Ende 11:45, (Mo|Di|Mi|Do|Fr|Sa|So)\., \d\d\.\d\d\.\d{4}.*
+- tapOn: Zur Prüfung einreichen
+- assertVisible: Diese Zeit ist schon so erfasst\. .*
+- assertVisible: Bitte gib einen Grund an\.
+- tapOn: Neue Zeit, Pflichtfeld
+- waitForAnimationToEnd
+- eraseText: 5
+- inputText: "1130"
+# An iPhone reads an empty field's hint with its name.
+- tapOn: Grund, Pflichtfeld.*
+- waitForAnimationToEnd
+# Words no phone's keyboard corrects.
+- inputText: Pause 1130
+- assertNotVisible: Bitte gib einen Grund an\.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+# The keyboard covers the button, which an iPhone's tree still calls visible.
+- swipe:
+    start: 50%,45%
+    end: 50%,15%
+- tapOn: Zur Prüfung einreichen
+- assertVisible: Gerade kein Netz\. Deine Angaben bleiben hier stehen\. .*
+- assertVisible: .*Pause 1130.*
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- tapOn: Zur Prüfung einreichen
+- assertVisible:
+    id: screen-zeiteintraege
+- assertNotVisible: Ende korrigieren, Arbeit 07:24–11:45
+- assertVisible: .*Korrektur in Prüfung.*
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&refuses=true')}
+- tapOn: Korrigieren, Fahrt 07:00–07:24
+- tapOn: Neue Zeit, Pflichtfeld
+- waitForAnimationToEnd
+- eraseText: 5
+- inputText: "0645"
+- tapOn: Grund, Pflichtfeld.*
+- waitForAnimationToEnd
+- inputText: Fahrt 0645
+- swipe:
+    start: 50%,45%
+    end: 50%,15%
+- tapOn: Zur Prüfung einreichen
+- assertVisible: Der Monat ist bereits abgeschlossen\. .*
+- tapOn: Zurück
+- assertVisible: Korrigieren, Fahrt 07:00–07:24
