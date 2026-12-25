@@ -189,7 +189,7 @@ for (const screen of [
   { name: 'a phone held sideways', width: 667, height: 375 },
   { name: 'a small upright phone', width: 375, height: 667 },
 ]) {
-  test(`on ${screen.name} the refused email keeps room for its field and its buttons on the screen`, async ({
+  test(`on ${screen.name} the email step opens at its note, and a refusal keeps room for its field and buttons`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: screen.width, height: screen.height });
@@ -200,8 +200,12 @@ for (const screen of [
     await page.getByRole('button', { name: 'Versand' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Per E-Mail senden' }).click();
-    await expect(dialog.getByText('Frag am besten beim Kunden nach', { exact: false })).toBeVisible();
     const recipient = dialog.getByLabel('Empfänger');
+    await expect(recipient).toBeFocused();
+    await expect(
+      dialog.getByText('Frag am besten beim Kunden nach', { exact: false }),
+      'the focus scrolled the note about the earlier email away',
+    ).toBeInViewport({ ratio: 0.5 });
     await dialog.getByRole('button', { name: 'Senden' }).click();
     await heldAttemptKey(page, 1);
     await answerHeldWrite(page, 'lost_answer');

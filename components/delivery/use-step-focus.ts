@@ -10,6 +10,7 @@ export const openerId = (step: Exclude<Step, 'overview'>) => `delivery-open-${st
  * A step, a running request and a settled read replace or disable the pressed control, which would drop
  * the focus onto the dialog's frame. It goes on to the step's first field or, among the sends, to a failed
  * read's retry, the button that opened the last step or the first one shown: a phone hides „Schließen“.
+ * A step that just opened stays at its top, so a short screen shows the note above its first field.
  */
 export function useStepFocus(
   frameRef: RefObject<HTMLDivElement | null>,
@@ -19,7 +20,10 @@ export function useStepFocus(
 ): void {
   const opened = useRef(false);
   const lastStep = useRef<Step>('overview');
+  const lastShown = useRef<Step>('overview');
   useEffect(() => {
+    const entered = lastShown.current !== shown;
+    lastShown.current = shown;
     if (step !== 'overview') lastStep.current = step;
     if (shown === 'overview' && busy) return;
     // The dialog places its first focus itself.
@@ -42,7 +46,7 @@ export function useStepFocus(
     }[shown];
     for (const target of targets) {
       const control = [...frame.querySelectorAll<HTMLElement>(target)].find((item) => item.checkVisibility());
-      if (control) return control.focus();
+      if (control) return control.focus({ preventScroll: entered });
     }
   }, [frameRef, shown, step, busy]);
 }
