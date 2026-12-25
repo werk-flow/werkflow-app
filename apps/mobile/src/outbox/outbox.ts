@@ -55,7 +55,9 @@ export function createOutbox({
   let seen = '';
 
   async function sendEvent(binding: Binding, event: StoredTimeEvent): Promise<TimeEventResponse | null> {
+    // The app sends nothing from the background, also when it was left while the store still read.
     const visit = session.visit();
+    if (visit === null) return null;
     const startedMs = performance.now();
     /** That clock stands still while the phone sleeps. So once the app was left, the wait is unknown and counts as too long. */
     const waitedMs = () =>
@@ -87,8 +89,7 @@ export function createOutbox({
     const owner = binding && ownerOf(binding);
     if (!binding || !owner) return;
     await sendTimeChain({
-      // The app sends nothing from the background.
-      head: async () => (session.visit() === null ? undefined : (await store.read(owner)).next),
+      head: async () => (await store.read(owner)).next,
       // The binding the rows were read for: the client sends nothing once that session or organization is over.
       send: (event) => sendEvent(binding, event),
       settle: (event, answer) =>
@@ -117,7 +118,7 @@ export function createOutbox({
   function follow(): void {
     const state = session.state();
     const visit = session.visit();
-    if (state.status !== 'signedIn' || state.check === 'entering' || visit === null) return;
+    if (state.status !== 'signedIn' || visit === null) return;
     const now = [session.binding()?.generation, visit, state.check === 'confirmed'].join();
     if (now === seen) return;
     seen = now;

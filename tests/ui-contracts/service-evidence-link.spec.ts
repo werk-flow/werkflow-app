@@ -244,6 +244,112 @@ test('the evidence picker keeps focus through validation and a refusal, then Esc
   await expect(opener).toBeFocused();
 });
 
+/** Opens the Bereitschaft dialogs' page on a Thursday morning. */
+async function openOnCallDialogs(page: Page, options?: { stylesheet: true }): Promise<void> {
+  await page.clock.install({ time: new Date('2026-11-12T07:00:00Z') });
+  await openContractFixture(page, 'on-call-dialogs', options);
+}
+
+/** The arguments of the last save the dialog sent. */
+const lastSave = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
+
+test('a Bereitschaft names its missing people first, asks about an overlap once per time and area, and keeps the draft', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openOnCallDialogs(page, { stylesheet: true });
+  await page.getByRole('button', { name: 'Planen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Bereitschaft planen', exact: true });
+  const people = dialog.getByRole('combobox', { name: 'Wer hat Bereitschaft?' });
+  // An end before the start is wrong too, but it stands below the people.
+  const endDate = dialog.getByRole('group', { name: 'Datum des Endes' });
+  await endDate.press('ArrowDown');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(people).toBeFocused();
+  await expect(people).toHaveAccessibleDescription(/Bitte wähle mindestens eine Person\./);
+  await expect(dialog.getByText('Das Ende muss nach dem Beginn liegen.', { exact: true })).toBeVisible();
+  await endDate.press('ArrowUp');
+
+  await people.click();
+  // A person who left is offered only while the shift names them.
+  await expect(page.getByRole('option')).toHaveText([
+    /Mehmet Kaya.*0561 1234/,
+    /Jonas Weber.*Telefonnummer fehlt/,
+  ]);
+  await page.getByRole('option', { name: /^Jonas Weber/ }).click();
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'plan-on-call-shift');
+  await expect(people).toBeFocused();
+  await page.keyboard.press('Escape');
+  await answerHeldWrite(page, 'on_call_shift_overlaps');
+  await expect(dialog.getByRole('status')).toHaveText(
+    'Zur selben Zeit hat schon jemand Bereitschaft. Speichere noch einmal, wenn beide gelten sollen.',
+  );
+  const confirm = dialog.getByRole('button', { name: 'Trotzdem speichern', exact: true });
+  await expect(confirm).toBeVisible();
+
+  // Another area is another question; the asked one comes back with its answer.
+  const area = dialog.getByLabel('Bereich');
+  await area.fill('Heizung');
+  await expect(confirm).toHaveCount(0);
+  await area.fill('');
+  await confirm.click();
+  await expectHeldWrite(page, 'plan-on-call-shift', 'plan-on-call-shift');
+  expect(await lastSave(page)).toMatchObject({
+    confirmOverlap: true,
+    memberIds: ['contract-jonas'],
+    label: '',
+  });
+  await answerHeldWrite(page, 'lost_answer');
+  await expect(dialog.getByRole('alert')).toContainText('Die Antwort kam nicht an.');
+  await expect(people).toContainText('1 Person');
+});
+
+test('a running Bereitschaft keeps its start, and its handover starts from the chosen shift', async ({
+  page,
+}) => {
+  await openOnCallDialogs(page);
+  await page.getByRole('button', { name: 'Ändern', exact: true }).click();
+  const change = page.getByRole('dialog', { name: 'Bereitschaft ändern', exact: true });
+  await expect(change.getByRole('group', { name: 'Datum des Beginns' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await change.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'change-on-call-shift');
+  expect(await lastSave(page)).toMatchObject({ expectedVersion: 2, memberIds: ['contract-left'] });
+  await answerHeldWrite(page, null);
+  await expect(change).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: 'Bereitschaft geändert.' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Übergeben', exact: true }).click();
+  const handover = page.getByRole('dialog', { name: 'Bereitschaft übergeben', exact: true });
+  await expect(handover.getByLabel('Bereich')).toHaveValue('Heizung');
+  await handover.getByRole('combobox', { name: 'Laufende Bereitschaft' }).click();
+  await page.getByRole('option', { name: /^Petra Lang/ }).click();
+  await expect(handover.getByLabel('Bereich')).toHaveValue('Sanitär');
+  await handover.getByRole('combobox', { name: 'Wer hat Bereitschaft?' }).click();
+  await page.getByRole('option', { name: /^Mehmet Kaya/ }).click();
+  await page.keyboard.press('Escape');
+  await handover.getByRole('button', { name: 'Jetzt übergeben', exact: true }).click();
+  await expectHeldWrite(page, 'change-on-call-shift', 'hand-over-on-call-shift');
+  expect(await lastSave(page)).toMatchObject({
+    shiftId: 'contract-shift-contract-left',
+    nextLabel: 'Sanitär',
+  });
+  await answerHeldWrite(page, 'on_call_shift_overlaps');
+  await expect(handover.getByRole('status')).toHaveText(
+    'Zur selben Zeit hat schon jemand Bereitschaft „Sanitär“. Übergib trotzdem, wenn beide gelten sollen.',
+  );
+  await expect(handover.getByRole('button', { name: 'Trotzdem übergeben', exact: true })).toBeEnabled();
+  await handover.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Verlauf', exact: true }).click();
+  const history = page.getByRole('dialog', { name: 'Verlauf der Bereitschaft', exact: true });
+  await expect(history.getByRole('listitem')).toHaveText([/Geplant.*Unbekannt/, /Geändert.*Petra Lang/]);
+});
+
 test('an accepted evidence link closes the dialog and keeps the version after the live read', async ({
   page,
 }) => {

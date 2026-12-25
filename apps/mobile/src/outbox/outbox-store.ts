@@ -12,7 +12,9 @@ type UnreadableEvent = { operationId: string; capturedAt: string };
 export type KeptTime = {
   outbox: TimeOutbox;
   unreadable: UnreadableEvent[];
-  /** The event that is sent next: the first one, unless this version cannot read it. */
+  /** Whether this version reads every record of theirs, the clock's too. If not, nothing is sent and no stored row changes. */
+  readable: boolean;
+  /** The event that is sent next. */
   next: StoredTimeEvent | undefined;
 };
 
@@ -49,36 +51,35 @@ export function createOutboxStore(device: DeviceStore) {
     );
     const events: StoredTimeEvent[] = [];
     const unreadable: UnreadableEvent[] = [];
-    let next: StoredTimeEvent | undefined;
     for (const { operation_id: operationId, captured_at: capturedAt, record } of rows) {
       const event = readRecord(storedTimeEventSchema, record);
-      if (!event) unreadable.push({ operationId, capturedAt });
-      else {
-        if (events.length === 0 && unreadable.length === 0) next = event;
-        events.push(event);
-      }
+      if (event) events.push(event);
+      else unreadable.push({ operationId, capturedAt });
     }
+    const kept = clock && readRecord(storedHolderClockSchema, clock.record);
+    const readable = unreadable.length === 0 && (clock === null || kept !== null);
     return {
-      // A clock this version cannot read is an unknown one: the events themselves name what they expect.
-      outbox: { clock: clock && readRecord(storedHolderClockSchema, clock.record), events },
+      outbox: { clock: kept, events },
       unreadable,
-      next,
+      readable,
+      next: readable ? events[0] : undefined,
     };
   }
 
   /**
    * Changes the outbox of `owner` by one rule of `@werkflow/domain/time-outbox`, all of it or nothing.
-   * The rule gets what the phone holds now, and answers null to leave it.
+   * The rule gets what the phone holds now, and answers null to leave it. Behind a record this version
+   * cannot read only new events are stored: whoever reads it later needs the others as they were.
    */
   const change = (owner: Owner, rule: (current: TimeOutbox) => TimeOutbox | null): Promise<void> =>
     device.use((database) =>
       inTransaction(database, async () => {
-        const { outbox: current } = await readRows(database, owner);
+        const { outbox: current, readable } = await readRows(database, owner);
         const next = rule(current);
         if (!next) return;
         const { userId, organizationId } = owner;
         for (const { operationId } of current.events)
-          if (!next.events.some((event) => event.operationId === operationId))
+          if (readable && !next.events.some((event) => event.operationId === operationId))
             await database.run(
               'DELETE FROM time_events WHERE operation_id = ? AND user_id = ? AND organization_id = ?',
               [operationId, userId, organizationId],
@@ -87,10 +88,10 @@ export function createOutboxStore(device: DeviceStore) {
           if (!current.events.includes(event))
             await database.run(
               `INSERT INTO time_events (operation_id, user_id, organization_id, captured_at, record) VALUES (?, ?, ?, ?, ?)
-               ON CONFLICT (operation_id) DO UPDATE SET record = excluded.record`,
+               ON CONFLICT (operation_id) DO ${readable ? 'UPDATE SET record = excluded.record' : 'NOTHING'}`,
               [event.operationId, userId, organizationId, event.capturedAt, JSON.stringify(event)],
             );
-        if (next.clock && next.clock !== current.clock) {
+        if (readable && next.clock && next.clock !== current.clock) {
           const record = { ...next.clock, base: next.clock.base && storedClockFacts(next.clock.base) };
           await database.run(
             'INSERT OR REPLACE INTO time_clocks (user_id, organization_id, record) VALUES (?, ?, ?)',
