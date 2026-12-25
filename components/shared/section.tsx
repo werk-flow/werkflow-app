@@ -41,7 +41,12 @@ type SectionAction = {
   icon: LucideIcon;
   /** The accessible name, where the label alone names several buttons on the page. It contains the label. */
   name?: string;
-} & ({ href: string } | { onClick: () => void; pending?: boolean });
+} & (
+  | { href: string }
+  | { onClick: () => void; pending?: boolean }
+  /** Its place beside a real heading while the page loads. */
+  | { loading: true }
+);
 
 /** One quiet step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
@@ -52,7 +57,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       {action.label}
     </>
   );
-  if (loading) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
+  if (loading || 'loading' in action) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
   if ('href' in action)
     return (
       <Button {...look} asChild>
