@@ -1,6 +1,7 @@
 'use client';
 
 import { Badge } from '@/components/ui/badge';
+import { InlinePending } from '@/components/ui/inline-pending';
 import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
@@ -9,6 +10,9 @@ import { Constants } from '@werkflow/database-types';
 import { formatGermanDate } from '@/lib/utils';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 
+import { ContactLink } from './contact-link';
+import type { useCommunicationContactGuard } from './use-communication-contact-guard';
+
 const CLIENT_SAVE_ERROR_MESSAGES: Record<string, string> = {
   not_authorized: 'Du bist nicht berechtigt, Kunden zu bearbeiten.',
   name_required: 'Bitte gib einen Namen ein.',
@@ -16,6 +20,11 @@ const CLIENT_SAVE_ERROR_MESSAGES: Record<string, string> = {
   customer_number_taken: 'Diese Kundennummer ist bereits vergeben.',
   source_number_taken: 'Diese Kundennummer im Altsystem hat schon ein anderer Kunde.',
 };
+
+type CustomerContactGuard = Pick<
+  ReturnType<typeof useCommunicationContactGuard>,
+  'requestContact' | 'isCheckingContact'
+>;
 
 type SaveClientField = (input: UpdateClientInput) => Promise<void>;
 
@@ -81,11 +90,33 @@ function clientIdentityFields(
 }
 
 /** The contact, address and note rows. */
-function clientContactFields(client: Client, saveClientField: SaveClientField): MetadataField[] {
+function clientContactFields(
+  client: Client,
+  saveClientField: SaveClientField,
+  contactGuard: CustomerContactGuard,
+): MetadataField[] {
+  const contactLink = (channel: 'phone' | 'email', value: string | null) =>
+    value ? (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <ContactLink
+          contactId={null}
+          contactName={client.name}
+          channel={channel}
+          value={value}
+          onRequestContact={contactGuard.requestContact}
+        />
+        <InlinePending
+          active={contactGuard.isCheckingContact(channel)}
+          label="Kontaktvorgaben werden geprüft"
+        />
+      </span>
+    ) : (
+      '—'
+    );
   return [
     {
       label: 'E-Mail',
-      value: client.email || '—',
+      value: contactLink('email', client.email),
       editableConfig: {
         type: 'text',
         currentValue: client.email ?? '',
@@ -95,7 +126,7 @@ function clientContactFields(client: Client, saveClientField: SaveClientField): 
     },
     {
       label: 'Telefon',
-      value: client.phone || '—',
+      value: contactLink('phone', client.phone),
       editableConfig: {
         type: 'text',
         currentValue: client.phone ?? '',
@@ -127,7 +158,11 @@ function clientContactFields(client: Client, saveClientField: SaveClientField): 
 }
 
 /** The editable master-data rows of the customer detail page. */
-export function buildClientMetadataFields(client: Client, sourceNumber: string | null): MetadataField[] {
+export function buildClientMetadataFields(
+  client: Client,
+  sourceNumber: string | null,
+  contactGuard: CustomerContactGuard,
+): MetadataField[] {
   // A rejected save must surface in the field (MetadataSection catches the
   // throw); a discarded result would close the editor over unsaved data.
   const saveClientField: SaveClientField = async (input) => {
@@ -145,7 +180,7 @@ export function buildClientMetadataFields(client: Client, sourceNumber: string |
 
   return [
     ...clientIdentityFields(client, sourceNumber, saveClientField),
-    ...clientContactFields(client, saveClientField),
+    ...clientContactFields(client, saveClientField, contactGuard),
     {
       label: 'Erstellt am',
       value: formatGermanDate(client.createdAt),

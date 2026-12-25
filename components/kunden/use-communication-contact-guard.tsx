@@ -27,7 +27,8 @@ const WARNING_TEXT: Record<CommunicationWarningCode, string> = {
 const CONTACT_LINK_INVALID = 'Der Kontaktlink ist ungültig.';
 
 type PendingContact = {
-  contactId: string;
+  /** Null is the customer itself: its own number, no Ansprechpartner. */
+  contactId: string | null;
   contactName: string;
   channel: Extract<CommunicationChannel, 'phone' | 'email'>;
   href: string;
@@ -143,7 +144,8 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
   const [exception, setException] = useState<ExceptionDraft>(EMPTY_EXCEPTION);
   const { run: runGuardTask, isPending } = usePendingTask();
   // The server check runs on the link click itself; the caller shows the
-  // spinner beside that contact so the click visibly did something.
+  // spinner beside that contact so the click visibly did something. The
+  // customer's own number and e-mail stand on two lines, each with its channel as id.
   const { run: runCheck, isBusy: isCheckingContact } = useBusyIds();
 
   function requestContact(input: Omit<PendingContact, 'warnings'>) {
@@ -151,7 +153,7 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
       showBanner({ variant: 'error', message: CONTACT_LINK_INVALID });
       return;
     }
-    void runCheck(input.contactId, async () => {
+    void runCheck(input.contactId ?? input.channel, async () => {
       const checked = await checkContact(clientId, input);
       if ('failure' in checked) {
         showBanner({ variant: 'error', message: checked.failure });
