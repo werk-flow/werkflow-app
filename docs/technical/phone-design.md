@@ -17,8 +17,9 @@ Read this before you build or change a screen or a control in `apps/mobile`. The
 2. Let it take what it means, such as a label, a tone or a size step, and no class or style. That way no screen can restyle it. A `View` around it places it.
 3. Draw its words with `Text` or `Heading`. They own family, weight, size and color, and offer only the weights whose font files the app ships. Another weight is a [native change](architecture.md#native-changes).
 4. Take its measures from the web on `main`, at the phone's width. A touch target is at least 48 × 48 on both phones, even where the web's is 44.
-5. Show the press on touch-down with a fill, the same on both phones. Only the raised clock sinks a little instead.
-6. Only read a text field: the phone holds its text and tells each change, and nothing writes the app's copy back. A phone that lags behind the keyboard would replace what was typed since with older text. `TextField` therefore takes no value (Tier 1). A form sends what the fields told last, not what it drew last (`apps/mobile/src/components/sign-in-form.ts`).
+5. Give a control whose state can be `busy` or `mixed` an `accessibilityLabel`. Android would keep „busy“ as its name after the action ended (Tier 2, `phone/state-needs-label`).
+6. Show the press on touch-down with a fill, the same on both phones. Only the raised clock sinks a little instead.
+7. Only read a text field: the phone holds its text and tells each change, and nothing writes the app's copy back. A phone that lags behind the keyboard would replace what was typed since with older text. `TextField` therefore takes no value (Tier 1). A form sends what the fields told last, not what it drew last (`apps/mobile/src/components/sign-in-form.ts`).
 
 ### Large text
 
