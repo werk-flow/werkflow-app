@@ -201,10 +201,56 @@ const platformBranchRule = {
   },
 };
 
+/** Whether a `checked` can only be true or false: a literal, a negation or a comparison. */
+const isBoolean = (value) =>
+  typeof value?.value === 'boolean' ||
+  (value?.type === 'UnaryExpression' && value.operator === '!') ||
+  (value?.type === 'BinaryExpression' && /^(?:[=!]==?|[<>]=?|in|instanceof)$/.test(value.operator));
+/** The states React Native writes into the control's name on Android. */
+const changesName = (name, value) => name === 'busy' || (name === 'checked' && !isBoolean(value));
+
+/**
+ * Android has no field for „busy“ and „mixed“, so React Native writes them into the control's name
+ * (`BaseViewManager.updateViewContentDescription`). It never empties a name again, so a control without
+ * a label of its own is „busy“ to a screen reader from then on, whatever its text says.
+ */
+const stateNeedsLabelRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      label:
+        'This state changes the name Android speaks, and without a label the control keeps it: add `accessibilityLabel` with its words (docs/technical/phone-design.md).',
+    },
+  },
+  create(context) {
+    const valueOf = ({ value }) => (value?.type === 'JSXExpressionContainer' ? value.expression : value);
+    /** A state object the rule cannot read may hold any state. */
+    const objectChangesName = (state) =>
+      state?.type !== 'ObjectExpression' ||
+      state.properties.some(
+        (part) => part.type !== 'Property' || part.computed || changesName(nameOf(part.key), part.value),
+      );
+    return {
+      JSXOpeningElement: ({ attributes }) => {
+        const named = attributes.filter(({ type }) => type === 'JSXAttribute');
+        if (named.some(({ name }) => /^(?:accessibilityLabel|aria-label)$/.test(name.name))) return;
+        const state = named.find((attribute) =>
+          attribute.name.name === 'accessibilityState'
+            ? objectChangesName(valueOf(attribute))
+            : changesName(/^aria-(\w+)$/.exec(attribute.name.name)?.[1], valueOf(attribute)),
+        );
+        if (state) context.report({ node: state, messageId: 'label' });
+      },
+    };
+  },
+};
+
 /** @type {import('eslint').ESLint.Plugin} */
 export const phoneRules = {
   rules: {
     'registry-controls': registryControlsRule,
     'no-platform-branch': platformBranchRule,
+    'state-needs-label': stateNeedsLabelRule,
   },
 };

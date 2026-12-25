@@ -268,7 +268,7 @@ mock.module('@/lib/storage/r2', () => ({
   createSignedDownloadUrl: async () => 'https://storage.example.test/download',
   createSignedUploadUrl: unreachedStorage,
   discardStorageObjects: unreachedStorage,
-  promoteUploadedObject: unreachedStorage,
+  copyStagedUpload: unreachedStorage,
   uploadStagingPath: (path: string) => `staging/${path}`,
 }));
 const { getFieldEquipmentHistory, getFieldEquipmentDocuments } = await import(

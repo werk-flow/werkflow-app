@@ -109,9 +109,15 @@ test('an assigned worker gets the project customer, visits and field-only team d
 test('another organization and a missing job stay absent even with a failing project read', async () => {
   failing.add('projects');
   for (const id of ['foreign', 'missing']) {
-    const result = await readJobById(employee, id, 'detail');
-    expect(result).toEqual({ success: false, error: 'job_not_found' });
-    expect(!result.success && isWorkAbsent(result.error)).toBe(true);
+    // A field worker hears what a job of others answers; only the office hears that it is missing.
+    for (const [caller, error] of [
+      [employee, 'not_authorized'],
+      [{ ...employee, isManagerOrAbove: true }, 'job_not_found'],
+    ] as const) {
+      const result = await readJobById(caller, id, 'detail');
+      expect(result).toEqual({ success: false, error });
+      expect(!result.success && isWorkAbsent(result.error)).toBe(true);
+    }
   }
   expect(logged).not.toHaveBeenCalled();
 });
@@ -136,7 +142,7 @@ for (const table of Object.keys(rows)) {
   test(`a failed ${table} read logs a failure and never reports absence`, async () => {
     failing.add(table);
     const result = await read();
-    expect(result).toEqual({ success: false, error: 'fetch_failed' });
+    expect(result).toEqual({ success: false, error: 'load_failed' });
     expect(!result.success && isWorkAbsent(result.error)).toBe(false);
     expect(logged).toHaveBeenCalledTimes(1);
     expect(logged).toHaveBeenCalledWith(expect.any(String), { code: '08006' });
@@ -159,7 +165,7 @@ test('a missing or malformed team fails closed before a profile is read', async 
     [{ user_id: employee.userId }],
     [{ ...member, organization_id: 'other' }],
   ]) {
-    expect(await read()).toEqual({ success: false, error: 'fetch_failed' });
+    expect(await read()).toEqual({ success: false, error: 'load_failed' });
   }
   expect(requested).not.toContain('profiles');
   expect(logged).toHaveBeenCalledTimes(6);
@@ -175,7 +181,10 @@ test('only the complete team decides access when the caller falls beyond the emb
   rows.job_assignments = [...coworkers, member];
   const result = await read();
   expect(result.success && result.job.assignments).toHaveLength(ROW_PAGE_SIZE + 1);
+  // While the complete team cannot be read, only a caller the job read names hears of the failure.
   failPage = true;
-  expect(await read()).toEqual({ success: false, error: 'fetch_failed' });
-  expect(logged).toHaveBeenCalledTimes(1);
+  expect(await read()).toEqual({ success: false, error: 'not_authorized' });
+  embed = [member, ...coworkers.slice(1)];
+  expect(await read()).toEqual({ success: false, error: 'load_failed' });
+  expect(logged).toHaveBeenCalledTimes(2);
 });
