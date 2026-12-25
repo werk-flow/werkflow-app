@@ -422,7 +422,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   {
     path: '.claude/hooks/refuse-child-start-without-room.ts',
-    tests: ['lib/testing/runner/child-start.test.ts'],
+    tests: ['lib/testing/runner/child-start.test.ts', 'lib/testing/runner/codex-limit.test.ts'],
   },
   { path: '.claude/hooks/refuse-heavy-commands.ts', tests: ['lib/testing/runner/heavy-command.test.ts'] },
   { path: '.claude/hooks/refuse-pattern-kill.ts', tests: ['lib/testing/runner/pattern-kill.test.ts'] },
@@ -471,6 +471,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   { path: '.github/vercel/ignored-build-step.sh', tests: ['lib/testing/vercel-build-step.test.ts'] },
   { path: 'scripts/ci/schedule.ts', tests: ['lib/testing/ci/schedule.test.ts'] },
+  {
+    path: 'scripts/ci/queue-text.ts',
+    coveredBy: [{ module: 'lib/testing/ci/queue-text.ts', test: 'lib/testing/ci/queue-text.test.ts' }],
+  },
   {
     path: 'scripts/ci/text-tests.ts',
     coveredBy: [

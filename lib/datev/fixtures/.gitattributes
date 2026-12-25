@@ -1,0 +1,2 @@
+# DATEV files are CR/LF and code page 1252; the tests compare their bytes.
+*.csv -text

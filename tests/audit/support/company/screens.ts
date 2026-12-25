@@ -84,6 +84,9 @@ const project = (path: string) => (company: Company) =>
 /** These regions are good news when they are empty: nothing holds the work up. */
 const NOTHING_HOLDS_UP = ['Keine offenen Blocker', 'Keine zusätzlichen Voraussetzungen'];
 
+/** These jobs hold photos and no other file, and the field worker's job page lists the two apart. */
+const NO_JOB_DOCUMENTS = 'Noch keine Dokumente vorhanden';
+
 export const COMPANY_SCREENS: readonly CompanyScreen[] = [
   {
     id: 'admin-start',
@@ -160,7 +163,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/[jobNumber]',
     at: job('122'),
     shows: ['Geruchsverschluss tauschen'],
-    empty: [...NOTHING_HOLDS_UP],
+    empty: [...NOTHING_HOLDS_UP, NO_JOB_DOCUMENTS],
   },
   {
     id: 'admin-projekt',
@@ -189,7 +192,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
     at: project('007/#103'),
     shows: ['Strang 3 tauschen und spülen'],
-    empty: [...NOTHING_HOLDS_UP],
+    empty: [...NOTHING_HOLDS_UP, NO_JOB_DOCUMENTS],
   },
   { id: 'admin-anfragen', role: 'admin', route: '/anfragen', shows: ['Friederike Albrecht-Sommer'] },
   {
@@ -500,12 +503,17 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/qualifikationen',
     shows: ['Sachkunde Kältemittel, Kategorie I'],
   },
-  { id: 'admin-meldungen', role: 'admin', route: '/meldungen', shows: ['Zwischensumme je Titel'] },
+  {
+    id: 'admin-meldungen',
+    role: 'admin',
+    route: '/meldungen',
+    shows: ['Zwischensumme je Titel', 'Der Kalender zeigt beim Drucken', 'Noch keine Antwort'],
+  },
   {
     id: 'employee-meldungen',
     role: 'employee',
     route: '/meldungen',
-    shows: ['Pausen werden jetzt auch ohne Netz gespeichert'],
+    shows: ['Beim Aufmaß springt die Seite', 'Pausen werden jetzt auch ohne Netz gespeichert', 'Erledigt'],
   },
   {
     id: 'admin-arbeitsvorlagen',

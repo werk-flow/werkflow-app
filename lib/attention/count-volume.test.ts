@@ -1,6 +1,7 @@
 // Rule test: an attention count reads rows in proportion to the pending work, never to the organization's history.
 import { describe, expect, mock, setSystemTime, test } from 'bun:test';
 import { addLocalDays } from '@werkflow/domain/berlin';
+import { attentionSetsOf } from '@/lib/testing/fixtures/attention-first-sets';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import { compare, parseOperand, termFilter, type Filter } from '@/lib/testing/postgrest-filter-fake';
 
@@ -92,6 +93,7 @@ function workRows(pending: number, history: number): Record<string, Row[]> {
       execution_version: 1,
       execution_state: state,
       planned_date: projectId ? OLD_DATE : DUE,
+      actual_completion_date: null,
       status: 'fertig',
       project_id: projectId,
       updated_at: RECENT,
@@ -110,7 +112,15 @@ function workRows(pending: number, history: number): Record<string, Row[]> {
       work_execution_events: [],
     });
   const artifact = (index: number, status: string): Row =>
-    scoped({ id: uuid(3, index), job_id: uuid(1, index), project_id: null, status, kind: 'note' });
+    scoped({ id: uuid(3, index), job_id: uuid(1, index), project_id: null, status, kind: 'measurement' });
+  const defect = (index: number, severity: string, state: string): Row =>
+    scoped({
+      revision_id: uuid(6, index),
+      due_date: DUE,
+      severity,
+      state,
+      responsible_employee_record_id: null,
+    });
   return {
     jobs: [
       ...open.map((index) => job(index, 'execution_complete', null)),
@@ -136,18 +146,14 @@ function workRows(pending: number, history: number): Record<string, Row[]> {
       scoped({
         id: uuid(6, index),
         title: `Nachweis ${index}`,
-        kind: 'note',
+        kind: 'measurement',
         revision_number: 1,
         created_by: COLLEAGUE,
       }),
     ),
     work_artifact_defect_details: [
-      ...open.map((index) =>
-        scoped({ revision_id: uuid(6, index), due_date: DUE, severity: 'high', state: 'open' }),
-      ),
-      ...closed.map((index) =>
-        scoped({ revision_id: uuid(6, index), due_date: DUE, severity: 'low', state: 'resolved' }),
-      ),
+      ...open.map((index) => defect(index, 'high', 'open')),
+      ...closed.map((index) => defect(index, 'low', 'resolved')),
     ],
     work_blockers: [...open, ...closed].map((index) =>
       scoped({
@@ -495,119 +501,35 @@ function field(value: unknown, key: string): unknown {
   return entry?.[1];
 }
 
-/** `list_pending_dispatch_recipients` as migration 20261016100000 defines it. */
-function pendingRecipients(organizationId: unknown, employeeRecordId: unknown): Row[] {
-  const rows = (table: string) =>
-    (world.get(table) ?? []).filter((row) => row.organization_id === organizationId);
-  const dispatches = rows('planning_dispatches');
-  return rows('planning_dispatch_recipients').filter((recipient) => {
-    if (recipient.employee_record_id !== employeeRecordId) return false;
-    const current = dispatches.some(
-      (dispatch) =>
-        dispatch.id === recipient.dispatch_id &&
-        dispatch.status === 'active' &&
-        dispatch.current_revision_id === recipient.revision_id,
-    );
-    const latest = rows('planning_dispatch_acknowledgements')
-      .filter(
-        (ack) => ack.revision_id === recipient.revision_id && ack.employee_record_id === employeeRecordId,
-      )
-      .toSorted((left, right) => String(right.created_at).localeCompare(String(left.created_at)))[0];
-    return current && latest?.state !== 'acknowledged' && latest?.state !== 'carried_forward';
-  });
+/** The rows of every set in one answer of the first read. */
+function rowsInSets(value: unknown): number {
+  if (Array.isArray(value)) return value.length;
+  if (typeof value !== 'object' || value === null) return 0;
+  return Object.values(value).reduce((sum: number, part) => sum + rowsInSets(part), 0);
 }
 
-/** `list_handover_candidate_projects` as migration 20261016100000 defines it. */
-function handoverCandidates(organizationId: unknown): Row[] {
-  const open = new Set(
-    (world.get('projects') ?? [])
-      .filter(
-        (project) => project.organization_id === organizationId && project.execution_state_override === null,
-      )
-      .map((project) => project.id),
-  );
-  const terminal = termFilter(
-    'or(execution_state.in.(execution_complete,handed_over,cancelled),and(execution_state.is.null,status.eq.fertig))',
-  );
-  const ids = (world.get('jobs') ?? [])
-    .filter((job) => job.organization_id === organizationId && open.has(job.project_id) && terminal(job))
-    .map((job) => job.project_id);
-  return [...new Set(ids)].map((projectId) => ({ project_id: projectId }));
-}
-
-/** The open requests of `read_manager_attention_sets`, as migration 20261129100001 defines them, without a promised callback. */
-function openRequests(organizationId: unknown): Row[] {
-  return (world.get('client_requests') ?? [])
-    .filter(
-      (row) =>
-        row.organization_id === organizationId && (row.status === 'offen' || row.status === 'in_klaerung'),
-    )
-    .map((row) => ({ ...row, callback_due_at: null, callback_overdue: false, owner_is_manager: true }));
-}
-
-/** The open access proposals of `read_manager_attention_sets` (migration 20261201100004). */
-function openProposals(organizationId: unknown): Row[] {
-  return (world.get('site_access_proposals') ?? []).filter(
-    (row) => row.organization_id === organizationId && row.status === 'open',
-  );
-}
-
-/** The derivations' read functions, from the seeded world: whole vacation rows, and nobody has left. */
-function rpc(name: string, args: unknown) {
-  if (name === 'read_office_attention_sets') {
-    const requests = openRequests(field(args, 'p_organization_id'));
-    const accessProposals = openProposals(field(args, 'p_organization_id'));
-    reads.push({ table: `rpc ${name}`, rows: requests.length + accessProposals.length });
-    // The overdue job and due maintenance sets stay empty here; supabase/tests/attention_pending_sets.sql proves them.
-    return Promise.resolve({
-      data: {
-        requests,
-        access_proposals: accessProposals,
-        overdue_jobs: [],
-        due_maintenance: [],
-        order_extras: [],
-        ai_approvals: [],
-        ai_memory_proposals: [],
-        visit_reports: [],
-      },
-      error: null,
-    });
-  }
-  if (name === 'read_open_absences') {
-    const today = String(field(args, 'p_today'));
-    const open = termFilter(`or(status.eq.pending,and(status.eq.approved,end_date.gte.${today}))`);
-    const vacations = (world.get('vacation_requests') ?? [])
-      .filter((row) => row.organization_id === field(args, 'p_organization_id') && open(row))
-      .map((row): Row => ({ approved_days_by_year: null, cancelled_by: null, comment: null, ...row }))
-      .map((row) => ({ decided_by: null, requested_by: null, updated_at: row.created_at, ...row }));
-    reads.push({ table: 'vacation_requests', rows: vacations.length });
-    return Promise.resolve({ data: { vacations, leaverWindows: [] }, error: null });
+/** The database functions the derivations read, answered from the seeded world. */
+function rpc(name: string, args: Row) {
+  const rows = (table: string): Row[] =>
+    (world.get(table) ?? []).filter((row) => row.organization_id === args.p_organization_id);
+  if (name === 'read_attention_first_sets') {
+    const data = attentionSetsOf(rows, args);
+    reads.push({ table: `rpc ${name}`, rows: rowsInSets(data) });
+    return Promise.resolve({ data, error: null });
   }
   if (name === 'list_planning_occurrences_in_period') {
     const tables = { planning_occurrences: world.get('planning_occurrences') ?? [] };
-    const visits = createInMemoryAdmin(tables).visitsInPeriod(Object.fromEntries(Object.entries(args ?? {})));
+    const visits = createInMemoryAdmin(tables).visitsInPeriod(args);
     const read = visits.then.bind(visits);
     visits.then = (onFulfilled, onRejected) =>
       read((result) => {
-        const rows = Array.isArray(result.data) ? result.data.length : 0;
-        reads.push({ table: 'planning_occurrences', rows });
+        const count = Array.isArray(result.data) ? result.data.length : 0;
+        reads.push({ table: 'planning_occurrences', rows: count });
         return result;
       }).then(onFulfilled, onRejected);
     return visits;
   }
-  const rows =
-    name === 'list_pending_dispatch_recipients'
-      ? pendingRecipients(field(args, 'p_organization_id'), field(args, 'p_employee_record_id'))
-      : name === 'list_handover_candidate_projects'
-        ? handoverCandidates(field(args, 'p_organization_id'))
-        : [];
-  // The readers page a function's result like a table read: .range(from, to).
-  return {
-    range: (from: number, to: number) => {
-      reads.push({ table: `rpc ${name}`, rows: rows.slice(from, to + 1).length });
-      return Promise.resolve({ data: rows.slice(from, to + 1), error: null });
-    },
-  };
+  throw new Error(`no stand-in for the database function ${name}`);
 }
 
 const client = {
@@ -683,9 +605,9 @@ function historyProblems(nextRole: Role, growth: Record<string, number>): string
 // read, so without any the requests stay as before; with them, their job and Einsatzort (a row each per
 // proposal) and the proposers' names add three requests.
 const ROW_BUDGET: Readonly<Record<Role, { fixed: number; perPendingItem: number; requests: number }>> = {
-  admin: { fixed: 35, perPendingItem: 36, requests: 78 },
-  buero: { fixed: 34, perPendingItem: 35, requests: 75 },
-  employee: { fixed: 13, perPendingItem: 17, requests: 31 },
+  admin: { fixed: 33, perPendingItem: 36, requests: 62 },
+  buero: { fixed: 32, perPendingItem: 35, requests: 59 },
+  employee: { fixed: 0, perPendingItem: 12, requests: 12 },
 };
 
 // Module mocks are process-wide, so the mocked scenario runs in its own process.

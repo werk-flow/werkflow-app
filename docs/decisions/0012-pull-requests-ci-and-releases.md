@@ -135,3 +135,30 @@ The owner decided: "just always try astra across both accounts first and if both
 ## Amendment 2026-12-25: The rules on how agents run live in werkflow-planning
 
 The owner decided to move such agent instructions into the planning repository. They can change any day and say nothing about the code, and one sentence about a usage limit had to wait in the merge queue behind code. `ops/models.md` in `werk-flow/werkflow-planning` now owns the model and effort, the Codex account, the machine and the order of reviewers at a usage limit, and the skills link to it. The review levels, the budgets, the proof rule and the merge gate stay in this repository.
+
+## Amendment 2026-12-25: The queue builds 4, the minutes line only warns, and Opus relieves CodeRabbit
+
+The owner decided three things (werk-flow/werkflow-planning#1274):
+
+- The queue builds 4 entries at once instead of 2. The merge size stays 2.
+- The minutes line holds no PR. This ends the slowdown past the line.
+- A rank 4 PR that waited 4 hours for CodeRabbit gets a fresh Opus's security review instead. Ranks 1 to 3 wait.
+
+## Amendment 2026-12-25: A CodeRabbit review may come from the command line
+
+The owner decided: "anything that needs a CodeRabbit review can just get the CLI review if the PR review currently isn't available because of the rate limit". On the Essentials plan the app gives one review an hour at our volume, and finished level 2 PRs waited for it. The same seat has a separate limit of five command-line reviews an hour. This changes rule 15: the broker hands out both kinds, and a PR gets one review, of either kind. It buys no credits. [coderabbit.md](../technical/coderabbit.md#the-coderabbit-queue) holds the current rule.
+
+## Amendment 2026-12-25: The queue builds 5
+
+The owner decided that the queue builds 5 entries at once instead of 4. GitHub runs 60 jobs at once for the organization. With 4 entries and the runs beside the queue, 50 ran at the peak of four measured hours. The projection for 5 is 58, for 6 it is 67 (werk-flow/werkflow-planning#1274). The merge size stays 2. The queue goes back to 4 when jobs wait more than 10 minutes or GitHub refuses one.
+
+## Amendment 2026-12-25: A repair of main goes first
+
+The owner decided that a repair of `main` may go to the front of the merge queue without a question each time (werk-flow/werkflow-planning#1274). Until it lands, every queued PR that selects the broken group fails, and the release cannot ship. All of these must hold:
+
+- A test run proves that `main` itself is broken.
+- The PR holds the repair and nothing else. A better selection or a cleanup is a PR of its own.
+- The PR meets the merge gate, and the queue tests it in full.
+- Only the CI lead or the lead of werk-flow/werkflow-planning#1274 moves it, and writes the case into that issue.
+
+The price is one restart of the running entries, about 20 minutes for the queue. Several PRs that may go first move together, so the queue restarts once.
