@@ -7,7 +7,6 @@ import {
   GroupCard,
   NumberSeriesList,
   NumberSeriesRow,
-  RemoveSeriesAction,
   SERIES_GROUP,
   SERIES_READ_GROUP,
   SeriesActions,
@@ -17,7 +16,6 @@ import {
 import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
@@ -244,11 +242,14 @@ function SeriesEditor({
   organizationId,
   series,
   numberYear,
+  removal,
   onSaved,
 }: {
   organizationId: string;
   series: InvoiceNumberSeries | null;
   numberYear: number;
+  /** Only for a series that never issued a number and serves no kind. */
+  removal?: ReturnType<typeof useSeriesRemoval> | undefined;
   onSaved: () => void;
 }) {
   const { form, update, idOf, errors, failure, isPending, submit } = useSeriesSave(
@@ -271,19 +272,14 @@ function SeriesEditor({
         label={series ? 'Nummernkreis speichern' : 'Nummernkreis anlegen'}
         pending={isPending}
         failure={failure}
+        remove={removal}
       />
     </form>
   );
 }
 
-/** Removes a series that never issued a number and serves no kind. */
-function RemoveSeriesButton({
-  organizationId,
-  series,
-}: {
-  organizationId: string;
-  series: InvoiceNumberSeries;
-}) {
+/** Removes a series. The row holds it, so a refusal outlives a closed editor. */
+function useSeriesRemoval(organizationId: string, series: InvoiceNumberSeries) {
   const { showBanner } = useBanner();
   const [failure, setFailure] = useState<string | null>(null);
   const { run, isPending } = useServerAction(deleteInvoiceNumberSeries);
@@ -298,16 +294,7 @@ function RemoveSeriesButton({
     }
     showBanner({ variant: 'success', message: `Nummernkreis „${series.name}“ entfernt.` });
   };
-  return (
-    <RemoveSeriesAction
-      failure={failure}
-      button={
-        <Button type="button" variant="outline" size="sm" pending={isPending} onClick={() => void remove()}>
-          Entfernen
-        </Button>
-      }
-    />
-  );
+  return { pending: isPending, failure, onClick: () => void remove() };
 }
 
 function SeriesRow({
@@ -324,6 +311,7 @@ function SeriesRow({
   canEdit: boolean;
 }) {
   const [editing, setEditing] = useState(0);
+  const removal = useSeriesRemoval(organizationId, series);
   return (
     <NumberSeriesRow
       name={series.name}
@@ -338,21 +326,17 @@ function SeriesRow({
       kinds={kinds}
     >
       {canEdit && (
-        <>
-          {!series.numbersFixed && kinds.length === 0 && (
-            <RemoveSeriesButton organizationId={organizationId} series={series} />
-          )}
-          <FormDisclosure label="Bearbeiten" key={editing}>
-            {/* A new Berlin year or new saved values mount a new form, so last year's number never saves. */}
-            <SeriesEditor
-              key={`${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}`}
-              organizationId={organizationId}
-              series={series}
-              numberYear={numberYear}
-              onSaved={() => setEditing((count) => count + 1)}
-            />
-          </FormDisclosure>
-        </>
+        <FormDisclosure label="Bearbeiten" key={editing}>
+          {/* A new Berlin year or new saved values mount a new form, so last year's number never saves. */}
+          <SeriesEditor
+            key={`${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}`}
+            organizationId={organizationId}
+            series={series}
+            numberYear={numberYear}
+            removal={!series.numbersFixed && kinds.length === 0 ? removal : undefined}
+            onSaved={() => setEditing((count) => count + 1)}
+          />
+        </FormDisclosure>
       )}
     </NumberSeriesRow>
   );

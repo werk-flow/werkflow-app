@@ -78,8 +78,8 @@ test('a series that issued an invoice locks its format and is never removed; its
   const row = page.getByRole('listitem').filter({ hasText: LONG_NAME });
   await expect(row).toContainText('Inaktiv');
   await expect(row).toContainText('Für keine Rechnungsart');
-  await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
   await row.getByRole('button', { name: 'Bearbeiten' }).click();
+  await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
   await expect(row).toContainText('bleiben Präfix, Jahr, Stellen und Nummer fest');
   for (const label of ['Präfix', 'Mindestens Stellen', 'Nächste Nummer'])
     await expect(row.getByRole('textbox', { name: label })).toBeDisabled();
@@ -88,14 +88,17 @@ test('a series that issued an invoice locks its format and is never removed; its
   await expect(row.getByRole('checkbox', { name: 'Aktiv' })).toBeEnabled();
 });
 
-test('only an unused series without an invoice can be removed, and a refusal answers beside its button', async ({
+test('only an unused series without an invoice can be removed, from its editor, and a refusal answers there', async ({
   page,
 }) => {
   await openContractFixture(page, 'invoice-settings');
   await showSeries(page, STANDARD, series({ nextInvoiceNumber: null }));
   const row = page.getByRole('listitem').filter({ hasText: LONG_NAME });
   await expect(row).toContainText('Ausgeschöpft: Es gibt keine weitere Nummer.');
-  await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(1);
+  const remove = page.getByRole('button', { name: 'Entfernen' });
+  await expect(remove).toHaveCount(0);
+  for (const edit of await page.getByRole('button', { name: 'Bearbeiten' }).all()) await edit.click();
+  await expect(remove).toHaveCount(1);
   await row.getByRole('button', { name: 'Entfernen' }).click();
   await expectHeldWrite(page, 'deleteInvoiceNumberSeries');
   expect(await inputs(page)).toEqual([

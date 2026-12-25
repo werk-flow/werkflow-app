@@ -91,15 +91,6 @@ export function NumberSeriesPlaceholder({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-export function RemoveSeriesAction({ button, failure }: { button: ReactNode; failure: string | null }) {
-  return (
-    <div className="flex flex-col items-start gap-2">
-      {button}
-      <ErrorText>{failure}</ErrorText>
-    </div>
-  );
-}
-
 const FIXED_NOTE =
   'Seit der ersten ausgestellten Rechnung bleiben Präfix, Jahr, Stellen und Nummer fest, damit keine Nummer fehlt oder doppelt vorkommt.';
 
@@ -154,21 +145,41 @@ export function SettingsCheckboxWithNote({
   );
 }
 
-/** The save of one series below its fields. The page's filled button is another form's. */
+/**
+ * The save of one series below its fields, and at the left, below it on phones, the removal of one that
+ * may go. The page's filled button is another form's.
+ */
 export function SeriesActions({
   label,
   pending,
   failure,
+  remove,
 }: {
   label: string;
   pending: boolean;
   failure: string | null;
+  remove?: { pending: boolean; failure: string | null; onClick: () => void } | undefined;
 }) {
+  const width = BUTTON_WIDTH['form-submit'];
   return (
     <div className="mt-4 grid grid-cols-1 gap-4">
       <ErrorText>{failure}</ErrorText>
-      <div className="flex justify-end">
-        <Button type="submit" variant="outline" className={BUTTON_WIDTH['form-submit']} pending={pending}>
+      <ErrorText>{remove?.failure}</ErrorText>
+      <div className="flex flex-col-reverse justify-end gap-2 md:flex-row">
+        {remove && (
+          <div className="flex md:flex-1">
+            <Button
+              type="button"
+              variant="outline"
+              className={width}
+              pending={remove.pending}
+              onClick={remove.onClick}
+            >
+              Entfernen
+            </Button>
+          </div>
+        )}
+        <Button type="submit" variant="outline" className={width} pending={pending}>
           {label}
         </Button>
       </div>
