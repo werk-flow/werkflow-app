@@ -155,6 +155,20 @@ test('a standard record needs neither a number nor placeholder actions or an emp
   expect(ready).toContain('Die Anfrage ist abgeschlossen.');
 });
 
+test('a phone shows the short number in the path, and each width reads one label', () => {
+  const frame = { variant: 'standard', back: standard.back, number: 'Übergabe AUF-1' } as const;
+  for (const state of [{ kind: 'ready', title: 'Rückruf' }, { kind: 'loading' }] as const) {
+    const path = (phone: { phoneNumber?: string }) =>
+      renderToStaticMarkup(<RecordPage {...frame} {...phone} state={state} />).match(/<nav.*?<\/nav>/)?.[0];
+    expect(path({ phoneNumber: 'AUF-1' })).toMatch(
+      /<span class="md:hidden">AUF-1<\/span><span class="max-md:hidden">Übergabe AUF-1<\/span>/,
+    );
+    expect(path({}), 'without a short number the one label shows everywhere').toMatch(
+      /[^>]*text-foreground">Übergabe AUF-1<\/span>/,
+    );
+  }
+});
+
 test('a loading next step keeps the room of the sentences it usually shows, unseen and unread', () => {
   const next = { detail: 'Inhalte auswählen und prüfen.', hint: 'Wähle zuerst einen Inhalt aus.' };
   const page = renderToStaticMarkup(

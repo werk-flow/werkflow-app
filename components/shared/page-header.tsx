@@ -8,6 +8,8 @@ import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets'
 
 export interface PageBreadcrumb {
   label: string;
+  /** Stands in for the label on phones, where only the last crumb shows. */
+  phoneLabel?: string;
   href?: string;
 }
 
@@ -23,6 +25,17 @@ interface PageHeaderProps {
   nav?: ReactNode;
   /** Detail pages: the first crumb is the back target. */
   breadcrumbs?: PageBreadcrumb[];
+}
+
+/** One label per width: the other is not displayed, so a screen reader skips it too. */
+function CrumbLabel({ label, phoneLabel }: PageBreadcrumb) {
+  if (!phoneLabel) return label;
+  return (
+    <>
+      <span className="md:hidden">{phoneLabel}</span>
+      <span className="max-md:hidden">{label}</span>
+    </>
+  );
 }
 
 /** The way to a detail page; its first crumb is the way back. */
@@ -100,7 +113,7 @@ function PagePath({
                 standard ? 'record-number tabular-nums max-md:text-foreground' : 'text-foreground',
               )}
             >
-              {crumb.label}
+              <CrumbLabel {...crumb} />
             </span>
           )}
         </span>

@@ -306,7 +306,15 @@ type StandardProps = {
   back: Crumb;
   crumbs?: readonly Crumb[];
   state: StandardState;
-} & ({ number: string; fallback?: string } | { number?: never; fallback: string });
+} & (
+  | {
+      number: string;
+      /** The number alone, for the phone bar that has no room for its kind. */
+      phoneNumber?: string | undefined;
+      fallback?: string;
+    }
+  | { number?: never; phoneNumber?: never; fallback: string }
+);
 
 function Summary({ state }: { state: StandardState }) {
   if (state.kind !== 'ready' && state.kind !== 'loading') return null;
@@ -348,7 +356,7 @@ export function RecordPage(
   props: StandardProps | (ComponentProps<typeof RequestPage> & { variant?: never }),
 ) {
   if (props.variant !== 'standard') return <RequestPage {...props} />;
-  const { back, crumbs = [], number, state } = props;
+  const { back, crumbs = [], number, phoneNumber, state } = props;
   const fallback = props.number === undefined ? props.fallback : (props.fallback ?? props.number);
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
   return (
@@ -356,7 +364,11 @@ export function RecordPage(
       <PageBody className="p-0 sm:p-0">
         <div className="record-body mx-auto px-4 sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
           <StandardRecordHeader
-            breadcrumbs={[back, ...crumbs, ...(number ? [{ label: number }] : [])]}
+            breadcrumbs={[
+              back,
+              ...crumbs,
+              ...(number ? [{ label: number, ...(phoneNumber && { phoneLabel: phoneNumber }) }] : []),
+            ]}
             actions={
               state.kind === 'ready' ? (
                 <RecordToolsMenu {...state} />
