@@ -1,4 +1,15 @@
-export function mapWorkError(error: { message: string } | null): string {
+import { logError } from '@/lib/logging';
+
+/** The code a screen has a sentence for; any other failure is logged under the label. */
+export function mapWorkError(label: string, error: { message: string } | null): string {
+  const known = knownWorkError(error);
+  if (known) return known;
+  logError(label, error);
+  return 'work_action_failed';
+}
+
+/** The refusal the database named, or undefined for any other failure. */
+export function knownWorkError(error: { message: string } | null): string | undefined {
   const known = [
     'work_transition_stale_version',
     'work_transition_not_allowed',
@@ -20,6 +31,6 @@ export function mapWorkError(error: { message: string } | null): string {
     'instruction_predecessor_incomplete',
     'instruction_item_stale_version',
     'work_with_history_cannot_be_deleted',
-  ].find((code) => error?.message.includes(code));
-  return known ?? 'work_action_failed';
+  ];
+  return known.find((code) => error?.message.includes(code));
 }

@@ -11,7 +11,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { AUTH_FLASH_COOKIE, getAuthFlashMessage, isAuthFlashKey } from '@/lib/auth/flash';
 import { getCachedUser } from '@/lib/data/cached';
-import { getAuthenticatedRedirectPath } from '@/lib/auth/redirects';
+import { getAuthenticatedRedirectPath, readReturnPath } from '@/lib/auth/redirects';
 import { isUuid } from '@/lib/validation/uuid';
 import type { Database } from '@werkflow/database-types';
 
@@ -89,11 +89,13 @@ function LoginContent({
   flashMessage,
   successMessage,
   inviteCode,
+  returnPath,
 }: {
   organizationName: string | null;
   flashMessage: string | undefined;
   successMessage: string | undefined;
   inviteCode: string;
+  returnPath: string | null;
 }) {
   return (
     <StandaloneForm
@@ -105,7 +107,7 @@ function LoginContent({
       }
     >
       {flashMessage ? <AuthFlashCleanup /> : null}
-      <LoginForm successMessage={successMessage} inviteCode={inviteCode} />
+      <LoginForm successMessage={successMessage} inviteCode={inviteCode} returnPath={returnPath} />
       <StandaloneFormFooter>
         Noch kein Konto?{' '}
         <TextLink href={inviteCode ? `/signup?invite_code=${encodeURIComponent(inviteCode)}` : '/signup'}>
@@ -119,7 +121,7 @@ function LoginContent({
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ message?: string; invite_code?: string }>;
+  searchParams: Promise<{ message?: string; invite_code?: string; next?: string | string[] }>;
 }) {
   const { session } = await getSupabaseServerSession();
   const params = await searchParams;
@@ -138,7 +140,7 @@ export default async function LoginPage({
       data: { user },
     } = await getCachedUser();
     if (user && !inviteCode) {
-      redirect(await getAuthenticatedRedirectPath(user.id));
+      redirect(await getAuthenticatedRedirectPath(user.id, params.next));
     }
     signedInForInvite = user !== null;
   }
@@ -196,6 +198,7 @@ export default async function LoginPage({
       flashMessage={flashMessage}
       successMessage={successMessage}
       inviteCode={inviteCode}
+      returnPath={readReturnPath(params.next)}
     />
   );
 }

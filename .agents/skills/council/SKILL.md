@@ -34,7 +34,7 @@ Convene after a substantial batch of changes has landed, never for every small P
 2. Start every member at once with `delegate_task`: `role: "review"`, `mode: "async"`, `isolation: "worktree"`, high effort in `target.options` (`effort` for the Claude member, `reasoningEffort` for the GPT member; T3 refuses the other's name and defaults both to medium), and `clientRequestId: "council-<climb>-r<round>-<member>"`. Members never read each other's work.
 3. Start fresh members every round. Give each the brief below, the previous round's reviews and the ledger, so it checks the old findings before it looks for new ones.
 4. Do not edit what a member reads while it reviews. End your turn and wait for the completion notices. Do not poll.
-5. A Codex usage limit gets the retry of [`astra-loop`, step 6 of "Start a round"](../astra-loop/SKILL.md#2-start-a-round). A timeout, an error or silence is no score: restart that member once, then record `no score`.
+5. On a Codex usage limit, start the GPT member on a linked machine whose Codex login is another account. With every account at its limit, `schedule_task` a restart for a minute after the earliest reset. A timeout, an error or silence is no score: restart that member once, then record `no score`.
 6. When the first result arrives, check its findings against the source while the others run. Do not wait idle.
 
 Brief:

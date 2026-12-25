@@ -1,4 +1,4 @@
-// The caps that keep GitHub Actions lean, since merges slow down past 15,000 job-minutes a day, and
+// The caps that keep GitHub Actions lean, since merges slow down past a line of job-minutes, and
 // well under the account's 60 concurrent jobs (docs/technical/testing.md, "CI"). Each assertion names
 // the cap a later edit of a workflow would remove.
 // check:changed scans .github/{workflows,held-workflows}/*.{yml,yaml}
