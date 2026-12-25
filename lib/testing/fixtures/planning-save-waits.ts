@@ -407,6 +407,19 @@ await refused(
   'series_not_found',
   failing('planning_series', 'planning_occurrence_assignments'),
 );
+// The visit is read first; the second read of its table is the series' other visits.
+await refused(
+  'a series whose other visits are unreadable',
+  () => reschedule(strangers),
+  'load_failed',
+  failing('planning_occurrences#2'),
+);
+await refused(
+  'a series unreadable with its other visits',
+  () => reschedule(strangers),
+  'series_not_found',
+  failing('planning_series', 'planning_occurrences#2'),
+);
 await refused(
   'a series that is over',
   () => reschedule(strangers),

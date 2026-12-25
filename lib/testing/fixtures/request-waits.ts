@@ -12,7 +12,10 @@ type Row = Record<string, unknown>;
 export type RequestWaits = {
   /** The requests of each wait, sorted: a table, `rpc/<function>`, or the name of a check. */
   rounds: string[][];
-  /** Requests that lose their connection. The calendar's reader throws then; the others answer an error. */
+  /**
+   * Requests that lose their connection; `<name>#2` is only the second request of that name.
+   * The calendar's reader throws then; the others answer an error.
+   */
   failing: Set<string>;
   /** Forgets the counted requests, the failures and the identity check of the last call. */
   reset: () => void;
@@ -62,7 +65,12 @@ export async function installRequestWaits(world: ActionWorld): Promise<RequestWa
     const read = query.then.bind(query);
     query.then = (onFulfilled, onRejected) =>
       wait(name)
-        .then(() => (waits.failing.has(name) ? lost : read((result) => structuredClone(result))))
+        .then(() => {
+          const nth = waits.rounds.flat().filter((asked) => asked === name).length;
+          return waits.failing.has(name) || waits.failing.has(`${name}#${nth}`)
+            ? lost
+            : read((result) => structuredClone(result));
+        })
         .then(onFulfilled, onRejected);
     return query;
   };
