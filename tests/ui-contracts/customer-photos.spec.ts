@@ -833,6 +833,76 @@ test('taps that go on while the buttons unlock leave no photo behind that was lo
   await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
 });
 
+test('a photo lost before the last step is left behind only after its line stood there for a second', async ({
+  page,
+}) => {
+  const lostEarlier = [
+    // A reload interrupted the upload: the line is the only word about it.
+    async () => {
+      const unsettled = [{ id: 'interrupted', topic: 'wasser', slot: 'stelle', wanted: true }];
+      await openLink(page, null, 375, { step: 'contact', topic: 'wasser', ...CONTACT, unsettled });
+      return 1;
+    },
+    // It failed in its own step, long before.
+    async () => {
+      const [first, second] = await uploadTwo(page);
+      await answerPhoto(page, second, null);
+      await answerPhoto(page, first, 'unavailable');
+      return 3;
+    },
+  ];
+  for (const lose of lostEarlier) {
+    const calls = await lose();
+    await page.clock.pauseAt(new Date('2026-12-25T11:00:00Z'));
+    await press(page, 'Absenden');
+    await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
+    await page.clock.runFor(200);
+    await press(page, 'Trotzdem senden');
+    await nothingSent(page);
+    expect(await inputs(page)).toHaveLength(calls);
+    // Another press keeps the line and its time.
+    await page.clock.runFor(700);
+    await press(page, 'Absenden');
+    await page.clock.runFor(100);
+    await press(page, 'Trotzdem senden');
+    await expect.poll(async () => (await inputs(page)).length).toBe(calls + 1);
+    await page.evaluate(() => window.sessionStorage.clear());
+  }
+});
+
+test('the second tap of a double tap on „Absenden“ never lands on another button', async ({ page }) => {
+  await openLink(page, null, 375, { step: 'contact', topic: 'wasser', ...CONTACT, street: '', phone: '' });
+  const send = page.getByRole('button', { name: 'Absenden', exact: true });
+  const doubleTap = async () => {
+    await send.scrollIntoViewIfNeeded();
+    const box = await send.boundingBox();
+    if (!box) throw new Error('„Absenden“ is not on the page.');
+    const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+    await page.mouse.click(...at);
+    await page.mouse.click(...at);
+  };
+  // The first press names two gaps.
+  await doubleTap();
+  await expect(visibleText(page, 'Straße fehlt.')).toBeVisible();
+  await expect(heading(page, 'Wo sind Sie zu erreichen?')).toBeVisible();
+  expect(await inputs(page)).toHaveLength(1);
+  // A sending failed, then a field gets a gap: the place of the reason stays.
+  await page.getByRole('textbox', { name: 'Straße und Hausnummer' }).fill(CONTACT.street);
+  const phone = page.getByRole('textbox', { name: 'Telefon' });
+  await phone.fill(CONTACT.phone);
+  await send.click();
+  await expectHeldWrite(page, 'open', 'send');
+  await answerHeldWrite(page, 'unavailable');
+  await unlocked(page);
+  await phone.fill('');
+  const places = await placesOf(page);
+  await doubleTap();
+  await nothingSent(page);
+  expect(await placesOf(page)).toEqual(places);
+  await expect(heading(page, 'Wo sind Sie zu erreichen?')).toBeVisible();
+  expect(await inputs(page)).toHaveLength(2);
+});
+
 test('a finger that was down before the line turned red leaves no photo behind', async ({ page }) => {
   const [first] = await uploadTwo(page, 375, {});
   await page.clock.pauseAt(new Date('2026-12-25T11:00:00Z'));

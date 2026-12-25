@@ -109,12 +109,6 @@ export class PhotoWishes {
     );
   }
 
-  /** The photos of the topic that failed before the moment. */
-  lostBefore(topic: PhotoTopic, moment: number): CustomerPhoto[] {
-    return this.missingOf(topic).filter(
-      ({ state, failedAt }) => state === 'failed' && (failedAt === undefined || failedAt <= moment),
-    );
-  }
   /** Whether nothing can be sent as things stand: a photo is lost that is not in `left`, or a removal failed. */
   isHeldBack(topic: PhotoTopic, left: readonly string[]): boolean {
     return [...this.wishes].some(([key, { photo, undeleted, removing }]) => {

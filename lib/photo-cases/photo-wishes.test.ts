@@ -123,21 +123,20 @@ test('a removal the returning connection repeated while sending waits is no reas
   expect(await settled).toBeNull();
 });
 
-test('a lost photo counts as read only from the moment it failed on', async () => {
+test('a photo keeps when it failed last, and one a reload interrupted has no such moment', async () => {
   const { photos, answer } = open([], [{ ...PLATE, id: 'interrupted', wanted: true }]);
   photos.choose(DEVICE, picture);
   await flush();
   const clock = spyOn(performance, 'now').mockReturnValue(5000);
   await answer(0, LOST);
-  expect(photos.lostBefore('heizung', 4999)).toMatchObject([{ id: 'interrupted' }]);
-  expect(photos.lostBefore('heizung', 5000)).toHaveLength(2);
-  // Another try starts the time anew.
+  expect(photos.photoOf(DEVICE)?.failedAt).toBe(5000);
   photos.reconnect();
   clock.mockReturnValue(9000);
   await answer(1, LOST);
   clock.mockRestore();
-  expect(photos.lostBefore('heizung', 8999)).toHaveLength(1);
-  expect(photos.lostBefore('heizung', 9000)).toHaveLength(2);
+  expect(photos.photoOf(DEVICE)?.failedAt).toBe(9000);
+  expect(photos.photoOf(PLATE)).toMatchObject({ state: 'failed' });
+  expect(photos.photoOf(PLATE)?.failedAt).toBeUndefined();
 });
 
 test('sending is held back by a lost photo nobody left behind, and by a removal from its failure to its repeat', async () => {
