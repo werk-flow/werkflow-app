@@ -98,9 +98,9 @@ A job's team and its visits' people are two records of one plan. A job scheduled
 - A started visit is history; a team edit leaves its people.
 - The schedule columns project the first scheduled visit. A schedule edit in the job form moves the legacy visit and records its earlier window, so a late report finds it.
 - The job create and edit saves, the request conversion into a job, the calendar's unpark into the schedule and the job-page team change record the capacity assessment of the legacy visit they plan, move or add people to, in the same call, and refuse the write when that visit is not the one the server assessed. The unpark puts the job's whole team on the visit, also on one planned for today that the team triggers leave alone; its assessment covers both.
-- Parking cancels scheduled visits and empties the schedule; visits keep their people, the job its team. Unparking revives the legacy visit.
+- Parking cancels scheduled visits and empties the schedule; visits and job keep their people. Unparking revives the legacy visit.
 - A series change sets the people of every occurrence it rewrites; the replaced people stay on the team.
-- A visit or series save names the people it read. It is refused, never merged, when a team edit changed them since.
+- A visit or series save names the people it read and is refused, never merged, after a later team edit.
 - A leaver's handover moves their unstarted visits from the handover date to the target and projects the target onto the team, so no other visit gains them. The leaver leaves the team once no unstarted visit keeps them.
 
 `app_private.project_plan_onto_job` is the only writer of the plan onto the job. It sets the transaction-local marker `app.planning_projection_write` for its own writes, then restores it: left set, it disconnects later job edits from their visit. `sql:job-plan-bridge` drives every write path.
