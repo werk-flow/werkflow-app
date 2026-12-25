@@ -1,0 +1,201 @@
+// The three real route handlers behind a photo link over the in-memory database, called without a session: every
+// token that opens nothing gets one answer, a limiter that cannot decide refuses, and the database receives the
+// organization of nobody and hashes only. supabase/tests/photo_cases.sql proves what the functions do.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { installActionWorld, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { companyProfileRow } from './company-profile-rows';
+
+process.env.EMAIL_OTP_HASH_SECRET = 'fixture-secret';
+console.error = () => {};
+
+const TOKENS = {
+  valid: 'v'.repeat(43),
+  expired: 'e'.repeat(43),
+  ended: 'r'.repeat(43),
+  sent: 's'.repeat(43),
+};
+const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+const ATTEMPT = '12771000-0000-4000-8000-000000000001';
+const ENTRY = {
+  topic: 'heizung',
+  answers: { betroffen: 'beides', erfunden: 'x' },
+  text: ' Es bleibt kalt. ',
+  street: 'Musterweg 5',
+  postalCode: '12345',
+  city: 'Musterstadt',
+  phone: '',
+};
+
+const world = installActionWorld({
+  company_document_profiles: [
+    {
+      ...companyProfileRow(ORGANIZATION_A, 'Haustechnik Sonnenberg GmbH', 'Geheimweg 1'),
+      phone: '0221 5550100',
+    },
+  ],
+  photo_case_tokens: [
+    ...Object.values(TOKENS).map((token) => ({ token_hash: hash(token), organization_id: ORGANIZATION_A })),
+    { token_hash: hash('f'.repeat(43)), organization_id: ORGANIZATION_B },
+  ],
+});
+signInAs(world, null);
+
+const limits = { refused: '', unavailable: false };
+/** The hash of the one code the office read out, once the first redemption named it. */
+let usedCode: { code: unknown; link: unknown } | null = null;
+const invalid = { data: null, error: { code: 'P0001', message: 'photo_link_invalid' } };
+world.rpc = ({ name, args }) => {
+  if (name === 'consume_rate_limit') {
+    if (limits.unavailable) return { data: null, error: { code: '08006', message: 'connection failure' } };
+    return { data: args.p_action !== limits.refused, error: null };
+  }
+  if (name === 'redeem_photo_case_code') {
+    usedCode ??= { code: args.p_code_hash, link: args.p_link_hash };
+    return usedCode.code === args.p_code_hash && usedCode.link === args.p_link_hash
+      ? { data: null, error: null }
+      : invalid;
+  }
+  if (args.p_link_hash === hash(TOKENS.valid))
+    return { data: name === 'open_photo_case' ? false : null, error: null };
+  if (args.p_link_hash === hash(TOKENS.sent))
+    return { data: name === 'open_photo_case' ? true : null, error: null };
+  return invalid;
+};
+
+const handlers = {
+  oeffnen: (await import('@/app/api/fotos/oeffnen/route')).POST,
+  code: (await import('@/app/api/fotos/code/route')).POST,
+  senden: (await import('@/app/api/fotos/senden/route')).POST,
+};
+type Step = keyof typeof handlers;
+
+async function call(step: Step, body: unknown, headers: Record<string, string> = {}) {
+  world.rpcCalls.length = 0;
+  const response = await handlers[step](
+    new Request(`https://app.example.test/api/fotos/${step}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Sec-Fetch-Site': 'same-origin',
+        'x-forwarded-for': '203.0.113.7',
+        ...headers,
+      },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }),
+  );
+  assert.equal(response.headers.get('set-cookie'), null, `${step} sets no cookie`);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  return { status: response.status, body: await response.json() };
+}
+const storeCalls = () => world.rpcCalls.filter(({ name }) => name !== 'consume_rate_limit');
+const withToken = (step: Step, token: string) =>
+  call(step, step === 'senden' ? { token, ...ENTRY } : { token });
+const BODIES = {
+  oeffnen: { token: TOKENS.valid },
+  code: { code: 'ACDE-FGHJ', attemptKey: ATTEMPT },
+  senden: { token: TOKENS.valid, ...ENTRY },
+} as const;
+const STEPS = ['oeffnen', 'code', 'senden'] as const;
+
+// One answer for every token that opens nothing: nobody learns which links exist or existed.
+const REFUSED = { status: 404, body: { error: 'photo_link_invalid' } };
+for (const step of ['oeffnen', 'senden'] as const)
+  for (const [label, token] of [
+    ['invented', 'x'.repeat(43)],
+    ["another organization's, without the release", 'f'.repeat(43)],
+    ['expired', TOKENS.expired],
+    ['of an ended release', TOKENS.ended],
+    ['a stored hash instead of its token', hash(TOKENS.valid)],
+  ] as const)
+    assert.deepEqual(await withToken(step, token), REFUSED, `${step}: ${label}`);
+
+// Refused before the database: a page of another origin, a form, and a body that is no entry.
+for (const step of STEPS) {
+  for (const headers of [
+    { 'Sec-Fetch-Site': 'cross-site' },
+    { Origin: 'https://example.test' },
+    { 'Content-Type': 'text/plain' },
+  ])
+    assert.deepEqual(await call(step, BODIES[step], headers), {
+      status: 403,
+      body: { error: 'forbidden_origin' },
+    });
+  assert.deepEqual(world.rpcCalls, [], 'a foreign page uses up no limit');
+  for (const body of ['no json', {}, 'x'.repeat(40_000)])
+    assert.deepEqual(await call(step, body), { status: 400, body: { error: 'invalid_input' } });
+  assert.deepEqual(storeCalls(), []);
+}
+for (const change of [{ topic: 'gas' }, { text: 'x'.repeat(2001) }, { answers: 'keine' }])
+  assert.equal((await call('senden', { ...BODIES.senden, ...change })).status, 400);
+
+// Each limit names itself, and none that cannot decide lets a call through.
+for (const [step, action, error] of [
+  ['oeffnen', 'photo_page_per_ip', 'too_many_from_address'],
+  ['senden', 'photo_page_per_ip', 'too_many_from_address'],
+  ['code', 'photo_code_per_ip', 'too_many_from_address'],
+  ['oeffnen', 'photo_page_per_link', 'too_many_for_link'],
+  ['senden', 'photo_page_per_link', 'too_many_for_link'],
+  ['oeffnen', 'photo_page_per_organization', 'too_many_for_business'],
+  ['senden', 'photo_page_per_organization', 'too_many_for_business'],
+] as const) {
+  limits.refused = action;
+  assert.deepEqual(await call(step, BODIES[step]), { status: 429, body: { error } }, `${step}: ${action}`);
+  assert.deepEqual(storeCalls(), []);
+}
+limits.refused = '';
+limits.unavailable = true;
+for (const step of STEPS) {
+  assert.deepEqual(await call(step, BODIES[step]), { status: 503, body: { error: 'unavailable' } });
+  assert.deepEqual(storeCalls(), []);
+}
+limits.unavailable = false;
+
+// A valid link shows the business's name and phone number and nothing else of either side.
+const business = { name: 'Haustechnik Sonnenberg GmbH', phone: '0221 5550100' };
+assert.deepEqual(await withToken('oeffnen', TOKENS.valid), {
+  status: 200,
+  body: { state: 'ready', business },
+});
+assert.deepEqual(storeCalls(), [{ name: 'open_photo_case', args: { p_link_hash: hash(TOKENS.valid) } }]);
+assert.deepEqual(await withToken('oeffnen', TOKENS.sent), {
+  status: 200,
+  body: { state: 'received', business },
+});
+
+// The entry reaches the database as the office reads it; a repeat of a sent case answers alike.
+for (const token of [TOKENS.valid, TOKENS.sent])
+  assert.deepEqual(await withToken('senden', token), { status: 200, body: { state: 'received' } });
+await withToken('senden', TOKENS.valid);
+assert.deepEqual(storeCalls(), [
+  {
+    name: 'send_photo_case',
+    args: {
+      p_link_hash: hash(TOKENS.valid),
+      p_topic: 'heizung',
+      p_answers: { betroffen: 'beides' },
+      p_summary: 'Heizung: Es bleibt kalt.',
+      p_details: 'Es bleibt kalt.\n\nWas geht nicht? Beides',
+      p_phone: null,
+      p_address: 'Musterweg 5, 12345 Musterstadt',
+    },
+  },
+]);
+assert.ok(!JSON.stringify(world.rpcCalls).includes(TOKENS.valid), 'the database never receives the link');
+
+// A code yields one link per attempt: a repeat names the same one, another attempt finds the code used.
+const first = await call('code', BODIES.code);
+assert.equal(first.status, 200);
+assert.match(first.body.token, /^[A-Za-z0-9]{43}$/);
+assert.equal(storeCalls()[0]?.args.p_link_hash, hash(first.body.token));
+const sent = JSON.stringify(world.rpcCalls);
+assert.ok(!sent.includes('ACDE') && !sent.includes(first.body.token), 'the database receives hashes only');
+assert.deepEqual(await call('code', { ...BODIES.code, code: ' acdefghj ' }), first, 'however it was typed');
+const otherAttempt = { ...BODIES.code, attemptKey: ATTEMPT.replace(/1$/, '2') };
+assert.deepEqual(await call('code', otherAttempt), REFUSED);
+assert.deepEqual(await call('code', { ...BODIES.code, code: 'ACDEFGHK' }), REFUSED);
+
+// A failure of the database is no refusal, and its text stays on the server.
+world.failingTables.add('photo_case_tokens');
+for (const step of ['oeffnen', 'senden'] as const)
+  assert.deepEqual(await withToken(step, TOKENS.valid), { status: 503, body: { error: 'unavailable' } });

@@ -34,7 +34,11 @@ type RateLimit = { maxAttempts: number; windowSeconds: number };
  * - opening a shop hands out a return address and the shop login: a person
  *   ordering all day opens a shop a few times an hour;
  * - a photo link opens a public page: an office with a hundred calls a day
- *   gives each caller one and reminds some.
+ *   gives each caller one and reminds some;
+ * - the page behind a photo link has no account: a customer opens it a few
+ *   times and sends once, and a mobile network shares one address among many
+ *   customers. A code to read out is typed once or twice, so guessing one of
+ *   its 8 signs stays hopeless.
  */
 const RATE_LIMITS = {
   invite_send_per_organization: { maxAttempts: 100, windowSeconds: HOUR_SECONDS },
@@ -53,6 +57,10 @@ const RATE_LIMITS = {
   ids_basket_receive: { maxAttempts: 60, windowSeconds: 10 * 60 },
   ids_shop_open: { maxAttempts: 30, windowSeconds: HOUR_SECONDS },
   photo_link_issue_per_organization: { maxAttempts: 500, windowSeconds: DAY_SECONDS },
+  photo_page_per_ip: { maxAttempts: 300, windowSeconds: HOUR_SECONDS },
+  photo_page_per_link: { maxAttempts: 60, windowSeconds: HOUR_SECONDS },
+  photo_page_per_organization: { maxAttempts: 5000, windowSeconds: DAY_SECONDS },
+  photo_code_per_ip: { maxAttempts: 30, windowSeconds: HOUR_SECONDS },
 } as const satisfies Record<string, RateLimit>;
 
 type RateLimitAction = keyof typeof RATE_LIMITS;
@@ -146,4 +154,15 @@ export function idsBasketReceiveCheck(headers: Headers): RateLimitCheck {
 /** The limit of opening a wholesaler's shop, per signed-in person. */
 export function idsShopOpenCheck(userId: string): RateLimitCheck {
   return { action: 'ids_shop_open', subject: userId };
+}
+
+/**
+ * The limit per client address of the page behind a photo link and of its code. A request without an
+ * address shares a single budget, so it is limited too.
+ */
+export function photoPageIpCheck(
+  action: 'photo_page_per_ip' | 'photo_code_per_ip',
+  headers: Headers,
+): RateLimitCheck {
+  return { action, subject: readClientIp(headers) ?? 'no-client-address' };
 }

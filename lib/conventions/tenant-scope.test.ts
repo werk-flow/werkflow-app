@@ -68,6 +68,12 @@ const UNSCOPED_FUNCTIONS: Readonly<Record<string, string>> = {
   consume_rate_limit: 'Counts attempts per keyed subject hash; the limits are global, not per organization.',
   receive_ids_basket:
     "Takes the organization, user and target from the one-time token's row; a shop's post names no organization.",
+  open_photo_case:
+    "Takes the organization and the case from the photo link's token row; its caller has no account.",
+  redeem_photo_case_code:
+    "Takes the organization and the case from the code's token row; its caller has no account.",
+  send_photo_case:
+    "Takes the organization and the case from the photo link's token row; its caller has no account.",
   transition_email_change:
     "Changes the verified user's own email-change state, which belongs to no organization.",
   withdraw_time_correction:

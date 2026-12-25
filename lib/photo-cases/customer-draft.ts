@@ -1,0 +1,41 @@
+import { tabStorage } from '@/lib/time-tracking/manual-entry-bridge-storage';
+import { z } from '@/lib/zod';
+import { PHOTO_TOPICS } from './customer-form';
+
+// What a customer entered so far, in this tab's sessionStorage: a phone may drop the page while its camera or
+// another app is open. One draft per link, so a second link in the same tab shows nothing of the first.
+
+const typed = z.string().catch('');
+const draftSchema = z.object({
+  step: z.enum(['start', 'topic', 'questions', 'contact']).catch('start'),
+  topic: z.enum(PHOTO_TOPICS).nullable().catch(null),
+  answers: z.record(z.string(), z.string()).catch({}),
+  text: typed,
+  street: typed,
+  postalCode: typed,
+  city: typed,
+  phone: typed,
+});
+export type CustomerDraft = z.output<typeof draftSchema>;
+
+const draftKey = (token: string): string => `werkflow:fotos:${token}`;
+
+export function readCustomerDraft(token: string): CustomerDraft {
+  let stored: unknown = {};
+  try {
+    stored = JSON.parse(tabStorage()?.getItem(draftKey(token)) ?? '{}');
+  } catch {
+    // best-effort: a storage that refuses the read or a copy that does not parse holds no draft.
+  }
+  return draftSchema.parse(typeof stored === 'object' && stored !== null ? stored : {});
+}
+
+/** Keeps the draft, or forgets it with `null` once everything was sent. */
+export function writeCustomerDraft(token: string, draft: CustomerDraft | null): void {
+  try {
+    if (draft) tabStorage()?.setItem(draftKey(token), JSON.stringify(draft));
+    else tabStorage()?.removeItem(draftKey(token));
+  } catch {
+    // best-effort: without storage the entry lives as long as the page.
+  }
+}

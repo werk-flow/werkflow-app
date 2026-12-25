@@ -6,7 +6,7 @@ import type { TestWorld } from '../../golden/support/world';
 import { showAppFonts } from './app-fonts';
 import { writeCapture } from './acceptance-captures';
 import type { StandaloneCaptureSpec } from './acceptance-rounds';
-import { SKELETON_SELECTOR, standaloneTarget } from './acceptance-state-plan';
+import { FAILED_REGION_SELECTOR, SKELETON_SELECTOR, standaloneTarget } from './acceptance-state-plan';
 import { withStandaloneLoading } from './acceptance-states';
 import { VIEWPORT_HEIGHT } from './open-layer-plan';
 import { openStandaloneScreen } from './standalone-sessions';
@@ -30,16 +30,18 @@ export async function captureStandalone(
       id: capture.id,
       role: screen.session,
       view: 'standalone',
-      primaryView: `${capture.screen}:${capture.query ?? ''}:${capture.loadingFrom ? 'loading' : 'ready'}`,
+      primaryView: `${capture.screen}:${capture.visit ? capture.id : (capture.query ?? '')}:${capture.loadingFrom ? 'loading' : 'ready'}`,
     } as const;
     // A capture may open the screen at another address of the same route, such as other filters.
     const target = standaloneTarget(path, capture.query);
     const { address } = target;
+    const shown = (selector: string) => () => expect(page.locator(selector).first()).toBeVisible();
     const captureSchemes = async (width: number, ready: () => Promise<void>): Promise<void> => {
       for (const scheme of capture.schemes) {
         await switchScheme(page, scheme);
         await ready();
-        await expect(page.locator('[data-slot="section-error"]:visible')).toHaveCount(0);
+        if (capture.state !== 'error')
+          await expect(page.locator('[data-slot="section-error"]:visible')).toHaveCount(0);
         await showAppFonts(page);
         await writeCapture(
           page,
@@ -58,12 +60,18 @@ export async function captureStandalone(
       await page.setViewportSize({ width, height: VIEWPORT_HEIGHT[width] ?? 800 });
       if (capture.loadingFrom !== undefined) {
         await withStandaloneLoading(page, { from: capture.loadingFrom, to: target }, () =>
-          captureSchemes(width, () => expect(page.locator(SKELETON_SELECTOR).first()).toBeVisible()),
+          captureSchemes(width, shown(SKELETON_SELECTOR)),
         );
         continue;
       }
       if (address !== path) await page.goto(address);
-      await captureSchemes(width, () => settled(page));
+      await capture.visit?.(page, input.world);
+      if (capture.state === undefined) await captureSchemes(width, () => settled(page));
+      else
+        await captureSchemes(
+          width,
+          shown(capture.state === 'loading' ? SKELETON_SELECTOR : FAILED_REGION_SELECTOR),
+        );
     }
   } finally {
     await context.close();

@@ -12908,6 +12908,7 @@ export type Database = {
       };
       photo_cases: {
         Row: {
+          answers: Json | null;
           attempt_key: string;
           checked_at: string | null;
           created_at: string;
@@ -12921,10 +12922,12 @@ export type Database = {
           photos_at: string | null;
           received_at: string | null;
           request_id: string | null;
+          topic: string | null;
           updated_at: string;
         };
         ComputedFields: never;
         Insert: {
+          answers?: Json | null;
           attempt_key: string;
           checked_at?: string | null;
           created_at?: string;
@@ -12938,9 +12941,11 @@ export type Database = {
           photos_at?: string | null;
           received_at?: string | null;
           request_id?: string | null;
+          topic?: string | null;
           updated_at?: string;
         };
         Update: {
+          answers?: Json | null;
           attempt_key?: string;
           checked_at?: string | null;
           created_at?: string;
@@ -12954,6 +12959,7 @@ export type Database = {
           photos_at?: string | null;
           received_at?: string | null;
           request_id?: string | null;
+          topic?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -25729,6 +25735,7 @@ export type Database = {
         };
         Returns: string;
       };
+      open_photo_case: { Args: { p_link_hash: string }; Returns: boolean };
       open_supplier_catalog_batch: {
         Args: {
           p_actor_id: string;
@@ -26638,6 +26645,10 @@ export type Database = {
           org_id: string;
           org_name: string;
         }[];
+      };
+      redeem_photo_case_code: {
+        Args: { p_code_hash: string; p_link_hash: string };
+        Returns: undefined;
       };
       register_ai_thread_file: {
         Args: {
@@ -28017,6 +28028,18 @@ export type Database = {
           p_storage_path?: string;
         };
         Returns: Json;
+      };
+      send_photo_case: {
+        Args: {
+          p_address: string;
+          p_answers: Json;
+          p_details: string;
+          p_link_hash: string;
+          p_phone: string;
+          p_summary: string;
+          p_topic: string;
+        };
+        Returns: undefined;
       };
       set_ai_organization_enabled: {
         Args: {

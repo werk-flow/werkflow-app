@@ -1,0 +1,24 @@
+import { customerEntrySchema, customerRequest } from '@/lib/photo-cases/customer-form';
+import { answerCustomer, handleLinkRequest, refuseCall } from '@/lib/photo-cases/customer-route';
+import { rpcArgs } from '@/lib/supabase/rpc-args';
+
+/** Sends what the customer entered: the case becomes an open Anfrage. A repeat changes nothing and answers alike. */
+export async function POST(request: Request): Promise<Response> {
+  return handleLinkRequest(request, customerEntrySchema.shape, async (admin, link, entry) => {
+    const { summary, details, address, phone, answers } = customerRequest(entry);
+    const { error } = await admin.rpc(
+      'send_photo_case',
+      rpcArgs('send_photo_case', {
+        p_link_hash: link.hash,
+        p_topic: entry.topic,
+        p_answers: answers,
+        p_summary: summary,
+        p_details: details,
+        p_phone: phone,
+        p_address: address,
+      }),
+    );
+    if (error) return refuseCall(error, 'photoSendRoute: send_photo_case failed');
+    return answerCustomer({ state: 'received' });
+  });
+}
