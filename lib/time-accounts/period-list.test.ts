@@ -45,14 +45,16 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
   });
 } else {
   let tables: InMemoryTables = {};
+  let isManagerOrAbove = true;
   mock.module('./access', () => ({
-    requireAuth: async () => ({ orgId: organization_id }),
+    requireAuth: async () => ({ orgId: organization_id, isManagerOrAbove }),
     readTimeAccountManagement: async () => ({ success: true, canManage: true }),
   }));
   mock.module('@/lib/supabase/admin', () => ({
     createSupabaseAdminClient: () => createInMemoryAdmin(tables),
   }));
-  const { getTimePeriods } = await import('./queries');
+  mock.module('./period-school-minutes', () => ({ readPeriodSchoolMinutes: async () => new Map() }));
+  const { getTimePeriods, getTimePeriodDetail } = await import('./queries');
 
   async function list(rows: InMemoryTables) {
     tables = { time_periods: [july], ...rows };
@@ -155,5 +157,47 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
     const rows = Array.from({ length: ROW_PAGE_SIZE + 1 }, (_, id) => ({ ...july, id: String(id) }));
     const periods = await list({ time_periods: rows });
     expect(periods.length).toBe(rows.length);
+  });
+
+  test('a closed month tells Admin and Büro whose absences it misses, and an approver nothing', async () => {
+    const period = '10760000-0000-4000-8000-000000000001';
+    const rows: InMemoryTables = {
+      time_periods: [
+        {
+          ...july,
+          id: period,
+          state: 'closed',
+          current_calculation_id: null,
+          calculation: null,
+          close: { version: 1 },
+        },
+      ],
+      employee_records: [
+        { organization_id, id: 'worker', user_id: null, first_name: 'Max', last_name: 'Mustermann' },
+      ],
+      'rpc:read_absence_changes_after_close': [
+        {
+          period_start_date: '2026-07-01',
+          employee_record_id: 'worker',
+          event_payload: { start_date: '2026-07-10', end_date: '2026-07-10' },
+        },
+      ],
+      'rpc:read_closed_months_missing_absences': [
+        { employee_record_id: 'worker', period_start_date: '2026-07-01', differing_dates: ['2026-07-10'] },
+      ],
+    };
+    const told = async (office: boolean) => {
+      isManagerOrAbove = office;
+      const [listed] = await list(rows);
+      const detail = await getTimePeriodDetail(period);
+      if (!detail.success || !detail.data) throw new Error('no detail');
+      return { count: listed?.findingCount, differences: detail.data.absenceDifferences };
+    };
+    expect(await told(true)).toEqual({
+      count: 1,
+      differences: [{ employeeRecordId: 'worker', employeeName: 'Max Mustermann', dates: ['2026-07-10'] }],
+    });
+    expect(await told(false)).toEqual({ count: 0, differences: undefined });
+    isManagerOrAbove = true;
   });
 }

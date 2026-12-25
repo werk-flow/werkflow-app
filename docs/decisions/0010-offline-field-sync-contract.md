@@ -628,6 +628,15 @@ Decided for werk-flow/werkflow-planning#701. It builds the server's side of [001
 - **Never authorization.** Whoever leaves the headers out passes, so no access decision depends on them.
 - **The minimums** are values in `lib/field-sync/app-version.ts`, one per platform. They start at the app's first version, which refuses none.
 
+## Amendment 2026-12-25: a work pack's material line names its Lager and the job's totals
+
+Decided for werk-flow/werkflow-planning#1261, on [reading a job's field work pack](#amendment-2026-12-04-reading-a-jobs-field-work-pack).
+
+- **Own and job quantities.** Each material line keeps the caller's own takes, uses and returns (`takenQuantity`, `usedQuantity`, `returnedQuantity`). Beside them it carries the job's totals over every person's bookings (`jobTakenQuantity`, `jobUsedQuantity`, `jobReturnedQuantity`). The job totals tell two people on one job what is still open; the own fields tell each person what they hold.
+- **Lager.** `preferredLocation` names the Lager to take the line from, as its id and name, or null when the office named none.
+- **Source.** The totals and the Lager come from the line the web page shows its assignee, with no further read.
+- **Compatibility.** The fields are added; older apps ignore them.
+
 ## Amendment 2026-12-24: a time event of a device whose clock is wrong is not recorded
 
 Decided for werk-flow/werkflow-planning#1203. It gives the comparison of `sentAt` with the receipt, named in [the operation envelope](#the-operation-envelope), its effect on `time.transition`.
