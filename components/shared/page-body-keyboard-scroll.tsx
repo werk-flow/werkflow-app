@@ -1,15 +1,11 @@
 'use client';
 
 import { useEffect, type RefObject } from 'react';
+import { isKeyboardReachable, KEYBOARD_CONTROL } from '@/components/ui/keyboard-controls';
 
-const FOCUSABLE =
-  'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
-
-/** A control the keyboard can reach: rendered, visible and outside an inert subtree. */
+/** Whether the body holds a control the keyboard can reach. */
 function holdsKeyboardControl(body: HTMLElement): boolean {
-  return Array.from(body.querySelectorAll<HTMLElement>(FOCUSABLE)).some(
-    (control) => control.checkVisibility({ visibilityProperty: true }) && !control.closest('[inert]'),
-  );
+  return Array.from(body.querySelectorAll<HTMLElement>(KEYBOARD_CONTROL)).some(isKeyboardReachable);
 }
 
 /** Keeps one page body a focusable region exactly while it needs to be one; returns the cleanup. */

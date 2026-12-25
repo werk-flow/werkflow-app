@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
+import { isKeyboardReachable, isShown, KEYBOARD_CONTROL } from '@/components/ui/keyboard-controls';
 
 /**
  * Focus goes back to the control that opened a layer when the layer closes.
@@ -19,14 +20,23 @@ import { useRef } from 'react';
  * `data-focus-key`, a stable name a component gives a control it may render
  * anew (a popover on a virtual anchor names its anchor's key in
  * `data-focus-return`). A layer that opens while focus sits on the body takes the last record;
- * on close it focuses the first control of the chain still on the page, or the
- * control that now carries a remembered key, waiting for a disabled one to be
- * enabled again and for a re-rendered one to appear.
+ * on close it focuses the first control of the chain still shown on the page, or
+ * the shown control that now carries a remembered key, waiting for a disabled one
+ * to be enabled again and for a re-rendered one to appear. A control that CSS
+ * hides doesn't count: a list that turned from table to stacked rows meanwhile
+ * keeps the table's button in the document.
+ *
+ * What the dialog deleted or moved out of view has no control left. Then the
+ * next control on the same page takes the focus, else the one before it, also
+ * when the control disappears only with the refresh that follows the close.
  */
 
 type Origin = { controls: HTMLElement[]; keys: string[] };
 
 const EMPTY_ORIGIN: Origin = { controls: [], keys: [] };
+
+/** A closing layer's way back: its opening chain, and the controls around the opener, nearest first. */
+type ReturnPath = Origin & { neighbours: HTMLElement[]; pathname: string };
 
 function originOf(focused: HTMLElement): Origin {
   const controls: HTMLElement[] = [focused];
@@ -80,36 +90,89 @@ function openingControls(): Origin {
   return lastFocusOrigin;
 }
 
-/** The first remembered control on the page, or the control that now carries a remembered focus key. */
+/** The controls after the opener on its page or in its dialog, then those before it. */
+function neighboursOf({ controls }: Origin): HTMLElement[] {
+  for (const opener of controls) {
+    const scope = opener.closest('main, [role="dialog"], [role="alertdialog"]');
+    if (!scope) continue;
+    const others = [...scope.querySelectorAll<HTMLElement>(KEYBOARD_CONTROL)].filter(
+      (control) => control !== opener && !opener.contains(control),
+    );
+    const follows = (control: HTMLElement): boolean =>
+      Boolean(opener.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return [...others.filter(follows), ...others.filter((control) => !follows(control)).reverse()];
+  }
+  return [];
+}
+
+/** The first remembered control shown on the page, or the shown control that now carries a remembered focus key. */
 function returnTarget({ controls, keys }: Origin): HTMLElement | null {
-  const connected = controls.find((control) => control.isConnected);
-  if (connected) return connected;
+  const shown = controls.find(isShown);
+  if (shown) return shown;
   for (const key of keys) {
-    const replacement = document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
+    const keyed = document.querySelectorAll<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
+    const replacement = [...keyed].find(isShown);
     if (replacement) return replacement;
   }
   return null;
 }
 
+/** The nearest control that can take the focus; none once the page changed, whose shell is no neighbour. */
+function neighbourTarget({ neighbours, pathname }: ReturnPath): HTMLElement | null {
+  if (window.location.pathname !== pathname) return null;
+  return neighbours.find(isKeyboardReachable) ?? null;
+}
+
 const RESTORE_DEADLINE_MS = 10_000;
 const STABLE_FRAMES = 3;
+/** A card that renders anew after a move is taken back appears well within this time. */
+const MISSING_BEFORE_NEIGHBOUR_MS = 1_000;
+
+/**
+ * The refresh after a deletion or a move takes the focused control away only
+ * after the layer closed; the browser then drops the focus without an event. Watching ends when the user moves on, or after ten seconds.
+ */
+function returnAgainWhenRemoved(path: ReturnPath, focused: HTMLElement): void {
+  const deadline = performance.now() + RESTORE_DEADLINE_MS;
+  const observer = new MutationObserver(() => {
+    const active = document.activeElement;
+    if (active === focused && performance.now() <= deadline) return;
+    observer.disconnect();
+    // In an open dialog, its focus trap has moved the lost focus on to the dialog itself.
+    if (!focused.isConnected && active && (active === document.body || isLayerContainer(active)))
+      restoreFocus(path, { closing: null, deadline: performance.now() + RESTORE_DEADLINE_MS });
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
 
 /**
  * Focuses the return target frame by frame until it holds focus for a few
  * frames: it waits while the target is missing (a card renders anew) or
- * disabled (its request still ends), and finds the replacement by key when
- * the focused target is removed. It stops when the user moved focus to
- * another control outside the closing layer, or after ten seconds.
+ * disabled (its request still ends), finds the replacement by key when the
+ * focused target is removed, and takes a neighbour when the target stays
+ * missing. It stops when the user moved focus to another control outside the
+ * closing layer, or after ten seconds.
  */
-function restoreFocus(origin: Origin, closing: Element | null, deadline: number, stableFrames = 0): void {
-  if (Date.now() > deadline) return;
-  const target = returnTarget(origin);
+function restoreFocus(
+  path: ReturnPath,
+  wait: { closing: Element | null; deadline: number; stableFrames?: number; missingSince?: number | null },
+): void {
+  const { closing, deadline, stableFrames = 0 } = wait;
+  const now = performance.now();
+  if (now > deadline) return;
+  const opener = returnTarget(path);
+  const missingSince = opener ? null : (wait.missingSince ?? now);
+  const stayedMissing = missingSince !== null && now - missingSince >= MISSING_BEFORE_NEIGHBOUR_MS;
+  const target = opener ?? (stayedMissing ? neighbourTarget(path) : null);
   const active = document.activeElement;
   const next = (frames: number): void => {
-    requestAnimationFrame(() => restoreFocus(origin, closing, deadline, frames));
+    requestAnimationFrame(() =>
+      restoreFocus(path, { closing, deadline, stableFrames: frames, missingSince }),
+    );
   };
   if (target && active === target) {
     if (stableFrames < STABLE_FRAMES) next(stableFrames + 1);
+    else returnAgainWhenRemoved(path, target);
     return;
   }
   if (active instanceof HTMLElement && active !== document.body) {
@@ -136,21 +199,22 @@ export function useReturnFocus(handlers: {
   onCloseAutoFocus: AutoFocusHandler | undefined;
 }): { onOpenAutoFocus: AutoFocusHandler; onCloseAutoFocus: AutoFocusHandler } {
   const { onOpenAutoFocus, onCloseAutoFocus } = handlers;
-  const origin = useRef<Origin>(EMPTY_ORIGIN);
+  const path = useRef<ReturnPath | null>(null);
   return {
     onOpenAutoFocus: (event) => {
-      origin.current = openingControls();
+      const origin = openingControls();
+      path.current = { ...origin, neighbours: neighboursOf(origin), pathname: window.location.pathname };
       onOpenAutoFocus?.(event);
     },
     onCloseAutoFocus: (event) => {
       onCloseAutoFocus?.(event);
       if (event.defaultPrevented) return;
-      const remembered = origin.current;
-      origin.current = EMPTY_ORIGIN;
-      if (remembered.controls.length === 0 && remembered.keys.length === 0) return;
+      const remembered = path.current;
+      path.current = null;
+      if (!remembered || (remembered.controls.length === 0 && remembered.keys.length === 0)) return;
       event.preventDefault();
       const closing = event.currentTarget instanceof Element ? event.currentTarget : null;
-      restoreFocus(remembered, closing, Date.now() + RESTORE_DEADLINE_MS);
+      restoreFocus(remembered, { closing, deadline: performance.now() + RESTORE_DEADLINE_MS });
     },
   };
 }

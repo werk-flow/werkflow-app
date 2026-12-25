@@ -33,6 +33,7 @@ declare global {
       | 'presentation'
       | 'interaction-registry'
       | 'focus'
+      | 'return-focus'
       | 'foundation'
       | 'drift-measures'
       | 'drift-layouts'

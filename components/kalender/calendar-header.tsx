@@ -102,6 +102,7 @@ function CalendarNavigation({ viewState }: { viewState: CalendarViewState }) {
         variant="ghost"
         size="icon"
         label={calendarStepLabel(view, horizonWeeks, -1)}
+        className="text-muted-foreground"
         onClick={handlePrevious}
         disabled={!hydrated}
       >
@@ -114,6 +115,7 @@ function CalendarNavigation({ viewState }: { viewState: CalendarViewState }) {
         variant="ghost"
         size="icon"
         label={calendarStepLabel(view, horizonWeeks, 1)}
+        className="text-muted-foreground"
         onClick={handleNext}
         disabled={!hydrated}
       >

@@ -4,7 +4,7 @@ import { PlainButton } from '@/components/ui/plain-button';
 import { memo } from 'react';
 import { ArrowDown, ArrowUp, Clock, Coffee } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
+import { timeBlockFocusKey, type CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { EntryChangeRequestMap } from '@/lib/time-tracking/types';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
@@ -181,6 +181,7 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
       focusAppearance="surface"
       type="button"
       data-time-block={block.id}
+      data-focus-key={timeBlockFocusKey(block)}
       data-pending={pending || undefined}
       aria-label={label}
       title={label}
