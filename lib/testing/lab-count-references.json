@@ -5675,7 +5675,23 @@
           "tolerance": 1
         },
         "componentRenders": {
-          "reference": 465,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 465,
+                "tolerance": 9
+              },
+              "to": {
+                "reference": 452,
+                "tolerance": 9
+              },
+              "runKeys": ["2026-12-25T034523881Z-3964d5"],
+              "reason": null
+            }
+          ],
+          "reference": 452,
           "tolerance": 9
         }
       },
