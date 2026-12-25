@@ -112,6 +112,30 @@ const reads: Read[] = [
     absent: 'client_not_found',
   },
   {
+    name: 'updateJob: site',
+    table: 'client_sites',
+    read: (siteId) => updateJob(presentId, { clientId: presentId, siteId }),
+    absent: 'site_not_found',
+  },
+  {
+    name: 'updateJob: contact',
+    table: 'client_contacts',
+    read: (contactId) => updateJob(presentId, { clientId: presentId, contactId }),
+    absent: 'contact_not_found',
+  },
+  {
+    name: 'updateProject: site',
+    table: 'client_sites',
+    read: (siteId) => updateProject(presentId, { clientId: presentId, siteId }),
+    absent: 'site_not_found',
+  },
+  {
+    name: 'updateProject: contact',
+    table: 'client_contacts',
+    read: (contactId) => updateProject(presentId, { clientId: presentId, contactId }),
+    absent: 'contact_not_found',
+  },
+  {
     name: 'previewBatchReschedule',
     table: 'planning_occurrences',
     read: (id) => previewBatchReschedule({ occurrenceIds: [id], dayShift: 1, newTime: null }),

@@ -357,6 +357,8 @@ const CASES = {
         { type: 'json', value: { status: 'refused' } },
         "a coworker's job must be refused",
       );
+      const missing = await call('auftrag_lesen', { nummer: 'A-999' });
+      assert.deepEqual(missing.output, coworkers.output, 'a missing number answers like a refused one');
       assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftrag_lesen_refused']);
     },
     suspendedMember: () => suspendedMember('auftrag_lesen', { nummer: 'A-1' }),
