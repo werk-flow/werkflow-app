@@ -13,11 +13,7 @@ import { createAdminClient } from '../../../golden/support/db/shared';
 import { seedJob } from '../../../golden/support/db/work';
 import { seedSicknessReport } from '../../../golden/support/db/sickness';
 import { seedSchoolDay } from '../../../golden/support/db/school-days';
-import {
-  memberMenuItem,
-  memberRow,
-  memberRowActionsButton,
-} from '../../../golden/support/steps/organization';
+import { memberMenuItem, memberRowActionsButton } from '../../../golden/support/steps/organization';
 import {
   addConditionButton,
   addWorkScheduleButton,
@@ -33,7 +29,7 @@ import {
 } from '../../../golden/support/steps/personnel';
 import { handoverDialog, handoverTrigger } from '../../../golden/support/steps/personnel-handover';
 import { teamDissolveButton, teamDissolveConfirmation } from '../../../golden/support/steps/qualifications';
-import { inPageTab, openMenuItem } from '../../../golden/support/steps/shared';
+import { confirmed, inPageTab, openMenuItem } from '../../../golden/support/steps/shared';
 import { pressKey } from '../../../golden/support/steps/interaction';
 import {
   recordSicknessButton,
@@ -69,6 +65,20 @@ function employeeName(world: TestWorld): string {
 
 function inviteEmail(world: TestWorld, state: 'pending' | 'cancelled'): string {
   return `layout-einladung-${state}-${world.runId}@example.com`.toLowerCase();
+}
+
+/**
+ * A member or an invitation with its actions menu: the table row, or on a phone
+ * the group around the list row, where the menu stands beside the row's link.
+ */
+function personEntry(page: Page, nameOrEmail: string): Locator {
+  return confirmed(
+    page
+      .getByRole('row')
+      .filter({ hasText: nameOrEmail })
+      .or(page.getByRole('group', { name: nameOrEmail, exact: true }))
+      .filter({ visible: true }),
+  );
 }
 
 function teamName(world: TestWorld): string {
@@ -296,7 +306,6 @@ export const PEOPLE_OPENERS = {
     trigger: async ({ page }) => memberInviteButton(page),
     layer: (page) => peopleDialog(page, 'invite'),
   },
-  // memberRow is the table row, or the card on a phone, with the same actions menu.
   'people.invite-cancel': {
     mainView: { tab: 'invitations' },
     trigger: async (context) => {
@@ -310,11 +319,12 @@ export const PEOPLE_OPENERS = {
       );
       await reloadSurface(context);
       await inPageTab(page, 'invitations').click();
-      const row = memberRow(page, inviteEmail(world, 'pending'));
+      const row = personEntry(page, inviteEmail(world, 'pending'));
       return openMenuItem(memberRowActionsButton(row), memberMenuItem(page, 'cancelInvitation'));
     },
     layer: (page) => peopleConfirmation(page, 'inviteCancel'),
-    returnFocus: ({ page, world }) => memberRowActionsButton(memberRow(page, inviteEmail(world, 'pending'))),
+    returnFocus: ({ page, world }) =>
+      memberRowActionsButton(personEntry(page, inviteEmail(world, 'pending'))),
   },
   'people.invite-delete': {
     mainView: { tab: 'invitations' },
@@ -329,26 +339,26 @@ export const PEOPLE_OPENERS = {
       );
       await reloadSurface(context);
       await inPageTab(page, 'invitations').click();
-      const row = memberRow(page, inviteEmail(world, 'cancelled'));
+      const row = personEntry(page, inviteEmail(world, 'cancelled'));
       return openMenuItem(memberRowActionsButton(row), versionMenuItem(page, 'delete'));
     },
     layer: (page) => peopleConfirmation(page, 'inviteDelete'),
     returnFocus: ({ page, world }) =>
-      memberRowActionsButton(memberRow(page, inviteEmail(world, 'cancelled'))),
+      memberRowActionsButton(personEntry(page, inviteEmail(world, 'cancelled'))),
   },
   'people.member-remove': {
     trigger: async ({ page, world }) =>
       openMenuItem(
-        memberRowActionsButton(memberRow(page, employeeName(world))),
+        memberRowActionsButton(personEntry(page, employeeName(world))),
         memberMenuItem(page, 'remove'),
       ),
     layer: (page) => peopleConfirmation(page, 'memberRemove'),
-    returnFocus: ({ page, world }) => memberRowActionsButton(memberRow(page, employeeName(world))),
+    returnFocus: ({ page, world }) => memberRowActionsButton(personEntry(page, employeeName(world))),
   },
   'people.member-role-escalation': {
     trigger: async ({ page, world }) => {
       const changeRole = await openMenuItem(
-        memberRowActionsButton(memberRow(page, employeeName(world))),
+        memberRowActionsButton(personEntry(page, employeeName(world))),
         memberMenuItem(page, 'changeRole'),
       );
       await changeRole.focus();
@@ -356,7 +366,7 @@ export const PEOPLE_OPENERS = {
       return page.getByRole('menuitem', { name: 'Büro', exact: true });
     },
     layer: (page) => peopleConfirmation(page, 'roleEscalation'),
-    returnFocus: ({ page, world }) => memberRowActionsButton(memberRow(page, employeeName(world))),
+    returnFocus: ({ page, world }) => memberRowActionsButton(personEntry(page, employeeName(world))),
   },
   'people.team-dissolve': {
     mainView: { tab: 'teams' },

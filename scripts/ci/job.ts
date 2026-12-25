@@ -441,6 +441,10 @@ async function fast(): Promise<boolean> {
   // The static gates and Unit overlap (verify.ts --jobs). The build follows, so the type check reads
   // the checkout without the build's generated types, as the linter does in its own job.
   if (verificationGroups().length) recordVerify(await verify(verificationGroups(), ['--jobs', '4']));
+  if (result.groups.some((group) => group.id === 'step:text-tests'))
+    record([
+      await step('step:text-tests', [[process.execPath, ['scripts/ci/text-tests.ts', result.base ?? '']]]),
+    ]);
   // The host part on the CI mirror runs only the groups that read outside the tree, without the build.
   if (!result.groups.some((group) => group.id === 'step:build')) return everyGroupPassed();
   const tar = environment.CI_BUILD_TAR;

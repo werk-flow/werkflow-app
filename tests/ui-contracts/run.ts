@@ -132,6 +132,19 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/clients\/(site-role-)?actions$/ }, () => ({
               path: join(import.meta.dir, 'customer-service-boundaries.ts'),
             }));
+            builder.onResolve({ filter: /^@\/lib\/customer-relationships\/actions$/ }, (args) => {
+              if (
+                /(?:communication-preferences-section|use-communication-contact-guard)\.tsx$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+            });
+            // The contact guard's tel: and mailto: links are recorded, not opened.
+            builder.onResolve({ filter: /^@\/lib\/navigation\/document-load$/ }, (args) => {
+              if (args.importer.endsWith('use-communication-contact-guard.tsx'))
+                return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+            });
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (
                 args.importer.endsWith('create-client-dialog.tsx') ||
@@ -649,6 +662,20 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'today-refresh-session-boundaries.ts') };
             });
+            // The time area's lazy sections, whose downloads the lazy-sections contract answers. Next's build
+            // gives them the app router's `next/dynamic`.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:next\/dynamic|\.\/(?:vacation-approvals|pending-approvals|entry-history)|@\/components\/zeiterfassung\/time-correction-dialog-timeline-section)$/,
+              },
+              (args) => {
+                if (!args.importer.endsWith('zeiterfassung-lazy-sections.tsx')) return;
+                return args.path === 'next/dynamic'
+                  ? { path: join(repository, 'node_modules/next/dist/shared/lib/app-dynamic.js') }
+                  : { path: join(import.meta.dir, 'lazy-section-service-boundaries.tsx') };
+              },
+            );
             // The start page's refresh code, as a chunk that is gone after a deployment.
             builder.onResolve({ filter: /^@\/lib\/field-sync\/device\/today-refresh$/ }, (args) => {
               if (args.importer.endsWith('today-refresh-on-start.tsx'))
