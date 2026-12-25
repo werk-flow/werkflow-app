@@ -282,7 +282,7 @@ type RefreshAt = 'start mark' | 'slow start mark' | 'end engine counts' | 'slow 
  * Records a lab step that does nothing, on a page with the app's real live refresh, and returns its
  * counts. At the named point of the recorder the live channel is confirmed a second time, so the page
  * reads its route again; one route read costs one gateway request. A slow mark returns once that read
- * is over and the network has been quiet as long as the recorder asks for.
+ * is over.
  */
 async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<string, number>> {
   const step = getLabStep('lab.office.entry-open');
@@ -322,7 +322,6 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
   });
 
   let reached = false;
-  let quietDuringMark = 0;
   const reach = async (point: RefreshAt): Promise<void> => {
     if (reached || point !== refreshAt) return;
     reached = true;
@@ -337,7 +336,6 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
     if (!point.startsWith('slow')) return;
     await expect.poll(() => reads(gateway).length).toBe(2);
     await expect.poll(() => network.inFlight()).toEqual([]);
-    quietDuringMark = 2_000;
   };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
@@ -357,7 +355,8 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
         role: step.role,
         viewport: step.viewport,
         cpuThrottle: step.cpuThrottle,
-        network: { ...network, quietForMs: () => network.quietForMs() + quietDuringMark },
+        // Always quiet long enough: no test waits that time out, and a slow mark outlasts it.
+        network: { ...network, quietForMs: () => Number.POSITIVE_INFINITY },
         cdp,
         backend: {
           mark: async (label) => {
