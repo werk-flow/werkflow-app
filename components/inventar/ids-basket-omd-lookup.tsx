@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { RecordBody, RecordRow } from '@/components/shared/record-rows';
+import { RecordBody, RecordBodySteps, RecordRow } from '@/components/shared/record-rows';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Section } from '@/components/shared/section';
 import { useBanner } from '@/components/ui/banner';
@@ -248,23 +248,25 @@ export function IdsBasketOmdLookup({
   const { shown, error } = state;
   if (lookup.status === 'none' && !shown) return null;
   const content = (
-    <RecordBody
-      lead={
-        lookup.status === 'failed' && (
-          <RegionLoadError title="Großhandelszugang nicht lesbar">
-            Ob du Positionen beim Großhandel nachschlagen kannst, ist gerade nicht lesbar. Die Bestellung
-            kannst du trotzdem übernehmen.
-          </RegionLoadError>
-        )
-      }
-      answer={shown && <LookupAnswer shown={shown} />}
-      actions={
-        (lookup.status === 'offered' || shown?.preview != null) && (
+    <RecordBody>
+      {lookup.status === 'failed' && (
+        <RegionLoadError title="Großhandelszugang nicht lesbar">
+          Ob du Positionen beim Großhandel nachschlagen kannst, ist gerade nicht lesbar. Die Bestellung kannst
+          du trotzdem übernehmen.
+        </RegionLoadError>
+      )}
+      {shown && (
+        <RecordBody apart>
+          <LookupAnswer shown={shown} />
+        </RecordBody>
+      )}
+      {(lookup.status === 'offered' || shown?.preview != null) && (
+        <RecordBodySteps>
           <LookupActions lookup={state} disabled={disabled} />
-        )
-      }
-      feedback={<ErrorText>{error}</ErrorText>}
-    />
+        </RecordBodySteps>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </RecordBody>
   );
   return (
     <Section

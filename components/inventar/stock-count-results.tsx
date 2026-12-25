@@ -299,7 +299,8 @@ export function BookedCount({ count }: { count: StockCount }) {
           note: `Gebucht am ${formatBerlinDateTime(count.bookedAt)} von ${bookedBy}.`,
         }),
         content: (
-          <RecordBody lead={<p className="text-action text-muted-foreground">{reviewSummary(count)}</p>}>
+          <RecordBody>
+            <p className="text-action text-muted-foreground">{reviewSummary(count)}</p>
             {differences.length === 0 ? (
               <EmptyState
                 size="compact"

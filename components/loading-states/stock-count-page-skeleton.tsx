@@ -11,14 +11,11 @@ const LOADING_LINES = [0, 1, 2, 3, 4, 5];
 /** The two searches and one row per article with its count field. */
 function CountEntrySkeleton() {
   return (
-    <RecordBody
-      lead={
-        <FormPair>
-          <LoadingField label="Artikel in der Zählung suchen" />
-          <LoadingField label="Artikel hinzufügen" />
-        </FormPair>
-      }
-    >
+    <RecordBody>
+      <FormPair>
+        <LoadingField label="Artikel in der Zählung suchen" />
+        <LoadingField label="Artikel hinzufügen" />
+      </FormPair>
       <div className="divide-y">
         {LOADING_LINES.map((line) => (
           <LoadingQuantityRow key={line} />
