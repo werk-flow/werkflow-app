@@ -1,7 +1,15 @@
 // Rule test: an answer counts only when it is the one this person must get, whatever its status says.
 import { expect, test } from 'bun:test';
 
-import { answerFacts, judgedWithoutText, officeView, wrongAnswer } from './own-answer';
+import {
+  answerFacts,
+  expectedClock,
+  judgedWithoutText,
+  NO_FACTS as nothing,
+  officeView,
+  ownFailure,
+  wrongAnswer,
+} from './own-answer';
 
 const id = (letter: string): string => `${letter.repeat(8)}-0000-4000-8000-${letter.repeat(12)}`;
 const ann = {
@@ -16,12 +24,12 @@ const ben = {
   jobIds: [id('3'), id('4')],
   jobNumbers: ['AUF-3', 'AUF-4'],
 };
-const nothing = { own: [], leaves: false };
 const app = (shape: string, path: string, step: 'open' | 'clock-in' | 'job' = 'open') => ({
   shape: `GET ${shape}`,
   path,
   step,
   action: false,
+  clockedIn: expectedClock(step, null, true),
 });
 
 test('Heute holds exactly the own visits of today', () => {
@@ -43,7 +51,13 @@ test('the job page holds the own job', () => {
 });
 
 test('a clock-in names its success, and the clock state follows it', () => {
-  const action = { shape: 'POST /dashboard', path: '/dashboard', step: 'clock-in' as const, action: true };
+  const action = {
+    shape: 'POST /dashboard',
+    path: '/dashboard',
+    step: 'clock-in' as const,
+    action: true,
+    clockedIn: true,
+  };
   expect(wrongAnswer(action, '1:{"success":true,"outcome":"active"}', ben, nothing)).toBeNull();
   expect(wrongAnswer(action, '1:{"success":false,"error":"period_closed"}', ben, nothing)).toContain(
     'success',
@@ -62,6 +76,35 @@ test('a clock-in names its success, and the clock state follows it', () => {
   }
 });
 
+test('a clock state sent before the clock-in answered may say either, and must agree with itself', () => {
+  expect(expectedClock('open', null, true)).toBe(false);
+  expect(expectedClock('job', true, true)).toBe(true);
+  expect(expectedClock('clock-in', true, true)).toBe(true);
+  expect(expectedClock('clock-in', false, true)).toBeNull();
+  expect(expectedClock('clock-in', true, false)).toBeNull();
+  expect(expectedClock('job', true, false)).toBeNull();
+
+  const path = '/api/time-tracking-state?kind=clock';
+  const request = { ...app(path, path, 'clock-in'), clockedIn: null };
+  const state = (isClockedIn: boolean, sessionId: string | null): string =>
+    JSON.stringify({ success: true, state: { isClockedIn, sessionId } });
+  expect(answerFacts(state(false, null), ann).clockedIn).toBe(false);
+  expect(wrongAnswer(request, state(false, null), ben, nothing)).toBeNull();
+  expect(wrongAnswer(request, state(true, id('f')), ben, nothing)).toBeNull();
+  expect(wrongAnswer(request, state(true, null), ben, nothing)).toContain('clock state');
+});
+
+test("a failure the app names itself is the load's, not the replay's", () => {
+  expect(ownFailure('{"success":false,"error":"load_failed"}')).toBe('load_failed');
+  expect(ownFailure('{"success":false,"error":"not_authorized"}')).toBeNull();
+  expect(ownFailure('5:E{"digest":"1234567"}')).toContain('error of its own');
+  expect(ownFailure('self.__next_f.push([1,"5:E{\\"digest\\":\\"1234567\\"}"])')).toContain(
+    'error of its own',
+  );
+  expect(ownFailure('5:E{"digest":"NEXT_REDIRECT;replace;/login"}')).toBeNull();
+  expect(ownFailure('{"success":true}')).toBeNull();
+});
+
 test('every other read names its success', () => {
   const request = app('/api/attention-counts', '/api/attention-counts');
   expect(wrongAnswer(request, '{"success":true}', ben, nothing)).toBeNull();
@@ -77,6 +120,7 @@ test("what the browser's answer held of the person, the replay's holds of the ot
       { key: 'jobNumbers', index: 1 },
     ],
     leaves: false,
+    clockedIn: null,
   });
   expect(wrongAnswer(request, `${ben.userId} AUF-4`, ben, facts)).toBeNull();
   expect(wrongAnswer(request, `${ben.userId} AUF-40`, ben, facts)).toContain('jobNumbers');

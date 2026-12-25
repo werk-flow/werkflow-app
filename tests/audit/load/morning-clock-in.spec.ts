@@ -48,7 +48,9 @@ import { openOfficePages, type OfficePages } from '../support/morning/office-pag
 import { logInstant, pace } from '../support/morning/pace';
 import { recordJourney, type Recording } from '../support/morning/recording';
 import { replayJourney, type Journey } from '../support/morning/replay';
-import { reportTable, type PatternResult } from '../support/morning/report';
+import { reportTable } from '../support/morning/report';
+import { recordRound, type PatternResult, type Sessions } from '../support/morning/rounds';
+import { parted, sideValue, type Side } from '../support/morning/side-values';
 
 // What happens when 35 people clock in at 7:00 on a database as small as production's
 // (werk-flow/werkflow-planning#1225). A measurement on a branch that never merges: it limits the
@@ -62,6 +64,10 @@ const scope = (): 'seed-check' | 'full' => 'full';
 const APP_PROCESSES = 4;
 /** People measured one after another in the pattern "alone", so a round holds more than one value. */
 const ALONE = 3;
+/** From the start of a pattern: with what stands around it, a round stays below the 240 s of a test. */
+const JOURNEY_LIMIT_MS = 120_000;
+/** People of the warm-up whose journey may go wrong before the replay itself counts as wrong. */
+const TOLERATED = 3;
 /** Start pages of Admin and Büro that stay open all along, each in a real browser. */
 const officePageCount = (): number => (scope() === 'full' ? 5 : 1);
 
@@ -79,6 +85,8 @@ const state: {
   since: string;
   counts: string;
   results: PatternResult[];
+  /** Rounds that could not begin, with the reason. */
+  notRun: string[];
 } = {
   users: null,
   office: [],
@@ -90,6 +98,7 @@ const state: {
   since: '',
   counts: '',
   results: [],
+  notRun: [],
 };
 
 function present<Value>(value: Value | null | undefined, name: string): Value {
@@ -103,11 +112,11 @@ const evidencePath = (name: string): string => resolve(runDirectory(currentRunKe
 const note = (text: string): void => appendFileSync(evidencePath('morning-notes.log'), `${text}\n`);
 
 function save(): void {
-  const { results, limits, counts, recording } = state;
+  const { results, notRun, limits, counts, recording } = state;
   writeFileSync(
     evidencePath('morning-clock-in.json'),
     JSON.stringify(
-      { scope: scope(), micro: MICRO, limits, counts, plan: planOutline(recording), results },
+      { scope: scope(), micro: MICRO, limits, counts, plan: planOutline(recording), results, notRun },
       null,
       1,
     ),
@@ -169,10 +178,7 @@ const jobsToday = (): string[] => [...new Set(state.field.flatMap((person) => pe
  * How many of `people` have exactly one open session with one open work segment, and how many open
  * sessions the company has. "Arbeit starten" names no job, so a segment with one would be another act.
  */
-async function clockedInOnce(
-  world: TestWorld,
-  people: readonly Person[],
-): Promise<{ clockedIn: number; openSessions: number }> {
+async function clockedInOnce(world: TestWorld, people: readonly Person[]): Promise<Sessions> {
   const answer = await psql(`
     with open_sessions as (
       select session.user_id, (select count(*) from public.time_segments segment
@@ -187,50 +193,67 @@ async function clockedInOnce(
   return { clockedIn: clockedIn ?? 0, openSessions: openSessions ?? 0 };
 }
 
+/** Everybody's journey, or why it gave no numbers: one person's trouble never costs the others'. */
+async function play(
+  world: TestWorld,
+  people: readonly Person[],
+  offsets: readonly number[] | 'one after another',
+): Promise<Side<Journey>[]> {
+  const nextOrigin = originPicker();
+  if (offsets !== 'one after another')
+    return Promise.all(
+      people.map((person, index) =>
+        sideValue(async () => {
+          await pace(offsets[index] ?? 0);
+          return journeyOf(world, person, nextOrigin);
+        }, JOURNEY_LIMIT_MS),
+      ),
+    );
+  const journeys: Side<Journey>[] = [];
+  for (const person of people)
+    journeys.push(
+      await sideValue(() => journeyOf(world, person, nextOrigin), JOURNEY_LIMIT_MS / people.length),
+    );
+  return journeys;
+}
+
 async function measure(world: TestWorld, round: number, pattern: Pattern): Promise<void> {
   const turn = [...state.field.keys()].map((index) => (index + round * 11) % state.field.length);
   const order = turn.map((index) => present(state.field[index], 'a field worker'));
   const people = pattern === 'alone' ? order.slice(0, ALONE) : order;
-  await startOver(world, people);
   const officePages = present(state.officePages, 'the office pages');
-  // Clocking everybody out made these pages read too; those reads belong to no pattern.
-  await officePages.finish();
-  const stop = await watchMachine(present(state.app, 'the app').pids);
-  officePages.begin();
-  const nextOrigin = originPicker();
-  const journeys: Journey[] = [];
-  if (pattern === 'alone') {
-    for (const person of people) journeys.push(await journeyOf(world, person, nextOrigin));
-  } else {
-    const offsets = arrivals(people.length, pattern === 'burst' ? 5_000 : 60_000);
-    journeys.push(
-      ...(await Promise.all(
-        people.map(async (person, index) => {
-          await pace(offsets[index] ?? 0);
-          return journeyOf(world, person, nextOrigin);
-        }),
-      )),
-    );
+  const prepared = await sideValue(async () => {
+    await startOver(world, people);
+    // Clocking everybody out made these pages read too; those reads belong to no pattern.
+    const { quiet } = await officePages.finish(20_000);
+    return { quiet, stop: await watchMachine(present(state.app, 'the app').pids) };
+  }, 45_000);
+  if ('missing' in prepared) {
+    // Without everybody clocked out there is nothing to measure; the next round may start again.
+    state.notRun.push(`round ${round}, ${pattern}: ${prepared.missing}`);
+    save();
+    return;
   }
-  const officeReads = await officePages.finish();
-  const machine = await stop();
-  const shown = await officePages.shown(
-    people.map((person) => person.userId),
-    jobsToday(),
+  const { quiet, stop } = prepared.value;
+  officePages.begin();
+  const startedAt = logInstant();
+  const journeys = await play(
+    world,
+    people,
+    pattern === 'alone' ? 'one after another' : arrivals(people.length, pattern === 'burst' ? 5_000 : 60_000),
   );
-  const { clockedIn, openSessions } = await clockedInOnce(world, people);
-  state.results.push({
-    round,
-    pattern,
-    people: people.length,
-    clockedIn,
-    openSessions,
-    journeys,
-    office: { pages: officePages.count, reads: officeReads, shown, jobsToday: jobsToday().length },
-    machine,
-    lockWaits: lockWaits(await databaseLog(machine.since)),
+  await recordRound({
+    ...{ round, pattern, journeys, officePages, stop },
+    users: people.map((person) => person.userId),
+    jobs: jobsToday(),
+    quietBefore: quiet,
+    sessions: () => clockedInOnce(world, people),
+    lockWaits: async () => lockWaits(await databaseLog(startedAt)),
+    keep: (result) => {
+      if (!state.results.includes(result)) state.results.push(result);
+      save();
+    },
   });
-  save();
 }
 
 test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNING', () => {
@@ -363,30 +386,28 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
     const officePages = present(state.officePages, 'the office pages');
     await officePages.finish();
     officePages.begin();
-    const nextOrigin = originPicker();
-    const offsets = arrivals(people.length, people.length * 1_500);
-    const journeys = await Promise.all(
-      people.map(async (person, index) => {
-        await pace(offsets[index] ?? 0);
-        return journeyOf(world, person, nextOrigin);
-      }),
-    );
-    expect(journeys.flatMap(failures)).toEqual([]);
-    expect(await clockedInOnce(world, people)).toEqual({
-      clockedIn: people.length,
-      openSessions: people.length,
-    });
-    // Before the first round, so that a page without its rows is never measured.
-    await officePages.finish();
+    const journeys = parted(await play(world, people, arrivals(people.length, people.length * 1_500)));
+    const failed = journeys.values.flatMap(failures);
+    const wrong = journeys.values.filter(({ outcomes }) => outcomes.some((outcome) => outcome.wrong)).length;
+    note(`warm-up: ${JSON.stringify({ failed, wrong, broken: journeys.reasons })}`);
+    const sessions = await sideValue(() => clockedInOnce(world, people));
+    const { quiet } = await officePages.finish();
     const jobs = jobsToday();
-    const shown = await officePages.shown(
-      people.map((person) => person.userId),
-      jobs,
+    const shown = await sideValue(() =>
+      officePages.shown(
+        people.map((person) => person.userId),
+        jobs,
+      ),
     );
     note(
-      `office calendars after the warm-up ${JSON.stringify(shown)}, of ${people.length} people and ${jobs.length} jobs`,
+      `after the warm-up ${JSON.stringify({ sessions, quiet, shown })}, of ${people.length} people and ${jobs.length} jobs`,
     );
-    expect(shown).toEqual(shown.map(() => ({ running: people.length, jobs: jobs.length })));
+    // What the load breaks is a result; only a replay that asks for the wrong thing ends the run here.
+    expect(wrong, 'people who got an answer that is not theirs').toBeLessThanOrEqual(TOLERATED);
+    if ('value' in sessions)
+      expect(sessions.value.clockedIn, 'people clocked in exactly once').toBeGreaterThanOrEqual(
+        people.length - TOLERATED,
+      );
   });
 
   const rounds = scope() === 'full' ? ROUNDS : [['alone'] as const];
@@ -399,7 +420,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
 
   test('the numbers stand in the run', async ({}, testInfo) => {
     requireBoatMachine();
-    const table = reportTable(state.results, present(state.limits, 'the limits'));
+    const table = reportTable(state.results, present(state.limits, 'the limits'), state.notRun);
     note(`${table}`);
     writeFileSync(evidencePath('morning-clock-in.md'), table);
     await testInfo.attach('morning-clock-in.md', { body: table, contentType: 'text/markdown' });

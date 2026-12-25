@@ -1,29 +1,11 @@
-import {
-  PATTERNS,
-  summarize,
-  type LockWait,
-  type Pattern,
-  type Summary,
-} from '../../../../lib/testing/load/replay-plan';
-import { DATABASE, type Limits, type MachineReport } from './machine';
-import type { OfficeView } from '../../../../lib/testing/load/own-answer';
-import type { OfficeRead } from './office-pages';
+import { PATTERNS, summarize, type Pattern, type Summary } from '../../../../lib/testing/load/replay-plan';
+import { DATABASE, type Limits } from './machine';
+import type { Shown } from './office-pages';
 import type { Journey, Outcome } from './replay';
+import type { PatternResult } from './rounds';
+import { parted } from './side-values';
 
 // What the morning clock-in measured, per pattern and step. Only patterns of one run compare.
-
-export type PatternResult = {
-  round: number;
-  pattern: Pattern;
-  people: number;
-  /** People the database holds clocked in exactly once afterwards, and every open session of the company. */
-  clockedIn: number;
-  openSessions: number;
-  journeys: Journey[];
-  office: { pages: number; reads: OfficeRead[]; shown: (OfficeView | null)[]; jobsToday: number };
-  machine: MachineReport;
-  lockWaits: LockWait[];
-};
 
 const PATTERN_NAMES: Record<Pattern, string> = {
   alone: 'one person alone',
@@ -64,15 +46,17 @@ const MEASURES: readonly (readonly [string, (journey: Journey) => number[]])[] =
 
 /** What the open office pages read again, apart from the field workers' steps. */
 function officeTable(results: readonly PatternResult[]): string[] {
-  const shapes = [...new Set(results.flatMap(({ office }) => office.reads.map((read) => read.shape)))].sort();
+  const readsOf = ({ office }: PatternResult) => ('value' in office.reads ? office.reads.value.reads : []);
+  const shapes = [...new Set(results.flatMap((result) => readsOf(result).map((read) => read.shape)))].sort();
   return [
     `The ${results[0]?.office.pages ?? 0} open office start pages, per round:`,
     '',
     '| Round | Pattern | Read | Requests | Median / slowest tenth / slowest ms | Replaced by a newer read | Failures |',
     '| --- | --- | --- | --- | --- | --- | --- |',
-    ...results.flatMap(({ round, pattern, office }) =>
+    ...results.flatMap((result) =>
       shapes.map((shape) => {
-        const reads = office.reads.filter((read) => read.shape === shape);
+        const { round, pattern } = result;
+        const reads = readsOf(result).filter((read) => read.shape === shape);
         const answered = reads.filter((read) => !read.replaced);
         const failures = answered.flatMap((read) => (read.failure ? [read.failure] : []));
         return `| ${[
@@ -91,20 +75,36 @@ function officeTable(results: readonly PatternResult[]): string[] {
     '',
     ...results.map(
       ({ round, pattern, people, office }) =>
-        `- Round ${round}, ${PATTERN_NAMES[pattern]}: ${office.shown
-          .map((view) =>
-            view ? `${view.running}/${people} and ${view.jobs}/${office.jobsToday}` : 'no read',
-          )
-          .join('; ')}`,
+        `- Round ${round}, ${PATTERN_NAMES[pattern]}: ${
+          'value' in office.shown
+            ? office.shown.value.map((shown) => shownText(shown, people, office.jobsToday)).join('; ')
+            : unread(office.shown.missing)
+        }${restText(office)}`,
     ),
   ];
+}
+
+const unread = (reason: string): string => `not read (${reason})`;
+
+function shownText({ view, lost }: Shown, people: number, jobs: number): string {
+  const seen = view ? `${view.running}/${people} and ${view.jobs}/${jobs}` : 'no calendar read';
+  return lost ? `${seen} (a newer one is lost: ${lost})` : seen;
+}
+
+function restText({ quietBefore, reads }: PatternResult['office']): string {
+  const before = quietBefore ? '' : '; the pages still read from before as the round began';
+  if ('missing' in reads) return `${before}; its reads: ${unread(reads.missing)}`;
+  return reads.value.quiet ? before : `${before}; never quiet after the round`;
 }
 
 const cell = (summary: Summary | null): string =>
   summary ? `${summary.median} / ${summary.p90} / ${summary.max}` : 'none';
 
-function failuresOf(journeys: readonly Journey[]): string {
+function failuresOf(results: readonly PatternResult[]): string {
   const counts = new Map<string, number>();
+  const journeys = results.flatMap((result) => result.journeys);
+  for (const reason of results.flatMap((result) => result.broken))
+    counts.set(`no journey: ${reason}`, (counts.get(`no journey: ${reason}`) ?? 0) + 1);
   for (const journey of journeys) {
     for (const { shape, failure } of journey.outcomes)
       if (failure) counts.set(`${shape}: ${failure}`, (counts.get(`${shape}: ${failure}`) ?? 0) + 1);
@@ -114,7 +114,11 @@ function failuresOf(journeys: readonly Journey[]): string {
   return [...counts].map(([failure, count]) => `${count} x ${failure}`).join('; ') || 'none';
 }
 
-export function reportTable(results: readonly PatternResult[], limits: Limits): string {
+export function reportTable(
+  results: readonly PatternResult[],
+  limits: Limits,
+  notRun: readonly string[],
+): string {
   const { lockLogWorks, versions } = limits;
   const patterns = PATTERNS.filter((pattern) => results.some((result) => result.pattern === pattern));
   const of = (pattern: Pattern): PatternResult[] => results.filter((result) => result.pattern === pattern);
@@ -143,14 +147,17 @@ export function reportTable(results: readonly PatternResult[], limits: Limits): 
     ),
     row(
       'people clocked in exactly once / tried / open sessions',
-      patterns.map(
-        (pattern) =>
-          `${of(pattern).reduce((sum, result) => sum + result.clockedIn, 0)} / ${of(pattern).reduce((sum, result) => sum + result.people, 0)} / ${of(pattern).reduce((sum, result) => sum + result.openSessions, 0)}`,
-      ),
+      patterns.map((pattern) => {
+        const counted = of(pattern).filter((result) => 'value' in result.sessions);
+        const { values } = parted(counted.map((result) => result.sessions));
+        const tried = counted.reduce((sum, result) => sum + result.people, 0);
+        const uncounted = of(pattern).length - counted.length;
+        return `${values.reduce((sum, value) => sum + value.clockedIn, 0)} / ${tried} / ${values.reduce((sum, value) => sum + value.openSessions, 0)}${uncounted ? `, ${uncounted} rounds not counted` : ''}`;
+      }),
     ),
     row(
       'failures',
-      patterns.map((pattern) => failuresOf(of(pattern).flatMap((result) => result.journeys))),
+      patterns.map((pattern) => failuresOf(of(pattern))),
     ),
     '',
     'Every round:',
@@ -158,19 +165,34 @@ export function reportTable(results: readonly PatternResult[], limits: Limits): 
     '| Round | Pattern | Clock-in | Connections (Data API, Auth) | Longest lock wait, waits over 20 ms | Database processors, mean / peak | Throttled ms | Blocks read from disk | Machine busy / steal / disk wait % | App processes, processors |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...results.map((result) => {
-      const { machine, lockWaits } = result;
-      const database = machine.containers[DATABASE];
       const clockIn = MEASURES.find(([name]) => name === 'clock-in');
-      const longest = lockWaits.toSorted((left, right) => right.ms - left.ms)[0];
-      return row(String(result.round), [
+      const head = [
         PATTERN_NAMES[result.pattern],
         cell(summarize(result.journeys.flatMap((journey) => clockIn?.[1](journey) ?? []))),
-        `${machine.database.connections} (${machine.database.dataApiConnections}, ${machine.database.authConnections})`,
-        !lockLogWorks
-          ? `sampled only: ${machine.database.longestSampledWaitMs} ms`
+      ];
+      const longest =
+        'value' in result.lockWaits
+          ? result.lockWaits.value.toSorted((left, right) => right.ms - left.ms)[0]
+          : undefined;
+      const waits =
+        'missing' in result.lockWaits
+          ? unread(result.lockWaits.missing)
           : longest
-            ? `${Math.round(longest.ms)} ms on ${longest.relation ?? longest.lock}, ${lockWaits.length}`
-            : 'none',
+            ? `${Math.round(longest.ms)} ms on ${longest.relation ?? longest.lock}, ${result.lockWaits.value.length}`
+            : 'none';
+      if ('missing' in result.machine)
+        return row(String(result.round), [
+          ...head,
+          unread(result.machine.missing),
+          waits,
+          ...Array.from({ length: 5 }, () => 'not read'),
+        ]);
+      const machine = result.machine.value;
+      const database = machine.containers[DATABASE];
+      return row(String(result.round), [
+        ...head,
+        `${machine.database.connections} (${machine.database.dataApiConnections}, ${machine.database.authConnections})`,
+        lockLogWorks ? waits : `sampled only: ${machine.database.longestSampledWaitMs} ms`,
         `${database?.processors} / ${machine.databasePeakProcessors}`,
         String(database?.throttledMs),
         String(machine.database.blocksRead),
@@ -178,6 +200,9 @@ export function reportTable(results: readonly PatternResult[], limits: Limits): 
         machine.appProcessors.join(', '),
       ]);
     }),
+    ...(notRun.length
+      ? ['', 'Rounds that could not begin:', '', ...notRun.map((reason) => `- ${reason}`)]
+      : []),
     '',
     ...officeTable(results),
   ];

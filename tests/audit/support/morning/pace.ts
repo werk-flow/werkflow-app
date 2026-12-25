@@ -4,8 +4,8 @@ import { setTimeout as timer } from 'node:timers/promises';
 // The one clock of the morning clock-in measurement. Nothing here waits for a state: that is what
 // `expect` does.
 
-/** Passes the time between two acts of the load. */
-export const pace = (ms: number): Promise<void> => timer(ms);
+/** Passes the time between two acts of the load, or up to the limit of a side value. */
+export const pace = (ms: number, signal?: AbortSignal): Promise<void> => timer(ms, undefined, { signal });
 
 /** The instant from which the machine's own logs are read. */
 export const logInstant = (): string => new Date().toISOString();

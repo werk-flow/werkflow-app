@@ -7,8 +7,15 @@ import { idsOf, type PersonIds, type StepId } from './replay-plan';
 // so a status alone would count an empty page as a fast one.
 
 type PersonKey = keyof PersonIds;
-/** What the browser's own answer held: which of the person's ids, and whether it led elsewhere. */
-export type AnswerFacts = { own: { key: PersonKey; index: number }[]; leaves: boolean };
+/** What the browser's own answer held: which of the person's ids, whether it led elsewhere, and the clock. */
+export type AnswerFacts = {
+  own: { key: PersonKey; index: number }[];
+  leaves: boolean;
+  /** Null when the answer is no clock state. */
+  clockedIn: boolean | null;
+};
+/** For an answer the browser kept nothing of. */
+export const NO_FACTS: AnswerFacts = { own: [], leaves: false, clockedIn: null };
 
 const KEYS: readonly PersonKey[] = ['userId', 'recordId', 'jobIds', 'jobNumbers'];
 const valuesOf = (person: PersonIds, key: PersonKey): readonly string[] => [person[key]].flat();
@@ -22,6 +29,7 @@ export function answerFacts(body: string, person: PersonIds): AnswerFacts {
       valuesOf(person, key).flatMap((value, index) => (held.has(value) ? [{ key, index }] : [])),
     ),
     leaves: LEAVES.test(body),
+    clockedIn: clockOf(body)?.isClockedIn ?? null,
   };
 }
 
@@ -44,16 +52,44 @@ function parsedJson(body: string): unknown {
   }
 }
 
+function clockOf(body: string): { isClockedIn: boolean; sessionId: string | null } | null {
+  const clock = clockSchema.safeParse(parsedJson(body));
+  return clock.success ? clock.data.state : null;
+}
+
+/**
+ * What a clock state must say; null when both are right. Between the tap and the clock-in's answer
+ * a read may still find the person clocked out, and so may one after a clock-in that failed.
+ */
+export function expectedClock(step: StepId, recorded: boolean | null, clockInDone: boolean): boolean | null {
+  if (step === 'open') return false;
+  return !clockInDone || (step === 'clock-in' && recorded === false) ? null : true;
+}
+
+/** The app's own words for a read or a page it could not finish, sent with status 200. */
+export function ownFailure(body: string): string | null {
+  const named = /^\{"success":false,"error":"(load_failed|unexpected_error)"/.exec(body)?.[1];
+  if (named) return named;
+  return /:E\{\\?"digest\\?":\\?"(?!NEXT_|BAILOUT|DYNAMIC)/.test(body)
+    ? 'the page named an error of its own'
+    : null;
+}
+
 const sameSet = (left: readonly string[], right: readonly string[]): boolean =>
   new Set(left).size === new Set(right).size && left.every((value) => right.includes(value));
 
+type Judged = {
+  shape: string;
+  step: StepId;
+  path: string;
+  action: boolean;
+  /** `expectedClock` for this request. */
+  clockedIn: boolean | null;
+};
+
 /** What a route's answer must say by its own contract; null when it does, or when none is named. */
-function brokenContract(
-  request: { shape: string; step: StepId; path: string; action: boolean },
-  body: string,
-  person: PersonIds,
-): string | null {
-  const { shape, step, path, action } = request;
+function brokenContract(request: Judged, body: string, person: PersonIds): string | null {
+  const { shape, step, path, action, clockedIn } = request;
   const { pathname } = new URL(path, 'http://app.invalid');
   const job = person.jobNumbers.findIndex((number) => pathname === `/auftraege/${number}`);
   if (job >= 0)
@@ -67,11 +103,10 @@ function brokenContract(
     return sameSet(jobs, person.jobIds) ? null : "today lacks the person's visits";
   }
   if (shape.endsWith('/api/time-tracking-state?kind=clock')) {
-    const clock = clockSchema.safeParse(parsedJson(body));
-    if (!clock.success) return 'the clock state names no success';
-    const { isClockedIn, sessionId } = clock.data.state;
-    const expected = step !== 'open';
-    return isClockedIn === expected && (sessionId !== null) === expected
+    const clock = clockOf(body);
+    if (!clock) return 'the clock state names no success';
+    const expected = clockedIn ?? clock.isClockedIn;
+    return clock.isClockedIn === expected && (clock.sessionId !== null) === expected
       ? null
       : `the clock state is not ${expected ? 'clocked in' : 'clocked out'}`;
   }
@@ -82,7 +117,7 @@ function brokenContract(
 
 /** Why `body` is not the right answer for `person`; null when it is. */
 export function wrongAnswer(
-  request: { shape: string; step: StepId; path: string; action: boolean },
+  request: Judged,
   body: string,
   person: PersonIds,
   recorded: AnswerFacts,

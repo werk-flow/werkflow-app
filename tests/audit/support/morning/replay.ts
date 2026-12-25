@@ -9,7 +9,7 @@ import {
   type StepId,
   type Trigger,
 } from '../../../../lib/testing/load/replay-plan';
-import { wrongAnswer } from '../../../../lib/testing/load/own-answer';
+import { expectedClock, NO_FACTS, ownFailure, wrongAnswer } from '../../../../lib/testing/load/own-answer';
 import { requireEnv } from '../../../golden/support/env';
 import { openLiveChannel, type LiveChannel } from './live-channel';
 import { pace } from './pace';
@@ -34,6 +34,8 @@ export type Outcome = {
   status: number | null;
   /** Null for the answer the browser got; else the status or the transport's error. */
   failure: string | null;
+  /** The answer came as usual and is not this person's: the replay's fault, not the load's. */
+  wrong: boolean;
   bytes: number;
 };
 
@@ -113,7 +115,7 @@ function failureOf(request: RecordedRequest, answer: Answer): string | null {
     const refused = /"success":false,"error":"([a-z_]+)"/.exec(answer.body)?.[1];
     if (refused) return refused;
   }
-  return null;
+  return request.shape.startsWith('GET /api/') ? ownFailure(answer.body) : null;
 }
 
 export async function replayJourney(input: {
@@ -153,6 +155,7 @@ export async function replayJourney(input: {
     return ready;
   });
 
+  let clockInDone = false;
   const sending = plan.requests.map(async (request, index): Promise<Outcome> => {
     await whenDue(request.step, request.trigger);
     const own = personalRequest(request, from, to, crypto.randomUUID());
@@ -167,6 +170,9 @@ export async function replayJourney(input: {
       headers.authorization = `Bearer ${await accessToken(to.cookies)}`;
     }
     if (own.body !== null) headers['content-length'] = String(Buffer.byteLength(own.body));
+    const action = 'next-action' in request.headers;
+    const facts = recording.facts[index] ?? NO_FACTS;
+    const clockedIn = expectedClock(request.step, facts.clockedIn, clockInDone);
     const sentAt = Date.now();
     const answer = await sendRequest({
       agent,
@@ -178,6 +184,11 @@ export async function replayJourney(input: {
       jar: app ? to.cookies : null,
       onHead: () => heads[index]?.happen(),
     });
+    const failed = failureOf(request, answer);
+    const unlike = failed
+      ? null
+      : wrongAnswer({ ...request, path: own.path, action, clockedIn }, answer.body, to, facts);
+    if (action && request.step === 'clock-in' && !failed && !unlike) clockInDone = true;
     // A request without an answer still ends: what waited for it goes on, as the page does.
     heads[index]?.happen();
     ends[index]?.happen();
@@ -188,17 +199,14 @@ export async function replayJourney(input: {
       ms: endedAt - sentAt,
       sinceStepMs: endedAt - stepStart[request.step],
       status: answer.status,
-      failure:
-        failureOf(request, answer) ??
-        wrongAnswer(
-          { ...request, path: own.path, action: 'next-action' in request.headers },
-          answer.body,
-          to,
-          recording.facts[index] ?? { own: [], leaves: false },
-        ),
+      failure: failed ?? unlike,
+      wrong: unlike !== null && ownFailure(answer.body) === null,
       bytes: answer.bytes,
     };
   });
+
+  // A request of a later step may fail before its step waits for it; the wait below still sees it.
+  void Promise.allSettled([joining, ...sending]);
 
   const startedAt = Date.now();
   for (const step of STEPS) {

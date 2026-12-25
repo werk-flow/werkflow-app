@@ -10,7 +10,13 @@ import {
   type ReplayPlan,
   type StepId,
 } from '../../../../lib/testing/load/replay-plan';
-import { answerFacts, wrongAnswer, type AnswerFacts } from '../../../../lib/testing/load/own-answer';
+import {
+  answerFacts,
+  expectedClock,
+  NO_FACTS,
+  wrongAnswer,
+  type AnswerFacts,
+} from '../../../../lib/testing/load/own-answer';
 import { requireEnv } from '../../../golden/support/env';
 import { confirmed } from '../../../golden/support/steps/shared';
 import { openPage } from '../../../golden/support/streamed-content';
@@ -169,10 +175,19 @@ export async function recordJourney(input: {
       if (lost) lostAnswers.push(lost);
       // The server does the work of a read the page dropped before its answer, and answers the replay.
       requests.push({ ...entry, status: entry.status ?? (lost ? 200 : null), headers, endedAt });
-      const own = answer === null ? { own: [], leaves: false } : answerFacts(answer, person);
+      const own = answer === null ? NO_FACTS : answerFacts(answer, person);
       facts.push(own);
       if (answer === null) continue;
-      const wrong = wrongAnswer({ ...entry, action: 'next-action' in headers }, answer, person, own);
+      const wrong = wrongAnswer(
+        {
+          ...entry,
+          action: 'next-action' in headers,
+          clockedIn: expectedClock(entry.step, own.clockedIn, true),
+        },
+        answer,
+        person,
+        own,
+      );
       if (wrong) unexplained.push(`${entry.shape}: ${wrong}`);
     }
     if (unexplained.length)
