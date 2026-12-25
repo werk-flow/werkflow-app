@@ -650,3 +650,10 @@ Decided for werk-flow/werkflow-planning#1203. It gives the comparison of `sentAt
 - **An unreadable record is settled before the notes.** It hides every tap kept behind it, and those are notes too. While one stands in front of the notes, the person sets it aside or deletes it first; the hidden taps then join the notes. The storage keeps this rule itself (`removeShownTimeEvents` in `clock-device.ts`): notes leave only while nothing else of the person waits kept, neither an unreadable record nor a tap whose online call may still answer. A deletion that names notes and a record removes only the record.
 - **Not detected.** A device that captured an event under a wrong clock and set it right before the send looks right to the server.
 - **Unchanged.** An online call carries no device time. The other kinds do not compare `sentAt`.
+
+## Amendment 2026-12-24: the stored formats and the send order move into the domain package
+
+Decided for werk-flow/werkflow-planning#700, so the native outbox reads the same records and sends in the same order as the web's. It replaces, for these parts, "Each client stores and reads back the records its own way" and "the send beside them" in the [clock rules' amendment](#amendment-2026-12-17-the-clocks-device-rules-move-into-packages), and the file the [stored-record invariant](#amendment-2026-11-12-stored-records-and-the-stops-they-make) names. No field, version, order, envelope or message changes.
+
+- **Shared.** `@werkflow/domain` owns the formats a record is written and read in (`stored-clock`, `stored-clock-facts`, `time-outbox-schema`), the envelope of a time event, and the order a chain is sent in (`time-outbox-send`). `lib/field-sync/device/stored-records.test.ts` still pins each version 1 record.
+- **Per client.** Where the records lie, the transaction a rule runs in, whose session a send uses, and the request itself.
