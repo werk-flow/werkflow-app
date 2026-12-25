@@ -341,7 +341,7 @@ const onThePhone: Filing = async (submission) => {
   return Reflect.get(Object(results[0]), 'code');
 };
 
-/** What the person's own clock shows now: its counter, and since when the shift and the activity run. */
+/** What the person's own clock shows now: its counter, and since when the activity runs. */
 async function readClock() {
   as('employee');
   const result = await getCurrentClockState(ORGANIZATION_A);
@@ -353,7 +353,6 @@ async function readClock() {
     state,
     shows: {
       presence: liveMinutes(state.todayMinutes, running, Date.parse(now())),
-      shiftSince: wallTime(state.clockInTime),
       since: wallTime(state.statusStartedAt),
       ...(state.breakStartTime === null ? {} : { breakSince: wallTime(state.breakStartTime) }),
     },
@@ -445,12 +444,6 @@ const correctRunning = (
     file,
   );
 
-/** Work whose start a correction moves while it runs. */
-async function startEarlier(start: string, correctedAt: string, to: string, file?: Filing): Promise<void> {
-  await clock(start, 'start', 'work');
-  await correctRunning(correctedAt, { entryType: 'clock_in', to }, file);
-}
-
 /** The entries of the day and the next one, or of the next one alone, as the person's own week lists them. */
 async function weekEntries(from = '00:00') {
   as('employee');
@@ -534,27 +527,18 @@ function fileDeletionOfRunning(facts?: Row[]): Row {
   });
 }
 
-/** A split of work into two parts that adjoin. */
-const splitAt = (from: string, middle: string, until: string, second: { jobId?: string } = {}) => ({
-  kind: 'split' as const,
-  proposedFacts: [
-    boundary('clock_in', from, { activityKind: 'work' }),
-    boundary('clock_out', middle, { activityKind: 'work' }),
-    boundary('clock_in', middle, { activityKind: 'work', ...second }),
-    boundary('clock_out', until, { activityKind: 'work', ...second }),
-  ],
-});
-const removal = { kind: 'delete' as const, proposedFacts: [] };
 const startAt = (time: string) => ({ kind: 'edit' as const, proposedFacts: [boundary('clock_in', time)] });
 const endAt = (time: string) => ({ kind: 'edit' as const, proposedFacts: [boundary('clock_out', time)] });
 
 const cases: Record<string, () => Promise<void>> = {
   'an earlier start': async () => {
-    await startEarlier('08:00', '10:00', '07:30');
+    await clock('08:00', 'start', 'work');
+    await correctRunning('10:00', { entryType: 'clock_in', to: '07:30' });
     await clock('15:21', 'end');
   },
   'an earlier start, filed on the phone': async () => {
-    await startEarlier('08:00', '10:00', '07:30', onThePhone);
+    await clock('08:00', 'start', 'work');
+    await correctRunning('10:00', { entryType: 'clock_in', to: '07:30' }, onThePhone);
     await clock('15:21', 'end');
   },
   'an earlier end of the break before': async () => {
@@ -565,7 +549,8 @@ const cases: Record<string, () => Promise<void>> = {
     await clock('15:21', 'end');
   },
   'an earlier start, corrected twice': async () => {
-    await startEarlier('08:00', '10:00', '07:30');
+    await clock('08:00', 'start', 'work');
+    await correctRunning('10:00', { entryType: 'clock_in', to: '07:30' });
     assert.equal(
       await correctListed('11:00', { entryType: 'clock_in', at: '07:30' }, startAt('07:15')),
       'approved',
@@ -573,12 +558,15 @@ const cases: Record<string, () => Promise<void>> = {
     await clock('15:21', 'end');
   },
   'an earlier start, and then no such work at all': async () => {
-    await startEarlier('08:00', '10:00', '07:30');
+    await clock('08:00', 'start', 'work');
+    await correctRunning('10:00', { entryType: 'clock_in', to: '07:30' });
     await clock('15:21', 'end');
+    const removal = { kind: 'delete' as const, proposedFacts: [] };
     assert.equal(await correctListed('16:00', { entryType: 'clock_out', at: '15:21' }, removal), 'approved');
   },
   'an earlier start, and then the end': async () => {
-    await startEarlier('08:00', '10:00', '07:30');
+    await clock('08:00', 'start', 'work');
+    await correctRunning('10:00', { entryType: 'clock_in', to: '07:30' });
     await clock('15:21', 'end');
     assert.equal(
       await correctListed('16:00', { entryType: 'clock_out', at: '15:21' }, endAt('15:51')),
@@ -586,7 +574,8 @@ const cases: Record<string, () => Promise<void>> = {
     );
   },
   'a second correction filed before the clock-out and approved after it': async () => {
-    await startEarlier('08:00', '10:00', '07:30');
+    await clock('08:00', 'start', 'work');
+    await correctRunning('10:00', { entryType: 'clock_in', to: '07:30' });
     const applied = rowsOf('time_correction_applications').at(-1);
     as('employee');
     const factId = text(factsOf(applied?.applied_snapshot)[0]?.factId);
@@ -596,7 +585,8 @@ const cases: Record<string, () => Promise<void>> = {
     assert.equal(await approveLatest(), 'approved');
   },
   'an earlier start, then breaks and work again': async () => {
-    await startEarlier('08:00', '10:00', '07:30');
+    await clock('08:00', 'start', 'work');
+    await correctRunning('10:00', { entryType: 'clock_in', to: '07:30' });
     await clock('12:00', 'switch', 'break');
     await clock('12:30', 'switch', 'work');
     await clock('15:21', 'end');
@@ -608,20 +598,25 @@ const cases: Record<string, () => Promise<void>> = {
     await clock('12:30', 'end');
   },
   'an earlier start before midnight': async () => {
-    await startEarlier('20:00', '22:00', '19:30');
+    await clock('20:00', 'start', 'work');
+    await correctRunning('22:00', { entryType: 'clock_in', to: '19:30' });
     await clock('28:00', 'end');
   },
   'an earlier start, corrected after midnight': async () => {
-    await startEarlier('20:00', '26:00', '19:30');
+    await clock('20:00', 'start', 'work');
+    await correctRunning('26:00', { entryType: 'clock_in', to: '19:30' });
     await clock('28:00', 'end');
   },
   'an earlier start before midnight, and then no work that evening': async () => {
-    await startEarlier('20:00', '22:00', '19:30');
+    await clock('20:00', 'start', 'work');
+    await correctRunning('22:00', { entryType: 'clock_in', to: '19:30' });
+    const removal = { kind: 'delete' as const, proposedFacts: [] };
     assert.equal(await correctListed('25:00', { entryType: 'clock_in', at: '19:30' }, removal), 'approved');
     await clock('28:00', 'end');
   },
   'an earlier start before midnight, and then an earlier end that evening': async () => {
-    await startEarlier('20:00', '22:00', '19:30');
+    await clock('20:00', 'start', 'work');
+    await correctRunning('22:00', { entryType: 'clock_in', to: '19:30' });
     assert.equal(
       await correctListed('25:00', { entryType: 'clock_out', at: '24:00' }, endAt('23:00')),
       'approved',
@@ -629,25 +624,13 @@ const cases: Record<string, () => Promise<void>> = {
     await clock('28:00', 'end');
   },
   'an earlier start before midnight, and then the end': async () => {
-    await startEarlier('20:00', '22:00', '19:30');
+    await clock('20:00', 'start', 'work');
+    await correctRunning('22:00', { entryType: 'clock_in', to: '19:30' });
     await clock('28:00', 'end');
     assert.equal(
       await correctListed('29:00', { entryType: 'clock_out', at: '28:00' }, endAt('28:30')),
       'approved',
     );
-  },
-  'an earlier start before midnight, and then that evening split between two jobs': async () => {
-    await startEarlier('20:00', '22:00', '19:30');
-    const split = splitAt('19:30', '21:00', '24:00', { jobId });
-    assert.equal(await correctListed('25:00', { entryType: 'clock_in', at: '19:30' }, split), 'approved');
-    await clock('28:00', 'end');
-  },
-  'an earlier start, and then no work before the last job': async () => {
-    await startEarlier('08:00', '08:30', '07:30');
-    await clock('09:00', 'switch', 'work on the job');
-    await clock('10:00', 'switch', 'work');
-    assert.equal(await correctListed('11:00', { entryType: 'clock_out', at: '10:00' }, removal), 'approved');
-    await clock('12:00', 'end');
   },
   'work that was a break': async () => {
     await clock('08:00', 'start', 'work');
@@ -671,9 +654,11 @@ const cases: Record<string, () => Promise<void>> = {
     await clock('25:00', 'end');
   },
   'a corrected start on both days': async () => {
-    await startEarlier('08:00', '10:00', '07:30');
+    await clock('08:00', 'start', 'work');
+    await correctRunning('10:00', { entryType: 'clock_in', to: '07:30' });
     await clock('15:21', 'end');
-    await startEarlier('32:00', '34:00', '31:30');
+    await clock('32:00', 'start', 'work');
+    await correctRunning('34:00', { entryType: 'clock_in', to: '31:30' });
     await clock('36:00', 'end');
   },
   'work deleted while it ran, before this rule, and a corrected start on the next day': async () => {
@@ -682,7 +667,8 @@ const cases: Record<string, () => Promise<void>> = {
     await clock('08:00', 'switch', 'work');
     approveRequest({ p_request_id: fileDeletionOfRunning().requestId });
     await clock('15:21', 'end');
-    await startEarlier('32:00', '34:00', '31:30');
+    await clock('32:00', 'start', 'work');
+    await correctRunning('34:00', { entryType: 'clock_in', to: '31:30' });
     await clock('36:00', 'end');
   },
   'a start alone, added, and a corrected start on the next day': async () => {
@@ -693,7 +679,8 @@ const cases: Record<string, () => Promise<void>> = {
       source: null,
       proposedFacts: [boundary('clock_in', '10:30', { activityKind: 'work' })],
     });
-    await startEarlier('32:00', '34:00', '31:30');
+    await clock('32:00', 'start', 'work');
+    await correctRunning('34:00', { entryType: 'clock_in', to: '31:30' });
     await clock('36:00', 'end');
   },
 };
@@ -723,8 +710,19 @@ const nextDay = (await weekEntries('24:00')).map(({ entryType, activityKind }) =
 
 /** Corrections of work that runs since 08:00, after a break from 07:30. */
 const stopping: Record<string, () => Submission> = {
-  'a deletion': () => ({ ...removal, source: runningSource() }),
-  'a split': () => ({ ...splitAt('08:00', '09:00', '09:50'), source: runningSource() }),
+  'a deletion': () => ({ kind: 'delete', source: runningSource(), proposedFacts: [] }),
+  'a split': () => ({
+    kind: 'split',
+    source: runningSource(),
+    proposedFacts: (
+      [
+        ['clock_in', '08:00'],
+        ['clock_out', '09:00'],
+        ['clock_in', '09:00'],
+        ['clock_out', '09:50'],
+      ] as const
+    ).map(([entryType, time]) => boundary(entryType, time, { activityKind: 'work' })),
+  }),
   'another person': () => ({
     kind: 'reassign',
     source: runningSource(),
@@ -758,25 +756,32 @@ for (const [name, submission] of Object.entries(stopping)) {
 world.tables = emptyDay();
 await clock('08:00', 'start', 'work');
 as('employee');
-const removalNow: Submission = { ...removal, source: runningSource() };
+const removal: Submission = { kind: 'delete', source: runningSource(), proposedFacts: [] };
 refusals['a deletion of work that starts now'] = {
-  web: await onTheWeb(removalNow),
-  phone: await onThePhone(removalNow),
+  web: await onTheWeb(removal),
+  phone: await onThePhone(removal),
 };
 
-// A start moved over midnight is refused at any time: in that same millisecond too, and of work that
-// starts at midnight itself, whose start looks like a continuation.
-for (const [name, start, filedAt] of [
-  ['a start over midnight of work that starts now', '24:05', '24:05'],
-  ['a start before the midnight it was recorded at', '24:00', '24:15'],
-] as const) {
-  world.tables = emptyDay();
-  await clock(start, 'start', 'work');
-  if (filedAt !== start) goTo(filedAt);
-  as('employee');
-  const overMidnight: Submission = { ...startAt('23:55'), source: runningSource() };
-  refusals[name] = { web: await onTheWeb(overMidnight), phone: await onThePhone(overMidnight) };
-}
+// In that same millisecond a start moved over midnight is refused as at any later time.
+world.tables = emptyDay();
+await clock('24:05', 'start', 'work');
+as('employee');
+const overMidnight: Submission = { ...startAt('23:55'), source: runningSource() };
+refusals['a start over midnight of work that starts now'] = {
+  web: await onTheWeb(overMidnight),
+  phone: await onThePhone(overMidnight),
+};
+
+// So is one of work that starts at midnight itself, whose start looks like a continuation.
+world.tables = emptyDay();
+await clock('24:00', 'start', 'work');
+goTo('24:15');
+as('employee');
+const fromMidnight: Submission = { ...startAt('23:55'), source: runningSource() };
+refusals['a start before the midnight it was recorded at'] = {
+  web: await onTheWeb(fromMidnight),
+  phone: await onThePhone(fromMidnight),
+};
 
 // A deletion stored without any time, as that instant once allowed.
 world.tables = emptyDay();

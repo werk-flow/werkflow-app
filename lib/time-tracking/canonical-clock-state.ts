@@ -3,7 +3,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { getJobDisplayTitle } from '@/lib/jobs/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { runningStart } from '@/lib/time-corrections/projection';
+import { correctedStart } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { Tables } from '@werkflow/database-types';
@@ -180,9 +180,10 @@ export async function buildCanonicalClockState(
   },
 ): Promise<ActionResult<{ state: LiveClockState }>> {
   const { organizationId, session, applications } = input;
-  const own = input.day.segments.filter((segment) => segment.sessionId === session.id);
-  const current = own.findLast((segment) => segment.endedAt === null) ?? null;
-  const start = runningStart(session.started_at, own, applications);
+  const current =
+    input.day.segments.findLast((segment) => segment.sessionId === session.id && segment.endedAt === null) ??
+    null;
+  const currentStart = current && correctedStart(current, applications);
   // The activity a break interrupted is read across the whole session, so a
   // break that crosses the Berlin midnight still resumes the right job.
   let resumeActivity: TimeActivitySelection | null = current ? toTimeActivitySelection(current) : null;
@@ -206,9 +207,9 @@ export async function buildCanonicalClockState(
       status: current?.kind === 'break' ? 'on_break' : 'working',
       isClockedIn: true,
       isOnBreak: current?.kind === 'break',
-      clockInTime: start.shift,
-      statusStartedAt: start.activity,
-      breakStartTime: current?.kind === 'break' ? start.activity : null,
+      clockInTime: session.started_at,
+      statusStartedAt: currentStart ?? session.started_at,
+      breakStartTime: current?.kind === 'break' ? currentStart : null,
       activeJobId: current?.jobId ?? null,
       activeJobInfo: jobs.activeJobInfo,
       captureModel: 'canonical',

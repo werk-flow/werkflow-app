@@ -4,7 +4,6 @@ import type { TimeEntry } from '@/lib/time-tracking/types';
 import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 import { getLocalDayStart } from '@werkflow/domain/berlin';
 
-import { atMidnight } from './shift-end';
 import { snapshotSegments } from './snapshot-segments';
 import {
   correctionFactToEntry,
@@ -80,61 +79,23 @@ export function correctionsReadFrom(viewStart: string): string {
 }
 
 /**
- * Since when a running shift and its running activity count with the corrections applied. The shift
- * starts with the time that leads into the activity without a gap, whichever live segment or correction
- * holds it, as the week shows the block. `segments` are its live ones that the day's read holds.
+ * When the segment that runs starts with the corrections applied: the time that its correction left
+ * open, from the evening before when that goes on at midnight.
  */
-export function runningStart(
-  recordedStart: string,
-  segments: readonly Pick<TimeSegmentFact, 'id' | 'kind' | 'startedAt' | 'endedAt'>[],
+export function correctedStart(
+  running: Pick<TimeSegmentFact, 'id' | 'startedAt'>,
   applications: readonly TimeCorrectionApplicationProjection[],
-): { shift: string; activity: string } {
+): string {
   const correctedIds = new Set(applications.flatMap(({ sources }) => sources.map(({ id }) => id)));
   const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
-  // Where work and a break meet, only the later one stores the time, except at midnight: a
-  // correction of it leaves no gap.
-  const leadsOn = (segment: (typeof segments)[number]) => {
-    const next = segments[segments.indexOf(segment) + 1];
-    return (
-      next !== undefined &&
-      (segment.kind === 'break') !== (next.kind === 'break') &&
-      !atMidnight({ timestamp: next.startedAt })
-    );
-  };
-  const parts = segments
-    .filter(({ id }) => !correctedIds.has(id))
-    .map((segment) => ({
-      startedAt: segment.startedAt,
-      endedAt: segment.endedAt,
-      leadsOn: leadsOn(segment),
-    }));
-  for (const application of applications.filter(({ applicationId }) => !correctedIds.has(applicationId))) {
-    const replaced = replacedSegmentIds(application, applicationById);
-    const last = segments.findLast(({ id }) => replaced.includes(id));
-    if (!last) continue;
-    // Time that a correction left open runs to the end recorded since.
-    for (const { startedAt, endedAt } of snapshotSegments(application.snapshot.facts))
-      parts.push({
-        startedAt,
-        endedAt: endedAt ?? last.endedAt,
-        leadsOn: endedAt === null && leadsOn(last),
-      });
-  }
-  const readFrom = segments[0]?.startedAt ?? recordedStart;
-  // The segments that ended before the day's read count as one part, as work.
-  if (Date.parse(recordedStart) < Date.parse(readFrom))
-    parts.push({ startedAt: recordedStart, endedAt: readFrom, leadsOn: segments[0]?.kind === 'break' });
-  parts.sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
-  const running = parts.findLastIndex(({ endedAt }) => endedAt === null);
-  const activity = parts[running];
+  const inForce = applications.find(
+    (application) =>
+      !correctedIds.has(application.applicationId) &&
+      replacedSegmentIds(application, applicationById).includes(running.id),
+  );
+  const open = snapshotSegments(inForce?.snapshot.facts ?? []).find(({ endedAt }) => endedAt === null);
   // The clock still counts work whose deletion was approved while it ran.
-  if (!activity) return { shift: recordedStart, activity: segments.at(-1)?.startedAt ?? recordedStart };
-  let first = activity;
-  for (const part of parts.slice(0, running).toReversed()) {
-    if (!part.leadsOn && Date.parse(part.endedAt ?? '') < Date.parse(first.startedAt)) break;
-    first = part;
-  }
-  return { shift: first.startedAt, activity: activity.startedAt };
+  return open?.startedAt ?? running.startedAt;
 }
 
 /** What `recordedAfterOpenFact` keeps for one correction. A deletion has no fact and hides everything. */
