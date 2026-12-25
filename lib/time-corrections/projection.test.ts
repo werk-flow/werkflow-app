@@ -122,7 +122,6 @@ describe('runningActivity', () => {
     employeeRecordId: '10000000-0000-0000-0000-000000000005',
     kind: 'break',
     allocationKind: 'none',
-    jobId: null,
     startedAt: '2026-09-01T20:00:00.000Z',
     endedAt: null,
   };
