@@ -152,7 +152,6 @@ export function seededMonthCard(page: Page, dateIso: string): Locator {
  */
 export async function holdPointerDrag(page: Page, from: Locator, to: Locator): Promise<() => Promise<void>> {
   // Both ends of the drag sit in the viewport: the pointer never scrolls the board during the gesture.
-  // The press sits inside the card on the side facing the target, so a card's height never adds to the way.
   await from.scrollIntoViewIfNeeded();
   await to.scrollIntoViewIfNeeded();
   const targetElement = await to.elementHandle();
@@ -172,10 +171,9 @@ export async function holdPointerDrag(page: Page, from: Locator, to: Locator): P
     const bottom = Math.min(window.innerHeight, viewport.bottom) - 48;
     const source = element.getBoundingClientRect();
     const target = targetNode.getBoundingClientRect();
-    const inset = Math.min(12, source.height / 2);
+    const sourceY = source.y + source.height / 2;
     // A tall person-day cell only needs a reachable point, not its whole height.
-    const targetY = Math.max(target.top + 12, Math.min(source.y + source.height / 2, target.bottom - 12));
-    const sourceY = Math.max(source.top + inset, Math.min(targetY, source.bottom - inset));
+    const targetY = Math.max(target.top + 12, Math.min(sourceY, target.bottom - 12));
     const first = Math.min(sourceY, targetY);
     const last = Math.max(sourceY, targetY);
     if (last - first > bottom - top) throw new Error('The drag points cannot share the calendar viewport.');
@@ -191,12 +189,8 @@ export async function holdPointerDrag(page: Page, from: Locator, to: Locator): P
   const viewport = page.viewportSize();
   if (!viewport) throw new Error('The performance page has no viewport.');
   const startX = source.x + Math.min(20, source.width / 2);
-  const inset = Math.min(12, source.height / 2);
-  const targetY = Math.max(
-    target.y + 12,
-    Math.min(source.y + source.height / 2, target.y + target.height - 12),
-  );
-  const startY = Math.max(source.y + inset, Math.min(targetY, source.y + source.height - inset));
+  const startY = source.y + source.height / 2;
+  const targetY = Math.max(target.y + 12, Math.min(startY, target.y + target.height - 12));
   if ([startY, targetY].some((point) => point < viewportRange.top || point > viewportRange.bottom))
     throw new Error(
       `The drag points ${startY}/${targetY} do not share the calendar viewport ${viewportRange.top}–${viewportRange.bottom}.`,
