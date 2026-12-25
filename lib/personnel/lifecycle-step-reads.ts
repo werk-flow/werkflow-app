@@ -21,6 +21,8 @@ type ReadResult<Row> = { data: Row | null; error: { code?: string } | null };
 export type PersonnelLifecycleSteps = {
   access: PersonnelAccessTransitionKind[];
   employment: PersonnelEmploymentTransitionKind[];
+  /** The exit date is over, so a return begins another employment with its own entry date. */
+  exitIsPast: boolean;
 };
 
 /** The person's record as the steps read it: the login and the entry and exit dates. */
@@ -87,6 +89,7 @@ export function lifecycleSteps(input: {
   entryDate: string | null;
   exitDate: string | null;
 }): PersonnelLifecycleSteps {
+  const today = getBusinessTodayIso();
   return {
     access: allowedAccessSteps({
       lifecycle: toScheduled(input.access),
@@ -98,8 +101,9 @@ export function lifecycleSteps(input: {
       lifecycle: toScheduled(input.employment),
       entryDate: input.entryDate,
       exitDate: input.exitDate,
-      today: getBusinessTodayIso(),
+      today,
     }),
+    exitIsPast: input.exitDate !== null && input.exitDate < today,
   };
 }
 

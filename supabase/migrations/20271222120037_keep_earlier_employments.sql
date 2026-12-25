@@ -255,12 +255,14 @@ begin
     ) values (
       p_organization_id, p_employee_record_id, employee.entry_date, employee.exit_date
     ) on conflict (employee_record_id, last_day) do update set first_day = excluded.first_day;
-  elsif p_transition_kind = 'cancel_scheduled' then
+  elsif p_transition_kind = 'cancel_scheduled' and lifecycle.scheduled_state = 'active' then
     -- The record's own dates describe the employment again that the withdrawn return
-    -- had closed. A later entry date that the office set since keeps it closed.
+    -- had closed, so only that row goes. A later entry date that the office set since
+    -- keeps it closed.
     delete from public.employee_earlier_employments earlier
     where earlier.employee_record_id = p_employee_record_id
       and earlier.organization_id = p_organization_id
+      and earlier.last_day = lifecycle.replaced_exit_date
       and earlier.last_day >= coalesce(restored_entry, '-infinity');
   end if;
 

@@ -69,6 +69,7 @@ export function initializePersonnelBoundary(): PersonnelLifecycleView {
     steps: {
       access: ['suspend_now', 'schedule_suspension', 'end_access', 'activate_now'],
       employment: ['record_notice', 'plan_exit', 'exit', 'mark_inactive'],
+      exitIsPast: false,
     },
     handoverFrom: '2026-10-01',
     ...window.uiContractPersonnelSetup?.snapshot,
@@ -171,7 +172,11 @@ export async function setPersonnelEmploymentTransition(
         state: 'exited',
         version: state.snapshot.employment.version + 1,
       },
-      steps: { ...state.snapshot.steps, employment: ['reactivate', 'reverse', 'plan_start'] },
+      steps: {
+        ...state.snapshot.steps,
+        employment: ['reactivate', 'reverse', 'plan_start'],
+        exitIsPast: true,
+      },
     };
     return { success: false, error: 'transition_not_allowed' };
   }

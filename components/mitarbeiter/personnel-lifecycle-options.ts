@@ -55,14 +55,13 @@ export function accessStepOptions(
 /** The dialog options of the employment steps that fit, in their order. */
 export function employmentStepOptions(
   steps: readonly PersonnelEmploymentTransitionKind[],
+  exitIsPast: boolean,
 ): LifecycleStepOption<PersonnelEmploymentTransitionKind>[] {
-  // Only a person who has left can both plan a new entry and be reactivated.
-  const hasLeft = steps.includes('plan_start');
   return steps.map((value) => ({
     value,
     label: EMPLOYMENT_STEP_LABELS[value],
     description:
-      value === 'reactivate' && hasLeft ? REACTIVATE_AFTER_EXIT_EFFECT : EMPLOYMENT_STEP_EFFECTS[value],
+      value === 'reactivate' && exitIsPast ? REACTIVATE_AFTER_EXIT_EFFECT : EMPLOYMENT_STEP_EFFECTS[value],
   }));
 }
 

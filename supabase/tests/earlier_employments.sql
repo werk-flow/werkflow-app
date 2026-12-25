@@ -125,6 +125,23 @@ begin
   perform pg_temp.step(v_record, 'cancel_scheduled', today);
   perform pg_temp.assert_employment(v_record, '2026-07-06..- | 2020-01-01..2026-05-31', 'a planned exit withdrawn');
 
+  -- A withdrawal takes back only what its own plan kept, also when the office typed an
+  -- entry date before an earlier employment's last day.
+  v_record := pg_temp.person('Entry typed into the earlier employment', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+  update public.employee_records set entry_date = '2026-03-01' where id = v_record;
+  perform pg_temp.step(v_record, 'plan_exit', today + 30);
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record, '2026-03-01..- | 2020-01-01..2026-05-31',
+    'a planned exit withdrawn after the office typed an earlier entry date');
+  perform pg_temp.step(v_record, 'exit', '2026-07-31');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  perform pg_temp.assert_employment(v_record, format('%s..- | 2020-01-01..2026-05-31, 2026-03-01..2026-07-31', today + 14),
+    'a planned return after the office typed an earlier entry date');
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record, '2026-03-01..2026-07-31 | 2020-01-01..2026-05-31',
+    'a planned return withdrawn after the office typed an earlier entry date');
+
   -- „Eintritt planen“, planned a second time and withdrawn.
   v_record := pg_temp.person('Planned twice', '2020-01-01', '2026-05-31');
   perform pg_temp.step(v_record, 'plan_start', today + 14);
