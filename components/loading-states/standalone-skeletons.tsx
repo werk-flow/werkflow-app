@@ -2,12 +2,8 @@ import { Trash2 } from 'lucide-react';
 
 import { PersonnelOwnActionsSkeleton } from '@/components/loading-states/personnel-own-actions-skeleton';
 import { OnboardingColumn } from '@/components/onboarding/onboarding-column';
-import {
-  PRESTART_HEAD,
-  START_CHOICES,
-  START_HEAD,
-  START_HINT,
-} from '@/components/onboarding/onboarding-words';
+import { START_CHOICES, START_HEAD, START_HINT } from '@/components/onboarding/onboarding-words';
+import { PrestartColumn } from '@/components/onboarding/prestart-column';
 import { WordsPlaceholder } from '@/components/onboarding/words-placeholder';
 import {
   StandaloneActions,
@@ -186,8 +182,8 @@ export function OnboardingChoiceSkeleton() {
 /** The prestart page: the head and the section with the person's own onboarding tasks. */
 export function PrestartTasksSkeleton() {
   return (
-    <OnboardingColumn head={PRESTART_HEAD} loading>
+    <PrestartColumn loading>
       <PersonnelOwnActionsSkeleton />
-    </OnboardingColumn>
+    </PrestartColumn>
   );
 }

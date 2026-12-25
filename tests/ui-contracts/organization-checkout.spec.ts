@@ -262,8 +262,8 @@ async function showPhase(page: Page, phase: 'guard' | 'loading' | undefined): Pr
 }
 const LOGO = 'a:has(img)';
 const PLACEHOLDERS = `:is(${LOGO}, [data-slot="skeleton"])`;
-// A small phone, two common phones, a width between, and the desktop: the texts wrap differently at each.
-const WIDTHS = [320, 375, 430, 520, 1280];
+// A small phone, two common phones, two widths between, and the desktop: the texts wrap differently at each.
+const WIDTHS = [320, 375, 430, 520, 600, 1280];
 
 for (const view of ['start', 'join', 'create'] as const) {
   test(`onboarding ${view}: from the guard's wait to the page, the logo and every block stay where they are`, async ({
