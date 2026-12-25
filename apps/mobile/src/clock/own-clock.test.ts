@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
+import { deriveClockActions } from '@werkflow/copy/clock-actions';
 import { applyTransitionEcho } from '@werkflow/domain/clock-echo';
 import type { Answer } from '../api/field-sync-client';
 import { ANNA, BEN, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { ownClockAnswer } from './fixtures';
 import { readOwnClock } from './own-clock';
 
-const binding = { userId: ANNA, organizationId: ORGANIZATION, generation: 1 };
+const binding = { userId: ANNA, organizationId: ORGANIZATION, generation: 1, signIn: 1 };
 /** Reads the clock from a server that answers `body`. */
 const read = (body: unknown) =>
   readOwnClock(async (_, { path }, schema) => {
@@ -38,6 +39,14 @@ test('the shared clock rules run on the answer: the end of a break resumes its j
     ownClockAnswer.resumeJob.title,
     30,
   ]);
+});
+
+test('after a break from a job the person may no longer clock on, „Weiter“ names no job', async () => {
+  const resumeActivity = { kind: 'work', allocationKind: 'unallocated', jobId: null };
+  const answer = await read({ ...ownClockAnswer, resumeActivity, resumeJob: null });
+  if (answer.kind !== 'ok') throw new Error('No clock.');
+  const [resume] = deriveClockActions(answer.value);
+  expect(resume).toMatchObject({ label: 'Weiter: Arbeit', selection: resumeActivity });
 });
 
 test('a field of a newer server loses nothing, and one that is missing or unknown fails the read', async () => {

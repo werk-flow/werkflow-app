@@ -57,15 +57,20 @@ const clock = createClock({
   unsent: unsentTime,
   phoneClock,
 });
-const leaving = createLeaving({ session, store: outboxStore, send: outbox.send });
+const leaving = createLeaving({
+  session,
+  store: outboxStore,
+  checkAccess: client.checkAccess,
+  send: outbox.send,
+});
 
 type Ask = (question: LeavingQuestion) => Promise<LeavingChoice>;
 /** Signs this phone out, after `ask` when time of the person is still unsent. */
 export const signOutHere = (ask: Ask): Promise<boolean> =>
   leaving({ scope: 'person', ask, leave: session.signOutHere });
-/** Whether the person may leave the organization they are in: nothing of it is unsent, or they go anyway. */
-export const mayLeaveOrganization = (ask: Ask): Promise<boolean> =>
-  leaving({ scope: 'organization', ask, leave: () => undefined });
+/** Whether the person may go to the organization `to`: nothing of the one they are in is unsent, or they go anyway. */
+export const mayChangeOrganization = (to: string, ask: Ask): Promise<boolean> =>
+  leaving({ scope: 'organization', to, ask, leave: () => undefined });
 
 export const { wipe } = session;
 export const { checkAccess, chooseOrganization } = client;

@@ -13,9 +13,8 @@ export type LeavingQuestion = {
 /** `leave` keeps the events on the phone for their person. No choice deletes them. */
 export type LeavingChoice = 'send' | 'leave' | 'stay';
 
-type Leaving = {
-  /** `person` ends the session, in each of their organizations. `organization` only leaves the one they are in. */
-  scope: 'person' | 'organization';
+/** `person` ends the session, in each of their organizations. `organization` only leaves the one they are in, for `to`. */
+type Leaving = ({ scope: 'person' } | { scope: 'organization'; to: string }) & {
   ask: (question: LeavingQuestion) => Promise<LeavingChoice>;
   leave: () => void;
 };
@@ -41,25 +40,43 @@ function inTime<T>(work: Promise<T>, limitMs: number): Promise<T> {
 export function createLeaving({
   session,
   store,
+  checkAccess,
   send,
 }: {
   session: AppSession;
   store: OutboxStore;
+  checkAccess: () => Promise<void>;
   send: () => Promise<void>;
 }) {
-  let running: Promise<boolean> | null = null;
-  // The session may end by itself while the store or the person answers, and the next person's is not this
-  // one to end. The server naming the organization, or changing it, ends nothing here.
-  const isStill = (userId: string): boolean => session.binding()?.userId === userId;
+  let taps = 0;
 
-  /** Runs `leave` once nothing waits or the person goes anyway, and answers whether it ran. */
-  async function run({ scope, ask, leave }: Leaving): Promise<boolean> {
+  /** Nothing goes out before the server has named the organization, so that is asked first. */
+  async function sendNow(): Promise<void> {
+    if (session.binding()?.organizationId === null) await checkAccess();
+    await send();
+  }
+
+  /**
+   * Runs `leave` once nothing waits or the person goes anyway, and answers whether it ran. The person can go
+   * back during a send and tap something else: the newest tap wins, also one on the organization they are in.
+   */
+  return async function leaveAfterAsking(leaving: Leaving): Promise<boolean> {
+    const { scope, ask, leave } = leaving;
+    taps += 1;
+    const tap = taps;
+    const signIn = session.binding()?.signIn;
+    // The session may end by itself during each wait, and the next one is not this tap's to end, not even the
+    // same person's. The server naming the organization, or changing it, ends nothing here.
+    const isWanted = (): boolean => tap === taps && session.binding()?.signIn === signIn;
     let tried = false;
     for (;;) {
       const binding = session.binding();
-      if (!binding) return false;
+      if (!binding || !isWanted()) return false;
       const { userId, organizationId } = binding;
-      // Before the server named an organization the person could not tap the clock in this session.
+      if (leaving.scope === 'organization' && leaving.to === organizationId) {
+        leave();
+        return true;
+      }
       const owner = { userId, organizationId: organizationId ?? '' };
       let counts: LeavingQuestion['counts'] = null;
       let stopped = false;
@@ -68,30 +85,37 @@ export function createLeaving({
           Promise.all([store.count(owner), store.read(owner)]),
           STORE_WAIT_MS,
         );
-        counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
-        stopped = here > 0 && (!next || next.verdict !== null);
+        // Until the server has named the organization, nobody knows which of the person's time is another's.
+        if (organizationId === null) counts = { here: here + elsewhere, elsewhere: 0 };
+        else {
+          counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
+          stopped = here > 0 && (!next || next.verdict !== null);
+        }
       } catch (error) {
         // Unsent time may lie in a store nobody can read. A change of organization leaves it as it is.
-        if (error instanceof StoreRefusedError)
-          counts =
-            error.reason === 'unreadable' && scope === 'person' ? 'unreadable' : { here: 0, elsewhere: 0 };
+        if (error instanceof StoreRefusedError && error.reason === 'unreadable')
+          counts = scope === 'person' ? 'unreadable' : { here: 0, elsewhere: 0 };
       }
-      if (!isStill(userId)) return false;
+      if (!isWanted()) return false;
       if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0) {
         leave();
         return true;
       }
-      void send();
+      if (session.visit() === null) {
+        // Android never shows a dialog that opens in the background, and it never answers. What waits may be
+        // sent by the return, so it is counted again.
+        await session.opened(isWanted);
+        continue;
+      }
+      void sendNow();
       const choice = await ask({ counts, stopped, tried });
-      if (choice === 'stay' || !isStill(userId)) return false;
+      if (choice === 'stay' || !isWanted()) return false;
       if (choice === 'leave') {
         leave();
         return true;
       }
-      await inTime(send(), SEND_WAIT_MS).catch(() => undefined);
+      await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
       tried = true;
     }
-  }
-  /** A second tap while a question runs waits for that one. */
-  return (leaving: Leaving): Promise<boolean> => (running ??= run(leaving).finally(() => (running = null)));
+  };
 }
