@@ -263,14 +263,15 @@ function PreviewStep({
         <UnitMappingFields wholesalerImport={wholesalerImport} preview={preview} />
       )}
       <WholesalerPriceChanges
-        origin="delivery"
         prices={preview.prices}
         unitMapping={wholesalerImport.unitMapping}
-        rebateTexts={wholesalerImport.rebateTexts}
-        rebateErrors={wholesalerImport.rebateErrors}
-        disabled={wholesalerImport.isPending}
-        onRebateChange={wholesalerImport.setRebateText}
-        onRebateCommit={() => wholesalerImport.reprice(preview, supplierId)}
+        rebates={{
+          texts: wholesalerImport.rebateTexts,
+          errors: wholesalerImport.rebateErrors,
+          disabled: wholesalerImport.isPending,
+          onChange: wholesalerImport.setRebateText,
+          onCommit: () => wholesalerImport.reprice(preview, supplierId),
+        }}
       />
       {/* Hidden while empty: the totals already report zero rejections. */}
       {preview.rejections.length > 0 && (

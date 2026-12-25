@@ -165,16 +165,7 @@ export function OmdPreviewView({ preview }: { preview: OmdPreview }) {
   return (
     <>
       <OmdStopNote stopped={preview.stopped} />
-      <WholesalerPriceChanges
-        prices={preview.prices}
-        origin="omd"
-        unitMapping={unitMapping(preview.units)}
-        rebateTexts={{}}
-        rebateErrors={{}}
-        disabled
-        onRebateChange={() => undefined}
-        onRebateCommit={() => undefined}
-      />
+      <WholesalerPriceChanges prices={preview.prices} unitMapping={unitMapping(preview.units)} />
       {preview.surcharged.length > 0 && (
         <p className="text-sm text-muted-foreground">
           Enthält Metallzuschlag laut Großhandel: {preview.surcharged.join(', ')}
