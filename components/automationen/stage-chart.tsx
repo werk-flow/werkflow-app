@@ -180,7 +180,7 @@ function StageCanvas(props: StageChoice) {
         className="relative cursor-grab rounded-lg bg-panel py-12 select-none active:cursor-grabbing"
         style={{ overflow: 'clip', touchAction: 'pan-y' }}
       >
-        <svg aria-hidden="true" className="absolute inset-0 size-full text-border">
+        <svg aria-hidden="true" className="absolute inset-0 size-full">
           <pattern
             id={dots}
             width="24"
@@ -188,7 +188,7 @@ function StageCanvas(props: StageChoice) {
             patternUnits="userSpaceOnUse"
             patternTransform={`translate(${offset.x} ${offset.y})`}
           >
-            <circle cx="12" cy="12" r="1.25" fill="currentColor" />
+            <circle cx="12" cy="12" r="1.25" fill="var(--border)" />
           </pattern>
           <rect width="100%" height="100%" fill={`url(#${dots})`} />
         </svg>
