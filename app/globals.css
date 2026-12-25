@@ -1025,21 +1025,25 @@ body.is-dragging * {
 
 /* Focus appearance is owned by the registry. Text fields also match
    :focus-visible after a pointer click, so their indicator is the frame itself:
-   blue and 2 px, inside the field. Segmented fields show it by their active
-   state after pointer-submit validation, when a focused group need not match
-   that selector, and a frame around a bare input, select or textarea by its
-   child. A framed Textarea draws no ring of its own (the chat composer). */
+   blue and 2 px, inside the field. A refused field has a red edge, and focus
+   adds to it: 2 px red, then 2 px blue inside. Segmented fields show focus by
+   their active state after pointer-submit validation, when a focused group need
+   not match that selector, and a frame around a bare input, select or textarea
+   by its child (`:where` keeps that selector no stronger than the red edge). A
+   framed Textarea draws no ring of its own (the chat composer). */
 @utility focus-field {
   outline: none;
   &:focus-visible,
-  &:has(> :is(input, select, textarea):focus-visible),
-  &[aria-invalid='true']:focus-visible,
-  &[data-active='true'],
-  &[data-active='true'][aria-invalid='true'] {
+  &:has(> :where(input, select, textarea):focus-visible),
+  &[data-active='true'] {
     border-color: var(--ring);
-    box-shadow: inset 0 0 0 1px var(--ring);
+    box-shadow: var(--field-focus, inset 0 0 0 1px var(--ring));
     /* A field fades its shadow; the focus shows in the first frame. */
     transition: none;
+  }
+  &:is(.border-destructive, [aria-invalid='true']) {
+    --field-focus: inset 0 0 0 1px var(--destructive), inset 0 0 0 3px var(--ring);
+    border-color: var(--destructive);
   }
   & > textarea:focus-visible {
     box-shadow: none;

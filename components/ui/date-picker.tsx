@@ -32,7 +32,8 @@ interface DatePickerProps {
 
 type DateSegment = (typeof DATE_SEGMENTS)[number];
 
-const segmentBaseClass = 'px-1 py-0.5 rounded-sm cursor-pointer transition-colors select-none tabular-nums';
+const segmentBaseClass =
+  'px-1 py-0.5 leading-5 rounded-sm cursor-pointer transition-colors select-none tabular-nums';
 const segmentActiveClass = 'bg-foreground text-background';
 const segmentInactiveClass = 'hover:bg-hover';
 
@@ -47,11 +48,8 @@ function datePickerClassName(
     filter && 'h-11 px-0 py-0 md:h-9',
     FIELD_WORKER_TARGET_CLASS,
     FIELD_WORKER_AUTO_HEIGHT_CLASS,
-    field?.form && [
-      'h-11 md:h-9',
-      formControlClass(disabled, field.invalid),
-      field.invalid && 'border-destructive',
-    ],
+    field?.invalid && 'border-destructive',
+    field?.form && ['h-11 md:h-9', formControlClass(disabled, field.invalid)],
     disabled && ['pointer-events-none cursor-not-allowed', !field?.form && 'opacity-50'],
   );
 }

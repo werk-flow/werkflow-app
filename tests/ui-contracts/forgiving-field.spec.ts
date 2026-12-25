@@ -199,4 +199,63 @@ test('a limited field counts the characters left once a fifth or less remain', a
   await expect(note).toHaveAccessibleDescription('Noch 8 Zeichen');
   await note.fill('a'.repeat(39));
   await expect(main.getByText('Noch 1 Zeichen')).toBeVisible();
+  await note.fill('a'.repeat(40));
+  await expect(note).toHaveAccessibleDescription('Zeichenlimit erreicht');
+});
+
+test.describe('form parts', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 900 });
+    await openContractFixture(page, 'focus', { stylesheet: true });
+  });
+  const parts = (page: Page) => page.getByRole('region', { name: 'Formularteile' });
+  const box = (target: Locator) =>
+    target.evaluate((element) => {
+      const { top, height } = element.getBoundingClientRect();
+      return { top, height };
+    });
+
+  test('on a phone the search and the filter button share one height and one line', async ({ page }) => {
+    const search = await box(parts(page).getByRole('textbox', { name: 'Aufträge durchsuchen' }));
+    const filter = await box(parts(page).getByRole('button', { name: 'Filter' }));
+    expect(search).toEqual(filter);
+  });
+
+  test('a section that opens is a finger high on a phone and leaves its text in place', async ({ page }) => {
+    const trigger = parts(page).getByRole('button', { name: 'Weitere Angaben' });
+    const { height, frame } = await trigger.evaluate((element) => ({
+      height: element.getBoundingClientRect().height,
+      frame: element.parentElement?.getBoundingClientRect().height,
+    }));
+    expect(height).toBeGreaterThanOrEqual(44);
+    expect(frame).toBe(20);
+  });
+
+  test('a label that wraps starts each line at the left', async ({ page }) => {
+    const label = parts(page).getByText('Ein langer Name, der in zwei Zeilen umbricht');
+    const lines = await label.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return [...range.getClientRects()].map((line) => line.left);
+    });
+    expect(lines.length).toBeGreaterThan(1);
+    expect(new Set(lines).size).toBe(1);
+  });
+
+  test('a changed effort shows the way back to the automatic value', async ({ page }) => {
+    const effort = parts(page).getByRole('textbox', { name: 'Geplanter Arbeitsaufwand' });
+    const back = parts(page).getByRole('button', { name: 'Wieder automatisch berechnen' });
+    await expect(effort).toHaveValue('4');
+    await expect(back).toHaveCount(0);
+    await effort.fill('7');
+    expect((await box(back)).height).toBeGreaterThanOrEqual(44);
+    await back.click();
+    await expect(effort).toHaveValue('4');
+    await expect(back).toHaveCount(0);
+
+    await effort.fill('7');
+    await back.press('Enter');
+    await expect(effort).toHaveValue('4');
+    await expect(effort).toBeFocused();
+  });
 });

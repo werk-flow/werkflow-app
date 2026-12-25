@@ -36,7 +36,8 @@ export function FormDisclosure({
         aria-expanded={open}
         aria-controls={contentId}
         className={plainButtonClassName(
-          'flex items-center gap-1.5 rounded-sm text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+          // Over 44 px high for a finger, as a field's label: it reaches into the gaps around it, so its text keeps its place.
+          '-my-3.5 flex items-center gap-1.5 rounded-sm py-3.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
         )}
       >
         <ChevronRight

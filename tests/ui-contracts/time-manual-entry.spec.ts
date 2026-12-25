@@ -84,6 +84,18 @@ test('a second press reads the Berlin day again and saves the Berlin times', asy
   await expect(page.getByRole('alert')).toContainText('Antrag wurde zur Genehmigung eingereicht.');
 });
 
+test('the save button keeps its distance from the last field on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'manual-entry', { stylesheet: true });
+  await page.getByRole('button', { name: 'Zeit nachtragen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Zeit nachtragen', exact: true });
+  const edge = (target: Locator, side: 'top' | 'bottom') =>
+    target.evaluate((element, name) => element.getBoundingClientRect()[name], side);
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  const lastField = dialog.getByRole('group', { name: 'Ausstempeln' });
+  expect((await edge(save, 'top')) - (await edge(lastField, 'bottom'))).toBeGreaterThanOrEqual(8);
+});
+
 for (const timezoneId of ['America/New_York', 'Pacific/Kiritimati']) {
   test.describe(`on a device in ${timezoneId}`, () => {
     test.use({ timezoneId });

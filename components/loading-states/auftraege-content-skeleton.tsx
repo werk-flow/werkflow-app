@@ -31,7 +31,7 @@ export function AuftraegeContentSkeleton() {
       </Skeleton>
     )),
     filterBar: filterBarRow({
-      search: <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-full')} />,
+      search: <Skeleton className="h-11 w-full md:h-9" />,
       toggle: <Skeleton className={cn(BUTTON_VARIANTS.size.default, 'w-10 shrink-0 sm:w-20')} />,
     }),
     entries: <AuftraegeTableSkeleton count={5} showActions />,

@@ -44,7 +44,8 @@ export function StepButton({
       aria-label={step.label}
       className={plainButtonClassName(
         cn(
-          'flex shrink-0 items-center justify-center text-muted-foreground transition-colors',
+          // Its hover stays clear of the ring that a focused, refused frame draws inside its edge.
+          'flex shrink-0 items-center justify-center rounded-md bg-clip-content p-1 text-muted-foreground transition-colors',
           off ? 'cursor-not-allowed' : 'hover:bg-hover hover:text-foreground',
           look,
         ),
@@ -96,7 +97,6 @@ export function FormStepper({
         FIELD_WORKER_TARGET_CLASS,
         formControlClass(disabled, invalid),
         'h-11 gap-0.5 px-0 font-bold text-base md:h-9',
-        (invalid === true || invalid === 'true') && 'border-destructive',
         className,
       )}
     >

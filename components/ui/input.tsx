@@ -47,7 +47,6 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           'placeholder:text-muted-foreground border-input h-9 w-full min-w-0 rounded-md border bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none disabled:pointer-events-none disabled:cursor-not-allowed md:text-sm',
           'focus-field',
           FIELD_WORKER_TARGET_CLASS,
-          'aria-invalid:border-destructive',
           field?.form
             ? [formControlClass(props.disabled, ariaInvalid ?? field.invalid), 'h-11 md:h-9']
             : 'disabled:opacity-50',

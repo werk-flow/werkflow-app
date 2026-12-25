@@ -374,3 +374,23 @@ export function FormGroupBody({ primary, ...group }: FormGroupProps & { primary:
     <div aria-busy={loading || undefined}>{content}</div>
   );
 }
+
+/** A small action inside a field's helper text, on a line of its own: a finger's height on the phone. */
+export function FormTextAction({
+  onClick,
+  disabled,
+  children,
+}: Pick<ComponentProps<'button'>, 'onClick' | 'disabled' | 'children'>) {
+  return (
+    <Button
+      type="button"
+      variant="link"
+      size="sm"
+      className="flex px-0 text-xs"
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </Button>
+  );
+}
