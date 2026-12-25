@@ -15,7 +15,11 @@ import {
   readRecordSicknessContract,
 } from './absence-service-boundaries';
 import { readPlannedVisitsContract } from './correction-timeline-boundaries';
-import { readSignatureViewContract, readWorkArtifactDetailContract } from './work-artifact-boundaries';
+import {
+  readSignatureViewContract,
+  readWorkArtifactDetailContract,
+  waitForHeldList,
+} from './work-artifact-boundaries';
 import { readDraftJobAccessContract } from './device-draft-boundaries';
 import { readRequestWorkTargetsContract } from './request-attach-boundaries';
 import {
@@ -97,7 +101,10 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   // The week views read their targets: without them a week owes no overtime.
   if (kind === 'weekly-targets') return readBreakRuleWeekTargetsLive();
   if (kind === 'work-artifact-detail') return readWorkArtifactDetailContract();
-  if (kind === 'work-artifacts') return readDraftJobAccessContract();
+  if (kind === 'work-artifacts') {
+    await waitForHeldList();
+    return readDraftJobAccessContract();
+  }
   if (kind === 'document-view-url') return readSignatureViewContract();
   if (kind === 'own-personnel-actions') {
     window.uiContractAufgaben.ownActionReads += 1;

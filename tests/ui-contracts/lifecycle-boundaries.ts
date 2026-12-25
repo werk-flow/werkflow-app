@@ -100,6 +100,7 @@ declare global {
       | 'sidebar-fit'
       | 'app-shell-skeleton'
       | 'lazy-dialog'
+      | 'lazy-sections'
       | 'clock'
       | 'clock-overview'
       | 'entry-history-admin'

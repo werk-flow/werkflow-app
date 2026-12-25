@@ -1,18 +1,8 @@
 'use client';
 
-import { MoreVertical, Pencil, Trash2 } from 'lucide-react';
-
-import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { getWeeklyScheduleMinutes, WEEKDAY_SHORT_LABELS, type WorkSchedule } from '@/lib/personnel/schedule';
 import { formatDuration } from '@/lib/time-tracking/helpers';
-import { cn, formatGermanDate } from '@/lib/utils';
-import { ValidityPill } from './validity-pill';
+import { VersionListItem, type VersionRowProps } from './version-list-item';
 
 function formatScheduleDays(schedule: WorkSchedule): string {
   const parts: string[] = [];
@@ -30,63 +20,14 @@ function formatHoursShort(minutes: number): string {
   return `${hours.toLocaleString('de-DE', { maximumFractionDigits: 2 })} Std.`;
 }
 
-type WorkScheduleListItemProps = {
-  schedule: WorkSchedule;
-  isCurrent: boolean;
-  isScheduled: boolean;
-  canEdit: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-};
-
-export function WorkScheduleListItem({
-  schedule,
-  isCurrent,
-  isScheduled,
-  canEdit,
-  onEdit,
-  onDelete,
-}: WorkScheduleListItemProps) {
+export function WorkScheduleListItem({ schedule, ...row }: VersionRowProps & { schedule: WorkSchedule }) {
   return (
-    <li className={cn('rounded-md border px-3 py-2.5', isCurrent && 'bg-panel')}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium">
-              {formatDuration(getWeeklyScheduleMinutes(schedule))} pro Woche
-            </span>
-            <ValidityPill isCurrent={isCurrent} isScheduled={isScheduled} />
-          </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Gültig ab {formatGermanDate(schedule.validFrom)} · {formatScheduleDays(schedule)}
-          </p>
-          {schedule.note && <p className="mt-1 text-xs text-muted-foreground">{schedule.note}</p>}
-        </div>
-        {canEdit && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                label={`Aktionen für Wochenplan ab ${formatGermanDate(schedule.validFrom)}`}
-                className="shrink-0"
-              >
-                <MoreVertical className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={onEdit}>
-                <Pencil className="size-4" />
-                Bearbeiten
-              </DropdownMenuItem>
-              <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={onDelete}>
-                <Trash2 className="size-4" />
-                Löschen
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-    </li>
+    <VersionListItem
+      {...row}
+      version={schedule}
+      subject="Wochenplan ab"
+      title={`${formatDuration(getWeeklyScheduleMinutes(schedule))} pro Woche`}
+      details={formatScheduleDays(schedule)}
+    />
   );
 }

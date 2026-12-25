@@ -1,27 +1,20 @@
 'use client';
 
 import type { ActionFailure } from '@/lib/action-result';
+import { MapPin } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import { ClientSelectWithCreate } from '@/components/auftraege/shared/client-select-with-create';
-import { Button } from '@/components/ui/button';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-layout';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogContent,
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { keepFocusOffSubmit } from '@/lib/ui/submit-focus';
 import { parseIsoLocalDate } from '@/lib/utils';
 import {
   useMaintenanceCoverageForm,
@@ -53,8 +46,8 @@ const ALL_SITES_LABEL = 'Alle Einsatzorte des Kunden';
 function CoverageAssignmentFields({ form }: { form: CoverageForm }): ReactElement {
   const { clientId, setClientId, siteId, setSiteId, client, clientOption, clientError } = form;
   return (
-    <>
-      <Field label="Kunde" htmlFor="coverage-client" required error={clientError}>
+    <FormPair>
+      <Field density="form" label="Kunde" htmlFor="coverage-client" required error={clientError}>
         <ClientSelectWithCreate
           value={clientId}
           onValueChange={(value) => {
@@ -63,8 +56,9 @@ function CoverageAssignmentFields({ form }: { form: CoverageForm }): ReactElemen
           }}
         />
       </Field>
-      <Field label="Einsatzort" htmlFor="coverage-site">
+      <Field density="form" label="Einsatzort" htmlFor="coverage-site">
         <SearchableSelect
+          icon={MapPin}
           value={siteId}
           onChange={setSiteId}
           options={(client?.sites ?? [])
@@ -80,7 +74,7 @@ function CoverageAssignmentFields({ form }: { form: CoverageForm }): ReactElemen
           noneLabel={ALL_SITES_LABEL}
         />
       </Field>
-    </>
+    </FormPair>
   );
 }
 
@@ -89,35 +83,39 @@ function CoverageDateFields({ form }: { form: CoverageForm }): ReactElement {
   const { renewalDate, setRenewalDate, reviewDueDate, setReviewDueDate } = form;
   return (
     <>
-      <Field label="Gültig ab" htmlFor="coverage-valid-from">
-        <DatePicker
-          ariaLabel="Gültig ab"
-          value={parseIsoLocalDate(validFrom)}
-          onChange={(value) => setValidFrom(value ? formatBerlinLocalDate(value) : '')}
-        />
-      </Field>
-      <Field label="Gültig bis" htmlFor="coverage-valid-until">
-        <DatePicker
-          ariaLabel="Gültig bis"
-          value={parseIsoLocalDate(validUntil)}
-          onChange={(value) => setValidUntil(value ? formatBerlinLocalDate(value) : '')}
-        />
-      </Field>
-      <Field label="Kündigungsfrist prüfen am" htmlFor="coverage-notice">
-        <DatePicker
-          ariaLabel="Kündigungsfrist prüfen am"
-          value={parseIsoLocalDate(noticeDate)}
-          onChange={(value) => setNoticeDate(value ? formatBerlinLocalDate(value) : '')}
-        />
-      </Field>
-      <Field label="Verlängerung am" htmlFor="coverage-renewal">
-        <DatePicker
-          ariaLabel="Verlängerung am"
-          value={parseIsoLocalDate(renewalDate)}
-          onChange={(value) => setRenewalDate(value ? formatBerlinLocalDate(value) : '')}
-        />
-      </Field>
-      <Field label="Interne Wiedervorlage" htmlFor="coverage-review" className="sm:col-span-2">
+      <FormPair>
+        <Field density="form" label="Gültig ab" htmlFor="coverage-valid-from">
+          <DatePicker
+            ariaLabel="Gültig ab"
+            value={parseIsoLocalDate(validFrom)}
+            onChange={(value) => setValidFrom(value ? formatBerlinLocalDate(value) : '')}
+          />
+        </Field>
+        <Field density="form" label="Gültig bis" htmlFor="coverage-valid-until">
+          <DatePicker
+            ariaLabel="Gültig bis"
+            value={parseIsoLocalDate(validUntil)}
+            onChange={(value) => setValidUntil(value ? formatBerlinLocalDate(value) : '')}
+          />
+        </Field>
+      </FormPair>
+      <FormPair>
+        <Field density="form" label="Kündigungsfrist prüfen am" htmlFor="coverage-notice">
+          <DatePicker
+            ariaLabel="Kündigungsfrist prüfen am"
+            value={parseIsoLocalDate(noticeDate)}
+            onChange={(value) => setNoticeDate(value ? formatBerlinLocalDate(value) : '')}
+          />
+        </Field>
+        <Field density="form" label="Verlängerung am" htmlFor="coverage-renewal">
+          <DatePicker
+            ariaLabel="Verlängerung am"
+            value={parseIsoLocalDate(renewalDate)}
+            onChange={(value) => setRenewalDate(value ? formatBerlinLocalDate(value) : '')}
+          />
+        </Field>
+      </FormPair>
+      <Field density="form" label="Interne Wiedervorlage" htmlFor="coverage-review">
         <DatePicker
           ariaLabel="Interne Wiedervorlage"
           value={parseIsoLocalDate(reviewDueDate)}
@@ -130,7 +128,7 @@ function CoverageDateFields({ form }: { form: CoverageForm }): ReactElement {
 
 function CoverageStatusField({ form }: { form: CoverageForm }): ReactElement {
   return (
-    <Field label="Status" htmlFor="coverage-status" className="sm:col-span-2">
+    <Field density="form" label="Status" htmlFor="coverage-status">
       <Select
         value={form.status}
         onValueChange={(value) => {
@@ -172,60 +170,54 @@ export function MaintenanceCoverageDialog({
   const { reference, setReference, description, setDescription, operationalNote, setOperationalNote } = form;
   const { error, isPending, submit } = form;
 
+  const fields = (
+    <>
+      <CoverageAssignmentFields form={form} />
+      <Field density="form" label="Vertragsnummer im Altsystem (optional)" htmlFor="coverage-reference">
+        <Input maxLength={160} value={reference} onChange={(event) => setReference(event.target.value)} />
+      </Field>
+      <Field density="form" label="Beschreibung (optional)" htmlFor="coverage-description">
+        <Textarea
+          maxLength={5000}
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+        />
+      </Field>
+      <CoverageStatusField form={form} />
+      <CoverageDateFields form={form} />
+      <Field density="form" label="Operativer Hinweis" htmlFor="coverage-note">
+        <Textarea
+          maxLength={5000}
+          value={operationalNote}
+          onChange={(event) => setOperationalNote(event.target.value)}
+          placeholder="Nur bestätigte Hinweise, keine vermutete Kostenübernahme"
+        />
+      </Field>
+    </>
+  );
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent size="2xl">
-        <DialogHeader>
-          <DialogTitle>Wartungsvertrag erfassen</DialogTitle>
-          <DialogDescription>
-            Halte nur sichere Vertrags- und Fristdaten fest. Eine Verknüpfung bedeutet keine automatische
-            Aussage über Kosten oder Gewährleistung.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (!isPending) submit();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
-        >
-          <DialogBody>
-            <div className="grid gap-4 py-2 sm:grid-cols-2">
-              <CoverageAssignmentFields form={form} />
-              <Field
-                label="Vertragsnummer im Altsystem (optional)"
-                htmlFor="coverage-reference"
-                className="sm:col-span-2"
-              >
-                <Input value={reference} onChange={(event) => setReference(event.target.value)} />
-              </Field>
-              <Field label="Beschreibung (optional)" htmlFor="coverage-description" className="sm:col-span-2">
-                <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
-              </Field>
-              <CoverageStatusField form={form} />
-              <CoverageDateFields form={form} />
-              <Field label="Operativer Hinweis" htmlFor="coverage-note" className="sm:col-span-2">
-                <Textarea
-                  value={operationalNote}
-                  onChange={(event) => setOperationalNote(event.target.value)}
-                  placeholder="Nur bestätigte Hinweise, keine vermutete Kostenübernahme"
-                />
-              </Field>
-            </div>
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              Vertrag speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Wartungsvertrag erfassen"
+      description="Halte nur sichere Vertrags- und Fristdaten fest. Eine Verknüpfung bedeutet keine automatische Aussage über Kosten oder Gewährleistung."
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          onSubmit(event) {
+            submit();
+            // The caller's pending row takes over and this dialog is already closing.
+            if (onSubmitted) return;
+            keepFocusOffSubmit(event.currentTarget, 'coverage-note');
+          },
+          submit: { label: 'Vertrag speichern', pending: isPending },
+          error,
+        },
+      }}
+    />
   );
 }

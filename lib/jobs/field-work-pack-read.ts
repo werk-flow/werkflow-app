@@ -135,7 +135,7 @@ async function readOwnWorkPackMaterial(context: ActionContext, jobId: string) {
   return { takes, uses };
 }
 
-function projectOwnWorkPackMaterial(
+function projectWorkPackMaterial(
   material: Extract<WorkPackSources['materialLinesResult'], { success: true }>,
   bookings: Awaited<ReturnType<typeof readOwnWorkPackMaterial>>,
 ): FieldWorkPack['materialLines'] {
@@ -166,6 +166,13 @@ function projectOwnWorkPackMaterial(
       takenQuantity: quantities.get(line.id)?.taken ?? 0,
       usedQuantity: quantities.get(line.id)?.used ?? 0,
       returnedQuantity: quantities.get(line.id)?.returned ?? 0,
+      jobTakenQuantity: line.takenQuantity,
+      jobUsedQuantity: line.usedQuantity,
+      jobReturnedQuantity: line.returnedQuantity,
+      preferredLocation:
+        line.preferredLocationId && line.preferredLocationName !== null
+          ? { id: line.preferredLocationId, name: line.preferredLocationName }
+          : null,
     })),
     overflow: material.lines.length > FIELD_WORK_PACK_LIST_LIMIT,
   };
@@ -210,7 +217,7 @@ function projectWorkPackLists(
         title: artifact.currentRevision.title,
       })),
     ),
-    materialLines: projectOwnWorkPackMaterial(material, bookings),
+    materialLines: projectWorkPackMaterial(material, bookings),
     ownTime: boundWorkPackList(
       time.entries
         .filter((entry) => entry.userId === userId)

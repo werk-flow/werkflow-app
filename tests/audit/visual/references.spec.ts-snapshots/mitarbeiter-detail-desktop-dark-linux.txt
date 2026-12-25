@@ -71,15 +71,13 @@ Notizen
 Beschäftigung
 Kondition hinzufügen
 Noch keine Angaben zur Beschäftigung.
-Konditionen gelten ab ihrem Datum und ändern rückwirkend nichts an früheren Zeiträumen. Trag die erste über „Kondition hinzufügen“ ein.
+Konditionen gelten ab ihrem Datum und ändern rückwirkend nichts an früheren Zeiträumen. Trag die erste Kondition über „Hinzufügen“ ein.
 Arbeitszeitmodell
 Wochenplan hinzufügen
-56 Std.
-pro Woche
-Aktuell
 Gültig ab
 12.01.2026
-·
+56 Std. pro Woche
+Aktuell
 Mo 8 Std. · Di 8 Std. · Mi 8 Std. · Do 8 Std. · Fr 8 Std. · Sa 8 Std. · So 8 Std.
 Krankmeldungen
 Krankmeldung erfassen
