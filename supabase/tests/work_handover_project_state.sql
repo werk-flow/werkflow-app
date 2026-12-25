@@ -44,7 +44,7 @@ begin
   insert into public.documents (
     id, organization_id, display_name, original_file_name, size_bytes, storage_path, uploaded_by
   ) values (
-    v_project, v_org, 'Prüfprotokoll', 'pruefprotokoll.pdf', 1,
+    v_project, v_org, 'Prüfprotokoll ' || v_project, 'pruefprotokoll.pdf', 1,
     v_org::text || '/' || v_project::text || '/pruefprotokoll.pdf', v_admin
   );
   insert into public.document_links (organization_id, document_id, project_id, created_by)
@@ -95,7 +95,7 @@ begin
     p_document_id => gen_random_uuid(), p_document_link_id => gen_random_uuid(),
     p_storage_path => p_org::text || '/work-handover-packages/' || v_release
       || '/sql-test-v1-' || repeat('b', 64) || '.html',
-    p_file_name => 'uebergabe.html', p_size_bytes => 1,
+    p_file_name => 'uebergabe-' || v_release || '.html', p_size_bytes => 1,
     p_renderer_version => 'sql-test-v1', p_content_hash => repeat('b', 64));
 end;
 $$;
@@ -129,7 +129,7 @@ create function pg_temp.expect(p_label text, p_actual text, p_expected text) ret
 language plpgsql as $$
 begin
   if p_actual is distinct from p_expected then
-    raise exception '%: expected %, got %', p_label, coalesce(p_expected, 'no refusal'), coalesce(p_actual, 'no refusal');
+    raise exception '%: expected %, got %', p_label, coalesce(p_expected, 'nothing'), coalesce(p_actual, 'nothing');
   end if;
 end;
 $$;
@@ -139,6 +139,7 @@ $$;
 do $$
 declare
   v_case record;
+  v_project uuid;
 begin
   for v_case in select * from (values
     ('every job handed over', null, null, '{handed_over,handed_over}', 'execution_complete'),
@@ -151,15 +152,21 @@ begin
     ('complete and cancelled jobs', null, null, '{execution_complete,cancelled}', 'execution_complete'),
     ('one job interrupted, the others not started', null, null, '{interrupted,not_started}', 'interrupted')
   ) cases(label, own_state, old_status, job_states, expected) loop
+    -- A statement of its own: the rule is stable and reads what stood before its statement.
+    v_project := pg_temp.make_project(v_case.own_state::public.work_execution_state,
+      v_case.old_status::public.project_status, v_case.job_states::public.work_execution_state[]);
     perform pg_temp.expect('state with ' || v_case.label,
-      app_private.resolve_project_execution_state(pg_temp.make_project(
-        v_case.own_state::public.work_execution_state, v_case.old_status::public.project_status,
-        v_case.job_states::public.work_execution_state[]))::text,
-      v_case.expected);
+      app_private.resolve_project_execution_state(v_project)::text, v_case.expected);
   end loop;
 end;
 $$;
 
+grant execute on function
+  pg_temp.make_project(public.work_execution_state, public.project_status, public.work_execution_state[]),
+  pg_temp.save_draft(uuid, uuid, uuid), pg_temp.release(uuid, uuid, uuid), pg_temp.withdraw(uuid, uuid, uuid),
+  pg_temp.return_for_correction(uuid, uuid, uuid), pg_temp.refusal(text, uuid, uuid, uuid),
+  pg_temp.expect(text, text, text)
+to service_role;
 set local role service_role;
 
 -- Which project takes a draft. A refused one keeps no package.
