@@ -3,6 +3,7 @@ Rechnungen
 Großhändler
 Kalender
 Zeiterfassung
+Mitarbeiter
 Zeiterfassung
 Definiert Regeln für Zeitbuchungen, Pausen und Freigabeprozesse.
 Gilt für Haustechnik Krämer GmbH

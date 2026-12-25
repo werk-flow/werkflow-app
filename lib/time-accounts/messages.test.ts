@@ -142,6 +142,22 @@ describe('period page live tables', () => {
     expect(TIME_PERIOD_DETAIL_LIVE_TABLES).toContain('time_periods');
   });
 
+  test('the list re-reads when the hint of a closed month can change', () => {
+    // An absence changed after the close, the rule assigned to the person and a
+    // new version of a rule each add or lift the hint (werk-flow/werkflow-planning#1076).
+    for (const table of [
+      'vacation_requests',
+      'sickness_reports',
+      'time_account_policy_assignments',
+      'time_account_policies',
+    ] as const)
+      expect(TIME_PERIOD_LIST_LIVE_TABLES).toContain(table);
+  });
+
+  test('the detail names every table once', () => {
+    expect(new Set(TIME_PERIOD_DETAIL_LIVE_TABLES).size).toBe(TIME_PERIOD_DETAIL_LIVE_TABLES.length);
+  });
+
   test('the detail re-reads when a blocking session starts or ends', () => {
     expect(TIME_PERIOD_DETAIL_LIVE_TABLES).toContain('time_sessions');
   });
