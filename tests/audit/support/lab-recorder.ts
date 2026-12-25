@@ -261,28 +261,27 @@ async function readPageMoment(page: Page): Promise<PageMoment> {
   );
 }
 
-/** The request that still moves; null once none is in flight and none started or finished for QUIET_MS. */
-function movingRequest(network: LabNetwork): string | null {
-  const inFlight = network.inFlight();
-  if (inFlight.length) return `in flight: ${inFlight.join(', ')}`;
-  return network.quietForMs() >= QUIET_MS ? null : 'recent request';
-}
-
-/** What moved while an end of the step was taken. A refresh is marked before it is counted and sends its request. */
-function movingAt(moment: PageMoment, network: LabNetwork): string | null {
-  return moment.refreshing ? 'a live read or route refresh is queued or running' : movingRequest(network);
+/**
+ * What moved while an end of the step was taken, after the network's `quietActivity`. A refresh is
+ * marked before it is counted and sends its request. Elapsed quiet cannot tell: the gateway mark may
+ * take longer than QUIET_MS.
+ */
+function movedSince(quietActivity: number, moment: PageMoment, network: LabNetwork): string | null {
+  if (moment.refreshing) return 'a live read or route refresh is queued or running';
+  return network.activity() === quietActivity ? null : 'a request while the end of the step was taken';
 }
 
 /**
- * Takes one end of a step on a quiet page: settled, and no moving request. Taking it needs several
- * round trips, so `take` says whether something moved meanwhile. If so, the page settles again and
- * the end is taken anew: a live refresh, its request and its gateway reads fall on one side together.
+ * Takes one end of a step on a quiet page: settled, nothing in flight, and no request started or
+ * finished for QUIET_MS. Taking it needs several round trips, so `take` says what moved meanwhile.
+ * If something did, the page settles again and the end is taken anew: a live refresh, its request and
+ * its gateway reads fall on one side together.
  * A page that never stays quiet is a finding.
  */
 async function takeWhenQuiet<Taken extends { moving: string | null }>(
   session: LabSession,
   liveShell: boolean,
-  take: () => Promise<Taken>,
+  take: (quietActivity: number) => Promise<Taken>,
 ): Promise<Taken> {
   const { page, network } = session;
   const clean: { taken: Taken | null } = { taken: null };
@@ -291,12 +290,14 @@ async function takeWhenQuiet<Taken extends { moving: string | null }>(
       async () => {
         if (liveShell) await settleLiveShell(page);
         await settled(page);
-        const request = movingRequest(network);
-        if (request) return request;
+        const inFlight = network.inFlight();
+        if (inFlight.length) return `in flight: ${inFlight.join(', ')}`;
+        if (network.quietForMs() < QUIET_MS) return 'recent request';
+        const quietActivity = network.activity();
         await page.evaluate(
           () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
         );
-        const taken = await take();
+        const taken = await take(quietActivity);
         if (taken.moving) return taken.moving;
         clean.taken = taken;
         return 'quiet';
@@ -359,18 +360,18 @@ export async function recordLabStep(
     throw new Error(`${stepId} is registered for another role, viewport or CPU profile than this session.`);
   const { page, network, cdp, backend } = session;
   const loaded = page.url() !== 'about:blank';
-  const takeStart = async () => {
+  const takeStart = async (quietActivity: number) => {
     const mark = await backend.mark(`${stepId}-start-${Date.now()}`);
     const engine = await engineCounts(cdp);
     await resetLabProbe(page);
     await resetShifts(page);
     const moment = await readPageMoment(page);
-    const moving = loaded ? movingAt(moment, network) : null;
+    const moving = movedSince(quietActivity, moment, network);
     // Directly after the page call: a refresh queued since then waits out REALTIME_DEBOUNCE_MS first.
     if (!moving) network.reset();
     return { moving, mark, engine, moment };
   };
-  const start = loaded ? await takeWhenQuiet(session, true, takeStart) : await takeStart();
+  const start = loaded ? await takeWhenQuiet(session, true, takeStart) : await takeStart(network.activity());
   let documents = 0;
   const onDocument = (): void => {
     documents += 1;
@@ -390,12 +391,12 @@ export async function recordLabStep(
   // after join, past QUIET_MS, and only then starts the join catch-up. Every
   // lab route renders in the app shell, whose live shell the start of the
   // next step settles too; a document without one fails this wait.
-  const end = await takeWhenQuiet(session, documents > 0, async () => {
+  const end = await takeWhenQuiet(session, documents > 0, async (quietActivity) => {
     const engine = await engineCounts(cdp);
     const moment = await readPageMoment(page);
     const traffic = network.read();
     const mark = await backend.mark(`${stepId}-end-${Date.now()}`);
-    return { moving: movingAt(moment, network), engine, moment, traffic, mark };
+    return { moving: movedSince(quietActivity, moment, network), engine, moment, traffic, mark };
   });
   page.off('domcontentloaded', onDocument);
   // A dialog opened before the live shell settled holds the views' catch-up;

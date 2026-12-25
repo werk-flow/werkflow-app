@@ -276,12 +276,13 @@ function plantLabRun(): { directory: string; remove: () => void } {
   };
 }
 
-type RefreshAt = 'start mark' | 'end engine counts' | 'end mark';
+type RefreshAt = 'start mark' | 'slow start mark' | 'end engine counts' | 'slow end mark';
 
 /**
  * Records a lab step that does nothing, on a page with the app's real live refresh, and returns its
  * counts. At the named point of the recorder the live channel is confirmed a second time, so the page
- * reads its route again; one route read costs one gateway request.
+ * reads its route again; one route read costs one gateway request. A slow mark returns once that read
+ * is over and the network has been quiet as long as the recorder asks for.
  */
 async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<string, number>> {
   const step = getLabStep('lab.office.entry-open');
@@ -321,6 +322,7 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
   });
 
   let reached = false;
+  let quietDuringMark = 0;
   const reach = async (point: RefreshAt): Promise<void> => {
     if (reached || point !== refreshAt) return;
     reached = true;
@@ -332,7 +334,10 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
       window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
       return counted;
     });
-    if (point === 'end mark') await expect.poll(() => reads(gateway).length).toBe(2);
+    if (!point.startsWith('slow')) return;
+    await expect.poll(() => reads(gateway).length).toBe(2);
+    await expect.poll(() => network.inFlight()).toEqual([]);
+    quietDuringMark = 2_000;
   };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
@@ -352,12 +357,19 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
         role: step.role,
         viewport: step.viewport,
         cpuThrottle: step.cpuThrottle,
-        network,
+        network: { ...network, quietForMs: () => network.quietForMs() + quietDuringMark },
         cdp,
         backend: {
           mark: async (label) => {
-            await reach(label.includes('-start-') ? 'start mark' : 'end mark');
-            return gateway.push(label) - 1;
+            // The window is as wide as a slow mark can make it: first at the start, last at the end.
+            if (!label.includes('-start-')) {
+              await reach('slow end mark');
+              return gateway.push(label) - 1;
+            }
+            const line = gateway.push(label) - 1;
+            await reach('start mark');
+            await reach('slow start mark');
+            return line;
           },
           requestsBetween: (from, to) => ({
             own: reads(gateway.slice(from + 1, to)),
@@ -387,18 +399,18 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
   }
 }
 
-test('a live refresh between the quiet page and the start of a lab step stays outside the step', async ({
-  page,
-}) => {
-  expect(await recordIdleStep(page, 'start mark')).toEqual({
-    requests: 0,
-    routeRenders: 0,
-    echoRenders: 0,
-    backendRequests: 0,
+for (const refreshAt of ['start mark', 'slow start mark'] as const) {
+  test(`a live refresh at the ${refreshAt} of a lab step stays outside the step`, async ({ page }) => {
+    expect(await recordIdleStep(page, refreshAt)).toEqual({
+      requests: 0,
+      routeRenders: 0,
+      echoRenders: 0,
+      backendRequests: 0,
+    });
   });
-});
+}
 
-for (const refreshAt of ['end engine counts', 'end mark'] as const) {
+for (const refreshAt of ['end engine counts', 'slow end mark'] as const) {
   test(`a live refresh at the ${refreshAt} of a lab step counts with its request and its gateway read`, async ({
     page,
   }) => {
