@@ -344,6 +344,20 @@ begin
 end;
 $$;
 
+-- When the purge is due it spares the photo the case holds and takes what is left of the upload.
+do $$
+declare
+  v_claimed text[];
+begin
+  update public.storage_purge_queue set purge_after = now() where organization_id = '12760000-0000-4000-8000-000000000010';
+  select array_agg(claimed.storage_path) into v_claimed from public.claim_storage_purge(100000) claimed
+  where claimed.organization_id = '12760000-0000-4000-8000-000000000010';
+  if v_claimed is distinct from array['12760000-0000-4000-8000-000000000010/staging/12770000-0000-4000-8000-000000000001'] then
+    raise exception 'the purge takes a stored photo or leaves its upload: %', v_claimed;
+  end if;
+end;
+$$;
+
 -- A photo is refused through a dead link, another organization's id, another path and an unknown topic; none of it
 -- changes the case. The link of another case reaches no photo of this one.
 select pg_temp.expect_refusal('a photo through an unknown link',

@@ -34,7 +34,7 @@ create table public.photo_case_files (
   ),
   foreign key (case_id, organization_id) references public.photo_cases (id, organization_id) on delete cascade
 );
-create index photo_case_files_organization_idx on public.photo_case_files (organization_id);
+create index photo_case_files_organization_case_idx on public.photo_case_files (organization_id, case_id);
 
 alter table public.photo_case_files enable row level security;
 revoke all on public.photo_case_files from public, anon, authenticated, service_role;

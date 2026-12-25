@@ -1,8 +1,5 @@
-import { expect, mock, test } from 'bun:test';
-import { customerActorLabel, customerUploaderLabel } from './customer-document';
-
-mock.module('server-only', () => ({}));
-const { withoutFalseUploader } = await import('@/lib/org-export/data-part');
+import { expect, test } from 'bun:test';
+import { clearFalseUploaders, customerActorLabel, customerUploaderLabel } from './customer-document';
 
 const MEMBER = '30000000-0000-4000-8000-000000000001';
 const photo = { metadata: { photoCaseId: 'case' }, copiedFromDocumentId: null, currentVersionNumber: 1 };
@@ -40,9 +37,7 @@ test('the export names no member as the uploader of a photo a customer sent', ()
     { document_id: 'renewed', version_number: 1, uploaded_by: MEMBER },
     { document_id: 'letter', version_number: 1, uploaded_by: MEMBER },
   ];
-  withoutFalseUploader(
-    new Map([['documents', documents] as const, ['document_versions', versions] as const]),
-  );
+  clearFalseUploaders(documents, versions);
   expect(documents.map(({ uploaded_by }) => uploaded_by)).toEqual([null, MEMBER, MEMBER, MEMBER]);
   expect(versions.map(({ uploaded_by }) => uploaded_by)).toEqual([null, MEMBER]);
 });
