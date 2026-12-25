@@ -28,10 +28,13 @@ function retryRefusal(error: unknown, limits: number): Wait & { limits: number }
   const { status, code, retryAfterSeconds } = error;
   const limit = status === 429 && (code === 'member_limit_reached' || code === 'limit_reached');
   const shortage = status === 503 && (code === 'no_ready_machine' || code === 'out_of_capacity');
+  // "Your box could not start": Boat asks for another try after two minutes. It comes in spells of some
+  // minutes in which other starts still pass, so only the queue's own time limit ends the tries.
+  const broken = status === 503 && code === 'service_unavailable';
   if (limit) {
     if (++limits >= 3) throw error;
-  } else if (!shortage && !(status === 429 && code === 'rate_limited')) throw error;
-  const seconds = Math.max(limit ? 60 : 5, retryAfterSeconds);
+  } else if (!shortage && !broken && !(status === 429 && code === 'rate_limited')) throw error;
+  const seconds = Math.max(broken ? 120 : limit ? 60 : 5, retryAfterSeconds);
   return {
     limits,
     reason: `Boat answered ${status} ${code}, retry in ${seconds} s`,

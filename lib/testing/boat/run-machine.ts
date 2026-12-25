@@ -4,6 +4,7 @@ import { hostname } from 'node:os';
 import type { BoatClient } from './boat-api';
 import { type Machine, createMachine, deleteMachine, machineUsage } from './boat-machine';
 import { boatRunStart, recordBoatRun } from './boat-runs';
+import type { BoatUnavailable } from './boat-unavailable';
 import type { StartQueue } from './start-queue';
 
 /** A machine's whole life: Boat stops it, and without snapshots erases it, this long after its creation. */
@@ -101,4 +102,20 @@ export async function withMachine<T>(
   }
   signal.throwIfAborted();
   return returned.result;
+}
+
+/**
+ * Some Boat machines read their disk many times slower than others, so a setup that ran out of time
+ * gets one more machine before the run gives Boat up (werk-flow/werkflow-planning#1264).
+ */
+export async function withSecondMachine<T>(
+  log: (line: string) => void,
+  attempt: () => Promise<T | 'setup timed out'>,
+): Promise<T | BoatUnavailable> {
+  const first = await attempt();
+  if (first !== 'setup timed out') return first;
+  log('Setup ran out of time on this machine; the run starts once more on a new one.');
+  const second = await attempt();
+  if (second !== 'setup timed out') return second;
+  return { unavailable: 'the setup ran out of time on two Boat machines.' };
 }
