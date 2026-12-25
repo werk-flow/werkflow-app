@@ -26,6 +26,8 @@ begin
       case when not v_is_read then p_values
         when p_values ? 'supplier_id' then jsonb_build_object('supplier_id', p_values -> 'supplier_id') end,
       p_duplicate_of_ids, p_duplicate_reason));
+  if not v_first then
+    select e.supplier_invoice_id into strict v_id from public.supplier_invoice_events e
     where e.organization_id = p_organization_id and e.attempt_key = p_attempt_key;
     return v_id;
   end if;
@@ -47,6 +49,7 @@ begin
     p_value_source, p_values, p_duplicate_of_ids, p_duplicate_reason, p_document_id, p_content_hash);
   return v_id;
 exception when data_exception then raise exception 'invalid_input';
+end $$;
 revoke all on function public.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text)
   from public, anon, authenticated;
 grant execute on function public.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text)
