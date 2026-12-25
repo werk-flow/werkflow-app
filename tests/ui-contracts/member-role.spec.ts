@@ -84,6 +84,14 @@ test('a downgrade from the list menu applies at once', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText(refusal);
 });
 
+test('a long reason for a day without target wraps inside the row on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'member-role', { stylesheet: true });
+  const day = page.getByRole('region', { name: 'Tagesfortschritt', exact: true });
+  await expect(day.getByText(/^Betriebsruhe \(/)).toBeVisible();
+  expect(await day.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+});
+
 test('an escalation from the detail header menu waits for the confirmation', async ({ page }) => {
   const trigger = page
     .getByRole('region', { name: 'Detailkopf', exact: true })

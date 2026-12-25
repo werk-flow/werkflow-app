@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ContactRound } from 'lucide-react';
 
-import { ListRow } from '@/components/ui/list-row';
+import { ListResultRow } from '@/components/shared/list-rows';
+import { SectionTitle } from '@/components/shared/section-title';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AccessStateBadge, EmploymentStateBadge } from '@/components/mitarbeiter/personnel-state-badges';
 import {
@@ -15,8 +16,7 @@ import {
   getEmploymentState,
 } from '@/lib/personnel/types';
 import type { PersonnelListEntry } from '@/lib/personnel/record-read-actions';
-import { formatGermanDate } from '@/lib/utils';
-import { SectionTitle } from '@/components/shared/section-title';
+import { formatBerlin, formatGermanDate } from '@/lib/utils';
 
 interface PersonnelRecordsSectionProps {
   entries: PersonnelListEntry[];
@@ -43,37 +43,74 @@ function sortPersonnelRecordEntries(
   });
 }
 
-function PersonnelRecordCards({ entries, profileNames }: PersonnelRecordsSectionProps) {
+/** What one record's row shows; the table and the phone list place the same parts. */
+function personnelRow(
+  { record, hasPendingInvite, currentCondition }: PersonnelListEntry,
+  profileName: string | undefined,
+) {
+  return {
+    id: record.id,
+    href: `/mitarbeiter/${record.id}`,
+    name: formatEmployeeRecordName(record, profileName),
+    number: record.employeeNumber,
+    state: <EmploymentStateBadge state={getEmploymentState(record)} />,
+    access: <AccessStateBadge state={getAccessState(record, hasPendingInvite)} />,
+    type: currentCondition && EMPLOYMENT_TYPE_LABELS[currentCondition.employmentType],
+    entryDate: record.entryDate,
+    exitDate: record.exitDate,
+  };
+}
+
+type PersonnelRow = ReturnType<typeof personnelRow>;
+
+function PersonnelPhoneRow({ row }: { row: PersonnelRow }) {
+  const dates = [
+    row.entryDate && `Eintritt: ${formatBerlin(row.entryDate, 'shortYearDate')}`,
+    row.exitDate && `Austritt: ${formatBerlin(row.exitDate, 'shortYearDate')}`,
+  ];
   return (
-    <div className="space-y-2 md:hidden">
-      {entries.map(({ record, hasPendingInvite }) => {
-        const name = formatEmployeeRecordName(record, profileNames[record.id]);
-        return (
-          // A real link so keyboard, middle-click, and copy-link work.
-          <ListRow key={record.id} asChild interactive>
-            <Link href={`/mitarbeiter/${record.id}`} aria-label={`Personalakte öffnen: ${name}`}>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-medium">{name}</p>
-                  {record.employeeNumber && (
-                    <span className="shrink-0 text-xs text-muted-foreground">{record.employeeNumber}</span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <EmploymentStateBadge state={getEmploymentState(record)} />
-                  <AccessStateBadge state={getAccessState(record, hasPendingInvite)} />
-                </div>
-                {record.entryDate && (
-                  <p className="text-xs text-muted-foreground">
-                    Eintritt: {formatGermanDate(record.entryDate)}
-                  </p>
-                )}
-              </div>
-            </Link>
-          </ListRow>
-        );
-      })}
-    </div>
+    <ListResultRow
+      title={row.name}
+      link={{ href: row.href, title: row.name }}
+      status={row.state}
+      subtitle={[row.number, row.type].filter(Boolean).join(' · ')}
+      meta={
+        <>
+          {row.access}
+          <span className="tabular-nums">{dates.filter(Boolean).join(' · ')}</span>
+        </>
+      }
+    />
+  );
+}
+
+function PersonnelTableRow({ row }: { row: PersonnelRow }) {
+  const router = useRouter();
+  const { href } = row;
+  return (
+    <TableRow
+      interactive
+      onClick={() => router.push(href)}
+      {...rowIntentPrefetch(() => router.prefetch(href))}
+    >
+      <TableCell identity className="max-w-0">
+        {/* A real link inside the clickable row for keyboard users and middle-click. */}
+        <Link
+          href={href}
+          title={row.name}
+          onClick={(event) => event.stopPropagation()}
+          className="block truncate rounded-sm font-semibold hover:underline focus-control"
+        >
+          {row.name}
+        </Link>
+        <div className="truncate text-xs tabular-nums text-muted-foreground">{row.number || '—'}</div>
+      </TableCell>
+      <TableCell>{row.state}</TableCell>
+      <TableCell>{row.access}</TableCell>
+      <TableCell>{row.type ?? '—'}</TableCell>
+      <TableCell className="tabular-nums">{formatGermanDate(row.entryDate, { empty: '—' })}</TableCell>
+      <TableCell className="tabular-nums">{formatGermanDate(row.exitDate, { empty: '—' })}</TableCell>
+    </TableRow>
   );
 }
 
@@ -83,80 +120,46 @@ function PersonnelRecordCards({ entries, profileNames }: PersonnelRecordsSection
  * members stay in the members table above.
  */
 export function PersonnelRecordsSection({ entries, profileNames }: PersonnelRecordsSectionProps) {
-  const router = useRouter();
-
   // Hidden while empty: everybody is an active member and stands in the table above.
   if (entries.length === 0) return null;
 
-  const sorted = sortPersonnelRecordEntries(entries, profileNames);
+  const rows = sortPersonnelRecordEntries(entries, profileNames).map((entry) =>
+    personnelRow(entry, profileNames[entry.record.id]),
+  );
 
   return (
-    <section className="mt-6">
-      <div className="mb-2 flex items-center gap-2">
-        <ContactRound className="size-4 text-muted-foreground" />
-        <SectionTitle as="h2">Weiteres Personal</SectionTitle>
-      </div>
-      <p className="mb-3 text-xs text-muted-foreground">
+    <section className="mt-7.5">
+      <SectionTitle
+        as="h2"
+        icon={<ContactRound className="size-4 text-muted-foreground" />}
+        className="mb-1 text-foreground"
+      >
+        Weiteres Personal
+      </SectionTitle>
+      <p className="mb-2.5 text-xs text-muted-foreground">
         Zukünftige und ehemalige Mitarbeiter sowie Personal ohne App-Zugang.
       </p>
-
-      {/* Mobile view - card list */}
-      <PersonnelRecordCards entries={sorted} profileNames={profileNames} />
-
-      {/* Desktop view - table */}
+      <div className="divide-y md:hidden">
+        {rows.map((row) => (
+          <PersonnelPhoneRow key={row.id} row={row} />
+        ))}
+      </div>
       <div className="hidden md:block">
-        <Table>
+        <Table list>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-[22%]">Name</TableHead>
-              <TableHead className="w-[130px]">Personalnummer</TableHead>
-              <TableHead className="w-[140px]">Status</TableHead>
-              <TableHead className="w-[140px]">Zugang</TableHead>
+              <TableHead className="min-w-56">Name</TableHead>
+              <TableHead className="w-36">Status</TableHead>
+              <TableHead className="w-36">Zugang</TableHead>
               <TableHead className="w-40">Beschäftigungsart</TableHead>
-              <TableHead className="w-[120px]">Eintritt</TableHead>
-              <TableHead className="w-[120px]">Austritt</TableHead>
+              <TableHead className="w-28">Eintritt</TableHead>
+              <TableHead className="w-28">Austritt</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sorted.map(({ record, hasPendingInvite, currentCondition }) => {
-              const name = formatEmployeeRecordName(record, profileNames[record.id]);
-              return (
-                <TableRow
-                  key={record.id}
-                  interactive
-                  onClick={() => router.push(`/mitarbeiter/${record.id}`)}
-                  {...rowIntentPrefetch(() => router.prefetch(`/mitarbeiter/${record.id}`))}
-                >
-                  <TableCell className="max-w-0">
-                    {/* Real link inside the clickable row for keyboard users,
-                        middle-click, and Cmd+Click. */}
-                    <Link
-                      href={`/mitarbeiter/${record.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="block truncate rounded-sm font-medium focus-control"
-                    >
-                      {name}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{record.employeeNumber || '—'}</TableCell>
-                  <TableCell>
-                    <EmploymentStateBadge state={getEmploymentState(record)} />
-                  </TableCell>
-                  <TableCell>
-                    <AccessStateBadge state={getAccessState(record, hasPendingInvite)} />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {currentCondition ? EMPLOYMENT_TYPE_LABELS[currentCondition.employmentType] : '—'}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {record.entryDate ? formatGermanDate(record.entryDate) : '—'}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {record.exitDate ? formatGermanDate(record.exitDate) : '—'}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
+            {rows.map((row) => (
+              <PersonnelTableRow key={row.id} row={row} />
+            ))}
           </TableBody>
         </Table>
       </div>
