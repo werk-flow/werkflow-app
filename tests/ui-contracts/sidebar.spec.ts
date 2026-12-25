@@ -529,9 +529,12 @@ test('unsaved entries and the scroll position survive a change between a page wi
 
   await area('Profil').click();
   await expect(title).toHaveText('Einstellungen');
+  // The tapped link is a new element in the other frame and keeps the keyboard's place.
+  await expect(area('Profil')).toBeFocused();
   await firstName.fill('Mara');
   await area(JOBS).click();
   await expect(title).toHaveText(JOBS);
+  await expect(area(JOBS)).toBeFocused();
   await expect(jobNumber).not.toBeChecked();
   await expect(days).toHaveValue('30');
   expect(await scrolled()).toBe(90);

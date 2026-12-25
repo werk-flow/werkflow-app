@@ -55,8 +55,8 @@ const mounted: { pathname: string | null; strip: HTMLElement | null; title: HTML
   strip: null,
   title: null,
 };
-/** Where the navigation that just left had its strip, for the one that replaces it in the same commit. */
-let leftStrip: { pathname: string; scroll: number } | null = null;
+/** The strip's place and focus in the navigation that just left, for the one that replaces it in the same commit. */
+let leftStrip: { pathname: string; scroll: number; focused: boolean } | null = null;
 
 // The new route and the sheet's close can finish in either order. Focus
 // only once the destination is current and the closing layer has let go.
@@ -98,7 +98,8 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
     focusDestination(destination === pathname ? destination : null);
     const links = strip.current?.querySelector('a')?.parentElement;
     return () => {
-      leftStrip = links ? { pathname, scroll: links.scrollLeft } : null;
+      const focused = links?.contains(document.activeElement) ?? false;
+      leftStrip = links ? { pathname, scroll: links.scrollLeft, focused } : null;
       mounted.pathname = null;
       // A loading screen's title goes with it: the page that replaces it in this commit takes the focus.
       if (mounted.title && document.activeElement === mounted.title) destination = pathname;
@@ -114,6 +115,7 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
   useLayoutEffect(() => {
     const link = strip.current?.querySelector<HTMLAnchorElement>('[aria-current]') ?? null;
     if (leftStrip && link?.parentElement) link.parentElement.scrollLeft = leftStrip.scroll;
+    if (leftStrip?.focused) link?.focus({ preventScroll: true });
     return keepInStrip(link, leftStrip?.pathname === pathname);
   }, [pathname, items]);
   return (
