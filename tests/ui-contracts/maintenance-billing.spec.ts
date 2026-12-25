@@ -81,6 +81,14 @@ test('reversing an office decision keeps an invoice-settled visit in place while
   await expect(row.getByRole('button', { name: 'Zurücknehmen', exact: true })).toHaveCount(0);
 });
 
+/** The keys of the decisions sent so far, by which the database knows a repeated one. */
+const decisionKeys = (page: Page) =>
+  page.evaluate(() =>
+    window.uiContractWrites.calls.map(({ input }) =>
+      input && typeof input === 'object' && 'idempotencyKey' in input ? input.idempotencyKey : null,
+    ),
+  );
+
 test('a billing decision runs once at a time, keeps the focus in its form and repeats a lost answer under its key', async ({
   page,
 }) => {
@@ -89,12 +97,6 @@ test('a billing decision runs once at a time, keeps the focus in its form and re
   const dialog = page.getByRole('dialog');
   const number = dialog.getByLabel('Rechnungsnummer in Sykasoft (optional)');
   const save = dialog.getByRole('button', { name: 'In Sykasoft abgerechnet', exact: true });
-  const keys = () =>
-    page.evaluate(() =>
-      window.uiContractWrites.calls.map(({ input }) =>
-        input && typeof input === 'object' && 'idempotencyKey' in input ? input.idempotencyKey : null,
-      ),
-    );
   await number.fill('SR-2037-7');
   await save.click();
   await expectHeldWrite(page, 'billing-decision');
@@ -112,7 +114,7 @@ test('a billing decision runs once at a time, keeps the focus in its form and re
   await page.keyboard.press('Enter');
   await expectHeldWrite(page, 'billing-decision', 'billing-decision');
   await expect(lost, 'the failed save still shows while the next one runs').toBeHidden();
-  const [first, repeated] = await keys();
+  const [first, repeated] = await decisionKeys(page);
   expect(first).toEqual(expect.any(String));
   expect(repeated, 'the same decision was sent as a new one').toBe(first);
 
@@ -120,7 +122,47 @@ test('a billing decision runs once at a time, keeps the focus in its form and re
   await number.fill('SR-2037-8');
   await save.click();
   await expectHeldWrite(page, 'billing-decision', 'billing-decision', 'billing-decision');
-  expect((await keys())[2], 'a changed decision repeated the earlier one').not.toBe(first);
+  expect((await decisionKeys(page))[2], 'a changed decision repeated the earlier one').not.toBe(first);
+});
+
+test('a decision that was saved without its answer keeps its key when the refreshed list no longer has the visit', async ({
+  page,
+}) => {
+  await openBillingFixture(page, 'maintenance-billing');
+  await shownRow(page).getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const reason = dialog.getByLabel('Begründung');
+  await reason.fill('Im Vertrag enthalten');
+  await dialog.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
+  await expectHeldWrite(page, 'billing-decision');
+  await answerHeldWrite(page, 'lost_answer');
+  await expect(dialog.getByText('Die Antwort ist ausgeblieben. Versuche es erneut.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Offen 0', exact: true, includeHidden: true })).toBeVisible();
+  await expect(shownRow(page)).toHaveCount(0);
+  await expect(reason).toHaveValue('Im Vertrag enthalten');
+
+  await dialog.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
+  await expectHeldWrite(page, 'billing-decision', 'billing-decision');
+  const [first, repeated] = await decisionKeys(page);
+  expect(first).toEqual(expect.any(String));
+  expect(repeated, 'the saved decision was sent as a new one').toBe(first);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+});
+
+test('a refresh that fails while the office types leaves the decision as it is typed', async ({ page }) => {
+  await openBillingFixture(page, 'maintenance-billing');
+  await shownRow(page).getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
+  const reason = page.getByRole('dialog').getByLabel('Begründung');
+  await reason.pressSequentially('Im Vertrag');
+  await page.evaluate(() => window.maintenanceBillingAccess.failRead('load_failed'));
+  await page
+    .getByRole('button', { name: 'Abrechnung aktualisieren', includeHidden: true })
+    .dispatchEvent('click');
+  await expect(visibleText(page, 'Diese Angaben konnten nicht aktualisiert werden')).toBeVisible();
+  await expect(reason).toBeFocused();
+  await page.keyboard.type(' enthalten');
+  await expect(reason).toHaveValue('Im Vertrag enthalten');
 });
 
 test('a decision without its reason saves nothing and leads to the field until it is filled', async ({

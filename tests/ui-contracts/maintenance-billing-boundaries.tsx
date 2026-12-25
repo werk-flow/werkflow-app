@@ -104,6 +104,11 @@ function readMaintenanceBillingContract(includeRows: boolean) {
 export async function recordMaintenanceBillingDecision(input: unknown) {
   const refusal = await holdWrite('billing-decision', input);
   if (refusal === 'untyped_refusal') throw new Error('Forbidden');
+  // The database wrote the decision, and only its answer is lost.
+  if (refusal === 'lost_answer') {
+    accepted = true;
+    throw new Error('The answer was lost.');
+  }
   if (refusal) return { success: false as const, error: refusal };
   accepted = true;
   return { success: true as const, decisionId: '47400000-0000-4000-8000-000000000080' };
