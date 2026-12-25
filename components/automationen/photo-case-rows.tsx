@@ -35,7 +35,15 @@ export function PhotoCaseRows({
             onSelect: () => onDelete(entry),
           });
         return (
-          <div key={entry.id} role="group" aria-label={entry.customerName}>
+          <div
+            key={entry.id}
+            role="group"
+            aria-label={entry.customerName}
+            // „Erinnern“ leaves the row with the new link, so the closing dialog gives the focus to the row.
+            data-focus-key={entry.id}
+            tabIndex={-1}
+            className="focus-surface"
+          >
             <ListResultRow
               title={entry.customerName}
               {...(entry.customerPhone && { subtitle: entry.customerPhone })}
@@ -47,7 +55,12 @@ export function PhotoCaseRows({
                       Erinnern
                     </Button>
                   )}
-                  {menu.length > 0 && <RowActionsMenu actions={menu} />}
+                  {/* The width of a lone end control, so the menus of all rows stand in one line. */}
+                  {menu.length > 0 && (
+                    <div className="flex min-w-11 justify-center">
+                      <RowActionsMenu actions={menu} />
+                    </div>
+                  )}
                 </div>
               }
             />

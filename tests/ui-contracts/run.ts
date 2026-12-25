@@ -428,6 +428,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'device-draft-boundaries.ts') };
               },
             );
+            // „Automationen“ asks for links and deletes through held stand-ins, and no server render follows them.
+            builder.onResolve(
+              { filter: /^@\/(?:lib\/photo-cases\/actions|hooks\/use-realtime-router-refresh)$/ },
+              (args) => {
+                if (args.importer.includes('/components/automationen/'))
+                  return { path: join(import.meta.dir, 'automations-service-boundaries.ts') };
+              },
+            );
             // The customer decision's signature upload records the file instead of storing it.
             builder.onResolve({ filter: /^@\/lib\/documents\/upload-client$/ }, (args) => {
               if (args.importer.endsWith('use-work-artifact-customer-actions.ts'))

@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 
 import { ListPage, ListPagePager } from '@/components/shared/list-page';
-import { Section, type RegionState } from '@/components/shared/section';
+import { Section } from '@/components/shared/section';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import type { EmptyStateProps } from '@/components/ui/empty-state';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { deletePhotoCase } from '@/lib/photo-cases/actions';
@@ -50,6 +51,52 @@ function DeletePhotoCaseDialog({
   );
 }
 
+const customerCount = (counts: PhotoCasePage['counts']) =>
+  Object.values(counts).reduce((sum, count) => sum + count, 0);
+
+/** Why the chosen stage lists nobody: no customer has a link yet, or everyone is in another stage. */
+function emptyStage(noCustomers: boolean, onCreate: () => void): EmptyStateProps {
+  return noCustomers
+    ? {
+        title: 'Noch keine Kunden',
+        reason: 'Du hast noch keinem Kunden einen Link gegeben.',
+        action: (
+          <Button variant="outline" onClick={onCreate}>
+            Ersten Link erstellen
+          </Button>
+        ),
+      }
+    : {
+        title: 'Kein Kunde in diesem Schritt',
+        reason: 'Deine Kunden stehen gerade in einem anderen Schritt.',
+        nextStep: 'Wähle ihn oben im Ablauf.',
+      };
+}
+
+/** The customers of the chosen stage under its name. */
+function StageCustomers({
+  stage,
+  data: { counts, entries },
+  onCreate,
+  ...rowActions
+}: {
+  stage: PhotoCaseStage;
+  data: PhotoCasePage;
+  onCreate: () => void;
+} & Omit<ComponentProps<typeof PhotoCaseRows>, 'entries'>) {
+  return (
+    <Section
+      title={PHOTO_CASE_STAGE_LABELS[stage]}
+      count={counts[stage]}
+      state={
+        entries.length > 0
+          ? { kind: 'ready', content: <PhotoCaseRows entries={entries} {...rowActions} /> }
+          : { kind: 'empty', empty: emptyStage(customerCount(counts) === 0, onCreate) }
+      }
+    />
+  );
+}
+
 /** `/automationen` of an organization with the release: the chart, and the customers of the chosen stage. */
 export function AutomationsContent({
   organizationId,
@@ -65,41 +112,13 @@ export function AutomationsContent({
   const [chosen, setChosen] = useState(query.stage);
   const [deleting, setDeleting] = useState<PhotoCaseListEntry | null>(null);
   const dialog = usePhotoLinkDialog(organizationId);
-  const { counts, entries } = data;
-  const customers = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const { counts } = data;
+  const customers = customerCount(counts);
 
   const choose = (stage: PhotoCaseStage) => {
     setChosen(stage);
     navigation.navigate({ schritt: stage === 'gesendet' ? null : stage, page: null });
   };
-  const list: RegionState =
-    entries.length > 0
-      ? {
-          kind: 'ready',
-          content: (
-            <PhotoCaseRows entries={entries} onFurtherLink={dialog.issueFurther} onDelete={setDeleting} />
-          ),
-        }
-      : {
-          kind: 'empty',
-          empty:
-            customers === 0
-              ? {
-                  title: 'Noch keine Kunden',
-                  reason: 'Du hast noch keinem Kunden einen Link gegeben.',
-                  action: (
-                    <Button variant="outline" onClick={dialog.openForm}>
-                      Ersten Link erstellen
-                    </Button>
-                  ),
-                }
-              : {
-                  title: 'Kein Kunde in diesem Schritt',
-                  reason: 'Alle Kunden sind gerade in einem anderen Schritt.',
-                  nextStep: 'Wähle ihn oben im Ablauf.',
-                },
-        };
-
   return (
     <ListPage
       title="Automationen"
@@ -112,19 +131,17 @@ export function AutomationsContent({
     >
       <PhotoCasesFrame
         chart={
-          <StageChart
-            counts={counts}
-            selected={navigation.busy ? chosen : query.stage}
-            onSelect={choose}
-          />
+          <StageChart counts={counts} selected={navigation.busy ? chosen : query.stage} onSelect={choose} />
         }
         results={{
           kind: 'ready',
           content: (
-            <Section
-              title={PHOTO_CASE_STAGE_LABELS[query.stage]}
-              count={counts[query.stage]}
-              state={list}
+            <StageCustomers
+              stage={query.stage}
+              data={data}
+              onCreate={dialog.openForm}
+              onFurtherLink={dialog.issueFurther}
+              onDelete={setDeleting}
             />
           ),
         }}

@@ -191,6 +191,13 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     () => import('@/components/loading-states/ki-page-skeleton').then((m) => page(m.KiPageSkeleton)),
   ],
   [
+    '/automationen',
+    // Every start-up carries this map, so the page of a released organization keeps its name out of it.
+    () => <Skeleton className="h-64 w-full" />,
+    () =>
+      import('@/components/automationen/automations-skeleton').then((m) => page(m.AutomationsPageSkeleton)),
+  ],
+  [
     '/kennzahlen',
     titled('Wochenzahlen'),
     () =>

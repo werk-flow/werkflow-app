@@ -42,6 +42,7 @@ export const MANAGER_PHONE_ROUTES = [
   '/einstellungen/abonnement-abrechnung',
   '/einstellungen/mitarbeiter',
   '/einstellungen/auftraege-projekte',
+  '/automationen',
   '/kennzahlen',
   '/ki',
   '/ki/gedaechtnis',

@@ -12,6 +12,7 @@ import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
+import { ensurePhotoCases } from './photo-case-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
 export type SurfaceDestination = { route: string; heading?: string };
@@ -50,6 +51,9 @@ export async function surfaceDestination(
   world: TestWorld,
   businessDate: string,
 ): Promise<SurfaceDestination> {
+  // Without the release the address does not exist. Only a run that audits this page gives it to the world, so the
+  // visual references keep the sidebar of an organization without it.
+  if (route === '/automationen') await ensurePhotoCases(world);
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
 }
 

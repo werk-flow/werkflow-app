@@ -13,6 +13,7 @@ import {
 } from './action-boundary-world';
 import { companyProfileRow } from './company-profile-rows';
 import { assertRefused } from './operations-boundary-refusals';
+import { photoCaseRow } from './photo-case-rows';
 
 process.env.NEXT_PUBLIC_SITE_URL = 'https://app.example.test';
 process.env.EMAIL_OTP_HASH_SECRET = 'fixture-secret';
@@ -21,30 +22,15 @@ const OWN_CASE = '12761000-0000-4000-8000-000000000001';
 const FOREIGN_CASE = '12761000-0000-4000-8000-000000000009';
 const SENT_AT = '2026-12-01T10:00:00.000Z';
 
-const photoCase = (id: string, organizationId: string, times: Record<string, string> = {}) => ({
-  id,
-  organization_id: organizationId,
-  customer_name: `Kundin ${id.slice(-1)}`,
-  customer_phone: null,
-  created_at: `2026-12-01T08:00:0${id.slice(-1)}.000Z`,
-  link_issued_at: '2026-12-01T08:00:00.000Z',
-  link_opened_at: null,
-  photos_at: null,
-  checked_at: null,
-  received_at: null,
-  request_id: null,
-  ...times,
-});
-
 const world = installActionWorld({
   automation_releases: [{ organization_id: ORGANIZATION_A }],
   company_document_profiles: [{ ...companyProfileRow(ORGANIZATION_A, '', ''), phone: ' ' }],
   organizations: [{ id: ORGANIZATION_A, name: 'Haustechnik Sonnenberg GmbH' }],
   photo_cases: [
-    photoCase(OWN_CASE, ORGANIZATION_A),
-    photoCase('12761000-0000-4000-8000-000000000002', ORGANIZATION_A),
-    photoCase('12761000-0000-4000-8000-000000000003', ORGANIZATION_A, { received_at: SENT_AT }),
-    photoCase(FOREIGN_CASE, ORGANIZATION_B),
+    photoCaseRow(OWN_CASE, ORGANIZATION_A),
+    photoCaseRow('12761000-0000-4000-8000-000000000002', ORGANIZATION_A),
+    photoCaseRow('12761000-0000-4000-8000-000000000003', ORGANIZATION_A, { received_at: SENT_AT }),
+    photoCaseRow(FOREIGN_CASE, ORGANIZATION_B),
   ],
 });
 let limiterAllows: boolean | null = true;

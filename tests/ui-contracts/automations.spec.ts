@@ -1,0 +1,117 @@
+import { expect, test, type Page } from '@playwright/test';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { visibleText } from '../golden/support/steps/shared';
+
+// „Automationen“ (docs/features/automations.md): a press on a stage lists its customers, dragging and the arrow keys
+// move the chart without choosing one, and a new link leaves through the office's own apps.
+
+const requests = (page: Page) => page.evaluate(() => window.listNavigationContract.requests);
+const stage = (page: Page, name: string) => page.getByRole('button', { name }).filter({ visible: true });
+
+async function open(page: Page, width: number): Promise<void> {
+  await page.setViewportSize({ width, height: 900 });
+  await openContractFixture(page, 'automations', { stylesheet: true });
+}
+
+async function left(page: Page, name: string): Promise<number> {
+  const box = await stage(page, name).boundingBox();
+  if (!box) throw new Error(`The stage ${name} is rendered.`);
+  return Math.round(box.x);
+}
+
+for (const width of [375, 1280]) {
+  test(`a press on a stage marks it at once and asks for its customers at ${width}px`, async ({ page }) => {
+    await open(page, width);
+    await expect(stage(page, 'Link gesendet 2 Kunden')).toHaveAttribute('aria-pressed', 'true');
+    await stage(page, 'Bereit 3 Kunden').click();
+    await expect(stage(page, 'Bereit 3 Kunden')).toHaveAttribute('aria-pressed', 'true');
+    expect(await requests(page)).toEqual(['/ui-contracts?schritt=bereit']);
+  });
+}
+
+test('dragging moves the chart and chooses no stage, the arrow keys move it too', async ({ page }) => {
+  await open(page, 1280);
+  const start = await left(page, 'Fotos da');
+  await stage(page, 'Fotos da').hover();
+  await page.mouse.down();
+  const box = await stage(page, 'Fotos da').boundingBox();
+  if (!box) throw new Error('The dragged stage is rendered.');
+  await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 20, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => left(page, 'Fotos da')).toBe(start + 90);
+  expect(await requests(page)).toEqual([]);
+
+  await stage(page, 'Fotos da').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => left(page, 'Fotos da')).toBe(start + 50);
+  await page.getByRole('button', { name: 'Zurück zur Mitte', exact: true }).click();
+  await expect.poll(() => left(page, 'Fotos da')).toBe(start);
+
+  // The next press on the same stage is a choice again.
+  await stage(page, 'Fotos da').click();
+  expect(await requests(page)).toEqual(['/ui-contracts?schritt=fotos']);
+});
+
+test('„Neuer Link“ keeps a refused name and number, then offers the finished message', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page, 375);
+  await page.getByRole('button', { name: 'Neuer Link', exact: true }).filter({ visible: true }).click();
+  const form = page.getByRole('dialog', { name: 'Neuer Link', exact: true });
+  await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
+  await expect(form.getByText('Bitte gib einen Namen ein.')).toBeVisible();
+  await form.getByRole('textbox', { name: 'Name' }).fill('Erika Beispiel');
+  await form.getByRole('textbox', { name: 'Handynummer' }).fill('0170/5550109');
+  await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
+  await expectHeldWrite(page, 'create');
+  await answerHeldWrite(page, 'too_many_attempts');
+  await expect(form.getByRole('alert')).toContainText('Morgen geht es weiter.');
+  await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('Erika Beispiel');
+  await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
+  await expectHeldWrite(page, 'create', 'create');
+  await answerHeldWrite(page, null);
+
+  const share = page.getByRole('dialog', { name: 'Link für Erika Beispiel', exact: true });
+  const address = (name: string) => share.getByRole('link', { name, exact: true }).getAttribute('href');
+  expect(await address('WhatsApp')).toMatch(/^https:\/\/wa\.me\/491705550109\?text=Guten%20Tag/);
+  expect(await address('E-Mail')).toMatch(/^mailto:\?subject=/);
+  expect(await address('SMS')).toMatch(/^sms:\+491705550109\?&body=/);
+  await expect(share.getByText('ACDE-FGHJ', { exact: true })).toBeVisible();
+  await share.getByRole('button', { name: 'Kopieren', exact: true }).click();
+  await expect(share.getByRole('button', { name: 'Kopiert', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('/fotos#abc');
+});
+
+test('„Erinnern“ stands only on a due customer and opens its link; a failure can be tried again', async ({
+  page,
+}) => {
+  await open(page, 1280);
+  await expect(page.getByRole('button', { name: 'Erinnern', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Erinnern', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Link für Renate Söllner', exact: true });
+  await expect(dialog).toBeVisible();
+  await expectHeldWrite(page, 'further-link');
+  await answerHeldWrite(page, 'link_failed');
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expectHeldWrite(page, 'further-link', 'further-link');
+  await answerHeldWrite(page, null);
+  await expect(dialog.getByRole('link', { name: 'WhatsApp', exact: true })).toBeVisible();
+  // A computer sends no SMS.
+  await expect(dialog.getByRole('link', { name: 'SMS', exact: true })).toHaveCount(0);
+});
+
+test('„Löschen“ waits for the answer and keeps a refusal in its confirmation', async ({ page }) => {
+  await open(page, 375);
+  const row = page.getByRole('group', { name: 'Familie Oberländer', exact: true });
+  await row.getByRole('button', { name: 'Aktionen öffnen', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Löschen', exact: true }).click();
+  const confirmation = page.getByRole('alertdialog', { name: 'Kunde „Familie Oberländer“ löschen?' });
+  await confirmation.getByRole('button', { name: 'Endgültig löschen', exact: true }).click();
+  await expectHeldWrite(page, 'delete');
+  await answerHeldWrite(page, 'photo_case_has_request');
+  await expect(confirmation.getByRole('alert')).toContainText('Löschen geht nicht mehr.');
+  await confirmation.getByRole('button', { name: 'Endgültig löschen', exact: true }).click();
+  await expectHeldWrite(page, 'delete', 'delete');
+  await answerHeldWrite(page, null);
+  await expect(confirmation).toHaveCount(0);
+  await expect(visibleText(page, '„Familie Oberländer“ wurde gelöscht.')).toBeVisible();
+});

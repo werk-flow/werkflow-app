@@ -103,7 +103,7 @@ function Arrow({ down = false }: { down?: boolean }) {
 
 const between = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 
-/** Moves the drawing with the pointer and the arrow keys. A part of it always stays in sight. */
+/** Moves the drawing with the pointer, and with the arrow keys while a stage has the focus. A part of it always stays in sight. */
 function useMovableDrawing() {
   const canvas = useRef<HTMLDivElement>(null);
   const press = useRef<{ pointer: number; from: Point; start: Point; moved: boolean } | null>(null);
@@ -176,10 +176,8 @@ function StageCanvas(props: StageChoice) {
       <div
         {...canvasProps}
         role="group"
-        // The arrow keys move the drawing, so the canvas takes the focus itself.
-        tabIndex={0}
-        aria-label="Ablauf, mit den Pfeiltasten verschieben"
-        className="relative cursor-grab rounded-lg bg-panel py-12 select-none focus-surface active:cursor-grabbing"
+        aria-label="Ablauf, mit den Pfeiltasten verschiebbar"
+        className="relative cursor-grab rounded-lg bg-panel py-12 select-none active:cursor-grabbing"
         style={{ overflow: 'clip', touchAction: 'pan-y' }}
       >
         <svg aria-hidden="true" className="absolute inset-0 size-full text-border">
