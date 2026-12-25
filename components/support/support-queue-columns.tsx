@@ -13,11 +13,20 @@ import {
   type SupportQueueStatusFilter,
 } from '@/lib/problem-reports/schemas';
 import { PROBLEM_REPORT_BUCKET_LABELS } from '@/lib/problem-reports/support-messages';
-import { NOT_SORTED, REPORT_PAGE } from './report-labels';
+import { NOT_SORTED, REPORT_PAGE, SUPPORT_QUEUE_SUBTITLE } from './report-labels';
 
 // The frame of support's queue, which the list and its skeleton share.
 
 export const SUPPORT_QUEUE_PRIMARY = { label: 'Meldung aufnehmen', docked: true };
+
+/** On a phone the summary keeps two lines, so the range that arrives later moves nothing below it. */
+export function SupportQueueSummary({ children }: { children?: ReactNode }) {
+  return (
+    <div className="min-h-10 sm:min-h-0">
+      {SUPPORT_QUEUE_SUBTITLE} {children}
+    </div>
+  );
+}
 
 const STATUS_TABS: { value: SupportQueueStatusFilter; label: string }[] = [
   { value: 'offen', label: 'Offen' },

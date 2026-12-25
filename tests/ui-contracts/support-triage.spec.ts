@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { appFonts } from './app-fonts';
 import { loadContractBundle, openContractFixture } from './open-fixture';
 
 // Support's triage of a report (docs/features/problem-reports.md, "Triage"
@@ -353,16 +354,29 @@ test.describe("support's queue", () => {
     await expect(bucketFilter(page)).toContainText('Fehler');
     await expect(refreshButton(page)).toBeEnabled();
     await expect(filingLink(page)).toHaveAttribute('href', '/support/aufnehmen');
-    // Without a total there is no range and no missing page to name.
+
+    // Without a total there is no range and no missing page to name, but another choice shows its read.
+    const main = page.getByRole('main');
+    const readRuns = main.getByRole('status', { name: 'Liste wird geladen', exact: true });
+    await expect(readRuns).toHaveCount(0);
+    await tab(page, 'Erledigt').click();
+    await expect(readRuns).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Seiten der Meldungen' })).toHaveCount(0);
+    await expect(main.getByText('0 von 0')).toHaveCount(0);
+    await expect(main.getByText('Seite nicht mehr vorhanden')).toHaveCount(0);
   });
 
-  for (const width of [375, 1280]) {
+  // At 430 px the summary fits one line until its range arrives.
+  for (const width of [375, 430, 1280]) {
     test(`at ${width} px the refresh ends the row of its tools, and the loading page holds every place`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 800 });
-      await openContractFixture(page, 'support-queue', { stylesheet: true, heading: 'Meldungen' });
+      await openContractFixture(page, 'support-queue', {
+        stylesheet: true,
+        extraCss: appFonts(),
+        heading: 'Meldungen',
+      });
       const region = (name: string): Locator =>
         page.getByRole('main').locator(`[data-pattern-region="${name}"]`).filter({ visible: true });
       const boxOf = async (locator: Locator) => {
@@ -373,11 +387,11 @@ test.describe("support's queue", () => {
       await expect(refreshButton(page)).toHaveCount(1);
       await expect(filingLink(page)).toHaveCount(1);
       const refresh = await boxOf(refreshButton(page));
-      const beside = await boxOf(width === 375 ? bucketFilter(page) : region('tabs'));
+      const beside = await boxOf(width < 768 ? bucketFilter(page) : region('tabs'));
       const primary = await boxOf(filingLink(page));
       expect(refresh.x).toBeGreaterThanOrEqual(beside.x + beside.width);
       expect(refresh.x + refresh.width).toBeCloseTo(primary.x + primary.width, 0);
-      expect(primary.height).toBe(width === 375 ? 52 : 36);
+      expect(primary.height).toBe(width < 768 ? 52 : 36);
 
       const names = ['header', 'primary', 'tools', 'tabs'];
       const places = async () =>

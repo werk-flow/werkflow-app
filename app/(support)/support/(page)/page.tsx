@@ -4,13 +4,13 @@ import { notFound } from 'next/navigation';
 import { ProblemReportSignalsLive } from '@/components/problem-reports/problem-report-signals-live';
 import { ListPage } from '@/components/shared/list-page';
 import { ListRange } from '@/components/shared/list-pagination';
-import {
-  SUPPORT_AREA,
-  SUPPORT_QUEUE_SUBTITLE,
-  SUPPORT_QUEUE_TITLE,
-} from '@/components/support/report-labels';
+import { SUPPORT_AREA, SUPPORT_QUEUE_TITLE } from '@/components/support/report-labels';
 import { SupportQueue } from '@/components/support/support-queue';
-import { SUPPORT_QUEUE_PRIMARY, SupportQueueSkeleton } from '@/components/support/support-queue-columns';
+import {
+  SUPPORT_QUEUE_PRIMARY,
+  SupportQueueSkeleton,
+  SupportQueueSummary,
+} from '@/components/support/support-queue-columns';
 import { listSupportProblemReports } from '@/lib/problem-reports/support-actions';
 import { isSupportRefusal } from '@/lib/problem-reports/support-messages';
 import { parseSupportQueueQuery } from '@/lib/problem-reports/support-queue-query';
@@ -48,12 +48,11 @@ export default function SupportQueuePage({ searchParams }: { searchParams: Queue
       eyebrow={SUPPORT_AREA}
       title={SUPPORT_QUEUE_TITLE}
       summary={
-        <>
-          {SUPPORT_QUEUE_SUBTITLE}{' '}
+        <SupportQueueSummary>
           <Suspense fallback={null}>
             <QueueRange queue={queue} />
           </Suspense>
-        </>
+        </SupportQueueSummary>
       }
       primary={{ ...SUPPORT_QUEUE_PRIMARY, kind: 'link', href: '/support/aufnehmen' }}
     >

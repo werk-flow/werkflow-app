@@ -3,13 +3,9 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { SupportQueuePageSkeleton } from '@/components/loading-states/support-queue-page-skeleton';
 import { ListPage } from '@/components/shared/list-page';
 import { ListRange } from '@/components/shared/list-pagination';
-import {
-  SUPPORT_AREA,
-  SUPPORT_QUEUE_SUBTITLE,
-  SUPPORT_QUEUE_TITLE,
-} from '@/components/support/report-labels';
+import { SUPPORT_AREA, SUPPORT_QUEUE_TITLE } from '@/components/support/report-labels';
 import { SupportQueue } from '@/components/support/support-queue';
-import { SUPPORT_QUEUE_PRIMARY } from '@/components/support/support-queue-columns';
+import { SUPPORT_QUEUE_PRIMARY, SupportQueueSummary } from '@/components/support/support-queue-columns';
 import { BannerProvider } from '@/components/ui/banner';
 import { parseSupportQueueQuery } from '@/lib/problem-reports/support-queue-query';
 import type { SupportQueueEntry } from '@/lib/problem-reports/types';
@@ -101,12 +97,11 @@ export function SupportQueueContractFixture(): ReactElement {
             eyebrow={SUPPORT_AREA}
             title={SUPPORT_QUEUE_TITLE}
             summary={
-              <>
-                {SUPPORT_QUEUE_SUBTITLE}{' '}
+              <SupportQueueSummary>
                 {state === 'ready' && total === null && shown.length > 0 && (
                   <ListRange total={shown.length} />
                 )}
-              </>
+              </SupportQueueSummary>
             }
             primary={{ ...SUPPORT_QUEUE_PRIMARY, kind: 'link', href: '/support/aufnehmen' }}
           >
