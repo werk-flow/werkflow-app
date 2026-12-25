@@ -514,6 +514,20 @@ test('a field control that arrives late leaves the focus where the user went', a
   await expect(cancel).toBeFocused();
 });
 
+test('a field control that arrives after a double-click still takes the focus', async ({ page }) => {
+  await show(page, 1280, { page: 'record', example: 'field-types' });
+  await holdFieldEditor(page);
+  const row = page.getByRole('group', { name: 'Art', exact: true });
+  await page.getByRole('button', { name: 'Art bearbeiten' }).dblclick();
+  // The second press lands on the opened row, so the section around it holds the focus.
+  const around = await row.evaluate(
+    (opened) => document.activeElement !== document.body && document.activeElement?.contains(opened),
+  );
+  expect(around).toBe(true);
+  await answerFieldEditor(page, true);
+  await expect(row.getByRole('combobox')).toBeFocused();
+});
+
 for (const width of [375, 1280] as const)
   test(`every field control arrives at the height its place held at ${width} px`, async ({ page }) => {
     for (const field of ['Datum', 'Uhrzeit', 'Art']) {
