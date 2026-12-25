@@ -25,7 +25,7 @@ export function getEntryDetailsPermissions({
   approvalHolder: EffectiveResponsibilityHolder | null;
 }): {
   canEdit: boolean;
-  /** The viewer could edit the block, had an approved correction not replaced time in it: only a new one changes it. */
+  /** The viewer could edit the block, but an approved correction moved or added time in it: only a new one changes it. */
   editsByCorrectionOnly: boolean;
   canApprove: boolean;
   pendingEntries: TimeEntry[];
@@ -51,7 +51,7 @@ export function getEntryDetailsPermissions({
     }
     return false;
   })();
-  // The server refuses a direct change of an entry a correction replaced, and corrected time is no entry.
+  // The server refuses a direct change of an entry a correction replaced, and time from a correction is no entry.
   const isCorrected = sessionEntriesForReview.some((entry) => entry.correctionApplicationId);
   const pendingEntries = sessionEntriesForReview.filter((entry) => entry.status === 'pending');
   const hasPendingEntry = pendingEntries.length > 0;

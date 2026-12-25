@@ -159,7 +159,7 @@ function EntryDetailsNotices({
           <p className="text-xs text-muted-foreground">
             {hasCanonicalSegment
               ? 'Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.'
-              : 'Diese Zeit wurde schon korrigiert. Ändern kannst du sie nur mit einer neuen Zeitkorrektur in der Zeiterfassung.'}
+              : 'Für diese Zeit gibt es schon eine Zeitkorrektur. Weitere Änderungen gehen nur mit einer neuen Zeitkorrektur.'}
           </p>
         </div>
       )}
