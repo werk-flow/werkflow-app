@@ -2,14 +2,15 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { ListChecks, Trash2 } from 'lucide-react';
+import Link from 'next/link';
 
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
-import { TextLink } from '@/components/ui/text-link';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import { SectionTitle } from '@/components/shared/section-title';
+import type { RecordStep } from '@/components/shared/record-groups';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { untilPageLeaves, usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -17,21 +18,18 @@ import { discardIdsBasket, takeOverIdsBasket } from '@/lib/ids/basket-actions';
 import { articleFitsUnit, keptBasketChoice, unitMismatchMessage } from '@/lib/ids/basket-proposals';
 import type { IdsBasketDecision, IdsBasketDetail, IdsBasketLineView } from '@/lib/ids/basket-schemas';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { formatBerlinDateTime, formatGermanDate } from '@/lib/utils';
+import { PURCHASE_ORDERS_CRUMB } from '@/lib/inventory/orders-crumb';
 import { articleId, BasketLine, choiceId, type LineDecision } from './ids-basket-line';
 import { IdsBasketOmdLookup } from './ids-basket-omd-lookup';
+import { BasketRecord } from './ids-basket-record';
+import { TAKE_OVER_DETAIL } from './ids-basket-step';
 
 // The office's review of a received IDS basket (werk-flow/werkflow-planning#944,
 // design sections 4 and 7): one decision per line, proposed by the server, and
 // „Bestellung übernehmen“ creates one order from the stored lines. Prices are
 // shown, never applied.
 
-const NO_VALUE = '—';
-const TARGET_LABEL: Record<IdsBasketDetail['target']['kind'], string> = {
-  job: 'Auftrag',
-  project: 'Projekt',
-  location: 'Lager',
-};
+const BASKET_FORM_ID = 'ids-basket-form';
 
 const TAKE_OVER_MESSAGES = {
   basket_not_found: 'Diesen Warenkorb gibt es nicht mehr.',
@@ -65,16 +63,6 @@ const LINE_REFUSAL_TEXT = new Map<string, string>([
   ['catalog_article_not_found', 'Diesen Katalogartikel gibt es nicht mehr. Lade die Seite neu.'],
   ['order_line_quantity_too_large', 'Diese Menge ist für eine Bestellposition zu groß.'],
 ]);
-
-/** „KW 51/2026“, a delivery date, or none. */
-function deliveryLabel(header: IdsBasketDetail['header']): string | null {
-  if (header.deliveryDate) return formatGermanDate(header.deliveryDate.slice(0, 10));
-  if (header.deliveryWeek)
-    return header.deliveryYear
-      ? `KW ${header.deliveryWeek}/${header.deliveryYear}`
-      : `KW ${header.deliveryWeek}`;
-  return null;
-}
 
 /** The article a decision maps the line to, with the unit it counts in, or null. */
 function articleOf(
@@ -154,75 +142,37 @@ export function IdsBasketTakeover({ basket }: { basket: IdsBasketDetail }) {
       'personnel_onboarding_requirements',
     ],
   });
+  if (basket.state === 'empfangen') return <ReceivedBasket basket={basket} />;
   return (
-    <div className="space-y-6">
-      <BasketFacts basket={basket} />
-      {basket.state === 'empfangen' ? (
-        <TakeoverForm basket={basket} />
-      ) : basket.state === 'uebernommen' && basket.orderId ? (
-        <EmptyState
-          title="Kein Warenkorb mehr offen"
-          reason="Er ist schon übernommen. Seine Positionen stehen in der Bestellung."
-          action={<TextLink href={`/inventar/bestellungen/${basket.orderId}`}>Bestellung öffnen</TextLink>}
-        />
-      ) : (
-        <EmptyState
-          title="Kein Warenkorb mehr offen"
-          reason="Er wurde verworfen, ohne Bestellung. Öffne den Shop erneut, wenn du doch bestellen willst."
-          action={<TextLink href="/inventar?tab=orders">Zu den Bestellungen</TextLink>}
-        />
-      )}
-    </div>
+    <BasketRecord
+      basket={basket}
+      main={[{ id: 'abgeschlossen', region: <ClosedBasket orderId={basket.orderId} /> }]}
+    />
   );
 }
 
-function BasketFacts({ basket }: { basket: IdsBasketDetail }) {
-  const { header } = basket;
-  const delivery = deliveryLabel(header);
-  return (
-    <section aria-label="Angaben zum Warenkorb">
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
-        <dt className="text-muted-foreground">Großhändler</dt>
-        <dd className="wrap-anywhere">{basket.supplierName}</dd>
-        <dt className="text-muted-foreground">{TARGET_LABEL[basket.target.kind]}</dt>
-        <dd className="wrap-anywhere">
-          <TextLink href={basket.target.href}>{basket.target.label}</TextLink>
-        </dd>
-        <dt className="text-muted-foreground">Rückgabe</dt>
-        <dd className="wrap-anywhere">
-          {basket.returnKind === 'bestellt' ? 'Im Shop bestellt' : 'Nur Warenkorb, noch nicht bestellt'}
-          {basket.returnFlagMissing && (
-            <span className="block text-xs text-muted-foreground">
-              Shop hat nicht gesagt, ob bestellt wurde
-            </span>
-          )}
-        </dd>
-        <dt className="text-muted-foreground">Bestellnummer</dt>
-        <dd className="wrap-anywhere">{header.supplierOrderNumber ?? NO_VALUE}</dd>
-        <dt className="text-muted-foreground">Kommission</dt>
-        <dd className="wrap-anywhere">{header.kommission ?? NO_VALUE}</dd>
-        {delivery && (
-          <>
-            <dt className="text-muted-foreground">Liefertermin</dt>
-            <dd className="wrap-anywhere">{delivery}</dd>
-          </>
-        )}
-        {header.modeOfShipment && (
-          <>
-            <dt className="text-muted-foreground">Versandart</dt>
-            <dd className="wrap-anywhere">{header.modeOfShipment}</dd>
-          </>
-        )}
-        {header.driverNote && (
-          <>
-            <dt className="text-muted-foreground">Hinweis für den Fahrer</dt>
-            <dd className="wrap-anywhere">{header.driverNote}</dd>
-          </>
-        )}
-        <dt className="text-muted-foreground">Empfangen</dt>
-        <dd className="wrap-anywhere">{formatBerlinDateTime(basket.receivedAt)}</dd>
-      </dl>
-    </section>
+/** What became of a basket the office already decided about. */
+function ClosedBasket({ orderId }: { orderId: string | null }) {
+  return orderId ? (
+    <EmptyState
+      title="Kein Warenkorb mehr offen"
+      reason="Er ist schon übernommen. Seine Positionen stehen in der Bestellung."
+      action={
+        <Button variant="outline" asChild>
+          <Link href={`/inventar/bestellungen/${orderId}`}>Bestellung öffnen</Link>
+        </Button>
+      }
+    />
+  ) : (
+    <EmptyState
+      title="Kein Warenkorb mehr offen"
+      reason="Er wurde verworfen, ohne Bestellung. Öffne den Shop erneut, wenn du doch bestellen willst."
+      action={
+        <Button variant="outline" asChild>
+          <Link href={PURCHASE_ORDERS_CRUMB.href}>Zu den Bestellungen</Link>
+        </Button>
+      }
+    />
   );
 }
 
@@ -303,26 +253,45 @@ function keptDecisions(
   );
 }
 
-function TakeoverForm({ basket }: { basket: IdsBasketDetail }) {
+/** Deciding the lines comes first, and one submit creates the order. The form is the button's own. */
+function takeOverStep(isPending: boolean, failure: string | null, onDiscard: () => void): RecordStep {
+  return {
+    title: 'Nächster Schritt: Positionen prüfen',
+    detail: TAKE_OVER_DETAIL,
+    action: {
+      form: BASKET_FORM_ID,
+      label: 'Bestellung übernehmen',
+      icon: ListChecks,
+      pending: isPending,
+    },
+    secondary: [
+      {
+        id: 'verwerfen',
+        label: 'Verwerfen',
+        // An open lookup has a „Verwerfen“ of its own.
+        accessibleName: 'Warenkorb verwerfen',
+        icon: Trash2,
+        disabled: isPending,
+        onClick: onDiscard,
+      },
+    ],
+    docked: true,
+    ...(failure && { feedback: <ErrorText>{failure}</ErrorText> }),
+  };
+}
+
+function ReceivedBasket({ basket }: { basket: IdsBasketDetail }) {
   const [chosen, setDecisions] = useState<ReadonlyMap<number, LineDecision>>(() => new Map());
+  const [discarding, setDiscarding] = useState(false);
   const decisions = keptDecisions(basket.lines, chosen);
   const { submit, isPending, failure, shownErrors, clearRefusal } = useTakeOver(basket, decisions);
   const change = (position: number, next: LineDecision) => {
     setDecisions((current) => new Map(current).set(position, next));
     clearRefusal(position);
   };
-
-  return (
-    <form className="space-y-4" onSubmit={submit} noValidate aria-labelledby="ids-basket-lines">
-      <SectionTitle as="h2" id="ids-basket-lines">
-        Positionen
-      </SectionTitle>
-      <p className="text-sm text-muted-foreground">
-        Prüfe für jede Position den vorgeschlagenen Artikel. Mengen, Einheiten und Preise kommen unverändert
-        aus dem Shop.
-      </p>
-      <IdsBasketOmdLookup basketId={basket.id} lookup={basket.omdLookup} disabled={isPending} />
-      <ul className="space-y-3" aria-label="Positionen des Warenkorbs">
+  const lines = (
+    <form id={BASKET_FORM_ID} onSubmit={submit} noValidate aria-label="Übernahme der Positionen">
+      <ul className="divide-y" aria-label="Positionen des Warenkorbs">
         {basket.lines.map((view) => (
           <BasketLine
             key={view.position}
@@ -335,14 +304,31 @@ function TakeoverForm({ basket }: { basket: IdsBasketDetail }) {
           />
         ))}
       </ul>
-      <ErrorText>{failure}</ErrorText>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <DiscardBasket basketId={basket.id} disabled={isPending} />
-        <Button type="submit" pending={isPending}>
-          Bestellung übernehmen
-        </Button>
-      </div>
     </form>
+  );
+
+  return (
+    <>
+      <BasketRecord
+        basket={basket}
+        next={takeOverStep(isPending, failure, () => setDiscarding(true))}
+        main={[
+          {
+            id: 'nachschlagen',
+            region: (
+              <IdsBasketOmdLookup basketId={basket.id} lookup={basket.omdLookup} disabled={isPending} />
+            ),
+          },
+          {
+            id: 'positionen',
+            title: 'Positionen',
+            count: basket.lines.length,
+            state: { kind: 'ready', content: lines },
+          },
+        ]}
+      />
+      <DiscardBasket basketId={basket.id} open={discarding} onOpenChange={setDiscarding} />
+    </>
   );
 }
 
@@ -351,17 +337,22 @@ const DISCARD_MESSAGES = {
   basket_closed: 'Dieser Warenkorb ist schon übernommen. Lade die Seite neu.',
 };
 
-function DiscardBasket({ basketId, disabled }: { basketId: string; disabled: boolean }) {
+function DiscardBasket({
+  basketId,
+  open,
+  onOpenChange,
+}: {
+  basketId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const router = useRouter();
   const { showBanner } = useBanner();
   const discard = useServerAction(discardIdsBasket);
   return (
     <ConfirmActionDialog
-      trigger={
-        <Button type="button" variant="outline" disabled={disabled}>
-          Verwerfen
-        </Button>
-      }
+      open={open}
+      onOpenChange={onOpenChange}
       title="Warenkorb verwerfen?"
       description="Aus diesem Warenkorb wird keine Bestellung. Was du im Shop bestellt hast, bleibt dort bestellt."
       confirmLabel="Warenkorb verwerfen"
@@ -371,7 +362,7 @@ function DiscardBasket({ basketId, disabled }: { basketId: string; disabled: boo
         if (!result.success)
           return describeFailure(result, DISCARD_MESSAGES, 'Der Warenkorb konnte nicht verworfen werden.');
         showBanner({ variant: 'success', message: 'Der Warenkorb ist verworfen.' });
-        router.push('/inventar?tab=orders');
+        router.push(PURCHASE_ORDERS_CRUMB.href);
         return null;
       }}
     />
