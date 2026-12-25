@@ -65,6 +65,7 @@ declare global {
       | 'calendar'
       | 'options'
       | 'list-navigation'
+      | 'document-rows'
       | 'document-search'
       | 'document-links'
       | 'document-archive'

@@ -1,8 +1,8 @@
 // Rule test: a unit run fails when it leaves anything in its run-scoped TMPDIR.
 import { expect, test } from 'bun:test';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { withRunTemporaryFolder } from './run-temporary-folder';
 import { temporaryDirectory } from '../temporary-directory';
 
@@ -30,6 +30,25 @@ test('withRunTemporaryFolder keeps the exit code of a run that removed its folde
   });
   expect(passed).toEqual({ exitCode: 0, leftovers: [] });
   expect(await withRunTemporaryFolder(async () => 3)).toEqual({ exitCode: 3, leftovers: [] });
+});
+
+test('withRunTemporaryFolder names the resolved folder when the system temporary folder is a link', async () => {
+  const outer = process.env.TMPDIR;
+  const folder = temporaryDirectory('linked-temporary-');
+  mkdirSync(join(folder, 'real'));
+  symlinkSync(join(folder, 'real'), join(folder, 'link'));
+  let runFolder = '';
+  process.env.TMPDIR = join(folder, 'link');
+  try {
+    await withRunTemporaryFolder(async () => {
+      runFolder = tmpdir();
+      return 0;
+    });
+  } finally {
+    if (outer === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = outer;
+  }
+  expect(dirname(runFolder)).toBe(realpathSync(join(folder, 'real')));
 });
 
 // The real runner on a probe file: folders from temporaryDirectory, in a test and at module scope,
