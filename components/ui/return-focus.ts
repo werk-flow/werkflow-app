@@ -28,20 +28,25 @@ import { isTextField } from '@/lib/ui/interaction-hold';
  * keeps the table's button in the document.
  *
  * What the dialog deleted or moved out of view has no control left. Then the
- * next control on the same page takes the focus, else the one before it, also
+ * next control on the same page takes the focus, else the one before it. In a
+ * popover that closed too, that is the control next to its button or card. Also
  * when the control disappears only with the refresh that follows the close. A
  * field to type in is passed over: focusing it opens a phone's keyboard.
  *
  * A press after the close means the user has moved on, also on an empty spot,
  * which leaves the focus on the body as a removed control does. Nothing takes
  * the focus back after it.
+ *
+ * The focus moves without scrolling after a press or a turn of the wheel: the
+ * page stays where the user scrolled it. After a key it scrolls to its control,
+ * because the keyboard's place is where the focus is.
  */
 
 type Origin = { controls: HTMLElement[]; keys: string[] };
 
 const EMPTY_ORIGIN: Origin = { controls: [], keys: [] };
 
-/** A closing layer's way back: its opening chain, and the controls around the opener, nearest first. */
+/** A closing layer's way back: its opening chain, and the controls around the chain, nearest first. */
 type ReturnPath = Origin & { neighbours: HTMLElement[]; pathname: string };
 
 function originOf(focused: HTMLElement): Origin {
@@ -72,6 +77,8 @@ function isLayerContainer(element: Element): boolean {
 /** The opening chain of the last focused control (never a layer's own container). */
 let lastFocusOrigin: Origin = EMPTY_ORIGIN;
 let lastPressAt = Number.NEGATIVE_INFINITY;
+/** The last input was a key, not a press or the wheel. */
+let usesKeyboard = true;
 
 if (typeof document !== 'undefined') {
   document.addEventListener(
@@ -82,7 +89,16 @@ if (typeof document !== 'undefined') {
     },
     true,
   );
-  document.addEventListener('pointerdown', () => (lastPressAt = performance.now()), true);
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      lastPressAt = performance.now();
+      usesKeyboard = false;
+    },
+    true,
+  );
+  document.addEventListener('wheel', () => (usesKeyboard = false), { capture: true, passive: true });
+  document.addEventListener('keydown', () => (usesKeyboard = true), true);
 }
 
 /**
@@ -98,31 +114,37 @@ function openingControls(): Origin {
   return lastFocusOrigin;
 }
 
+/** The shown controls that carry a remembered focus key now. */
+function keyedControls(keys: string[]): HTMLElement[] {
+  return keys.flatMap((key) =>
+    [...document.querySelectorAll<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)].filter(isShown),
+  );
+}
+
 /** The controls after the opener on its page or in its dialog, then those before it. */
-function neighboursOf({ controls }: Origin): HTMLElement[] {
-  for (const opener of controls) {
-    const scope = opener.closest('main, [role="dialog"], [role="alertdialog"]');
-    if (!scope) continue;
-    const others = [...scope.querySelectorAll<HTMLElement>(KEYBOARD_CONTROL)].filter(
-      (control) => control !== opener && !opener.contains(control) && !isTextField(control),
-    );
-    const follows = (control: HTMLElement): boolean =>
-      Boolean(opener.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING);
-    return [...others.filter(follows), ...others.filter((control) => !follows(control)).reverse()];
-  }
-  return [];
+function neighboursOf(opener: HTMLElement): HTMLElement[] {
+  const scope = opener.closest('main, [role="dialog"], [role="alertdialog"]');
+  if (!scope) return [];
+  const others = [...scope.querySelectorAll<HTMLElement>(KEYBOARD_CONTROL)].filter(
+    (control) => control !== opener && !opener.contains(control) && !isTextField(control),
+  );
+  const follows = (control: HTMLElement): boolean =>
+    Boolean(opener.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING);
+  return [...others.filter(follows), ...others.filter((control) => !follows(control)).reverse()];
+}
+
+/**
+ * The neighbours of the whole opening chain, those of the focused control first:
+ * a popover closes with its own controls, and the page around its button or
+ * around the card it is anchored to stays.
+ */
+function neighboursOfChain({ controls, keys }: Origin): HTMLElement[] {
+  return [...new Set([...controls, ...keyedControls(keys)])].flatMap(neighboursOf);
 }
 
 /** The first remembered control shown on the page, or the shown control that now carries a remembered focus key. */
 function returnTarget({ controls, keys }: Origin): HTMLElement | null {
-  const shown = controls.find(isShown);
-  if (shown) return shown;
-  for (const key of keys) {
-    const keyed = document.querySelectorAll<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
-    const replacement = [...keyed].find(isShown);
-    if (replacement) return replacement;
-  }
-  return null;
+  return controls.find(isShown) ?? keyedControls(keys)[0] ?? null;
 }
 
 /** The nearest control that can take the focus; none once the page changed, whose shell is no neighbour. */
@@ -202,7 +224,7 @@ function restoreFocus(
     const parkedInHolder = active === activeLayer && (target === null || activeLayer.contains(target));
     if (!inClosingLayer && !parkedInHolder) return;
   }
-  if (target && !target.matches(':disabled')) target.focus();
+  if (target && !target.matches(':disabled')) target.focus({ preventScroll: !usesKeyboard });
   next(0);
 }
 
@@ -218,7 +240,7 @@ export function useReturnFocus(handlers: {
   return {
     onOpenAutoFocus: (event) => {
       const origin = openingControls();
-      path.current = { ...origin, neighbours: neighboursOf(origin), pathname: window.location.pathname };
+      path.current = { ...origin, neighbours: neighboursOfChain(origin), pathname: window.location.pathname };
       onOpenAutoFocus?.(event);
     },
     onCloseAutoFocus: (event) => {

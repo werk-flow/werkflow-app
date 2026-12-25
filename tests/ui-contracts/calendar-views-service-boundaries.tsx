@@ -40,6 +40,14 @@ export function updatePlanningCalendarEntry(
 ): Promise<Result> {
   return hold({ kind: 'planning', id: occurrenceId, input });
 }
+export function setPlanningOccurrenceStatus(
+  occurrenceId: string,
+  ...input: [status: 'skipped' | 'cancelled', reason: string]
+): Promise<Result> {
+  return hold({ kind: 'planning', id: occurrenceId, input });
+}
+export const reschedulePlanningSeries = unexpectedWrite;
+export const extendPlanningSeriesHorizon = unexpectedWrite;
 export function updateJob(jobId: string, input: Parameters<typeof ServerUpdateJob>[1]): Promise<Result> {
   return hold({ kind: 'job', id: jobId, input });
 }

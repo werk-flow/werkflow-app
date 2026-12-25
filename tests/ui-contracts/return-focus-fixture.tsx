@@ -3,7 +3,7 @@ import { TimeBlock } from '@/components/kalender/day-view/time-block';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
+import { calculateCalendarWorkBlocks, type CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
 declare global {
@@ -13,10 +13,10 @@ declare global {
   }
 }
 
-/** One closed hour a day, so each entry pair is a block of its own. */
-function dayBlock(id: string, hour: number) {
+/** The block of one closed hour; an entry pair a day keeps each block on its own. */
+export function closedHour(id: string, date: string, hour: number): CalendarWorkBlock {
   const entries = [0, 1].map((offset): TimeEntry => {
-    const timestamp = `2026-09-08T${String(hour + offset).padStart(2, '0')}:00:00.000Z`;
+    const timestamp = `${date}T${String(hour + offset).padStart(2, '0')}:00:00.000Z`;
     return {
       id: `${id}-${offset}`,
       userId: 'worker',
@@ -35,8 +35,14 @@ function dayBlock(id: string, hour: number) {
   });
   const [block] = calculateCalendarWorkBlocks(entries);
   if (!block) throw new Error('The entry pair makes no block.');
-  return { block, startMinutes: hour * 60, day: 'Dienstag' };
+  return block;
 }
+
+const dayBlock = (id: string, hour: number) => ({
+  block: closedHour(id, '2026-09-08', hour),
+  startMinutes: hour * 60,
+  day: 'Dienstag',
+});
 
 /** Called on render only: every contract loads this module, also one whose clock stands before these entries. */
 const initialBlocks = () => [dayBlock('first', 6), dayBlock('second', 8), dayBlock('third', 10)];
