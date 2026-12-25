@@ -235,6 +235,33 @@ test('the holiday calendar sends the region or none, and a refusal keeps the cho
   await expect(region).toContainText('Kein Feiertagskalender');
 });
 
+test('an untouched region follows another admin, and a chosen one stays', async ({ page }) => {
+  await openContractFixture(page, 'time-settings');
+  const region = page.getByRole('combobox', { name: 'Bundesland' });
+  const save = page.getByRole('button', { name: 'Feiertagskalender speichern' });
+  await expect(region).toContainText('Nordrhein-Westfalen');
+  await show(page, { holidayRegion: 'BY' });
+  await expect(region).toContainText('Bayern');
+  await save.click();
+  await expect(visibleText(page, NOTHING_TO_SAVE)).toBeVisible();
+  expect(await inputs(page)).toEqual([]);
+
+  await region.click();
+  await page.getByPlaceholder('Bundesland suchen …').fill('Hessen');
+  await page.getByRole('option', { name: 'Hessen' }).click();
+  await show(page, { holidayRegion: 'BE' });
+  await expect(region).toContainText('Hessen');
+  await save.click();
+  await expectHeldWrite(page, 'setHolidayRegion');
+  expect(await inputs(page)).toEqual([{ region: 'HE' }]);
+  await answerHeldWrite(page, null);
+  await show(page, { holidayRegion: 'HE' });
+  await expect(region).toContainText('Hessen');
+  // Saved, so the field is untouched again.
+  await show(page, { holidayRegion: 'BY' });
+  await expect(region).toContainText('Bayern');
+});
+
 for (const role of ['admin', 'buero'] as const)
   test(`${role} adds a closure day and removes only one that is not past`, async ({ page }) => {
     await openContractFixture(page, 'time-settings');
