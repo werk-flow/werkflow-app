@@ -31,6 +31,7 @@ import {
 } from './use-device-drafts';
 import type { WorkArtifactTarget } from '@/lib/work-artifacts/types';
 import type { WorkArtifactEvidenceRequirement } from './work-artifact-content';
+import { InlinePending } from '@/components/ui/inline-pending';
 import { SectionTitle } from '@/components/shared/section-title';
 
 type WorkArtifactsSectionProps = WorkArtifactTarget & {
@@ -90,13 +91,15 @@ export function WorkArtifactsSection({
       data-testid="work-artifacts-section"
       className="rounded-lg border bg-card p-4 sm:p-5"
     >
-      <WorkArtifactsSectionHeader readOnly={readOnly} isManager={isManager} onCreate={open.create} />
+      <WorkArtifactsSectionHeader
+        readOnly={readOnly}
+        isManager={isManager}
+        isRefreshing={view.isRefreshing}
+        onCreate={open.create}
+      />
       <StaleRegion stale={view.isStale} onRetry={view.replace}>
         <WorkArtifactList artifacts={artifacts} readOnly={readOnly} onSelect={open.select} />
       </StaleRegion>
-      {view.isRefreshing && (
-        <p className="mt-2 text-xs text-muted-foreground">Arbeitsnachweise werden aktualisiert…</p>
-      )}
       <SectionDeviceDrafts
         code={code}
         failure={failure}
@@ -231,10 +234,12 @@ function useWorkArtifactsLiveView(
 function WorkArtifactsSectionHeader({
   readOnly,
   isManager,
+  isRefreshing,
   onCreate,
 }: {
   readOnly: boolean;
   isManager: boolean;
+  isRefreshing: boolean;
   onCreate: () => void;
 }) {
   // A click on server HTML is lost: the dialog opens only once React owns the button.
@@ -242,7 +247,15 @@ function WorkArtifactsSectionHeader({
   return (
     <div className="flex items-start justify-between gap-3">
       <div>
-        <SectionTitle icon={<ClipboardList className="size-4" />}>Arbeitsnachweise</SectionTitle>
+        {/* In the icon's place: a sign with room of its own would move „Neu“ or the sections below. */}
+        <div className="flex items-center gap-1.5 text-muted-foreground">
+          {isRefreshing ? (
+            <InlinePending active label="Arbeitsnachweise werden aktualisiert" />
+          ) : (
+            <ClipboardList className="size-4" />
+          )}
+          <SectionTitle>Arbeitsnachweise</SectionTitle>
+        </div>
         <p className="mt-1 text-xs text-muted-foreground">
           Bautagebuch, Arbeitsbericht, Aufmaß, Mangel und Regiearbeit versionssicher erfassen.
         </p>

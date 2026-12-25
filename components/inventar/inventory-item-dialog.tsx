@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { FormBody, type EmbeddedFormState } from '@/components/shared/form-body';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { ArticleTermsPage } from '@/lib/inventory/article-price-terms';
@@ -82,7 +82,7 @@ function itemFieldErrors(form: ItemFormState, initialQuantity: number) {
 }
 
 /** The article's master data, stock and barcode, saved with „Speichern“. */
-function MasterDataForm({
+function masterDataForm({
   form,
   setForm,
   categories,
@@ -91,67 +91,70 @@ function MasterDataForm({
   isSaving,
   error,
   onSave,
-  onCancel,
   attempted,
   onAttempt,
 }: Pick<
   ItemDialogProps,
   'form' | 'setForm' | 'categories' | 'suppliers' | 'locations' | 'isSaving' | 'error' | 'onSave'
-> & { onCancel: () => void; attempted: boolean; onAttempt: () => void }) {
+> & { attempted: boolean; onAttempt: () => void }): EmbeddedFormState {
   const initialQuantity = parseDecimalInput(form.initialQuantity);
   const fieldErrors = itemFieldErrors(form, initialQuantity);
   const shownErrors: Partial<typeof fieldErrors> = attempted ? fieldErrors : {};
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        onAttempt();
-        if (focusFirstInvalidField(fieldErrors)) return;
-        onSave();
-      }}
-      noValidate
-      className="flex min-h-0 flex-1 flex-col"
-    >
-      <DialogBody className="grid gap-4 py-1 sm:grid-cols-2">
-        <ItemMasterDataFields
-          form={form}
-          setForm={setForm}
-          categories={categories}
-          nameError={shownErrors['inventory-item-name']}
-          unitError={shownErrors['inventory-item-unit']}
-        />
-        <ItemStockFields
-          form={form}
-          setForm={setForm}
-          locations={locations}
-          initialQuantity={initialQuantity}
-          initialLocationError={shownErrors['inventory-item-initial-location']}
-          numberErrors={shownErrors}
-        />
-        <ItemSupplierFields form={form} setForm={setForm} suppliers={suppliers} numberErrors={shownErrors} />
-        <ItemNotesFields form={form} setForm={setForm} />
-        <div className="sm:col-span-2">
-          <ErrorText>{error}</ErrorText>
-        </div>
-      </DialogBody>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
-          Abbrechen
-        </Button>
-        <Button pending={isSaving} type="submit" disabled={isSaving}>
-          Speichern
-        </Button>
-      </DialogFooter>
-    </form>
-  );
+  return {
+    kind: 'ready',
+    onSubmit: () => {
+      onAttempt();
+      if (focusFirstInvalidField(fieldErrors)) return;
+      onSave();
+    },
+    submit: { label: 'Speichern', pending: isSaving },
+    error,
+    sections: [
+      {
+        ...(form.id ? {} : { title: 'Stammdaten' }),
+        fields: (
+          <ItemMasterDataFields
+            form={form}
+            setForm={setForm}
+            categories={categories}
+            nameError={shownErrors['inventory-item-name']}
+            unitError={shownErrors['inventory-item-unit']}
+          />
+        ),
+      },
+      {
+        title: 'Bestand & Kennzeichnung',
+        fields: (
+          <ItemStockFields
+            form={form}
+            setForm={setForm}
+            locations={locations}
+            initialQuantity={initialQuantity}
+            initialLocationError={shownErrors['inventory-item-initial-location']}
+            numberErrors={shownErrors}
+          />
+        ),
+      },
+      {
+        title: form.id ? 'Hersteller & Abrechnung' : 'Lieferant & Preise',
+        fields: (
+          <ItemSupplierFields
+            form={form}
+            setForm={setForm}
+            suppliers={suppliers}
+            numberErrors={shownErrors}
+          />
+        ),
+      },
+      { title: 'Beschreibung & Notizen', fields: <ItemNotesFields form={form} setForm={setForm} /> },
+    ],
+  };
 }
 
-export function ItemDialog(props: ItemDialogProps) {
-  const { open, onOpenChange, form, savedArticle, articleTerms, articleWrites, isSaving } = props;
+function useItemTabs(open: boolean) {
   const [attempted, setAttempted] = useState(false);
   const [tab, setTab] = useState<ArticleTab>('stammdaten');
   const [pricePending, setPricePending] = useState(false);
-  const omdDraft = useOmdDraftOnClose(onOpenChange);
   // A reopened dialog starts on its first tab without the previous attempt's errors (adjust state on prop change).
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -161,59 +164,84 @@ export function ItemDialog(props: ItemDialogProps) {
       setTab('stammdaten');
     }
   }
-  const masterDataForm = (
-    <MasterDataForm
-      {...props}
-      onCancel={() => omdDraft.close(false)}
-      attempted={attempted}
-      onAttempt={() => setAttempted(true)}
+  return { attempted, setAttempted, tab, setTab, pricePending, setPricePending };
+}
+
+export function ItemDialog(props: ItemDialogProps) {
+  const { open, onOpenChange, form, savedArticle, articleTerms, articleWrites, isSaving } = props;
+  const { attempted, setAttempted, tab, setTab, pricePending, setPricePending } = useItemTabs(open);
+  const omdDraft = useOmdDraftOnClose(onOpenChange);
+  const close = () => omdDraft.close(false);
+  const master = masterDataForm({
+    ...props,
+    attempted,
+    onAttempt: () => setAttempted(true),
+  });
+  const fields = (
+    <FormBody
+      dialog={{
+        secondaryAction: (
+          <Button type="button" variant="ghost" size="dialog-action" disabled={isSaving} onClick={close}>
+            Abbrechen
+          </Button>
+        ),
+      }}
+      state={master}
     />
   );
-
+  // Each tab owns its actions. The supplier list must never submit either form.
+  const pending = isSaving || pricePending;
   return (
-    <Dialog open={open} onOpenChange={omdDraft.close} pending={isSaving || pricePending}>
-      <DialogContent size="3xl">
-        <DialogHeader>
+    <Dialog open={open} onOpenChange={omdDraft.close} pending={pending}>
+      <DialogContent data-pattern="dialog" size="3xl" workspace={Boolean(form.id && savedArticle)}>
+        <DialogHeader data-pattern-region="header" className="text-left pr-8">
           <DialogTitle>{form.id ? 'Artikel bearbeiten' : 'Artikel anlegen'}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className={form.id ? 'max-md:sr-only' : undefined}>
             {form.id
               ? 'Stammdaten, Lieferanten mit Packungsgrößen und Preise mit ihrem Gültigkeitstag.'
               : 'Stammdaten, Lagerkennzahlen und Barcode für den Inventarartikel.'}
           </DialogDescription>
         </DialogHeader>
-        {form.id && savedArticle ? (
-          <Tabs
-            value={tab}
-            // A tab change unmounts the saving form and would release the dialog mid-request.
-            onValueChange={(next) => {
-              if (isSaving || pricePending) return;
-              if (next === 'stammdaten' || next === 'lieferanten' || next === 'preise') setTab(next);
-            }}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <TabsList>
-              <TabsTrigger value="stammdaten">Stammdaten</TabsTrigger>
-              <TabsTrigger value="lieferanten">Lieferanten</TabsTrigger>
-              <TabsTrigger value="preise">Preise</TabsTrigger>
-            </TabsList>
-            <TabsContent value="stammdaten" className="flex min-h-0 flex-1 flex-col">
-              {masterDataForm}
-            </TabsContent>
-            <ArticleTermsTabs
-              itemId={form.id}
-              savedArticle={savedArticle}
-              articleTerms={articleTerms}
-              omdOffered={props.omdOffered}
-              writes={articleWrites}
-              suppliers={props.suppliers}
-              onClose={() => omdDraft.close(false)}
-              onPricePendingChange={setPricePending}
-              onOmdDraftChange={omdDraft.track}
-            />
-          </Tabs>
-        ) : (
-          masterDataForm
-        )}
+        <div data-pattern-region="body" className="flex min-h-0 flex-1 flex-col">
+          {form.id && savedArticle ? (
+            <Tabs
+              value={tab}
+              onValueChange={(next) => {
+                if (pending) return;
+                if (next === 'stammdaten' || next === 'lieferanten' || next === 'preise') setTab(next);
+              }}
+              className="min-h-0 flex-1 gap-4"
+            >
+              <TabsList>
+                <TabsTrigger disabled={pending} value="stammdaten">
+                  Stammdaten
+                </TabsTrigger>
+                <TabsTrigger disabled={pending} value="lieferanten">
+                  Lieferanten
+                </TabsTrigger>
+                <TabsTrigger disabled={pending} value="preise">
+                  Preise
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="stammdaten" className="flex min-h-0 flex-1 flex-col">
+                {fields}
+              </TabsContent>
+              <ArticleTermsTabs
+                itemId={form.id}
+                savedArticle={savedArticle}
+                articleTerms={articleTerms}
+                omdOffered={props.omdOffered}
+                writes={articleWrites}
+                suppliers={props.suppliers}
+                onClose={close}
+                onPricePendingChange={setPricePending}
+                onOmdDraftChange={omdDraft.track}
+              />
+            </Tabs>
+          ) : (
+            fields
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -249,7 +277,7 @@ function ArticleTermsTabs({
   return (
     <>
       <TabsContent value="lieferanten" className="flex min-h-0 flex-1 flex-col">
-        <DialogBody className="py-1">
+        <DialogBody className="py-2">
           <ArticleSuppliersPanel
             itemId={itemId}
             baseUnit={savedArticle.unit}
@@ -260,31 +288,29 @@ function ArticleTermsTabs({
             onRemove={writes.removeSupplier}
           />
         </DialogBody>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+        <DialogFooter className="mt-7 border-t pt-4">
+          <Button type="button" variant="ghost" size="dialog-action" onClick={onClose}>
             Schließen
           </Button>
         </DialogFooter>
       </TabsContent>
-      <TabsContent value="preise" className="flex min-h-0 flex-1 flex-col">
-        <ArticlePricesPanel
-          itemId={itemId}
-          baseUnit={savedArticle.unit}
-          prices={terms?.prices ?? null}
-          // The wholesaler is asked under the preferred reference's article number; without one there is nothing to ask.
-          canFetchOmd={
-            omdOffered &&
-            (terms?.suppliers ?? []).some(
-              (reference) => reference.isPreferred && Boolean(reference.supplierArticleNumber?.trim()),
-            )
-          }
-          priceDate={priceDate}
-          onAdd={writes.addPrice}
-          onClose={onClose}
-          onPendingChange={onPricePendingChange}
-          onOmdDraftChange={onOmdDraftChange}
-        />
-      </TabsContent>
+      <ArticlePricesPanel
+        itemId={itemId}
+        baseUnit={savedArticle.unit}
+        prices={terms?.prices ?? null}
+        // The wholesaler is asked under the preferred reference's article number; without one there is nothing to ask.
+        canFetchOmd={
+          omdOffered &&
+          (terms?.suppliers ?? []).some(
+            (reference) => reference.isPreferred && Boolean(reference.supplierArticleNumber?.trim()),
+          )
+        }
+        priceDate={priceDate}
+        onAdd={writes.addPrice}
+        onClose={onClose}
+        onPendingChange={onPricePendingChange}
+        onOmdDraftChange={onOmdDraftChange}
+      />
     </>
   );
 }

@@ -44,7 +44,9 @@ export function updateJob(jobId: string, input: Parameters<typeof ServerUpdateJo
   return hold({ kind: 'job', id: jobId, input });
 }
 export function createPlanningEntry(input: unknown): Promise<Result> {
-  return hold({ kind: 'planning', id: 'create', input });
+  return hold({ kind: 'planning', id: 'create', input }).then((result) =>
+    result.success ? { ...result, occurrenceIds: ['visit'] } : result,
+  );
 }
 /** The `time-correction-form-options` background read of the correction dialog. */
 export function readTimeCorrectionFormOptionsContract(): unknown {

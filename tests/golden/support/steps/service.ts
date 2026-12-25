@@ -524,7 +524,7 @@ export async function expectDuplicateInstalledEquipmentRejected(
 
 export async function correctInstalledEquipmentTerminalAction(page: Page, reason: string): Promise<void> {
   await page.getByRole('button', { name: EQUIPMENT_COPY.correctTerminalAction }).click();
-  const dialog = page.getByRole('alertdialog');
+  const dialog = serviceDialog(page, 'equipmentCorrection');
   await dialog.getByLabel(EQUIPMENT_COPY.field.correctionReason).fill(reason);
   await dialog.getByRole('button', { name: EQUIPMENT_COPY.recordCorrection }).click();
   await expect(dialog).toHaveCount(0);
@@ -1089,12 +1089,8 @@ const SERVICE_DIALOG_TITLES = {
   coverageCreate: MAINTENANCE_FORM_COPY.createCoverage,
   planCreate: MAINTENANCE_FORM_COPY.createPlan,
   equipmentReplace: 'Anlage ersetzen',
-} as const;
-
-/** The equipment confirmations, alert dialogs by their title. */
-const EQUIPMENT_CONFIRMATION_TITLES = {
-  correction: 'Abschlussaktion korrigieren?',
-  archive: 'Anlage archivieren?',
+  equipmentCorrection: 'Abschlussaktion korrigieren?',
+  equipmentArchive: 'Anlage archivieren?',
 } as const;
 
 const EQUIPMENT_ARCHIVE_ACTION = 'Archivieren';
@@ -1102,14 +1098,6 @@ const EQUIPMENT_ARCHIVE_ACTION = 'Archivieren';
 /** An open service dialog by its title. */
 export function serviceDialog(page: Page, dialog: keyof typeof SERVICE_DIALOG_TITLES): Locator {
   return page.getByRole('dialog', { name: SERVICE_DIALOG_TITLES[dialog], exact: true });
-}
-
-/** An open equipment confirmation by its title. */
-export function equipmentConfirmation(
-  page: Page,
-  confirmation: keyof typeof EQUIPMENT_CONFIRMATION_TITLES,
-): Locator {
-  return page.getByRole('alertdialog', { name: EQUIPMENT_CONFIRMATION_TITLES[confirmation], exact: true });
 }
 
 /** The „Anlage erfassen“ action of the equipment list. */

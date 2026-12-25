@@ -1,6 +1,6 @@
-import { z } from 'zod';
 import { OWN_USER_REALTIME_TABLES, REALTIME_DELETION_TABLE } from '../../realtime/tables';
-import { queryDevReadOnly } from '../../security/dev-management-api';
+import { runDevReadOnlyQuery } from '../../security/dev-read-only-query';
+import { isJsonRecord } from '../../supabase/json';
 
 const WITHOUT_DELETION_NOTICE = [REALTIME_DELETION_TABLE, ...OWN_USER_REALTIME_TABLES]
   .map((table) => `'${table}'`)
@@ -74,9 +74,19 @@ where not exists(select 1 from cron.job where jobname='werkflow-realtime-deletio
 and active and schedule='*/5 * * * *' and command='select app_private.prune_realtime_deletions()');
 `;
 
-const resultSchema = z.array(z.object({ problem: z.string() }));
-
-export async function getDevSecurityProblems(request: typeof fetch = fetch): Promise<string[]> {
-  const rows = await queryDevReadOnly('security metadata', CLOUD_SECURITY_QUERY, request);
-  return resultSchema.parse(rows).map((row) => row.problem);
+/**
+ * The problems DEV's live schema has, by object name. No Zod here: staging.yml runs this module
+ * without an install. Any answer but a list of problems throws, so it never counts as clean.
+ */
+export async function getDevSecurityProblems(
+  token: string,
+  request: typeof fetch = fetch,
+): Promise<string[]> {
+  const rows = await runDevReadOnlyQuery(token, 'security metadata', CLOUD_SECURITY_QUERY, request);
+  if (!Array.isArray(rows)) throw new Error('DEV security metadata query returned no list of problems.');
+  return rows.map((row: unknown) => {
+    if (!isJsonRecord(row) || typeof row.problem !== 'string')
+      throw new Error('DEV security metadata query returned no list of problems.');
+    return row.problem;
+  });
 }

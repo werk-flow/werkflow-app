@@ -829,7 +829,7 @@ reset role;
 
 -- A report captured on its visit's day finds that visit after the office moved
 -- it away before the upload: by the window the calendar's move kept (job 34),
--- or, after a move that kept none, by an earlier upload of the same day (job 35).
+-- or, after a move that kept none, as the job form's once did, by an earlier upload of the same day (job 35).
 insert into public.jobs (id, organization_id, title, job_number, created_by) values
 ('72200000-0000-4000-8000-000000000034', '72200000-0000-4000-8000-000000000010',
  'Kalender verschoben', 'AUF-VO-14', '72200000-0000-4000-8000-000000000001'),
@@ -898,6 +898,93 @@ begin
       where operation_id in (v_moved_other_day, v_reported_other_day) and visit_id is null) is distinct from 2::bigint
   then
     raise exception 'a report captured on another day must stand on no visit after the office moved it';
+  end if;
+end $$;
+reset role;
+
+-- The job form's own write keeps the window a visit had before (werk-flow/werkflow-planning#903), so
+-- the first report of the old day, sent after the move, finds the visit: a timed one (job 37), an
+-- all-day one (38), one that left the plan after the report and then got its new day (39) and an
+-- all-day one whose duration changed first (3a). A visit that had left the plan before the report was
+-- captured and came back later was due nowhere then (3b), and a report of a day no visit had stands on
+-- none.
+create temporary table form_moves (job_id uuid primary key, title text, number text, start_time time,
+  first_save jsonb, first_saved_at timestamptz, second_save jsonb, found boolean not null) on commit drop;
+grant select on form_moves to service_role;
+insert into form_moves values
+('72200000-0000-4000-8000-000000000037', 'Formular, Uhrzeit', 'AUF-VO-17', '12:00', null, null, '{}', true),
+('72200000-0000-4000-8000-000000000038', 'Formular, ganztägig', 'AUF-VO-18', null, null, null, '{}', true),
+('72200000-0000-4000-8000-000000000039', 'Formular, danach ohne Termin', 'AUF-VO-19', '12:00',
+ '{"planned_date": null, "planned_time": null}', now() - interval '1 minute', '{"planned_time": "08:00"}', true),
+('72200000-0000-4000-8000-00000000003a', 'Formular, erst die Dauer', 'AUF-VO-20', null,
+ '{"estimated_duration_minutes": 90}', now() - interval '1 minute', '{}', true),
+('72200000-0000-4000-8000-00000000003b', 'Formular, vorher ohne Termin', 'AUF-VO-21', '12:00',
+ '{"planned_date": null, "planned_time": null}',
+ ((now() at time zone 'Europe/Berlin')::date - 1 + time '10:00') at time zone 'Europe/Berlin',
+ '{"planned_time": "08:00"}', false);
+insert into public.jobs (id, organization_id, title, job_number, planned_date, planned_time,
+  estimated_duration_minutes, created_by)
+select job_id, '72200000-0000-4000-8000-000000000010', title, number,
+  (now() at time zone 'Europe/Berlin')::date - 1, start_time, 60, '72200000-0000-4000-8000-000000000001'
+from form_moves;
+insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
+select '72200000-0000-4000-8000-000000000010', job_id, '72200000-0000-4000-8000-000000000002',
+  '72200000-0000-4000-8000-000000000001'
+from form_moves;
+create function pg_temp.save_job_form(p_job_id uuid, p_changes jsonb) returns void language sql as $$
+  select public.update_job_with_visit_assessment(
+    '72200000-0000-4000-8000-000000000010', p_job_id, '72200000-0000-4000-8000-000000000001', p_changes,
+    false, null, null, null, null, null, null, null, null, null, null);
+$$;
+grant execute on function pg_temp.save_job_form(uuid, jsonb) to service_role;
+set local role service_role;
+select pg_temp.save_job_form(job_id, first_save) from form_moves where first_save is not null;
+-- One transaction has one clock: the first save gets its own time.
+reset role;
+set local session_replication_role = replica;
+update public.planning_events event set created_at = form.first_saved_at
+from public.planning_occurrences visit join form_moves form on form.job_id = visit.job_id
+where visit.id = event.occurrence_id and form.first_saved_at is not null;
+set local session_replication_role = origin;
+set local role service_role;
+select pg_temp.save_job_form(job_id,
+  jsonb_build_object('planned_date', (now() at time zone 'Europe/Berlin')::date + 2) || second_save)
+from form_moves;
+do $$
+declare
+  v_captured constant timestamptz :=
+    ((now() at time zone 'Europe/Berlin')::date - 1 + time '12:30') at time zone 'Europe/Berlin';
+  v_form record;
+  v_operation uuid;
+  v_found uuid;
+begin
+  for v_form in
+    select form.*, case when form.found then visit.id end as due_visit_id
+    from form_moves form join public.planning_occurrences visit on visit.legacy_source_job_id = form.job_id
+    order by form.number
+  loop
+    v_operation := gen_random_uuid();
+    perform public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
+      '72200000-0000-4000-8000-000000000002', v_operation, v_form.job_id, 'partial', 'Zwei Tage vorher',
+      null, null, v_captured - interval '2 days');
+    select visit_id into v_found from public.job_visit_reports where operation_id = v_operation;
+    if v_found is not null then
+      raise exception '%: a report of a day the visit never had must stand on no visit', v_form.title;
+    end if;
+    v_operation := gen_random_uuid();
+    perform public.record_job_visit_outcome('72200000-0000-4000-8000-000000000010',
+      '72200000-0000-4000-8000-000000000002', v_operation, v_form.job_id, 'partial', 'Spät gesendet',
+      null, null, v_captured);
+    select visit_id into v_found from public.job_visit_reports where operation_id = v_operation;
+    if v_found is distinct from v_form.due_visit_id then
+      raise exception '%: the first report of the old day must stand on the visit exactly when it was due that day, got %',
+        v_form.title, v_found;
+    end if;
+  end loop;
+  if (select count(*) from public.job_visit_reports report join form_moves form on form.job_id = report.job_id)
+    is distinct from 10::bigint
+  then
+    raise exception 'each job form move must be proven with two reports';
   end if;
 end $$;
 reset role;

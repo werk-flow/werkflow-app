@@ -10,7 +10,7 @@ import {
 
 export function EmploymentStateBadge({ state }: { state: EmploymentState }) {
   return (
-    <StatusPill domain="employment" state={state} size="sm">
+    <StatusPill domain="employment" state={state}>
       {EMPLOYMENT_STATE_LABELS[state]}
     </StatusPill>
   );
@@ -18,7 +18,7 @@ export function EmploymentStateBadge({ state }: { state: EmploymentState }) {
 
 export function AccessStateBadge({ state }: { state: AccessState }) {
   return (
-    <StatusPill domain="access" state={state} size="sm">
+    <StatusPill domain="access" state={state}>
       {ACCESS_STATE_LABELS[state]}
     </StatusPill>
   );
