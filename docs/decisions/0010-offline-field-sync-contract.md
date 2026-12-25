@@ -651,6 +651,16 @@ Decided for werk-flow/werkflow-planning#1203. It gives the comparison of `sentAt
 - **Not detected.** A device that captured an event under a wrong clock and set it right before the send looks right to the server.
 - **Unchanged.** An online call carries no device time. The other kinds do not compare `sentAt`.
 
+## Amendment 2026-12-23: reading who is signed in
+
+Decided for werk-flow/werkflow-planning#698. `GET /api/field-sync/v1/me` answers the caller's id and name, the selected organization and each membership whose access is operational now, with the organization's id, name and role. It carries no email and no other member. The shape lives in `@werkflow/contracts/me`.
+
+- **Why not `today`.** The phone checks its access after a sign-in, at a start and at each return to the app. That check needs the person, not the day, and the choice of an organization needs the list.
+- **The header selects, never grants.** An organization the caller is not in falls back to the first membership and is not named. The phone takes a choice only when the answer names the organization it asked for.
+- **Growth.** The phone ignores a field and accepts a role it does not know, because an installed app that refused the answer could not confirm its access any more.
+- **Freshness.** As for the caller's own time: a source that cannot be read answers `retry` with `unavailable`, the response is private with `no-store`, and unchanged content answers `304` after authorization.
+- **Device.** The native app keeps the last answer inside its encrypted session, so the profile names the person without signal. It goes with the session.
+
 ## Amendment 2026-12-25: the office settles refused phone work
 
 Decided for werk-flow/werkflow-planning#721. It gives the office settlement of [the refusal record](#amendment-2026-12-11-the-refusal-record) its screen. What is recorded, who reads it and how long it stays are unchanged.
