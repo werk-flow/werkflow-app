@@ -53,7 +53,8 @@ export function OrderPreview({
 
 function OrderTargetLink({ order }: { order: PurchaseOrderListRow }): ReactElement {
   return (
-    <TextLink href={order.target.href}>
+    // Opening the preview reads nothing, so the target loads only when somebody goes there.
+    <TextLink href={order.target.href} prefetch={false}>
       <WholeNumbers text={order.target.label} />
     </TextLink>
   );

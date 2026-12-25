@@ -168,6 +168,9 @@ test('on a wide screen the row shows the order beside the list and the title sti
   await row.getByText('Haus 3').click();
   await expect(title).toBeVisible();
   await expect(opener).toHaveAttribute('aria-expanded', 'true');
+  // The table gives a column to the preview; its fact stays in the row.
+  await expect(orders.getByRole('columnheader', { name: 'Positionen' })).toHaveCount(0);
+  await expect(row).toContainText(/\d+ Position(en)?/);
   await expect(orders.getByRole('link', { name: 'Öffnen' })).toHaveAttribute(
     'href',
     /^\/inventar\/bestellungen\//,

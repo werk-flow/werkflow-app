@@ -20,7 +20,7 @@ import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { IdsWaitingBasketList } from './ids-basket-list';
 import { FactLine, TAB_CONTENT_CLASS, WholeNumbers } from './inventory-parts';
-import { PURCHASE_ORDER_COLUMNS } from './order-columns';
+import { ORDER_COLUMNS_BESIDE_PREVIEW, PURCHASE_ORDER_COLUMNS } from './order-columns';
 import { orderHref } from './order-preview';
 import { orderTitle, positionCount, PurchaseOrderStateBadge, PurchaseOrderTarget } from './order-state-badge';
 import { PREVIEW_COLUMN_CLASS, PreviewButton, type RowPreview } from './row-preview';
@@ -114,7 +114,9 @@ function OrderRows({ rows, preview }: { rows: PurchaseOrderListRow[]; preview: R
       </ListPageRows>
       <div className="hidden md:block">
         <Table list>
-          <ColumnsTableHeader columns={PURCHASE_ORDER_COLUMNS} />
+          <ColumnsTableHeader
+            columns={preview.openId === undefined ? PURCHASE_ORDER_COLUMNS : ORDER_COLUMNS_BESIDE_PREVIEW}
+          />
           <TableBody>
             {rows.map((row) => (
               <OrderTableRow key={row.id} row={row} preview={preview} />
@@ -155,6 +157,7 @@ function OrderPhoneRow({ row }: { row: PurchaseOrderListRow }) {
 function OrderTableRow({ row, preview }: { row: PurchaseOrderListRow; preview: RowPreview }) {
   const router = useRouter();
   const href = orderHref(row.id);
+  const beside = preview.openId !== undefined;
   return (
     <TableRow
       interactive
@@ -170,12 +173,13 @@ function OrderTableRow({ row, preview }: { row: PurchaseOrderListRow; preview: R
         >
           <WholeNumbers text={orderTitle(row)} />
         </Link>
+        {beside && <p className="text-xs text-muted-foreground">{positionCount(row.lineCount)}</p>}
       </TableCell>
       <TableCell className="wrap-anywhere">
         <PurchaseOrderTarget target={row.target} />
       </TableCell>
       <TableCell className="wrap-anywhere">{row.kommission ?? '—'}</TableCell>
-      <TableCell numeric>{row.lineCount}</TableCell>
+      {!beside && <TableCell numeric>{row.lineCount}</TableCell>}
       <TableCell>
         <PurchaseOrderStateBadge state={row.state} />
       </TableCell>

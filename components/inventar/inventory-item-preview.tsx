@@ -51,7 +51,7 @@ export function InventoryItemPreview({
   onAdjust: (item: InventoryOverviewItem) => void;
   onClose: () => void;
 }): ReactElement {
-  const [number = INVENTORY_ITEM_TYPE_LABELS[item.itemType], ...identifiers] = itemIdentifiers(item);
+  const [number, ...identifiers] = itemIdentifiers(item);
   return (
     <div className="pt-1 pb-6">
       <ListPreview

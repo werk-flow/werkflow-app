@@ -35,6 +35,9 @@ export const PURCHASE_ORDER_COLUMNS: readonly SkeletonColumn[] = [
   PREVIEW_COLUMN,
 ];
 
+/** Beside an open preview the number of lines stands below the order's title. */
+export const ORDER_COLUMNS_BESIDE_PREVIEW = PURCHASE_ORDER_COLUMNS.filter(({ id }) => id !== 'lines');
+
 // Position and the supplier's article number sit in the article cell, so the table fits a tablet beside the sidebar.
 export const PURCHASE_ORDER_LINE_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'article', header: 'Artikel', skeleton: <Skeleton className="h-4 w-48 max-w-full" /> },
