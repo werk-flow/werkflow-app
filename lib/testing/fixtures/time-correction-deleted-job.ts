@@ -1,8 +1,9 @@
 // The actual submission of a Zeitkorrektur over the in-memory database
 // (werk-flow/werkflow-planning#1210): approved time whose job was deleted keeps
-// naming that job and stays correctable, on it or moved to another job. A
-// correction brings in no other missing job, and never names a job of another
-// organization, not even when the corrected time names it.
+// naming that job and stays correctable, on it or moved to another job. The
+// action refuses any other missing job and any job of another organization that
+// a submission sends. The database refuses a foreign job that only the corrected
+// time brings in (`hold_time_correction_jobs`, job_delete_recorded_time.sql).
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
 import {
@@ -131,5 +132,5 @@ assert.deepEqual(
 assert.deepEqual(
   await correct('edit', onForeignJob, foreignJob),
   refused,
-  "another organization's job that the time already names",
+  "another organization's job, sent for time that already names it",
 );

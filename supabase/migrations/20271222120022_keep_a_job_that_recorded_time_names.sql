@@ -13,8 +13,9 @@
 --    did not hold the job against a deletion at the same moment. A new revision
 --    now locks its jobs as a foreign key would. A deletion waits for it and then
 --    sees it; a revision that comes second finds the job gone and is refused.
---    A job that was already gone from the time being corrected stays allowed, so
---    such a day can still be corrected.
+--    A job that no longer exists stays allowed if the time being corrected names
+--    it, so such a day can still be corrected. A job of another organization is
+--    refused, also if that time names it.
 --
 -- Expand-only: the same trigger function, otherwise as in
 -- 20271003125000_record_the_charging_basis_of_work_without_an_offer.sql, and one new trigger.
@@ -99,9 +100,12 @@ begin
   if exists (
     select 1 from unnest(v_named) named(job_id)
     where named.job_id <> all(v_held)
-      and not exists (
-        select 1 from jsonb_array_elements(new.before_snapshot -> 'facts') fact
-        where (fact ->> 'jobId')::uuid = named.job_id
+      and (
+        exists (select 1 from public.jobs job where job.id = named.job_id)
+        or not exists (
+          select 1 from jsonb_array_elements(new.before_snapshot -> 'facts') fact
+          where (fact ->> 'jobId')::uuid = named.job_id
+        )
       )
   ) then raise exception 'time_correction_stale_source'; end if;
   return new;

@@ -9,8 +9,8 @@ set local role postgres;
 -- job, an approved Zeitkorrektur, also one a later correction replaced, and a
 -- request that waits for its decision. Decided-against and withdrawn requests keep
 -- nothing, and the whole organization can still be deleted. A correction cannot name
--- a job that is gone or belongs to another organization, unless the corrected time
--- already named it.
+-- a job that is gone, unless the corrected time already named it, and never a job of
+-- another organization.
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at
@@ -179,9 +179,19 @@ select pg_temp.expect_refusal('a correction for a deleted job',
 select pg_temp.expect_refusal('a correction for another organization''s job',
   'select pg_temp.file(20, pg_temp.job(''foreign''))', 'time_correction_stale_source');
 
--- A job that is gone although an approved correction names it, as deletions left it before this rule.
+-- An approved correction names a job that first belongs to another organization and then is gone, as
+-- deletions left it before this rule. The same change of that time is refused, then accepted.
 create temporary table gone_correction on commit drop as
 select pg_temp.decide(pg_temp.file(21, pg_temp.job('gone')), 'approve') as id;
+reset role;
+set local session_replication_role = replica;
+update public.jobs set organization_id = '12100000-0000-4000-8000-000000000011'
+where id = pg_temp.job('gone')::uuid;
+set local session_replication_role = origin;
+set local role service_role;
+select pg_temp.expect_refusal('another organization''s job that the corrected time names',
+  format('select pg_temp.file(21, pg_temp.job(''gone''), %L)', id), 'time_correction_stale_source')
+from gone_correction;
 reset role;
 set local session_replication_role = replica;
 delete from public.jobs where id = pg_temp.job('gone')::uuid;
