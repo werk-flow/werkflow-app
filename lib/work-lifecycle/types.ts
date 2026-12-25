@@ -15,7 +15,14 @@ export type WorkBlocker = Database['public']['Tables']['work_blockers']['Row'];
 export type WorkDependency = Database['public']['Tables']['work_dependencies']['Row'] & {
   is_satisfied: boolean;
 };
-type WorkExecutionEvent = Database['public']['Tables']['work_execution_events']['Row'];
+// The snapshot includes the stored JSON values. SQL NOT NULL still allows JSON null.
+type WorkExecutionEvent = Omit<
+  Database['public']['Tables']['work_execution_events']['Row'],
+  'gate_snapshot' | 'event_payload'
+> & {
+  gate_snapshot: Json;
+  event_payload: Json;
+};
 type WorkArtifactFact = {
   artifactId: string;
   version: number;

@@ -63,6 +63,8 @@ export type TimeCorrectionApplicationProjection = {
   sourceFingerprint: string;
   snapshot: TimeCorrectionSnapshot;
   sources: TimeCorrectionSource[];
+  /** What the correction replaced, as recorded with it: also facts of a removed employee. Server only. */
+  before?: TimeCorrectionSnapshot;
 };
 
 type TimeCorrectionRevision = {
