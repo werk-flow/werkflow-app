@@ -550,9 +550,11 @@ function lossProblems(
     .map((key) => `${list.id} (${list.file}) lost "${key}"`);
 }
 
-/** A folder of JSON files as one JSON text: each file's content by its path. Null for a folder without files. */
+/** A folder's JSON files as one JSON text: each one's content by its path. Null for a folder without any. */
 export function folderText(files: readonly string[], read: (file: string) => string | null): string | null {
-  const contents = files.map((file): [string, unknown] => [file, JSON.parse(read(file) ?? 'null')]);
+  const contents = files
+    .filter((file) => file.endsWith('.json'))
+    .map((file): [string, unknown] => [file, JSON.parse(read(file) ?? 'null')]);
   return contents.length ? JSON.stringify(Object.fromEntries(contents)) : null;
 }
 

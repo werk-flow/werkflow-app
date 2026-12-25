@@ -22,9 +22,9 @@ const PAGE = z.strictObject({
 // file selects every test that reads it.
 const FOLDER = join(__dirname, 'converted');
 
-// Finder and editors leave hidden files that git ignores.
+// Finder leaves its .DS_Store in a folder. A hidden page file counts, and its name fails (drift-screens.test.ts).
 export const CONVERTED_PAGES = readdirSync(FOLDER)
-  .filter((file) => !file.startsWith('.'))
+  .filter((file) => file.endsWith('.json'))
   .toSorted()
   .map((file) => ({ file, ...PAGE.parse(JSON.parse(readFileSync(join(FOLDER, file), 'utf8'))) }));
 

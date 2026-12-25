@@ -2310,7 +2310,7 @@ const CONVERTED_PAGES = resolve(REPOSITORY_ROOT, 'lib/testing/drift/converted');
 export const CONVERTED_FILES = new Set([
   ...Object.values(convertedScreens).flat(),
   ...readdirSync(CONVERTED_PAGES)
-    .filter((page) => !page.startsWith('.'))
+    .filter((page) => page.endsWith('.json'))
     .flatMap((page) => JSON.parse(readFileSync(resolve(CONVERTED_PAGES, page), 'utf8')).files),
 ]);
 /**

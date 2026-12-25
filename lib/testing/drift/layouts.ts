@@ -217,6 +217,13 @@ function placedRegions(arrangement: Arrangement<string>): { region: string; pare
   return [...top, ...nested];
 }
 
+/** Every part nested in an arrangement, at any depth. */
+function nestedParts(arrangement: Arrangement<string>): Nested[] {
+  return Object.values(arrangement.nested ?? {}).flatMap((part) =>
+    part ? [part, ...nestedParts(part)] : [],
+  );
+}
+
 type Rule = (arrangement: Arrangement<string>, width: LayoutWidth) => string | null;
 
 const firstRow =
@@ -339,14 +346,16 @@ export function layoutProblems(layout: Layout): string[] {
     const arrangement = arrangementAt(layout, width);
     const rules = ORDER_RULES[layout.pattern];
     const own = width === 375 ? rules.phone : width === 1920 ? (rules.wide ?? rules.desktop) : rules.desktop;
-    const nested = Object.values(arrangement.nested ?? {}).flatMap((part) =>
-      part
-        ? (width === 375 ? ORDER_RULES[part.pattern].phone : ORDER_RULES[part.pattern].desktop).map((rule) =>
-            rule(part, width),
-          )
-        : [],
+    const parts = nestedParts(arrangement);
+    const nested = parts.flatMap((part) =>
+      (width === 375 ? ORDER_RULES[part.pattern].phone : ORDER_RULES[part.pattern].desktop).map((rule) =>
+        rule(part, width),
+      ),
     );
-    const nesting = nestingProblems(layout.pattern, arrangement);
+    const nesting = [
+      ...nestingProblems(layout.pattern, arrangement),
+      ...parts.flatMap((part) => nestingProblems(part.pattern, part)),
+    ];
     const named = placedRegions(arrangement).map(({ region }) => region);
     const twice = named
       .filter((region, index) => named.indexOf(region) !== index)
@@ -354,7 +363,6 @@ export function layoutProblems(layout: Layout): string[] {
     const strange = named
       .filter((region) => !regionsOf(layout.pattern).includes(region))
       .map((region) => `${region} is no region of ${layout.pattern}`);
-    const parts = componentProblems(arrangement);
     return [
       ...own.map((rule) => rule(arrangement, width)),
       ...nested,
@@ -362,7 +370,7 @@ export function layoutProblems(layout: Layout): string[] {
       ...twice,
       ...strange,
       ...besideProblems(arrangement),
-      ...parts,
+      ...componentProblems(arrangement),
     ]
       .filter((problem): problem is string => problem !== null)
       .map((problem) => `${width} px: ${problem}`);
@@ -427,6 +435,6 @@ function nestingProblems(pattern: LayoutPattern, arrangement: Arrangement<string
 /** Whether a layout names a part shown only while rows are selected. */
 export function needsSelectedCapture(layout: Layout): boolean {
   return layoutWidths(layout).some((width) =>
-    Object.values(arrangementAt(layout, width).nested ?? {}).some((part) => part?.when === 'selected'),
+    nestedParts(arrangementAt(layout, width)).some((part) => part.when === 'selected'),
   );
 }
