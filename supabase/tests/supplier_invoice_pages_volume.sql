@@ -38,7 +38,7 @@ begin
   where organization_id = '13281000-0000-4000-8000-000000000010' and version = 0;
 end $$;
 create function pg_temp.page(page integer, size integer) returns jsonb language sql as $$
-  select public.list_supplier_invoice_page('13281000-0000-4000-8000-000000000001', '13281000-0000-4000-8000-000000000010',
+  select app_private.list_supplier_invoice_page('13281000-0000-4000-8000-000000000001', '13281000-0000-4000-8000-000000000010',
     'to_check', '', page, size, '2026-03-10');
 $$;
 -- How many single invoices' current versions a page of ten rows reads.

@@ -5,7 +5,7 @@
 --    the values for a file it cannot read, so the entry is the only row that every version has.
 -- 2. What is open is computed: a finding the office answered, a possible duplicate, the deadline and whether an
 --    invoice can be approved. The approval itself asks the same function.
--- 3. Both readers are for the server alone and recheck the actor. No screen calls them yet.
+-- 3. Both readers are for the server alone and recheck the actor. They stay in app_private until a screen calls them.
 -- Safe for the previous release: it has no supplier invoices. A call without the new last argument still resolves.
 
 alter table public.supplier_invoice_events add column reading jsonb;
@@ -364,7 +364,7 @@ grant execute on function app_private.supplier_invoices_by_deadline(uuid, text, 
 -- One page of the list: the invoices in p_state (null for all) whose number, supplier, stated seller or file name
 -- holds p_search, how many match, and beside them how many of all wait to be checked or are disputed. A row without
 -- a `kind` has no values yet. Refusals: not_authorized, invalid_input.
-create function public.list_supplier_invoice_page(
+create function app_private.list_supplier_invoice_page(
   p_actor_id uuid, p_organization_id uuid, p_state text default null, p_search text default '',
   p_page integer default 1, p_page_size integer default 50, p_today date default null
 )
@@ -408,9 +408,9 @@ begin
         from page), '[]'))
     from counted);
 end $$;
-revoke all on function public.list_supplier_invoice_page(uuid, uuid, text, text, integer, integer, date)
+revoke all on function app_private.list_supplier_invoice_page(uuid, uuid, text, text, integer, integer, date)
   from public, anon, authenticated;
-grant execute on function public.list_supplier_invoice_page(uuid, uuid, text, text, integer, integer, date) to service_role;
+grant execute on function app_private.list_supplier_invoice_page(uuid, uuid, text, text, integer, integer, date) to service_role;
 
 -- What happened to an invoice, the first entry first. `changed` holds the values a correction gave, by column; its
 -- tax amounts and lines are not compared. It is null where no values came before.
@@ -444,7 +444,7 @@ grant execute on function app_private.supplier_invoice_history(uuid, uuid) to se
 -- One invoice with what its page shows. `values` is null while nobody gave any; a line's quantity and unit price
 -- are text, so no digit is lost. `reading` is null for an invoice registered without one. `next_to_check_id` is the
 -- first other invoice of the list's order that waits. Refusals: not_authorized, supplier_invoice_not_found.
-create function public.get_supplier_invoice(
+create function app_private.get_supplier_invoice(
   p_actor_id uuid, p_organization_id uuid, p_supplier_invoice_id uuid, p_today date default null
 )
 returns jsonb language plpgsql security invoker set search_path = '' as $$
@@ -491,5 +491,5 @@ begin
   if not found then raise exception 'supplier_invoice_not_found'; end if;
   return v_invoice;
 end $$;
-revoke all on function public.get_supplier_invoice(uuid, uuid, uuid, date) from public, anon, authenticated;
-grant execute on function public.get_supplier_invoice(uuid, uuid, uuid, date) to service_role;
+revoke all on function app_private.get_supplier_invoice(uuid, uuid, uuid, date) from public, anon, authenticated;
+grant execute on function app_private.get_supplier_invoice(uuid, uuid, uuid, date) to service_role;

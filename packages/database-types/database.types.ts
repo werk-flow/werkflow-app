@@ -25047,15 +25047,6 @@ export type Database = {
         Args: { p_organization_id: string; p_site_id: string };
         Returns: Json;
       };
-      get_supplier_invoice: {
-        Args: {
-          p_actor_id: string;
-          p_organization_id: string;
-          p_supplier_invoice_id: string;
-          p_today?: string;
-        };
-        Returns: Json;
-      };
       get_time_period_source_fingerprint: {
         Args: {
           p_actor_id: string;
@@ -26017,18 +26008,6 @@ export type Database = {
           submitted_by_name: string;
           version: number;
         }[];
-      };
-      list_supplier_invoice_page: {
-        Args: {
-          p_actor_id: string;
-          p_organization_id: string;
-          p_page?: number;
-          p_page_size?: number;
-          p_search?: string;
-          p_state?: string;
-          p_today?: string;
-        };
-        Returns: Json;
       };
       list_time_correction_history_page: {
         Args: {
