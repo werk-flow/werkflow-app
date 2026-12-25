@@ -222,7 +222,11 @@ const filesWith = (pattern: RegExp): string[] =>
 test('only the registry reads a state color from the map', () => {
   // Elsewhere: render <StatusPill domain state> or <Marker name>, which leave no color to choose.
   expect(filesWith(/\bstatusPillColor\b/)).toEqual([STATUS_HOME, 'components/ui/badge.tsx']);
-  expect(filesWith(/\bfamilyColor\b/)).toEqual([STATUS_HOME, 'components/ui/marker.tsx']);
+  expect(filesWith(/\bfamilyColor\b/)).toEqual([
+    STATUS_HOME,
+    'components/ui/figure-marker.tsx',
+    'components/ui/marker.tsx',
+  ]);
 });
 
 test('each sign has one owner', () => {
