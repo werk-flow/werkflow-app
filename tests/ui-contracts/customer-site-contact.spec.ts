@@ -189,6 +189,25 @@ test('a saved Kontaktpräferenz leaves the lost answer of the Kontaktvorgaben a 
   expect((await sentSaves(page)).map((call) => call?.repeat)).toEqual([false, false, true]);
 });
 
+test('a failed save is a repeat on the next press, because the database may hold it', async ({ page }) => {
+  await openCommunication(page);
+  for (const [opener, title] of [
+    ['Allgemein bearbeiten', 'Allgemeine Kontaktvorgaben'],
+    ['Präferenz', 'Kontaktpräferenz festhalten'],
+  ] as const) {
+    await page.getByRole('main').getByRole('button', { name: opener, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+    await save.click();
+    await answerHeldWrite(page, 'save_failed');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await save.click();
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  }
+  expect((await sentSaves(page)).map((call) => call?.repeat)).toEqual([false, true, false, true]);
+});
+
 /** The values and the repeat mark of each save so far. */
 function sentSaves(page: Page) {
   return page.evaluate(() =>

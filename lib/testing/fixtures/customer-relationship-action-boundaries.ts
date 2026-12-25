@@ -128,6 +128,30 @@ assert.deepEqual(await writesOf(CALLER_ID, false, 'disallowed'), bothWrites);
 assert.deepEqual(await writesOf(CALLER_ID, true, 'allowed'), bothWrites);
 assert.deepEqual(await writesOf(ownerUserId, true, 'disallowed'), bothWrites);
 
+// The database stores the save and its answer to the server is lost: the first press reports a failure,
+// and the next one finds the values stored and leaves the one history entry.
+const history: string[] = [];
+world.tables.client_communication_settings = [];
+world.tables.client_communication_preferences = [];
+world.rpc = ({ name }) => {
+  history.push(name);
+  if (name === 'save_client_communication_settings')
+    world.tables.client_communication_settings = [settingsRow];
+  else world.tables.client_communication_preferences = [preferenceRow];
+  return { data: null, error: { message: 'The operation timed out.' } };
+};
+for (const [repeat, answer] of [
+  [false, { success: false, error: 'save_failed' }],
+  [true, { success: true }],
+] as const) {
+  assert.deepEqual(
+    await saveCustomerCommunicationSettings(ownClientId, { preferredChannel: 'email' }, repeat),
+    answer,
+  );
+  assert.deepEqual(await saveCustomerCommunicationPreference(ownClientId, preference, repeat), answer);
+}
+assert.deepEqual(history, bothWrites);
+
 // Once the follow-up is saved the answer is a success, also when every read behind the write would fail:
 // a reported failure makes the office create it again.
 world.tables.client_follow_ups = [];
