@@ -51,7 +51,8 @@ const ORCHESTRATION_INPUTS =
 
 /**
  * What a changed auth or dependency file selects in change mode besides the
- * critical journeys, which every row also selects. Every matching row applies.
+ * critical journeys, which every row also selects. Every matching row applies,
+ * whatever the group's `changeTrigger`.
  * Decision 0007, amendments 2026-10-01 and 2026-10-29.
  */
 export const CORE_SELECTION: readonly { name: string; pattern: RegExp; groups: readonly string[] }[] = [
