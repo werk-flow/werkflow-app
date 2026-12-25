@@ -12,7 +12,7 @@ import type {
   WholesalerPriceChange,
   WholesalerPricePreview,
 } from '@/lib/inventory/wholesaler-import-schemas';
-import { formatGermanDate } from '@/lib/utils';
+import { cn, formatGermanDate } from '@/lib/utils';
 import { ImportFieldPairs, RevealedImportRows } from './inventory-import-outcomes';
 import { rebateFieldId } from './use-wholesaler-import';
 
@@ -67,7 +67,7 @@ function RebateFields({
 }) {
   const fields = prices.rebateGroups.map((group, index) => (
     <Field
-      {...(origin === 'delivery' && { density: 'form' })}
+      density="form"
       key={group.rebateGroup}
       label={`Rabatt in % für „${group.rebateGroup}“${group.text ? ` · ${group.text}` : ''}`}
       htmlFor={rebateFieldId(index)}
@@ -85,30 +85,20 @@ function RebateFields({
       />
     </Field>
   ));
-  return origin === 'delivery' ? (
-    <ImportFieldPairs>{fields}</ImportFieldPairs>
-  ) : (
-    <div className="grid items-start gap-3 sm:grid-cols-2">{fields}</div>
-  );
+  return <ImportFieldPairs>{fields}</ImportFieldPairs>;
 }
 
 /** „Einkaufspreis: 4,00 € je m → 457,50 € je 100 m (Listenpreis minus 25 %)“. */
-function PriceChangeRow({ change, flat }: { change: WholesalerPriceChange; flat: boolean }) {
+function PriceChangeRow({ change }: { change: WholesalerPriceChange }) {
   const rebate =
     change.rebateBasisPoints === null
       ? ''
       : ` (Listenpreis minus ${formatRebatePercent(change.rebateBasisPoints)} %)`;
   return (
-    <ListRow
-      variant="plain"
-      className={flat ? 'px-0 py-2' : undefined}
-      rowId={`wholesaler-price-${change.itemId}-${change.kind}`}
-    >
-      <p className={flat ? 'wrap-anywhere text-sm font-medium' : 'truncate text-sm font-medium'}>
-        {change.itemName}
-      </p>
+    <ListRow variant="plain" className="px-0 py-2" rowId={`wholesaler-price-${change.itemId}-${change.kind}`}>
+      <p className="text-sm font-medium wrap-anywhere">{change.itemName}</p>
       <p className="text-xs text-muted-foreground">Nr. {change.articleNumber}</p>
-      <p className={flat ? 'text-sm tabular-nums' : 'text-sm'}>
+      <p className="text-sm tabular-nums">
         {formatPriceChange(change.kind, change.old, change.new, change.itemUnit)}
         {rebate}
       </p>
@@ -138,18 +128,13 @@ export function WholesalerPriceChanges({
 }) {
   const { applied, otherUnit } = ownPriceChangesForUnits(prices.changes, unitMapping);
   const [first] = applied;
-  const delivery = origin === 'delivery';
   return (
     <section
       aria-label="Preise eigener Artikel"
-      className={delivery ? 'mt-3 grid grid-cols-1 gap-4 md:gap-4.5' : 'space-y-3'}
+      className={cn('grid grid-cols-1 gap-4 md:gap-4.5', origin === 'delivery' && 'mt-3')}
     >
       <div className="space-y-1">
-        {delivery ? (
-          <SectionTitle className="text-foreground">Preise eigener Artikel</SectionTitle>
-        ) : (
-          <p className="text-sm font-medium">Preise eigener Artikel</p>
-        )}
+        <SectionTitle className="text-foreground">Preise eigener Artikel</SectionTitle>
         <p className="text-sm text-muted-foreground">
           Eigene Artikel, deren bevorzugter Lieferant dieser Großhändler ist, bekommen{' '}
           {ORIGIN_WORDS[origin].prices} als neue Preise
@@ -176,10 +161,9 @@ export function WholesalerPriceChanges({
         />
       ) : (
         <RevealedImportRows
-          flat={delivery}
           rows={applied}
           rowKey={(change) => `${change.itemId}:${change.kind}`}
-          renderRow={(change) => <PriceChangeRow change={change} flat={delivery} />}
+          renderRow={(change) => <PriceChangeRow change={change} />}
         />
       )}
       {otherUnit.length > 0 && (

@@ -99,3 +99,47 @@ test('the bulk refresh keeps a failed confirm open with its preview, and closes 
   await expect(dialog).toHaveCount(0);
   await expect(confirmedBanner(page)).toBeVisible();
 });
+
+test('the bulk refresh shows how far it is and stays open meanwhile, and „Verwerfen“ drops its preview on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'omd-refresh', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractOmd.answers = true;
+    window.uiContractOmd.held = true;
+  });
+  await page.getByRole('button', { name: 'Preise vom Großhandel holen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Preise vom Großhandel holen' });
+  await dialog.getByRole('combobox', { name: 'Großhändler' }).click();
+  await page.getByRole('option', { name: 'Großhandel Nordrohr', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Preise abfragen', exact: true }).click();
+
+  const bar = dialog.getByRole('progressbar', { name: 'Abgefragte Artikel' });
+  const releasePart = () =>
+    page.evaluate(() => {
+      const { release } = window.uiContractOmd;
+      window.uiContractOmd.release = null;
+      release?.();
+    });
+  const partWaits = () => page.evaluate(() => window.uiContractOmd.release !== null);
+  await expect.poll(partWaits).toBe(true);
+  await expect(dialog.getByRole('status')).toHaveText('Die Preise werden abgefragt … 0 von 8 Artikeln');
+  await expect(bar).toHaveAttribute('aria-valuenow', '0');
+  await expect(dialog.getByRole('button', { name: 'Abbrechen', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await releasePart();
+  await expect(dialog.getByRole('status')).toHaveText('Die Preise werden abgefragt … 4 von 8 Artikeln');
+  await expect(bar).toHaveAttribute('aria-valuenow', '50');
+  await expect.poll(partWaits).toBe(true);
+  await releasePart();
+
+  const refused = dialog.getByRole('region', { name: 'Artikel ohne neuen Preis' });
+  await expect(refused).toContainText('Nr. NR-1508');
+  await expect(bar).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractWholesalerImport.abandoned))
+    .toEqual(['omd-refresh']);
+});

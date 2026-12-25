@@ -259,7 +259,7 @@ export const DIALOG_INVENTORY = {
   'components/inventar/wholesaler-import-dialog.tsx#WholesalerImportDialog|Großhandel importieren': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.wholesaler-import' }],
   },
-  'components/inventar/omd-refresh-dialog.tsx#OmdRefreshDialog|Preise vom Großhandel holen': {
+  'components/inventar/omd-batch-dialog.tsx#OmdRefreshDialog|Preise vom Großhandel holen': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.omd-refresh' }],
   },
   'components/inventar/inventory-import-dialog.tsx#ImportDialog|CSV importieren': {

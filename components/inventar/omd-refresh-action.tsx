@@ -8,7 +8,7 @@ import type { InventoryOverview } from '@/lib/inventory/types';
 import { INVENTORY_BUTTONS } from './inventory-parts';
 
 // Only the office opens it; its module downloads on the first open while the button shows it is pending.
-const OmdRefreshDialog = lazyDialog(() => import('./omd-refresh-dialog').then((mod) => mod.OmdRefreshDialog));
+const OmdRefreshDialog = lazyDialog(() => import('./omd-batch-dialog').then((mod) => mod.OmdRefreshDialog));
 
 /** The header button that asks the wholesalers for current prices, with its dialog. */
 export function OmdRefreshAction({ suppliers }: { suppliers: InventoryOverview['suppliers'] }) {

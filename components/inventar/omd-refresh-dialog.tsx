@@ -2,21 +2,11 @@
 
 import { useState } from 'react';
 
+import { SectionTitle } from '@/components/shared/section-title';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
-import { Field } from '@/components/ui/field';
 import { ListRow } from '@/components/ui/list-row';
-import { SearchableSelect } from '@/components/ui/searchable-select';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useReportPending } from '@/hooks/use-report-pending';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -27,7 +17,6 @@ import {
   startOmdPriceRefresh,
 } from '@/lib/inventory/omd-actions';
 import { OMD_FAILURE_REASONS, type OmdPartOutcome, type OmdStop } from '@/lib/inventory/omd-schemas';
-import type { InventorySupplier } from '@/lib/inventory/types';
 import { isInventoryUnitCode, type InventoryUnitCode } from '@/lib/inventory/units';
 import {
   confirmWholesalerImport,
@@ -45,7 +34,8 @@ import { WholesalerPriceChanges } from './wholesaler-price-changes';
 
 // Prices from a wholesaler's Open Masterdata service (werk-flow/werkflow-planning#770):
 // one article from its „Preise“ tab, or one wholesaler's own articles in parts;
-// a received basket's lookup (ids-basket-omd-lookup.tsx) reuses the preview.
+// a received basket's lookup (ids-basket-omd-lookup.tsx) reuses the preview,
+// so the bulk dialog's layout has its own file (omd-batch-dialog.tsx).
 // The server stages each answer in a draft batch; the existing wholesaler
 // preview and confirm show and write the price changes. Nothing changes
 // before „Übernehmen“.
@@ -154,13 +144,13 @@ export function OmdRefusedArticles({ refused }: { refused: Refused }) {
   // Hidden while empty: the wholesaler answered for every article.
   if (refused.length === 0) return null;
   return (
-    <section aria-label="Nicht abgefragte Artikel" className="space-y-3">
-      <p className="text-sm font-medium">Artikel ohne neuen Preis</p>
+    <section aria-label="Artikel ohne neuen Preis" className="space-y-1">
+      <SectionTitle className="text-foreground">Artikel ohne neuen Preis</SectionTitle>
       <RevealedImportRows
         rows={refused}
         rowKey={(row) => row.articleNumber}
         renderRow={(row) => (
-          <ListRow variant="plain" rowId={`omd-refused-${row.articleNumber}`}>
+          <ListRow variant="plain" className="px-0 py-2" rowId={`omd-refused-${row.articleNumber}`}>
             <p className="text-xs text-muted-foreground">Nr. {row.articleNumber}</p>
             <p className="text-sm text-destructive">{row.reason}</p>
           </ListRow>
@@ -307,7 +297,7 @@ export function OmdArticleFetch({
   );
 }
 
-type RefreshStep = { kind: 'choose' } | { kind: 'preview'; preview: OmdPreview; supplierId: string };
+export type RefreshStep = { kind: 'choose' } | { kind: 'preview'; preview: OmdPreview; supplierId: string };
 
 /** Asks the wholesaler part by part, reporting the progress; the preview, or the failure's sentence. */
 async function fetchAllParts(
@@ -349,7 +339,7 @@ async function fetchAllParts(
 }
 
 /** The bulk refresh's state: the step, the chosen wholesaler, the progress and the failure. */
-function useOmdRefresh(onOpenChange: (open: boolean) => void) {
+export function useOmdRefresh(onOpenChange: (open: boolean) => void) {
   const { showBanner } = useBanner();
   const [step, setStep] = useState<RefreshStep>({ kind: 'choose' });
   const [supplierId, setSupplierId] = useState('');
@@ -406,91 +396,4 @@ function useOmdRefresh(onOpenChange: (open: boolean) => void) {
 
   const supplierError = attempted ? errors['omd-refresh-supplier'] : undefined;
   return { step, supplierId, setSupplierId, supplierError, progress, error, isPending, close, submit };
-}
-
-type OmdRefresh = ReturnType<typeof useOmdRefresh>;
-
-function refreshDescription(step: RefreshStep, supplierName: (id: string) => string): string {
-  if (step.kind === 'preview')
-    return `Vorschau der Preise von ${supplierName(step.supplierId)}. Noch ist nichts übernommen.`;
-  return 'Fragt die heutigen Preise aller Artikel ab, deren bevorzugter Lieferant dieser Großhändler ist.';
-}
-
-/** The chosen wholesaler or the preview, with the progress and the failure. */
-function OmdRefreshBody({
-  refresh,
-  suppliers,
-}: {
-  refresh: OmdRefresh;
-  suppliers: readonly Pick<InventorySupplier, 'id' | 'name'>[];
-}) {
-  const { step, progress } = refresh;
-  return (
-    <DialogBody className="space-y-4 py-1">
-      {step.kind === 'choose' && (
-        <Field label="Großhändler" htmlFor="omd-refresh-supplier" required error={refresh.supplierError}>
-          <SearchableSelect
-            options={suppliers.map((supplier) => ({ value: supplier.id, label: supplier.name }))}
-            value={refresh.supplierId}
-            onChange={refresh.setSupplierId}
-            placeholder="Großhändler wählen"
-            searchPlaceholder="Großhändler suchen …"
-            emptyMessage="Kein Großhändler gefunden."
-            disabled={refresh.isPending}
-          />
-        </Field>
-      )}
-      {step.kind === 'preview' && <OmdPreviewView preview={step.preview} />}
-      {progress && (
-        <p className="text-sm text-muted-foreground" role="status">
-          Die Preise werden abgefragt … {progress.read.toLocaleString('de-DE')} von{' '}
-          {progress.total.toLocaleString('de-DE')} Artikeln
-        </p>
-      )}
-      <ErrorText>{refresh.error}</ErrorText>
-    </DialogBody>
-  );
-}
-
-/** „Preise vom Großhandel holen“: every own article of one wholesaler, with the preview before „Übernehmen“. */
-export function OmdRefreshDialog({
-  open,
-  onOpenChange,
-  suppliers,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  suppliers: readonly Pick<InventorySupplier, 'id' | 'name'>[];
-}) {
-  const refresh = useOmdRefresh(onOpenChange);
-  const { step, isPending } = refresh;
-  const supplierName = (id: string) => suppliers.find((supplier) => supplier.id === id)?.name ?? '';
-  return (
-    <Dialog open={open} onOpenChange={refresh.close} pending={isPending}>
-      <DialogContent size="3xl">
-        <DialogHeader>
-          <DialogTitle>Preise vom Großhandel holen</DialogTitle>
-          <DialogDescription>{refreshDescription(step, supplierName)}</DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void refresh.submit();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <OmdRefreshBody refresh={refresh} suppliers={suppliers} />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => refresh.close(false)} disabled={isPending}>
-              {step.kind === 'preview' ? 'Verwerfen' : 'Abbrechen'}
-            </Button>
-            <Button type="submit" pending={isPending} disabled={isPending}>
-              {step.kind === 'preview' ? 'Übernehmen' : 'Preise abfragen'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
 }
