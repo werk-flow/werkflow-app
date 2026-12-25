@@ -21,7 +21,7 @@ import {
   PendingItemPhoneRow,
   pendingItemRowCells,
 } from './inventory-item-row-parts';
-import type { RowPreview } from './row-preview';
+import type { RowPreview } from './use-row-preview';
 import type { useInventoryEditing } from './use-inventory-editing';
 import type { InventoryFilters } from './use-inventory-filters';
 

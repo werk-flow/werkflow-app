@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/list-page';
-import { ListRange } from '@/components/shared/list-pagination';
 import { RecordToolsMenu, type RecordTools } from '@/components/shared/record-actions';
 import type { RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -27,17 +26,16 @@ import {
   inventoryMovementFilters,
   inventoryOrderFilters,
 } from './inventory-filter-bar';
-import { InventoryItemPreview } from './inventory-item-preview';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
 import { inventoryPrimary, InventoryResults, OFFICE_INVENTORY, TAB_CONTENT_CLASS } from './inventory-parts';
 import { InventoryMovementsSkeleton } from './inventory-movement-columns';
+import { inventorySummary } from './inventory-summary';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
-import { OrderPreview } from './order-preview';
-import { useRowPreview, type RowPreview } from './row-preview';
+import { PreviewWaiting, useRowPreview, type RowPreview } from './use-row-preview';
 import { useInventoryEditing } from './use-inventory-editing';
-import { filtersItems, useInventoryFilters } from './use-inventory-filters';
+import { useInventoryFilters } from './use-inventory-filters';
 import { useLastRead } from './use-last-read';
 
 // The history's code (rows, calendar, links) loads only when its tab
@@ -240,16 +238,19 @@ function openPreview(
   { overview, orders }: InventoryContentProps,
   items: readonly InventoryOverviewItem[],
   editing: Editing,
-  { openId, close }: RowPreview,
+  preview: RowPreview,
 ): ReactElement | undefined {
+  const { openId, previews, close } = preview;
+  if (openId === undefined) return undefined;
+  if (!previews) return <PreviewWaiting preview={preview} />;
   if (orders?.status === 'loaded') {
     const order = orders.rows.find(({ id }) => id === openId);
-    return order && <OrderPreview order={order} onClose={close} />;
+    return order && <previews.OrderPreview order={order} onClose={close} />;
   }
   const item = items.find(({ id }) => id === openId);
   return (
     item && (
-      <InventoryItemPreview
+      <previews.InventoryItemPreview
         item={item}
         locations={overview.locations}
         onEdit={editing.item.openEdit}
@@ -354,50 +355,6 @@ function rareActions(layers: Layers, omdOffered: boolean): NonNullable<RecordToo
     },
     ...(omdOffered ? [prices] : []),
   ];
-}
-
-/**
- * How many movements or orders match, or how many articles the filters leave where neither a pager nor an empty state says it.
- * The filters are those of the read: a filter just set has not counted anything yet.
- */
-function matchCount({ overview: { page }, history, orders }: InventoryContentProps): ReactNode {
-  if (history?.status === 'loaded')
-    return `${history.total} ${history.total === 1 ? 'Bewegung' : 'Bewegungen'}`;
-  if (orders?.status === 'loaded')
-    return `${orders.total} ${orders.total === 1 ? 'Bestellung' : 'Bestellungen'}`;
-  const listsItems = page.query.tab === 'all' || page.query.tab === 'planned';
-  const oneFilledPage = page.query.page === 1 && page.total > 0 && lastListPage(page.total) === 1;
-  return listsItems && filtersItems(page.query) && oneFilledPage ? <ListRange total={page.total} /> : null;
-}
-
-/**
- * The organization's totals. On a phone one line: the figure below names the planned articles.
- * While a clicked tab loads, or its read failed, the last part is missing and nothing gets replaced.
- */
-function inventorySummary(
-  props: InventoryContentProps,
-  tab: Filters['tab'],
-): { summary: ReactElement; phoneSummary: ReactElement } {
-  const { summary, locations, page } = props.overview;
-  const waiting = tab !== page.query.tab;
-  const count = waiting ? null : matchCount(props);
-  const ownTotal = tab === 'movements' || tab === 'orders';
-  const phoneCount = count ?? (waiting || ownTotal ? null : `${summary.stockedItems} mit Bestand`);
-  const totals = `${summary.totalItems} Artikel · ${locations.length} Lager`;
-  return {
-    summary: (
-      <>
-        {totals} · {summary.plannedItems} geplante Artikel · {summary.stockedItems} Artikel mit Bestand
-        {count && <> · {count}</>}
-      </>
-    ),
-    phoneSummary: (
-      <>
-        {totals}
-        {phoneCount && <> · {phoneCount}</>}
-      </>
-    ),
-  };
 }
 
 type Pages = { label: string; total: number; pageSize: number };

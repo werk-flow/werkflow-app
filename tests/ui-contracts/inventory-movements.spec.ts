@@ -186,6 +186,23 @@ test('on a wide screen the row shows the order beside the list and the title sti
   await expect(opener).toHaveCount(0);
 });
 
+test('without the code of the preview a row leads to its order and the button offers the preview again', async ({
+  page,
+}) => {
+  await openMovementsFixture(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const orders = page.getByRole('region', { name: 'Bestellungen ohne Vorschau' });
+  const row = orders.getByRole('row', { name: /NR-2026-4711/ });
+  await row.getByRole('button', { name: /^Vorschau von/ }).click();
+  await orders.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(orders.getByText('Die Vorschau konnte nicht geladen werden (1)')).toBeVisible();
+  await orders.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await row.getByText('Haus 3').click();
+  await expect
+    .poll(() => page.evaluate(() => document.body.dataset['pushed']))
+    .toMatch(/^\/inventar\/bestellungen\//);
+});
+
 test('a stock row gives the article its full first line on a phone and one line on the desktop', async ({
   page,
 }) => {

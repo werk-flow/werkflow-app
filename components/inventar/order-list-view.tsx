@@ -15,15 +15,16 @@ import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { PurchaseOrderListRow, PurchaseOrderPage } from '@/lib/inventory/order-schemas';
+import { orderHref } from '@/lib/inventory/order-target';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { IdsWaitingBasketList } from './ids-basket-list';
 import { FactLine, TAB_CONTENT_CLASS, WholeNumbers } from './inventory-parts';
 import { ORDER_COLUMNS_BESIDE_PREVIEW, PREVIEW_COLUMN_CLASS, PURCHASE_ORDER_COLUMNS } from './order-columns';
-import { orderHref } from './order-preview';
 import { orderTitle, positionCount, PurchaseOrderStateBadge, PurchaseOrderTarget } from './order-state-badge';
-import { PreviewButton, type RowPreview } from './row-preview';
+import { PreviewButton } from './row-preview';
+import type { RowPreview } from './use-row-preview';
 
 /** The orders of `/inventar`: newest first, 50 to a page, below the baskets that wait. */
 export function PurchaseOrderListView({
@@ -153,7 +154,7 @@ function OrderPhoneRow({ row }: { row: PurchaseOrderListRow }) {
   );
 }
 
-/** The title is the way to the order. The rest of the row shows its preview where that has room. */
+/** The title is the way to the order. The rest of the row shows its preview where that has room and its code arrived. */
 function OrderTableRow({ row, preview }: { row: PurchaseOrderListRow; preview: RowPreview }) {
   const router = useRouter();
   const href = orderHref(row.id);
@@ -162,7 +163,7 @@ function OrderTableRow({ row, preview }: { row: PurchaseOrderListRow; preview: R
     <TableRow
       interactive
       open={preview.openId === row.id}
-      onClick={() => (preview.wide ? preview.toggle(row.id) : router.push(href))}
+      onClick={() => (preview.wide && !preview.failure ? preview.toggle(row.id) : router.push(href))}
       {...rowIntentPrefetch(() => router.prefetch(href))}
     >
       <TableCell identity className="wrap-anywhere">
