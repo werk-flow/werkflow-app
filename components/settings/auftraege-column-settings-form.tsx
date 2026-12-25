@@ -64,7 +64,6 @@ export function useColumnsGroup(
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const onSubmit = useSaveChangesSubmit(form, async (values) => {
-    setSaveError(null);
     try {
       const result = await runSave(values);
       if (!result.success) {
@@ -117,7 +116,10 @@ export function useColumnsGroup(
       sections: [{ fields }],
       submit: { ...COLUMNS_SUBMIT, pending: isPending, pendingLabel: 'Speichert…' },
       error: saveError,
-      onSubmit: (event) => void onSubmit(event),
+      onSubmit: (event) => {
+        setSaveError(null);
+        void onSubmit(event);
+      },
     },
   };
 }

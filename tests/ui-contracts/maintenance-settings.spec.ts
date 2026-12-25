@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 const openJobPreferences = (page: Page) =>
@@ -112,4 +113,53 @@ test('a failed read withholds only its own form, and a failed refresh keeps the 
   await page.evaluate(() => window.uiContractColumnsRefresh(['nr', 'bezeichnung']));
   await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
   await expect(number).not.toBeChecked();
+});
+
+test('the retry of a failed refresh runs until the refresh ends, also when it fails again or gets lost', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openJobPreferences(page);
+  await page.evaluate(() => window.uiContractColumnsRefresh(null));
+  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await expect(retry).toBeDisabled();
+  await page.evaluate(() => window.uiContractAnswerRefresh());
+  await expect(retry).toBeEnabled();
+  // The second refresh is never answered.
+  await retry.click();
+  await expect(retry).toBeDisabled();
+  await page.clock.runFor(14_000);
+  await expect(retry).toBeDisabled();
+  await page.clock.runFor(1_000);
+  await expect(retry).toBeEnabled();
+});
+
+test('a refused save leaves no error behind once the next save starts, whatever that one finds', async ({
+  page,
+}) => {
+  await openJobPreferences(page);
+  const customer = page.getByRole('checkbox', { name: 'Kunde', exact: true });
+  const saveColumns = page.getByRole('button', { name: 'Ansicht speichern', exact: true });
+  await customer.check();
+  await saveColumns.click();
+  await expectHeldWrite(page, 'column-preferences');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(visibleText(page, 'Die Spalteneinstellungen konnten nicht gespeichert werden.')).toBeVisible();
+  await customer.uncheck();
+  await saveColumns.click();
+  await expect(visibleText(page, 'Es gibt keine Änderungen zu speichern.')).toBeVisible();
+  await expect(textInDom(page, 'Die Spalteneinstellungen konnten nicht gespeichert werden.')).toHaveCount(0);
+
+  const days = page.getByRole('textbox', { name: 'Fällige Wartungen anzeigen', exact: true });
+  const saveDays = page.getByRole('button', { name: 'Wartungsvorlauf speichern', exact: true });
+  await days.fill('30');
+  await saveDays.click();
+  await expectHeldWrite(page, 'column-preferences', 'maintenance-lookahead');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(visibleText(page, 'Der Wartungsvorlauf konnte nicht gespeichert werden.')).toBeVisible();
+  await days.fill('0');
+  await saveDays.click();
+  await expect(days).toHaveAttribute('aria-invalid', 'true');
+  await expect(textInDom(page, 'Der Wartungsvorlauf konnte nicht gespeichert werden.')).toHaveCount(0);
 });

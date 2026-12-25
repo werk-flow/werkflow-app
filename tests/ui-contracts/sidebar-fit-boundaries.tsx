@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState, type ReactElement } from 'react';
 import { JobPreferences } from '@/components/settings/job-preferences';
-import { AreaPicker } from '@/components/settings/area-picker';
 import { SettingsFrame } from '@/components/settings/settings-frame';
+import { SettingsLoadError } from '@/components/settings/settings-load-error';
 import { SettingsNav, SettingsNavColumn } from '@/components/settings/settings-nav';
 import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
 import { PageShell } from '@/components/shared/page-shell';
@@ -30,6 +30,8 @@ declare global {
     sidebarSettings?: 'section' | 'form' | 'loading';
     /** After a navigation, a page with its own frame shows its loading file until the spec calls this. */
     sidebarSettingsLoaded?: () => void;
+    /** The membership read of the settings failed. */
+    sidebarSettingsFailed?: boolean;
     /** How many page titles each commit of a navigation left on the page. */
     settingsTitleCounts?: number[];
     /** Shows the jobs page's loading screen in the page column. */
@@ -129,7 +131,8 @@ function SettingsFixture() {
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(window.location.pathname);
-  if (ownsFrame && loading) return <JobPreferencesSkeleton picker={AreaPicker} />;
+  if (window.sidebarSettingsFailed) return <SettingsLoadError />;
+  if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
     return (
       <JobPreferences

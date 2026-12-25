@@ -205,6 +205,7 @@ async function openSettings(
   width: number,
   path: string,
   view: 'section' | 'form' | 'loading' = 'section',
+  heading = view === 'form' ? 'Profil' : 'Einstellungen',
 ) {
   await page.setViewportSize({ width, height: 800 });
   await page.addInitScript(
@@ -217,7 +218,7 @@ async function openSettings(
   );
   await openContractFixture(page, 'sidebar-fit', {
     stylesheet: true,
-    heading: view === 'form' ? 'Profil' : 'Einstellungen',
+    heading,
     extraCss: appFonts(),
   });
   await page.evaluate(() => document.fonts.ready);
@@ -436,6 +437,61 @@ test('the settings sheet focuses the destination title across pages with and wit
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Profil' })).toBeFocused();
 });
+
+test('a settings page that arrives keeps the open sheet, its focus and the place of the link strip', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin', 375, '/einstellungen/profil');
+  // The open sheet hides the page from the roles.
+  const main = page.getByRole('main', { includeHidden: true });
+  const strip = main
+    .getByRole('navigation', { name: 'Einstellungsbereiche', includeHidden: true })
+    .locator('[data-scroll-region]');
+  const scrolled = () => strip.evaluate((links) => links.scrollLeft);
+  const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
+  const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
+  await strip.getByRole('link', { name: JOBS }).click();
+  await expect(page.getByRole('heading', { name: JOBS, level: 1 })).toBeVisible();
+  await strip.evaluate((links) => links.scrollTo(700, 0));
+  const place = await scrolled();
+  expect(place).toBeGreaterThan(400);
+  await trigger.click();
+  const people = sheet.getByRole('link', { name: 'Mitarbeiter' });
+  await people.focus();
+  await page.evaluate(() => window.sidebarSettingsLoaded?.());
+  await expect(main.getByRole('checkbox', { name: 'Auftragsnummer', includeHidden: true })).toBeVisible();
+  await expect(sheet).toBeVisible();
+  await expect(people).toBeFocused();
+  expect(await scrolled()).toBe(place);
+  // The button the sheet was opened with went with the loading screen: the page's own one takes the focus.
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(await scrolled()).toBe(place);
+  await trigger.click();
+  await sheet.getByRole('link', { name: 'Profil' }).click();
+  await expect(page.getByRole('heading', { name: 'Profil' })).toBeFocused();
+});
+
+for (const role of ['admin', 'employee'] as const) {
+  test(`a failed membership read keeps the title and the navigation of ${role} on the phone`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.sidebarSettingsFailed = true;
+    });
+    await openSettings(page, role, 375, '/einstellungen/auftraege-projekte', 'section', JOBS);
+    const main = page.getByRole('main');
+    await expect(main.getByText('Einstellungen konnten nicht geladen werden')).toBeVisible();
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(JOBS);
+    const strip = main.getByRole('navigation', { name: 'Einstellungsbereiche' });
+    await expect(strip.getByRole('link')).toHaveCount(role === 'admin' ? 14 : 4);
+    await main.getByRole('button', { name: 'Einstellungsbereiche' }).click();
+    await expect(page.getByRole('dialog', { name: 'Einstellungsbereiche' }).getByRole('link')).toHaveCount(
+      role === 'admin' ? 14 : 4,
+    );
+  });
+}
 
 test('a link picked in the settings sheet moves the focus once and never on a later visit', async ({
   page,

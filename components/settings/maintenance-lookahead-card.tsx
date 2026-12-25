@@ -41,6 +41,7 @@ export function useLookaheadGroup(
   }
 
   const submit = async () => {
+    setSaveError(undefined);
     const parsedDays = parseWholeNumberInput(value, 1, 90);
     if (parsedDays === null) {
       const message = 'Gib eine ganze Zahl zwischen 1 und 90 ein.';
@@ -49,7 +50,6 @@ export function useLookaheadGroup(
       return;
     }
     setFieldError(undefined);
-    setSaveError(undefined);
     const sent = form.draft;
     try {
       const result = await run({ organizationId, days: parsedDays });

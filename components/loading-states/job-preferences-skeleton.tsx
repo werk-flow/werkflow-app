@@ -13,14 +13,14 @@ import {
 import { SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
 import { SETTINGS_CHECKBOX_PLACEHOLDER } from '@/components/settings/settings-checkbox-row';
 import { SettingsFieldPlaceholder } from '@/components/settings/settings-field-placeholder';
-import { useSettingsHeader, type SettingsPicker } from '@/components/settings/use-settings-header';
+import { useSettingsHeader } from '@/components/settings/use-settings-header';
 import { FormGroupsLayout } from '@/components/shared/form-layout';
 import { canAdminister } from '@/lib/org/can-administer';
 
-/** Einstellungen → Aufträge & Projekte while it loads. The route's loading file passes the working `picker`. */
-export function JobPreferencesSkeleton({ picker }: { picker?: SettingsPicker }): ReactElement {
+/** Einstellungen → Aufträge & Projekte while it loads. */
+export function JobPreferencesSkeleton(): ReactElement {
   const { activeOrg } = useOrganization();
-  const header = useSettingsHeader('auftraege-projekte', picker);
+  const header = useSettingsHeader('auftraege-projekte');
   const columns = (
     <VisibleColumnsField
       organizationName={activeOrg?.name ?? 'der aktiven Organisation'}

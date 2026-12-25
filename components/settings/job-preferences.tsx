@@ -6,7 +6,6 @@ import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import { useColumnsGroup } from './auftraege-column-settings-form';
 import { COLUMNS_GROUP } from './jobs-projects-parts';
 import { useLookaheadGroup } from './maintenance-lookahead-card';
-import { AreaPicker } from './area-picker';
 import { useSettingsHeader } from './use-settings-header';
 
 type Lookahead = { days: number | null };
@@ -25,7 +24,7 @@ export function JobPreferences({
   /** Read for admins only. */
   lookahead: Lookahead | null;
 }) {
-  const header = useSettingsHeader('auftraege-projekte', AreaPicker);
+  const header = useSettingsHeader('auftraege-projekte');
   const columnsGroup = useColumnsGroup(columns, organizationName);
   return lookahead ? (
     <WithLookahead
