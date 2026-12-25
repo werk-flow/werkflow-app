@@ -171,7 +171,7 @@ begin
 
   -- The name of a supplier that exists, spelled another way, is that supplier.
   perform pg_temp.review(without_vat, 1, pg_temp.values_of('O 6', 6,
-    '{"seller_vat_id":null,"supplier_name":"ROHRHANDEL ostermoor gmbh"}'));
+    '{"seller_vat_id":null,"supplier_name":"\tROHRHANDEL ostermoor gmbh\n"}'));
   if pg_temp.supplier_of(without_vat) is distinct from '2 Rohrhandel Ostermoor GmbH' then
     raise exception 'a known name must take the known supplier: %', pg_temp.supplier_of(without_vat);
   end if;

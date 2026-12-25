@@ -119,7 +119,8 @@ export async function receiveSupplierInvoice(
   if (received.success || !['file_missing', 'already_finalized'].includes(received.error)) return received;
   // An earlier try of this upload may have registered it since the read above.
   const since = await getManageableDocument(context, request.documentId);
-  return since.success ? register(context, request, since.document.storage_path, null) : received;
+  if (since.success) return register(context, request, since.document.storage_path, null);
+  return since.error === 'load_failed' ? since : received;
 }
 
 async function receiveUpload(

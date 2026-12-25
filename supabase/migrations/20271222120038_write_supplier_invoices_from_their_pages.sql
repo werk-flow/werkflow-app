@@ -147,7 +147,9 @@ begin
   if p_values is not null then
     v_after := jsonb_populate_record(null::public.supplier_invoice_revisions, p_values);
     if p_values ? 'supplier_name' then
-      v_after.supplier_id := app_private.ensure_inventory_supplier(p_organization_id, p_values ->> 'supplier_name');
+      -- A tab or a line break at its end would make a second supplier that looks the same.
+      v_after.supplier_id := app_private.ensure_inventory_supplier(p_organization_id,
+        regexp_replace(p_values ->> 'supplier_name', '^\s+|\s+$', '', 'g'));
     elsif not p_values ? 'supplier_id' then
       v_after.supplier_id := app_private.supplier_of_vat_id(p_organization_id, v_after.seller_vat_id, p_supplier_invoice_id);
       v_after.supplier_proposed := true;
