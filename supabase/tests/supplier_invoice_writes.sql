@@ -91,7 +91,7 @@ create function pg_temp.receive(n integer, file text, given jsonb, key uuid, kno
   select public.receive_supplier_invoice(actor, org, key, ('13281000-0000-4000-8000-000000000' || n)::uuid,
     org || '/' || n || '/beleg.pdf', encode(sha256(file::bytea), 'hex'), 'structured', given, known, reason,
     '{"rule_check":"passed","findings":[]}', case when uploaded then jsonb_build_object('original_file_name',
-      'rechnung.xml', 'display_name', 'rechnung (2).xml', 'mime_type', 'text/xml', 'size_bytes', 4711,
+      'rechnung.xml', 'display_name', 'rechnung ' || n || '.xml', 'mime_type', 'text/xml', 'size_bytes', 4711,
       'staging_path', org || '/staging/' || n || '/rechnung.xml') end);
 $$;
 grant execute on function pg_temp.refused(text, text, text), pg_temp.register(integer, jsonb, jsonb),
@@ -191,7 +191,8 @@ begin
   perform pg_temp.refused('a name on an invoice of another organization', format(
     'select pg_temp.review(%L, 1, %L, actor => %L, org => %L)', same_number, named || '{"supplier_name":"Neu"}',
     '13281000-0000-4000-8000-000000000004', '13281000-0000-4000-8000-000000000011'), 'supplier_invoice_not_found');
-  if exists (select 1 from public.inventory_suppliers s where s.name = 'Neu') then
+  if exists (select 1 from public.inventory_suppliers s where s.name = 'Neu'
+      and s.organization_id in (org, '13281000-0000-4000-8000-000000000011')) then
     raise exception 'a refused assignment must create no supplier';
   end if;
 end $$;
@@ -290,7 +291,7 @@ begin
   if not exists (select 1 from public.supplier_invoices i join public.documents d on d.id = i.original_document_id
       where i.id = first and i.organization_id = org and d.id = '13281000-0000-4000-8000-000000000301'
         and d.organization_id = org and d.folder_id is null and d.category = 'invoice' and d.filed_at is not null
-        and d.retention_class = 'ten_years' and d.document_date = '2026-02-02' and d.display_name = 'rechnung (2).xml'
+        and d.retention_class = 'ten_years' and d.document_date = '2026-02-02' and d.display_name = 'rechnung 301.xml'
         and d.original_file_name = 'rechnung.xml' and d.mime_type = 'text/xml' and d.size_bytes = 4711)
     or exists (select 1 from public.storage_purge_queue q where q.organization_id = org) then
     raise exception 'an upload must become a filed invoice document in one call';

@@ -195,7 +195,8 @@ async function register(
     // After an unknown outcome both objects stay: the registration may still commit.
     if (isConfirmedWriteRefusal(error)) {
       await discardCopy();
-      await discardStaged();
+      // Another upload took the free name meanwhile: a retry of this one gets the next.
+      if (error.message !== 'create_failed') await discardStaged();
     }
     return refusal(error, 'save_failed', 'receiveSupplierInvoice: registration failed');
   }

@@ -298,6 +298,11 @@ assert.deepEqual(world.rpcCalls[0]?.args.p_upload, {
   staging_path: staged,
 });
 
+// Another upload took the same free name meanwhile: the retry needs no second upload.
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'create_failed' } });
+assert.deepEqual(await post(upload), { status: 503, answer: { error: 'save_failed' } });
+assert.deepEqual(uploadedKeys(), ['staged']);
+
 // A call the database refused for another reason ends the upload; one without an answer keeps both files.
 world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
 assert.equal((await post(upload)).answer.error, 'attempt_changed');
