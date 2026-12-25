@@ -20,11 +20,10 @@ import {
   type GetTimeEntryAuditEventsResult,
 } from './types';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { loadApprovedCorrectionProjection } from '@/lib/time-corrections/approved-projection';
 import { verifyCurrentMembership } from './action-access';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { readTimeEntriesWindow } from './entry-window-read';
-import { readJobsTimeEntries, readJobTimeEntriesFor } from './job-entry-read';
+import { readCorrectedJobTime, readJobTimeEntriesFor } from './job-entry-read';
 
 // The Server Actions that read time entries: a window of the organization,
 // one job and the jobs of one project.
@@ -116,36 +115,6 @@ export async function getTimeEntriesForJob(rawJobId: string): Promise<GetTimeEnt
   }
 }
 
-/**
- * The corrected time entries of each authorized job of one project, with the
- * approved corrections and the days read once for all of them; null when a
- * read fails.
- */
-async function readProjectJobTimeEntries(
-  admin: ReturnType<typeof createSupabaseAdminClient>,
-  scope: { organizationId: string; jobIds: readonly string[]; userId: string; isManager: boolean },
-): Promise<Array<{ jobId: string; entries: TimeEntry[] }> | null> {
-  if (scope.jobIds.length === 0) return [];
-  const projectionTime = new Date().toISOString();
-  const correctionApplications = await loadApprovedCorrectionProjection(admin, {
-    organizationId: scope.organizationId,
-    from: '1970-01-01T00:00:00.000Z',
-    to: projectionTime,
-    ...(!scope.isManager ? { userIds: [scope.userId] } : {}),
-  });
-  return readJobsTimeEntries(
-    admin,
-    {
-      organizationId: scope.organizationId,
-      userId: scope.userId,
-      isManager: scope.isManager,
-      projectionTime,
-      correctionApplications,
-    },
-    scope.jobIds,
-  );
-}
-
 export async function getTimeEntriesForProjectJobs(
   rawProjectId: string,
 ): Promise<{ success: true; jobs: Array<{ jobId: string; entries: TimeEntry[] }> } | ActionFailure> {
@@ -197,11 +166,10 @@ export async function getTimeEntriesForProjectJobs(
       visibleJobIds = assignments.map((assignment) => assignment.job_id);
     }
 
-    const jobs = await readProjectJobTimeEntries(admin, {
+    const jobs = await readCorrectedJobTime(admin, {
       organizationId: project.organization_id,
       jobIds: visibleJobIds,
-      userId: user.id,
-      isManager: canDoOfficeWork(callerRole),
+      onlyUserId: canDoOfficeWork(callerRole) ? null : user.id,
     });
     if (!jobs) return { success: false, error: 'fetch_failed' };
     return { success: true, jobs };

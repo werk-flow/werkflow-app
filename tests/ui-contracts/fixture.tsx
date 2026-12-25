@@ -64,6 +64,8 @@ import {
 import {
   DocumentUploadContractFixture,
   DocumentVersionUploadContractFixture,
+  JobFilesContractFixture,
+  OfficeFilesContractFixture,
 } from './document-upload-boundaries';
 import { OrganizationContractFixture } from './organization-boundaries';
 import { MemberRoleContractFixture } from './member-role-boundaries';
@@ -197,6 +199,7 @@ import { PersonnelLifecycleSection } from '@/components/mitarbeiter/personnel-li
 import { PersonnelOwnActionsSection } from '@/components/mitarbeiter/personnel-own-actions-section';
 import { AufgabenContractFixture } from './aufgaben-boundaries';
 import { JoinRequestsSection } from '@/components/mitarbeiter/join-requests-section';
+import { CalendarOrganizationContext } from './calendar-service-boundaries';
 import { initializePersonnelBoundary } from './personnel-boundaries';
 import { TaskSectionsAnchorContractFixture, TaskSectionsContractFixture } from './task-section-boundaries';
 import { OfficeStartContractFixture } from './office-start-boundaries';
@@ -598,6 +601,32 @@ function LiveViewEnableFixture(): React.JSX.Element {
         </div>
       ))}
     </section>
+  );
+}
+
+/** One record; an event turns its viewer from Admin into Büro without a new mount, as a changed role does. */
+function PersonnelContractFixture(): React.JSX.Element {
+  const [canAdministerAccess, setCanAdministerAccess] = useState(
+    window.uiContractPersonnelSetup?.canAdministerAccess ?? true,
+  );
+  useEffect(() => {
+    const becomeOffice = () => setCanAdministerAccess(false);
+    window.addEventListener('contract-personnel-becomes-office', becomeOffice);
+    return () => window.removeEventListener('contract-personnel-becomes-office', becomeOffice);
+  }, []);
+  return (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <CalendarOrganizationContext value="00000000-0000-4000-8000-000000000001">
+          <PersonnelLifecycleSection
+            data={personnelInitialData}
+            canManage={window.uiContractPersonnelSetup?.canManage ?? true}
+            canAdministerAccess={canAdministerAccess}
+          />
+        </CalendarOrganizationContext>
+      </main>
+    </BannerProvider>
   );
 }
 
@@ -1044,6 +1073,12 @@ createRoot(root).render(
     <DocumentUploadContractFixture />
   ) : window.uiContractFixture === 'document-version-upload' ? (
     <DocumentVersionUploadContractFixture />
+  ) : window.uiContractFixture === 'job-files' ? (
+    <JobFilesContractFixture />
+  ) : window.uiContractFixture === 'office-files' ? (
+    <OfficeFilesContractFixture />
+  ) : window.uiContractFixture === 'project-files' ? (
+    <OfficeFilesContractFixture project />
   ) : window.uiContractFixture === 'options' ? (
     <OptionContractFixture />
   ) : window.uiContractFixture === 'calendar' ? (
@@ -1127,12 +1162,7 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'member-role' ? (
     <MemberRoleContractFixture />
   ) : window.uiContractFixture === 'personnel' ? (
-    <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <PersonnelLifecycleSection data={personnelInitialData} canManage canAdministerAccess />
-      </main>
-    </BannerProvider>
+    <PersonnelContractFixture />
   ) : window.uiContractFixture === 'auth-url-session' ||
     window.uiContractFixture === 'auth-url-reset-form' ? (
     <AuthUrlContractFixture name={window.uiContractFixture} />

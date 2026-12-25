@@ -128,13 +128,41 @@ jobs:
           DEV_PROJECT_REF: mbkkzuqjbdvzelqvuzcn
         run: bash .github/scripts/dev-holds-migrations.sh
 
+  audit:
+    name: Audit dependencies
+    needs: candidate
+    # The full run a release reuses can predate an advisory, so each release asks the registry again,
+    # for exactly the commit it ships (docs/technical/security.md, "Supply chain"). An unreviewed
+    # advisory, an expired exception or no answer stops it. rollback.yml has no audit: it serves
+    # a build that already shipped, and an advisory must not block the way out of an incident.
+    if: needs.candidate.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      audited_at: ${{ steps.audit.outputs.audited_at }}
+    steps:
+      # Installed packages run here, so no step holds a secret or a token that can write.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+          persist-credentials: false
+      # The check reads its inputs with zod and typescript, at the versions the lockfile pins.
+      - uses: ./.github/actions/setup
+      - name: Audit the dependencies of the candidate
+        id: audit
+        run: |
+          echo "audited_at=$(date +%s)" >> "$GITHUB_OUTPUT"
+          bun run security:dependencies
+
   release:
     name: Release main
-    needs: [candidate, full, dev]
-    # Ships only when the candidate had a green full run or its own full run passed, and DEV holds its migrations.
+    needs: [candidate, full, dev, audit]
+    # Ships only when the candidate had a green full run or its own full run passed, DEV holds its
+    # migrations, and the audit of its dependencies passed.
     if: >-
       !cancelled() && needs.candidate.result == 'success'
       && needs.candidate.outputs.release == 'true' && !inputs.dry_run && needs.dev.result == 'success'
+      && needs.audit.result == 'success'
       && (needs.full.result == 'success' || (needs.full.result == 'skipped' && needs.candidate.outputs.verified == 'true'))
     # The PROD secrets live in this environment only, and only main may use it. By the owner's
     # decision it has no approval step: a scheduled or manual run is a release the owner wants.
@@ -149,6 +177,16 @@ jobs:
       hold: ${{ steps.hold.outputs.issue }}
       hold_attempt: ${{ steps.hold.outputs.attempt }}
     steps:
+      # A rerun of this job alone reuses the audit, which may predate an advisory by weeks.
+      - name: Refuse an audit older than a day
+        env:
+          AUDITED_AT: ${{ needs.audit.outputs.audited_at }}
+        run: |
+          if ! [[ "$AUDITED_AT" =~ ^[0-9]+$ ]] || test $(($(date +%s) - AUDITED_AT)) -ge 86400; then
+            echo "::error::The dependency audit of this release is over a day old. Start a new release."
+            exit 1
+          fi
+
       # The deploy key is the only actor the production ruleset lets update the branch.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -267,7 +305,7 @@ jobs:
 
   alert:
     name: Alert
-    needs: [candidate, full, dev, release, smoke, proof]
+    needs: [candidate, full, dev, audit, release, smoke, proof]
     # Only a real release on main speaks, and a run a person cancelled says nothing. Nothing
     # needs this job, so it runs after the release decision and changes none.
     if: ${{ !cancelled() && !inputs.dry_run && (github.ref == 'refs/heads/main' || inputs.alert_proof) }}

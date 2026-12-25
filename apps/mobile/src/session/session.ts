@@ -1,9 +1,10 @@
+import type { FieldSyncMe } from '@werkflow/contracts/me';
 import type { Auth, NoAnswer, SignInResult } from '@/session/auth';
 import type { SessionStore, SessionTokens, StoredSession } from '@/session/session-store';
 
 /**
- * Whom a request belongs to. Each sign-in counts `generation` up, so work of an ended session never
- * goes out with the token of a later one, not even when the same person signs in again.
+ * Whom a request belongs to. Each sign-in and each choice of an organization counts `generation` up, so
+ * older work never goes out under the new one, not even when the same person or organization returns.
  */
 export type Binding = {
   readonly userId: string;
@@ -36,6 +37,7 @@ const RENEW_BEFORE_MS = 60_000;
 type Live = {
   binding: Binding;
   tokens: SessionTokens;
+  me: FieldSyncMe | null;
   renewal: Promise<'renewed' | NoAnswer> | null;
 };
 
@@ -65,8 +67,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   }
   function begin(session: StoredSession, check: AccessCheck): void {
     generation += 1;
-    const { organizationId, ...tokens } = session;
-    live = { binding: { userId: tokens.userId, organizationId, generation }, tokens, renewal: null };
+    const { organizationId, me, ...tokens } = session;
+    live = { binding: { userId: tokens.userId, organizationId, generation }, tokens, me, renewal: null };
     setState({ status: 'signedIn', check });
   }
   /**
@@ -77,7 +79,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   function keep(current: Live): void {
     void write(async () => {
       if (live !== current) return;
-      const session = { ...current.tokens, organizationId: current.binding.organizationId };
+      const { tokens, binding, me } = current;
+      const session = { ...tokens, organizationId: binding.organizationId, me };
       await store.save(session, 'current').catch(() => store.clear());
     }).catch(() => undefined);
   }
@@ -112,7 +115,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   async function signIn(email: string, password: string): Promise<'signed_in' | SignInFailure> {
     const result = await auth.signIn(email, password);
     if (result.kind !== 'session') return result.kind;
-    const session = { ...result.tokens, organizationId: null };
+    const session = { ...result.tokens, organizationId: null, me: null };
     try {
       await write(async () => {
         await store.save(session, 'new');
@@ -174,14 +177,29 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   }
 
   /** Records what the server said about the person of `binding`. */
-  function checked(binding: Binding, answer: NoAnswer | { organizationId: string }): void {
+  function checked(binding: Binding, answer: NoAnswer | FieldSyncMe): void {
     const current = liveFor(binding);
     if (!current) return;
-    if (typeof answer !== 'string' && answer.organizationId !== current.binding.organizationId) {
+    if (typeof answer !== 'string' && JSON.stringify(answer) !== JSON.stringify(current.me)) {
       current.binding = { ...current.binding, organizationId: answer.organizationId };
+      current.me = answer;
       keep(current);
     }
     setState({ status: 'signedIn', check: typeof answer === 'string' ? answer : 'confirmed' });
+  }
+
+  /**
+   * Moves the session of `binding` to the organization of `answer`, which the person chose and the server
+   * confirmed. The tokens stay, the binding is a new one: all that was asked under the old one is void.
+   */
+  function choose(binding: Binding, answer: FieldSyncMe): void {
+    const current = liveFor(binding);
+    if (!current) return;
+    generation += 1;
+    current.binding = { ...current.binding, organizationId: answer.organizationId, generation };
+    current.me = answer;
+    keep(current);
+    setState({ status: 'signedIn', check: 'confirmed' });
   }
 
   return {
@@ -191,6 +209,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
       return () => void listeners.delete(listener);
     },
     state: (): SessionState => state,
+    /** What the server last said about the signed-in person; null before its first answer. */
+    me: (): FieldSyncMe | null => live?.me ?? null,
     binding: (): Binding | null => live?.binding ?? null,
     isLive: (binding: Binding): boolean => liveFor(binding) !== null,
     setForeground(value: boolean): void {
@@ -210,6 +230,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     end,
     accessToken,
     checked,
+    choose,
   };
 }
 

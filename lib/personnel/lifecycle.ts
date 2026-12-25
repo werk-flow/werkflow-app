@@ -13,6 +13,18 @@ export type PersonnelDocumentEvidenceState = Database['public']['Enums']['person
 export type PersonnelRequirementType = Database['public']['Enums']['personnel_requirement_type'];
 export type PersonnelRequirementState = Database['public']['Enums']['personnel_requirement_state'];
 
+/**
+ * Whether the office may manage a personnel document of this class: an Admin any, Büro
+ * only standard files. The server refuses an upload with it; the list and the upload form
+ * show and offer with it.
+ */
+export function mayManageAccessClass(
+  accessClass: PersonnelDocumentAccessClass,
+  canAdminister: boolean,
+): boolean {
+  return canAdminister || accessClass === 'personnel_standard';
+}
+
 const reasonSchema = z.string().trim().min(2).max(500);
 const operationSchema = z.object({
   operationId: uuidSchema,
