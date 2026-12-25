@@ -62,10 +62,18 @@ export const CORE_SELECTION: readonly { name: string; pattern: RegExp; groups: r
     groups: ['audit:security:account'],
   },
   {
+    // What tests/audit/support/caller-identity-live.ts drives. #1402 changed the server client, its queue run
+    // did not select the group, and the nightly turned red.
+    name: 'Caller identity',
+    pattern:
+      /^(lib\/auth\/identity-errors\.ts$|lib\/supabase\/(server|session-guard|fetch-with-timeout)\.ts$|lib\/data\/(cached|read-request-cache)\.ts$|lib\/org\/(action|page)-context\.ts$|lib\/field-sync\/caller\.ts$)/,
+    groups: ['audit:security:caller-identity'],
+  },
+  {
     name: 'Dependencies or backend environment',
     // A patch under patches/ rewrites a dependency at install (package.json, patchedDependencies).
     pattern: /^(package\.json|bun\.lock|patches\/.+|<environment>)$/,
-    groups: ['audit:security:account'],
+    groups: ['audit:security:account', 'audit:security:caller-identity'],
   },
 ];
 
