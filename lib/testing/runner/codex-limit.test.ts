@@ -42,6 +42,12 @@ test("only a start on this machine's Codex account asks for its limit", () => {
   expect(starts('delegate_task', { target: { ...codex, environmentId: MAC } })).toBe(false);
   expect(starts('delegate_task', { target: { providerInstanceId: 'claudeAgent' } })).toBe(false);
   expect(starts('delegate_task', {})).toBe(false);
+  // Without this machine's own id a named environment may be another machine with another account.
+  const named = {
+    tool_name: 'mcp__t3-code__delegate_task',
+    tool_input: { target: { ...codex, environmentId: MAC } },
+  };
+  expect(startsCodexHere(named, undefined)).toBe(false);
   expect(starts('create_threads', { threads: [{}, { target: codex }] })).toBe(true);
   expect(starts('create_threads', { threads: [{ target: { ...codex, environmentId: MAC } }] })).toBe(false);
   expect(starts('t3_thread_launch', { modelSelection: { instanceId: 'codex' } })).toBe(true);

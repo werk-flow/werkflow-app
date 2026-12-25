@@ -44,9 +44,10 @@ export function codexLimitRefusal(answer: unknown): string | undefined {
 
 /**
  * Codex's reply to `account/rateLimits/read`, or undefined when it gives none in time. A start then
- * passes: a missing answer is no limit.
+ * passes: a missing answer is no limit. The deadline leaves the hook's 30 seconds room for the two
+ * 10-second deadlines of the room measurement (machine-room.ts).
  */
-export function readCodexLimits(command = 'codex', milliseconds = 10_000): Promise<unknown> {
+export function readCodexLimits(command = 'codex', milliseconds = 5_000): Promise<unknown> {
   return new Promise((resolve) => {
     const server = spawn(command, ['app-server'], { stdio: ['pipe', 'pipe', 'ignore'] });
     const finish = (answer?: unknown) => {

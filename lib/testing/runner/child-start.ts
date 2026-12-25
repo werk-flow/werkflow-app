@@ -66,19 +66,21 @@ export function localThreadStarts(
   return threads.filter((thread) => isLocal(field(field(thread, 'target'), 'environmentId'), here)).length;
 }
 
-/** Whether a tool call starts a thread on this machine's own Codex account, T3's instance `codex`. */
+/**
+ * Whether a tool call starts a thread on this machine's own Codex account, T3's instance `codex`.
+ * Unlike the room rule, a named environment counts only when it is known to be this one: another
+ * machine may use another account.
+ */
 export function startsCodexHere(call: unknown, here: string | undefined): boolean {
-  const tool = THREAD_STARTS.exec(String(field(call, 'tool_name')))?.[1];
+  const onCodexHere = (environmentId: unknown, instance: unknown) =>
+    instance === 'codex' && (!environmentId || environmentId === here);
   const input = field(call, 'tool_input');
-  if (tool === 't3_thread_launch')
-    return (
-      isLocal(field(input, 'environmentId'), here) &&
-      field(field(input, 'modelSelection'), 'instanceId') === 'codex'
-    );
+  if (THREAD_STARTS.exec(String(field(call, 'tool_name')))?.[1] === 't3_thread_launch')
+    return onCodexHere(field(input, 'environmentId'), field(field(input, 'modelSelection'), 'instanceId'));
   const threads = field(input, 'threads');
   return (Array.isArray(threads) ? threads : [input]).some((thread) => {
     const target = field(thread, 'target');
-    return isLocal(field(target, 'environmentId'), here) && field(target, 'providerInstanceId') === 'codex';
+    return onCodexHere(field(target, 'environmentId'), field(target, 'providerInstanceId'));
   });
 }
 
