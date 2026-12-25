@@ -269,6 +269,8 @@ begin
           or num_nulls(given.client_id, min(given.expected_version), min(given.account_number)) > 0) then
       raise exception 'invalid_input';
     end if;
+    perform 1 from public.accounting_partner_accounts own where own.organization_id = p_organization_id
+      and own.client_id in (select given.client_id from jsonb_to_recordset(p_numbers) given (client_id uuid)) for update;
     if exists (select 1 from jsonb_to_recordset(p_numbers) given (client_id uuid, expected_version integer)
         left join public.accounting_partner_accounts own
           on own.client_id = given.client_id and own.organization_id = p_organization_id
