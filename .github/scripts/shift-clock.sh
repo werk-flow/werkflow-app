@@ -53,9 +53,11 @@ set_clock() {
   # The runner's time service would step the clock back.
   sudo systemctl stop chrony
   sudo date --utc --set="@${target}" > /dev/null
-  # A long-running service may hold a clock of its own, so each starts on the new one.
-  docker restart $(docker ps --quiet --filter "label=${stack}") > /dev/null
+  # A long-running service may hold a clock of its own, so each starts on the new one. Postgres goes
+  # first: Auth pools its connections, and one to the stopping Postgres fails its first request.
+  docker restart "$database" > /dev/null
   wait_for_postgres
+  docker restart $(docker ps --format '{{.Names}}' --filter "label=${stack}" | grep -vxF "$database") > /dev/null
   bash .github/actions/local-stack/wait-for-edge-runtime.sh
   require_clock Shell "$(date +%s)" "$target"
   require_clock Bun "$(bun --eval 'console.log(Math.floor(Date.now() / 1000))')" "$target"
