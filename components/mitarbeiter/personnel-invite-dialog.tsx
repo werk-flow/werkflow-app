@@ -8,16 +8,7 @@ import { MailPlus } from 'lucide-react';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { useServerAction } from '@/hooks/use-server-action';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -113,82 +104,87 @@ function usePersonnelInviteForm(recordId: string) {
   };
 }
 
-export function PersonnelInviteDialog({ recordId, personName }: PersonnelInviteDialogProps) {
-  const {
-    open,
-    email,
-    setEmail,
-    role,
-    setRole,
-    isSending,
-    error,
-    setError,
-    shownEmailError,
-    handleOpenChange,
-    handleSubmit,
-  } = usePersonnelInviteForm(recordId);
-
+function PersonnelInviteFields({ form }: { form: ReturnType<typeof usePersonnelInviteForm> }) {
+  const { email, setEmail, role, setRole, isSending, error, setError, shownEmailError } = form;
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} pending={isSending}>
-      <DialogTrigger asChild>
-        <Button size="sm" className="gap-1.5">
-          <MailPlus className="size-4" />
-          Zugang einladen
-        </Button>
-      </DialogTrigger>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Zugang für {personName} einladen</DialogTitle>
-          <DialogDescription>
-            Nach Annahme der Einladung wird der neue Zugang automatisch mit dieser Personalakte verknüpft.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="grid gap-4 py-4">
-            <Field label="E-Mail-Adresse" htmlFor="personnel-invite-email" required error={shownEmailError}>
-              <Input
-                type="text"
-                inputMode="email"
-                autoComplete="email"
-                placeholder="mitarbeiter@firma.de"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (error) setError(null);
-                }}
-                disabled={isSending}
-              />
-            </Field>
-            <Field label="Rolle" htmlFor="personnel-invite-role">
-              <Select
-                value={role}
-                onValueChange={(value) => {
-                  const nextRole = INVITE_ROLE_OPTIONS.find((option) => option.value === value);
-                  if (nextRole) setRole(nextRole.value);
-                }}
-                disabled={isSending}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Rolle auswählen" />
-                </SelectTrigger>
-                <SelectContent>
-                  {INVITE_ROLE_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <ErrorText>{error}</ErrorText>
-          </div>
-          <DialogFooter>
-            <Button pending={isSending} type="submit">
-              {isSending ? 'Wird gesendet…' : 'Einladung senden'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <>
+      <Field
+        density="form"
+        label="E-Mail-Adresse"
+        htmlFor="personnel-invite-email"
+        required
+        error={shownEmailError}
+      >
+        <Input
+          type="text"
+          inputMode="email"
+          autoComplete="email"
+          placeholder="mitarbeiter@firma.de"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (error) setError(null);
+          }}
+          disabled={isSending}
+        />
+      </Field>
+      <Field density="form" label="Rolle" htmlFor="personnel-invite-role">
+        <Select
+          value={role}
+          onValueChange={(value) => {
+            const nextRole = INVITE_ROLE_OPTIONS.find((option) => option.value === value);
+            if (nextRole) setRole(nextRole.value);
+          }}
+          disabled={isSending}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder="Rolle auswählen" />
+          </SelectTrigger>
+          <SelectContent>
+            {INVITE_ROLE_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+    </>
+  );
+}
+
+export function PersonnelInviteDialog({ recordId, personName }: PersonnelInviteDialogProps) {
+  const form = usePersonnelInviteForm(recordId);
+  const { open, isSending, error, handleOpenChange, handleSubmit } = form;
+  return (
+    <>
+      <Button
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => handleOpenChange(true)}
+        size="sm"
+        className="gap-1.5"
+      >
+        <MailPlus className="size-4" />
+        Zugang einladen
+      </Button>
+      <DialogLayout
+        open={open}
+        onOpenChange={handleOpenChange}
+        size="md"
+        title={`Zugang für ${personName} einladen`}
+        description="Nach Annahme der Einladung wird der neue Zugang automatisch mit dieser Personalakte verknüpft."
+        state={{
+          kind: 'form',
+          form: {
+            kind: 'ready',
+            onSubmit: (event) => void handleSubmit(event),
+            submit: { label: 'Einladung senden', pending: isSending, pendingLabel: 'Wird gesendet…' },
+            error,
+            sections: [{ fields: <PersonnelInviteFields form={form} /> }],
+          },
+        }}
+      />
+    </>
   );
 }

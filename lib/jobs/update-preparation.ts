@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { ActionFailure } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { validateSiteAndContactForClient } from '@/lib/clients/site-contact-validation';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AssignmentEvaluation } from '@/lib/qualifications/types';
@@ -39,17 +39,25 @@ type StoredJob = Pick<
   | 'estimated_duration_minutes'
 >;
 
-/** The stored job the edit is checked against; null when it is missing or the read failed. */
-async function readStoredJob(admin: AdminClient, orgId: string, jobId: string): Promise<StoredJob | null> {
-  const { data: existing, error: fetchError } = await admin
-    .from('jobs')
-    .select(
-      'id, project_id, client_id, site_id, contact_id, status, execution_state, title, description, planned_date, planned_time, estimated_duration_minutes',
-    )
-    .eq('id', jobId)
-    .eq('organization_id', orgId)
-    .single();
-  return fetchError || !existing ? null : existing;
+/** The stored job the edit is checked against. */
+async function readStoredJob(
+  admin: AdminClient,
+  orgId: string,
+  jobId: string,
+): Promise<ActionResult<{ job: StoredJob }>> {
+  const { data: job, error } = await loggedRead(
+    'updateJob: stored job read failed',
+    admin
+      .from('jobs')
+      .select(
+        'id, project_id, client_id, site_id, contact_id, status, execution_state, title, description, planned_date, planned_time, estimated_duration_minutes',
+      )
+      .eq('id', jobId)
+      .eq('organization_id', orgId)
+      .maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  return job ? { success: true, job } : { success: false, error: 'job_not_found' };
 }
 
 /**
@@ -81,24 +89,18 @@ async function checkJobReferences(
   if (resultingProjectId) {
     const projectContext = await getProjectClientContext(admin, orgId, resultingProjectId);
 
-    if (!projectContext.success) {
-      return { success: false, error: 'project_not_found' };
-    }
+    if (!projectContext.success) return projectContext;
 
     inheritedProjectClientId = projectContext.project.client_id;
   }
 
   if (!resultingProjectId && input.clientId !== undefined && input.clientId) {
-    const { data: client, error: clientError } = await admin
-      .from('clients')
-      .select('id')
-      .eq('id', input.clientId)
-      .eq('organization_id', orgId)
-      .single();
-
-    if (clientError || !client) {
-      return { success: false, error: 'client_not_found' };
-    }
+    const { data: client, error: clientError } = await loggedRead(
+      'updateJob: customer read failed',
+      admin.from('clients').select('id').eq('id', input.clientId).eq('organization_id', orgId).maybeSingle(),
+    );
+    if (clientError) return { success: false, error: 'load_failed' };
+    if (!client) return { success: false, error: 'client_not_found' };
   }
 
   if (input.jobNumber !== undefined && input.jobNumber?.trim()) {
@@ -364,10 +366,9 @@ export async function prepareJobUpdate({
   | QualificationWarningResult
   | ActionFailure
 > {
-  const existing = await readStoredJob(admin, orgId, jobId);
-  if (!existing) {
-    return { success: false, error: 'job_not_found' };
-  }
+  const stored = await readStoredJob(admin, orgId, jobId);
+  if (!stored.success) return stored;
+  const existing = stored.job;
 
   const changes = await checkedJobChanges(admin, orgId, { jobId, input, existing });
   if (!changes.success) return changes;
@@ -380,14 +381,11 @@ export async function prepareJobUpdate({
     if (input.selectedUserIds !== undefined) {
       finalSelectedUserIds = input.selectedUserIds;
     } else {
-      const { data: currentAssignments, error: assignmentLoadError } = await admin
-        .from('job_assignments')
-        .select('user_id')
-        .eq('organization_id', orgId)
-        .eq('job_id', jobId);
-      if (assignmentLoadError) {
-        return { success: false, error: 'load_failed' };
-      }
+      const { data: currentAssignments, error: assignmentLoadError } = await loggedRead(
+        'updateJob: assignments read failed',
+        admin.from('job_assignments').select('user_id').eq('organization_id', orgId).eq('job_id', jobId),
+      );
+      if (assignmentLoadError) return { success: false, error: 'load_failed' };
       finalSelectedUserIds = (currentAssignments ?? []).map((row) => row.user_id);
     }
     const assessmentResult = await assessAssignmentSelection({

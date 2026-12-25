@@ -109,6 +109,18 @@ test('the axe pass fails on an unnamed button and passes a named one', async ({ 
   await expectNoAxeViolations(page, 'named');
 });
 
+test('the axe pass waits for a title that is replaced while the page loads, and fails on a page without one', async ({
+  page,
+}) => {
+  await show(
+    page,
+    '<script>document.title = ""; setTimeout(() => (document.title = "Probe"), 1000);</script>',
+  );
+  await expectNoAxeViolations(page, 'replaced title');
+  await show(page, '<script>document.title = "";</script>');
+  await expect(expectNoAxeViolations(page, 'no title')).rejects.toThrow(/the page has a title/);
+});
+
 test('the keyboard path fails when focus stays outside the dialog or Tab leaves it', async ({ page }) => {
   const dialog = page.getByRole('dialog');
   await show(
