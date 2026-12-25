@@ -1,7 +1,8 @@
 // Actual customer follow-up and communication actions over the in-memory
 // database: a field worker is refused before any database access, a customer
 // of another organization is not found before any write, and a follow-up of
-// another organization is refused by the one call that names the caller's.
+// another organization is refused by the one call that names the caller's. A
+// saved follow-up answers a success.
 import assert from 'node:assert/strict';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
@@ -75,3 +76,16 @@ await assertRefused(world, [update], { success: false, error: 'update_failed' },
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
 await assertRefused(world, [transition], { success: false, error: 'transition_failed' }, 'one-call');
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
+
+// Once the follow-up is saved the answer is a success, also when every read behind the write would fail:
+// a reported failure makes the office create it again.
+world.tables.client_follow_ups = [];
+world.rpc = ({ name, args }) => {
+  assert.equal(name, 'create_client_follow_up');
+  world.tables.client_follow_ups?.push({ id: foreignFollowUpId, title: args.p_title, status: 'open' });
+  for (const table of ['organization_members', 'profiles', 'client_sites']) world.failingTables.add(table);
+  return { data: { id: foreignFollowUpId, status: 'open', source_type: 'site' }, error: null };
+};
+const siteFollowUp = { ...followUp, sourceType: 'site', sourceId: ownClientId } as const;
+assert.deepEqual(await createCustomerFollowUp(ownClientId, siteFollowUp), { success: true });
+assert.equal(world.tables.client_follow_ups.length, 1);

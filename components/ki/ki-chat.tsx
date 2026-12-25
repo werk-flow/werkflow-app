@@ -151,6 +151,7 @@ function KiThreads({
 }
 
 function KiThread({
+  role,
   organizationId,
   threadId,
   view,
@@ -162,6 +163,7 @@ function KiThread({
   onLoadOlder,
   onAnswer,
 }: {
+  role: OrgRole;
   organizationId: string;
   threadId: string;
   view: ThreadView | undefined;
@@ -201,7 +203,7 @@ function KiThread({
           messages={entries}
           actions={actions}
           waiting={waiting}
-          thread={{ organizationId, threadId, running: live !== null, onAnswer }}
+          thread={{ role, organizationId, threadId, running: live !== null, onAnswer }}
           unconfirmed={view?.confirmed === false}
           onNearTop={canLoadOlder ? loadOlder : null}
         />
@@ -367,6 +369,7 @@ export function useKiConversation(
       intro
     ) : (
       <KiThread
+        role={role}
         organizationId={organizationId}
         threadId={threadId}
         view={view}

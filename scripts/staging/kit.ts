@@ -496,7 +496,8 @@ export async function signIn(page: Page, actor: Actor): Promise<void> {
   await page.getByRole('textbox', { name: /^E-Mail/ }).fill(actor.email);
   await page.getByRole('textbox', { name: /^Passwort/ }).fill(actor.password);
   await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
-  await expect(page).not.toHaveURL(/\/login/, { timeout: TIMEOUT_MS });
+  // The sign-in loads `/`, which then sends the browser on. A page opened in between is aborted.
+  await page.waitForURL(({ pathname }) => pathname !== '/' && pathname !== '/login', { timeout: TIMEOUT_MS });
 }
 
 /** How a journey pays in the sandbox Checkout: Stripe's test card, or its test IBAN that debits at once. */

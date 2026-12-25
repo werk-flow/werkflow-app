@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ListPage, ListPageContent, ListPageRows } from '@/components/shared/list-page';
+import { ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { Section } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
 
@@ -34,6 +35,15 @@ test('the list keeps the header summary, search and strip while loading', () => 
   expect(regions).toEqual(['header', 'primary', 'tools', 'tabs', 'strip', 'results', 'content', 'primary']);
   expect(html).not.toContain('<button');
   expect(html).toContain('Offen');
+});
+
+test('a route skeleton keeps both action slots and the dimensions of the loading page', () => {
+  const page = { title: 'Kunden', summary: null, children: 'Inhalt' };
+  const primary = { label: 'Kunde hinzufügen', docked: true };
+  const loading = renderToStaticMarkup(<ListPage {...page} primary={{ ...primary, kind: 'loading' }} />);
+  const skeleton = renderToStaticMarkup(<ListPageSkeleton {...page} primary={primary} />);
+  expect(skeleton.match(/<svg /g)).toHaveLength(2);
+  expect(skeleton).toBe(loading.replace(/<svg .*?<\/svg>/g, '<svg aria-hidden="true"></svg>'));
 });
 
 test('a phone refresh without a summary leaves no loading signal', () => {

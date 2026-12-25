@@ -9,7 +9,8 @@
 -- sequential scans read plus index entries index scans returned.
 -- - The history may add touched rows only to a read that history_reads below names.
 -- - enable_seqscan is off: a sequential scan means that no index serves the predicate. The Aufträge
---   list, the handover candidates and the Dokumente list turn it off themselves, so they run with it on.
+--   list, the handover candidates, the Dokumente list and the clock's job picker turn it off themselves,
+--   so they run with it on.
 -- The comparison needs one plan for both organizations. Neither organization id is in the statistics, so
 -- both get the same estimates, and the measured tables stay locked, so neither their statistics nor
 -- their sizes, which the planner reads too, change between the two runs. The plan itself must not depend
@@ -214,6 +215,19 @@ create function pg_temp.seed_ki() returns void language sql as $$
     now()-(c-1)*interval '1 day',now()-(c-1)*interval '1 day'+interval '1 day',case when c%2=0 then now() end
   from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
 $$;
+-- The worker's visits of jobs. Every open job has one that is over and one still to come, in both; the
+-- history's finished jobs had one each. None lies in the measured week.
+create function pg_temp.seed_job_visits() returns void language sql as $$
+  insert into public.planning_occurrences(id,organization_id,job_id,entry_kind,time_kind,start_at,end_at)
+  select pg_temp.id('job-visit',o,j*2+later),pg_temp.org(o),pg_temp.id('job',o,j),'job_visit','timed',day,day+interval '2 hours'
+  from generate_series(1,2) o, generate_series(21,2000) j, generate_series(0,1) later,
+    lateral (select case when later=1 then '2037-12-07T06:00:00Z' else '2024-01-01T06:00:00Z' end::timestamptz+j*interval '1 hour' as day) visit
+  where j>1900 or (o=1 and later=0);
+  insert into public.planning_occurrence_assignments(organization_id,occurrence_id,employee_record_id)
+  select record.organization_id,pg_temp.id('job-visit',o,j*2+later),record.id
+  from generate_series(1,2) o join public.employee_records record on record.organization_id=pg_temp.org(o) and record.user_id=pg_temp.worker(o),
+    generate_series(21,2000) j, generate_series(0,1) later where j>1900 or (o=1 and later=0);
+$$;
 set local session_replication_role = replica;
 -- Statistics from a young company, before the seed arrives: one project, ten jobs with three workers
 -- each and one customer. A worker looks as selective as a job, and the organization as selective as a
@@ -267,6 +281,7 @@ select pg_temp.seed_young_visits(2,41,'2026-10-05T06:00:00Z');
 select pg_temp.seed_ki();
 select pg_temp.seed_maintenance();
 select pg_temp.seed_corrections();
+select pg_temp.seed_job_visits();
 set local session_replication_role = origin;
 
 -- Per public table: sequential scans, and rows touched so far in this transaction.
@@ -355,7 +370,15 @@ do $$ declare
     'dokumente-trash', jsonb_build_array('{documents}', $q$select public.list_document_page(%1$L,'{"view":"trash","sort":"name"}')$q$),
     -- Dokumente: one folder, its documents of a customer. The page and its total read the folder, not the library.
     'dokumente-folder', jsonb_build_array('{documents,document_links,personnel_documents}', $q$select public.list_document_page(%1$L,
-      jsonb_build_object('view','folders','sort','name','linkFilter','clients','folderId',pg_temp.id('folder',case %1$L when pg_temp.org(1)::text then 1 else 2 end,1)))$q$));
+      jsonb_build_object('view','folders','sort','name','linkFilter','clients','folderId',pg_temp.id('folder',case %1$L when pg_temp.org(1)::text then 1 else 2 end,1)))$q$),
+    -- The clock: the job picker of a manager, of a manager who searches a customer, and of an employee
+    -- (lib/time-tracking/picker-actions.ts, getJobsForPicker). Finished jobs and their visits stay unread.
+    'clock-jobs-manager', jsonb_build_array('{jobs,planning_occurrences,job_assignments}', $q$select public.search_clock_job_options(
+      %1$L,%3$L,true,'2037-12-01','2037-11-30T23:00:00Z','2037-12-01T23:00:00Z','',50,null)$q$),
+    'clock-jobs-search', jsonb_build_array('{jobs,planning_occurrences,clients}', $q$select public.search_clock_job_options(
+      %1$L,%3$L,true,'2037-12-01','2037-11-30T23:00:00Z','2037-12-01T23:00:00Z','Kunde 7',50,null)$q$),
+    'clock-jobs-employee', jsonb_build_array('{jobs,planning_occurrences,job_assignments}', $q$select public.search_clock_job_options(
+      %1$L,%3$L,false,'2037-12-01','2037-11-30T23:00:00Z','2037-12-01T23:00:00Z','',50,null)$q$));
   ids hot_ids;
   label text;
   read jsonb;
@@ -373,7 +396,7 @@ begin
   perform pg_temp.seed();
   for label, read in select key, value from jsonb_each(reads) loop
     template := read->>1;
-    perform set_config('enable_seqscan', case when label ~ '^auftraege|^dokumente|handover-candidates$' then 'on' else 'off' end, true);
+    perform set_config('enable_seqscan', case when label ~ '^auftraege|^dokumente|^clock-jobs|handover-candidates$' then 'on' else 'off' end, true);
     small := pg_temp.measure(format(template, ids.small_org, ids.owner, ids.small_worker));
     large := pg_temp.measure(format(template, ids.large_org, ids.owner, ids.large_worker));
     costs := costs || jsonb_build_object(label, jsonb_build_object('large', large->'touched', 'small', small->'touched'));
@@ -424,5 +447,39 @@ do $$ begin
        ->'seqScans'->>'planning_occurrences' is distinct from '2' then
     raise exception 'another index can serve the visits of a period, so the plan depends on statistics';
   end if;
+end $$;
+-- A customer search judges every customer and contact, so its rows grow with them by design. Its function
+-- calls must not: the digits rule costs a call per phone number, and a name search has no number to compare.
+set local session_replication_role = replica;
+insert into public.client_contacts(organization_id,client_id,name,phone)
+select pg_temp.org(o),pg_temp.id('client',o,c),'Kontakt '||c,'0711 '||(100000+c) from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c<=100);
+set local session_replication_role = origin;
+set local track_functions = 'all';
+create function pg_temp.function_calls(p_read text) returns bigint language plpgsql as $$
+declare
+  before bigint;
+  calls bigint;
+begin
+  select sum(pg_stat_get_xact_function_calls(oid)) into before from pg_proc where pronamespace = 'app_private'::regnamespace;
+  execute p_read;
+  select sum(pg_stat_get_xact_function_calls(oid)) into calls from pg_proc where pronamespace = 'app_private'::regnamespace;
+  return coalesce(calls, 0) - coalesce(before, 0);
+end $$;
+do $$ declare
+  template text;
+  large bigint;
+  small bigint;
+begin
+  foreach template in array array[$q$select public.list_customer_page(%L,%L,1,50,false)$q$,
+      $q$select public.search_customer_sites_and_contacts(%L,%L,5)$q$] loop
+    large := pg_temp.function_calls(format(template, pg_temp.org(1), 'Niemand'));
+    small := pg_temp.function_calls(format(template, pg_temp.org(2), 'Niemand'));
+    if large is distinct from small then
+      raise exception 'a customer search by name calls a function per customer: % calls with 1,000 customers, % with 100 (%)', large, small, template;
+    end if;
+    -- The counter sees the calls: a search by number compares every contact's.
+    large := pg_temp.function_calls(format(template, pg_temp.org(1), '0711 100001'));
+    if large < 1000 then raise exception 'the function counter missed the calls of a search by number: %', large; end if;
+  end loop;
 end $$;
 rollback;

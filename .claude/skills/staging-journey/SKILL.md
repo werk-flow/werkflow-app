@@ -12,7 +12,7 @@ Use one when a change touches a provider, the deployed configuration or a flow a
 ## Before you start
 
 1. `bun run agent-access:check` passes on this machine. Without its keys, report that and stop: never borrow another machine's key.
-2. The commit you want to prove is on staging: the newest `staging.yml` run on `main` passed.
+2. The commit you want to prove is on staging: the `Deploy staging` job of the newest `staging.yml` run on `main` passed.
 
 ## Commands
 

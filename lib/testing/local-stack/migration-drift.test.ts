@@ -4,7 +4,14 @@
 // check:changed scans supabase/migrations/*
 import { expect, test } from 'bun:test';
 
-import { driftLine, localDriftNotice, migrationDrift, readsSharedStack, sqlShape } from './migration-drift';
+import {
+  driftLine,
+  lacksTreeMigrations,
+  localDriftNotice,
+  migrationDrift,
+  readsSharedStack,
+  sqlShape,
+} from './migration-drift';
 
 const FILE = `-- Close the period on the latest decision.
 create or replace function public.close_period(p_id uuid)
@@ -102,6 +109,12 @@ test('drift compares by name and statements, never by version', () => {
     ),
   ).toBeUndefined();
   expect(driftLine(undefined)).toBeUndefined();
+  expect(lacksTreeMigrations(drift)).toBe(true);
+  expect(lacksTreeMigrations({ ...drift, treeOnly: [] }), 'an edited migration is lacking too').toBe(true);
+  expect(lacksTreeMigrations({ ...drift, treeOnly: [], changed: [] }), 'a stack that is only ahead').toBe(
+    false,
+  );
+  expect(lacksTreeMigrations(undefined), 'an unreadable stack').toBe(false);
 });
 
 test('the line names at most three migrations per part', () => {

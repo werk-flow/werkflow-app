@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { changesOnlyRows, REGISTRY_ROWS } from '../../lib/testing/selection/ci-plan';
 import {
   lockfileChange,
   packageJsonChange,
@@ -8,6 +7,7 @@ import {
 } from '../../lib/testing/selection/dependency-change';
 import { PHONE_WORKSPACE } from '../../lib/testing/selection/device-selection';
 import { prepareRepositoryPlan } from '../../lib/testing/selection/repository-plan';
+import { registryRowChanges } from '../../lib/testing/selection/row-changes';
 import { getTestGroups } from '../../lib/testing/selection/test-groups';
 import { z } from '../../lib/zod';
 
@@ -42,7 +42,10 @@ export function changedSince(
       .filter(Boolean);
     return {
       files,
-      rowChanges: files.filter((file) => rowsOnly(git, mergeBase, head, file)),
+      rowChanges: registryRowChanges(files, {
+        before: (file) => git('show', `${mergeBase}:${file}`),
+        after: (file) => git('show', `${head}:${file}`),
+      }),
       dependencies: dependencyChanges(git, mergeBase, head, files),
       installedPatches: files.some((file) => file.startsWith('patches/'))
         ? [mergeBase, head].flatMap((commit) => patchPaths(git, commit))
@@ -103,16 +106,6 @@ function dependencyChanges(
         }
       }),
   );
-}
-
-/** A registry that is new or gone at either end is no row change. */
-function rowsOnly(git: GitRead, mergeBase: string, head: string, file: string): boolean {
-  if (!REGISTRY_ROWS[file]) return false;
-  try {
-    return changesOnlyRows(file, git('show', `${mergeBase}:${file}`), git('show', `${head}:${file}`));
-  } catch {
-    return false;
-  }
 }
 
 /**

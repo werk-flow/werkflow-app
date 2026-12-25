@@ -327,6 +327,28 @@ test('a browser pass counts only when it ran on the current content of the files
   ).toBe(false);
 });
 
+test('a pilot’s pass from before a registry row changed does not count, whatever else selects the pilot', () => {
+  const row = 'lib/testing/selection/dialog-inventory.ts';
+  const pilot = 'golden:p1-24a';
+  for (const [other, reason] of [
+    ['scripts/verify.ts', 'Runner integration pilot'],
+    ['tests/golden/p1-24a.spec.ts', 'Test execution dependency changed'],
+    ['lib/calendar/a.ts', 'Permission test, declared scope: planning'],
+  ] as const) {
+    const selection = groupSelections({
+      groups,
+      mode: 'change',
+      changedFiles: [row, other],
+      rowChanges: [row],
+      unresolvedGroupIds: [],
+    }).get(pilot);
+    expect(selection).toEqual({ reason, changedFiles: [other, row] });
+    const then = { [row]: '1', [other]: '1' };
+    expect(passedSinceSelection({ then, now: then, selection })).toBe(true);
+    expect(passedSinceSelection({ then, now: { ...then, [row]: '2' }, selection })).toBe(false);
+  }
+});
+
 const report = (
   id: string,
   scope: 'selected-groups' | 'all-required-groups',
