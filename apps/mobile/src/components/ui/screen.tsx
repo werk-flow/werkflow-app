@@ -1,7 +1,19 @@
-import { useState, type ReactNode } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { createContext, useContext, useState, type ReactNode } from 'react';
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from 'react-native';
 import { CLOCK_OVERLAP } from '@/components/ui/bar-buttons';
+import { useParts } from '@/components/ui/show-part';
 import { useRoleColor } from '@/role-color';
+
+const ShowPart = createContext<(part: ViewInstance | null) => void>(() => undefined);
+/** Brings a part of the screen around it to the top. For an answer that would else come out of the person's sight. */
+export const useShowPart = () => useContext(ShowPart);
 
 /** The pull from the top that asks the server again. It turns until `refresh` ended. */
 function usePull(refresh: (() => Promise<void>) | undefined) {
@@ -41,9 +53,11 @@ export function Screen({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  const { view, content, show } = useParts<ScrollViewInstance, ViewInstance>();
   return (
     <View style={styles.screen}>
       <ScrollView
+        ref={view}
         testID={testID}
         refreshControl={usePull(refresh)}
         automaticallyAdjustKeyboardInsets
@@ -52,7 +66,9 @@ export function Screen({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={footer ? styles.contentOverFooter : styles.content}
       >
-        {children}
+        <View ref={content}>
+          <ShowPart value={show}>{children}</ShowPart>
+        </View>
       </ScrollView>
       {footer && (
         <View className="border-t border-border bg-background" style={styles.footer}>

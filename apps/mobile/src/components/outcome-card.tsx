@@ -2,14 +2,15 @@ import type { JobVisitOutcomePayload } from '@werkflow/contracts/visit-outcome';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 import { VISIT_OUTCOME_LABELS, visitNotPossibleLine } from '@werkflow/copy/visit-outcome';
 import { useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { DELETE, SEND_AGAIN, SEND_NOW, STORAGE_FAILED } from '@/clock-messages';
 import { OutcomeGates } from '@/components/outcome-gates';
 import { confirmDeletion } from '@/components/questions';
 import { RetryBanner } from '@/components/retry-banner';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { useShowPart } from '@/components/ui/screen';
 import { StatusPill, type PillState } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
 import { VisitSection } from '@/components/visit-section';
@@ -69,6 +70,8 @@ function Card({
 /** A report that lies on this phone: where it stands, what keeps it, and what its person can do. */
 function HeldOutcome({ outcome, pack }: { outcome: StoredOutcome; pack: FieldWorkPack | null }) {
   const router = useRouter();
+  const card = useRef<ViewInstance>(null);
+  const showPart = useShowPart();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const { sending } = useVisitOutcomes();
@@ -86,41 +89,50 @@ function HeldOutcome({ outcome, pack }: { outcome: StoredOutcome; pack: FieldWor
     setFailed(!(await task()));
     setBusy(false);
   };
+  /** The answer stands at the head of this card, which gets shorter with it. */
+  const send = (task: () => Promise<boolean>) => {
+    showPart(card.current);
+    void run(task);
+  };
   const remove = async () => {
     if (await confirmDeletion(deletionQuestion)) await run(() => deleteOutcome(operationId));
   };
   return (
-    <Card report={report} pill={{ state, label }} hint={hint}>
-      <OutcomeGates gates={gates} jobId={jobId} jobNumber={pack?.job.jobNumber ?? null} />
-      {failed && <Banner tone="error" message={STORAGE_FAILED} />}
-      <View style={styles.actions}>
-        {steps.send === 'again' && (
-          <Button
-            variant="outline"
-            label={SEND_AGAIN}
-            busy={busy}
-            onPress={() => void run(() => resendOutcome(operationId))}
-          />
-        )}
-        {steps.send === 'now' && (
-          <Button
-            variant="outline"
-            label={SEND_NOW}
-            busy={busy || sending}
-            onPress={() => void run(() => sendOutcomes().then(() => true))}
-          />
-        )}
-        {steps.change && pack && takesWork(pack.executionState) && (
-          <Button
-            variant="outline"
-            label={CHANGE}
-            busy={busy}
-            onPress={() => router.navigate(`/einsatz/abschluss/${jobId}`)}
-          />
-        )}
-        {steps.remove && <Button variant="danger" label={DELETE} busy={busy} onPress={() => void remove()} />}
-      </View>
-    </Card>
+    <View ref={card}>
+      <Card report={report} pill={{ state, label }} hint={hint}>
+        <OutcomeGates gates={gates} jobId={jobId} jobNumber={pack?.job.jobNumber ?? null} />
+        {failed && <Banner tone="error" message={STORAGE_FAILED} />}
+        <View style={styles.actions}>
+          {steps.send === 'again' && (
+            <Button
+              variant="outline"
+              label={SEND_AGAIN}
+              busy={busy}
+              onPress={() => send(() => resendOutcome(operationId))}
+            />
+          )}
+          {steps.send === 'now' && (
+            <Button
+              variant="outline"
+              label={SEND_NOW}
+              busy={busy || sending}
+              onPress={() => send(() => sendOutcomes().then(() => true))}
+            />
+          )}
+          {steps.change && pack && takesWork(pack.executionState) && (
+            <Button
+              variant="outline"
+              label={CHANGE}
+              busy={busy}
+              onPress={() => router.navigate(`/einsatz/abschluss/${jobId}`)}
+            />
+          )}
+          {steps.remove && (
+            <Button variant="danger" label={DELETE} busy={busy} onPress={() => void remove()} />
+          )}
+        </View>
+      </Card>
+    </View>
   );
 }
 
