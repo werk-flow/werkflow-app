@@ -1,11 +1,8 @@
-import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
-import type { JobTimeParticipant, TimeEntry, WorkSession } from '@/lib/time-tracking/types';
+import type { JobWorkSession } from '@/lib/time-tracking/job-work-sessions';
+import type { JobTimeParticipant } from '@/lib/time-tracking/types';
 import type { JobAssignmentWithProfile } from '@/lib/jobs/types';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { getSessionPersonName, type SessionPerson } from './job-detail-person';
-
-/** A work session of this job; sessions without a clock-in are filtered out. */
-export type JobWorkSession = WorkSession & { clockIn: TimeEntry };
 
 export type JobEmployeeMinutes = {
   userId: string;
@@ -52,19 +49,6 @@ export function collectJobSessionPeople(
   }
 
   return people;
-}
-
-export function collectJobWorkSessions(timeEntries: TimeEntry[], jobId: string): JobWorkSession[] {
-  const entriesByUser: Record<string, TimeEntry[]> = {};
-  for (const e of timeEntries) {
-    const userEntries = entriesByUser[e.userId];
-    if (userEntries) userEntries.push(e);
-    else entriesByUser[e.userId] = [e];
-  }
-  return Object.values(entriesByUser)
-    .flatMap((ue) => calculateWorkSessions(ue))
-    .filter((session): session is JobWorkSession => session.clockIn !== null && session.jobId === jobId)
-    .sort((a, b) => new Date(b.clockIn.timestamp).getTime() - new Date(a.clockIn.timestamp).getTime());
 }
 
 export function sumJobMinutesPerEmployee(
