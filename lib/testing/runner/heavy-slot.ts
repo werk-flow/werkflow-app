@@ -130,9 +130,11 @@ const FLOCK_MISSING =
   'Refused: flock is missing, so nothing would limit the heavy commands on this machine. Install it (macOS: `brew install flock`; Linux: the util-linux package) and run the command again.';
 export type HeavySlot = HeldLock & {
   readonly slot: number;
-  /** Tells the room that this command only runs unit tests from now on (UNIT_PHASE_COST). */
+  /** Tells the room that this command only runs unit tests, or one large step at a time, from now on (UNIT_PHASE_COST). */
   enterUnitPhase(): void;
 };
+/** A slot from the gate. `measured` is false when the machine has no measured room for the whole command. */
+type AdmittedSlot = HeavySlot & { readonly measured: boolean };
 
 export const hasFlock = (): boolean => spawnSync('flock', ['--version'], { stdio: 'ignore' }).status === 0;
 
@@ -332,7 +334,7 @@ async function waitForHeavySlot(
   directory: string,
   position: () => number,
   signal?: AbortSignal,
-): Promise<HeavySlot> {
+): Promise<AdmittedSlot> {
   let explainedWait = false;
   let lastAhead = 0;
   let warned = false;
@@ -392,6 +394,7 @@ async function waitForHeavySlot(
         if (!offer.unwatched && !offer.measured) console.info(`[heavy-slot] ${label}: ${offer.reason}`);
         return {
           ...held,
+          measured: offer.measured,
           release: () => {
             delete process.env[HEAVY_SLOT_VARIABLE];
             held.release();
@@ -415,7 +418,7 @@ async function waitForHeavySlot(
  * Takes a place in the machine-wide queue, then waits for room and a free
  * heavy slot. CI and commands already inside a slot skip the queue.
  */
-export async function acquireHeavySlot(label: string, signal?: AbortSignal): Promise<HeavySlot | null> {
+export async function acquireHeavySlot(label: string, signal?: AbortSignal): Promise<AdmittedSlot | null> {
   const skip = heavySlotSkip(process.env);
   if (skip === 'no-flock') throw new Error(FLOCK_MISSING);
   if (skip) return null;
@@ -450,28 +453,38 @@ export async function withQueueTicket<T>(
 }
 
 /**
- * Runs commands one after another inside one heavy slot when `heavy` holds,
- * and resolves with the first failed exit code, or 0. Every command runs, so
+ * Runs commands inside one heavy slot when `heavy` holds, `lanes` of them at a time in their order,
+ * and resolves with the first failed exit code in that order, or 0. Every command runs, so
  * a failed one hides no later output. Each command leads its own process group:
  * Ctrl+C, a closed terminal or SIGTERM stop its whole tree before the slot
  * frees (lib/testing/local-stack/test-session.ts). `scripts/heavy.ts` and
  * `scripts/lint.ts` use it.
  */
-export function runInHeavySlot(commands: readonly (readonly string[])[], heavy = true): Promise<number> {
+export function runInHeavySlot(
+  commands: readonly (readonly string[])[],
+  heavy = true,
+  lanes = 1,
+): Promise<number> {
   return withTestSession(async (signal) => {
     const label = commands.map((command) => command.join(' ')).join(' && ');
     const slot = heavy ? await acquireHeavySlot(label.slice(0, 80), signal) : null;
     try {
-      let exitCode = 0;
-      for (const command of commands) {
-        const code = await runSessionCommand(command, {
-          signal,
-          stdio: 'inherit',
-          processGroup: 'inherit-if-contained',
-        });
-        if (exitCode === 0) exitCode = code;
-      }
-      return exitCode;
+      // A command that never ran counts as failed.
+      const exitCodes = commands.map(() => 1);
+      const waiting = commands.entries();
+      const lane = async (): Promise<void> => {
+        for (const [index, command] of waiting)
+          exitCodes[index] = await runSessionCommand(command, {
+            signal,
+            stdio: 'inherit',
+            processGroup: 'inherit-if-contained',
+          });
+      };
+      // A command that cannot start ends its lane. The slot stays held until the other lanes are done too.
+      const ended = await Promise.allSettled(Array.from({ length: lanes }, lane));
+      const failed = ended.find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
+      return exitCodes.find((code) => code !== 0) ?? 0;
     } finally {
       slot?.release();
     }

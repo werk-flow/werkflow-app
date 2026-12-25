@@ -1,16 +1,8 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-layout';
 import { DateTimeField } from '@/components/ui/date-time-field';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -44,56 +36,42 @@ export function CustomerFollowUpDialog({
   onSave,
   onClose,
 }: CustomerFollowUpDialogProps) {
+  if (!followUpDraft) return null;
+  const fields = (
+    <>
+      {followUpDraft.sourceLabel && (
+        <p className="text-sm text-muted-foreground">Quelle: {followUpDraft.sourceLabel}</p>
+      )}
+      <CustomerFollowUpFields
+        followUpDraft={followUpDraft}
+        followUpOwners={followUpOwners}
+        followUpTitleError={followUpTitleError}
+        followUpOwnerError={followUpOwnerError}
+        followUpDueError={followUpDueError}
+        onDraftChange={onDraftChange}
+      />
+    </>
+  );
   return (
-    <Dialog
-      open={followUpDraft !== null}
-      pending={isPending}
+    <DialogLayout
+      open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {followUpDraft?.id ? 'Nachfassaktion bearbeiten' : 'Nachfassaktion anlegen'}
-          </DialogTitle>
-          <DialogDescription>
-            Lege einen klaren nächsten Schritt mit Zuständigkeit und genauer Fälligkeit fest.
-          </DialogDescription>
-        </DialogHeader>
-        {followUpDraft && (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              onSave();
-            }}
-            noValidate
-            className="space-y-4"
-          >
-            {followUpDraft.sourceLabel && (
-              <p className="rounded-md bg-panel px-3 py-2 text-sm">Quelle: {followUpDraft.sourceLabel}</p>
-            )}
-            <CustomerFollowUpFields
-              followUpDraft={followUpDraft}
-              followUpOwners={followUpOwners}
-              followUpTitleError={followUpTitleError}
-              followUpOwnerError={followUpOwnerError}
-              followUpDueError={followUpDueError}
-              onDraftChange={onDraftChange}
-            />
-            <ErrorText>{followUpError}</ErrorText>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-                Abbrechen
-              </Button>
-              <Button pending={isPending} type="submit" disabled={isPending}>
-                Speichern
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+      title={followUpDraft?.id ? 'Nachfassaktion bearbeiten' : 'Nachfassaktion anlegen'}
+      description="Lege einen klaren nächsten Schritt mit Zuständigkeit und genauer Fälligkeit fest."
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: onSave,
+          submit: { label: 'Speichern', pending: isPending },
+          error: followUpError,
+          sections: [{ fields }],
+        },
+      }}
+    />
   );
 }
 
@@ -113,36 +91,44 @@ function CustomerFollowUpFields({
 }: CustomerFollowUpFieldsProps) {
   return (
     <>
-      <Field label="Titel" htmlFor="follow-up-title" required error={followUpTitleError}>
+      <Field density="form" label="Titel" htmlFor="follow-up-title" required error={followUpTitleError}>
         <Input
           value={followUpDraft.title}
           onChange={(event) => onDraftChange({ ...followUpDraft, title: event.target.value })}
           maxLength={160}
         />
       </Field>
-      <Field label="Zuständig" htmlFor="follow-up-owner" required error={followUpOwnerError}>
-        <SearchableSelect
-          options={followUpOwners.map((owner) => ({
-            value: owner.userId,
-            label: owner.name,
-          }))}
-          value={followUpDraft.ownerUserId}
-          onChange={(value) => onDraftChange({ ...followUpDraft, ownerUserId: value })}
-          placeholder="Person wählen"
-          searchPlaceholder="Person suchen…"
-          emptyMessage="Keine Person gefunden"
-        />
-      </Field>
-      <Field label="Fällig am" htmlFor="follow-up-due-date" required error={followUpDueError}>
-        <DateTimeField
-          idPrefix="follow-up-due"
-          value={followUpDraft.dueAt}
-          onChange={(value) => onDraftChange({ ...followUpDraft, dueAt: value })}
-          dateAriaLabel="Fälligkeitsdatum"
-          invalid={Boolean(followUpDueError)}
-        />
-      </Field>
-      <Field label="Notiz" htmlFor="follow-up-note">
+      <FormPair>
+        <Field density="form" label="Zuständig" htmlFor="follow-up-owner" required error={followUpOwnerError}>
+          <SearchableSelect
+            options={followUpOwners.map((owner) => ({
+              value: owner.userId,
+              label: owner.name,
+            }))}
+            value={followUpDraft.ownerUserId}
+            onChange={(value) => onDraftChange({ ...followUpDraft, ownerUserId: value })}
+            placeholder="Person wählen"
+            searchPlaceholder="Person suchen…"
+            emptyMessage="Keine Person gefunden"
+          />
+        </Field>
+        <Field
+          density="form"
+          label="Fällig am"
+          htmlFor="follow-up-due-date"
+          required
+          error={followUpDueError}
+        >
+          <DateTimeField
+            idPrefix="follow-up-due"
+            value={followUpDraft.dueAt}
+            onChange={(value) => onDraftChange({ ...followUpDraft, dueAt: value })}
+            dateAriaLabel="Fälligkeitsdatum"
+            invalid={Boolean(followUpDueError)}
+          />
+        </Field>
+      </FormPair>
+      <Field density="form" label="Notiz" htmlFor="follow-up-note">
         <Textarea
           value={followUpDraft.note}
           onChange={(event) => onDraftChange({ ...followUpDraft, note: event.target.value })}

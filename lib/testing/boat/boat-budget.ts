@@ -11,16 +11,16 @@ import { gitEnvironment } from './git-environment';
 // and never the wallet (owner decision 2026-12-23). The machine that holds werkflow-planning's
 // `boat-starts` lease reads the spend from Boat with its own key and publishes it with the day's share
 // in that lease's state (ops/boat-starts.py). A run reads them from there, without a key, before it
-// starts or reuses a machine (boat-api.ts, machine-reuse.ts). A budget it cannot read, or one older
-// than FRESH_MS, counts as over the budget.
+// starts a machine (boat-api.ts). A budget it cannot read, or one older than FRESH_MS, counts as
+// over the budget.
 
 /** The lease's repository; the workstation's git credentials read it, as ops/lease.py does. */
 const LEASE_REMOTE = 'https://github.com/werk-flow/werkflow-planning.git';
 const LEASE_REF = 'refs/leases/boat-starts';
 /** Two of the counter's writes, which come every 10 minutes (ops/boat-starts.py, WRITE_EVERY). */
 const FRESH_MS = 20 * 60_000;
-/** How long one process keeps a fetched lease: a run reads it before reuse and again before a start. */
-const REUSE_MS = 60_000;
+/** How long one process caches a fetched lease while waiting for a start. */
+const LEASE_CACHE_MS = 60_000;
 /** How far a reading may lie ahead of this machine's clock. */
 const SKEW_MS = 2 * 60_000;
 /** A fetch that takes longer counts as a budget it cannot read. */
@@ -36,7 +36,7 @@ const budgetSchema = z.object({
   cap: z.number().positive(),
   /** Dollars the plan has left, without the wallet. */
   left: z.number(),
-  /** New starts and reuse stop at this much left, for the runs already going. */
+  /** New starts stop at this much left, for the runs already going. */
   reserve: z.number().positive(),
   /** What Boat charged on the UTC day `day`. */
   today: z.object({ day: z.string().date(), dollars: z.number().nonnegative() }),
@@ -62,13 +62,13 @@ export function boatUse(own: OwnBoatUse, env: Readonly<Record<string, string | u
   return /^[1-9]\d*$/.test(env.WERKFLOW_BOAT_ALERT ?? '') ? 'production' : own;
 }
 
-/** Whether Boat may start or reuse a machine now, and the line that says why. */
+/** Whether Boat may start a machine now, and the line that says why. */
 export type BudgetVerdict = { within: boolean; line: string; machineLimit?: number };
 
 /** Answers the budget's verdict now; a client asks it before every machine start (boat-api.ts). */
 export type BoatBudget = () => BudgetVerdict;
 
-/** A start or reuse the budget refuses; its message is the verdict's line. */
+/** A start the budget refuses; its message is the verdict's line. */
 export class BoatBudgetRefusal extends Error {
   constructor(line: string) {
     super(line);
@@ -126,7 +126,7 @@ export function budgetVerdict(lease: unknown, now: Date, use: BoatUse): BudgetVe
   if (left <= reserve)
     return {
       within: false,
-      line: `${spend}. Boat starts and reuses no machine at ${dollars(reserve)} or less left, until the period ends. The wallet stays untouched: whether it may pay is the owner's decision.`,
+      line: `${spend}. Boat starts no machine at ${dollars(reserve)} or less left, until the period ends. The wallet stays untouched: whether it may pay is the owner's decision.`,
     };
   const refused = dayRefusal(reading.data, now, use);
   if (refused) return { within: false, line: `${spend}. ${refused}` };
@@ -161,9 +161,8 @@ const UNFETCHED: BudgetVerdict = {
 };
 
 /**
- * A budget for `use` that fetches the published lease at most once a minute (a run asks before it reuses a
- * machine and again before it starts one) and judges it at the time of each ask. A lease it cannot
- * fetch is a budget it cannot read.
+ * A budget for `use` that fetches the published lease at most once a minute and judges it at the
+ * time of each ask. A lease it cannot fetch is a budget it cannot read.
  * @internal `fetchLease` and `now` are a test's stand-ins; runs use `boatBudget`.
  */
 export function readingBoatBudget(
@@ -173,7 +172,7 @@ export function readingBoatBudget(
 ): BoatBudget {
   let fetched: { at: number; lease: { read: unknown } | null } | undefined;
   return () => {
-    if (!fetched || now().getTime() - fetched.at >= REUSE_MS) {
+    if (!fetched || now().getTime() - fetched.at >= LEASE_CACHE_MS) {
       let lease: { read: unknown } | null;
       try {
         lease = { read: fetchLease() };

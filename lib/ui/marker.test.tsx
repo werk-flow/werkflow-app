@@ -22,7 +22,7 @@ test('a marker takes a listed name or a family, and neither a colour, a glyph, a
     <Marker key="color" name="high" color="destructive">
       Hoch
     </Marker>,
-    // @ts-expect-error A marker takes no glyph.
+    // @ts-expect-error A marker takes no glyph class. Its own sign is a Lucide icon.
     <Marker key="glyph" family="waiting" glyph="glyph-review">
       Prüfen
     </Marker>,

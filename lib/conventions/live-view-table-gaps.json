@@ -181,8 +181,7 @@
     "employee_records",
     "organization_members",
     "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
-    "profiles"
+    "personnel_onboarding_requirements"
   ],
   "components/kalender/calendar-entry-dialog.tsx::useEntryDialogMembers::read": [
     "employee_records",
@@ -257,8 +256,7 @@
     "organization_responsibility_configurations",
     "organization_responsibility_delegations",
     "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
-    "profiles"
+    "personnel_onboarding_requirements"
   ],
   "hooks/use-member-status.ts::useMemberStatus::view": [
     "employee_records",
@@ -267,8 +265,7 @@
     "organization_responsibility_configurations",
     "organization_responsibility_delegations",
     "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
-    "profiles"
+    "personnel_onboarding_requirements"
   ],
   "components/service/use-equipment-detail-actions.ts::useEquipmentDetailActions::live": [
     "client_sites",
@@ -513,7 +510,6 @@
     "personnel_onboarding_requirements",
     "planning_dispatches",
     "planning_occurrences",
-    "profiles",
     "time_entries",
     "time_segments",
     "time_sessions"
@@ -595,7 +591,6 @@
     "personnel_onboarding_requirements",
     "planning_dispatches",
     "planning_occurrences",
-    "profiles",
     "time_entries",
     "time_segments",
     "time_sessions"
@@ -656,7 +651,6 @@
     "personnel_onboarding_requirements",
     "planning_dispatches",
     "planning_occurrences",
-    "profiles",
     "time_entries",
     "time_segments",
     "time_sessions"
@@ -677,7 +671,6 @@
     "personnel_onboarding_requirements",
     "planning_dispatches",
     "planning_occurrences",
-    "profiles",
     "time_entries",
     "time_segments",
     "time_sessions"
@@ -696,6 +689,7 @@
     "planning_dispatch_acknowledgements",
     "planning_dispatch_recipients",
     "planning_dispatches",
+    "planning_occurrence_assignments",
     "planning_occurrences",
     "school_days",
     "sickness_reports",
@@ -808,6 +802,7 @@
     "planning_dispatch_acknowledgements",
     "planning_dispatch_recipients",
     "planning_dispatches",
+    "planning_occurrence_assignments",
     "planning_occurrences",
     "school_days",
     "sickness_reports",
@@ -974,8 +969,7 @@
     "organization_responsibility_configurations",
     "organization_responsibility_delegations",
     "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
-    "profiles"
+    "personnel_onboarding_requirements"
   ],
   "app/(app)/zeiterfassung/zeitkonto/page.tsx": [
     "employee_records",

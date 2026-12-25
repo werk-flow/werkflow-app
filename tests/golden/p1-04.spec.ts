@@ -12,6 +12,7 @@ import {
   addWorkScheduleViaDialog,
   holidayRegionSelect,
   holidayTargetText,
+  inspectScheduleEditor,
   openMemberDetailFromList,
   removeClosureDayViaSettings,
   saveHolidayRegionButton,
@@ -133,6 +134,8 @@ test.describe('P1-04 Arbeitszeitmodelle und Feiertage @P1-04', () => {
       .getByRole('listitem')
       .filter({ hasText: weeklyScheduleText({ hours: 40 }) });
     await expect(versionBadge(currentSchedule, 'current')).toBeVisible();
+    await inspectScheduleEditor(adminPage, previousMondayIso(businessDate));
+    await expect(currentSchedule).toBeVisible();
 
     // The fixture supplies 25 contractual weekly hours for this employee; the
     // schedule wins for targets and the mismatch stays a visible hint.

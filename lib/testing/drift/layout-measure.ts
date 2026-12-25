@@ -15,6 +15,8 @@ import { SCOPE_ROOT } from './patterns';
 //    one line. Two regions compare in the scroll context they share: a scroll body holding both moves them
 //    together, one holding only the one keeps its content inside it. So a list spilling out of its region
 //    runs into the next row, while the same list in a scroll body stays inside.
+//    A list's preview beside several rows stands right of each, starts at the top of the first and reaches the last.
+//    It may end above the last row's end, as a short preview beside a long list does.
 // 5. A docked region ends at the root's bottom; in main, such a root ends where main's content ends. In a
 //    dialog the region reaches the content edge inside its ancestors' padding and borders.
 // 6. A part nests in another only where the layout names it, once. One shown only while rows are selected
@@ -41,6 +43,8 @@ type LayoutHelpers = {
    * out of a region counts as its.
    */
   extent: (element: Element, within: Element) => Box | null;
+  /** What shows of two regions in the scroll context they share, or null while one of them shows nowhere. */
+  pair: (first: Element, then: Element) => [Box, Box] | null;
   /** The part at `path`: each step the region a nested part stands in and its pattern. */
   partAt: (path: readonly Step[]) => Element | undefined;
   /** The shown regions a part marks itself, by name. */
@@ -126,6 +130,7 @@ function openLayout({ pattern, root: mark }: { pattern: string; root: string }):
     regions: unopened,
     regionAround: unopened,
     nestedParts: unopened,
+    pair: unopened,
     partAt: unopened,
     problems,
   };
@@ -197,6 +202,26 @@ function openParts(): void {
     [...part.querySelectorAll('[data-pattern]')].filter(
       (inner) => !wraps(inner) && hostOf(inner) === part && helpers.box(inner) !== null,
     );
+  // Two regions compare in the scroll context they share: a scroll body holding both moves them together, one
+  // holding only the one keeps its content inside it.
+  // A region scrolled out of view stands where its scroll body shows.
+  const reach = (element: Element, shared: Element): Box | null => {
+    const edges = helpers.extent(element, shared);
+    if (edges) return edges;
+    for (let at = element.parentElement; at && at !== shared; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if ([style.overflowX, style.overflowY].some((overflow) => overflow === 'auto' || overflow === 'scroll'))
+        return reach(at, shared);
+    }
+    return null;
+  };
+  helpers.pair = (first, then) => {
+    let shared = first.parentElement;
+    while (shared && !shared.contains(then)) shared = shared.parentElement;
+    const a = shared && reach(first, shared);
+    const b = shared && reach(then, shared);
+    return a && b ? [a, b] : null;
+  };
   helpers.partAt = (path) =>
     path.reduce<Element | undefined>(
       (part, step) =>
@@ -219,7 +244,7 @@ type PartCheck = { path: Step[]; arrangement: Arrangement<string> };
 function checkPart({ path, arrangement }: PartCheck): void {
   const helpers = window.__driftLayout;
   if (!helpers) throw new Error('The layout check is not open.');
-  const { extent, regions, regionAround, problems, floor } = helpers;
+  const { pair, regions, regionAround, problems, floor } = helpers;
   const part = helpers.partAt(path);
   if (!part) return;
   const name = part.getAttribute('data-pattern');
@@ -229,7 +254,10 @@ function checkPart({ path, arrangement }: PartCheck): void {
     [null, arrangement.rows],
     ...Object.entries(arrangement.inside ?? {}).map(([parent, rows]): [string, Rows] => [parent, rows ?? []]),
   ];
-  const named = lists.flatMap(([parent, rows]) => rows.flat().map((region) => ({ region, parent })));
+  const named = [
+    ...lists.flatMap(([parent, rows]) => rows.flat().map((region) => ({ region, parent }))),
+    ...(arrangement.detailBeside ? [{ region: 'detail', parent: null }] : []),
+  ];
   for (const [region, elements] of shown) {
     if (elements.length > 1) add(`${region} shows ${elements.length} times`);
     if (!named.some((entry) => entry.region === region))
@@ -242,26 +270,6 @@ function checkPart({ path, arrangement }: PartCheck): void {
     else if (around !== parent)
       add(`${region} stands in ${around ?? 'the top'}, not in ${parent ?? 'the top'}`);
   }
-  // Two regions compare in the scroll context they share: a scroll body holding both moves them together, one
-  // holding only the one keeps its content inside it.
-  // A region scrolled out of view stands where its scroll body shows.
-  const reach = (element: Element, shared: Element): Box | null => {
-    const edges = extent(element, shared);
-    if (edges) return edges;
-    for (let at = element.parentElement; at && at !== shared; at = at.parentElement) {
-      const style = getComputedStyle(at);
-      if ([style.overflowX, style.overflowY].some((overflow) => overflow === 'auto' || overflow === 'scroll'))
-        return reach(at, shared);
-    }
-    return null;
-  };
-  const pair = (first: Element, then: Element): [Box, Box] | null => {
-    let shared = first.parentElement;
-    while (shared && !shared.contains(then)) shared = shared.parentElement;
-    const a = shared && reach(first, shared);
-    const b = shared && reach(then, shared);
-    return a && b ? [a, b] : null;
-  };
   for (const [parent, rows] of lists) {
     const placed = rows.map((row) =>
       (typeof row === 'string' ? [row] : row).flatMap((region) => {
@@ -298,6 +306,39 @@ function checkPart({ path, arrangement }: PartCheck): void {
     const expected = floor(element);
     if (bottom !== expected) add(`${region} ends at ${bottom} px, not at the root's bottom, ${expected} px`);
   }
+}
+
+/** Runs in the page: the preview beside several rows, right of them, from the first one's top into the last. */
+function checkBeside({ path, arrangement }: PartCheck): void {
+  const helpers = window.__driftLayout;
+  if (!helpers) throw new Error('The layout check is not open.');
+  const part = helpers.partAt(path);
+  const spanned = arrangement.detailBeside;
+  if (!part || !spanned) return;
+  const shown = helpers.regions(part);
+  // A preview that does not show is reported by checkPart.
+  const detail = shown.get('detail')?.[0];
+  if (!detail) return;
+  const add = (problem: string): number =>
+    helpers.problems.push(`${part.getAttribute('data-pattern')}: detail ${problem}`);
+  const rows = arrangement.rows
+    .map((row) => [row].flat())
+    .filter((row) => row.some((name) => spanned.includes(name)))
+    .map((row) =>
+      row.flatMap((name) => {
+        const region = shown.get(name)?.[0];
+        const edges = region ? helpers.pair(region, detail) : null;
+        return edges ? [{ name, top: edges[0].top, right: edges[0].right, beside: edges[1] }] : [];
+      }),
+    );
+  for (const { name, right, beside } of rows.flat())
+    if (beside.left < right) add(`starts left of the end of ${name}`);
+  const first = rows[0]?.toSorted((a, b) => a.top - b.top)[0];
+  if (first && first.beside.top !== first.top)
+    add(`starts at ${first.beside.top} px, not at the top of the rows beside it, ${first.top} px`);
+  const last = rows.at(-1)?.toSorted((a, b) => a.top - b.top)[0];
+  if (last && last.beside.bottom <= last.top)
+    add(`ends at ${last.beside.bottom} px, above ${last.name}, ${last.top} px`);
 }
 
 /** Runs in the page: each registry part the layout names for a region renders in it, visible. */
@@ -456,6 +497,7 @@ async function checkTree(
   selected: boolean,
 ): Promise<void> {
   await page.evaluate(checkPart, { path, arrangement });
+  await page.evaluate(checkBeside, { path, arrangement });
   await page.evaluate(checkComponents, { path, arrangement });
   const nested = arrangement.nested ?? {};
   await page.evaluate(checkNesting, { path, nested, selected });

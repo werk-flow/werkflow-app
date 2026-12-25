@@ -50,7 +50,7 @@ const visit = (input: {
   organizationId?: string;
   startAt: string;
   endAt: string;
-  absent: ReturnType<typeof assignment>[];
+  assignments: ReturnType<typeof assignment>[];
   job: ReturnType<typeof job>;
 }) => ({
   id: input.id,
@@ -64,7 +64,7 @@ const visit = (input: {
   end_at: input.endAt,
   start_date: null,
   end_date_exclusive: null,
-  absent: input.absent,
+  assignments: input.assignments,
   job: input.job,
 });
 const vacation = (input: {
@@ -137,7 +137,7 @@ const world = installActionWorld({
       id: visitId,
       startAt: '2026-11-11T06:30:00.000Z',
       endAt: '2026-11-11T10:30:00.000Z',
-      absent: [assignment(jonasOnVisit, jonasRecordId), assignment(lenaOnVisit, lenaRecordId)],
+      assignments: [assignment(jonasOnVisit, jonasRecordId), assignment(lenaOnVisit, lenaRecordId)],
       job: job('Heizungswartung', 'AUF-2026-201'),
     }),
     // Fri 06.11.2026: inside the vacation, but past.
@@ -145,7 +145,7 @@ const world = installActionWorld({
       id: pastVisitId,
       startAt: '2026-11-06T07:00:00.000Z',
       endAt: '2026-11-06T09:00:00.000Z',
-      absent: [assignment('86000000-0000-4000-8000-000000000035', jonasRecordId)],
+      assignments: [assignment('86000000-0000-4000-8000-000000000035', jonasRecordId)],
       job: job('Wartung', 'AUF-2026-110'),
     }),
     // Today 07:00 Berlin, finished before 11:00: started visits are history.
@@ -153,7 +153,7 @@ const world = installActionWorld({
       id: '86000000-0000-4000-8000-000000000027',
       startAt: '2026-11-08T06:00:00.000Z',
       endAt: '2026-11-08T08:00:00.000Z',
-      absent: [assignment('86000000-0000-4000-8000-000000000038', jonasRecordId)],
+      assignments: [assignment('86000000-0000-4000-8000-000000000038', jonasRecordId)],
       job: job('Notdienst', 'AUF-2026-111'),
     }),
     // Fri 13.11. 07:00 to Mon 16.11. 16:00 Berlin: one visit across two vacations.
@@ -161,14 +161,14 @@ const world = installActionWorld({
       id: longVisitId,
       startAt: '2026-11-13T06:00:00.000Z',
       endAt: '2026-11-16T15:00:00.000Z',
-      absent: [assignment(jonasOnLongVisit, jonasRecordId)],
+      assignments: [assignment(jonasOnLongVisit, jonasRecordId)],
       job: job('Badsanierung', 'AUF-2026-130'),
     }),
     visit({
       id: parkedVisitId,
       startAt: '2026-11-12T07:00:00.000Z',
       endAt: '2026-11-12T09:00:00.000Z',
-      absent: [assignment('86000000-0000-4000-8000-000000000036', jonasRecordId)],
+      assignments: [assignment('86000000-0000-4000-8000-000000000036', jonasRecordId)],
       job: job('Geparkt', 'AUF-2026-131', 'geparkt'),
     }),
     visit({
@@ -176,7 +176,7 @@ const world = installActionWorld({
       organizationId: ORGANIZATION_B,
       startAt: '2026-11-10T07:00:00.000Z',
       endAt: '2026-11-10T09:00:00.000Z',
-      absent: [assignment(foreignOnVisit, foreignRecordId)],
+      assignments: [assignment(foreignOnVisit, foreignRecordId)],
       job: job('Andere Firma', 'AUF-2026-999'),
     }),
     // Another organization's visit that names organization A's person.
@@ -185,7 +185,7 @@ const world = installActionWorld({
       organizationId: ORGANIZATION_B,
       startAt: '2026-11-12T07:00:00.000Z',
       endAt: '2026-11-12T09:00:00.000Z',
-      absent: [assignment('86000000-0000-4000-8000-000000000037', jonasRecordId)],
+      assignments: [assignment('86000000-0000-4000-8000-000000000037', jonasRecordId)],
       job: job('Fremder Einsatz', 'AUF-2026-998'),
     }),
   ],
@@ -255,7 +255,7 @@ assert.deepEqual(
 // Replanning the visit without Jonas resolves his task there; Lena's stays.
 const sharedVisit = tableRows(world, 'planning_occurrences').find((row) => row.id === visitId);
 assert.ok(sharedVisit);
-sharedVisit.absent = [assignment(lenaOnVisit, lenaRecordId)];
+sharedVisit.assignments = [assignment(lenaOnVisit, lenaRecordId)];
 assert.deepEqual(
   (await tasksOfCaller()).map((task) => task.sourceId),
   [lenaOnVisit, jonasOnLongVisit],
@@ -326,7 +326,7 @@ for (const leaverVisit of leaverVisits) {
       id: leaverVisit.id,
       startAt: leaverVisit.startAt,
       endAt,
-      absent: [assignment(leaverVisit.assignmentId, leaverRecordId)],
+      assignments: [assignment(leaverVisit.assignmentId, leaverRecordId)],
       job: job('Nach dem Austritt', 'AUF-2026-141'),
     }),
   );

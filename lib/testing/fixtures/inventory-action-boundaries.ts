@@ -37,7 +37,7 @@ const world = installActionWorld({
   ],
   inventory_locations: [
     { id: foreignLocationId, organization_id: ORGANIZATION_B },
-    { id: ownLocationId, organization_id: ORGANIZATION_A },
+    { id: ownLocationId, organization_id: ORGANIZATION_A, location_type: 'storage', is_active: true },
   ],
   job_material_lines: [
     {
@@ -243,6 +243,51 @@ await assertRefused(
   { success: false, error: 'not_authorized' },
   'reads',
 );
+
+// Opening the article list, the locations or the picker only reads: no other
+// database function runs and no row changes, for each role that opens them.
+const opens = [
+  ['getInventoryOverview', () => getInventoryOverview(), ['list_inventory_page']],
+  ['getInventoryLocationOptions', () => getInventoryLocationOptions(), []],
+  ['getInventoryPickerPage', () => getInventoryPickerPage(), []],
+] as const;
+const emptyPage = {
+  ids: [],
+  supportIds: [],
+  total: 0,
+  locationIds: [],
+  locationCounts: {},
+  summary: {
+    totalItems: 0,
+    shortfallItems: 0,
+    lowStockItems: 0,
+    outOfStockItems: 0,
+    plannedQuantity: 0,
+    totalOnHand: 0,
+    stockedItems: 0,
+    plannedItems: 0,
+  },
+};
+const answerNothing = world.rpc;
+world.rpc = ({ name }) => ({ data: name === 'list_inventory_page' ? emptyPage : null, error: null });
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  for (const [name, open, readFunctions] of opens) {
+    const before = JSON.stringify(world.tables);
+    world.rpcCalls.length = 0;
+    world.functionCalls.length = 0;
+    const answer = await open();
+    assert.equal(answer.success, true, `${name} as ${role}: the open failed`);
+    assert.deepEqual(
+      world.rpcCalls.map((call) => call.name),
+      readFunctions,
+      `${name} as ${role}: an open called a function beside its reads`,
+    );
+    assert.equal(JSON.stringify(world.tables), before, `${name} as ${role}: an open changed rows`);
+    assert.equal(world.functionCalls.length, 0, `${name} as ${role}: an open invoked a function`);
+  }
+}
+world.rpc = answerNothing;
 
 // Büro does not find another organization's job, project, item, line or parent location.
 signInAs(world, 'buero');

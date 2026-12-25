@@ -37,7 +37,8 @@ interface ClientActionsMenuProps {
 
 export function ClientActionsMenu({ client, isBusy = false, actions }: ClientActionsMenuProps) {
   const router = useRouter();
-  const [showEditDialog, setShowEditDialog] = useState(false);
+  // Skip unused dialogs during search. After the first open, keep the dialog for its exit and focus return.
+  const [showEditDialog, setShowEditDialog] = useState<boolean | null>(null);
 
   return (
     <>
@@ -75,12 +76,14 @@ export function ClientActionsMenu({ client, isBusy = false, actions }: ClientAct
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <EditClientDialog
-        client={client}
-        open={showEditDialog}
-        onOpenChange={setShowEditDialog}
-        onSaved={() => actions.onSaved(client.id)}
-      />
+      {showEditDialog !== null && (
+        <EditClientDialog
+          client={client}
+          open={showEditDialog}
+          onOpenChange={setShowEditDialog}
+          onSaved={() => actions.onSaved(client.id)}
+        />
+      )}
     </>
   );
 }

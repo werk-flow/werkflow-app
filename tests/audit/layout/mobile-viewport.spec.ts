@@ -11,7 +11,7 @@ import {
   expectServiceDialogContracts,
   expectWarehouseCardsFit,
 } from '../support/viewport-audit';
-import { serviceCaseCaptureButton } from '../../golden/support/steps/service';
+import { serviceCaseCaptureButton } from '../../golden/support/steps/service-area';
 
 // Design canon (werkflow-design, "Density and layout"): every list page of the
 // manager and every field-worker page fits a 375 px phone, with no page-level

@@ -213,6 +213,11 @@ export function driftLine(drift: MigrationDrift | undefined): string | undefined
   return `The shared stack's migrations drift from this tree's: ${parts.join(', ')}.`;
 }
 
+/** Whether the shared stack lacks a migration of this tree, so its answer says nothing about this tree. */
+export function lacksTreeMigrations(drift: MigrationDrift | undefined): boolean {
+  return drift !== undefined && drift.treeOnly.length + drift.changed.length > 0;
+}
+
 /** This tree's migrations, by name: the file name without its version and extension. */
 function treeMigrations(repository: string): TreeMigration[] {
   const folder = resolve(repository, 'supabase/migrations');

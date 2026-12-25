@@ -11,6 +11,8 @@ type LifecycleBoundaryState = {
   snapshot: WorkLifecycleSnapshot;
   rejectTransition: boolean;
   transitions: number;
+  /** Resolves when the snapshot reads that start meanwhile may answer. */
+  readsHeld?: Promise<void>;
 };
 
 declare global {
@@ -35,7 +37,9 @@ declare global {
       | 'drift-measures'
       | 'drift-layouts'
       | 'chat-page'
+      | 'entry-form'
       | 'form-page'
+      | 'section'
       | 'selection'
       | 'selection-limit'
       | 'list-page'
@@ -61,6 +65,7 @@ declare global {
       | 'calendar'
       | 'options'
       | 'list-navigation'
+      | 'document-rows'
       | 'document-search'
       | 'document-links'
       | 'document-archive'
@@ -94,7 +99,9 @@ declare global {
       | 'sidebar-fit'
       | 'app-shell-skeleton'
       | 'lazy-dialog'
+      | 'lazy-sections'
       | 'clock'
+      | 'clock-overview'
       | 'entry-history-admin'
       | 'entry-history-buero'
       | 'entry-history-pending'
@@ -109,6 +116,7 @@ declare global {
       | 'customer'
       | 'customer-create'
       | 'customer-menu-edit'
+      | 'customer-communication'
       | 'request-capture'
       | 'request-attach'
       | 'global-search'
@@ -121,6 +129,8 @@ declare global {
       | 'support-filing'
       | 'inventory-unit'
       | 'inventory-stock-count'
+      | 'inventory-employee-stock'
+      | 'inventory-employee-loading'
       | 'inventory-goods-receipt'
       | 'article-terms'
       | 'inventory-import'
@@ -151,6 +161,8 @@ declare global {
       | 'maintenance-billing-invoiced'
       | 'maintenance-billing-access'
       | 'maintenance-billing-workspace-error'
+      | 'maintenance-due-action'
+      | 'maintenance-follow-up'
       | 'maintenance-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
@@ -222,6 +234,7 @@ export async function getWorkLifecycleSnapshot(): Promise<{
   snapshot: WorkLifecycleSnapshot;
 }> {
   window.uiContractServices.navigation.push('read-work-lifecycle');
+  await window.uiContractLifecycle.readsHeld;
   return {
     success: true,
     snapshot: structuredClone(window.uiContractLifecycle.snapshot),

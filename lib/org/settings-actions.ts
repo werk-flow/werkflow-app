@@ -1,7 +1,9 @@
 'use server';
 
 import type { ActionResult } from '@/lib/action-result';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { resolveActionContext } from '@/lib/org/action-context';
+import { canAdminister } from '@/lib/org/can-administer';
 import {
   getOrganizationCodeValidationError,
   getOrganizationNameValidationError,
@@ -21,6 +23,7 @@ export type UpdateOrganizationSettingsResult = ActionResult<
   { name: string; uniqueCode: string },
   | 'not_authenticated'
   | 'org_not_found'
+  | 'load_failed'
   | 'not_authorized'
   | 'name_required'
   | 'name_too_short'
@@ -44,7 +47,8 @@ export async function updateOrganizationSettings(
   if (!auth.success) {
     return { success: false, error: auth.error === 'not_authenticated' ? auth.error : 'org_not_found' };
   }
-  const { userId, orgId: activeOrgId } = auth.context;
+  const { userId, orgId: activeOrgId, role } = auth.context;
+  if (!canAdminister(role)) return { success: false, error: 'not_authorized' };
   if (!parsedInput.success) {
     return { success: false, error: 'name_required' };
   }
@@ -63,15 +67,12 @@ export async function updateOrganizationSettings(
   const normalizedName = normalizeOrganizationName(name);
   const normalizedCode = normalizeOrganizationCode(uniqueCode);
   const admin = createSupabaseAdminClient();
-  const { data: organization, error: organizationError } = await admin
-    .from('organizations')
-    .select('id, name, unique_code, admin_id')
-    .eq('id', activeOrgId)
-    .single();
-
-  if (organizationError || !organization) {
-    return { success: false, error: 'org_not_found' };
-  }
+  const { data: organization, error: organizationError } = await loggedRead(
+    'updateOrganizationSettings: organization read failed',
+    admin.from('organizations').select('id, name, unique_code, admin_id').eq('id', activeOrgId).maybeSingle(),
+  );
+  if (organizationError) return { success: false, error: 'load_failed' };
+  if (!organization) return { success: false, error: 'org_not_found' };
 
   if (organization.admin_id !== userId) {
     return { success: false, error: 'not_authorized' };

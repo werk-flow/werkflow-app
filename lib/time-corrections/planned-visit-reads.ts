@@ -5,8 +5,8 @@ import { getLocalDayEnd, getLocalDayStart, parseBerlinDateTimeInput } from '@wer
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { resolveActionContextFor } from '@/lib/org/action-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { readVisitsInPeriod } from '@/lib/planning/period-visits';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import type { PlannedCorrectionVisit } from './types';
@@ -68,24 +68,16 @@ async function readPlannedVisits(
   const to = new Date(getLocalDayEnd(noon).getTime() + 1).toISOString();
   // The day's scheduled job visits that name the person, in one paged read:
   // never the person's whole assignment history.
-  const occurrences = await readCompleteRows(
-    (start, end) =>
-      admin
-        .from('planning_occurrences')
-        .select(
-          'id, job_id, time_kind, start_at, end_at, assignee:planning_occurrence_assignments!inner(employee_record_id)',
-        )
-        .eq('organization_id', organizationId)
+  const occurrences = await readVisitsInPeriod(
+    admin,
+    { orgId: organizationId, periods: [{ from: localDate, to: localDate }], people: [employeeRecordId] },
+    (visits, start, end) =>
+      visits
+        .select('id, job_id, time_kind, start_at, end_at')
         .eq('entry_kind', 'job_visit')
         .eq('status', 'scheduled')
-        .eq('assignee.employee_record_id', employeeRecordId)
-        .or(
-          `and(time_kind.eq.timed,start_at.lt.${to},end_at.gt.${from}),` +
-            `and(time_kind.eq.all_day,start_date.lte.${localDate},end_date_exclusive.gt.${localDate})`,
-        )
         .order('id')
         .range(start, end),
-    LIST_ROW_CAP,
   );
   if (occurrences.error) {
     logReadFailure('getPlannedCorrectionVisits: occurrences failed', occurrences.error);

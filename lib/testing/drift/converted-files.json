@@ -1,4 +1,16 @@
 {
+  "admin-kunden": [
+    "app/(app)/kunden/(page)/page.tsx",
+    "app/(app)/kunden/(page)/loading.tsx",
+    "components/kunden/kunden-content.tsx",
+    "components/loading-states/kunden-content-skeleton.tsx",
+    "components/loading-states/kunden-page-skeleton.tsx"
+  ],
+  "dialog-auftrag-erstellen": [
+    "components/auftraege/forms/create-auftrag-project-dialog.tsx",
+    "components/auftraege/forms/create-job-form-content.tsx",
+    "components/auftraege/forms/create-job-form-sections.tsx"
+  ],
   "admin-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-auftrag": ["components/ki/ki-panel.tsx"],
   "admin-ki-fehler": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],

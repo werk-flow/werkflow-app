@@ -285,11 +285,18 @@ begin
 
   v_report := public.end_sickness_report(v_worker, v_org, v_own_report, '2026-09-05');
   if v_report.end_date is distinct from '2026-09-05' then raise exception 'ending did not save the end date'; end if;
+  -- The server finds the days a change replaced by the time both rows share.
+  if (select created_at from public.sickness_report_events where sickness_report_id = v_own_report and event_type = 'ended')
+    is distinct from v_report.updated_at
+  then raise exception 'ending recorded its history at another time than the report'; end if;
 
   v_report := public.correct_sickness_report(v_buero, v_org, v_colleague_report,
     'sonstige', '2026-09-02', '2026-09-04', 'full', '  Anruf  ');
   if v_report.absence_type is distinct from 'sonstige' or v_report.start_date is distinct from '2026-09-02' or v_report.end_date is distinct from '2026-09-04'
   then raise exception 'a correction stored the wrong report: %', to_jsonb(v_report); end if;
+  if (select created_at from public.sickness_report_events where sickness_report_id = v_colleague_report and event_type = 'corrected')
+    is distinct from v_report.updated_at
+  then raise exception 'a correction recorded its history at another time than the report'; end if;
 
   v_report := public.set_sickness_evidence(v_buero, v_org, v_colleague_report, true, 'received');
   if not v_report.evidence_required or v_report.evidence_status is distinct from 'received' then

@@ -18,10 +18,6 @@ export const DOKUMENTE_SUBTITLE = 'Organisiere Dateien, Bilder, Verträge und Au
 
 type DokumenteSkeletonView = 'folders' | 'work' | 'all' | 'trash';
 
-function DokumenteTableRowsSkeleton({ rowCount = 10 }: { rowCount?: number }) {
-  return <DocumentTableSkeleton rowCount={rowCount} />;
-}
-
 function DokumenteWorkContextSkeleton() {
   return <WorkContextSkeleton />;
 }
@@ -31,7 +27,7 @@ export function DokumenteTabContentSkeleton({ view }: { view: DokumenteSkeletonV
     return <DokumenteWorkContextSkeleton />;
   }
 
-  return <DokumenteTableRowsSkeleton rowCount={10} />;
+  return <DocumentTableSkeleton />;
 }
 
 // The page owns the header; like the library, this fills its action slot.
@@ -54,7 +50,7 @@ export function DokumenteContentSkeleton() {
         </div>
       </div>
 
-      <DokumenteTableRowsSkeleton rowCount={9} />
+      <DocumentTableSkeleton />
     </DocumentLibraryFrame>
   );
 }

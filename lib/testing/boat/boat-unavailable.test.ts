@@ -152,7 +152,7 @@ const PLAN = [
   'audit:performance:calendar',
 ];
 
-const timedHeldBack = (id: string): boolean => heldBackHere(id, false);
+const timedHeldBack = (id: string): boolean => heldBackHere(id, false, false);
 
 test('without Boat only the cheap and the wall-clock groups run here; lint, the unit suite and every browser group are held back', () => {
   expect(PLAN.filter(timedHeldBack)).toEqual([
@@ -166,8 +166,16 @@ test('without Boat only the cheap and the wall-clock groups run here; lint, the 
 });
 
 test('an untimed wall-clock group is a browser group like any other and stays held back', () => {
-  expect(heldBackHere('audit:performance:calendar', true)).toBe(true);
-  expect(heldBackHere('sql:security', true)).toBe(false);
+  expect(heldBackHere('audit:performance:calendar', true, false)).toBe(true);
+  expect(heldBackHere('sql:security', true, false)).toBe(false);
+});
+
+test('a group that reads the shared stack is held back while the stack lacks a migration of this tree', () => {
+  const heldBack = PLAN.filter((id) => heldBackHere(id, false, true));
+  expect(heldBack).toEqual(PLAN.filter((id) => id !== 'static:format'));
+  expect(unavailableNotice('no key.', heldBack, [])).toContain(
+    '  sql:security: cheap, but the shared stack lacks a migration of this tree',
+  );
 });
 
 test('every unavailability names its reason, the held-back groups and their cost, and the deliberate local run', () => {

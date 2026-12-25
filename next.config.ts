@@ -134,6 +134,11 @@ const nextConfig = (phase: string): NextConfig => ({
       './lib/invoicing/rules/en16931-cii.sef.json.gz',
     ],
   },
+  // saxon-js recognizes an XML node by a class it keeps in a global, so a second copy in one process
+  // blinds the first: every later check of the first copy returns no report. Bundled, the pages and the
+  // route handlers each carry a copy; required from node_modules, they share one
+  // (lib/conventions/document-file-tracing.test.mjs).
+  serverExternalPackages: ['saxon-js'],
   // The workspace packages ship TypeScript source, never a build (docs/technical/code-quality.md, "Packages").
   transpilePackages: [
     '@werkflow/contracts',

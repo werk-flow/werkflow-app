@@ -5,40 +5,31 @@ import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { createOptimisticChannel } from '@/hooks/use-optimistic-channel';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { createClient, type CreateClientInput } from '@/lib/clients/actions';
 import type { ClientMatchList } from '@/lib/clients/types';
-import type { Client, ClientType, CreateClientResult } from '@/lib/jobs/types';
+import type { Client, CreateClientResult } from '@/lib/jobs/types';
 import { invoiceEmailError } from '@/lib/clients/invoice-delivery';
-import type { InvoiceDelivery } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { ClientDuplicateMatches } from './client-duplicate-matches';
-import { ClientFormFields, type ClientFormValues } from './client-form-fields';
+import {
+  clientFormSections,
+  CUSTOMER_NUMBER_TAKEN,
+  useClientFormError,
+  type ClientFormValues,
+} from './client-form-fields';
 
 const ERROR_MESSAGES: Record<string, string> = {
   not_authorized: 'Du bist nicht berechtigt, Kunden zu verwalten.',
+  customer_number_taken: CUSTOMER_NUMBER_TAKEN,
   name_required: 'Bitte gib einen Namen ein.',
   create_failed: 'Fehler beim Erstellen des Kunden.',
   load_failed: 'Die Prüfung auf vorhandene Kunden ist fehlgeschlagen. Bitte versuche es erneut.',
 };
-
-function describeCreateFailure(error: string): string {
-  return describeFailure(error, ERROR_MESSAGES, 'Unbekannter Fehler');
-}
 
 /**
  * The customer list (`KundenContent`) subscribes here: the page header mounts
@@ -54,7 +45,7 @@ function draftClient(tempId: string, input: CreateClientInput): Client {
     organizationId: '',
     name: input.name,
     clientType: input.clientType,
-    customerNumber: null,
+    customerNumber: input.customerNumber ?? null,
     email: input.email ?? null,
     invoiceEmail: input.invoiceEmail ?? null,
     invoiceDelivery: input.invoiceDelivery ?? 'email',
@@ -71,6 +62,7 @@ function createClientInput(values: ClientFormValues): CreateClientInput {
   return {
     name: name.trim(),
     clientType,
+    ...(values.customerNumber.trim() ? { customerNumber: values.customerNumber.trim() } : {}),
     ...(invoiceEmail.trim() ? { invoiceEmail: invoiceEmail.trim() } : {}),
     ...(invoiceDelivery === 'post' ? { invoiceDelivery } : {}),
     ...(email.trim() ? { email: email.trim() } : {}),
@@ -92,7 +84,7 @@ async function settleClientCreation(
 ): Promise<void> {
   const result = await createClient(input, true).catch(() => null);
   if (!result || !result.success) {
-    const reason = describeCreateFailure(result?.error ?? 'unexpected_error');
+    const reason = describeFailure(result?.error ?? 'unexpected_error', ERROR_MESSAGES, 'Unbekannter Fehler');
     clientCreations.publish({
       kind: 'revert',
       tempId,
@@ -114,54 +106,31 @@ interface CreateClientDialogProps {
   onClientCreated?: (client: Client) => void;
 }
 
-/**
- * The draft's fields and the existing customers it was last found to match.
- * While matches show, the next press creates the customer anyway; changing an
- * identifying field makes another draft, which is checked again.
- */
+const EMPTY_DRAFT: ClientFormValues = {
+  name: '',
+  customerNumber: '',
+  clientType: 'privat',
+  email: '',
+  phone: '',
+  address: '',
+  notes: '',
+  invoiceEmail: '',
+  invoiceDelivery: 'email',
+};
+
 function useClientDraft() {
-  const [name, setName] = useState('');
-  const [clientType, setClientType] = useState<ClientType>('privat');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [notes, setNotes] = useState('');
-  const [invoiceEmail, setInvoiceEmail] = useState('');
-  const [invoiceDelivery, setInvoiceDelivery] = useState<InvoiceDelivery>('email');
+  const [values, setValues] = useState(EMPTY_DRAFT);
   const [duplicates, setDuplicates] = useState<ClientMatchList | null>(null);
-  const identifying =
-    (set: (value: string) => void) =>
-    (value: string): void => {
-      set(value);
+  const change = <Key extends keyof ClientFormValues>(key: Key, value: ClientFormValues[Key]) => {
+    setValues((draft) => ({ ...draft, [key]: value }));
+    if (key === 'name' || key === 'customerNumber' || key === 'phone' || key === 'email' || key === 'address')
       setDuplicates(null);
-    };
+  };
   const resetDraft = () => {
-    setName('');
-    setClientType('privat');
-    setEmail('');
-    setPhone('');
-    setAddress('');
-    setNotes('');
-    setInvoiceEmail('');
-    setInvoiceDelivery('email');
+    setValues(EMPTY_DRAFT);
     setDuplicates(null);
   };
-  return {
-    values: { name, clientType, email, phone, address, notes, invoiceEmail, invoiceDelivery },
-    setters: {
-      setName: identifying(setName),
-      setClientType,
-      setEmail: identifying(setEmail),
-      setPhone: identifying(setPhone),
-      setAddress: identifying(setAddress),
-      setNotes,
-      setInvoiceEmail,
-      setInvoiceDelivery,
-    },
-    duplicates,
-    setDuplicates,
-    resetDraft,
-  };
+  return { values, change, duplicates, setDuplicates, resetDraft };
 }
 
 /** The create form's state and its submit; `setOpen` closes the dialog. */
@@ -169,28 +138,24 @@ function useCreateClientForm(
   setOpen: (open: boolean) => void,
   onClientCreated: ((client: Client) => void) | undefined,
 ) {
-  const { values, setters, duplicates, setDuplicates, resetDraft } = useClientDraft();
+  const { values, change, duplicates, setDuplicates, resetDraft } = useClientDraft();
   const { run: runCreate, isPending: isLoading } = useServerAction(createClient);
-  const [error, setError] = useState<string | null>(null);
-  const [nameError, setNameError] = useState<string | null>(null);
+  const { error, numberConflict, setFailure } = useClientFormError(ERROR_MESSAGES);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const router = useRouter();
   const { showBanner } = useBanner();
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const nameError = values.name.trim() ? undefined : ERROR_MESSAGES.name_required;
+  const deliveryError = invoiceEmailError(values.invoiceEmail);
+  const handleSubmit = async () => {
     setHasAttemptedSubmit(true);
-    setError(null);
-    const nextNameError = values.name.trim() ? undefined : 'Bitte gib einen Namen ein.';
-    setNameError(nextNameError ?? null);
-    if (
-      focusFirstInvalidField({
-        'client-name': nextNameError,
-        'client-invoice-email': invoiceEmailError(values.invoiceEmail),
-      })
-    )
-      return;
+    const errors = {
+      'client-name': nameError,
+      'client-invoice-email': deliveryError,
+    };
+    if (focusFirstInvalidField(errors)) return;
 
+    setFailure(null);
     const input = createClientInput(values);
     const createDespiteMatches = duplicates !== null;
 
@@ -202,12 +167,12 @@ function useCreateClientForm(
       try {
         result = await runCreate(input, createDespiteMatches);
       } catch {
-        setError('Ein unerwarteter Fehler ist aufgetreten.');
+        setFailure('unexpected_error');
         return;
       }
       if (!result.success) {
         if ('matches' in result) setDuplicates({ matches: result.matches, moreMatches: result.moreMatches });
-        else setError(describeCreateFailure(result.error));
+        else setFailure(result.error);
         return;
       }
       if (onClientCreated) onClientCreated(result.client);
@@ -235,25 +200,29 @@ function useCreateClientForm(
 
   const resetForm = () => {
     resetDraft();
+    setFailure(null);
     setHasAttemptedSubmit(false);
-    setNameError(null);
   };
 
   return {
-    values,
-    setters,
+    sections: clientFormSections({
+      idPrefix: 'client',
+      values,
+      change,
+      disabled: isLoading,
+      numberConflict,
+      nameError: hasAttemptedSubmit ? nameError : undefined,
+      invoiceEmailError: hasAttemptedSubmit ? deliveryError : undefined,
+    }),
     duplicates,
     isLoading,
     error,
-    setError,
-    nameError,
-    setNameError,
-    invoiceEmailError: hasAttemptedSubmit ? invoiceEmailError(values.invoiceEmail) : undefined,
-    showNameError: hasAttemptedSubmit && nameError,
     handleSubmit,
     resetForm,
   };
 }
+
+const ADD_CUSTOMER = 'Kunde hinzufügen';
 
 export function CreateClientDialog({
   open: controlledOpen,
@@ -266,72 +235,43 @@ export function CreateClientDialog({
   const setOpen = isControlled ? (v: boolean) => controlledOnOpenChange?.(v) : setInternalOpen;
 
   const form = useCreateClientForm(setOpen, onClientCreated);
-  const { values, setters, duplicates, isLoading, error, nameError } = form;
-
-  const handleOpenChange = (newOpen: boolean) => {
-    setOpen(newOpen);
-    if (!newOpen) {
-      form.resetForm();
-      form.setError(null);
-    }
-  };
-
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} pending={isLoading}>
+    <>
       {!isControlled && (
-        <DialogTrigger asChild>
-          <Button size="default" className="gap-2">
-            <Plus className="size-4" />
-            <span className="sr-only sm:not-sr-only">Kunde hinzufügen</span>
-            <span className="sm:hidden" aria-hidden="true">
-              Hinzufügen
-            </span>
-          </Button>
-        </DialogTrigger>
+        <Button aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+          <Plus className="size-4" />
+          <span className="sr-only sm:not-sr-only">{ADD_CUSTOMER}</span>
+          <span className="sm:hidden" aria-hidden="true">
+            Hinzufügen
+          </span>
+        </Button>
       )}
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Neuen Kunden anlegen</DialogTitle>
-          <DialogDescription>Erstelle einen neuen Kunden für deine Organisation.</DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(e) => {
-            e.stopPropagation();
-            // handleSubmit reports its own failures in the dialog or a banner.
-            void form.handleSubmit(e);
-          }}
-          className="contents"
-          noValidate
-        >
-          <DialogBody className="grid gap-4 py-4">
-            <ClientFormFields
-              idPrefix="client"
-              values={values}
-              nameError={form.showNameError || undefined}
-              invoiceEmailError={form.invoiceEmailError}
-              onInvoiceEmailChange={setters.setInvoiceEmail}
-              onInvoiceDeliveryChange={setters.setInvoiceDelivery}
-              disabled={isLoading}
-              onNameChange={(value) => {
-                setters.setName(value);
-                if (nameError) form.setNameError(null);
-              }}
-              onClientTypeChange={setters.setClientType}
-              onEmailChange={setters.setEmail}
-              onPhoneChange={setters.setPhone}
-              onAddressChange={setters.setAddress}
-              onNotesChange={setters.setNotes}
-            />
-            {duplicates && <ClientDuplicateMatches matches={duplicates} />}
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button pending={isLoading} type="submit" disabled={isLoading}>
-              {isLoading ? 'Wird erstellt…' : duplicates ? 'Trotzdem neu anlegen' : 'Kunde erstellen'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <DialogLayout
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) form.resetForm();
+        }}
+        title="Neuen Kunden anlegen"
+        description="Erstelle einen neuen Kunden für deine Organisation."
+        size="form"
+        state={{
+          kind: 'form',
+          form: {
+            kind: 'ready',
+            sections: form.sections,
+            onSubmit: form.handleSubmit,
+            feedback: form.duplicates && <ClientDuplicateMatches matches={form.duplicates} />,
+            error: form.error,
+            submit: {
+              icon: Plus,
+              label: form.duplicates ? 'Trotzdem neu anlegen' : ADD_CUSTOMER,
+              pending: form.isLoading,
+              pendingLabel: 'Wird erstellt…',
+            },
+          },
+        }}
+      />
+    </>
   );
 }

@@ -256,17 +256,18 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
 /**
  * Playwright serializes one callback, so the trusted browser steps travel together. A step on the
  * capture's root takes it from the root slot, which it empties; its input travels as JSON.
+ * A step that judges a removed root itself allows a detached one.
  */
 function browserSteps(
   steps: readonly { toString(): string }[],
   call: string,
-  { root }: { root: boolean } = { root: true },
+  { root, detached = false }: { root: boolean; detached?: boolean } = { root: true },
 ): (input?: unknown) => string {
   const source = steps.map((step) => step.toString()).join('\n');
   const slot = `Symbol.for(${JSON.stringify(ROOT_SLOT)})`;
   const takeRoot = `const root = Reflect.get(globalThis, ${slot});
 Reflect.deleteProperty(globalThis, ${slot});
-if (!(root instanceof Element) || !root.isConnected) throw new Error('The interaction capture root was detached');`;
+if (!(root instanceof Element)${detached ? '' : ' || !root.isConnected'}) throw new Error('The interaction capture root was detached');`;
   return (input) => `(() => {
 ${source}
 ${root ? takeRoot : ''}
@@ -296,15 +297,26 @@ export async function interactionTargets(scope: Locator): Promise<InteractionTar
   });
 }
 
-/** The one root slot belongs only to a sequential capture read, whose step empties it. */
-async function readInteractionRoot<T>(scope: Locator, read: (page: Page) => Promise<T>): Promise<T> {
+/**
+ * The one root slot belongs only to a sequential capture read, whose step empties it. A `held` element
+ * stays the root while it is on the page, although its path can change; the path finds its replacement.
+ */
+async function readInteractionRoot<T>(
+  scope: Locator,
+  read: (page: Page) => Promise<T>,
+  held?: ElementHandle<Node>,
+): Promise<T> {
   const page = scope.page();
-  const installed = await scope.evaluateAll((roots, key) => {
-    if (roots.length !== 1) throw new Error('An interaction capture must have exactly one root');
-    const slot = Symbol.for(key);
-    if (Reflect.has(globalThis, slot)) return false;
-    return Reflect.set(globalThis, slot, roots[0]);
-  }, ROOT_SLOT);
+  const installed = await scope.evaluateAll(
+    (roots, { key, held }) => {
+      if (roots.length > 1 || (roots.length === 0 && !held))
+        throw new Error('An interaction capture must have exactly one root');
+      const slot = Symbol.for(key);
+      if (Reflect.has(globalThis, slot)) return false;
+      return Reflect.set(globalThis, slot, held?.isConnected ? held : (roots[0] ?? held));
+    },
+    { key: ROOT_SLOT, held },
+  );
   if (!installed) throw new Error('Interaction reads on one page must run sequentially');
   try {
     return await read(page);
@@ -320,13 +332,17 @@ async function readInteractionRoot<T>(scope: Locator, read: (page: Page) => Prom
  * cannot reach names what covers it.
  */
 export function interactionGeometry(
-  elements: Element[],
+  elements: Node[],
   input?: { x: number; y: number },
 ): { point: { x: number; y: number } | null; rendered: boolean; cover: string | null } {
   if (elements.length > 1) throw new Error('An interaction path must identify exactly one control');
   const element = elements[0];
   const hidden = { point: null, rendered: false, cover: null };
-  if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')
+  if (
+    !(element instanceof Element) ||
+    !element.getClientRects().length ||
+    getComputedStyle(element).visibility === 'hidden'
+  )
     return hidden;
   // A control that turned inert after its capture (an exiting banner) is gone too: hit testing passes
   // through it. `aria-hidden` alone leaves it pressable, so its press is still measured.
@@ -633,6 +649,7 @@ const armScript = browserSteps(
     armHeldPress,
   ],
   'armHeldPress',
+  { root: true, detached: true },
 );
 const sampleScript = browserSteps([isInteractionProbe, heldProbe, sampleHeldPress], 'sampleHeldPress', {
   root: false,
@@ -672,16 +689,24 @@ const releasedSchema = z
 
 /**
  * Arms the probe on the control at a point it owns, before the input arrives; it then samples inside
- * the input's very next animation frame. Without a point the probe stays unarmed.
+ * the input's very next animation frame. Without a point the probe stays unarmed. `held` is the control
+ * the pointer moved to: one that left since, with nothing in its place, is not rendered.
  */
 export async function armPress(
   control: Locator,
   input: { x: number; y: number; layers: string },
+  held?: ElementHandle<Node>,
 ): Promise<z.infer<typeof armedSchema>> {
-  return readInteractionRoot(control, async (page) => {
-    const result: unknown = await page.evaluate(armScript({ ...input, ...BUSY_SIGNALS, probe: PROBE_SLOT }));
-    return armedSchema.parse(result);
-  });
+  return readInteractionRoot(
+    control,
+    async (page) => {
+      const result: unknown = await page.evaluate(
+        armScript({ ...input, ...BUSY_SIGNALS, probe: PROBE_SLOT }),
+      );
+      return armedSchema.parse(result);
+    },
+    held,
+  );
 }
 
 /** The armed control's paint before the press and in the frame after it arrived, and where it went if it missed. */

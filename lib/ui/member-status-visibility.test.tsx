@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { HoursDisplay } from '@/components/mitarbeiter/hours-display';
@@ -6,8 +7,13 @@ import {
   memberStatusVisibility,
   type StatusVisibility,
 } from '@/components/mitarbeiter/member-status-visibility';
+import { MembersTable } from '@/components/mitarbeiter/members-table';
 import { StatusBadge } from '@/components/mitarbeiter/status-badge';
+import { BannerProvider } from '@/components/ui/banner';
+import { ACCESS_STATE_LABELS, EMPLOYMENT_STATE_LABELS, type EmployeeRecord } from '@/lib/personnel/types';
+import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets } from '@/lib/personnel/targets';
 import type { OrgRole } from '@/lib/roles';
+import { inertRouter } from '@/lib/testing/inert-router';
 
 // werk-flow/werkflow-planning#54: a Büro member saw „Nicht verfügbar“ for the
 // Admin and the other Büro members, which a planning office reads as absent.
@@ -59,6 +65,78 @@ describe('who sees a member’s clock status', () => {
     expect(memberStatusVisibility(viewer, { userId: 'a', role: 'admin', hasStatus: false }, true)).toBe(
       'hidden',
     );
+  });
+});
+
+describe('the employment state in a member row', () => {
+  function renderMember(employment: Pick<EmployeeRecord, 'entryDate' | 'exitDate'>): string {
+    const [target] = resolveDailyTargets(['2026-10-30'], {
+      schedules: [],
+      conditions: [],
+      calendar: EMPTY_HOLIDAY_CALENDAR,
+      employment,
+    });
+    const record: EmployeeRecord = {
+      id: 'record',
+      organizationId: 'org',
+      userId: 'member',
+      inviteId: null,
+      employeeNumber: null,
+      firstName: null,
+      lastName: null,
+      phone: null,
+      privateEmail: null,
+      street: null,
+      postalCode: null,
+      city: null,
+      emergencyContactName: null,
+      emergencyContactPhone: null,
+      notes: null,
+      createdAt: '2020-01-01T00:00:00Z',
+      updatedAt: '2020-01-01T00:00:00Z',
+      ...employment,
+    };
+    return renderToStaticMarkup(
+      <AppRouterContext.Provider value={inertRouter}>
+        <BannerProvider>
+          <MembersTable
+            members={[
+              {
+                user_id: 'member',
+                first_name: 'Hanna',
+                last_name: 'Handwerk',
+                email: 'hanna@example.test',
+                role: 'employee',
+                joined_at: '2020-01-01T00:00:00Z',
+              },
+            ]}
+            currentUserId="viewer"
+            currentUserRole="admin"
+            onRoleChange={async () => null}
+            targetsByUserId={target && { member: target }}
+            personnelByUserId={{ member: { record, hasPendingInvite: false, currentCondition: null } }}
+          />
+        </BannerProvider>
+      </AppRouterContext.Provider>,
+    );
+  }
+
+  // Both sides of the rule: the usual state is not worth a pill, every other one is.
+  test('an active member shows neither „Aktiv“ nor „Mit Login“', () => {
+    const markup = renderMember({ entryDate: '2020-01-01', exitDate: null });
+    expect(markup).toContain('Hanna Handwerk');
+    expect(markup).not.toContain(`>${EMPLOYMENT_STATE_LABELS.aktiv}<`);
+    expect(markup).not.toContain(ACCESS_STATE_LABELS.mit_zugang);
+  });
+
+  test('a member who has not started or has left shows it, in the table and on the phone', () => {
+    const planned = renderMember({ entryDate: '2999-01-01', exitDate: null });
+    expect(planned.split(`>${EMPLOYMENT_STATE_LABELS.geplant}<`)).toHaveLength(3);
+    expect(planned).toContain('>Noch nicht eingetreten<');
+    // The pill says it once per row; the day's reason would be the same word again.
+    const left = renderMember({ entryDate: '2020-01-01', exitDate: '2020-02-01' });
+    expect(left.split(`>${EMPLOYMENT_STATE_LABELS.ausgeschieden}<`)).toHaveLength(3);
+    expect(left.split('aria-label="Tagesfortschritt: Ausgeschieden"')).toHaveLength(3);
   });
 });
 

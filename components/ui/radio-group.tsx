@@ -2,6 +2,7 @@
 
 import { useId } from 'react';
 import { useFieldContext } from '@/components/ui/field';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 
 /** Native radios share a name, so Tab visits the group once and arrows change the selection. */
@@ -36,9 +37,10 @@ export function RadioGroup<Value extends string>({
         return (
           <label
             key={option.value}
+            data-press-feedback={locked ? undefined : ''}
             className={cn(
-              'flex min-h-11 items-center gap-2.5 text-action md:min-h-9',
-              locked ? 'text-muted-foreground' : 'cursor-pointer',
+              '-mx-1 flex min-h-11 items-center gap-2.5 rounded-md px-1 text-action select-none md:min-h-9',
+              locked ? 'text-muted-foreground' : ['cursor-pointer', PRESS_FEEDBACK_CLASS],
             )}
           >
             <span className="relative grid shrink-0 place-items-center">
@@ -53,10 +55,11 @@ export function RadioGroup<Value extends string>({
                 onChange={() => onChange(option.value)}
                 className={cn(
                   'size-4.5 appearance-none rounded-full border focus-control',
+                  PRESS_FEEDBACK_CLASS,
                   locked
                     ? 'border-border bg-muted'
                     : selected
-                      ? 'border-control bg-control'
+                      ? 'border-control bg-control press-primary'
                       : 'border-input bg-card',
                 )}
               />

@@ -14,6 +14,14 @@ type CreateJobProjectLinkOptions = {
   readOnlyClient: boolean | undefined;
 };
 
+/** Keep the submitted ID even when its label is missing from this read. */
+function jobCustomer(
+  id: string | null | undefined,
+  name: string | null | undefined,
+): ClientSelectItem | undefined {
+  return id ? { id, name: name || 'Nicht verfügbar' } : undefined;
+}
+
 /**
  * Customer, project, site and contact of a new job. Choosing a project adopts
  * its customer and its default site and contact; changing the customer drops
@@ -24,7 +32,8 @@ export function useCreateJobProjectLink({
   defaultProject,
   readOnlyClient,
 }: CreateJobProjectLinkOptions) {
-  const [clientId, setClientId] = useState<string>(defaultClient?.id ?? '');
+  const [selectedClient, setSelectedClient] = useState(defaultClient);
+  const clientId = selectedClient?.id ?? '';
   const [projectId, setProjectId] = useState<string>(defaultProject?.value ?? '');
   // The project the user chose; its defaults are read again on every choice.
   const [projectChoice, setProjectChoice] = useState({ projectId: '', count: 0 });
@@ -32,7 +41,7 @@ export function useCreateJobProjectLink({
   const [siteId, setSiteId] = useState<string>(defaultProject?.siteId ?? '');
   const [contactId, setContactId] = useState<string>(defaultProject?.contactId ?? '');
 
-  const { projectSearch, findProject, projectClientLabel } = useJobProjectOptions({
+  const { projectSearch, findProject } = useJobProjectOptions({
     clientId,
     projectId,
     knownProject: defaultProject,
@@ -48,21 +57,23 @@ export function useCreateJobProjectLink({
   const [adoptedDefaults, setAdoptedDefaults] = useState(projectDefaults.data);
   if (projectDefaults.data !== adoptedDefaults) {
     setAdoptedDefaults(projectDefaults.data);
-    const project = projectDefaults.data?.details.project;
-    if (project) {
-      if (!readOnlyClient) setClientId(project.clientId ?? '');
+    if (projectDefaults.data) {
+      const { project, client } = projectDefaults.data.details;
+      if (!readOnlyClient) {
+        setSelectedClient(
+          jobCustomer(project.clientId, client?.id === project.clientId ? client.name : null),
+        );
+      }
       setSiteId(project.siteId ?? '');
       setContactId(project.contactId ?? '');
     }
   }
 
   const isClientLocked = Boolean(readOnlyClient || projectId);
-  // A fixed customer without a project shows that customer; a project shows its own.
-  const lockedClientLabel =
-    readOnlyClient && !projectId ? (clientId ? defaultClient?.name : 'Kein Kunde') : projectClientLabel;
+  const lockedClientLabel = isClientLocked ? (selectedClient?.name ?? 'Kein Kunde') : undefined;
 
-  const handleClientChange = (newClientId: string) => {
-    setClientId(newClientId);
+  const handleClientChange = (newClientId: string, client: ClientSelectItem | null) => {
+    setSelectedClient(jobCustomer(newClientId, client?.id === newClientId ? client.name : null));
     // Sites and contacts belong to one customer; a change invalidates them.
     setSiteId('');
     setContactId('');
@@ -84,13 +95,14 @@ export function useCreateJobProjectLink({
     }
     const selected = findProject(newProjectId);
     if (!selected) return;
-    if (!readOnlyClient) setClientId(selected.clientId ?? '');
+    if (!readOnlyClient) setSelectedClient(jobCustomer(selected.clientId, selected.clientName));
     // The project's default site/contact prefill the job; both stay overridable per job.
     setSiteId(selected.siteId ?? '');
     setContactId(selected.contactId ?? '');
   };
 
   return {
+    selectedClient,
     clientId,
     projectId,
     siteId,

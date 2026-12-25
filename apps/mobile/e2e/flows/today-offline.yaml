@@ -3,7 +3,7 @@
 appId: ${APP_ID}
 name: Today without signal
 tags:
-  - E16-F03
+  - E16-F04
 ---
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - runFlow:
@@ -11,6 +11,8 @@ tags:
     env:
       PERSON: funkloch
 - runFlow: ../steps/signed-in.yaml
+- assertVisible:
+    id: screen-heute
 - assertVisible: 3 Einsätze
 - assertNotVisible: Erneut versuchen
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}

@@ -498,20 +498,69 @@ describe('the choice of an organization', () => {
     expect(session.state()).toEqual(signedOut('forbidden'));
   });
 
-  test('a choice whose answer comes after the person left the app is checked again', async () => {
+  test('an answer from before the person left the app chooses nothing: the return asks again', async () => {
+    const noSignal = () => Promise.reject(new TypeError('Network request failed'));
+    for (const [after, result, state] of [
+      [() => verdict(403, 'forbidden'), 'failed', signedOut('forbidden')],
+      [noSignal, 'offline', { status: 'signedIn', check: 'confirmed' }],
+    ] as const) {
+      const held = Promise.withResolvers<Response>();
+      const { session, client, sent } = await annaWith((request, count) =>
+        count === 2 ? held.promise : count > 2 ? after() : me(request),
+      );
+      await client.checkAccess();
+      const choice = client.chooseOrganization(OTHER_ORGANIZATION);
+      await settled();
+      session.setForeground(false);
+      // Her access to the other organization ends after this answer and before she returns.
+      held.resolve(Response.json(meOf(ANNA, OTHER_ORGANIZATION)));
+      await settled();
+      expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+      session.setForeground(true);
+      expect(await choice).toBe(result);
+      expect(sent.length).toBe(3);
+      expect(session.state()).toEqual(state);
+      expect(session.me()?.organizationId).not.toBe(OTHER_ORGANIZATION);
+    }
+  });
+
+  test('the app closed right after a tap or a check: the answer waits for the return', async () => {
+    for (const act of ['choice', 'check'] as const) {
+      const { session, client, sent } = await annaWith((request, count) =>
+        count > 2
+          ? Promise.reject(new TypeError('Network request failed'))
+          : inOrganizations(() => BOTH)(request),
+      );
+      await client.checkAccess();
+      const done = act === 'choice' ? client.chooseOrganization(OTHER_ORGANIZATION) : client.checkAccess();
+      session.setForeground(false);
+      await settled();
+      expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+      session.setForeground(true);
+      await done;
+      expect(sent.length).toBe(3);
+      expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+      expect(session.state()).toEqual({
+        status: 'signedIn',
+        check: act === 'choice' ? 'confirmed' : 'offline',
+      });
+    }
+  });
+
+  test('the newest tap wins, also one on the organization the person is in', async () => {
     const held = Promise.withResolvers<Response>();
     const { session, client, sent } = await annaWith((request, count) =>
-      count === 2 ? held.promise : count > 2 ? verdict(403, 'forbidden') : me(request),
+      count === 2 ? held.promise : inOrganizations(() => BOTH)(request),
     );
     await client.checkAccess();
-    const choice = client.chooseOrganization(OTHER_ORGANIZATION);
+    const before = session.binding();
+    const earlier = client.chooseOrganization(OTHER_ORGANIZATION);
     await settled();
-    session.setForeground(false);
-    session.setForeground(true);
+    // She went back, opened the list again and tapped the organization she is in. That needs no server.
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+    expect(sent.length).toBe(2);
     held.resolve(Response.json(meOf(ANNA, OTHER_ORGANIZATION)));
-    await choice;
-    await settled();
-    expect(sent.length).toBe(3);
-    expect(session.state()).toEqual(signedOut('forbidden'));
+    expect(await earlier).toBe('replaced');
+    expect(session.binding()).toEqual(before);
   });
 });

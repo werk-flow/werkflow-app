@@ -11,10 +11,7 @@ import { CLIENT_MATCH_REASON_LABELS, type ClientMatchList } from '@/lib/clients/
  */
 export function ClientDuplicateMatches({ matches: { matches, moreMatches } }: { matches: ClientMatchList }) {
   return (
-    <div
-      role="status"
-      className="rounded-md border border-info-line bg-info-soft p-3 text-sm text-info-soft-foreground"
-    >
+    <div role="status" className="max-h-52 overflow-y-auto rounded-lg bg-panel p-3 text-sm">
       <p className="font-medium">Vielleicht schon Kunde</p>
       <ul className="mt-2 space-y-2">
         {matches.map((match) => (

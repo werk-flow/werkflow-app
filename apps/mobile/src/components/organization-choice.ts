@@ -1,18 +1,18 @@
 import { useRef, useState } from 'react';
 import { CHOICE_FAILURES } from '@/messages';
-import type { NoAnswer } from '@/session/auth';
+import type { ChoiceResult } from '@/api/field-sync-client';
 
 /** The choice of an organization: the one that runs, and why the last one failed. */
 export function useOrganizationChoice({
-  current,
   choose,
   announce,
+  isOpen,
   leave,
 }: {
-  /** The organization the person is in. Choosing it again needs no server. */
-  current: string | undefined;
-  choose: (organizationId: string) => Promise<'chosen' | NoAnswer>;
+  choose: (organizationId: string) => Promise<ChoiceResult>;
   announce: (message: string) => void;
+  /** The person may have left while the server was asked: then nothing moves or speaks on the screen they are on. */
+  isOpen: () => boolean;
   /** Goes back, because the person is in the organization they want. */
   leave: () => void;
 }) {
@@ -23,16 +23,18 @@ export function useOrganizationChoice({
 
   async function select(organizationId: string): Promise<void> {
     if (running.current) return;
-    if (organizationId === current) return leave();
     running.current = true;
     setBusy(true);
     setFailure(null);
     const result = await choose(organizationId);
     running.current = false;
     setBusy(false);
-    if (result === 'chosen') return leave();
-    setFailure(CHOICE_FAILURES[result]);
-    announce(CHOICE_FAILURES[result]);
+    if (result === 'replaced') return;
+    // Kept also while another tab is in front: the reason stands here when the person returns.
+    if (result !== 'chosen') setFailure(CHOICE_FAILURES[result]);
+    if (!isOpen()) return;
+    if (result === 'chosen') leave();
+    else announce(CHOICE_FAILURES[result]);
   }
   return { busy, failure, select };
 }

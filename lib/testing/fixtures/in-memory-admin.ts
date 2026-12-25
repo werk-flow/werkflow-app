@@ -2,6 +2,7 @@
 // filters a query really sends, so a write that omits an ownership filter
 // changes the rows it would change in Postgres. Only the builder calls the
 // boundary fixtures use are implemented.
+import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 
 type Row = Record<string, unknown>;
@@ -367,10 +368,19 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return { data: affected[0] ?? null, error: null, count: null };
   }
 
-  /** The requested page of a read, cut at `max_rows` without an error, as PostgREST cuts it. */
+  /** The requested page of a read, it and each embedded array cut at `max_rows` without an error, as PostgREST cuts them. */
   private responseRows(rows: Row[]): Row[] {
     const from = this.page?.from ?? 0;
-    return rows.slice(from, Math.min(this.page ? this.page.to + 1 : rows.length, from + ROW_PAGE_SIZE));
+    const page = rows.slice(from, Math.min(this.page ? this.page.to + 1 : rows.length, from + ROW_PAGE_SIZE));
+    return page.map((row) => {
+      const cut = [...this.innerEmbeds, ...this.outerEmbeds].flatMap((embedded) => {
+        const items = row[embedded];
+        return Array.isArray(items) && items.length > ROW_PAGE_SIZE
+          ? [[embedded, items.slice(0, ROW_PAGE_SIZE)]]
+          : [];
+      });
+      return cut.length > 0 ? { ...row, ...Object.fromEntries(cut) } : row;
+    });
   }
 
   /** A `!inner` embed keeps its parent only while one embedded row passes every filter on it (PostgREST). */
@@ -458,6 +468,43 @@ async function updateTimeEntry(tables: InMemoryTables, args: Row): Promise<Query
   return { data, error: null, count: null };
 }
 
+const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value : []);
+
+// save_time_entry_block applies the changes, removals and new breaks of one
+// person's recorded block, unless other time of the organization was written
+// since the caller read it. Its other refusals, its locks and its audit events
+// run in SQL: supabase/tests/time_entry_block_saves.sql.
+function saveTimeEntryBlock(tables: InMemoryTables, args: Row): QueryResult {
+  const entries = (tables.time_entries ??= []);
+  const revision = (tables.time_timeline_revisions ?? []).find(
+    (row) => row.organization_id === args.p_organization_id,
+  );
+  if ((revision?.revision ?? 0) !== args.p_timeline_revision)
+    return { data: null, error: { code: 'P0001', message: 'timeline_changed' }, count: null };
+  const block = entries.filter(
+    (row) => row.organization_id === args.p_organization_id && row.user_id === args.p_user_id,
+  );
+  for (const { id, ...fields } of rowsOf(args.p_changes)) {
+    const row = block.find((candidate) => candidate.id === id);
+    if (row) Object.assign(row, fields);
+  }
+  const removed = Array.isArray(args.p_removed_ids) ? args.p_removed_ids : [];
+  tables.time_entries = entries.filter((row) => !(block.includes(row) && removed.includes(row.id)));
+  tables.time_entries.push(
+    ...rowsOf(args.p_added).map((added) => ({
+      id: crypto.randomUUID(),
+      organization_id: args.p_organization_id,
+      user_id: args.p_user_id,
+      ...added,
+      job_id: null,
+      is_manual: true,
+      status: 'approved',
+      reviewed_by: args.p_actor_id,
+    })),
+  );
+  return { data: null, error: null, count: null };
+}
+
 // decide_entry_change_request records the decision of a pending request of
 // the organization and applies it to the entries. Its refusals and its
 // all-or-nothing rule run in SQL: supabase/tests/entry_change_request_decisions.sql.
@@ -491,6 +538,49 @@ async function decideEntryChangeRequest(tables: InMemoryTables, args: Row): Prom
   return { data: decided, error: null, count: null };
 }
 
+// list_planning_occurrences_in_period reads the visits that overlap the days, for the people their
+// seeded `assignments` name. A filter reaches an assignment's person under `person.id`, as in the
+// readers' selects. The function itself: supabase/tests/planning_occurrences.sql.
+function visitsInPeriod(tables: InMemoryTables, args: Row): InMemoryQuery {
+  const midnight = (date: string) => resolveBerlinWallTime(`${date}T00:00`)?.instant.getTime() ?? NaN;
+  const periods = [...String(args.p_days).matchAll(/\[([\d-]+),([\d-]+)\]/g)].map(
+    ([, from = '', to = '']) => ({
+      from,
+      to,
+    }),
+  );
+  const people = args.p_employee_record_ids;
+  const visits = (tables.planning_occurrences ?? []).filter((visit) => {
+    if (visit.organization_id !== args.p_organization_id) return false;
+    const assignments: unknown[] = Array.isArray(visit.assignments) ? visit.assignments : [];
+    if (
+      Array.isArray(people) &&
+      !assignments.some(
+        (entry) =>
+          typeof entry === 'object' &&
+          entry !== null &&
+          'employee_record_id' in entry &&
+          people.includes(entry.employee_record_id),
+      )
+    )
+      return false;
+    return periods.some(({ from, to }) =>
+      visit.time_kind === 'timed'
+        ? Date.parse(String(visit.start_at)) < midnight(addLocalDays(to, 1)) &&
+          Date.parse(String(visit.end_at)) > midnight(from)
+        : String(visit.start_date) <= to && String(visit.end_date_exclusive) > from,
+    );
+  });
+  const rows = visits.map((visit) => ({
+    ...visit,
+    assignments: (Array.isArray(visit.assignments) ? visit.assignments : []).map((entry: Row) => ({
+      ...entry,
+      'person.id': entry.employee_record_id,
+    })),
+  }));
+  return new InMemoryQuery({ planning_occurrences: rows }, 'planning_occurrences', () => ({}));
+}
+
 /** `columnDefaults` stands in for database column defaults on insert, per table. */
 export function createInMemoryAdmin(
   tables: InMemoryTables,
@@ -499,10 +589,14 @@ export function createInMemoryAdmin(
 ): {
   from: (table: string) => InMemoryQuery;
   rpc: (name: string, args?: Row) => PromiseLike<QueryResult>;
+  /** The table read behind `list_planning_occurrences_in_period`, for a world that answers its own functions. */
+  visitsInPeriod: (args: Row) => InMemoryQuery;
 } {
   return {
     from: (table) => new InMemoryQuery(tables, table, columnDefaults[table] ?? (() => ({})), beforeWrite),
+    visitsInPeriod: (args) => visitsInPeriod(tables, args),
     rpc: (name, args = {}) => {
+      if (name === 'list_planning_occurrences_in_period') return visitsInPeriod(tables, args);
       if (
         name === 'review_time_entries' ||
         name === 'delete_time_entries' ||
@@ -511,6 +605,7 @@ export function createInMemoryAdmin(
         return runTimeEntryBatch(tables, name, args);
       if (name === 'decide_entry_change_request') return decideEntryChangeRequest(tables, args);
       if (name === 'update_time_entry') return updateTimeEntry(tables, args);
+      if (name === 'save_time_entry_block') return Promise.resolve(saveTimeEntryBlock(tables, args));
       // Any other function reads like an unseeded table of its name: no rows, and it
       // chains `order` and `range` as a set-returning function does.
       return new InMemoryQuery(tables, `rpc:${name}`, () => ({})).select();

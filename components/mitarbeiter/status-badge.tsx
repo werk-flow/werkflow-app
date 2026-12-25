@@ -35,7 +35,7 @@ export function StatusBadge({
 
   return (
     <span title={hint} className="inline-flex">
-      <StatusPill domain="presence" state={presence} size="sm">
+      <StatusPill domain="presence" state={presence}>
         {/* A neutral label, never one that reads as „this person is unavailable“. */}
         {visibility === 'hidden'
           ? 'Status nicht sichtbar'
