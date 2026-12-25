@@ -1,7 +1,11 @@
 import { test } from '../support/fixtures';
+import { MANAGER_PHONE_ROUTES } from '../../../lib/testing/selection/mobile-route-inventory';
 import { surfaceTests } from '../../../lib/testing/selection/surface-groups';
 import { auditSurfaceTest } from '../support/surface-audit';
 import { SERVICE_OPENERS } from '../support/dialog-openers/service';
+import { expectServiceDialogContracts } from '../support/service-dialog-contracts';
+import { openSurface } from '../support/surface-routes';
+import { serviceDialogForms } from '../../golden/support/steps/service-area';
 
 // Rendered audit of the service pages (werkflow-design, "Checklist"): every page in
 // both themes, every in-page tab at every width and every dialog at 1280, 768
@@ -12,6 +16,16 @@ test.describe('@AUDIT-LAYOUT-SURFACES service: tabs and dialogs fit, pass axe an
   for (const piece of surfaceTests('service')) {
     test(piece.title, async ({ adminPage, world, businessDate }) => {
       await auditSurfaceTest({ page: adminPage, role: 'admin', world, businessDate }, piece, SERVICE_OPENERS);
+    });
+  }
+
+  for (const route of MANAGER_PHONE_ROUTES.filter((page) => serviceDialogForms(page).length > 0)) {
+    test(`admin ${route}: create dialogs submit by keyboard and keep their save button in view on a phone`, async ({
+      adminPage,
+    }) => {
+      await adminPage.setViewportSize({ width: 375, height: 812 });
+      await openSurface(adminPage, { route });
+      await expectServiceDialogContracts(adminPage, route);
     });
   }
 });
