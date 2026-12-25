@@ -63,14 +63,15 @@ export function Heading({
   size: 'header' | 'page' | 'section' | 'card';
   children: ReactNode;
 }) {
-  const enlarged = useWindowDimensions().fontScale > 1;
+  const { fontScale } = useWindowDimensions();
+  const fontsLine = Platform.OS === 'android' && fontScale > 1;
   return (
     <NativeText
       accessibilityRole="header"
       // Twice this size, a single word such as „Arbeitsnachweis“ is wider than the phone and breaks inside.
       {...(size === 'page' && { maxFontSizeMultiplier: 1.5 })}
       className="font-heading font-semibold text-foreground"
-      style={[styles[size], enlarged && Platform.OS === 'android' && styles.fontsLine]}
+      style={[styles[size], !fontsLine && lines[size]]}
     >
       {children}
     </NativeText>
@@ -83,11 +84,18 @@ const styles = StyleSheet.create({
   hint: { fontSize: 12, lineHeight: 16 },
   button: { fontSize: 14, lineHeight: 20 },
   body: { fontSize: 15, lineHeight: 20 },
-  header: { fontSize: 17, lineHeight: 28, letterSpacing: -0.2 },
-  section: { fontSize: 14, lineHeight: 20 },
-  card: { fontSize: 20, lineHeight: 26, letterSpacing: -0.2 },
-  page: { fontSize: 24, lineHeight: 32, letterSpacing: -0.3 },
-  // Android enlarges a large size less than a small one, and the line height as if it were a size. A title's
-  // line would grow less than its letters and cut them, so it takes the font's own.
-  fontsLine: { lineHeight: undefined },
+  header: { fontSize: 17, letterSpacing: -0.2 },
+  section: { fontSize: 14 },
+  card: { fontSize: 20, letterSpacing: -0.2 },
+  page: { fontSize: 24, letterSpacing: -0.3 },
+});
+
+// Android enlarges a large size less than a small one, and the line height as if it were a size. An enlarged
+// title's line would grow less than its letters and cut them, so there it takes the font's own. React Native
+// sends no style that is only `undefined` to a title already drawn, so the line is a style to leave out.
+const lines = StyleSheet.create({
+  header: { lineHeight: 28 },
+  section: { lineHeight: 20 },
+  card: { lineHeight: 26 },
+  page: { lineHeight: 32 },
 });
