@@ -16,19 +16,26 @@ import {
   surplus,
   type Pattern,
 } from '../../../lib/testing/load/replay-plan';
+import { ALL_TABLES, BLOCKS } from '../../../lib/testing/load/live-channel-plan';
 import { berlinDateAtOffset } from '../../golden/support/date-ownership';
 import { currentRunKey, runDirectory } from '../../golden/support/run-state';
 import { loadWorld, type TestUser, type TestWorld } from '../../golden/support/world';
 import { expect, test } from '../support/fixtures';
+import { measureGroup, type ChannelMachine, type GroupResult } from '../support/morning/channel-groups';
+import { channelTable } from '../support/morning/channel-report';
 import {
   databaseLog,
   gatewayLog,
+  joinStatements,
   limitDatabase,
   MICRO,
   onBoatMachine,
   psql,
+  realtimeIsQuiet,
+  realtimeLog,
   requireBoatMachine,
   restoreStack,
+  setRealtimePool,
   stackVersions,
   startApp,
   stopRealtime,
@@ -37,6 +44,7 @@ import {
   type Limits,
 } from '../support/morning/machine';
 import {
+  accessToken,
   createPeople,
   expireSession,
   fieldPeople,
@@ -45,7 +53,7 @@ import {
   type Person,
 } from '../support/morning/people';
 import { openOfficePages, type OfficePages } from '../support/morning/office-pages';
-import { logInstant, pace } from '../support/morning/pace';
+import { logInstant, nowMs, pace } from '../support/morning/pace';
 import { recordJourney, type Recording } from '../support/morning/recording';
 import { replayJourney, type Journey } from '../support/morning/replay';
 import { reportTable } from '../support/morning/report';
@@ -59,8 +67,11 @@ import { parted, sideValue, type Side } from '../support/morning/side-values';
 // Not measured: production itself. App, load and database share one machine, so the numbers compare
 // the patterns of this run and are no production times.
 
-/** The seed check proves the company, the limits and one person's journey before a full run is paid for. */
-const scope = (): 'seed-check' | 'full' => 'full';
+/**
+ * The seed check proves the company, the limits and one person's journey before a full run is paid for.
+ * `channels` measures only how many pages get their live channel (werk-flow/werkflow-planning#1286).
+ */
+const scope = (): 'seed-check' | 'full' | 'channels' => 'channels';
 const APP_PROCESSES = 4;
 /** People measured one after another in the pattern "alone", so a round holds more than one value. */
 const ALONE = 3;
@@ -257,6 +268,7 @@ async function measure(world: TestWorld, round: number, pattern: Pattern): Promi
 }
 
 test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNING', () => {
+  if (scope() === 'channels') return;
   // One company, one limited database: a step without the one before it measures nothing.
   test.describe.configure({ mode: 'serial' });
 
@@ -428,5 +440,110 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
       path: evidencePath('morning-clock-in.json'),
       contentType: 'application/json',
     });
+  });
+});
+
+/** One machine for less than an hour: a group that would begin later is left out and named. */
+const CHANNELS_LIMIT_MS = 52 * 60_000;
+const channels: { startedAt: number; tokens: string[]; results: GroupResult[]; notes: string[] } = {
+  startedAt: nowMs(),
+  tokens: [],
+  results: [],
+  notes: [],
+};
+
+function saveChannels(): void {
+  const { results, notes } = channels;
+  writeFileSync(
+    evidencePath('live-channels.json'),
+    JSON.stringify({ micro: MICRO, limits: state.limits, blocks: BLOCKS, results, notes }, null, 1),
+  );
+  writeFileSync(evidencePath('live-channels.md'), channelTable(results, notes));
+}
+
+const CHANNEL_MACHINE: ChannelMachine = {
+  watch: () => watchMachine([]),
+  joinStatements,
+  realtimeLog,
+  isQuiet: realtimeIsQuiet,
+};
+
+test.describe('LOAD-CHANNELS 35 pages want their live channel at once @AUDIT-PERFORMANCE-MORNING', () => {
+  if (scope() !== 'channels') return;
+  // One limited database and one Realtime: two groups at once would measure each other.
+  test.describe.configure({ mode: 'serial' });
+
+  test.afterEach(({}, testInfo) => {
+    note(`${testInfo.title}: ${Math.round(testInfo.duration / 1000)} s, ${testInfo.status}`);
+  });
+
+  test.afterAll(async () => {
+    if (onBoatMachine()) await restoreStack();
+  });
+
+  test("40 people have their own sign-ins and the database has Micro's size", async ({ world }) => {
+    requireBoatMachine();
+    channels.startedAt = nowMs();
+    note(`stack ${JSON.stringify(await stackVersions())}`);
+    state.users = await createPeople(world, berlinDateAtOffset(-365));
+    state.limits = await limitDatabase();
+    saveChannels();
+  });
+
+  for (const [number, { name, pool, groups }] of BLOCKS.entries()) {
+    test(`${number + 1}. ${name}: Realtime has ${pool} connections for new subscriptions`, async ({
+      world,
+    }) => {
+      requireBoatMachine();
+      const { office, field } = present(state.users, 'the people');
+      const stored = await sideValue(() => setRealtimePool(pool), 120_000);
+      // A session lasts an hour, and so may the run.
+      const jars = await signInAll([...field, ...office], world.orgId);
+      channels.tokens = await Promise.all(jars.map(accessToken));
+      // The first join after a start also starts Realtime's connections, which no page should pay for.
+      const first = await measureGroup({
+        ...{ block: 'warm-up', pool, tokens: channels.tokens, organizationId: world.orgId },
+        group: { pages: 1, withinMs: 0, joiner: 'once', tables: ALL_TABLES },
+        machine: CHANNEL_MACHINE,
+      });
+      const connections =
+        'value' in first.machine ? first.machine.value.database.livePoolConnections : 'not read';
+      channels.notes.push(
+        `${name}: pool ${pool}, stored ${JSON.stringify(stored)}, connections seen ${connections}, first page ${JSON.stringify(first.pages[0]?.facts)}`,
+      );
+      saveChannels();
+    });
+
+    for (const [index, group] of groups.entries())
+      test(`${number + 1}.${index + 1} ${group.pages} within ${group.withinMs / 1_000} s, ${group.joiner}, ${group.tables} tables, pool ${pool}`, async ({
+        world,
+      }) => {
+        requireBoatMachine();
+        const measured =
+          nowMs() - channels.startedAt > CHANNELS_LIMIT_MS
+            ? { missing: 'the hour of the machine was used up' }
+            : await sideValue(
+                () =>
+                  measureGroup({
+                    ...{ block: name, pool, group, machine: CHANNEL_MACHINE },
+                    ...{ tokens: channels.tokens, organizationId: world.orgId },
+                  }),
+                230_000,
+              );
+        if ('value' in measured) channels.results.push(measured.value);
+        else channels.notes.push(`not measured: ${name}, group ${index + 1}: ${measured.missing}`);
+        saveChannels();
+      });
+  }
+
+  test('the numbers of the live channels stand in the run', async ({}, testInfo) => {
+    requireBoatMachine();
+    saveChannels();
+    for (const [file, contentType] of [
+      ['live-channels.md', 'text/markdown'],
+      ['live-channels.json', 'application/json'],
+    ] as const)
+      await testInfo.attach(file, { path: evidencePath(file), contentType });
+    expect(channels.results.length, 'groups that gave numbers').toBeGreaterThan(0);
   });
 });

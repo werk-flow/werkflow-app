@@ -4,6 +4,7 @@ import { cpus, loadavg } from 'node:os';
 import { resolve } from 'node:path';
 
 import { expect } from '@playwright/test';
+import { z } from 'zod';
 
 import { machineReading, machineSpeed } from '../../../../lib/testing/boat/machine-speed';
 import { requireEnv } from '../../../golden/support/env';
@@ -45,7 +46,8 @@ export const DATABASE = service('db');
 /** They share the database's two processors: a hosted project runs them on the same small instance. */
 const BESIDE_THE_DATABASE = [service('rest'), service('auth')];
 const ELSEWHERE = [service('kong'), service('realtime'), service('storage'), service('edge_runtime')];
-const MEASURED_CONTAINERS = [DATABASE, ...BESIDE_THE_DATABASE, service('realtime'), service('kong')];
+const REALTIME = service('realtime');
+const MEASURED_CONTAINERS = [DATABASE, ...BESIDE_THE_DATABASE, REALTIME, service('kong')];
 
 /** Every run of the measurement uses this Supabase CLI and its images, so that the runs compare. */
 const SUPABASE_CLI = '2.121.0';
@@ -255,9 +257,64 @@ async function lockLogWorks(): Promise<boolean> {
   return /acquired \w+ on advisory lock .* after [\d.]+ ms/.test(await databaseLog(since));
 }
 
-export async function databaseLog(since: string): Promise<string> {
-  // Postgres writes its log to the standard error of the container.
-  return run('sh', ['-c', 'exec docker logs --since "$1" "$2" 2>&1', 'log', since, DATABASE]);
+/** A container's log with its standard error, where Postgres writes. */
+const logOf = (container: string, since: string): Promise<string> =>
+  run('sh', ['-c', 'exec docker logs --since "$1" "$2" 2>&1', 'log', since, container]);
+
+export const databaseLog = (since: string): Promise<string> => logOf(DATABASE, since);
+export const realtimeLog = async (since: string): Promise<string[]> =>
+  (await logOf(REALTIME, since)).split('\n');
+
+/** Realtime keeps a tenant's settings this long before it reads them again. */
+const TENANT_CACHE_MS = 31_000;
+
+/**
+ * Sets how many connections Realtime uses for new subscriptions. The restart forgets earlier timeouts
+ * and writes the local tenant anew, so the size is set after it and before the first join.
+ */
+export async function setRealtimePool(size: number): Promise<string> {
+  await run('docker', ['restart', REALTIME]);
+  await until('Realtime', healthy(REALTIME));
+  const stored = await psql(
+    `update _realtime.extensions set settings = settings || jsonb_build_object('subcriber_pool_size', ${size})
+      where type = 'postgres_cdc_rls' returning settings->>'subcriber_pool_size';`,
+    'supabase_admin',
+  );
+  await run('docker', ['restart', service('kong')]);
+  await until('The gateway', healthy(service('kong')));
+  await pace(TENANT_CACHE_MS);
+  return stored;
+}
+
+/** No page is in Realtime's list, and nothing is being written into it. */
+export async function realtimeIsQuiet(): Promise<boolean> {
+  const left = await psql(
+    `select (select count(*) from realtime.subscription) + (select count(*) from pg_stat_activity
+      where application_name = 'realtime_subscription_manager_pub' and state <> 'idle');`,
+    'supabase_admin',
+  );
+  return left === '0';
+}
+
+const joinStatementsSchema = z.object({
+  calls: z.number(),
+  meanMs: z.number().nullable(),
+  maxMs: z.number().nullable(),
+  totalMs: z.number().nullable(),
+});
+
+/** The finished statements that write a page's tables into Realtime's list, since the last reset. */
+export async function joinStatements(): Promise<z.infer<typeof joinStatementsSchema>> {
+  const answer: unknown = JSON.parse(
+    await psql(
+      `select json_build_object('calls', coalesce(sum(calls), 0),
+        'meanMs', round((sum(total_exec_time) / nullif(sum(calls), 0))::numeric, 2),
+        'maxMs', round(max(max_exec_time)::numeric, 1), 'totalMs', round(sum(total_exec_time)::numeric))
+      from extensions.pg_stat_statements where query like '%insert into realtime.subscription%';`,
+      'supabase_admin',
+    ),
+  );
+  return joinStatementsSchema.parse(answer);
 }
 
 export async function gatewayLog(since: string, until: string): Promise<string[]> {
@@ -359,7 +416,9 @@ const SAMPLE = `select json_build_object(
   'waiting', count(*) filter (where wait_event_type = 'Lock'),
   'longestWaitMs', (select coalesce(max(extract(epoch from clock_timestamp() - waitstart) * 1000), 0)::int from pg_locks where not granted),
   'dataApi', count(*) filter (where usename = 'authenticator'),
-  'auth', count(*) filter (where usename = 'supabase_auth_admin'))
+  'auth', count(*) filter (where usename = 'supabase_auth_admin'),
+  'livePool', count(*) filter (where application_name = 'realtime_subscription_manager_pub'),
+  'livePoolBusy', count(*) filter (where application_name = 'realtime_subscription_manager_pub' and state <> 'idle'))
 from pg_stat_activity where pid <> pg_backend_pid();
 `.replaceAll('\n', ' ');
 
@@ -370,6 +429,8 @@ type Sample = {
   longestWaitMs: number;
   dataApi: number;
   auth: number;
+  livePool: number;
+  livePoolBusy: number;
 };
 
 function isSample(value: unknown): value is Sample {
@@ -491,6 +552,8 @@ export async function watchMachine(appPids: readonly number[]) {
         connections: Math.max(0, ...samples.map((sample) => sample.connections)),
         dataApiConnections: Math.max(0, ...samples.map((sample) => sample.dataApi)),
         authConnections: Math.max(0, ...samples.map((sample) => sample.auth)),
+        livePoolConnections: Math.max(0, ...samples.map((sample) => sample.livePool)),
+        livePoolBusy: Math.max(0, ...samples.map((sample) => sample.livePoolBusy)),
         active: Math.max(0, ...samples.map((sample) => sample.active)),
         waitingForLock: Math.max(0, ...samples.map((sample) => sample.waiting)),
         longestSampledWaitMs: Math.max(0, ...samples.map((sample) => sample.longestWaitMs)),
