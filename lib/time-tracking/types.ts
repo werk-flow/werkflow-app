@@ -7,6 +7,7 @@ import type { TimeActivitySelection, TimeStandbyContext } from '@werkflow/contra
 import type { Database } from '@werkflow/database-types';
 import type { BreakPolicyValues, LiveClockState } from '@werkflow/domain/clock-state';
 import { constrainedValue } from '@/lib/validation/constrained-value';
+import { TIME_ENTRY_TYPES, type TimeEntryType } from '@werkflow/domain/time-entries';
 
 // For the components only: each line goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
 export type {
@@ -22,9 +23,7 @@ export type { ClockTimelineSegment, LiveClockState } from '@werkflow/domain/cloc
 export type TimeEntryRow = Database['public']['Tables']['time_entries']['Row'];
 
 // Entry type and status
-/** The entry types the time_entries.entry_type check constraint allows. */
-export const TIME_ENTRY_TYPES = ['clock_in', 'clock_out', 'break_start', 'break_end'] as const;
-export type TimeEntryType = (typeof TIME_ENTRY_TYPES)[number];
+export { TIME_ENTRY_TYPES, type TimeEntryType };
 export type TimeEntryStatus = Database['public']['Enums']['time_entry_status'];
 export type TimeSegmentKind = 'work' | 'travel' | 'break' | 'standby' | 'callout' | 'internal_activity';
 

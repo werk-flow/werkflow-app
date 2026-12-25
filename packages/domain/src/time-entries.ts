@@ -4,14 +4,17 @@ import { formatBerlinLocalDate, getLocalDayStart, isSameLocalDay } from './berli
 // The rules of a recorded entry, in a package so that the phone app can read them too: which entries count, their order and
 // the Berlin day each belongs to.
 
-type RecordedEntryType = 'clock_in' | 'clock_out' | 'break_start' | 'break_end';
+/** The entry types the time_entries.entry_type check constraint allows. */
+export const TIME_ENTRY_TYPES = ['clock_in', 'clock_out', 'break_start', 'break_end'] as const;
+export type TimeEntryType = (typeof TIME_ENTRY_TYPES)[number];
+/** The database's `time_entry_status`; lib/time-tracking/recorded-entry-enums.test.ts holds them equal. */
 export type RecordedEntryStatus = 'approved' | 'pending' | 'rejected' | 'pending_delete';
 
 /** What the rules read of an entry; the web's `TimeEntry` carries more. */
 export type RecordedTimeEntry = {
   id: string;
   userId: string;
-  entryType: RecordedEntryType;
+  entryType: TimeEntryType;
   timestamp: string;
   jobId: string | null;
   status: RecordedEntryStatus;
