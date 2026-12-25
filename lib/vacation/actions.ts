@@ -3,11 +3,16 @@
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
-import { resolveActionContext } from '@/lib/org/action-context';
+import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { isValidIsoDate } from '@/lib/calendar/date-range';
 import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
 import type { OrgRole } from '@/lib/roles';
+import {
+  type ClosedMonths,
+  readClosedMonthsMissing,
+} from '@/lib/time-accounts/closed-months-missing-absences';
 import {
   computeVacationBalance,
   countCalendarDaysInRange,
@@ -308,6 +313,14 @@ export async function createVacationRequest(
 
 export type VacationTransitionResult = { success: true; request: VacationRequest } | ActionFailure;
 
+/**
+ * A decision or cancellation, with the closed months that miss it. Without
+ * `closedMonths`, the caller's role is not told whether a month misses it.
+ */
+export type VacationDaysChangeResult =
+  | { success: true; request: VacationRequest; closedMonths?: ClosedMonths }
+  | ActionFailure;
+
 export async function withdrawVacationRequest(rawInput: {
   requestId: string;
 }): Promise<VacationTransitionResult> {
@@ -370,6 +383,24 @@ export async function withdrawVacationRequest(rawInput: {
 // ============================================
 // Decisions (leave_approval holders, resolved at action time)
 // ============================================
+
+/**
+ * Which months miss a vacation depends on the person's sickness too, and an
+ * approver outside the office may know no more about it than that it overlaps.
+ * So the role alone decides whether the months are read and answered.
+ */
+async function decidedVacationResult(
+  context: ActionContext,
+  request: VacationRequest,
+): Promise<VacationDaysChangeResult> {
+  if (!canDoOfficeWork(context.role)) return { success: true, request };
+  // A rejected request never counted, so no month misses it.
+  const closedMonths =
+    request.status === 'rejected'
+      ? []
+      : await readClosedMonthsMissing(context.orgId, request.employeeRecordId, [request]);
+  return { success: true, request, closedMonths };
+}
 
 async function loadRequestWithTarget(
   orgId: string,
@@ -440,7 +471,7 @@ export async function decideVacationRequest(rawInput: {
   requestId: string;
   decision: 'approve' | 'reject';
   comment?: string;
-}): Promise<VacationTransitionResult> {
+}): Promise<VacationDaysChangeResult> {
   const parsedInput = decideVacationSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
   const input = parsedInput.data;
@@ -506,7 +537,9 @@ export async function decideVacationRequest(rawInput: {
         p_approved_days_by_year: approvedDaysByYear,
       }),
     );
-    return vacationWriteResult(outcome, 'update_failed', 'Failed to decide vacation request:');
+    const written = vacationWriteResult(outcome, 'update_failed', 'Failed to decide vacation request:');
+    if (!written.success) return written;
+    return await decidedVacationResult(auth.context, written.request);
   } catch (error) {
     logError('Unexpected error in decideVacationRequest:', error);
     return { success: false, error: 'unexpected_error' };
@@ -516,7 +549,7 @@ export async function decideVacationRequest(rawInput: {
 export async function cancelApprovedVacationRequest(rawInput: {
   requestId: string;
   reason: string;
-}): Promise<VacationTransitionResult> {
+}): Promise<VacationDaysChangeResult> {
   const parsedInput = cancelVacationSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
   const input = parsedInput.data;
@@ -557,7 +590,9 @@ export async function cancelApprovedVacationRequest(rawInput: {
         p_reason: reason,
       }),
     );
-    return vacationWriteResult(outcome, 'update_failed', 'Failed to cancel vacation request:');
+    const written = vacationWriteResult(outcome, 'update_failed', 'Failed to cancel vacation request:');
+    if (!written.success) return written;
+    return await decidedVacationResult(auth.context, written.request);
   } catch (error) {
     logError('Unexpected error in cancelApprovedVacationRequest:', error);
     return { success: false, error: 'unexpected_error' };

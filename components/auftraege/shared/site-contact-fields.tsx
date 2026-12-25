@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { MapPin } from 'lucide-react';
 
+import { FormPair } from '@/components/shared/form-body';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
@@ -22,6 +23,12 @@ interface SiteContactFieldsProps {
   idPrefix?: string;
   /** A customer without a work site offers „Einsatzort anlegen“, which selects the new site. */
   offerSiteCreation?: boolean;
+  /**
+   * `true` puts site and contact side by side. In the job form the customer precedes the site, and the
+   * editable address follows the contact.
+   */
+  pairs?: true | { customer: ReactElement; address: ReactElement };
+  density?: 'form';
 }
 
 /** The customer has no work site yet: one press creates the first one and selects it. */
@@ -70,6 +77,7 @@ function useCustomerRelations(clientId: string, siteId: string, contactId: strin
       : readSites;
   const contacts: ClientContact[] = relations.data?.contacts ?? [];
   const isLoading = relations.loading;
+  const unavailable = isLoading ? 'Wird geladen…' : relations.failure ? 'Nicht verfügbar' : undefined;
 
   return {
     sites,
@@ -80,7 +88,7 @@ function useCustomerRelations(clientId: string, siteId: string, contactId: strin
         description: formatSiteAddress(site) || undefined,
       })),
       siteId,
-      isLoading ? 'Wird geladen…' : 'Gespeicherter Einsatzort (deaktiviert)',
+      unavailable ?? 'Gespeicherter Einsatzort (deaktiviert)',
     ),
     contactOptions: savedRelationOptions(
       contacts.map((contact) => ({
@@ -89,9 +97,10 @@ function useCustomerRelations(clientId: string, siteId: string, contactId: strin
         description: contact.role || undefined,
       })),
       contactId,
-      isLoading ? 'Wird geladen…' : 'Gespeicherter Ansprechpartner (deaktiviert)',
+      unavailable ?? 'Gespeicherter Ansprechpartner (deaktiviert)',
     ),
     isLoading,
+    unavailable,
     failure: relations.failure,
     addCreatedSite: (site: ClientSite) => setCreated({ clientId, site }),
   };
@@ -105,7 +114,7 @@ function savedRelationOptions(options: SearchableSelectOption[], value: string, 
 }
 
 // Einsatzort/Ansprechpartner pickers scoped to the selected customer.
-// Renders nothing without a customer; sites and contacts always belong to one.
+// Paired fields keep their place until the customer is chosen.
 export function SiteContactFields({
   clientId,
   siteId,
@@ -115,59 +124,104 @@ export function SiteContactFields({
   disabled = false,
   idPrefix = 'job',
   offerSiteCreation = false,
+  pairs,
+  density,
 }: SiteContactFieldsProps) {
-  const { sites, siteOptions, contactOptions, isLoading, failure, addCreatedSite } = useCustomerRelations(
-    clientId,
-    siteId,
-    contactId,
+  const { sites, siteOptions, contactOptions, isLoading, unavailable, failure, addCreatedSite } =
+    useCustomerRelations(clientId, siteId, contactId);
+
+  if (!clientId && !pairs) return null;
+  if (failure && !pairs) return <SectionError failure={failure} />;
+  const placeholder = clientId ? unavailable : 'Wähle zuerst einen Kunden';
+  const locked = !clientId || disabled || isLoading || Boolean(failure);
+  const offersFirstSite =
+    offerSiteCreation && Boolean(clientId) && !failure && !isLoading && sites.length === 0;
+
+  const siteField = (
+    <Field {...(density && { density })} label="Einsatzort" htmlFor={`${idPrefix}-site`}>
+      <SearchableSelect
+        icon={pairs ? MapPin : undefined}
+        options={siteOptions}
+        value={siteId}
+        onChange={(nextSiteId) => {
+          const site = sites.find((entry) => entry.id === nextSiteId) ?? null;
+          onSiteChange(nextSiteId, site);
+        }}
+        placeholder={placeholder ?? 'Kein Einsatzort'}
+        searchPlaceholder="Einsatzort suchen…"
+        emptyMessage="Kein Einsatzort gefunden"
+        allowNone
+        noneLabel="Kein Einsatzort"
+        disabled={locked}
+      />
+      {offersFirstSite && (
+        <FirstSiteCreation
+          clientId={clientId}
+          disabled={disabled}
+          onCreated={(site) => {
+            addCreatedSite(site);
+            onSiteChange(site.id, site);
+          }}
+        />
+      )}
+    </Field>
   );
+  const contactField = (
+    <Field
+      {...(density && { density })}
+      label={pairs ? 'Ansprechperson' : 'Ansprechpartner'}
+      htmlFor={`${idPrefix}-contact`}
+    >
+      <SearchableSelect
+        options={contactOptions}
+        value={contactId}
+        onChange={onContactChange}
+        placeholder={placeholder ?? 'Kein Ansprechpartner'}
+        searchPlaceholder="Ansprechpartner suchen…"
+        emptyMessage="Kein Ansprechpartner gefunden"
+        allowNone
+        noneLabel="Kein Ansprechpartner"
+        disabled={locked}
+      />
+    </Field>
+  );
+  return arrangeRelations(pairs, siteField, contactField, failure && <SectionError failure={failure} />);
+}
 
-  if (!clientId) return null;
-  if (failure) return <SectionError failure={failure} />;
-  const offersFirstSite = offerSiteCreation && !isLoading && sites.length === 0;
-
+function arrangeRelations(
+  pairs: SiteContactFieldsProps['pairs'],
+  siteField: ReactElement,
+  contactField: ReactElement,
+  error: ReactElement | null,
+) {
+  if (!pairs)
+    return (
+      <>
+        {siteField}
+        {contactField}
+      </>
+    );
+  if (pairs === true)
+    return (
+      <>
+        <FormPair>
+          {siteField}
+          {contactField}
+        </FormPair>
+        {error}
+      </>
+    );
   return (
     <>
-      <Field label="Einsatzort" htmlFor={`${idPrefix}-site`}>
-        <SearchableSelect
-          options={siteOptions}
-          value={siteId}
-          onChange={(nextSiteId) => {
-            const site = sites.find((entry) => entry.id === nextSiteId) ?? null;
-            onSiteChange(nextSiteId, site);
-          }}
-          placeholder={isLoading ? 'Wird geladen…' : 'Kein Einsatzort'}
-          searchPlaceholder="Einsatzort suchen…"
-          emptyMessage="Kein Einsatzort gefunden"
-          allowNone
-          noneLabel="Kein Einsatzort"
-          disabled={disabled || isLoading}
-        />
-        {offersFirstSite && (
-          <FirstSiteCreation
-            clientId={clientId}
-            disabled={disabled}
-            onCreated={(site) => {
-              addCreatedSite(site);
-              onSiteChange(site.id, site);
-            }}
-          />
-        )}
-      </Field>
-
-      <Field label="Ansprechpartner" htmlFor={`${idPrefix}-contact`}>
-        <SearchableSelect
-          options={contactOptions}
-          value={contactId}
-          onChange={onContactChange}
-          placeholder={isLoading ? 'Wird geladen…' : 'Kein Ansprechpartner'}
-          searchPlaceholder="Ansprechpartner suchen…"
-          emptyMessage="Kein Ansprechpartner gefunden"
-          allowNone
-          noneLabel="Kein Ansprechpartner"
-          disabled={disabled || isLoading}
-        />
-      </Field>
+      <FormPair>
+        {pairs.customer}
+        {siteField}
+      </FormPair>
+      {error}
+      <FormPair>
+        {contactField}
+        {pairs.address}
+      </FormPair>
     </>
   );
 }

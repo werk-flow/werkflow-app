@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { getSupabasePublishableKey, getSupabaseUrl } from '@/lib/env/public';
 import type { Database } from '@werkflow/database-types';
 import { fetchWithTimeout } from './fetch-with-timeout';
@@ -47,9 +48,11 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient<Datab
 }
 
 /**
- * Lightweight session check for auth pages. Uses getSession()
- * (cookie read only, no network roundtrip). Returns only a boolean
- * to prevent accidental access to the unverified user object.
+ * Lightweight session check for auth pages. getSession() reads the cookie
+ * and asks Auth only to refresh an expired token. A refresh that could not
+ * complete throws `AuthUnavailableError`: it is no signed-out visitor.
+ * Returns only a boolean to prevent accidental access to the unverified
+ * user object.
  *
  * For pages that need the actual User, use getCachedUser() (which
  * validates via getUser()). For server actions that bypass RLS,
@@ -62,6 +65,7 @@ export async function getSupabaseServerSession(): Promise<{ supabase: SupabaseCl
     data: { session },
     error,
   } = await supabase.auth.getSession();
+  if (error && !isRejectedIdentity(error)) throw new AuthUnavailableError();
 
   return { supabase, session: !error && !!session };
 }
