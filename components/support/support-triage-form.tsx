@@ -161,7 +161,7 @@ function TriageFields({ report, draft, notes, onChange, disabled, responseError 
             {/* The gap is text: it stays at the line's end when the badge wraps below the label. */}
             {report.responseByAgent ? (
               <>
-                &nbsp; <AutomaticAnswerBadge />
+                &nbsp; <AutomaticAnswerBadge className="align-middle" />
               </>
             ) : null}
           </>
