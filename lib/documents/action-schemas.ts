@@ -117,7 +117,8 @@ export const finalizeDocumentUploadInputSchema = documentUploadTargetSchema.and(
   z.object({
     documentId: uuidSchema,
     fileName: fileNameSchema,
-    category: z.string().max(100).nullable().optional(),
+    /** Null or missing infers the category from the file. */
+    category: documentCategorySchema.nullable().optional(),
     /** The person who started the upload, as a phone's report draft names its author: only refuses, never authorizes. */
     expectedUploaderId: uuidSchema.optional(),
   }),

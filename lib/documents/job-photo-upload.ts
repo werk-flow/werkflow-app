@@ -5,13 +5,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
-import {
-  copyStagedUpload,
-  headStorageObject,
-  putStorageObject,
-  readStorageObject,
-  uploadStagingPath,
-} from '@/lib/storage/r2';
+import { headStorageObject, putStorageObject, readStorageObject, uploadStagingPath } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { z } from '@/lib/zod';
 import type { UploadState } from '@werkflow/contracts/uploads';
@@ -391,7 +385,7 @@ export async function registerJobPhoto(
     originalFileName: photo.fileName,
     category: 'photo',
     expectedUploaderId: photo.uploaderId,
-    keepStaging: copyStagedUpload,
+    callerSettlesStaging: true,
   });
   if (result.success) {
     await settleRegistration(caller, documentId);

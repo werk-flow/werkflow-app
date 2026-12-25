@@ -110,8 +110,10 @@ const world = installActionWorld({
   maintenance_coverages: [{ id: foreignCoverageId, organization_id: ORGANIZATION_B }],
   organization_members: [{ user_id: foreignMemberId, organization_id: ORGANIZATION_B, role: 'employee' }],
 });
-// Storage stands in so a write that passes authorization signs no real URL; a refusal never reaches it.
+// Storage stands in so a write that passes authorization signs no real URL. A refusal reaches it only to
+// remove the caller's own staged upload.
 const storageCalls: string[] = [];
+const discardedPaths: string[] = [];
 const recordStorage =
   (name: string) =>
   async (...args: unknown[]) => {
@@ -122,9 +124,12 @@ mock.module('@/lib/storage/r2', () => ({
   copyStorageObject: recordStorage('copyStorageObject'),
   createSignedDownloadUrl: recordStorage('createSignedDownloadUrl'),
   createSignedUploadUrl: recordStorage('createSignedUploadUrl'),
-  discardStorageObjects: recordStorage('discardStorageObjects'),
-  promoteUploadedObject: recordStorage('promoteUploadedObject'),
-  uploadStagingPath: (path: string) => `staging/${path}`,
+  discardStorageObjects: async ({ paths }: { paths: string[] }) => {
+    discardedPaths.push(...paths);
+  },
+  copyStagedUpload: recordStorage('copyStagedUpload'),
+  uploadStagingPath: (organizationId: string, path: string) =>
+    `${organizationId}/staging/${path.slice(organizationId.length + 1)}`,
 }));
 const {
   getAttachableDocuments,
@@ -327,9 +332,11 @@ const documentWrites = (documentId: string) =>
 
 // Büro reads a released Admin-only personnel document about themselves, but no
 // write changes it, its links or its versions: each is refused before any
-// database function or storage call.
+// database function or storage call. Only the refused version finalize touches
+// storage: it removes the caller's own staged upload, never a stored file.
 signInAs(world, 'buero');
 storageCalls.length = 0;
+discardedPaths.length = 0;
 for (const documentId of [releasedRestrictedDocumentId, releasedHealthDocumentId]) {
   await assertRefused(
     world,
@@ -350,6 +357,14 @@ assert.deepEqual(
 );
 assert.equal(world.rpcCalls.length, 0, 'linkDocumentsToTarget reached a database function');
 assert.deepEqual(storageCalls, [], 'a refused write reached storage');
+assert.deepEqual(
+  discardedPaths,
+  [releasedRestrictedDocumentId, releasedHealthDocumentId].map(
+    (documentId) =>
+      `${ORGANIZATION_A}/staging/${documentId}/versions/8e000000-0000-4000-8000-0000000000ff/${CALLER_ID}/2-vertrag.pdf`,
+  ),
+  "a refused version finalize removed another object than the caller's staged upload",
+);
 
 // An Admin still renames, reclassifies, versions and trashes an Admin-only
 // personnel document, and Büro a standard one: each write reaches its function.
