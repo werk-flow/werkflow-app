@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { RecordPage } from '@/components/shared/record-page';
+import { RegionContent, type RegionState } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { TextLink } from '@/components/ui/text-link';
-import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -14,7 +15,7 @@ import { saveBillingStep } from '@/lib/orders/billing-actions';
 import type { BillingReview, BillingStep } from '@/lib/orders/billing-types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { reviewFacts } from './billing-review-facts';
-import { StepForm, type StepSave } from './billing-step-form';
+import { StepForm, type StepSave, type StepValues } from './billing-step-form';
 import { StepHistory } from './billing-step-history';
 
 // Few visits correct a step, so its form downloads on the button's intent.
@@ -23,8 +24,10 @@ const lazyCorrectionDialog = lazyDialog(() =>
 );
 
 const SAVE_FAILED = 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.';
-const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
-  save_failed: SAVE_FAILED,
+const SAVE_UNCLEAR =
+  'Ob der Schritt gespeichert ist, ist unklar. Versuche es erneut: Doppelt gespeichert wird er nicht.';
+/** The refusals of a save the server looked up and did not find: under its key nothing is saved. */
+const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
   billing_changed: 'Inzwischen wurde ein anderer Abrechnungsschritt gespeichert. Lade die Seite neu.',
   time_changed: 'Gerade wurde Zeit erfasst oder korrigiert. Speichere den Schritt noch einmal.',
   quantity_exceeds_remaining: 'Eine Menge ist größer als das, was noch offen ist. Lade die Seite neu.',
@@ -36,39 +39,74 @@ const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   work_not_found: 'Diese Arbeit gibt es nicht mehr.',
 };
 
+/** A press the page knows no outcome of. */
+type OpenPress = {
+  key: string;
+  /** What the office had typed. */
+  typed: string;
+  step: StepValues;
+  /** An earlier press under the same key held something else. */
+  changed: boolean;
+};
+
 /**
- * Saves one step: a retried unchanged press replays it; the form stays
- * pending until the page shows it. It lives above the forms, which leave
- * with the saved step, so its banner outlives them.
+ * Saves one step. After a lost answer the step may be saved, so every press
+ * keeps the key until the server says so: whatever a refresh brought or the
+ * office typed since, the key saves at most one step. The form stays pending
+ * until the page shows it. The save lives above the forms, which leave with
+ * the saved step, so its banner outlives them.
  */
 function useStepSave(review: BillingReview, onSaved: () => void): StepSave {
   const { showBanner } = useBanner();
-  const attempt = usePayloadAttemptKey();
+  const [open, setOpen] = useState<OpenPress | null>(null);
   const { run, isPending } = usePendingTask();
   const settle = useSettleOnChange(review.steps.length);
   const [error, setError] = useState<string | null>(null);
-  const save: StepSave['save'] = (step) =>
+  const save: StepSave['save'] = (input, values) =>
     run(async () => {
       setError(null);
       const since = settle.markChange();
-      const values = {
-        work: { targetType: review.work.targetType, targetId: review.work.targetId },
-        expectedSteps: review.steps.length,
-        ...step,
-      };
+      const typed = JSON.stringify(input);
+      const step = { expectedSteps: review.steps.length, ...values };
+      const key = open?.key ?? crypto.randomUUID();
+      const changed = open !== null && (open.changed || open.typed !== typed);
+      setOpen({ key, typed, step, changed });
       // The save's stamp marks the Realtime echo of its billing review signal as this tab's own write.
       const result = await ownWrites
-        .track(saveBillingStep({ ...values, attemptKey: attempt.keyFor(JSON.stringify(values)) }))
+        .track(
+          saveBillingStep({
+            work: { targetType: review.work.targetType, targetId: review.work.targetId },
+            ...step,
+            attemptKey: key,
+          }),
+        )
         .catch(() => null);
       if (!result?.success) {
-        setError(result ? describeFailure(result.error, SAVE_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED);
+        if (result && result.error in REFUSAL_MESSAGES) setOpen(null);
+        setError(result ? describeFailure(result.error, REFUSAL_MESSAGES, SAVE_FAILED) : SAVE_UNCLEAR);
         return;
       }
-      if (await settle.confirmChange(since))
+      setOpen(null);
+      // After a lost answer a refresh may have brought the step before this one.
+      const shown =
+        review.steps.some(({ id }) => id === result.stepId) || (await settle.confirmChange(since));
+      // Only a step this press saved returns its signal: here an earlier press had saved other values.
+      if (changed && !result.signalId) {
+        setError(
+          `Deine vorige Eingabe ist schon als Schritt ${result.number} gespeichert, deine Änderung noch nicht. Prüfe sie und speichere sie als neuen Schritt.`,
+        );
+        return;
+      }
+      if (shown)
         showBanner({ variant: 'success', message: `Abrechnungsschritt ${result.number} ist gespeichert.` });
       onSaved();
     });
-  return { save, isPending, error, setError };
+  const repeat: StepSave['repeat'] = (input) => {
+    if (open?.typed !== JSON.stringify(input)) return false;
+    void save(input, open.step);
+    return true;
+  };
+  return { save, repeat, isPending, error, setError };
 }
 
 /** The new step, or why the work takes none. */
@@ -100,12 +138,28 @@ function stepState(review: BillingReview, stepSave: StepSave, savedSteps: number
   } as const;
 }
 
+/** The route's read: stale after a refresh that failed. */
+export type ReviewRead = Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
+
+/** The new step's region: after a failed refresh it keeps its content, inert, beside the retry. */
+function withRead(state: Exclude<RegionState, { kind: 'loading' }>, read: ReviewRead): RegionState {
+  if (state.kind !== 'ready' && !read.stale) return state;
+  return {
+    kind: 'ready',
+    content: (
+      <StaleRegion stale={read.stale} onRetry={read.onRetry}>
+        <RegionContent state={state} />
+      </StaleRegion>
+    ),
+  };
+}
+
 /**
  * „Abrechnung prüfen“ of a job or project: a new step beside the facts of the
  * work, and the saved steps with their kept costs. A correction opens over the
  * step, which stays mounted with what the office typed.
  */
-export function BillingReviewContent({ review }: { review: BillingReview }) {
+export function BillingReviewContent({ review, read }: { review: BillingReview; read: ReviewRead }) {
   const { work, steps } = review;
   const [correcting, setCorrecting] = useState<BillingStep | null>(null);
   // The step form starts afresh after its own accepted save only: a step another person saved, or a
@@ -126,7 +180,7 @@ export function BillingReviewContent({ review }: { review: BillingReview }) {
           title: work.title,
           customer: work.number ? `Abrechnung prüfen · ${work.number}` : 'Abrechnung prüfen',
           facts: reviewFacts(review),
-          main: [{ id: 'schritt', state: step }],
+          main: [{ id: 'schritt', state: withRead(step, read) }],
           history:
             step.kind === 'empty'
               ? []
@@ -141,7 +195,7 @@ export function BillingReviewContent({ review }: { review: BillingReview }) {
                           content: (
                             <StepHistory
                               steps={steps}
-                              disabled={stepSave.isPending || correctionSave.isPending}
+                              disabled={read.stale || stepSave.isPending || correctionSave.isPending}
                               onCorrectIntent={lazyCorrectionDialog.preload}
                               onCorrect={(corrected) => {
                                 correctionSave.setError(null);

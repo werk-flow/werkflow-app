@@ -1,8 +1,10 @@
-import { useState } from 'react';
-import { BillingReviewContent } from '@/components/auftraege/billing/billing-review-content';
+import { useEffect, useState } from 'react';
 import { BillingReviewPage } from '@/components/auftraege/billing/billing-review-page';
 import { Button } from '@/components/ui/button';
 import type { BillingReview, BillingSource, BillingStep } from '@/lib/orders/billing-types';
+import { z } from '@/lib/zod';
+import { savedStepId } from './billing-review-service-boundaries';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 // „Abrechnung prüfen“ of a made-up job (docs/features/jobs-and-projects.md):
 // one ordered Montage, used pipe, and one saved step; a refresh brings
@@ -10,8 +12,9 @@ import type { BillingReview, BillingSource, BillingStep } from '@/lib/orders/bil
 // Nachtrag's radiator. The save answers
 // through the write gate (billing-review-service-boundaries.ts); the page's
 // refreshes are held until the spec lets them land: one that adds a used
-// fitting without a step, one with a step another person saved, and the one
-// after the own save.
+// fitting without a step, one with a step another person saved, and those
+// after the own save. The route's read can also fail, as a server page passes it
+// on, until the page asks for it again.
 
 const montage: BillingSource = {
   kind: 'auftragsumfang',
@@ -159,6 +162,29 @@ const initial: BillingReview = {
   steps: [firstStep],
 };
 
+/** The first step's correction, which hands back `quantity` of its 1 Std. */
+const correction = (quantity: string, amountCents: number): BillingStep => ({
+  ...firstStep,
+  id: savedStepId(2),
+  number: 2,
+  correctsStepId: firstStep.id,
+  positions: firstStep.positions.map((position) => ({
+    ...position,
+    id: '95500000-0000-4000-8000-000000000531',
+    quantity,
+    amountCents,
+  })),
+});
+
+/** The pipe the last press billed, in thousandths: a refresh after the save shows it as handed on. */
+function billedPipe(): number {
+  const input = window.uiContractWrites.calls.at(-1)?.input;
+  const parsed = z
+    .object({ positions: z.array(z.object({ sourceId: z.string(), quantity: z.string() })) })
+    .parse(input);
+  return 1000 * Number(parsed.positions.find(({ sourceId }) => sourceId === pipe.id)?.quantity ?? 0);
+}
+
 const handedOnOne = { ...montage, handedOn: { billable: 2_000, excluded: 0 } };
 
 const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
@@ -194,29 +220,17 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
     orders: [{ ...order, sources: [handedOnOne] }],
     steps: [...review.steps, step('95500000-0000-4000-8000-000000000411', 2, 'Erika Musterfrau')],
   }),
-  'Alles zurücknehmen': (review) => ({
+  'Alles zurücknehmen': (review) => ({ ...review, steps: [...review.steps, correction('-1.000', -6800)] }),
+  'Hälfte zurücknehmen': (review) => ({
     ...review,
-    steps: [
-      ...review.steps,
-      {
-        ...firstStep,
-        id: '95500000-0000-4000-8000-000000000431',
-        number: 2,
-        correctsStepId: firstStep.id,
-        positions: firstStep.positions.map((position) => ({
-          ...position,
-          id: '95500000-0000-4000-8000-000000000531',
-          quantity: '-1.000',
-          amountCents: -6800,
-        })),
-      },
-    ],
+    steps: [...review.steps, correction('-0.500', -3400)],
   }),
   'Gespeicherten Schritt laden': (review) => ({
     ...review,
+    material: [{ ...pipe, handedOn: { billable: billedPipe(), excluded: 0 } }],
     steps: [
       ...review.steps,
-      step('95500000-0000-4000-8000-000000000421', review.steps.length + 1, 'Max Mustermann'),
+      step(savedStepId(review.steps.length + 1), review.steps.length + 1, 'Max Mustermann'),
     ],
   }),
 };
@@ -224,6 +238,13 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
 export function BillingReviewContractFixture(): React.JSX.Element {
   const [review, setReview] = useState(initial);
   const [basisMode, setBasisMode] = useState(false);
+  const [readFails, setReadFails] = useState(false);
+  // The page's own retry reads the route again, and that read succeeds.
+  useEffect(() => {
+    const read = () => setReadFails(false);
+    window.addEventListener(ROUTE_REFRESH_EVENT, read);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, read);
+  }, []);
   return (
     <main className="space-y-4 p-4">
       <h1>Komponentenverträge</h1>
@@ -240,11 +261,13 @@ export function BillingReviewContractFixture(): React.JSX.Element {
           {label}
         </Button>
       ))}
-      {review.projectOrdered ? (
-        <BillingReviewPage result={{ success: true, review }} />
-      ) : (
-        <BillingReviewContent key={basisMode ? 'basis' : 'order'} review={review} />
-      )}
+      <Button variant="outline" onClick={() => setReadFails(true)}>
+        Abruf scheitern lassen
+      </Button>
+      <BillingReviewPage
+        key={basisMode ? 'basis' : 'order'}
+        result={readFails ? { success: false, error: 'load_failed' } : { success: true, review }}
+      />
     </main>
   );
 }

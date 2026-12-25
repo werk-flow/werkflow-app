@@ -28,12 +28,14 @@ function HeldPositionRow({
 }) {
   return (
     <FormPair>
-      <p className="min-w-0 text-sm wrap-anywhere">
-        <span className="font-semibold">{[position.name, position.detail].filter(Boolean).join(' · ')}</span>
-        <span className="block text-action text-muted-foreground">
+      <div className="wrap-anywhere">
+        <p className="text-sm font-semibold">
+          {[position.name, position.detail].filter(Boolean).join(' · ')}
+        </p>
+        <p className="text-action text-muted-foreground">
           {`${position.decision === 'billable' ? 'Abrechenbar' : 'Ausgeschlossen'} ${quantityLabel(thousandths, position.unitLabel)}`}
-        </span>
-      </p>
+        </p>
+      </div>
       <Field
         density="form"
         label={`Zurücknehmen (${position.unitLabel})`}
@@ -101,9 +103,12 @@ export function CorrectionDialog({
     .filter((entry) => entry.thousandths !== 0);
   const [handBack, setHandBack] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const { save, isPending, error, setError } = stepSave;
+  const { save, repeat, isPending, error, setError } = stepSave;
   const submit = () => {
+    const input = { stepId: step.id, handBack };
     const parsed = parseCorrectionForm(steps, step, handBack);
+    // The correction of a lost answer may have handed back what the fields check against.
+    if (!parsed.ok && repeat(input)) return;
     const first = held[0]?.position;
     const fieldErrors: Record<string, string> = parsed.ok
       ? parsed.value.length === 0 && first
@@ -113,7 +118,7 @@ export function CorrectionDialog({
     setErrors(fieldErrors);
     if (focusFirstInvalidField(fieldErrors) || !parsed.ok) return;
     setError(null);
-    void save({ positions: [], correction: { stepId: step.id, handBack: parsed.value } });
+    void save(input, { positions: [], correction: { stepId: step.id, handBack: parsed.value } });
   };
   return (
     <DialogLayout

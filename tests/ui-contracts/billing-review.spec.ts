@@ -1,11 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
+import { z } from '@/lib/zod';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // „Abrechnung prüfen“ (docs/features/jobs-and-projects.md): the step form
 // saves what each row shows, also a row a refresh added; a running save holds
 // the corrections; a correction and a step another person saved keep the
-// draft, and only the own accepted step starts the form afresh.
+// draft, and only the own accepted step starts the form afresh. A refresh that
+// fails keeps the page and the draft. After a lost answer the page asks under
+// the same key until it knows what was saved, so nothing is billed twice.
 
 const row = (page: Page, title: string) => page.getByRole('group', { name: title, exact: true });
 
@@ -177,11 +180,136 @@ test('the open step keeps what the office typed while a correction opens, closes
   await answerHeldWrite(page, null);
   // The page behind the dialog is inert: the button stands in for the route's refresh.
   await page
-    .getByRole('button', { name: 'Gespeicherten Schritt laden', exact: true, includeHidden: true })
+    .getByRole('button', { name: 'Alles zurücknehmen', exact: true, includeHidden: true })
     .dispatchEvent('click');
   await expect(dialog).toHaveCount(0);
   await expect(visibleText(page, 'Abrechnungsschritt 2 ist gespeichert.')).toBeVisible();
+  // The saved step is a correction: it names the step it corrects and takes none itself.
+  await expect(visibleText(page, 'Max Mustermann · korrigiert Schritt 1', true)).toBeVisible();
+  await expect(correct).toHaveCount(1);
   await expectTyped();
+});
+
+test('a refresh that fails keeps the page and the typed step, which saves once a read succeeds', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  const quantity = row(page, 'Kupferrohr 15 mm').getByRole('textbox', { name: 'Menge (m)' });
+  await quantity.fill('5');
+  await page.getByRole('button', { name: 'Abruf scheitern lassen', exact: true }).click();
+  await expect(
+    visibleText(
+      page,
+      'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.',
+    ),
+  ).toBeVisible();
+  await expect(textInDom(page, 'Die Abrechnung konnte nicht geladen werden')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Kunde' })).toBeVisible();
+  // Nothing acts on data that may be out of date: the step is inert, a saved step's buttons are off.
+  await quantity.focus();
+  await expect(quantity).not.toBeFocused();
+  await expect(page.getByRole('button', { name: 'Korrektur erfassen', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(quantity).toHaveValue('5');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    positions: [{ sourceKind: 'material', quantity: '5', decision: 'billable' }],
+  });
+});
+
+const sentStep = z.object({
+  attemptKey: z.string(),
+  expectedSteps: z.number(),
+  positions: z.array(z.object({ quantity: z.string() })),
+});
+const sentSteps = async (page: Page) =>
+  z.array(sentStep).parse((await writes(page)).map((call) => call.input));
+const UNCLEAR =
+  'Ob der Schritt gespeichert ist, ist unklar. Versuche es erneut: Doppelt gespeichert wird er nicht.';
+
+/** Bills `metres` of the 12,5 m pipe; the step commits, its answer is lost, and a refresh brings it in. */
+async function loseAnswer(page: Page, metres: string) {
+  await openContractFixture(page, 'billing-review');
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  await row(page, 'Kupferrohr 15 mm').getByRole('textbox', { name: 'Menge (m)' }).fill(metres);
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(visibleText(page, UNCLEAR)).toBeVisible();
+  await page.getByRole('button', { name: 'Gespeicherten Schritt laden', exact: true }).click();
+  await expect(visibleText(page, 'Schritt 2', true)).toBeVisible();
+}
+
+// 4 m fit into what remains after the step, 8 m do not: the retry asks for the first step either way.
+for (const metres of ['4', '8'])
+  test(`a partial save of ${metres} m whose answer was lost is one step after the retry`, async ({
+    page,
+  }) => {
+    await loseAnswer(page, metres);
+    await save(page).click();
+    await expectHeldWrite(page, 'saveBillingStep', 'saveBillingStep');
+    const [first, retry] = await sentSteps(page);
+    expect(retry?.attemptKey).toBe(first?.attemptKey);
+    expect(retry?.positions).toEqual([expect.objectContaining({ quantity: metres })]);
+    await answerHeldWrite(page, null);
+    await expect(visibleText(page, 'Abrechnungsschritt 2 ist gespeichert.')).toBeVisible();
+    await expect(textInDom(page, 'Schritt 3')).toHaveCount(0);
+    await expect(row(page, 'Kupferrohr 15 mm').getByRole('combobox', { name: 'Entscheidung' })).toHaveText(
+      'Nicht in diesem Schritt',
+    );
+  });
+
+test('values changed after a lost answer save only once the page has said what was saved', async ({
+  page,
+}) => {
+  await loseAnswer(page, '8');
+  const quantity = row(page, 'Kupferrohr 15 mm').getByRole('textbox', { name: 'Menge (m)' });
+  await quantity.fill('3');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep', 'saveBillingStep');
+  await answerHeldWrite(page, null);
+  await expect(
+    visibleText(
+      page,
+      'Deine vorige Eingabe ist schon als Schritt 2 gespeichert, deine Änderung noch nicht. Prüfe sie und speichere sie als neuen Schritt.',
+    ),
+  ).toBeVisible();
+  await expect(textInDom(page, 'Abrechnungsschritt 2 ist gespeichert.')).toHaveCount(0);
+  await expect(quantity).toHaveValue('3');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep', 'saveBillingStep', 'saveBillingStep');
+  const [first, changed, next] = await sentSteps(page);
+  expect(changed?.attemptKey).toBe(first?.attemptKey);
+  expect(next?.attemptKey).not.toBe(first?.attemptKey);
+  expect(next).toMatchObject({ expectedSteps: 2, positions: [{ quantity: '3' }] });
+});
+
+test('a correction whose answer was lost is one step, also from a dialog opened again', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  const correct = page.getByRole('button', { name: 'Korrektur erfassen', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Korrektur zu Schritt 1', exact: true });
+  const press = async () => {
+    await correct.click();
+    await dialog.getByRole('textbox', { name: 'Zurücknehmen (Std.)' }).fill('0,5');
+    await dialog.getByRole('button', { name: 'Korrektur speichern', exact: true }).click();
+  };
+  await press();
+  await expectHeldWrite(page, 'saveBillingStep');
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(dialog.getByText(UNCLEAR)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Hälfte zurücknehmen', exact: true }).click();
+  await correct.click();
+  await page.keyboard.press('Escape');
+  await press();
+  await expectHeldWrite(page, 'saveBillingStep', 'saveBillingStep');
+  const [first, retry] = await sentSteps(page);
+  expect(retry?.attemptKey).toBe(first?.attemptKey);
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Abrechnungsschritt 2 ist gespeichert.')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
 });
 
 test('a step whose positions are all handed back offers no correction to save', async ({ page }) => {

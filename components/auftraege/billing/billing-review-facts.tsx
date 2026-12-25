@@ -1,10 +1,8 @@
-import Link from 'next/link';
 import type { ComponentProps } from 'react';
 
 import type { RecordPage } from '@/components/shared/record-page';
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import type { BillingReview } from '@/lib/orders/billing-types';
-import { cn } from '@/lib/utils';
+import { BillingFactLink } from './billing-row';
 
 type Facts = NonNullable<
   Extract<
@@ -31,19 +29,9 @@ export function reviewFacts({ work, chargingBasis }: BillingReview): Facts {
         ? {
             kind: 'ready',
             content: (
-              <Link
-                href={`/kunden/${work.customer.id}`}
-                // Rarely the next step from here: opening the review does not load the customer's page.
-                prefetch={false}
-                // „Wohnungseigentümergemeinschaft“ is wider than the facts beside the step.
-                style={{ hyphens: 'auto' }}
-                className={cn(
-                  'text-base font-semibold text-primary-text underline-offset-4 hover:underline',
-                  PRESS_FEEDBACK_CLASS,
-                )}
-              >
+              <BillingFactLink href={`/kunden/${work.customer.id}`} name>
                 {work.customer.name}
-              </Link>
+              </BillingFactLink>
             ),
           }
         : {
@@ -62,15 +50,9 @@ export function reviewFacts({ work, chargingBasis }: BillingReview): Facts {
       state: {
         kind: 'ready',
         content: (
-          <Link
-            href={work.href}
-            className={cn(
-              'text-action font-medium text-primary-text underline-offset-4 hover:underline',
-              PRESS_FEEDBACK_CLASS,
-            )}
-          >
+          <BillingFactLink href={work.href}>
             {[work.number, work.title].filter(Boolean).join(' · ')}
-          </Link>
+          </BillingFactLink>
         ),
       },
     },

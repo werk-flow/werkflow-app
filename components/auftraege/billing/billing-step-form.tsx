@@ -32,11 +32,16 @@ import { BillingStepFrame } from './billing-row';
 import { SourceRow } from './billing-source-row';
 import { FestpreisRow } from './festpreis-row';
 
+/** What a press saves; `expectedSteps` only when `repeat` sends it again. */
+export type StepValues = Pick<SaveBillingStepInput, 'positions' | 'correction' | 'expectedBasisVersion'> &
+  Partial<Pick<SaveBillingStepInput, 'expectedSteps'>>;
+
 /** The save of a step or a correction (`useStepSave` in billing-review-content.tsx), with its last answer. */
 export type StepSave = {
-  save: (
-    step: Pick<SaveBillingStepInput, 'positions' | 'correction' | 'expectedBasisVersion'>,
-  ) => Promise<void>;
+  /** `input` is what the office typed, which tells a repeated press from a changed one. */
+  save: (input: unknown, step: StepValues) => Promise<void>;
+  /** Sends the last press again when its answer was lost and `input` has not changed since; false for none. */
+  repeat: (input: unknown) => boolean;
   isPending: boolean;
   error: string | null;
   setError: (error: string | null) => void;
@@ -147,15 +152,16 @@ function SourceSections({ review, row }: { review: BillingReview } & Pick<Source
   );
 }
 
+/** What the office typed, and the Abrechnungsgrundlage version it reviewed at the first edit. */
+type Draft = { rows: Record<string, RowForm>; basisVersion: number | null };
+
 /** A new step: what each source hands on, the net sum of it, and „Schritt speichern“. */
 export function StepForm({ review, stepSave }: { review: BillingReview; stepSave: StepSave }) {
   const sources = reviewSources(review);
   const { festpreis } = review;
-  const [draft, setDraft] = useState<{ rows: Record<string, RowForm>; basisVersion: number | null } | null>(
-    null,
-  );
+  const [draft, setDraft] = useState<Draft | null>(null);
   // Capture the version with the first edit. Until then, defaults follow the latest review.
-  const reviewedBasisVersion = draft ? draft.basisVersion : (review.chargingBasis?.version ?? null);
+  const basisVersion = draft ? draft.basisVersion : (review.chargingBasis?.version ?? null);
   const edit = (key: string, form: RowForm) =>
     setDraft((current) => ({
       rows: { ...current?.rows, [key]: form },
@@ -164,10 +170,12 @@ export function StepForm({ review, stepSave }: { review: BillingReview; stepSave
   const forms = stepForms(sources, festpreis, draft?.rows ?? {});
   const festpreisForm = festpreis && forms[festpreisKey(festpreis)];
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const { save, isPending, error, setError } = stepSave;
+  const { save, repeat, isPending, error, setError } = stepSave;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const parsed = parseStepForm(sources, forms, festpreis);
+    // The step of a lost answer may have used up what the rows check against: the press asks for it again.
+    if (!(parsed.ok && parsed.value.length > 0) && repeat(draft)) return;
     const nothing = parsed.ok && parsed.value.length === 0 ? nothingChosen(sources, festpreis) : {};
     const fieldErrors = parsed.ok ? nothing : parsed.errors;
     setErrors(fieldErrors);
@@ -176,7 +184,7 @@ export function StepForm({ review, stepSave }: { review: BillingReview; stepSave
       setError('Es ist nichts mehr offen.');
       return;
     }
-    void save({ positions: parsed.value, correction: null, expectedBasisVersion: reviewedBasisVersion });
+    void save(draft, { positions: parsed.value, correction: null, expectedBasisVersion: basisVersion });
   };
   const row = (source: BillingSource) => (
     <SourceRow

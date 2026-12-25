@@ -1,6 +1,40 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { ListRow } from '@/components/ui/list-row';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { cn } from '@/lib/utils';
+
+// The parts „Abrechnung prüfen“ draws itself. They hold its layout; the files that compose them set none
+// (docs/technical/drift-guard.md, rule 1).
+
+/** Whom the step bills, or for which work: the link that is the whole fact. */
+export function BillingFactLink({
+  href,
+  name = false,
+  children,
+}: {
+  href: string;
+  /** A customer's name: larger, and hyphenated, since „Wohnungseigentümergemeinschaft“ is wider than the facts. */
+  name?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      // Rarely the next step from here: opening the review does not load the customer's page.
+      prefetch={name ? false : null}
+      style={name ? { hyphens: 'auto' } : undefined}
+      className={cn(
+        name ? 'text-base font-semibold' : 'text-action font-medium',
+        'text-primary-text underline-offset-4 hover:underline',
+        PRESS_FEEDBACK_CLASS,
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
 
 /**
  * As many fields side by side as the row has room for, four at most: one on a
@@ -55,6 +89,54 @@ export function BillingStepRow({
       </div>
       {children}
     </ListRow>
+  );
+}
+
+/** One saved step: its row, its buttons beside the title, and below them its positions. */
+export function BillingStepEntry({ children }: { children: ReactNode }) {
+  return <div className="py-1.5">{children}</div>;
+}
+
+/** A saved step's buttons. Side by side they leave a tablet's row no room for the step's title. */
+export function BillingStepActions({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col items-start gap-2 xl:flex-row">{children}</div>;
+}
+
+/** Beside the date track of the step's own row, and at the left edge where a phone has no room for it. */
+const POSITIONS_INDENT = 'clamp(0px, (100% - 480px) * 999, 126px)';
+
+/** A saved step's positions, under its title. */
+export function BillingPositions({ children }: { children: ReactNode }) {
+  return (
+    <ul className="divide-y text-sm" style={{ paddingLeft: POSITIONS_INDENT }}>
+      {children}
+    </ul>
+  );
+}
+
+/** One position: what it holds and its amount, each with a muted line below. */
+export function BillingPosition({
+  name,
+  note,
+  amount,
+  amountNote,
+}: {
+  name: string;
+  note: string | null;
+  amount: string;
+  amountNote: string | null;
+}) {
+  return (
+    <li className="flex justify-between gap-x-3 py-2">
+      <span className="min-w-0 wrap-anywhere">
+        {name}
+        {note !== null && <span className="block text-action text-muted-foreground">{note}</span>}
+      </span>
+      <span className="shrink-0 text-right tabular-nums">
+        {amount}
+        {amountNote !== null && <span className="block text-action text-muted-foreground">{amountNote}</span>}
+      </span>
+    </li>
   );
 }
 
