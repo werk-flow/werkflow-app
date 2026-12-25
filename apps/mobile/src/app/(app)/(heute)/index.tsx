@@ -12,7 +12,7 @@ import { useNow } from '@/components/use-now';
 import { VisitCard, VisitPlaceholder } from '@/components/visit-card';
 import { ReportRow } from '@/components/visit-reports';
 import { VisitList, VisitSection } from '@/components/visit-section';
-import { draftsElsewhere } from '@/heute/visits';
+import { draftsElsewhere } from '@/heute/drafts-elsewhere';
 import { dateLine, FREE_DAY, greetingLine, NO_DAY_STEP, NO_DAY_TITLE } from '@/heute-messages';
 import {
   DAY_LOADING,
