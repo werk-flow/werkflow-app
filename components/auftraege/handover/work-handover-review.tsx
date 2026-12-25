@@ -14,6 +14,7 @@ import {
 import { useWorkHandoverReview } from './use-work-handover-review';
 import { createWorkHandoverActions } from './work-handover-actions';
 import { FeedbackText } from './work-handover-feedback';
+import type { WorkHandoverGates } from './work-handover-gates';
 import { WorkHandoverReleaseReview } from './work-handover-release-review';
 import {
   WorkHandoverCorrectionRequest,
@@ -29,13 +30,15 @@ import { WorkHandoverSourceSelection } from './work-handover-source-selection';
  */
 export function WorkHandoverSection({
   initialWorkspace,
+  gates,
   nextStep,
 }: {
   initialWorkspace: WorkHandoverWorkspace;
+  gates: WorkHandoverGates;
   /** `WorkHandoverNextStep`, shown while nothing can be handed over. */
   nextStep: ReactElement;
 }): ReactElement {
-  const review = useWorkHandoverReview(initialWorkspace);
+  const review = useWorkHandoverReview(initialWorkspace, gates);
   const actions = createWorkHandoverActions(initialWorkspace, review);
   const { isRefreshing, canEdit, feedbackFor } = review;
 

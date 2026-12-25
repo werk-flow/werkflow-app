@@ -40,7 +40,7 @@ Money, time and date rules get property tests of their spec's invariants.
 ### Run checks while you work
 
 1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. A changed SQL rule: its group (`--group sql:<name>`).
-2. Before pushing, run `bun run check:changed` on changes since the merge base with `main`, uncommitted too. A unit selection too large here runs [on Boat](boat-verification.md#how-a-run-picks-boat).
+2. Before pushing, run `bun run check:changed` on changes since the merge base with `main`, uncommitted too. Large unit selections run [on Boat](boat-verification.md#how-a-run-picks-boat). It misses tests that only import a changed app file.
 3. `bun run test:plan` shows why each group runs.
 4. Only once the PR is [finished](boat-budget.md): `bun run test:verify` ([on Boat](boat-verification.md)).
 
@@ -70,31 +70,31 @@ A proof is a passing result whose fingerprint matches the current inputs; a late
 
 ## How selection works
 
-Change mode compares the tree with the latest passing automatic plan, or the merge base with `origin/main`.
+Change mode compares the tree with the latest passing automatic plan on the current merge base with `origin/main`, or that base.
 
 Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers.ts`):
 
 - **Critical journeys** run for product, migration, dependency and shared test support changes.
 - **Lab groups** use the same triggers except shared test support.
 - **Permission groups** use their scopes. Auth and dependency changes add `audit:security:account`.
-- **Other groups** run nightly and in release mode.
+- **Other groups** run nightly and at release.
 - A spec or support file selects the groups that import it. Registry rows alone (`REGISTRY_ROWS`) select only the runner pilots.
-- Captures and layout sweeps can run for changes to their tests or rendered inputs. Wall-clock groups require full runs or `--group`.
-- CI always carries the unit suite and selects SQL and component groups by their inputs (`fast-tier.ts`).
-- **Selection coverage (Tier 2).** `test:coverage` requires a concrete source trigger and a selecting path per group; fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions live in `selection-coverage.ts`.
-- Groups whose own spec or support changed run first.
-- `test:verify` refuses to start while a group it would run has an unclassified latest failure.
+- Captures and layout sweeps run when their tests or rendered inputs change. Wall-clock groups require full runs or `--group`.
+- CI selects SQL and component groups by input (`fast-tier.ts`) and carries the unit suite, except for [text alone](#ci).
+- **Selection coverage (Tier 2).** `test:coverage` requires a concrete source trigger and selecting path per group; fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions live in `selection-coverage.ts`.
+- Groups with changed specs or support run first.
+- `test:verify` refuses while a planned group's latest failure is unclassified.
 
 ### Repair mode
 
-When a browser group last failed or was blocked, a change plan selects them, the groups whose test code changed, and the cheap gates. Their passing report becomes the baseline. A failed group may run again after any source change. Clean its retained world first. [Failures](#failures) owns a repeat on the identical tree.
+When a browser group last failed or was blocked, a change plan selects it, groups whose test code changed, and the cheap gates. Their passing report becomes the baseline. On a new merge base they join the full change plan. Any source change allows a failed group's rerun. Clean its retained world first. [Failures](#failures) owns identical-tree repeats.
 
 ### Release mode
 
 `bun run test:verify --mode release` selects every group and rejects `--group`. A browser pass is reused only if no product file changed since it ran.
 
 - `audit:lab:*` groups fail on budgets, ceilings and floors in every run, because counts repeat on a loaded machine.
-- Other latency deadlines fail in release mode only. Missing or malformed evidence fails in every mode.
+- Other latency deadlines fail in release mode only. Missing or malformed evidence always fails.
 
 After a failed release run, pass every failed group with `--group` before the next release plan. After two consecutive failed release runs, write the diagnosis and a harness hypothesis into `.agent-logs/verification/<report-id>/diagnosis.md` of the latest one first (`lib/testing/publication/release-breaker.ts`).
 
@@ -102,15 +102,15 @@ After a failed release run, pass every failed group with `--group` before the ne
 
 `.github/workflows/ci.yml` runs on new PR heads, queue entries and pushes; `Check` is required ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#ci)). Jobs: `lib/testing/ci/dag.ts`, `scripts/ci/job.ts`.
 
-- **Tiers.** A PR's run is the fast tier: Fast, SQL and E-invoices, skipped on empty selections. Integration adds Component contracts, browser shards and the [phone app](architecture.md#run-the-app-on-a-device).
+- **Tiers.** A PR runs the fast tier: Lint, Fast, SQL and E-invoices, skipped on empty selections. Text alone (`isTextOnly`) runs two gates and its readers' unit tests. Integration adds Component contracts, browser shards and the [phone app](architecture.md#run-the-app-on-a-device).
 - **Selection and cost.** Tier 2: Plan checks each PR against the [measured integration limit](../../lib/testing/selection/ci-cost-limit.json). Above it, require a verified integration input, an unreadable Git diff, an open `ci-alert` reference, or a `CI cost: <reason>` line with the owner's `approved: ci cost` label. `lib/testing/ci/cost-guard.ts` enforces the rule before reuse. Add the reason before the label. CI cost label changes rerun Plan.
 - **Reuse and Check.** A push of an integration-tested landing skips jobs; a CI runner's pass stands for its job on an identical tree and base (`lib/testing/ci/reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`).
 - **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. `release.yml` ships a commit only after its newest `Full run / Check` passed, or runs one.
-- **Date look-ahead.** The [monitoring cadence](recovery-and-incidents.md#monitoring) keeps each date's first and last window check with fewer repeats.
-- **Caps.** Past 15,000 job-minutes daily [merges slow](coderabbit.md#the-merge-gate). `lib/testing/ci-caps.test.ts` checks PR cancelling, `max-parallel`, nightly skips, timeouts.
+- **Date look-ahead:** [cadence](recovery-and-incidents.md#monitoring).
+- **Caps.** Past the minutes line, [merges slow](coderabbit.md#the-merge-gate). `lib/testing/ci-caps.test.ts` checks PR cancelling, `max-parallel`, nightly skips, timeouts.
 - **Stand-in.** `scripts/ci/run-commit.ts` runs a commit (mirror: `CI_EXECUTOR=mirror`), `scripts/ci/queue.ts` the queue.
-- **Queue.** `health.yml`'s weekly `CI queue` job fails on a p90 runner wait over its ceiling (`.github/scripts/ci-queue.sh`).
-- **Not in CI.** Wall-clock timing ([only the steps run](performance.md#what-each-instrument-proves)) and the cloud canary stay local release checks. [Staging journeys](../../.claude/skills/staging-journey/SKILL.md) gate nothing.
+- **Queue, Fast.** `health.yml`'s weekly `CI queue` job caps runner waits, `Fast`'s median and browser shards (`.github/scripts/ci-queue.sh`).
+- **Not in CI.** Timing ([only the steps run](performance.md#what-each-instrument-proves)) and the [full](security.md#verify-your-work) cloud canary stay local release checks. [Staging journeys](../../.claude/skills/staging-journey/SKILL.md) gate nothing.
 - **Evidence.** A failed job uploads `.agent-logs/` as `evidence-<job>`: `gh run download <run-id> -n evidence-<job>`.
 
 ## Commands
@@ -129,7 +129,7 @@ bun run test:audit:focused --grep "@ACCEPT <set>"                # acceptance ca
 | --- | --- |
 | Slice or application change | The change plan passes, plus the visual review the slice names and the canary when provider behavior changed. |
 | Wave end, beta handoff, production release | The release plan and the cloud canary pass on the release tree. |
-| Documentation-only change | `bun run docs:check` and any executable contract it touched. |
+| Documentation-only change | `bun run docs:check` and touched executable contracts. |
 
 ## How a run executes
 
@@ -200,7 +200,7 @@ Check these first.
 - **The shared stack.** `test:verify` names migration drift and [sends cheap plans to Boat](boat-verification.md#how-a-run-picks-boat). If Docker cannot reach the SQL target, the group fails and logs the connection error. Classify that failure as `environment`. Classify a missing object as `environment` only if stack drift explains its absence.
 - **Stale fakes.** When a read changes its `select` shape, update every unit-test fake of that table. Embedded relations come back as arrays.
 - **The agent's tool killed the run.** A background limit or session end (SIGTERM, exit 137) is `environment`; [start it notified](#wait-for-a-long-run) next time.
-- **Host network.** `net::ERR_NETWORK_CHANGED`, or a Realtime socket that reconnects every few seconds, is `environment`. Run no heavy load beside a browser or measured group.
+- **Host network.** `net::ERR_NETWORK_CHANGED`, or a Realtime socket that reconnects repeatedly, is `environment`. Start no container or heavy load beside a browser or measured group.
 - **Time zone and run day.** CI runs in UTC; a window in process time misses the Berlin window. A fixture on a DST switch or a run-day-dependent week fails on some days. Check the run's business date and reproduce in UTC.
 - **Press before hydration.** Server HTML keeps a button disabled; `pressKey` with `into` waits for it.
 - **Menus.** A Radix menu opened by mouse can select the item under the pointer on release; open menus through the area module. The row actions menu closes on scroll, and a sideways-overflowing table scrolls on click.

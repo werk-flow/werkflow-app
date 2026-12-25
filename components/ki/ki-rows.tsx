@@ -281,7 +281,7 @@ function WorkCard({
  * briefcase for Aufträge; Grundlagen shows all three (tests/ui-contracts/foundation-chat.tsx).
  */
 const SOURCE_ICONS = [
-  ['/auftraege/', Briefcase],
+  ['/auftraege', Briefcase],
   ['/anfragen/', Inbox],
   ['/angebote/', ReceiptText],
 ] as const;

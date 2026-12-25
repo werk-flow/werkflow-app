@@ -16,6 +16,7 @@ export type CiEvent = (typeof CI_EVENTS)[number];
 
 export const CI_JOBS = [
   'plan',
+  'lint',
   'fast',
   'sql',
   'components',
@@ -63,7 +64,7 @@ export const PREPARE_STEPS = [
 export type PrepareStep = (typeof PREPARE_STEPS)[number];
 
 /** The tools CI pins: scripts/ci/prepare.ts refuses others, and the actions' versions and cache keys name the same. */
-export const CI_TOOLS = { bun: '1.4.4', nodeMajor: 22, supabaseCli: '2.116.0' } as const;
+export const CI_TOOLS = { bun: '1.4.4', nodeMajor: 22, supabaseCli: '2.121.0' } as const;
 
 type CiJobSpec = {
   /** The job's name in ci.yml; a browser shard's name adds its number. */
@@ -78,7 +79,7 @@ type CiJobSpec = {
   githubToken: boolean;
   /**
    * Whether a passed result for an identical tree, group list and list-growth approval stands for
-   * a new run of the job. The fast tier's static gates read facts outside the tree (open PRs'
+   * a new run of the job. Fast's static gates read facts outside the tree (open PRs'
    * migrations, the sibling repositories, the advisory database), so it always runs.
    */
   reusable: boolean;
@@ -101,6 +102,17 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     prepare: ['install'],
     timeoutMinutes: 10,
     githubToken: true,
+  },
+  // Alone on its runner: beside the unit suite it held the build back until Fast took 14 minutes
+  // (werk-flow/werkflow-planning#1228). It reads the tree alone, so a pass of it stands.
+  lint: {
+    name: 'Lint',
+    needs: ['plan'],
+    events: CI_EVENTS,
+    reusable: true,
+    prepare: ['install'],
+    timeoutMinutes: 20,
+    githubToken: false,
   },
   fast: {
     name: 'Fast',
@@ -169,10 +181,11 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     timeoutMinutes: 110,
     githubToken: true,
   },
-  // A shard serves the fast job's build, so it needs that job instead of polling for it.
+  // A shard serves the fast job's build, so it needs that job instead of polling for it. A run whose
+  // lint failed cannot land, so it starts no shard either.
   browser: {
     name: 'Browser',
-    needs: ['plan', 'fast', 'midnight'],
+    needs: ['plan', 'lint', 'fast', 'midnight'],
     events: AFTER_REVIEW,
     reusable: true,
     prepare: ['install', 'stack-ports', 'stack', 'env', 'playwright', 'playwright-packages'],
@@ -181,7 +194,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
   },
   check: {
     name: 'Check',
-    needs: ['plan', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'],
+    needs: ['plan', 'lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'],
     events: CI_EVENTS,
     reusable: false,
     prepare: ['install'],
@@ -207,9 +220,9 @@ const HOST_STEPS: readonly PrepareStep[] = ['siblings', 'approval'];
 /**
  * The Fast groups that read outside the tested tree: docs:check reads the sibling clones and the
  * decision records' published history, migrations:order the base's migrations and the open pull
- * requests'. Only Fast runs them, on the host alone.
+ * requests', and the text tests diff against the base commit. Only Fast runs them, on the host alone.
  */
-export const HOST_GROUPS: readonly string[] = ['static:docs', 'static:migration-order'];
+export const HOST_GROUPS: readonly string[] = ['static:docs', 'static:migration-order', 'step:text-tests'];
 
 /** The unit group, which both parts of Fast run: each its own files of it (partUnitFiles). */
 const SPLIT_GROUP = 'unit:all';

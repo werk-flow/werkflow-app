@@ -109,6 +109,19 @@ test('opening a loaded dialog closes an edit still waiting for its download', as
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('a page that renders again keeps a dialog waiting that opened from a loaded one', async ({ page }) => {
+  await openFixture(page);
+  await page.getByRole('button', { name: 'Verschachtelt' }).click();
+  await page.getByRole('dialog', { name: 'Äußerer Dialog' }).getByRole('button', { name: 'Weiter' }).click();
+  const waiting = page.getByRole('dialog', { name: 'Formular wird geladen' });
+  await expect(waiting).toBeVisible();
+
+  await page.evaluate(() => window.uiContractLazyDialog.renderPage?.());
+  await expect(waiting).toBeVisible();
+  await page.evaluate(() => window.uiContractLazyDialog.answerOtherMenu?.());
+  await expect(page.getByRole('dialog', { name: 'Innerer Dialog' })).toBeVisible();
+});
+
 test('a failed download closes the open with an error, and the next open retries', async ({ page }) => {
   await openFixture(page);
   const create = page.getByRole('button', { name: 'Neu', includeHidden: true });

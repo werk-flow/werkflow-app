@@ -97,15 +97,19 @@ function JobDetailAssignDialogBody({
 
 type JobDetailAssignDialogFooterProps = {
   assignment: JobDetailAssignments;
-  setShowAssignDialog: (open: boolean) => void;
+  onOpenChange: (open: boolean) => void;
 };
 
-function JobDetailAssignDialogFooter({ assignment, setShowAssignDialog }: JobDetailAssignDialogFooterProps) {
+function JobDetailAssignDialogFooter({ assignment, onOpenChange }: JobDetailAssignDialogFooterProps) {
   const { isAssigning, isExpandingAssignmentTeam, handleAssignEmployees } = assignment;
 
   return (
     <DialogFooter>
-      <Button variant="outline" onClick={() => setShowAssignDialog(false)} disabled={isAssigning}>
+      <Button
+        variant="outline"
+        onClick={() => onOpenChange(false)}
+        disabled={isAssigning || isExpandingAssignmentTeam}
+      >
         Abbrechen
       </Button>
       <Button
@@ -122,14 +126,14 @@ function JobDetailAssignDialogFooter({ assignment, setShowAssignDialog }: JobDet
 /** The „Mitarbeiter zuweisen“ dialog; it stays open while the assignment saves. */
 export function JobDetailAssignDialog({
   open,
-  setShowAssignDialog,
+  onOpenChange,
   ...bodyProps
-}: JobDetailAssignDialogBodyProps & { open: boolean; setShowAssignDialog: (open: boolean) => void }) {
+}: JobDetailAssignDialogBodyProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { assignment } = bodyProps;
   return (
     <Dialog
       open={open}
-      onOpenChange={assignment.handleAssignDialogOpenChange}
+      onOpenChange={onOpenChange}
       pending={assignment.isAssigning || assignment.isExpandingAssignmentTeam}
     >
       <DialogContent size="md">
@@ -137,7 +141,7 @@ export function JobDetailAssignDialog({
           <DialogTitle>Mitarbeiter zuweisen</DialogTitle>
         </DialogHeader>
         <JobDetailAssignDialogBody {...bodyProps} open={open} />
-        <JobDetailAssignDialogFooter assignment={assignment} setShowAssignDialog={setShowAssignDialog} />
+        <JobDetailAssignDialogFooter assignment={assignment} onOpenChange={onOpenChange} />
       </DialogContent>
     </Dialog>
   );

@@ -13,7 +13,6 @@ import {
   formatLabTable,
   labCarryoverSchema,
   labReferenceProblems,
-  labReferencesSchema,
   legacyLabReferencesSchema,
   migrateLabReferences,
   ratchetLabReference,
@@ -24,6 +23,7 @@ import {
 import { calibrateLabStep, gateLabMetric, rejectLabMetric, ungateLabMetric } from '../lib/testing/lab-gate';
 import { type LabObservation } from '../lib/testing/lab-record';
 import { readLabObservations } from '../lib/testing/lab-evidence';
+import { labReferencesSource, parseLabReferences } from '../lib/testing/lab-reference-file';
 import { getLabStep, LAB_METRICS, LAB_STEPS, type LabMetric } from '../lib/testing/lab-steps';
 import { MEASURED_SCENARIOS } from '../lib/testing/measured-scenarios';
 import {
@@ -52,8 +52,9 @@ import { readRunManifest, runDirectory } from '../tests/golden/support/run-state
 //   bun scripts/lab-counts.ts migrate-history --reason "<why the stored values are the reviewed ones>"   (once)
 //   bun scripts/lab-counts.ts rekey-workload --from <digest> --reason "<why the seeded rows stay the same>"
 //
-// Every command records the full bounds it writes in the step's history, and
-// the file is written only when that history replays to the stored bounds.
+// Every command records the full bounds it writes in the history, beside the
+// bound it changed (lib/testing/lab-reference-file.ts), and the file is written
+// only when that history replays to the stored bounds.
 
 const root = resolve(import.meta.dir, '..');
 const REFERENCE_PATH = resolve(root, 'lib/testing/lab-count-references.json');
@@ -115,9 +116,13 @@ function oneBuild(runs: readonly QualifiedRun[]): string {
   return buildId;
 }
 
+function storedReferences(): unknown {
+  return JSON.parse(readFileSync(REFERENCE_PATH, 'utf8'));
+}
+
 /** Read from disk inside the workspace lock, so two commands never write over each other's update. */
 function readReferences(): LabReferences {
-  return labReferencesSchema.parse(JSON.parse(readFileSync(REFERENCE_PATH, 'utf8')));
+  return parseLabReferences(storedReferences());
 }
 
 /**
@@ -154,10 +159,11 @@ async function pruneCarryover(written: LabReferences): Promise<void> {
 
 /** Writes the references in the repository's Prettier format, through a temporary file. */
 async function writeReferences(references: LabReferences): Promise<void> {
-  const problems = labReferenceProblems(labReferencesSchema.parse(references), LAB_STEPS);
+  const source = labReferencesSource(references, storedReferences());
+  const problems = labReferenceProblems(parseLabReferences(JSON.parse(source)), LAB_STEPS);
   if (problems.length) throw new Error(`Refusing invalid lab references: ${problems.join('; ')}`);
   const options = (await resolveConfig(REFERENCE_PATH)) ?? {};
-  const text = await format(JSON.stringify(references), { ...options, filepath: REFERENCE_PATH });
+  const text = await format(source, { ...options, filepath: REFERENCE_PATH });
   const temporary = `${REFERENCE_PATH}.${process.pid}.tmp`;
   writeFileSync(temporary, text);
   renameSync(temporary, REFERENCE_PATH);
@@ -211,8 +217,7 @@ function report(runs: readonly QualifiedRun[]): void {
  * keeps the replaced entries, and refuses a file that is already replayable.
  */
 async function migrateHistory(): Promise<void> {
-  const raw: unknown = JSON.parse(readFileSync(REFERENCE_PATH, 'utf8'));
-  const legacy = legacyLabReferencesSchema.safeParse(raw);
+  const legacy = legacyLabReferencesSchema.safeParse(storedReferences());
   if (!legacy.success)
     throw new Error('The reference file is not a version 1 file; its history is already replayable.');
   await writeReferences(migrateLabReferences(legacy.data, required('--reason')));

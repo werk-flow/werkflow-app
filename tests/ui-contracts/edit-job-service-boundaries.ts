@@ -8,9 +8,10 @@ export async function updateJob(jobId: string, input: unknown) {
   return { success: false, error: refusal ?? 'update_failed' };
 }
 
-// The job header's handle on the lazily loaded edit dialog: the contract
-// renders the dialog itself, so the handle neither downloads nor waits.
+// The job header's handles on its lazily loaded dialogs: the contract renders
+// the edit dialog itself, so the handles neither download nor wait.
 export const lazyEditJobDialog = {
   useWaiting: (): boolean => false,
   preload: (): void => undefined,
 };
+export const lazyDeleteJobDialog = { preload: (): void => undefined };

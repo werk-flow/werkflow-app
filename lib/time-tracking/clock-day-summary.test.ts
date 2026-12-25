@@ -16,7 +16,6 @@ describe('the running activity in words', () => {
       currentActivity: createActivitySelection('travel', 'job-1'),
     });
     expect(status.sentence).toBe('Du bist gerade unterwegs.');
-    expect(status.badge).toBe('unterwegs');
   });
 
   test('work, a break and a stopped clock keep their own sentence', () => {
@@ -38,11 +37,11 @@ describe('the running activity in words', () => {
 
   test('a legacy stream without an activity reads as its status', () => {
     expect(
-      describeClockActivity({ isClockedIn: true, status: 'on_break', currentActivity: null }).badge,
-    ).toBe('Pause');
-    expect(describeClockActivity({ isClockedIn: true, status: 'working', currentActivity: null }).badge).toBe(
-      'arbeitet',
-    );
+      describeClockActivity({ isClockedIn: true, status: 'on_break', currentActivity: null }).sentence,
+    ).toBe('Du machst gerade Pause.');
+    expect(
+      describeClockActivity({ isClockedIn: true, status: 'working', currentActivity: null }).sentence,
+    ).toBe('Du arbeitest gerade.');
   });
 });
 

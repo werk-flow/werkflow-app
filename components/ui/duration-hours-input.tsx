@@ -2,9 +2,9 @@
 
 import * as React from 'react';
 import { Minus, Plus } from 'lucide-react';
-import { formControlClass, useFieldContext } from '@/components/ui/field';
+import { useFieldContext } from '@/components/ui/field';
+import { FORM_STEPPER_INPUT_CLASS, FormStepper, StepButton } from '@/components/ui/quantity-stepper';
 
-import { plainButtonClassName } from '@/components/ui/plain-button';
 import {
   FIELD_WORKER_TARGET_CLASS,
   FIELD_WORKER_AUTO_HEIGHT_CLASS,
@@ -19,81 +19,45 @@ interface DurationHoursInputProps
   onChange: (value: string) => void;
 }
 
-function DurationStep({
-  increase = false,
-  split,
-  disabled,
-  adjustByMinutes,
-}: {
-  increase?: boolean;
-  split: boolean;
+type DurationFrameProps = {
+  steps: Pick<React.ComponentProps<typeof FormStepper>, 'decrease' | 'increase'>;
   disabled: boolean | undefined;
-  adjustByMinutes: (deltaMinutes: number) => void;
-}) {
-  const Icon = increase ? Plus : Minus;
-  return (
-    <button
-      type="button"
-      onClick={() => adjustByMinutes(increase ? 30 : -30)}
-      disabled={disabled}
-      aria-label={increase ? 'Dauer um 30 Minuten erhöhen' : 'Dauer um 30 Minuten verringern'}
-      className={plainButtonClassName(
-        cn(
-          'flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:pointer-events-none',
-          split ? 'aspect-square h-full min-h-11 md:min-h-0' : 'h-full w-8',
-          !split && increase && 'border-l',
-        ),
-        'surface',
-      )}
-    >
-      <Icon className={split ? 'size-4' : 'size-3.5'} />
-    </button>
-  );
-}
-
-function DurationFrame({
-  steps,
-  invalid,
-  className,
-  children,
-}: {
-  steps: React.ComponentProps<typeof DurationStep>;
-  invalid: React.AriaAttributes['aria-invalid'];
   className: string | undefined;
   children: React.ReactElement;
-}) {
-  const { split, disabled } = steps;
-  const decrease = <DurationStep {...steps} />;
-  const increase = <DurationStep {...steps} increase />;
+};
+
+/** The frame outside a form-density field: both steps together at its end. */
+function DurationFrame({ steps, disabled, className, children }: DurationFrameProps) {
   return (
     <div
-      aria-invalid={split ? invalid : undefined}
       className={cn(
         'flex h-9 w-full items-center rounded-md border border-input bg-background transition-[color,box-shadow]',
         'focus-field',
         FIELD_WORKER_TARGET_CLASS,
-        !split && ['overflow-hidden', FIELD_WORKER_AUTO_HEIGHT_CLASS],
-        split && [
-          formControlClass(disabled, invalid),
-          'h-11 gap-0.5 px-0 font-bold text-base aria-invalid:border-destructive md:h-9',
-        ],
-        disabled && !split && 'cursor-not-allowed opacity-50',
+        'overflow-hidden',
+        FIELD_WORKER_AUTO_HEIGHT_CLASS,
+        disabled && 'cursor-not-allowed opacity-50',
         className,
       )}
     >
-      {split && decrease}
       {children}
-      <span className={split ? 'mr-1 ml-0.5' : 'border-l px-2 text-xs font-medium text-muted-foreground'}>
-        Std.
-      </span>
-      {split ? (
-        increase
-      ) : (
-        <div className="flex h-full shrink-0 border-l">
-          {decrease}
-          {increase}
-        </div>
-      )}
+      <span className="border-l px-2 text-xs font-medium text-muted-foreground">Std.</span>
+      <div className="flex h-full shrink-0 border-l">
+        <StepButton
+          icon={Minus}
+          iconSize="size-3.5"
+          step={steps.decrease}
+          disabled={disabled}
+          look="h-full w-8"
+        />
+        <StepButton
+          icon={Plus}
+          iconSize="size-3.5"
+          step={steps.increase}
+          disabled={disabled}
+          look="h-full w-8 border-l"
+        />
+      </div>
     </div>
   );
 }
@@ -122,43 +86,57 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
       onChange(nextMinutes === 0 ? '' : formatMinutesAsHoursInput(nextMinutes));
     };
 
-    const split = field?.form ?? false;
-    const steps = { split, disabled, adjustByMinutes };
+    const form = field?.form ?? false;
+    const steps = {
+      decrease: { label: 'Dauer um 30 Minuten verringern', onStep: () => adjustByMinutes(-30) },
+      increase: { label: 'Dauer um 30 Minuten erhöhen', onStep: () => adjustByMinutes(30) },
+    };
     const invalid = ariaInvalid ?? (field?.invalid || undefined);
-    return (
-      <DurationFrame steps={steps} invalid={invalid} className={className}>
-        <input
-          {...props}
-          id={id ?? field?.controlId}
-          aria-describedby={ariaDescribedBy ?? field?.describedBy}
-          aria-invalid={invalid}
-          aria-required={ariaRequired ?? (field?.required || undefined)}
-          ref={ref}
-          type="text"
-          inputMode="decimal"
-          value={value}
-          onChange={(e) => onChange(sanitizeDecimalInput(e.target.value))}
-          onBlur={(e) => {
-            onChange(formatMinutesAsHoursInput(parseHoursInputToMinutes(e.target.value)));
-            onBlur?.(e);
-          }}
-          onKeyDown={(e) => {
-            if (!disabled && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-              e.preventDefault();
-              adjustByMinutes(e.key === 'ArrowUp' ? 30 : -30);
-              return;
-            }
+    const input = (
+      <input
+        {...props}
+        id={id ?? field?.controlId}
+        aria-describedby={ariaDescribedBy ?? field?.describedBy}
+        aria-invalid={invalid}
+        aria-required={ariaRequired ?? (field?.required || undefined)}
+        ref={ref}
+        type="text"
+        inputMode="decimal"
+        value={value.replace('.', ',')}
+        onChange={(e) => onChange(sanitizeDecimalInput(e.target.value))}
+        onBlur={(e) => {
+          // Leaving the field is no edit: callers stop their own suggestion at the first change.
+          const normalized = formatMinutesAsHoursInput(parseHoursInputToMinutes(value));
+          if (normalized !== value) onChange(normalized);
+          onBlur?.(e);
+        }}
+        onKeyDown={(e) => {
+          if (!disabled && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            e.preventDefault();
+            adjustByMinutes(e.key === 'ArrowUp' ? 30 : -30);
+            return;
+          }
 
-            onKeyDown?.(e);
-          }}
-          disabled={disabled}
-          className={cn(
-            'h-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm',
-            split
-              ? 'field-sizing-content ml-1 max-w-40 text-right min-w-5 md:text-action'
-              : ['flex-1 px-3', FIELD_WORKER_TARGET_CLASS],
-          )}
-        />
+          onKeyDown?.(e);
+        }}
+        disabled={disabled}
+        className={
+          form
+            ? FORM_STEPPER_INPUT_CLASS
+            : cn(
+                'h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-muted-foreground md:text-sm',
+                FIELD_WORKER_TARGET_CLASS,
+              )
+        }
+      />
+    );
+    return form ? (
+      <FormStepper {...steps} unit="Std." disabled={disabled} invalid={invalid} className={className}>
+        {input}
+      </FormStepper>
+    ) : (
+      <DurationFrame steps={steps} disabled={disabled} className={className}>
+        {input}
       </DurationFrame>
     );
   },

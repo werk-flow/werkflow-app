@@ -24,6 +24,48 @@ env:
   CI_WORKFLOWS_DIR: .github/held-workflows
 
 jobs:
+  lint:
+    name: Lint
+    if: endsWith(github.ref_name, '/lint')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Record the job's start
+        run: echo "CI_JOB_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - id: run
+        name: Read the run
+        run: bun scripts/ci/mirror-job.ts lint
+      - name: Prepare the job
+        run: bun scripts/ci/prepare.ts for lint
+      - name: Run the job
+        run: bun scripts/ci/job.ts lint
+      - name: Keep the result
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-result-${{ steps.run.outputs.unit }}
+          path: ${{ steps.run.outputs.result }}
+          retention-days: 1
+          if-no-files-found: ignore
+      - name: Keep the evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-lint
+          path: .agent-logs/
+          retention-days: 1
+          if-no-files-found: ignore
+          include-hidden-files: true
+
   fast:
     name: Fast
     if: endsWith(github.ref_name, '/fast')
@@ -43,7 +85,7 @@ jobs:
           node-version: 22
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: 2.116.0
+          version: 2.121.0
       - id: run
         name: Read the run
         run: bun scripts/ci/mirror-job.ts fast
@@ -88,7 +130,7 @@ jobs:
           node-version: 22
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: 2.116.0
+          version: 2.121.0
       - id: run
         name: Read the run
         run: bun scripts/ci/mirror-job.ts sql
@@ -259,7 +301,7 @@ jobs:
           node-version: 22
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: 2.116.0
+          version: 2.121.0
       - id: run
         name: Read the run
         run: bun scripts/ci/mirror-job.ts browser

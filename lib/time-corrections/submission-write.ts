@@ -13,6 +13,7 @@ import { Constants, type Json } from '@werkflow/database-types';
 import { loadSubjectIdentity } from './source-context';
 import {
   loadSubmissionContexts,
+  namedSources,
   proposeSubmission,
   submissionResponsibility,
   submissionShapeError,
@@ -69,6 +70,7 @@ const SUBMISSION_REFUSALS = [
   'invalid_time_order',
   'correction_open_time_too_long',
   'correction_crosses_midnight',
+  'correction_ends_running_time',
   'future_timestamp',
   'correction_timeline_conflict',
   'correction_timeline_unavailable',
@@ -202,6 +204,8 @@ type RequestRecord = {
   before: TimeCorrectionSnapshot;
   proposed: TimeCorrectionSnapshot;
   sources: TimeCorrectionSource[];
+  /** What the submission named; the sources of a shift's new end are more. One open request covers it. */
+  named: TimeCorrectionSource[];
   responsibilitySnapshot: { [key: string]: Json | undefined };
 };
 
@@ -214,7 +218,7 @@ async function createRequest(
   input: SubmitTimeCorrectionInput,
   record: RequestRecord,
 ): Promise<TimeCorrectionSubmitResult> {
-  const { before, proposed, sources } = record;
+  const { before, proposed, sources, named } = record;
   const { data, error } = await createSupabaseAdminClient().rpc(
     'create_time_correction_request',
     rpcArgs('create_time_correction_request', {
@@ -227,7 +231,7 @@ async function createRequest(
       p_source_scope_key: digest({
         organizationId: context.orgId,
         subjectEmployeeRecordId: record.subjectEmployeeRecordId,
-        sources,
+        sources: named,
         proposedFacts: sources.length === 0 ? proposed.facts : undefined,
       }),
       p_source_fingerprint: digest({ sources, beforeSnapshot: before }),
@@ -285,6 +289,7 @@ export async function fileTimeCorrectionRequest(
       before: RESEND_SNAPSHOT,
       proposed: RESEND_SNAPSHOT,
       sources: [],
+      named: [],
       responsibilitySnapshot: responsibility.snapshot,
     });
   }
@@ -314,6 +319,7 @@ export async function fileTimeCorrectionRequest(
     before: proposal.before,
     proposed: proposal.proposed,
     sources: proposal.sources,
+    named: namedSources(loaded.contexts),
     responsibilitySnapshot: { ...responsibility.snapshot, timelineRevision: fence.revision },
   });
 }

@@ -49,6 +49,16 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       'renderEInvoicePdf',
     ],
   },
+  'app/api/eingangsrechnungen/route.ts': {
+    authorization:
+      "same-origin JSON guard; verified cookie identity, the active organization and the Admin or Büro role before any read; the document read inside the caller's organization, a protected personnel file by its own rule; the body names only the document and the retry key, every value comes from the stored bytes; the database function rechecks the actor, the document and its file; private no-store responses carry only fixed codes and field names",
+    mustCall: [
+      'verifySameOriginJsonRequest',
+      'getAuthorizedDocumentContext',
+      'requireManager',
+      'receiveSupplierInvoice',
+    ],
+  },
   'app/api/time-tracking-state/route.ts': {
     authorization:
       'verified cookie identity and matching active organization before delegating to existing self-clock and membership-checked active-job readers; validated kind/UUID, private no-store responses',

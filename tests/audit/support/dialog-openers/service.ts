@@ -19,7 +19,6 @@ import { seedJob, seedPublishedWorkTemplate, seedWorkReportDraft } from '../../.
 import {
   chooseUnresolvedWithReturn,
   equipmentArchiveButton,
-  equipmentConfirmation,
   equipmentCorrectionButton,
   equipmentCreateButton,
   equipmentReplaceButton,
@@ -38,12 +37,12 @@ import {
   maintenancePlanCreateButton,
   maintenanceSearchUrl,
   maintenanceTab,
-  serviceCaseCaptureButton,
   serviceCaseEvidenceButton,
   serviceCaseFollowUpButton,
   serviceCaseRelationButton,
   serviceDialog,
 } from '../../../golden/support/steps/service';
+import { serviceCaseCaptureButton } from '../../../golden/support/steps/service-area';
 import {
   onCallDialog,
   onCallEndConfirmation,
@@ -470,7 +469,7 @@ export const SERVICE_OPENERS = {
         `/service/anlagen/${await prepareReplacedEquipment(world)}`,
         equipmentCorrectionButton(page),
       ),
-    layer: (page) => equipmentConfirmation(page, 'correction'),
+    layer: (page) => serviceDialog(page, 'equipmentCorrection'),
   },
   'service.equipment-archive': {
     trigger: async ({ page, world }) =>
@@ -479,7 +478,7 @@ export const SERVICE_OPENERS = {
         `/service/anlagen/${await prepareReplacedEquipment(world)}`,
         equipmentArchiveButton(page),
       ),
-    layer: (page) => equipmentConfirmation(page, 'archive'),
+    layer: (page) => serviceDialog(page, 'equipmentArchive'),
   },
   'service.case-form': {
     trigger: async ({ page }) => serviceCaseCaptureButton(page),

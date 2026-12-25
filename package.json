@@ -167,13 +167,14 @@
     "knip": "^6.35.1",
     "postcss": "8.5.28",
     "prettier": "3.6.2",
-    "supabase": "2.116.0",
+    "supabase": "2.121.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "typescript7": "npm:typescript@7.0.2",
     "xslt3": "2.7.0"
   },
   "patchedDependencies": {
-    "@supabase/ssr@0.7.0": "patches/@supabase%2Fssr@0.7.0.patch"
+    "@supabase/ssr@0.7.0": "patches/@supabase%2Fssr@0.7.0.patch",
+    "next@16.5.3": "patches/next@16.5.3.patch"
   }
 }
