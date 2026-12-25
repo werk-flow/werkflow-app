@@ -115,6 +115,9 @@ select gen_random_uuid(), '13030000-0000-4000-8000-000000000010', '13030000-0000
   case when n = 0 then 'image.jpg' else 'image (' || n || ').jpg' end, 10,
   '13030000-0000-4000-8000-000000000001'
 from generate_series(0, 11999) n;
+-- Autovacuum keeps these statistics in a running database. Without them the
+-- planner takes the table for tiny and reads all documents of the organization.
+analyze public.documents;
 
 create function pg_temp.documents_read() returns bigint language sql volatile as $$
   select coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0)
