@@ -21,8 +21,8 @@ import { MANAGE_INVITE_MESSAGES } from './invite-messages';
 interface InviteActionsMenuProps {
   inviteId: string;
   inviteEmail: string;
+  /** The status the row shows: a pending invitation past its date is `expired`. */
   status: 'pending' | 'accepted' | 'expired' | 'cancelled';
-  isExpired: boolean; // Whether the invite has expired by date (even if status is 'pending')
   /**
    * Row-scoped busy state owned by the table (`useBusyIds`): the spinner
    * sits on this row and the other rows stay usable.
@@ -39,7 +39,6 @@ export function InviteActionsMenu({
   inviteId,
   inviteEmail,
   status,
-  isExpired,
   busy,
   waitForChange,
 }: InviteActionsMenuProps) {
@@ -50,14 +49,7 @@ export function InviteActionsMenu({
   const [error, setError] = useState<string | null>(null);
   const isLoading = busy.isBusy;
 
-  // Determine effective status (pending but expired = expired)
-  const effectiveStatus = status === 'pending' && isExpired ? 'expired' : status;
-
-  // Can only cancel if status is pending and not expired
-  const canCancel = status === 'pending' && !isExpired;
-
-  // Can only delete if not pending (cancelled, accepted, or expired)
-  const canDelete = effectiveStatus !== 'pending';
+  const isPending = status === 'pending';
 
   const handleCancel = async () => {
     setError(null);
@@ -97,17 +89,11 @@ export function InviteActionsMenu({
     }
   };
 
-  // Don't show menu if no actions are available
-  if (!canCancel && !canDelete) {
-    return null;
-  }
-
   return (
     <>
       <InviteActionsDropdown
         isLoading={isLoading}
-        canCancel={canCancel}
-        canDelete={canDelete}
+        isPending={isPending}
         onCancel={() => setShowCancelDialog(true)}
         onDelete={() => setShowDeleteDialog(true)}
       />
@@ -130,19 +116,13 @@ export function InviteActionsMenu({
 
 type InviteActionsDropdownProps = {
   isLoading: boolean;
-  canCancel: boolean;
-  canDelete: boolean;
+  /** A pending invitation can only be cancelled, every other one only deleted. */
+  isPending: boolean;
   onCancel: () => void;
   onDelete: () => void;
 };
 
-function InviteActionsDropdown({
-  isLoading,
-  canCancel,
-  canDelete,
-  onCancel,
-  onDelete,
-}: InviteActionsDropdownProps) {
+function InviteActionsDropdown({ isLoading, isPending, onCancel, onDelete }: InviteActionsDropdownProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -151,13 +131,12 @@ function InviteActionsDropdown({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {canCancel && (
+        {isPending ? (
           <DropdownMenuItem onClick={onCancel} className="text-destructive focus:text-destructive">
             <XCircle className="size-4 text-destructive" />
             Stornieren
           </DropdownMenuItem>
-        )}
-        {canDelete && (
+        ) : (
           <DropdownMenuItem variant="destructive" onClick={onDelete}>
             <Trash2 className="size-4" />
             Löschen

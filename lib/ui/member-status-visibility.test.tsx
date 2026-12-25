@@ -3,6 +3,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { HoursDisplay } from '@/components/mitarbeiter/hours-display';
+import { InvitationsTable } from '@/components/mitarbeiter/invitations-table';
 import {
   memberStatusVisibility,
   type StatusVisibility,
@@ -129,6 +130,11 @@ describe('the employment state in a member row', () => {
     expect(markup).not.toContain(ACCESS_STATE_LABELS.mit_zugang);
   });
 
+  test('a member without a work schedule shows the word „Standardziel“, in the table and on the phone', () => {
+    // The tooltip carries the word too, so only the text of an element counts.
+    expect(renderMember({ entryDate: '2020-01-01', exitDate: null }).split('>Standardziel<')).toHaveLength(3);
+  });
+
   test('a member who has not started or has left shows it, in the table and on the phone', () => {
     const planned = renderMember({ entryDate: '2999-01-01', exitDate: null });
     expect(planned.split(`>${EMPLOYMENT_STATE_LABELS.geplant}<`)).toHaveLength(3);
@@ -138,6 +144,34 @@ describe('the employment state in a member row', () => {
     expect(left.split(`>${EMPLOYMENT_STATE_LABELS.ausgeschieden}<`)).toHaveLength(3);
     expect(left.split('aria-label="Tagesfortschritt: Ausgeschieden"')).toHaveLength(3);
   });
+});
+
+test('an invited address may break before its „@“ and its dots, in the table and on the phone', () => {
+  const markup = renderToStaticMarkup(
+    <AppRouterContext.Provider value={inertRouter}>
+      <BannerProvider>
+        <InvitationsTable
+          rows={[
+            {
+              item: {
+                id: 'invite',
+                email: 'hanna.handwerk@example.test',
+                status: 'pending',
+                invited_role: 'employee',
+                created_at: '2020-01-01T00:00:00Z',
+                expires_at: '2999-01-01T00:00:00Z',
+                accepted_at: null,
+              },
+              isOptimistic: false,
+              tempId: null,
+            },
+          ]}
+        />
+      </BannerProvider>
+    </AppRouterContext.Provider>,
+  );
+  const halves = markup.replaceAll('<wbr/>', '|').match(/(?<=inline-block">)[^<]+/g);
+  expect(halves).toEqual(['hanna|.handwerk', '@example|.test', 'hanna|.handwerk', '@example|.test']);
 });
 
 describe('the status badge and hours display', () => {
