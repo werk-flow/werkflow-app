@@ -40,7 +40,7 @@ export type OfflineCapture = { capturedAt: string; sentAt: string };
 
 /**
  * The database's refusals that only an offline transition names: those of an
- * offline-captured time (migration 20261128090001), and the start gate of a
+ * offline-captured time (migrations 20261128090001 and 20271222120013), and the start gate of a
  * job the office blocked while the phone was offline (an open blocker or start
  * dependency, raised by `transition_work_execution` when a work segment starts
  * the job). An online transition keeps answering `time_transition_failed` for
@@ -50,6 +50,7 @@ const OFFLINE_REFUSALS = [
   'time_transition_captured_in_future',
   'time_transition_captured_out_of_order',
   'time_transition_correction_required',
+  'time_transition_device_clock_wrong',
   'time_transition_outside_recording_window',
   'work_transition_start_blocked',
 ] as const;

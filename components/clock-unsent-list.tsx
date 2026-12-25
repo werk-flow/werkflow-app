@@ -26,7 +26,7 @@ export function unsentChainReason(view: ClockDeviceView): string {
   const status = unsentChainStatus(view);
   if (status === 'pending')
     return 'Deine Zeiten sind auf diesem Gerät gespeichert und werden gesendet, sobald es Netz hat.';
-  return STOPPED_REASONS[status](view.events[0]?.code ?? null);
+  return STOPPED_REASONS[status](view.events.find((event) => event.code !== null)?.code ?? null);
 }
 
 /** The badge of an unsent chain: it waits for signal, was refused, or needs the person. */

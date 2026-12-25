@@ -19,6 +19,7 @@ type FieldSyncCode =
   | 'office_changed'
   | 'recovery_required'
   | 'correction_required'
+  | 'device_clock_wrong'
   | 'unavailable'
   | 'unauthenticated'
   | 'upload_missing'
