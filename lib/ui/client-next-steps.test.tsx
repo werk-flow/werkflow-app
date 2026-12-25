@@ -14,8 +14,20 @@ const text = (markup: string) =>
 
 test('a work row names the next visit, else the planned date', () => {
   const visits: Record<string, NextJobVisit> = {
-    timed: { date: '2026-12-10', startAt: '2026-12-10T06:30:00.000Z', endAt: '2026-12-10T14:15:00.000Z' },
-    'all-day': { date: '2026-12-10', startAt: null, endAt: null },
+    timed: {
+      date: '2026-12-10',
+      endDate: '2026-12-10',
+      startAt: '2026-12-10T06:30:00.000Z',
+      endAt: '2026-12-10T14:15:00.000Z',
+    },
+    'all-day': { date: '2026-12-10', endDate: '2026-12-10', startAt: null, endAt: null },
+    'timed-span': {
+      date: '2026-12-07',
+      endDate: '2026-12-10',
+      startAt: '2026-12-07T07:00:00.000Z',
+      endAt: '2026-12-10T15:00:00.000Z',
+    },
+    'all-day-span': { date: '2026-12-07', endDate: '2026-12-10', startAt: null, endAt: null },
   };
   const date = (id: string, plannedDate: string | null = '2026-11-02') =>
     text(
@@ -27,6 +39,8 @@ test('a work row names the next visit, else the planned date', () => {
     );
   expect(date('timed')).toBe('Nächster Einsatz Do., 10.12. 07:30–15:15');
   expect(date('all-day')).toBe('Nächster Einsatz Do., 10.12.');
+  expect(date('timed-span')).toBe('Nächster Einsatz 07.12., 08:00 – 10.12., 16:00');
+  expect(date('all-day-span')).toBe('Nächster Einsatz Mo., 07.12. – Do., 10.12.');
   expect(date('none')).toBe('02.11.2026');
   expect(date('none', null)).toBe('—');
 });

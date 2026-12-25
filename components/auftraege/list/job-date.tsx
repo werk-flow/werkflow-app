@@ -3,11 +3,35 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { NextJobVisit } from '@/lib/jobs/next-visits';
+import type { NextVisits } from '@/lib/jobs/shown-date';
 import type { Job } from '@/lib/jobs/types';
 import { formatBerlin, formatBerlinTime, formatGermanDate } from '@/lib/utils';
 
 /** The next visit of each job, by job id, from a page that reads them. Without it a row shows its planned date. */
-export const NextVisitsContext = createContext<Readonly<Record<string, NextJobVisit>>>({});
+export const NextVisitsContext = createContext<NextVisits>({});
+
+/** One day with its times, or the whole span of a visit over several days. */
+function VisitDays({ visit: { date, endDate, startAt, endAt } }: { visit: NextJobVisit }) {
+  const day = (value: string) => formatBerlin(value, 'weekdayDayMonth');
+  if (date === endDate)
+    return (
+      <>
+        <span>{day(date)}</span>
+        {startAt && endAt && (
+          <span>
+            {formatBerlinTime(startAt)}–{formatBerlinTime(endAt)}
+          </span>
+        )}
+      </>
+    );
+  // Without the weekday a timed end fits the date column of the table.
+  return (
+    <>
+      <span>{startAt ? formatBerlin(startAt, 'dayMonthTime') : day(date)} –</span>
+      <span>{endAt ? formatBerlin(endAt, 'dayMonthTime') : day(endDate)}</span>
+    </>
+  );
+}
 
 /** When somebody comes next, else the job's planned date. A job with neither shows `empty`. */
 export function JobDate({
@@ -27,12 +51,7 @@ export function JobDate({
       {visit ? (
         <span className="inline-flex flex-wrap gap-x-1 tabular-nums whitespace-nowrap text-foreground">
           <span className="sr-only">Nächster Einsatz</span>
-          <span>{formatBerlin(visit.date, 'weekdayDayMonth')}</span>
-          {visit.startAt && visit.endAt && (
-            <span>
-              {formatBerlinTime(visit.startAt)}–{formatBerlinTime(visit.endAt)}
-            </span>
-          )}
+          <VisitDays visit={visit} />
         </span>
       ) : (
         <span>{formatGermanDate(job.plannedDate, { empty: '' })}</span>

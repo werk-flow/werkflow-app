@@ -1,13 +1,13 @@
 import 'server-only';
 
-import { formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { addLocalDays, formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logReadErrors } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type { JobVisit } from './visit-schedule';
 
-/** The visit a job row shows: the day, and the times of a timed visit. */
-export type NextJobVisit = Pick<JobVisit, 'date' | 'startAt' | 'endAt'>;
+/** The visit a job row shows: its first and last day, and the times of a timed visit. */
+export type NextJobVisit = Pick<JobVisit, 'date' | 'startAt' | 'endAt'> & { endDate: string };
 
 /**
  * The next scheduled visit of each job, by job id. A visit under way still counts: the crew is on site,
@@ -26,7 +26,7 @@ export async function readNextVisits(
       (from, to) =>
         admin
           .from('planning_occurrences')
-          .select('job_id, start_at, end_at, start_date')
+          .select('job_id, start_at, end_at, start_date, end_date_exclusive')
           .eq('organization_id', orgId)
           .in('job_id', [...ids])
           .eq('status', 'scheduled')
@@ -41,11 +41,12 @@ export async function readNextVisits(
     return null;
   }
   const next: Record<string, NextJobVisit> = {};
-  for (const { job_id: jobId, start_at: startAt, end_at: endAt, start_date: startDate } of visits.data) {
-    const start = startAt ? formatBerlinLocalDate(startAt) : startDate;
-    if (!jobId || !start) continue;
-    // An all-day visit over several days shows the day it is on.
-    const visit = { date: startAt || start > today ? start : today, startAt, endAt };
+  for (const row of visits.data) {
+    const { job_id: jobId, start_at: startAt, end_at: endAt } = row;
+    const date = startAt ? formatBerlinLocalDate(startAt) : row.start_date;
+    if (!jobId || !date) continue;
+    const lastDay = row.end_date_exclusive ? addLocalDays(row.end_date_exclusive, -1) : date;
+    const visit = { date, endDate: endAt ? formatBerlinLocalDate(endAt) : lastDay, startAt, endAt };
     const known = next[jobId];
     if (!known || startsBefore(visit, known)) next[jobId] = visit;
   }

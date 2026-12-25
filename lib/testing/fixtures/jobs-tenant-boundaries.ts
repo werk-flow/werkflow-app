@@ -32,6 +32,8 @@ const visitedJobId = '8a000000-0000-4000-8000-000000000011';
 const nextJobId = '8a000000-0000-4000-8000-000000000012';
 const endedJobId = '8a000000-0000-4000-8000-000000000013';
 const finishedJobId = '8a000000-0000-4000-8000-000000000014';
+const timedSpanJobId = '8a000000-0000-4000-8000-000000000015';
+const allDaySpanJobId = '8a000000-0000-4000-8000-000000000016';
 const ownClientJob = (id: string, status = 'nicht_begonnen') => ({
   id,
   organization_id: ORGANIZATION_A,
@@ -63,6 +65,8 @@ const world = installActionWorld({
     ownClientJob(nextJobId),
     ownClientJob(endedJobId),
     ownClientJob(finishedJobId, 'fertig'),
+    ownClientJob(timedSpanJobId, 'in_bearbeitung'),
+    ownClientJob(allDaySpanJobId, 'in_bearbeitung'),
     {
       id: ownJobId,
       organization_id: ORGANIZATION_A,
@@ -97,6 +101,8 @@ const world = installActionWorld({
     visit(nextJobId, { start_date: '2026-12-15', end_date_exclusive: '2026-12-16' }),
     visit(endedJobId, timed('2026-12-10', '06:00', '08:59')),
     visit(endedJobId, { start_date: '2026-12-07', end_date_exclusive: '2026-12-10' }),
+    visit(timedSpanJobId, { start_at: '2026-12-07T07:00:00.000Z', end_at: '2026-12-11T15:00:00.000Z' }),
+    visit(allDaySpanJobId, { start_date: '2026-12-08', end_date_exclusive: '2026-12-12' }),
     visit(finishedJobId, timed('2026-12-15', '06:30', '14:15')),
     visit(foreignJobId, timed('2026-12-15', '06:30', '14:15'), { organization_id: ORGANIZATION_B }),
   ],
@@ -167,17 +173,25 @@ assert.ok(ownWork.success);
 assert.deepEqual(ownWork.nextVisits, {
   [visitedJobId]: {
     date: '2026-12-10',
+    endDate: '2026-12-10',
     startAt: '2026-12-10T06:30:00.000Z',
     endAt: '2026-12-10T14:15:00.000Z',
   },
-  [nextJobId]: { date: '2026-12-15', startAt: null, endAt: null },
+  [nextJobId]: { date: '2026-12-15', endDate: '2026-12-15', startAt: null, endAt: null },
+  [timedSpanJobId]: {
+    date: '2026-12-07',
+    endDate: '2026-12-11',
+    startAt: '2026-12-07T07:00:00.000Z',
+    endAt: '2026-12-11T15:00:00.000Z',
+  },
+  [allDaySpanJobId]: { date: '2026-12-08', endDate: '2026-12-11', startAt: null, endAt: null },
 });
 // Visits that could not be read never read as "no visit", and the work itself stays.
 world.failingTables.add('planning_occurrences');
 const withoutVisits = await getJobsForClient(ownClientId);
 assert.ok(withoutVisits.success);
 assert.equal(withoutVisits.nextVisits, null);
-assert.equal(withoutVisits.jobs.length, 4);
+assert.equal(withoutVisits.jobs.length, 6);
 world.failingTables.clear();
 assert.deepEqual(await getProjectInstructionItems(foreignProjectId), {
   success: false,

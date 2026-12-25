@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 
 import { contactMailtoHref } from '@/lib/clients/contact-email';
+import { contactTelHref } from '@/lib/clients/contact-phone';
 
 export type ContactRequestHandler = (input: {
   /** Null contacts the customer itself, not one of its people. */
@@ -12,13 +13,7 @@ export type ContactRequestHandler = (input: {
   href: string;
 }) => void;
 
-/** tel: links work most reliably with digits and a leading + only. Null for a text without a digit. */
-function dialableHref(phone: string): string | null {
-  const number = phone.replace(/(?!^\+)[^\d]/g, '');
-  return /\d/.test(number) ? `tel:${number}` : null;
-}
-
-/** A stored phone number or e-mail as a link whose press goes through the contact check. */
+/** A stored phone number or e-mail as a link whose press goes through the contact check; other text stays text. */
 export function ContactLink({
   contactId,
   contactName,
@@ -35,7 +30,7 @@ export function ContactLink({
   /** A sign before the number. */
   children?: ReactNode;
 }) {
-  const href = channel === 'phone' ? dialableHref(value) : contactMailtoHref(value);
+  const href = channel === 'phone' ? contactTelHref(value) : contactMailtoHref(value);
   if (!href) return <span>{value}</span>;
   return (
     <a
