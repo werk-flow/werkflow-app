@@ -2,6 +2,7 @@
 // run found that no plan had selected. scripts/ci/full-run.ts asks the rule for any runner; GitHub's
 // main-full-run.yml and the stand-in's scheduler both call it.
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
+import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { isStep, plannedGroups } from './run-plan';
 import type { CiResult } from './results';
 
@@ -176,8 +177,8 @@ export function treesSinceFullRun(
 
 /**
  * The groups a full run failed that `landedSelections` lacks: the breaks only the full run could
- * find. A failed step (`step:build`, `step:server`) is no group. Their count per full run is what justifies its cadence, or retires it.
+ * find. A failed step (`step:build`, `step:server`) is no group, and a new advisory is no break a plan missed. Their count per full run is what justifies its cadence, or retires it.
  */
 export function unselectedFailures(failed: readonly string[], selected: ReadonlySet<string>): string[] {
-  return [...new Set(failed)].filter((id) => !isStep(id) && !selected.has(id));
+  return [...new Set(failed)].filter((id) => !isStep(id) && id !== ADVISORY_GROUP_ID && !selected.has(id));
 }

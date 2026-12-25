@@ -1,5 +1,5 @@
 import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
-import { DEPENDENCY_GATE_INPUTS } from '../publication/dependency-audit';
+import { changedDependencyInputs } from '../publication/dependency-audit';
 import { reportsOnBase } from './branch-changes';
 import type { ChangeTrigger } from './change-triggers';
 import { scopeEntryOwns, TEST_SCOPE_PREFIXES, type TestGroup } from './test-groups';
@@ -286,19 +286,11 @@ function selectGroups(
       else if (surfaceChanges.length)
         selections.set(group.id, { reason: 'Audited surface changed', changedFiles: surfaceChanges });
     } else if (group.id === ADVISORY_GROUP_ID) {
-      // Every change plan carries an advisory result; the plan reuses a pass under 24 hours old
-      // (lib/testing/evidence/advisory-freshness.ts), so a new advisory surfaces within a day.
-      const changedFiles = input.changedFiles.filter((file) =>
-        DEPENDENCY_GATE_INPUTS.some((dependency) => dependency === file),
-      );
-      selections.set(
-        group.id,
-        changedFiles.length
-          ? { reason: 'Dependency inputs changed', changedFiles }
-          : input.unresolvedGroupIds.includes(group.id)
-            ? { reason: 'Unresolved result', changedFiles: [] }
-            : { reason: 'Advisory check; a pass stays reusable for 24 hours', changedFiles: [] },
-      );
+      const changedFiles = changedDependencyInputs(input.changedFiles);
+      if (changedFiles.length)
+        selections.set(group.id, { reason: 'Dependency inputs changed', changedFiles });
+      else if (input.unresolvedGroupIds.includes(group.id))
+        selections.set(group.id, { reason: 'Unresolved result', changedFiles: [] });
     } else if (group.kind === 'static') {
       selections.set(group.id, { reason: 'Current policy check', changedFiles: [] });
     } else if (!isBrowser(group)) {

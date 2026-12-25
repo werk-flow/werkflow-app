@@ -82,7 +82,7 @@ const groups = [
 ];
 const CRITICAL = ['golden:gg-00', 'golden:p1-21'];
 const VISUAL = 'audit:visual';
-const CHEAP = ['static:docs', 'static:dependencies', 'unit:all', 'ui:contracts', 'sql:p1-21'];
+const CHEAP = ['static:docs', 'unit:all', 'ui:contracts', 'sql:p1-21'];
 function select(
   changedFiles: string[],
   unresolvedGroupIds: string[] = [],
@@ -92,7 +92,7 @@ function select(
 }
 const browserOnly = (ids: string[]): string[] => ids.filter((id) => /^(golden|audit):/.test(id));
 
-test('the cheap gates and the advisory check are always in a change plan', () => {
+test('the cheap gates are always in a change plan, the advisory check only for changed dependency inputs', () => {
   expect(select([])).toEqual(CHEAP);
   // A file of a kind no rule knows selects the visual references: they fail open.
   expect(select(['docs-free/script.ts'])).toEqual([...CHEAP, VISUAL]);
@@ -103,10 +103,9 @@ test('the cheap gates and the advisory check are always in a change plan', () =>
     );
   expect(reason(['bun.lock'])).toEqual({ reason: 'Dependency inputs changed', changedFiles: ['bun.lock'] });
   expect(reason([], ['static:dependencies'])?.reason).toBe('Unresolved result');
-  // Probe: without this row a new advisory surfaced only when the lockfile changed.
-  expect(reason(['app/(app)/kalender/page.tsx'])?.reason).toBe(
-    'Advisory check; a pass stays reusable for 24 hours',
-  );
+  // An advisory published overnight stops no change that did not bring it in.
+  expect(reason(['app/(app)/kalender/page.tsx'])).toBeUndefined();
+  expect(select([], [], 'release')).toContain('static:dependencies');
 });
 
 test('a product file selects the critical journeys and the permission groups that declare its scope', () => {
