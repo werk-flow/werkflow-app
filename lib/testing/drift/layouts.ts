@@ -4,6 +4,8 @@
 // lib/testing/spec-support/drift-layouts.test.ts holds each entry to its pattern's order rules and to the
 // registry. The lead approves every change to an entry.
 
+import { z } from '../../zod';
+import { CONVERTED_PAGES } from './converted';
 import { DIALOG_LAYOUTS } from './dialog-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 import { SUPPORT_LAYOUTS } from './support-layouts';
@@ -103,7 +105,7 @@ const ownReports = {
 } as const;
 
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
-export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
+export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
   ...DIALOG_LAYOUTS,
   ...SUPPORT_LAYOUTS,
@@ -120,6 +122,78 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   'admin-meldungen': ownReports,
   'employee-meldungen': ownReports,
 };
+
+/** The entries above and those of the page files (./converted.ts), which no screen may share. */
+export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = { ...CODE_LAYOUTS, ...pageLayouts() };
+
+/** A layout as a page file holds it, held to the types above: each region is one of its part. */
+function layoutSchema() {
+  const arrangement = <const R extends readonly [string, ...string[]]>(regions: R) => {
+    const region = z.enum(regions);
+    const rows = z.array(z.union([region, z.array(region)]));
+    return {
+      rows,
+      inside: z.partialRecord(region, rows).exactOptional(),
+      docked: z.array(region).exactOptional(),
+      components: z.partialRecord(region, z.array(z.string())).exactOptional(),
+      nested: z
+        .partialRecord(
+          region,
+          z.lazy((): z.ZodType<Nested> => nested),
+        )
+        .exactOptional(),
+    };
+  };
+  const nestable = {
+    floats: z.literal(true).exactOptional(),
+    when: z.literal('selected').exactOptional(),
+  };
+  const nested = z.discriminatedUnion('pattern', [
+    z.strictObject({ pattern: z.literal('form'), ...arrangement(PATTERN_REGIONS.form), ...nestable }),
+    z.strictObject({
+      pattern: z.literal('bulk-bar'),
+      ...arrangement(PATTERN_REGIONS['bulk-bar']),
+      ...nestable,
+    }),
+  ]);
+  const layout = <const P extends LayoutPattern>(pattern: P, regions: (typeof PATTERN_REGIONS)[P]) => {
+    const region = z.enum(regions);
+    const width = z.strictObject({
+      ...arrangement(regions),
+      detailBeside: z.array(region).exactOptional(),
+    });
+    return z.strictObject({
+      pattern: z.literal(pattern),
+      scope: z.enum(['main', 'layer']).exactOptional(),
+      375: width,
+      1280: width,
+      1920: width.exactOptional(),
+    });
+  };
+  return z.discriminatedUnion('pattern', [
+    layout('list-page', PATTERN_REGIONS['list-page']),
+    layout('record-page', PATTERN_REGIONS['record-page']),
+    layout('form', PATTERN_REGIONS.form),
+    layout('chat-page', PATTERN_REGIONS['chat-page']),
+    layout('chat-panel', PATTERN_REGIONS['chat-panel']),
+    layout('dialog', PATTERN_REGIONS.dialog),
+  ]);
+}
+
+/** Reads a page file's layout; one that breaks the types above throws. */
+export function readLayout(value: unknown): Layout {
+  return layoutSchema().parse(value);
+}
+
+/** The layout of each page file (./converted.ts); the screens of one page share the object. */
+function pageLayouts(): Record<string, Layout> {
+  return Object.fromEntries(
+    CONVERTED_PAGES.flatMap(({ screens, layout }) => {
+      const read = readLayout(layout);
+      return screens.map((screen) => [screen, read]);
+    }),
+  );
+}
 
 /** The arrangement a screen shows at a width. */
 export function arrangementAt(layout: Layout, width: LayoutWidth): Arrangement<string> {
@@ -152,6 +226,13 @@ function placedRegions(arrangement: Arrangement<string>): { region: string; pare
     flat(rows ?? []).map((region) => ({ region, parent })),
   );
   return [...top, ...nested];
+}
+
+/** Every part nested in an arrangement, at any depth. */
+function nestedParts(arrangement: Arrangement<string>): Nested[] {
+  return Object.values(arrangement.nested ?? {}).flatMap((part) =>
+    part ? [part, ...nestedParts(part)] : [],
+  );
 }
 
 type Rule = (arrangement: Arrangement<string>, width: LayoutWidth) => string | null;
@@ -276,14 +357,16 @@ export function layoutProblems(layout: Layout): string[] {
     const arrangement = arrangementAt(layout, width);
     const rules = ORDER_RULES[layout.pattern];
     const own = width === 375 ? rules.phone : width === 1920 ? (rules.wide ?? rules.desktop) : rules.desktop;
-    const nested = Object.values(arrangement.nested ?? {}).flatMap((part) =>
-      part
-        ? (width === 375 ? ORDER_RULES[part.pattern].phone : ORDER_RULES[part.pattern].desktop).map((rule) =>
-            rule(part, width),
-          )
-        : [],
+    const parts = nestedParts(arrangement);
+    const nested = parts.flatMap((part) =>
+      (width === 375 ? ORDER_RULES[part.pattern].phone : ORDER_RULES[part.pattern].desktop).map((rule) =>
+        rule(part, width),
+      ),
     );
-    const nesting = nestingProblems(layout.pattern, arrangement);
+    const nesting = [
+      ...nestingProblems(layout.pattern, arrangement),
+      ...parts.flatMap((part) => nestingProblems(part.pattern, part)),
+    ];
     const named = placedRegions(arrangement).map(({ region }) => region);
     const twice = named
       .filter((region, index) => named.indexOf(region) !== index)
@@ -291,7 +374,6 @@ export function layoutProblems(layout: Layout): string[] {
     const strange = named
       .filter((region) => !regionsOf(layout.pattern).includes(region))
       .map((region) => `${region} is no region of ${layout.pattern}`);
-    const parts = componentProblems(arrangement);
     return [
       ...own.map((rule) => rule(arrangement, width)),
       ...nested,
@@ -299,7 +381,7 @@ export function layoutProblems(layout: Layout): string[] {
       ...twice,
       ...strange,
       ...besideProblems(arrangement),
-      ...parts,
+      ...componentProblems(arrangement),
     ]
       .filter((problem): problem is string => problem !== null)
       .map((problem) => `${width} px: ${problem}`);
@@ -364,6 +446,6 @@ function nestingProblems(pattern: LayoutPattern, arrangement: Arrangement<string
 /** Whether a layout names a part shown only while rows are selected. */
 export function needsSelectedCapture(layout: Layout): boolean {
   return layoutWidths(layout).some((width) =>
-    Object.values(arrangementAt(layout, width).nested ?? {}).some((part) => part?.when === 'selected'),
+    nestedParts(arrangementAt(layout, width)).some((part) => part.when === 'selected'),
   );
 }

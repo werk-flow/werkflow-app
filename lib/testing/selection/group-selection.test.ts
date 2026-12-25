@@ -282,6 +282,16 @@ test('a set file selects the group that loads its directory, also when the chang
   expect(select([closed])).not.toContain('audit:visual');
 });
 
+test('a page file of the drift guard selects a group that reads its layout, a new or deleted one too', () => {
+  const page = 'lib/testing/drift/converted/admin-anlagen.json';
+  const references = browser(VISUAL, 'release-only', ['*'], ['lib/testing/drift/converted.ts']);
+  const input = { mode: 'change', changedFiles: [page], unresolvedGroupIds: [] } as const;
+  expect(groupSelections({ ...input, groups: [references] }).get(VISUAL)).toEqual({
+    reason: 'Test execution dependency changed',
+    changedFiles: [page],
+  });
+});
+
 test('a browser pass counts only when it ran on the current content of the files that selected it', () => {
   const then = { 'lib/calendar/a.ts': '1', 'lib/inventory/b.ts': '1', 'tests/golden/p1-24a.spec.ts': '1' };
   const selection = { reason: 'Declared scope: planning', changedFiles: ['lib/calendar/a.ts'] };
