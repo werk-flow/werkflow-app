@@ -54,7 +54,7 @@ export default async function InvoicesPage({
           messageTemplate="Der Entwurf für „{name}“ wurde gelöscht."
         />
       </Suspense>
-      <Suspense fallback={<InvoicesListSkeleton isAdmin={isAdmin} />}>
+      <Suspense fallback={<InvoicesListSkeleton />}>
         <InvoicesData data={data} isAdmin={isAdmin} />
       </Suspense>
     </ListPage>

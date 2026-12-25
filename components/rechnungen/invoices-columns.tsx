@@ -37,7 +37,7 @@ export function InvoiceResults({
   search,
   ...content
 }: Pick<Content, 'results' | 'resetKey' | 'pagination'> & {
-  figures: ReactElement | null;
+  figures?: ReactElement | null;
   waitingCount?: number;
   tabs: { loading: true } | { value: InvoiceTab; onChange: (value: InvoiceTab) => void };
   search: { loading: true } | { value: string; onChange: (value: string) => void };
@@ -71,17 +71,9 @@ export function InvoiceResults({
   );
 }
 
-export function WaitingInvoicesSkeleton() {
-  return (
-    <Skeleton className="rounded-lg py-3">
-      <div className="h-5" />
-      <div className="h-5 sm:hidden" />
-    </Skeleton>
-  );
-}
-
-export function InvoiceRowsSkeleton() {
-  return (
+/** Most lists have no invoice waiting for release, so the admin's line about them has no placeholder. */
+export function InvoicesListSkeleton() {
+  const rows = (
     <div role="status" aria-label="Rechnungen werden geladen">
       <ListPageRows composed>
         {Array.from({ length: 8 }, (_, index) => (
@@ -101,5 +93,12 @@ export function InvoiceRowsSkeleton() {
         </Table>
       </div>
     </div>
+  );
+  return (
+    <InvoiceResults
+      tabs={{ loading: true }}
+      search={{ loading: true }}
+      results={{ kind: 'loading', skeleton: rows }}
+    />
   );
 }
