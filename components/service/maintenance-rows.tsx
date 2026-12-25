@@ -11,11 +11,14 @@ export type MaintenanceColumn = SkeletonColumn & { width?: string; className: 'm
 
 const RECORD_NUMBER = /(\p{Lu}+(?:-\d+)+)/u;
 
-/** Text from the server with its record numbers („AUF-2037-102“) kept whole where the line breaks. */
+/**
+ * Text from the server with its record numbers („AUF-2037-102“) kept whole where the line breaks. Only a
+ * number longer than the whole line breaks itself.
+ */
 export function RecordText({ children }: { children: string | null }): ReactNode {
   return children?.split(RECORD_NUMBER).map((part, index) =>
     RECORD_NUMBER.test(part) ? (
-      <span key={index} className="whitespace-nowrap">
+      <span key={index} className="inline-block max-w-full">
         {part}
       </span>
     ) : (

@@ -61,8 +61,10 @@ type BillingRowProps = {
   unconfirmed: boolean;
 };
 
-const visitTitle = (row: MaintenanceBillingRow) => `${row.job_number} · ${formatGermanDate(row.visit_day)}`;
-const visitCustomer = (row: MaintenanceBillingRow) => `${row.client_name} · ${row.site_name}`;
+/** The facts of one line; a job without a customer, say, leaves its part out. */
+const joined = (...facts: Array<string | null>) => facts.filter(Boolean).join(' · ');
+const visitTitle = (row: MaintenanceBillingRow) => joined(row.job_number, formatGermanDate(row.visit_day));
+const visitCustomer = (row: MaintenanceBillingRow) => joined(row.client_name, row.site_name);
 const reportState = (row: MaintenanceBillingRow) =>
   `Servicebericht ${row.has_report ? 'abgelegt' : 'noch nicht abgelegt'}`;
 
@@ -87,8 +89,12 @@ function SettlementFacts({ row }: Pick<BillingRowProps, 'row'>) {
         <p>
           <RecordText>
             {row.decision_kind === 'in_sykasoft_abgerechnet'
-              ? `In Sykasoft abgerechnet${row.sykasoft_number ? ` · ${row.sykasoft_number}` : ''} · ${formatGermanDate(row.billing_day, { empty: 'Nicht erfasst' })}`
-              : `Nicht abzurechnen · ${row.reason}`}
+              ? joined(
+                  'In Sykasoft abgerechnet',
+                  row.sykasoft_number,
+                  formatGermanDate(row.billing_day, { empty: 'Nicht erfasst' }),
+                )
+              : joined('Nicht abzurechnen', row.reason)}
           </RecordText>
         </p>
       )}
@@ -155,7 +161,7 @@ function StackedBillingRow({ row, onAction, unconfirmed }: BillingRowProps) {
           <div className="min-w-0 space-y-0.5 wrap-anywhere">
             <p>{visitCustomer(row)}</p>
             <p>
-              <RecordText>{`${row.equipment || 'Anlage nicht erfasst'} · ${row.plans ?? ''}`}</RecordText>
+              <RecordText>{joined(row.equipment || 'Anlage nicht erfasst', row.plans)}</RecordText>
             </p>
             <p>{reportState(row)}</p>
           </div>

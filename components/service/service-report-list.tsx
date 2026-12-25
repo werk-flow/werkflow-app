@@ -60,7 +60,7 @@ function VisitSite({ visit }: { visit: CompletedVisit }): ReactElement {
         {visit.jobNumber && (
           <>
             {' · '}
-            <span className="whitespace-nowrap">Auftrag {visit.jobNumber}</span>
+            <span className="inline-block max-w-full">Auftrag {visit.jobNumber}</span>
           </>
         )}
       </span>

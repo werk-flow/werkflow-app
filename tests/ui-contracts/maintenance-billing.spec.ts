@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { billingQuerySchema } from '@/lib/maintenance/billing-types';
+import { billingQuerySchema, type MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
 import { typeIntoDatePickerById, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -11,6 +11,7 @@ async function openBillingFixture(
   page: Page,
   fixture: Window['uiContractFixture'],
   answered: Promise<void> = Promise.resolve(),
+  changed: Partial<MaintenanceBillingRow> = {},
 ) {
   await page.route('http://localhost/api/background-read?**', async (route) => {
     await answered;
@@ -21,6 +22,7 @@ async function openBillingFixture(
       (includeRows) => window.maintenanceBillingAccess.read(includeRows),
       query.includeRows,
     );
+    if (result.success) result.page.rows = result.page.rows.map((row) => ({ ...row, ...changed }));
     await route.fulfill({
       status: result.success ? 200 : result.error === 'load_failed' ? 500 : 403,
       json: result,
@@ -161,6 +163,40 @@ test('the billing table keeps its headers where they are when the rows arrive, a
   for (const text of ['ANL-2037-1', 'Erledigt', 'In Sykasoft abgerechnet', 'Nicht abrechnen'])
     expect(Math.abs((await middle(text)) - number), `„${text}“ left the row's first line`).toBeLessThan(2);
 });
+
+for (const [screen, width] of [
+  ['phone', 375],
+  ['desktop', 1280],
+] as const)
+  test(`on the ${screen} a visit without customer and number names what it has, and a long number stays in its row`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const changed: Partial<MaintenanceBillingRow> = { client_name: null, job_number: null, plans: null };
+    await openBillingFixture(page, 'maintenance-billing', undefined, changed);
+    const row = shownRow(page);
+    await expect(row.getByText('12.11.2037', { exact: true })).toBeVisible();
+    await expect(row.getByText('Heizzentrale', { exact: true })).toBeVisible();
+    await expect(row).not.toContainText('null');
+    await row.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
+    await expect(
+      page.getByRole('dialog').getByText('Wartungsbesuch. Die Entscheidung bleibt im Verlauf erhalten.'),
+    ).toBeVisible();
+
+    // A job number is typed by hand and up to 100 characters long.
+    changed.job_number = `AUF-${'2037'.repeat(24)}`;
+    changed.equipment = `ANL-${'2037'.repeat(24)}`;
+    await openBillingFixture(page, 'maintenance-billing', undefined, changed);
+    await expect(row).toContainText(changed.job_number);
+    const overflow = await row.evaluate(
+      (element) =>
+        [element, ...element.querySelectorAll('td, p, span')].filter((part) => {
+          const cell = part.closest('td') ?? element;
+          return part.getBoundingClientRect().right > cell.getBoundingClientRect().right + 1;
+        }).length,
+    );
+    expect(overflow, 'a long number left its row or cell').toBe(0);
+  });
 
 test('a route 403 for an organization change discards billing details while a transient read failure retains the stale page', async ({
   page,

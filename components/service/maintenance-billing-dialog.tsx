@@ -215,7 +215,7 @@ export function MaintenanceBillingDialog(props: BillingDialogProps) {
         if (!open) onClose();
       }}
       title={labels[target.kind]}
-      description={`Wartungsbesuch ${target.row.job_number}. Die Entscheidung bleibt im Verlauf erhalten.`}
+      description={`${['Wartungsbesuch', target.row.job_number].filter(Boolean).join(' ')}. Die Entscheidung bleibt im Verlauf erhalten.`}
       showDescriptionOnPhone
       size="form"
       state={{
