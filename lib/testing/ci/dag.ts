@@ -220,9 +220,9 @@ const HOST_STEPS: readonly PrepareStep[] = ['siblings', 'approval'];
 /**
  * The Fast groups that read outside the tested tree: docs:check reads the sibling clones and the
  * decision records' published history, migrations:order the base's migrations and the open pull
- * requests'. Only Fast runs them, on the host alone.
+ * requests', and the text tests diff against the base commit. Only Fast runs them, on the host alone.
  */
-export const HOST_GROUPS: readonly string[] = ['static:docs', 'static:migration-order'];
+export const HOST_GROUPS: readonly string[] = ['static:docs', 'static:migration-order', 'step:text-tests'];
 
 /** The unit group, which both parts of Fast run: each its own files of it (partUnitFiles). */
 const SPLIT_GROUP = 'unit:all';

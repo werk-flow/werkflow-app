@@ -418,6 +418,39 @@ for (const [error, expected] of [
   assert.deepEqual(await replayBoth(refused), { operationId: refused.operationId, ...expected });
 }
 
+// A device whose clock is wrong: its `sentAt` reaches the database function as sent, and every event
+// of the batch names that clock, whichever way the clock is off. A right clock is recorded.
+const RECEIVED_AT = Date.parse('2026-11-09T12:00:00.000Z');
+world.rpc = ({ name, args }) => {
+  assert.equal(name, 'transition_time_activity');
+  const skewMs = Date.parse(z.string().parse(args.p_sent_at)) - RECEIVED_AT;
+  return Math.abs(skewMs) > 5 * 60_000
+    ? { data: null, error: { message: 'time_transition_device_clock_wrong' } }
+    : { data: ended, error: null };
+};
+for (const [deviceTime, expected] of [
+  ['2026-11-09T11:30:00.000Z', { outcome: 'conflict', code: 'device_clock_wrong' }],
+  ['2026-11-09T13:00:00.000Z', { outcome: 'conflict', code: 'device_clock_wrong' }],
+  [
+    '2026-11-09T12:01:00.000Z',
+    {
+      outcome: 'accepted',
+      code: 'accepted',
+      state: { sessionId: ownSessionId, segmentId: null, version: 3 },
+    },
+  ],
+] as const) {
+  const events = [operation({ sentAt: deviceTime }), operation({ sentAt: deviceTime })];
+  const answer = await POST(cookieRequest({ operations: events }));
+  assert.deepEqual(await answer.json(), {
+    results: events.map(({ operationId }) => ({ operationId, ...expected })),
+  });
+}
+world.rpc = ({ name }) => {
+  assert.equal(name, 'transition_time_activity');
+  return transitionAnswer;
+};
+
 // A start or switch onto a job the office blocked while the phone was offline is a
 // conflict the office resolves, never a retry: the rest of the batch still runs.
 world.rpcCalls.length = 0;

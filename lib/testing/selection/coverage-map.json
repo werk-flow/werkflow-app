@@ -845,7 +845,7 @@
         {
           "file": "tests/audit/wave-1/a3-personal.spec.ts",
           "kind": "browser",
-          "description": "new:A3-R01 — planned, invited, active and exited rows carry their status badges",
+          "description": "new:A3-R01 — planned, invited and exited rows carry their status badges, an active member's row carries neither",
           "titles": [
             "A3-R01"
           ]
@@ -898,7 +898,7 @@
           ]
         }
       ],
-      "clauses": "Personalakte ohne Zugang; „Zugang einladen\" verknüpft; Entfernen ⇒ „Ausgeschieden\"; Status-Badges\nGolden beweist Einladung ohne Duplikat und den Erhalt der ausgeschiedenen Akte. `A3-R01` ergänzt die sechs Kombinationen aus Geplant/Aktiv/Ausgeschieden und Mit Zugang/Eingeladen/Ohne Zugang; bestehende Mitgliederzeilen erhielten die fehlenden sichtbaren Badges.",
+      "clauses": "Personalakte ohne Zugang; „Zugang einladen\" verknüpft; Entfernen ⇒ „Ausgeschieden\"; Status-Badges\nGolden beweist Einladung ohne Duplikat und den Erhalt der ausgeschiedenen Akte. `A3-R01` ergänzt die sechs Kombinationen aus Geplant/Aktiv/Ausgeschieden und Mit Zugang/Eingeladen/Ohne Zugang; eine Mitgliederzeile zeigt den Beschäftigungsstatus nur, wenn er nicht „Aktiv\" ist, und keinen Login-Status.",
       "review": {
         "kind": "assertions-reviewed",
         "rationale": "Reviewed as row A3-02 of the retired Wave 1 audit ledger; the ledger file is in Git history."

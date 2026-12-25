@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import {
   activityCorrectsTimeOnly,
+  canChooseEntryCorrectionKind,
   correctionSource,
   correctsTimeOnly,
   entryCorrectionSource,
@@ -111,3 +112,32 @@ test('The Verlauf corrects only the time of a Pause of an approved correction', 
     activityCorrectsTimeOnly('break', { ...at('break_start'), correctionApplicationId: undefined }),
   ).toBe(false);
 });
+
+// werk-flow/werkflow-planning#1190: a split keeps the recorded start and end, and each of its two
+// pieces may stay open for 24 hours, or for the whole 25-hour day of the autumn clock change.
+test.each([
+  ['24 hours', '2026-09-08T06:00:00.000Z', '2026-09-09T06:00:00.000Z', true],
+  ['48 hours', '2026-09-08T06:00:00.000Z', '2026-09-10T06:00:00.000Z', true],
+  ['a minute more', '2026-09-08T06:00:00.000Z', '2026-09-10T06:01:00.000Z', false],
+  ['72 hours', '2026-09-08T06:00:00.000Z', '2026-09-11T06:00:00.000Z', false],
+  // From 00:30 on that day to 23:50 on the next one: 24.5 hours until midnight, and 23:50 after it.
+  [
+    '48 hours and 20 minutes from the 25-hour day',
+    '2026-10-24T22:30:00.000Z',
+    '2026-10-26T22:50:00.000Z',
+    true,
+  ],
+])(
+  'Live work of %s offers a split only when both pieces can be short enough',
+  (_name, from, to, isOffered) => {
+    const live: TimeEntry = { ...entry, correctionApplicationId: undefined, sourceKind: 'canonical_segment' };
+    const start = { ...live, timestamp: from };
+    const interval = {
+      start,
+      end: { ...live, entryType: 'clock_out' as const, timestamp: to },
+      canDelete: true,
+      canReassign: true,
+    };
+    expect(canChooseEntryCorrectionKind(start, interval, false, 'split')).toBe(isOffered);
+  },
+);

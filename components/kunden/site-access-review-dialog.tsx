@@ -3,18 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useState, type ReactElement } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -81,7 +72,8 @@ type AcceptRunner = Runner<AcceptInput>;
 const REREAD_ON = new Set(['proposal_changed', 'site_changed']);
 type RejectRunner = Runner<{ proposalId: string; revision: number; reason: string }>;
 
-function initialContactChoice(review: SiteAccessReview): string {
+function initialContactChoice(review: SiteAccessReview | null): string {
+  if (!review) return '';
   if (review.accessContacts.length === 0) return NEW_CONTACT;
   // One Zugangskontakt is the one the worker corrects; with several the office chooses.
   return review.accessContacts.length === 1 ? (review.accessContacts[0]?.id ?? '') : '';
@@ -92,13 +84,14 @@ function initialContactChoice(review: SiteAccessReview): string {
  * revision: a replacement starts them anew, while the review's failure notice
  * stays and says why the review changed.
  */
-function useRevisionInput(review: SiteAccessReview) {
-  const [choiceRevision, setChoiceRevision] = useState(review.revision);
+function useRevisionInput(review: SiteAccessReview | null) {
+  const revision = review?.revision;
+  const [choiceRevision, setChoiceRevision] = useState(revision);
   const [contactChoice, setContactChoice] = useState(() => initialContactChoice(review));
   const [reason, setReason] = useState('');
   const [attempted, setAttempted] = useState(false);
-  if (choiceRevision !== review.revision) {
-    setChoiceRevision(review.revision);
+  if (choiceRevision !== revision) {
+    setChoiceRevision(revision);
     setContactChoice(initialContactChoice(review));
     setReason('');
     setAttempted(false);
@@ -130,9 +123,9 @@ function acceptInput(review: SiteAccessReview, contactChoice: string): AcceptInp
   };
 }
 
-/** The review's state and its submit: accept with the chosen contact, or reject with a reason. */
+/** The review's state and its submit: accept with the chosen contact, or reject with a reason. Null decides nothing. */
 function useSiteAccessDecision(
-  review: SiteAccessReview,
+  review: SiteAccessReview | null,
   accept: AcceptRunner,
   reject: RejectRunner,
   onClose: () => void,
@@ -144,6 +137,7 @@ function useSiteAccessDecision(
     useRevisionInput(review);
   const [failure, setFailure] = useState<string | null>(null);
   const contactChoiceError =
+    review !== null &&
     review.values.contactName !== '' &&
     contactChoice !== NEW_CONTACT &&
     !review.accessContacts.some((contact) => contact.id === contactChoice)
@@ -166,8 +160,8 @@ function useSiteAccessDecision(
     })();
   };
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
+    if (!review) return;
     setAttempted(true);
     if (mode === 'reject') {
       if (focusFirstInvalidField({ [REASON_ID]: reasonError })) return;
@@ -214,86 +208,75 @@ export function SiteAccessReviewDialog({
   const review = read !== 'failed' && read.state === 'open' ? read.review : null;
   const accept = useServerAction(acceptSiteAccessProposal);
   const reject = useServerAction(rejectSiteAccessProposal);
-  const pending = accept.isPending || reject.isPending;
+  const close = () => onOpenChange(false);
+  const decision = useSiteAccessDecision(review, accept, reject, close);
+  const reviewing = decision.mode === 'review';
   const title = review ? `Zugang zu ${review.siteName} prüfen` : 'Zugangshinweis';
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={pending}>
-      <DialogContent size={review ? 'lg' : 'md'}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {review
-              ? `${review.proposerName} hat am ${formatGermanDate(review.proposedAt)} beim Auftrag ${review.jobNumber ? `${review.jobNumber} ` : ''}„${review.jobTitle}“ einen anderen Zugang gemeldet.`
-              : read === 'failed'
-                ? 'Der Zugangshinweis konnte gerade nicht geladen werden. Öffne ihn in einem Moment erneut aus den Aufgaben.'
-                : 'Dieser Zugangshinweis ist schon entschieden.'}
-          </DialogDescription>
-        </DialogHeader>
-        {review ? (
-          <SiteAccessReviewForm
-            review={review}
-            accept={accept}
-            reject={reject}
-            onClose={() => onOpenChange(false)}
-          />
-        ) : (
-          <DialogFooter>
-            <Button type="button" onClick={() => onOpenChange(false)}>
-              Schließen
-            </Button>
-          </DialogFooter>
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={
+        review
+          ? `${review.proposerName} hat am ${formatGermanDate(review.proposedAt)} beim Auftrag ${review.jobNumber ? `${review.jobNumber} ` : ''}„${review.jobTitle}“ einen anderen Zugang gemeldet.`
+          : read === 'failed'
+            ? 'Gemeldeter Zugang zu einem Einsatzort.'
+            : 'Dieser Zugangshinweis ist schon entschieden.'
+      }
+      showDescriptionOnPhone
+      size={review ? 'form' : 'md'}
+      state={
+        review
+          ? {
+              kind: 'form',
+              cancel: false,
+              secondaryAction: reviewing
+                ? { label: 'Ablehnen', onClick: () => decision.switchMode('reject') }
+                : { label: 'Zurück', variant: 'ghost', onClick: () => decision.switchMode('review') },
+              form: {
+                kind: 'ready',
+                onSubmit: decision.submit,
+                submit: {
+                  label: reviewing ? 'Übernehmen' : 'Ablehnen',
+                  pending: accept.isPending || reject.isPending,
+                },
+                error: decision.failure,
+                sections: reviewSections(review, decision),
+              },
+            }
+          : {
+              kind: 'ready',
+              content: read === 'failed' && (
+                <RegionLoadError title="Der Zugangshinweis konnte gerade nicht geladen werden">
+                  Öffne ihn in einem Moment erneut aus den Aufgaben.
+                </RegionLoadError>
+              ),
+              secondaryActions: [{ label: 'Schließen', onClick: close }],
+            }
+      }
+    />
   );
 }
 
-function SiteAccessReviewForm({
-  review,
-  accept,
-  reject,
-  onClose,
-}: {
-  review: SiteAccessReview;
-  accept: AcceptRunner;
-  reject: RejectRunner;
-  onClose: () => void;
-}): ReactElement {
-  const decision = useSiteAccessDecision(review, accept, reject, onClose);
-  const pending = accept.isPending || reject.isPending;
-  return (
-    <form onSubmit={decision.submit} className="contents" noValidate>
-      <DialogBody className="space-y-4 py-1 text-sm wrap-anywhere">
-        {review.siteAddress && <p className="text-muted-foreground">{review.siteAddress}</p>}
-        <ProposedContact review={review} decision={decision} />
-        <ProposedAccessNotes review={review} />
-        {decision.mode === 'reject' && (
-          <Field
-            label="Begründung"
-            htmlFor={REASON_ID}
-            required
-            description={`${review.proposerName} sieht die Begründung beim Auftrag. Der gemeldete Kontakt wird nicht gespeichert.`}
-            error={decision.reasonError}
-          >
-            <Textarea
-              value={decision.reason}
-              onChange={(event) => decision.setReason(event.target.value)}
-              maxLength={SITE_ACCESS_LIMITS.reason}
-              rows={3}
-            />
-          </Field>
-        )}
-        <ErrorText>{decision.failure}</ErrorText>
-      </DialogBody>
-      <ReviewFooter
-        mode={decision.mode}
-        onSwitch={decision.switchMode}
-        pending={pending}
-        acceptPending={accept.isPending}
-        rejectPending={reject.isPending}
-      />
-    </form>
-  );
+type Decision = ReturnType<typeof useSiteAccessDecision>;
+
+/** What the worker reported, and what the office answers it with. A part without a value is left out. */
+function reviewSections(review: SiteAccessReview, decision: Decision) {
+  return [
+    ...(review.siteAddress
+      ? [{ fields: <p className="text-sm wrap-anywhere text-muted-foreground">{review.siteAddress}</p> }]
+      : []),
+    ...(review.values.contactName
+      ? [{ title: 'Zugangskontakt', fields: <ProposedContact review={review} decision={decision} /> }]
+      : []),
+    ...(review.values.accessNotes
+      ? [{ title: 'Zugangshinweis', fields: <ProposedAccessNotes review={review} /> }]
+      : []),
+    ...(decision.mode === 'reject'
+      ? [{ fields: <RejectionReason proposerName={review.proposerName} decision={decision} /> }]
+      : []),
+  ];
 }
 
 /** The proposed Zugangskontakt and, while reviewing, which contact it becomes. */
@@ -302,22 +285,25 @@ function ProposedContact({
   decision,
 }: {
   review: SiteAccessReview;
-  decision: ReturnType<typeof useSiteAccessDecision>;
-}): ReactElement | null {
+  decision: Decision;
+}): ReactElement {
   const { values } = review;
-  if (values.contactName === '') return null;
   return (
-    <section className="space-y-2" aria-labelledby="site-access-contact-heading">
-      <h3 id="site-access-contact-heading" className="font-medium">
-        Zugangskontakt
-      </h3>
-      <p>
-        {values.contactName}
-        {values.contactPhone ? ` · ${values.contactPhone}` : ''}
-      </p>
-      {values.contactNote && <p className="text-muted-foreground">{values.contactNote}</p>}
+    <>
+      <div className="space-y-1 text-sm wrap-anywhere">
+        <p>
+          {values.contactName}
+          {values.contactPhone ? ` · ${values.contactPhone}` : ''}
+        </p>
+        {values.contactNote && <p className="text-muted-foreground">{values.contactNote}</p>}
+      </div>
       {decision.mode === 'review' && (
-        <Field label="Speichern als" htmlFor={CONTACT_CHOICE_ID} error={decision.contactChoiceError}>
+        <Field
+          density="form"
+          label="Speichern als"
+          htmlFor={CONTACT_CHOICE_ID}
+          error={decision.contactChoiceError}
+        >
           {/* Every Zugangskontakt of the Einsatzort, searchable: any of them can be corrected. */}
           <SearchableSelect
             id={CONTACT_CHOICE_ID}
@@ -332,7 +318,7 @@ function ProposedContact({
       {decision.mode === 'review' && (
         <ReplacedContactNote review={review} contactChoice={decision.contactChoice} />
       )}
-    </section>
+    </>
   );
 }
 
@@ -347,55 +333,46 @@ function ReplacedContactNote({
   const chosen = review.accessContacts.find((contact) => contact.id === contactChoice);
   if (!chosen || review.values.contactNote === '') return null;
   return (
-    <p className="text-muted-foreground">
+    <p className="text-sm wrap-anywhere text-muted-foreground">
       {chosen.notes ? `Bisheriger Hinweis zur Person: ${chosen.notes}` : 'Bisher ohne Hinweis zur Person.'}
     </p>
   );
 }
 
 /** The proposed access notes beside the Einsatzort's current ones. */
-function ProposedAccessNotes({ review }: { review: SiteAccessReview }): ReactElement | null {
-  if (review.values.accessNotes === '') return null;
+function ProposedAccessNotes({ review }: { review: SiteAccessReview }): ReactElement {
   return (
-    <section className="space-y-1" aria-labelledby="site-access-notes-heading">
-      <h3 id="site-access-notes-heading" className="font-medium">
-        Zugangshinweis
-      </h3>
+    <div className="space-y-1 text-sm wrap-anywhere">
       <p className="text-muted-foreground">
         {review.currentAccessNotes ? `Bisher: ${review.currentAccessNotes}` : 'Bisher ohne Zugangshinweis.'}
       </p>
       <p className="whitespace-pre-wrap">Neu: {review.values.accessNotes}</p>
-    </section>
+    </div>
   );
 }
 
-function ReviewFooter({
-  mode,
-  onSwitch,
-  pending,
-  acceptPending,
-  rejectPending,
+function RejectionReason({
+  proposerName,
+  decision,
 }: {
-  mode: 'review' | 'reject';
-  onSwitch: (next: 'review' | 'reject') => void;
-  pending: boolean;
-  acceptPending: boolean;
-  rejectPending: boolean;
+  proposerName: string;
+  decision: Decision;
 }): ReactElement {
-  const submitPending = mode === 'review' ? acceptPending : rejectPending;
   return (
-    <DialogFooter>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={pending}
-        onClick={() => onSwitch(mode === 'review' ? 'reject' : 'review')}
-      >
-        {mode === 'review' ? 'Ablehnen' : 'Zurück'}
-      </Button>
-      <Button type="submit" pending={submitPending} disabled={pending}>
-        {mode === 'review' ? 'Übernehmen' : 'Ablehnen'}
-      </Button>
-    </DialogFooter>
+    <Field
+      density="form"
+      label="Begründung"
+      htmlFor={REASON_ID}
+      required
+      description={`${proposerName} sieht die Begründung beim Auftrag. Der gemeldete Kontakt wird nicht gespeichert.`}
+      error={decision.reasonError}
+    >
+      <Textarea
+        value={decision.reason}
+        onChange={(event) => decision.setReason(event.target.value)}
+        maxLength={SITE_ACCESS_LIMITS.reason}
+        rows={3}
+      />
+    </Field>
   );
 }

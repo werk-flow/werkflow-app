@@ -184,12 +184,16 @@ test.each([
   [429, 'rate_limited', 19],
   [429, 'member_limit_reached', 60],
   [429, 'limit_reached', 75],
+  [503, 'service_unavailable', 120],
 ] as const)(
   'Boat %i %s holds the head before a fresh capacity and price check',
   async (status, code, seconds) => {
     const run = queue();
     run.state.refusals.push(
-      Response.json({ error: { code }, retryAfterSeconds: seconds === 60 ? 1 : seconds }, { status }),
+      Response.json(
+        { error: { code }, retryAfterSeconds: seconds === 60 || seconds === 120 ? 1 : seconds },
+        { status },
+      ),
     );
     await run.start();
     expect(run.starts()).toBe(2);
