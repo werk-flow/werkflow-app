@@ -82,6 +82,9 @@ revoke all on function app_private.free_document_name(uuid, uuid, text)
 
 -- The five functions keep their signature, grants and refusals. Each stores
 -- the free name and looks again only when another document took it meanwhile.
+-- Lock order: a function locks its document first, by id or by row (a copy its
+-- source), and
+-- only then waits for a name at the unique index. The lookups take no lock.
 
 create or replace function public.finalize_document_upload(
   p_actor_id uuid,
@@ -437,6 +440,11 @@ declare
   v_display_name text;
   v_constraint text;
 begin
+  -- A repeat that arrives before the first call committed waits here, and then
+  -- finds the operation and answers it as a replay
+  -- (werk-flow/werkflow-planning#1213). finalize_document_upload and a
+  -- permanent deletion take the same lock.
+  perform app_private.lock_document_id(p_document_id);
   result_id := app_private.p1_24_assert_replay(p_organization_id, p_operation_id, p_request_hash);
   if result_id is not null then return result_id; end if;
   self_health_upload := p_access_class = 'health_evidence'
