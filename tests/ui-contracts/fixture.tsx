@@ -16,7 +16,6 @@ import { PresentationFixture } from './presentation-fixture';
 import { SectionFixture } from './section-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
-import { ReturnFocusFixture } from './return-focus-fixture';
 import { FoundationPage, initializeFoundationPage } from './foundation-page';
 import { DriftFixture } from './drift-fixture';
 import { DriftLayoutFixture } from './drift-layout-fixture';
@@ -827,8 +826,6 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'focus' ? (
     <FocusFixture />
-  ) : window.uiContractFixture === 'return-focus' ? (
-    <ReturnFocusFixture />
   ) : window.uiContractFixture === 'form-read' ? (
     <main style={{ height: '100dvh' }}>
       <FormReadFixture />
