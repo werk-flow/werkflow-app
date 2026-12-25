@@ -24,6 +24,7 @@ import { clockStateTarget } from '../../../golden/support/browser-observation';
 import { fieldWorkPackReady } from '../lab-journeys';
 import { clockSheetAction, openClockSheet, settleLiveShell } from '../performance-steps';
 import { answerText } from './answers';
+import { logInstant } from './pace';
 import type { Person } from './people';
 
 // One real browser opens the app, clocks in and opens the day's job. Its requests become the plan
@@ -43,6 +44,8 @@ type Tracked = Omit<RecordedRequest, 'headers' | 'endedAt'> & { request: Request
 
 export type Recording = {
   plan: ReplayPlan;
+  /** When the page had come to rest; what the recorder itself asks afterwards is no part of the journey. */
+  endedAt: string;
   /** What each answer held of the person, in the plan's order. */
   facts: AnswerFacts[];
   /** Answers the browser kept nothing of, and what judges their replay instead. */
@@ -154,6 +157,7 @@ export async function recordJourney(input: {
     await expect(fieldWorkPackReady(page)).toBeVisible();
     await quiet();
 
+    const journeyEndedAt = logInstant();
     if (openedAt === null) throw new Error('The page opened no live channel.');
     const requests: RecordedRequest[] = [];
     const known = [person.userId, person.recordId, organizationId, ...person.jobIds, ...person.jobNumbers];
@@ -197,6 +201,7 @@ export async function recordJourney(input: {
     for (const cookie of cookies) person.cookies.set(cookie.name, cookie.value);
     return {
       plan: planReplay({ requests, stepStartedAt, channel: { openedAt, readyAt: readyAt ?? settledAt } }),
+      endedAt: journeyEndedAt,
       facts,
       lostAnswers,
       pageCookies: cookies

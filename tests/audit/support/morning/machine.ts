@@ -260,10 +260,9 @@ export async function databaseLog(since: string): Promise<string> {
   return run('sh', ['-c', 'exec docker logs --since "$1" "$2" 2>&1', 'log', since, DATABASE]);
 }
 
-export async function gatewayLog(since: string): Promise<string[]> {
-  return (
-    await run('sh', ['-c', 'exec docker logs --since "$1" "$2" 2>&1', 'log', since, service('kong')])
-  ).split('\n');
+export async function gatewayLog(since: string, until: string): Promise<string[]> {
+  const command = 'exec docker logs --since "$1" --until "$2" "$3" 2>&1';
+  return (await run('sh', ['-c', command, 'log', since, until, service('kong')])).split('\n');
 }
 
 /**

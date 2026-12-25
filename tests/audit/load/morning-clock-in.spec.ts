@@ -163,9 +163,9 @@ function journeyOf(world: TestWorld, person: Person, nextOrigin: () => string): 
 const failures = (journey: Journey): string[] =>
   journey.outcomes.flatMap(({ shape, failure }) => (failure ? [`${shape}: ${failure}`] : []));
 
-/** The gateway's requests since then, as method and path without ids. */
-async function backendRequests(since: string): Promise<string[]> {
-  return (await gatewayLog(since)).flatMap((line) => {
+/** The gateway's requests between the two, as method and path without ids. */
+async function backendRequests(since: string, until: string): Promise<string[]> {
+  return (await gatewayLog(since, until)).flatMap((line) => {
     const match = /"([A-Z]+) (\/[^ "]*) HTTP/.exec(line);
     return match?.[1] && match[2] ? [shapeOf(match[1], match[2].split('?')[0] ?? '')] : [];
   });
@@ -340,14 +340,14 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
     await record(present(warmUp, 'a warm-up person'));
     let since = logInstant();
     state.recording = await record(present(recorded, 'the recorded person'));
-    const browserRequests = await backendRequests(since);
+    const browserRequests = await backendRequests(since, state.recording.endedAt);
     save();
 
     const person = present(compared, 'the compared person');
     await startOver(world, [person]);
     since = logInstant();
     const journey = await journeyOf(world, person, () => origin);
-    const replayRequests = await backendRequests(since);
+    const replayRequests = await backendRequests(since, logInstant());
     const difference = {
       browser: browserRequests.length,
       replay: replayRequests.length,
