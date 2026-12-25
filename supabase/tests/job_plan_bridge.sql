@@ -1723,7 +1723,7 @@ declare
 begin
   foreach v_function in array array[
     'app_private.project_plan_onto_job(uuid, uuid, uuid, uuid[])',
-    'app_private.assert_visit_crew_unchanged(uuid, jsonb)',
+    'app_private.assert_visit_crew_unchanged(uuid, uuid, jsonb)',
     'public.create_planning_entry_materialized(uuid, uuid, jsonb, jsonb, jsonb, uuid, jsonb, text, jsonb, text, text)',
     'public.extend_planning_series_materialization(uuid, uuid, uuid, timestamp without time zone, jsonb, jsonb, jsonb, text, jsonb, text, text)',
     'public.reschedule_planning_series(uuid, uuid, uuid, integer, text, jsonb, jsonb, jsonb, jsonb, text, jsonb, text, text)',

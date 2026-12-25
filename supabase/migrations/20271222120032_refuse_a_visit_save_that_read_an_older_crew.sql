@@ -30,7 +30,9 @@
 -- after the save, whose projection takes the same lock, or the two wait for
 -- each other and PostgreSQL ends one. replace_job_assignments_with_assessment
 -- takes no job lock itself; its callers do, and job_plan_bridge.sql checks it.
-create function app_private.assert_visit_crew_unchanged(p_occurrence_id uuid, p_save jsonb)
+create function app_private.assert_visit_crew_unchanged(
+  p_organization_id uuid, p_occurrence_id uuid, p_save jsonb
+)
 returns void
 language plpgsql
 set search_path to ''
@@ -46,14 +48,14 @@ begin
 
   perform 1
   from public.planning_occurrence_assignments assignment
-  where assignment.occurrence_id = p_occurrence_id
+  where assignment.organization_id = p_organization_id and assignment.occurrence_id = p_occurrence_id
   order by assignment.id
   for update;
 
   if array(
     select assignment.employee_record_id
     from public.planning_occurrence_assignments assignment
-    where assignment.occurrence_id = p_occurrence_id
+    where assignment.organization_id = p_organization_id and assignment.occurrence_id = p_occurrence_id
     order by assignment.employee_record_id
   ) is distinct from array(
     select distinct expected.id::uuid
@@ -65,9 +67,9 @@ begin
 end;
 $$;
 
-revoke all on function app_private.assert_visit_crew_unchanged(uuid, jsonb)
+revoke all on function app_private.assert_visit_crew_unchanged(uuid, uuid, jsonb)
   from public, anon, authenticated, service_role;
-grant execute on function app_private.assert_visit_crew_unchanged(uuid, jsonb) to service_role;
+grant execute on function app_private.assert_visit_crew_unchanged(uuid, uuid, jsonb) to service_role;
 
 create or replace function public.update_planning_occurrence(
   p_organization_id uuid,
@@ -100,7 +102,7 @@ begin
 
   if not found then raise exception 'planning_occurrence_not_found'; end if;
   if v_before.version <> p_expected_version then raise exception 'stale_planning_occurrence'; end if;
-  perform app_private.assert_visit_crew_unchanged(p_occurrence_id, p_occurrence);
+  perform app_private.assert_visit_crew_unchanged(p_organization_id, p_occurrence_id, p_occurrence);
   if (v_before.start_at is not null and v_before.start_at <= now())
      or (v_before.start_date is not null and v_before.start_date <= (now() at time zone 'Europe/Berlin')::date) then
     raise exception 'started_planning_occurrence_immutable';
@@ -231,7 +233,7 @@ begin
   if v_selected.version <> p_expected_version then
     raise exception 'stale_planning_occurrence';
   end if;
-  perform app_private.assert_visit_crew_unchanged(p_occurrence_id, p_series);
+  perform app_private.assert_visit_crew_unchanged(p_organization_id, p_occurrence_id, p_series);
 
   select * into v_old_series
   from public.planning_series
