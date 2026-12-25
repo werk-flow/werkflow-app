@@ -1,4 +1,4 @@
-import { withVerificationReport } from '../lib/testing/runner/verification-lifecycle';
+import { PLANNED_GROUPS_FILE, withVerificationReport } from '../lib/testing/runner/verification-lifecycle';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -103,7 +103,11 @@ import {
 import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
 import { unavailableNotice } from '../lib/testing/boat/boat-unavailable';
 import { heldBackHere, verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
-import { localDriftNotice } from '../lib/testing/local-stack/migration-drift';
+import {
+  lacksTreeMigrations,
+  localDriftNotice,
+  readMigrationDrift,
+} from '../lib/testing/local-stack/migration-drift';
 import { localSchemaChangeRefusal } from '../lib/testing/local-stack/stack-sync';
 
 // A run goes to a Boat machine when this workstation has a Boat key (lib/testing/boat/verify-on-boat.ts).
@@ -409,15 +413,19 @@ async function main(): Promise<void> {
       return { ...entry, reusable };
     },
   );
-  // Without Boat the heavy groups never run here by default; they are recorded blocked.
+  // Without Boat the heavy groups, and SQL groups the stack cannot answer, never run here by default; they are recorded blocked.
+  const stackLacksMigration =
+    boatUnavailable !== undefined && lacksTreeMigrations(readMigrationDrift(repository));
   const heldBack = new Set(
     boatUnavailable === undefined
       ? []
       : planning
-          .filter((entry) => !entry.reusable && heldBackHere(entry.group.id, options.untimed))
+          .filter(
+            (entry) => !entry.reusable && heldBackHere(entry.group.id, options.untimed, stackLacksMigration),
+          )
           .map((entry) => entry.group.id),
   );
-  const heldBackReason = `Boat was unavailable (${boatUnavailable ?? ''}), and a heavy group never runs on this workstation by default. Run it on Boat, or here with WERKFLOW_VERIFY_LOCAL=1.`;
+  const heldBackReason = `Boat was unavailable (${boatUnavailable ?? ''}), and this group does not run on this workstation by default. Run it on Boat, or here with WERKFLOW_VERIFY_LOCAL=1.`;
   const freshBrowserEntries = planning.filter(
     (entry) => !entry.reusable && BROWSER_KINDS.has(entry.group.kind) && !heldBack.has(entry.group.id),
   );
@@ -450,11 +458,13 @@ async function main(): Promise<void> {
       `${entry.reusable ? 'REUSE' : 'RUN  '} ${entry.group.id} | ${automatic ? (selections.get(entry.group.id)?.reason ?? 'Explicit selection') : 'Explicit selection'} | ${entry.inputs.length} proof inputs | ${proof}`,
     );
   }
-  // Every worktree shares one local stack; a local plan that reads it names any migration drift first.
+  // Every worktree shares one local stack; a local plan that reads it, or that waits for Boat because
+  // the stack lacks a migration, names any migration drift first.
   const fresh = planning
     .filter((entry) => !entry.reusable && !heldBack.has(entry.group.id))
     .map((entry) => entry.group.id);
-  const drift = options.target === 'local' ? localDriftNotice(repository, fresh) : undefined;
+  const reading = stackLacksMigration ? [...fresh, ...heldBack] : fresh;
+  const drift = options.target === 'local' ? localDriftNotice(repository, reading) : undefined;
   if (drift) console.log(`[verify] ${drift}`);
   // A schema change committed outside the sync is invisible to the ledger: no local plan reads that stack.
   const altered = options.target === 'local' ? localSchemaChangeRefusal(fresh) : undefined;
@@ -597,13 +607,16 @@ async function main(): Promise<void> {
       // 2026-10-23 every copy carried its report's whole snapshot, and one plan's report grew to 39 MB.
       writeJsonAtomically(resolve(directory, 'report.json'), reportSchema.parse(report));
     };
+    const plannedGroups = planning.map((entry) => ({
+      groupId: entry.group.id,
+      fingerprint: entry.fingerprint,
+      logPath: resolve(directory, `${entry.group.id.replaceAll(':', '-')}.log`),
+    }));
+    // A Boat run that is given up reads it to record its unfinished groups (lib/testing/boat/finished-groups.ts).
+    writeJsonAtomically(resolve(directory, PLANNED_GROUPS_FILE), plannedGroups);
     await withVerificationReport({
       report,
-      groups: planning.map((entry) => ({
-        groupId: entry.group.id,
-        fingerprint: entry.fingerprint,
-        logPath: resolve(directory, `${entry.group.id.replaceAll(':', '-')}.log`),
-      })),
+      groups: plannedGroups,
       publish,
       run: async (signal) => {
         // The shared work of a browser run happens once here: the server and backend preflight, one
@@ -948,7 +961,7 @@ async function main(): Promise<void> {
   // The run's last line, after the summary and the archive pruning.
   if (heldBack.size)
     console.log(
-      `[verify] NOT A PASS: ${heldBack.size} heavy groups did not run because Boat was unavailable (${boatUnavailable ?? ''}). See the block after the plan.`,
+      `[verify] NOT A PASS: ${heldBack.size} groups did not run because Boat was unavailable (${boatUnavailable ?? ''}). See the block after the plan.`,
     );
 }
 

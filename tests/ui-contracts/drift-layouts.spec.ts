@@ -1264,6 +1264,38 @@ test.describe('list with a current result', () => {
     await expect(vacation).toHaveAttribute('aria-current', 'true');
   });
 
+  for (const width of [1280, 1920])
+    test(`a list that changes keeps the previewed row at ${width}`, async ({ page }) => {
+      await openSplit(page, width, 'ready');
+      const rows = page.getByRole('main').locator('[data-slot="list-row"]');
+      const detail = page.getByRole('complementary');
+      const show = (kinds: string[]) => page.evaluate((next) => window.showListTasks?.(next), kinds);
+      const expectPreview = async (kind: string, title: string) => {
+        await expect(detail.getByRole('heading', { name: title })).toBeVisible();
+        await expect(page.getByRole('main').locator('[aria-current=true]')).toHaveCount(1);
+        await expect(rows.filter({ hasText: kind })).toHaveAttribute('aria-current', 'true');
+      };
+      await expectPreview('Urlaubsantrag', inboxTitle);
+      await show(['Notfall', 'Urlaubsantrag', 'Übergabe prüfen', 'Neue Anfrage']);
+      await expect(rows).toHaveCount(4);
+      await expectPreview('Urlaubsantrag', inboxTitle);
+      // The row that takes the place of a finished one follows, never the first row or an empty pane.
+      await rows.filter({ hasText: 'Übergabe prüfen' }).focus();
+      await expectPreview('Übergabe prüfen', 'Heizungsanlage prüfen');
+      await show(['Notfall', 'Urlaubsantrag', 'Neue Anfrage']);
+      await expectPreview('Neue Anfrage', 'Rückruf vereinbaren');
+      // The last row has no successor, so the row before it follows.
+      await show(['Notfall', 'Urlaubsantrag']);
+      await expectPreview('Urlaubsantrag', inboxTitle);
+      // Hover chooses too, and a new filter starts at its first row although the chosen one is still listed.
+      await show(['Notfall', 'Urlaubsantrag', 'Neue Anfrage']);
+      await rows.filter({ hasText: 'Neue Anfrage' }).hover();
+      await expectPreview('Neue Anfrage', 'Rückruf vereinbaren');
+      await page.getByRole('tablist', { name: 'Bereich' }).getByRole('tab', { name: 'Verkauf' }).click();
+      await expect(rows).toHaveCount(2);
+      await expectPreview('Notfall', 'Therme ausgefallen');
+    });
+
   test('narrowing the list omits the third tab and arrow keys wrap between visible labels', async ({
     page,
   }) => {
@@ -1281,6 +1313,19 @@ test.describe('list with a current result', () => {
   });
 });
 
+test('at 375 px every control of a list, its filter button included, has a size of the registry', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openContractFixture(page, 'list-page', { stylesheet: true, heading: 'Aufgaben' });
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
+  await placeGrundlagenProbes(page);
+  const findings = await inScope(page, 'main', () =>
+    grundlagenFindings(page, grundlagenReference().glyphs, SCOPE_ROOT),
+  );
+  expect(findings.filter(({ rule }) => rule === 'size')).toEqual([]);
+});
+
 test.describe('list results with long names', () => {
   test.use({ deviceScaleFactor: 2 });
   for (const width of [375, 1024, 1280, 1536, 1920]) {
@@ -1296,6 +1341,38 @@ test.describe('list results with long names', () => {
       const body = page.getByRole('main').locator('[data-page-body]');
       expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
       await expect(page.getByRole('complementary')).toHaveCount(width >= 1536 ? 1 : 0);
+      if (width === 1920) {
+        const pane = page.getByRole('complementary');
+        const title = pane.getByRole('heading', { level: 2, name: /^Liefertermin/ });
+        const geometry = await title.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const pane = element.closest('aside')?.getBoundingClientRect();
+          if (!pane) throw new Error('Missing list preview');
+          const style = getComputedStyle(element);
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return {
+            x: box.x - pane.x,
+            y: box.y - pane.y,
+            width: box.width,
+            height: box.height,
+            font: style.fontSize,
+            weight: style.fontWeight,
+            wrap: style.overflowWrap,
+            lines: range.getClientRects().length,
+          };
+        });
+        expect(geometry).toEqual({
+          x: 37,
+          y: 50,
+          width: 343,
+          height: 56,
+          font: '20px',
+          weight: '600',
+          wrap: 'anywhere',
+          lines: 2,
+        });
+      }
       for (const theme of ['light', 'dark'] as const) {
         await switchScheme(page, theme);
         const dir = process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? info.outputDir;

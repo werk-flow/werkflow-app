@@ -35,7 +35,7 @@ mock.module('@/lib/responsibilities/server', () => ({
   // projection must resolve visibility through the holder lookup, not this state.
   loadResponsibilityRuntimeState: async (): Promise<ResponsibilityRuntimeState> => {
     runtimeStateReads++;
-    return { members: [], people: [], configurations: [], delegations: [] };
+    return { members: [], configurations: [], delegations: [] };
   },
 }));
 const { readProvisionalTimeCorrectionProjection } = await import(

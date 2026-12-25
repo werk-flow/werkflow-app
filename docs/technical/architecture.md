@@ -50,6 +50,8 @@ Phone work that starts without signal syncs through versioned JSON route handler
 
 Keep field-sync handlers as adapters: parse the request, resolve the caller, call a domain core and map its result. The web page and Server Action call the same cores as the v1 handler. Tier 2: `field-sync/core-only` in `eslint-rules/field-sync-rules.mjs` rejects imports from `lib/supabase/`, `@supabase/*` and modules with a top-level `'use server'` directive anywhere under `app/api/field-sync/`. It checks static imports, re-exports and literal dynamic imports or `require` calls, resolving local aliases and relative paths.
 
+Start every v1 handler with `refuseOutdatedApp` (`lib/field-sync/app-version.ts`), which asks a phone app below its platform's minimum version to update. Tier 2: `lib/field-sync/app-version-http.test.ts` walks the route files and fails on a handler without it. A `HEAD` handler of its own answers only `405`. Never decide access by an app's version: a request without the headers passes.
+
 ### Never
 
 Do not put database access or domain rules in a field-sync handler.

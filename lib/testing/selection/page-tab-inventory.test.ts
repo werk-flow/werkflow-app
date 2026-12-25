@@ -25,7 +25,7 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       file.startsWith('components/ui/') ||
       file === 'components/shared/list-toolbar.tsx' ||
       !file.endsWith('.tsx') ||
-      !/(TabsTrigger|PageTabs|ListPageContent)/.test(text)
+      !/(TabsTrigger|PageTabs|ListPageContent|ListContentFrame)/.test(text)
     )
       continue;
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -61,7 +61,7 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       return undefined;
     }
     function pageTabs(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement) {
-      const list = node.tagName.getText() === 'ListPageContent';
+      const list = node.tagName.getText() !== 'PageTabs';
       const attr = node.attributes.properties.find(
         (part): part is ts.JsxAttribute =>
           ts.isJsxAttribute(part) && part.name.getText() === (list ? 'tabs' : 'items'),
@@ -83,7 +83,7 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
     function visit(node: ts.Node): void {
       if (
         (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-        ['PageTabs', 'ListPageContent'].includes(node.tagName.getText())
+        ['PageTabs', 'ListPageContent', 'ListContentFrame'].includes(node.tagName.getText())
       )
         pageTabs(node);
       if (
