@@ -175,9 +175,7 @@ export function BatchReleaseDescription({ remaining }: { remaining: number }) {
         Jede Rechnung erhält ihre eigene Rechnungsnummer und das heutige Rechnungsdatum, in der Reihenfolge,
         in der sie vorgelegt wurden. Danach lässt sich keine mehr ändern oder löschen.
       </p>
-      {remaining > 0 && (
-        <p className="mt-2">Die übrigen {remaining} gibst du danach mit einem weiteren Klick frei.</p>
-      )}
+      {remaining > 0 && <p className="mt-2">Die übrigen {remaining} gibst du danach frei.</p>}
     </>
   );
 }
