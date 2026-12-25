@@ -115,7 +115,7 @@ test('the day belongs to the chosen organization and breaks off with the connect
   expect(await jobs()).toBe('offline');
 });
 
-test('the packs are of the person’s own jobs until those are taken away, and only one has documents', async () => {
+test('the packs and the day are of the person’s own jobs until those are taken away, and only one has documents', async () => {
   await network(true);
   const { session, client } = await phoneOf('funkloch');
   const read = <T>(path: string, schema: z.ZodType<T>) => {
@@ -133,6 +133,11 @@ test('the packs are of the person’s own jobs until those are taken away, and o
   expect(await read('c0000000-0000-4000-8000-000000000009', fieldWorkPackSchema)).toMatchObject(forbidden);
   await network(true, '&revoked=true');
   expect(await read(first, fieldWorkPackSchema)).toMatchObject(forbidden);
+  const binding = session.binding();
+  if (!binding) throw new Error('Nobody is signed in.');
+  expect(await client.request(binding, { path: FIELD_SYNC_TODAY_PATH }, daySchema)).toMatchObject({
+    value: { assignments: [] },
+  });
 });
 
 test('the clock starts clocked out, records each tap once, and refuses while the flow says so', async () => {
@@ -225,7 +230,11 @@ test('a report with a photo arrives once, and the flow can count it', async () =
     onArrived: () => undefined,
   });
   const arrived = async () => (await fetch(`${supabaseOf('test').url}/stand-in/reports`)).json();
-  const report = reports.start('c0000000-0000-4000-8000-000000000001', null);
+  const report = reports.start({
+    jobId: 'c0000000-0000-4000-8000-000000000001',
+    jobLabel: 'Auftrag AUF-2026-1',
+    startedAt: null,
+  });
   if (!report) throw new Error('Nobody is signed in.');
   Object.assign(report.form, { texts: { title: 'Pumpe getauscht', performedWork: 'Pumpe ersetzt.' } });
   disk.cache.set('file:///cache/1.jpg', 4);

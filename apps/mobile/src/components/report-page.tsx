@@ -11,7 +11,11 @@ import { ARRIVED, CREATE_REPORT, ON_THIS_DEVICE, titleOf } from '@/report-messag
 import type { StoredReport } from '@/reports/report-store';
 import type { OpenReport } from '@/reports/reports';
 import { openingReport, startReport, useClock, useDay, usePack, useReports } from '@/session/phone-session';
+import { jobNumberLabel, NOT_ON_PHONE, NOT_YOURS, PACK_FAILED } from '@/visit-messages';
 import { takesWork } from '@/visit-states';
+
+/** Why no new report can start: neither the day nor a report on this phone names the job. */
+const UNKNOWN_JOB = { gone: NOT_YOURS.title, offline: NOT_ON_PHONE, failed: PACK_FAILED } as const;
 
 /** What the server took of this job since the app started. */
 function Arrived({ jobId, jobNumber }: { jobId: string; jobNumber: string | null }) {
@@ -39,12 +43,19 @@ function Arrived({ jobId, jobNumber }: { jobId: string; jobNumber: string | null
 export function ReportPage({ jobId, reports }: { jobId: string; reports: readonly StoredReport[] }) {
   const { state: clock } = useClock().shown;
   const { day } = useDay();
-  const { pack } = usePack(jobId);
+  const { pack, noAnswer } = usePack(jobId);
   const activity = clock?.currentActivity;
   const works = activity?.kind === 'work' || activity?.kind === 'callout';
   const startedAt = (works && activity.jobId === jobId && clock?.statusStartedAt) || null;
-  const [written, setWritten] = useState<OpenReport | null>(() => openingReport(jobId, startedAt));
   const jobOf = (id: string) => day?.assignments.find((assignment) => assignment.jobId === id);
+  const here = reports.filter((report) => report.jobId === jobId);
+  const job = pack?.job ?? jobOf(jobId);
+  const jobLabel = job
+    ? jobNumberLabel(job.jobNumber)
+    : (here.find(({ form }) => form)?.form?.jobLabel ?? null);
+  const [written, setWritten] = useState<OpenReport | null>(() =>
+    openingReport({ jobId, jobLabel, startedAt }),
+  );
 
   const listed = reports.filter(({ reportId }) => reportId !== written?.reportId);
   const list = listed.length > 0 && (
@@ -54,13 +65,13 @@ export function ReportPage({ jobId, reports }: { jobId: string; reports: readonl
         <ReportCard
           key={report.reportId}
           report={report}
-          otherJob={report.jobId === jobId ? null : { title: jobOf(report.jobId)?.title ?? null }}
+          otherJob={report.jobId !== jobId}
           edit={setWritten}
         />
       ))}
     </View>
   );
-  const arrived = <Arrived jobId={jobId} jobNumber={jobOf(jobId)?.jobNumber ?? null} />;
+  const arrived = <Arrived jobId={jobId} jobNumber={job?.jobNumber ?? null} />;
   return written ? (
     <>
       <ReportEditor
@@ -78,9 +89,15 @@ export function ReportPage({ jobId, reports }: { jobId: string; reports: readonl
       {list}
       {arrived}
       {/* Without a pack the phone does not know the job's state, and the server decides. */}
-      {(!pack || takesWork(pack.executionState)) && (
-        <Button label={CREATE_REPORT} onPress={() => setWritten(startReport(jobId, startedAt))} />
+      {jobLabel !== null && (!pack || takesWork(pack.executionState)) && (
+        <Button
+          // While one of this job lies here, a second one is no proposal.
+          variant={here.length > 0 ? 'outline' : 'primary'}
+          label={CREATE_REPORT}
+          onPress={() => setWritten(startReport({ jobId, jobLabel, startedAt }))}
+        />
       )}
+      {jobLabel === null && noAnswer && <Text tone="quiet">{UNKNOWN_JOB[noAnswer]}</Text>}
     </>
   );
 }

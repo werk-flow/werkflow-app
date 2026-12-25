@@ -5,12 +5,16 @@ import {
   WORK_ARTIFACT_KINDS,
 } from '@werkflow/contracts/work-artifact-types';
 import { WORK_ARTIFACT_KIND_LABELS } from '@werkflow/copy/work-artifacts';
+import { useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Linking, StyleSheet, View } from 'react-native';
+import { DELETE, STORAGE_FAILED } from '@/clock-messages';
+import { confirmDeletion } from '@/components/questions';
 import { ReportFieldInput, type FieldHandles } from '@/components/report-field-input';
 import { ReportLines } from '@/components/report-lines';
 import { ReportPhotos } from '@/components/report-photos';
 import { RetryBanner } from '@/components/retry-banner';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { Icon } from '@/components/ui/icon';
@@ -22,6 +26,7 @@ import {
   CHOOSE,
   CHOOSE_PHOTO,
   CREATE_REPORT,
+  deletionQuestion,
   FORM_INVALID,
   INSTRUCTION,
   INSTRUCTION_SPOKEN,
@@ -46,7 +51,13 @@ import { COMMON_FIELDS, type ReportField } from '@/reports/report-fields';
 import { checkedForm, shownFields, type ReportForm, type ReportProblems } from '@/reports/report-form';
 import type { StoredReport } from '@/reports/report-store';
 import type { OpenReport, PhotosTaken } from '@/reports/reports';
-import { addReportPhotos, finishReport, saveReportPhotos, writeReport } from '@/session/phone-session';
+import {
+  addReportPhotos,
+  deleteReport,
+  finishReport,
+  saveReportPhotos,
+  writeReport,
+} from '@/session/phone-session';
 
 const KINDS = WORK_ARTIFACT_KINDS.map((kind) => [kind, WORK_ARTIFACT_KIND_LABELS[kind]] as const);
 const VISIBILITIES = Object.entries(VISIBILITY_LABELS);
@@ -162,10 +173,12 @@ export function ReportEditor({
   job: FieldSyncTodayAssignment | null;
   close: () => void;
 }) {
+  const navigation = useNavigation();
   const [form, setForm] = useState(() => ({ ...report.form, picking: undefined }));
   // Photos and letters come at the same time, and each writes the whole form.
   const latest = useRef<ReportForm>(form);
   const [failed, setFailed] = useState(false);
+  const [notDeleted, setNotDeleted] = useState(false);
   const [problems, setProblems] = useState<ReportProblems>({});
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -214,12 +227,23 @@ export function ReportEditor({
     setFailed(!saved);
     if (saved) close();
   };
+  const remove = async () => {
+    if (!stored || !(await confirmDeletion(deletionQuestion(stored)))) return;
+    setBusy(true);
+    const deleted = await deleteReport(report.reportId);
+    setBusy(false);
+    setNotDeleted(!deleted);
+    // Back to the Einsatz or „Heute“, unless the person went there already.
+    if (deleted && navigation.isFocused()) navigation.goBack();
+  };
 
   return (
     <View style={styles.form}>
       <View style={styles.title}>
         <Heading size="page">{CREATE_REPORT}</Heading>
-        {job && <Text tone="quiet">{[job.jobNumber, job.title].filter(Boolean).join(' · ')}</Text>}
+        <Text tone="quiet">
+          {job ? [job.jobNumber, job.title].filter(Boolean).join(' · ') : report.form.jobLabel}
+        </Text>
       </View>
       <ChoiceField
         label={KIND}
@@ -290,6 +314,12 @@ export function ReportEditor({
         {Object.values(problems).some(Boolean) && <Text tone="danger">{FORM_INVALID}</Text>}
         {/* A saved report may leave at once, so its last picture must be in it. */}
         <Button label={SAVE_REPORT} busy={busy || adding} onPress={() => void save()} />
+        {notDeleted && <Banner tone="error" message={STORAGE_FAILED} />}
+        {stored && (
+          <View style={styles.remove}>
+            <Button variant="danger" label={DELETE} busy={busy || adding} onPress={() => void remove()} />
+          </View>
+        )}
       </View>
     </View>
   );
@@ -302,4 +332,6 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   end: { gap: 12 },
   saved: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Away from the button above it, so no thumb meets it by mistake.
+  remove: { alignItems: 'flex-start', marginTop: 12 },
 });

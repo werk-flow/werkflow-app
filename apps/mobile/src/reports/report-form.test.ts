@@ -6,7 +6,7 @@ import { shownMoment, typedDay, typedInstant } from './typed-moment';
 const NOW = new Date('2026-12-24T12:00:00.000Z');
 const id = (last: number): string => `f0000000-0000-4000-8000-00000000000${last}`;
 const form = (texts: Record<string, string>, more: Partial<ReportForm> = {}): ReportForm => {
-  const blank = newReportForm(id(1), NOW, null);
+  const blank = newReportForm(id(1), 'Auftrag 1', NOW, null);
   return { ...blank, ...more, texts: { ...blank.texts, ...texts } };
 };
 const GOOD = { title: 'Pumpe getauscht', performedWork: 'Umwälzpumpe ersetzt.' };
@@ -35,8 +35,8 @@ test('a day and a time are read as people type them on a number pad', () => {
 
 test('a new report is of now, and begins when the clock on the job did', () => {
   const { saved } = checkedForm({
-    ...newReportForm(id(1), NOW, '2026-12-24T06:30:20.000Z'),
-    texts: { ...newReportForm(id(1), NOW, '2026-12-24T06:30:20.000Z').texts, ...GOOD },
+    ...newReportForm(id(1), 'Auftrag 1', NOW, '2026-12-24T06:30:20.000Z'),
+    texts: { ...newReportForm(id(1), 'Auftrag 1', NOW, '2026-12-24T06:30:20.000Z').texts, ...GOOD },
   });
   expect(saved).toEqual({
     title: 'Pumpe getauscht',

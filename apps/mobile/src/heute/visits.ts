@@ -1,6 +1,8 @@
 import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { StoredReport } from '@/reports/report-store';
+import type { DayState } from '@/store/day';
 
 // What „Heute“ shows of one of today's visits. The order is the server's: by the first start.
 
@@ -46,3 +48,18 @@ export const callOf = ({
 /** The address in the phone's maps: Android asks with any map app, an iPhone starts the route in Apple's. */
 export const routeUrl = (os: string, address: string): string =>
   `${os === 'ios' ? 'https://maps.apple.com/?daddr=' : 'geo:0,0?q='}${encodeURIComponent(address)}`;
+
+/**
+ * The drafts no visit of today leads to, so nobody forgets them on the phone. None while the day may
+ * still come: then nobody knows whose Einsatz shows its own.
+ */
+export const draftsElsewhere = <Report extends Pick<StoredReport, 'jobId' | 'form' | 'state'>>(
+  reports: readonly Report[] | null,
+  { day, noAnswer }: Pick<DayState, 'day' | 'noAnswer'>,
+): Report[] =>
+  !reports || (!day && !noAnswer)
+    ? []
+    : reports.filter(
+        ({ jobId, form, state }) =>
+          state === 'draft' && form && !day?.assignments.some((visit) => visit.jobId === jobId),
+      );

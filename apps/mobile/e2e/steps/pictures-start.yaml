@@ -24,6 +24,11 @@ name: Pictures start
 - tapOn: Titel, Pflichtfeld
 - inputText: Pumpe getauscht
 - scrollUntilVisible:
+    element: Ausgeführte Arbeiten, Pflichtfeld
+    centerElement: true
+- tapOn: Ausgeführte Arbeiten, Pflichtfeld
+- inputText: Umlaufpumpe ersetzt und entlüftet.
+- scrollUntilVisible:
     element: Aus der Galerie wählen
     centerElement: true
 - runFlow: choose-photo.yaml

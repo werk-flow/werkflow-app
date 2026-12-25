@@ -28,8 +28,8 @@ export function ReportCard({
   edit,
 }: {
   report: StoredReport;
-  /** For a report of another job than the screen's: that job's title, null when it is none of today's. */
-  otherJob: { title: string | null } | null;
+  /** Whether it is of another job than the screen's, so it names its own. */
+  otherJob: boolean;
   edit: (report: OpenReport) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -55,7 +55,7 @@ export function ReportCard({
   const about = [
     form && WORK_ARTIFACT_KIND_LABELS[form.kind],
     photos.length > 0 && photoCount(photos.length),
-    otherJob && (otherJob.title ?? OTHER_JOB),
+    otherJob && (form?.jobLabel ?? OTHER_JOB),
   ].filter((part) => typeof part === 'string');
   return (
     <View className="rounded-lg border border-border bg-card" style={styles.card}>

@@ -18,6 +18,8 @@ import type { Owner } from '@/store/day-store';
 
 /** A report as the form holds it. It names its person, so a late write never lands with somebody else. */
 export type OpenReport = { readonly owner: Owner; reportId: string; jobId: string; form: ReportForm };
+/** The job a report is started for, and since when the person's clock runs on it, if it does. */
+type ReportStart = { jobId: string; jobLabel: string; startedAt: string | null };
 export type ReportsState = {
   /** Names whose reports these are; empty while nobody's. */
   person: string;
@@ -131,6 +133,8 @@ export function createReports({
   /** The newest text of each report that is not stored yet. Letters come faster than the store takes them. */
   const unwritten = new Map<string, OpenReport>();
   let writing: Promise<boolean> | null = null;
+  /** What its person deleted. A page takes letters until it is gone, and none may bring the report back. */
+  const deleted = new Set<string>();
   async function drain(): Promise<boolean> {
     let stored = true;
     for (let [next] = unwritten.values(); next; [next] = unwritten.values()) {
@@ -138,10 +142,13 @@ export function createReports({
       await store.write(next.owner, next).catch(() => (stored = false));
     }
     writing = null;
+    // The Einsatz and „Heute“ list it from its first letter on.
+    await refresh();
     return stored;
   }
   /** Keeps what stands in the form now. Answers whether the phone's store took it. */
   function write(report: OpenReport): Promise<boolean> {
+    if (deleted.has(report.reportId)) return Promise.resolve(false);
     unwritten.set(report.reportId, report);
     return (writing ??= drain());
   }
@@ -173,9 +180,9 @@ export function createReports({
   }
 
   /** An empty report of the signed-in person. The phone stores it with its first change. */
-  function start(jobId: string, startedAt: string | null): OpenReport | null {
+  function start({ jobId, jobLabel, startedAt }: ReportStart): OpenReport | null {
     const owner = ownerNow();
-    const form = newReportForm(createId(), new Date(), startedAt);
+    const form = newReportForm(createId(), jobLabel, new Date(), startedAt);
     return owner && { owner, reportId: createId(), jobId, form };
   }
 
@@ -190,14 +197,18 @@ export function createReports({
     start,
     /**
      * What a job's screen opens with: the report its person was writing, else an empty one. Null while the
-     * job's reports wait on the phone: then its person decides.
+     * job's reports wait on the phone: then its person decides. Null too for a job nobody here can name.
      */
-    opening(jobId: string, startedAt: string | null): OpenReport | null {
+    opening({
+      jobId,
+      jobLabel,
+      startedAt,
+    }: Omit<ReportStart, 'jobLabel'> & { jobLabel: string | null }): OpenReport | null {
       const owner = ownerNow();
       const held = state.reports?.filter((report) => report.jobId === jobId) ?? [];
       const draft = held.findLast((report) => report.state === 'draft' && report.form);
       if (owner && draft?.form) return { owner, reportId: draft.reportId, jobId, form: draft.form };
-      return held.length > 0 ? null : start(jobId, startedAt);
+      return held.length > 0 || jobLabel === null ? null : start({ jobId, jobLabel, startedAt });
     },
     write,
     /** The person saved the report: from now on it goes by itself. */
@@ -216,10 +227,11 @@ export function createReports({
     },
     resend: (reportId: string): Promise<boolean> => change((owner) => store.release(owner, reportId)),
     async remove(reportId: string): Promise<boolean> {
-      // Text still on its way to the store would bring the report back.
+      deleted.add(reportId);
       unwritten.delete(reportId);
       await writing;
       const removed = await change((owner) => store.remove(owner, reportId));
+      if (state.reports?.some((report) => report.reportId === reportId)) deleted.delete(reportId);
       await photos.tidy();
       return removed;
     },

@@ -1,0 +1,58 @@
+# Takes the draft of pictures-start.yaml once its job is none of today's: „Heute“ with signal (heute) and
+# without (offline), the end of the form (delete), and the report after its person saved it (waits). It
+# then opens the draft again, so pictures.yaml and the next look find what they expect.
+appId: ${APP_ID}
+name: Pictures Heute
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&revoked=true')}
+- stopApp
+- launchApp
+- scrollUntilVisible:
+    element: .*Pumpe getauscht.*
+    centerElement: true
+    timeout: 60000
+- assertVisible: Angefangene Arbeitsnachweise
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-heute"
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false&revoked=true')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-offline"
+- scrollUntilVisible:
+    element: .*Pumpe getauscht.*
+    centerElement: true
+- tapOn: .*Pumpe getauscht.*
+- assertVisible:
+    id: screen-arbeitsnachweis
+- assertVisible: Auftrag AUF-2026-1
+- scrollUntilVisible:
+    element: Löschen
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-delete"
+- scrollUntilVisible:
+    element: Als Entwurf speichern
+    centerElement: true
+- tapOn:
+    text: Als Entwurf speichern
+    enabled: true
+- scrollUntilVisible:
+    element: Arbeitsnachweis erstellen
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-waits"
+- scrollUntilVisible:
+    element: Bearbeiten
+    direction: UP
+    centerElement: true
+- tapOn: Bearbeiten
+- scrollUntilVisible:
+    element: Als Entwurf speichern
+    timeout: 60000
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}

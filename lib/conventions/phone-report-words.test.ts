@@ -30,6 +30,7 @@ const WEB = [
 const PHONES_OWN = [
   'Ein Arbeitsnachweis wurde nicht übertragen.',
   'Arbeitsnachweis öffnen',
+  'Angefangene Arbeitsnachweise',
   'Bitte gib die Zeit in ganzen Minuten an.',
   'Bitte prüfe diese Angabe.',
   'Auf diesem Gerät gespeichert',

@@ -13,6 +13,7 @@ const typed = (report: OpenReport, texts: Record<string, string>): OpenReport =>
   ...report,
   form: { ...report.form, texts: { ...report.form.texts, ...texts } },
 });
+const WORK = { jobId: JOB, jobLabel: 'Auftrag AUF-2026-1', startedAt: null };
 const GOOD = { title: 'Pumpe getauscht', performedWork: 'Umwälzpumpe ersetzt.' };
 
 /** Anna without signal, writing a report with `photos` photos. */
@@ -20,7 +21,7 @@ async function writing(photos = 1) {
   const running = app();
   await running.signIn('anna');
   running.phone.server.away = true;
-  const started = running.reports.start(JOB, null);
+  const started = running.reports.start(WORK);
   if (!started) throw new Error('Nobody is signed in.');
   const report = typed(started, GOOD);
   const pictures = Array.from({ length: photos }, () => running.cached());
@@ -105,10 +106,31 @@ describe('what is typed', () => {
     expect((await reportStore.read(anna))[0]?.form?.texts.title).toBe('Neuer');
   });
 
+  test('is still written after the phone could not delete the report', async () => {
+    const { phone, reports, report } = await writing(0);
+    await reports.write(report);
+    phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('DELETE FROM reports')) throw new Error('database or disk is full');
+    };
+    expect(await reports.remove(report.reportId)).toBe(false);
+    phone.database.phone.meddle = () => undefined;
+    expect(await reports.write(typed(report, { title: 'Doch' }))).toBe(true);
+    expect(reports.state().reports).toMatchObject([{ form: { texts: { title: 'Doch' } } }]);
+  });
+
   test('never comes back after its person deleted the report', async () => {
     const running = await writing();
-    void running.reports.write(typed(running.report, { title: 'Zu spät' }));
-    expect(await running.reports.remove(running.id)).toBe(true);
+    const late = typed(running.report, { title: 'Zu spät' });
+    void running.reports.write(late);
+    const removed = running.reports.remove(running.id);
+    // The fields take letters until the page is gone.
+    const during = running.reports.write(late);
+    expect(await removed).toBe(true);
+    expect([await during, await running.reports.write(late), await running.reports.finish(late)]).toEqual([
+      false,
+      false,
+      false,
+    ]);
     await signalBack(running);
     expect(await stands(running)).toEqual([]);
     expect(running.phone.disk.kept.size).toBe(0);
@@ -122,20 +144,31 @@ describe('the screen of a job opens with', () => {
     await running.signIn('anna');
     running.phone.server.away = true;
     const { reports } = running;
-    const first = reports.opening(JOB, NOW.toISOString());
+    const first = reports.opening({ ...WORK, startedAt: NOW.toISOString() });
     expect(first?.form.texts.visitStartedAt).toBe('24.12.2026');
     if (!first) return;
-    expect(reports.opening(JOB, null)?.reportId).not.toBe(first.reportId);
+    expect(reports.opening(WORK)?.reportId).not.toBe(first.reportId);
     await reports.write(typed(first, GOOD));
-    await reports.refresh();
-    expect(reports.opening(JOB, null)).toEqual(typed(first, GOOD));
-    expect(reports.opening(crypto.randomUUID(), null)?.form.texts.title).toBeUndefined();
+    // Without a refresh: the Einsatz and „Heute“ show it the moment its person goes back.
+    expect(reports.opening(WORK)).toEqual(typed(first, GOOD));
+    expect(reports.opening({ ...WORK, jobId: crypto.randomUUID() })?.form.texts.title).toBeUndefined();
     await reports.finish(typed(first, GOOD));
-    expect(reports.opening(JOB, null)).toBeNull();
+    expect(reports.opening(WORK)).toBeNull();
     await signalBack(running);
     expect(reports.state().arrived).toHaveLength(1);
     expect(running.arrivals).toEqual([JOB]);
-    expect(reports.opening(JOB, null)?.form.texts.title).toBeUndefined();
+    expect(reports.opening(WORK)?.form.texts.title).toBeUndefined();
+  });
+
+  test('no new report of a job the phone has no name for, but with the one its person was writing', async () => {
+    const { signIn, reports } = app();
+    await signIn('anna');
+    const unnamed = { ...WORK, jobLabel: null };
+    expect(reports.opening(unnamed)).toBeNull();
+    const started = reports.start(WORK);
+    if (!started) throw new Error('Nobody is signed in.');
+    await reports.write(started);
+    expect(reports.opening(unnamed)).toEqual(started);
   });
 });
 
@@ -155,6 +188,8 @@ describe('a report without signal', () => {
     expect(phone.server.drafts.size).toBe(0);
     await signalBack(again);
     await arrivedOnce(again, id, 2);
+    // The job's name is for the phone's own lists.
+    expect(JSON.stringify(phone.server.envelopes)).not.toContain('AUF-2026-1');
     expect(sentKinds(again)).toEqual([
       DOCUMENT_REGISTER_KIND,
       DOCUMENT_REGISTER_KIND,
@@ -171,6 +206,8 @@ describe('a report without signal', () => {
     });
     await again.comeBack();
     await arrivedOnce(again, id, 2);
+    // The job's name is for the phone's own lists.
+    expect(JSON.stringify(phone.server.envelopes)).not.toContain('AUF-2026-1');
   });
 
   test('can still be changed: without signal it never gets into the box', async () => {

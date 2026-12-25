@@ -11,23 +11,24 @@ import { useReports } from '@/session/phone-session';
 import { EMPTY, EVIDENCE, EVIDENCE_NEXT_STEP, evidenceKind, evidenceStatus } from '@/visit-messages';
 import { evidenceFamily } from '@/visit-states';
 
-function Row({
+/** One Arbeitsnachweis in a list: its title, what it is about, and where it stands. */
+export function ReportRow({
   title,
-  kind,
+  about,
   state,
   status,
 }: {
   title: string;
-  kind: string | null;
+  about: string | null;
   state: PillState;
   status: string | null;
 }) {
   return (
     <View style={styles.lines}>
       <Text>{title}</Text>
-      {kind ? (
+      {about ? (
         <Text size="hint" tone="quiet">
-          {kind}
+          {about}
         </Text>
       ) : null}
       {status ? (
@@ -66,9 +67,9 @@ export function VisitReports({
           row={(report) => {
             const { state, label } = reportView(report, sending);
             return (
-              <Row
+              <ReportRow
                 title={report.form ? titleOf(report.form.texts.title) : UNREADABLE_TITLE}
-                kind={report.form && evidenceKind(report.form.kind)}
+                about={report.form && evidenceKind(report.form.kind)}
                 state={state}
                 status={label}
               />
@@ -80,9 +81,9 @@ export function VisitReports({
         <VisitList
           list={evidence}
           row={({ title, kind, status }) => (
-            <Row
+            <ReportRow
               title={title}
-              kind={evidenceKind(kind)}
+              about={evidenceKind(kind)}
               state={evidenceFamily(status)}
               status={evidenceStatus(status)}
             />

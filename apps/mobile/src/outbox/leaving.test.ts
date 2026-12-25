@@ -240,7 +240,7 @@ describe('the sign-out', () => {
   test('an Arbeitsnachweis is asked about without any time, and stays on the phone for its person', async () => {
     const { signIn, reportStore, leaving, session } = app();
     await signIn('anna');
-    const form = { ...newReportForm(REPORT, new Date(0), null), texts: { title: 'Pumpe' } };
+    const form = { ...newReportForm(REPORT, 'Auftrag 1', new Date(0), null), texts: { title: 'Pumpe' } };
     await reportStore.write(anna, { reportId: REPORT, jobId: REPORT, form });
     await reportStore.write(annaElsewhere, { reportId: ORGANIZATION, jobId: REPORT, form });
     const questions: LeavingQuestion[] = [];

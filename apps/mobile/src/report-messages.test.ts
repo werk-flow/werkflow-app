@@ -7,7 +7,7 @@ const NOW = '2026-12-24T12:00:00.000Z';
 const report = (state: string, reason: string | null = null, photos: string[] = []): StoredReport => ({
   reportId: 'a',
   jobId: 'b',
-  form: newReportForm('c', new Date(NOW), null),
+  form: newReportForm('c', 'Auftrag 1', new Date(NOW), null),
   state,
   reason,
   since: NOW,

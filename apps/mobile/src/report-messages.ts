@@ -17,6 +17,8 @@ export const LIST_FAILED = 'Die Entwürfe auf diesem Gerät konnten nicht gelese
 /** Between the header and a report that stopped. */
 export const REPORT_STOPPED = 'Ein Arbeitsnachweis wurde nicht übertragen.';
 export const OPEN_REPORT = 'Arbeitsnachweis öffnen';
+/** On „Heute“, over those of jobs that are none of today's. */
+export const OPEN_DRAFTS = 'Angefangene Arbeitsnachweise';
 
 export const KIND = 'Art';
 export const KIND_SPOKEN = 'Art des Arbeitsnachweises';
@@ -111,6 +113,7 @@ export function deletionQuestion({ form, photos }: StoredReport): { title: strin
 
 export const titleOf = (title: string | undefined): string => title?.trim() || 'Ohne Titel';
 export const UNREADABLE_TITLE = 'Entwurf lässt sich nicht öffnen';
+/** Of a report that cannot be read, so nobody knows the job's name. */
 export const OTHER_JOB = 'Anderer Auftrag';
 
 /** What the server has. The rest of its way is on the web. */

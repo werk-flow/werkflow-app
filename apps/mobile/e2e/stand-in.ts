@@ -109,7 +109,7 @@ const meOf = (name: string, asked: string | string[] | undefined) => {
     memberships,
   });
 };
-const dayOf = (name: string, asked: string | string[] | undefined) => {
+const dayOf = (name: string, asked: string | string[] | undefined, revoked: boolean) => {
   const { userId, organizationId } = meOf(name, asked);
   return fieldSyncTodaySchema.parse({
     version: '1',
@@ -118,7 +118,7 @@ const dayOf = (name: string, asked: string | string[] | undefined) => {
     validUntil: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
     userId,
     organizationId,
-    assignments: JOBS_OF[name] === organizationId ? JOBS : [],
+    assignments: JOBS_OF[name] === organizationId && !revoked ? JOBS : [],
   });
 };
 
@@ -183,7 +183,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   let refuses = false;
   /** Whether the server no longer answers this version of the app. */
   let outdated = false;
-  /** Whether each job was taken from its person since the day was read. */
+  /** Whether each job was taken from its person: the day is empty, and no pack is theirs. */
   let revoked = false;
   /** How often a phone asked for documents. */
   let documentsAsked = 0;
@@ -280,7 +280,12 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         return json(response, 200, session.clock.read({ userId, organizationId }));
       }
       if (JOB_PATH.test(path)) return answerJob(path, response, meOf(session.name, organization), session);
-      return json(response, 200, (path === FIELD_SYNC_ME_PATH ? meOf : dayOf)(session.name, organization));
+      const isMe = path === FIELD_SYNC_ME_PATH;
+      return json(
+        response,
+        200,
+        isMe ? meOf(session.name, organization) : dayOf(session.name, organization, revoked),
+      );
     }
     if (given === 'cut') return void request.socket.destroy();
     if (given !== 'redirect') return json(response, given.status, given.verdict);

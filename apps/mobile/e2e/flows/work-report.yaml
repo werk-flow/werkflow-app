@@ -107,6 +107,24 @@ tags:
     centerElement: true
 - assertVisible: Pumpe getauscht
 - assertVisible: Entwurf
+# One its person deletes in the form leads back to the Einsatz and is gone.
+- tapOn: Arbeitsnachweis erstellen
+- assertVisible:
+    id: screen-arbeitsnachweis
+- scrollUntilVisible:
+    element: Titel, Pflichtfeld
+    centerElement: true
+- tapOn: Titel, Pflichtfeld
+- inputText: Falscher Auftrag
+- scrollUntilVisible:
+    element: Löschen
+    centerElement: true
+- tapOn: Löschen
+- assertVisible: Entwurf „Falscher Auftrag“ löschen\?
+- tapOn: Endgültig löschen
+- assertVisible:
+    id: screen-einsatz
+- assertVisible: Arbeitsnachweis erstellen
 # The next start sends nothing again.
 - stopApp
 - launchApp
