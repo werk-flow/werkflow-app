@@ -101,6 +101,13 @@ export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
   'invoice_number_series_rollback.sql',
 ];
 
+/** Payments on issued invoices and on supplier invoices, and what they leave open (`sql:invoice-payments`). */
+export const INVOICE_PAYMENT_SQL_FILES: readonly string[] = [
+  'invoice_payments.sql',
+  'invoice_payments_concurrency.sql',
+  'supplier_invoice_payments.sql',
+];
+
 /**
  * A supplier invoice's record, its comparison with orders and receipts, and its expected credits, alone and
  * with two sessions at once (`sql:supplier-invoices`).

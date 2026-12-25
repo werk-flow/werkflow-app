@@ -33,6 +33,7 @@ const invoiceArbitrary = fc
       net_cents: net,
       tax_cents: tax,
       gross_cents: net + tax,
+      prepaid_cents: null,
       taxes: [{ tax_category: 'S', tax_rate_basis_points: 1900, net_cents: net, tax_cents: tax }],
       lines: [],
     };

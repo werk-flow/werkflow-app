@@ -39,11 +39,12 @@ function RequestCaptureDialog({
   return (
     <DialogLayout
       open
+      size="form"
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
       title="Neue Anfrage erfassen"
-      description="Halte das Anliegen direkt während des Gesprächs fest. Nur die Beschreibung ist Pflicht – alles andere kannst du später ergänzen."
+      description="Nur das Anliegen ist Pflicht. Alles Weitere kannst du später ergänzen."
       state={{
         kind: 'form',
         form: {
@@ -56,7 +57,13 @@ function RequestCaptureDialog({
               title: 'Eingang',
               fields: (
                 <>
-                  <Field label="Anliegen" htmlFor="request-summary" required error={summaryError}>
+                  <Field
+                    density="form"
+                    label="Anliegen"
+                    htmlFor="request-summary"
+                    required
+                    error={summaryError}
+                  >
                     <Input
                       placeholder="z. B. Heizung fällt aus, kein Warmwasser"
                       value={summary}
