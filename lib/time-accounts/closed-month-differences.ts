@@ -6,6 +6,7 @@ import { readCompleteRows } from '@/lib/supabase/query-batches';
 import { z } from '@/lib/zod';
 import { getDateRange, PERIOD_SOURCE_ROW_CAP, requirePeriodRows } from './period-sources';
 import { readCurrentTargets } from './period-targets';
+import { schedulesBefore } from './schedules-at-close';
 
 /** A closed month as its first and last day. */
 export type ClosedMonth = { start: string; end: string };
@@ -29,7 +30,7 @@ const reaches = (end: string | null, date: string): boolean => end === null || d
 const includes = (days: z.infer<typeof daysSchema>, date: string): boolean =>
   days.start_date <= date && reaches(days.end_date, date);
 
-/** Whether an entry of the history changed a day. */
+/** Whether an entry about an absence or an employment date changed a day. */
 const changeSchema = z.union([
   daysSchema.transform((days) => (date: string) => includes(days, date)),
   z
@@ -57,7 +58,7 @@ type LateChange = {
   month: ClosedMonth;
   employeeRecordId: string;
   cause: DifferenceCause;
-  changed: (date: string) => boolean;
+  change: unknown;
 };
 
 async function readLateChanges(
@@ -77,7 +78,7 @@ async function readLateChanges(
     const month = asked.get(row.period_start_date);
     const cause = DIFFERENCE_CAUSES.find((known) => known === row.cause);
     return month && cause
-      ? [{ month, employeeRecordId: row.employee_record_id, cause, changed: changedDayTest(row.change) }]
+      ? [{ month, employeeRecordId: row.employee_record_id, cause, change: row.change }]
       : [];
   });
 }
@@ -172,22 +173,30 @@ export async function readMonthDifferences(
   const { p_first_date: start, p_last_date: end } = boundsOf(touched);
   const [storedByMonth, school] = await Promise.all([
     readStoredDays(admin, organizationId, employeeRecordIds, touched),
-    loadSchoolDaySpansByRecord(organizationId, start, end),
+    loadSchoolDaySpansByRecord(organizationId, start, end, employeeRecordIds),
   ]);
   if (!school) throw new Error('closed_month_differences: school days');
   const targets = await readCurrentTargets(admin, organizationId, { start, end }, employeeRecordIds, school);
-  const currentDays = new Map(
-    [...targets].map(([employeeRecordId, { resolvedTargets, dailyTargets }]) => [
+  const people = new Map(
+    [...targets].map(([employeeRecordId, { resolvedTargets, dailyTargets, ...person }]) => [
       employeeRecordId,
-      new Map(
-        dailyTargets.map((day, index) => [
-          day.localDate,
-          {
-            now: { target: day.targetMinutes, vacation: day.vacationMinutes, sickness: day.sicknessMinutes },
-            employed: !resolvedTargets[index]?.outsideEmployment,
-          },
-        ]),
-      ),
+      {
+        ...person,
+        days: new Map(
+          dailyTargets.map((day, index) => [
+            day.localDate,
+            {
+              now: {
+                target: day.targetMinutes,
+                vacation: day.vacationMinutes,
+                sickness: day.sicknessMinutes,
+              },
+              planned: resolvedTargets[index]?.baseTargetMinutes,
+              employed: !resolvedTargets[index]?.outsideEmployment,
+            },
+          ]),
+        ),
+      },
     ]),
   );
 
@@ -195,23 +204,31 @@ export async function readMonthDifferences(
   const byPerson = Map.groupBy(changes, (change) => monthKey(change.month.start, change.employeeRecordId));
   for (const [key, own] of byPerson) {
     const [first] = own;
-    const current = first && currentDays.get(first.employeeRecordId);
-    if (!current) continue;
+    const person = first && people.get(first.employeeRecordId);
+    if (!person) continue;
     const { month, employeeRecordId } = first;
     const storedDays = storedByMonth.get(key);
+    // The month was prepared with the Wochenpläne from before its late changes; null when unknown.
+    const plansThen = schedulesBefore(
+      person.schedules,
+      own.flatMap(({ cause, change }) => (cause === 'schedule' ? [change] : [])),
+    );
+    const dated = own.map(({ cause, change }) => ({ cause, changed: changedDayTest(change) }));
     const days = getDateRange(month.start, month.end).flatMap((date): ComparedDay[] => {
-      const today = current.get(date);
+      const today = person.days.get(date);
       if (!today) return [];
       const stored = storedDays?.get(date) ?? NOTHING;
       if (isSame(stored, today.now)) return [{ date, stored, now: today.now, causes: new Set() }];
-      const causes = own.flatMap(({ cause, changed }) => {
-        // Only the dates of the employment explain a day outside it, or a person the month left
-        // out. They explain no day on which the person was employed before and is now.
+      const then = plansThen && person.plannedDay(plansThen, date);
+      const causes = DIFFERENCE_CAUSES.filter((cause) => {
+        // Only the dates of the employment explain a day outside it, or a person the month left out.
+        const counted = today.employed && storedDays !== undefined;
+        if (cause === 'schedule') return counted && then?.baseTargetMinutes !== today.planned;
+        // An absence stores its minutes. So a day that owed some and stored none did not count the
+        // person; on any other day the person was employed before and is now.
         const explains =
-          cause === 'employment'
-            ? !today.employed || isEmpty(stored)
-            : today.employed && storedDays !== undefined;
-        return explains && changed(date) ? [cause] : [];
+          cause === 'employment' ? !counted || (isEmpty(stored) && then?.targetMinutes !== 0) : counted;
+        return explains && dated.some((late) => late.cause === cause && late.changed(date));
       });
       return [{ date, stored, now: today.now, causes: new Set(causes) }];
     });

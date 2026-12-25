@@ -1,7 +1,14 @@
 import 'server-only';
 
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
-import type { ApprovedAbsenceSpan } from '@/lib/personnel/targets';
+import { type EffectiveSchedule, toWorkSchedule, type WorkSchedule } from '@/lib/personnel/schedule';
+import {
+  type ApprovedAbsenceSpan,
+  type DailyTarget,
+  resolveDailyTarget,
+  type ResolveDailyTargetInput,
+} from '@/lib/personnel/targets';
+import { toEmploymentCondition } from '@/lib/personnel/types';
 import { loadActiveSicknessSpansByRecord } from '@/lib/sickness/server';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
@@ -9,6 +16,19 @@ import { loadApprovedVacationSpansByRecord } from '@/lib/vacation/server';
 import { resolveEmployeeDailyTargets } from './period-daily-targets';
 import { resolvePoliciesForPeriod } from './period-policies';
 import { getDateRange, PERIOD_SOURCE_ROW_CAP, requirePeriodRows } from './period-sources';
+
+type CurrentTargets = ReturnType<typeof resolveEmployeeDailyTargets> & {
+  schedules: WorkSchedule[];
+  /** A day under these Wochenpläne for a person who is employed and not absent; a school day still owes nothing. */
+  plannedDay: (schedules: readonly EffectiveSchedule[], dateIso: string) => DailyTarget;
+};
+
+const plannedDayWith =
+  (
+    inputs: Pick<ResolveDailyTargetInput, 'conditions' | 'calendar' | 'absences'>,
+  ): CurrentTargets['plannedDay'] =>
+  (schedules, dateIso) =>
+    resolveDailyTarget({ ...inputs, dateIso, schedules, employment: { entryDate: null, exitDate: null } });
 
 /**
  * The daily targets of these people as a preparation of the days would compute
@@ -20,7 +40,7 @@ export async function readCurrentTargets(
   period: { start: string; end: string },
   recordIds: readonly string[],
   school: Map<string, ApprovedAbsenceSpan[]>,
-): Promise<Map<string, ReturnType<typeof resolveEmployeeDailyTargets>>> {
+): Promise<Map<string, CurrentTargets>> {
   // The version histories read completely, as the preparation reads them
   // (period-sources.ts): PostgREST truncates a page silently.
   const [employees, schedules, conditions, calendar, vacations, sickness, policiesByEmployee] =
@@ -61,8 +81,8 @@ export async function readCurrentTargets(
         ),
       ).then(requirePeriodRows),
       getCachedOrganizationCalendar(orgId),
-      loadApprovedVacationSpansByRecord(orgId, period.start, period.end),
-      loadActiveSicknessSpansByRecord(orgId, period.start, period.end),
+      loadApprovedVacationSpansByRecord(orgId, period.start, period.end, recordIds),
+      loadActiveSicknessSpansByRecord(orgId, period.start, period.end, recordIds),
       // The absence policies decide whether a vacation or sickness relieves a day's target.
       resolvePoliciesForPeriod(orgId, period.start, period.end, recordIds),
     ]);
@@ -80,9 +100,20 @@ export async function readCurrentTargets(
     index: { dates: getDateRange(period.start, period.end) },
   };
   return new Map(
-    employees.data.map((employee) => [
-      employee.id,
-      resolveEmployeeDailyTargets(employee, policiesByEmployee.get(employee.id) ?? new Map(), shared),
-    ]),
+    employees.data.map((employee) => {
+      const own = (row: { employee_record_id: string }) => row.employee_record_id === employee.id;
+      return [
+        employee.id,
+        {
+          ...resolveEmployeeDailyTargets(employee, policiesByEmployee.get(employee.id) ?? new Map(), shared),
+          schedules: schedules.data.filter(own).map(toWorkSchedule),
+          plannedDay: plannedDayWith({
+            conditions: conditions.data.filter(own).map(toEmploymentCondition),
+            calendar,
+            absences: school.get(employee.id) ?? [],
+          }),
+        },
+      ];
+    }),
   );
 }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { Json } from '@werkflow/database-types';
 import { type ApprovedAbsenceSpan, EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
+import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import {
   inOwnPeriodProcess,
@@ -14,6 +15,12 @@ import { berlinMonth } from '@/lib/testing/time-account-arbitraries';
 // supabase/tests/closed_month_changes.sql shows which changes the database hands over, with their
 // days, and what it stored. June 2026 begins on a Monday; everyone works eight hours on weekdays.
 
+// The real absence readers: the fixture stubs them, and this file reads their rows.
+const readers = {
+  vacation: { ...(await import('@/lib/vacation/server')) },
+  sickness: { ...(await import('@/lib/sickness/server')) },
+  school: { ...(await import('@/lib/personnel/school-day-server')) },
+};
 const ownProcess = inOwnPeriodProcess(import.meta.path);
 
 const organization_id = PERIOD_ORGANIZATION;
@@ -28,7 +35,13 @@ let calendar = EMPTY_HOLIDAY_CALENDAR;
 let vacation_treatment: 'paid' | 'informational' = 'paid';
 let reads: string[] = [];
 
-type Person = { id: string; entry?: string | null; exit?: string | null; plans?: Array<[string, number]> };
+type Person = {
+  id: string;
+  entry?: string | null;
+  exit?: string | null;
+  /** Each Wochenplan by its start: the minutes of each weekday, or of Monday to Sunday. */
+  plans?: Array<[string, number | number[]]>;
+};
 const span = (
   type: ApprovedAbsenceSpan['type'],
   startDate: string,
@@ -70,17 +83,51 @@ function stored(
   };
 }
 
-const plan = (person: string, [valid_from, minutes]: [string, number]) => ({
-  id: `plan-${person}-${valid_from}`,
+const weekOf = (minutes: number | number[]): number[] =>
+  typeof minutes === 'number' ? [...Array<number>(5).fill(minutes), 0, 0] : minutes;
+const planId = (valid_from: string, person = WORKER) => `plan-${person}-${valid_from}`;
+const plan = (person: string, [valid_from, minutes]: [string, number | number[]]) => ({
+  id: planId(valid_from, person),
   organization_id,
   employee_record_id: person,
   valid_from,
   ...Object.fromEntries(
-    ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'].map((day) => [`${day}_minutes`, minutes]),
+    ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((day, index) => [
+      `${day}_minutes`,
+      weekOf(minutes)[index] ?? 0,
+    ]),
   ),
-  saturday_minutes: 0,
-  sunday_minutes: 0,
 });
+
+/** The history entries of a Wochenplan, as add_, update_ and delete_work_schedule write them. */
+const version = (valid_from: string, minutes: number | number[]) => ({
+  valid_from,
+  day_minutes: weekOf(minutes),
+});
+const added = (schedule_id: string, ...now: Parameters<typeof version>) => ({
+  schedule_id,
+  ...version(...now),
+});
+const corrected = (
+  schedule_id: string,
+  before: Parameters<typeof version>,
+  after: Parameters<typeof version>,
+) => ({ schedule_id, before: version(...before), after: version(...after) });
+
+/** The rows the absence readers find: a school span is a block. */
+const absenceRows = (spans: readonly ApprovedAbsenceSpan[], status: string, person = WORKER) =>
+  spans.map(({ type, startDate, endDate, dayPortion }, index) => ({
+    id: `${type}-${person}-${index}`,
+    organization_id,
+    employee_record_id: person,
+    status,
+    start_date: startDate,
+    end_date: endDate,
+    day_portion: dayPortion,
+    kind: 'block',
+    weekday: null,
+    cancelled_at: null,
+  }));
 
 function seed(people: Person[], rows: InMemoryTables) {
   seedPeriodWorld(
@@ -115,21 +162,18 @@ function seed(people: Person[], rows: InMemoryTables) {
           sickness_treatment: 'paid',
         },
       ],
+      vacation_requests: absenceRows(vacations, 'approved'),
+      sickness_reports: absenceRows(sickness, 'reported'),
+      school_days: absenceRows(school, 'active'),
       ...rows,
     },
   );
 }
 
 if (ownProcess) {
-  mock.module('@/lib/vacation/server', () => ({
-    loadApprovedVacationSpansByRecord: async () => new Map([[WORKER, vacations]]),
-  }));
-  mock.module('@/lib/sickness/server', () => ({
-    loadActiveSicknessSpansByRecord: async () => new Map([[WORKER, sickness]]),
-  }));
-  mock.module('@/lib/personnel/school-day-server', () => ({
-    loadSchoolDaySpansByRecord: async () => new Map([[WORKER, school]]),
-  }));
+  mock.module('@/lib/vacation/server', () => readers.vacation);
+  mock.module('@/lib/sickness/server', () => readers.sickness);
+  mock.module('@/lib/personnel/school-day-server', () => readers.school);
   mock.module('@/lib/data/cached', () => ({ getCachedOrganizationCalendar: async () => calendar }));
   const { readMonthDifferences } = await import('./closed-month-differences');
   const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
@@ -141,9 +185,14 @@ if (ownProcess) {
     {
       people = [{ id: WORKER }],
       months = [JUNE, JULY],
-    }: { people?: Person[]; months?: (typeof JUNE)[] } = {},
+      rows = {},
+    }: { people?: Person[]; months?: (typeof JUNE)[]; rows?: InMemoryTables } = {},
   ): Promise<Record<string, string[]>> {
-    seed(people, { 'rpc:read_changes_after_close': changes, 'rpc:read_closed_month_days': storedMonths });
+    seed(people, {
+      'rpc:read_changes_after_close': changes,
+      'rpc:read_closed_month_days': storedMonths,
+      ...rows,
+    });
     const admin = createSupabaseAdminClient();
     reads = [];
     const counted = new Proxy(admin, {
@@ -299,37 +348,146 @@ if (ownProcess) {
   });
 
   describe('a Wochenplan', () => {
+    const MID = '2026-06-15';
     const shorter: Person = {
       id: WORKER,
       plans: [
         ['2020-01-01', 480],
-        ['2026-06-15', 360],
+        [MID, 360],
       ],
     };
+    const lateShorter = changed('schedule', added(planId(MID), MID, 360));
+    const OLD = planId('2020-01-01');
 
     test('that begins inside the month names the days from its start in one range', async () => {
-      expect(
-        await differences([changed('schedule', days('2026-06-15', null))], [stored(JUNE)], {
-          people: [shorter],
-        }),
-      ).toEqual({ [JUNE.start]: ['worker: schedule 2026-06-15..2026-06-30'] });
+      expect(await differences([lateShorter], [stored(JUNE)], { people: [shorter] })).toEqual({
+        [JUNE.start]: ['worker: schedule 2026-06-15..2026-06-30'],
+      });
     });
 
     test('that is corrected to the same minutes, or counted already, names nothing', async () => {
-      const change = changed('schedule', days('2026-06-01', null));
+      const change = changed('schedule', corrected(OLD, ['2026-06-01', 480], ['2020-01-01', 480]));
       expect(await differences([change], [stored(JUNE)])).toEqual({});
+    });
+
+    test('that is deleted names the days the plan before it takes over', async () => {
+      const counted = stored(
+        JUNE,
+        Object.fromEntries(
+          datesOf(JUNE)
+            .filter((date) => date >= MID && !isWeekend(date))
+            .map((date) => [date, { target: 360 }]),
+        ),
+      );
+      const change = changed('schedule', { schedule_id: planId(MID), deleted: version(MID, 360) });
+      expect(await differences([change], [counted])).toEqual({
+        [JUNE.start]: ['worker: schedule 2026-06-15..2026-06-30'],
+      });
     });
 
     test('and an absence name the same day together, each only the days it changed', async () => {
       sickness = [span('sickness', '2026-06-16')];
       expect(
-        await differences(
-          [changed('schedule', days('2026-06-15', null)), changed('absence', days('2026-06-16'))],
-          [stored(JUNE)],
-          { people: [shorter] },
-        ),
+        await differences([lateShorter, changed('absence', days('2026-06-16'))], [stored(JUNE)], {
+          people: [shorter],
+        }),
       ).toEqual({
         [JUNE.start]: ['worker: absence 2026-06-16; schedule 2026-06-15..2026-06-30'],
+      });
+    });
+
+    test('names a vacation day the month stored, when the day is worth other minutes now', async () => {
+      vacations = [span('vacation', '2026-06-16')];
+      const counted = stored(JUNE, { '2026-06-16': { vacation: 480 } });
+      const found = await differences([lateShorter], [counted], { people: [shorter] });
+      expect(found).toEqual({ [JUNE.start]: ['worker: schedule 2026-06-15..2026-06-30'] });
+    });
+
+    // Only the Mondays get shorter. Wednesday, 10 June, and Corpus Christi, Thursday, 4 June, keep theirs.
+    const MONDAYS = [360, 480, 480, 480, 480, 0, 0];
+    const mondays = '2026-06-01, 2026-06-08, 2026-06-15, 2026-06-22, 2026-06-29';
+    describe.each<[string, Json, Person['plans']]>([
+      ['corrected', corrected(OLD, ['2020-01-01', 480], ['2020-01-01', MONDAYS]), [['2020-01-01', MONDAYS]]],
+      [
+        'added',
+        added(planId('2026-06-01'), '2026-06-01', MONDAYS),
+        [
+          ['2020-01-01', 480],
+          ['2026-06-01', MONDAYS],
+        ],
+      ],
+    ])('that is %s for one weekday', (_name, change, plans = []) => {
+      const people = [{ id: WORKER, plans }];
+
+      test('leaves the late sickness of another weekday to the absence', async () => {
+        sickness = [span('sickness', '2026-06-10')];
+        const late = [changed('schedule', change), changed('absence', days('2026-06-10'))];
+        expect(await differences(late, [stored(JUNE)], { people })).toEqual({
+          [JUNE.start]: [`worker: absence 2026-06-10; schedule ${mondays}`],
+        });
+      });
+
+      test.each<[string, () => void]>([
+        ['holiday', () => (calendar = { ...EMPTY_HOLIDAY_CALENDAR, holidayRegion: 'NW' })],
+        ['school day', () => (school = [span('school', '2026-06-04')])],
+      ])('leaves a late sickness on a %s to the absence', async (_day, set) => {
+        set();
+        sickness = [span('sickness', '2026-06-04')];
+        const late = [changed('schedule', change), changed('absence', days('2026-06-04'))];
+        expect(await differences(late, [stored(JUNE, { '2026-06-04': {} })], { people })).toEqual({
+          [JUNE.start]: [`worker: absence 2026-06-04; schedule ${mondays}`],
+        });
+      });
+
+      test('leaves a late vacation that keeps its target to the absence', async () => {
+        vacation_treatment = 'informational';
+        vacations = [span('vacation', '2026-06-10')];
+        const late = [changed('schedule', change), changed('absence', days('2026-06-10'))];
+        expect(await differences(late, [stored(JUNE)], { people })).toEqual({
+          [JUNE.start]: [`worker: absence 2026-06-10; schedule ${mondays}`],
+        });
+      });
+    });
+
+    test('that changed twice is compared with what each month was closed with', async () => {
+      // June closed with 480 minutes, July after the first correction with 420.
+      const first = corrected(OLD, ['2020-01-01', 480], ['2020-01-01', 420]);
+      const second = corrected(OLD, ['2020-01-01', 420], ['2020-01-01', MONDAYS]);
+      const july = stored(
+        JULY,
+        Object.fromEntries(
+          datesOf(JULY)
+            .filter((date) => !isWeekend(date))
+            .map((date) => [date, { target: 420 }]),
+        ),
+      );
+      sickness = [span('sickness', '2026-06-10'), span('sickness', '2026-07-08')];
+      expect(
+        await differences(
+          [
+            changed('schedule', first),
+            changed('schedule', second),
+            changed('absence', days('2026-06-10')),
+            changed('schedule', second, { month: JULY.start }),
+            changed('absence', days('2026-07-08'), { month: JULY.start }),
+          ],
+          [stored(JUNE), july],
+          { people: [{ id: WORKER, plans: [['2020-01-01', MONDAYS]] }] },
+        ),
+      ).toEqual({
+        [JUNE.start]: [`worker: absence 2026-06-10; schedule ${mondays}`],
+        [JULY.start]: ['worker: absence 2026-07-08; schedule 2026-07-01..2026-07-31'],
+      });
+    });
+
+    test('whose entry cannot be read is named on every day that differs', async () => {
+      sickness = [span('sickness', '2026-06-10')];
+      const late = [
+        changed('schedule', { valid_from: '2026-06-41' }),
+        changed('absence', days('2026-06-10')),
+      ];
+      expect(await differences(late, [stored(JUNE)])).toEqual({
+        [JUNE.start]: ['worker: absence 2026-06-10; schedule 2026-06-10'],
       });
     });
   });
@@ -355,7 +513,11 @@ if (ownProcess) {
         },
       ];
       expect(
-        await differences([LEFT, changed('schedule', days('2026-06-08', null))], [stored(JUNE)], { people }),
+        await differences(
+          [LEFT, changed('schedule', added(planId('2026-06-08'), '2026-06-08', 360))],
+          [stored(JUNE)],
+          { people },
+        ),
       ).toEqual({
         [JUNE.start]: ['worker: schedule 2026-06-08..2026-06-15; employment 2026-06-16..2026-06-30'],
       });
@@ -384,13 +546,46 @@ if (ownProcess) {
       );
     });
 
+    // The person was employed all along; an exit was planned after the close and withdrawn.
+    describe('a withdrawn exit names no day the month stored without minutes', () => {
+      const withdrawn = changed('employment', days('2020-01-01', null));
+
+      test('because the person had it off', async () => {
+        const fridays = datesOf(JUNE).filter((date) => new Date(date).getUTCDay() === 5);
+        const counted = stored(JUNE, Object.fromEntries(fridays.map((date) => [date, {}])));
+        const late = changed(
+          'schedule',
+          corrected(planId('2020-01-01'), ['2020-01-01', [480, 480, 480, 480, 0, 0, 0]], ['2020-01-01', 480]),
+        );
+        expect(await differences([withdrawn, late], [counted])).toEqual({
+          [JUNE.start]: [`worker: schedule ${fridays.join(', ')}`],
+        });
+      });
+
+      test('because it was a holiday', async () => {
+        calendar = { ...EMPTY_HOLIDAY_CALENDAR, holidayRegion: 'NW' };
+        sickness = [span('sickness', '2026-06-04')];
+        const late = changed('absence', days('2026-06-04'));
+        expect(await differences([withdrawn, late], [stored(JUNE, { '2026-06-04': {} })])).toEqual({
+          [JUNE.start]: ['worker: absence 2026-06-04'],
+        });
+      });
+
+      test('or without a target because of an absence that is cancelled now', async () => {
+        const counted = stored(JUNE, { '2026-06-10': { vacation: 480 } });
+        expect(await differences([withdrawn, changed('absence', days('2026-06-10'))], [counted])).toEqual({
+          [JUNE.start]: ['worker: absence 2026-06-10'],
+        });
+      });
+    });
+
     test('a person the month left out is named with the days owed since, whatever else changed', async () => {
       sickness = [span('sickness', '2026-06-24')];
       expect(
         await differences(
           [
             changed('employment', days('2026-06-22', null)),
-            changed('schedule', days('2026-06-01', null)),
+            changed('schedule', added(planId('2020-01-01'), '2020-01-01', 480)),
             changed('absence', days('2026-06-24')),
           ],
           [],
@@ -404,7 +599,7 @@ if (ownProcess) {
         await differences(
           [
             changed('employment', days('2026-07-06', null), { month: JULY.start }),
-            changed('schedule', days('2026-06-01', null)),
+            changed('schedule', added(planId('2020-01-01'), '2020-01-01', 480)),
             changed('absence', days('2026-06-10')),
           ],
           [stored(JUNE), stored(JULY, Object.fromEntries(datesOf(JULY).map((date) => [date, {}])))],
@@ -428,6 +623,22 @@ if (ownProcess) {
     expect(reads).toEqual([]);
   });
 
+  test('the absences of people without a late change are not read, however many there are', async () => {
+    sickness = [span('sickness', '2026-06-10')];
+    const others = Array.from({ length: LIST_ROW_CAP + 1 }, (_, index) => `other-${index}`);
+    const rowsOf = (type: ApprovedAbsenceSpan['type'], status: string) =>
+      others.flatMap((id) => absenceRows([span(type, '2026-06-10')], status, id));
+    expect(
+      await differences([changed('absence', days('2026-06-10'))], [stored(JUNE)], {
+        rows: {
+          vacation_requests: rowsOf('vacation', 'approved'),
+          sickness_reports: [...rowsOf('sickness', 'reported'), ...absenceRows(sickness, 'reported')],
+          school_days: rowsOf('school', 'active'),
+        },
+      }),
+    ).toEqual({ [JUNE.start]: ['worker: absence 2026-06-10'] });
+  });
+
   test('100 people over 24 months take the reads of one person in one month, and one more page per 1,000 rows', async () => {
     const months = Array.from({ length: 24 }, (_, index) => {
       const { start, end } = berlinMonth(2025 + Math.floor(index / 12), (index % 12) + 1);
@@ -440,11 +651,11 @@ if (ownProcess) {
         plans: [['2025-01-01', 360]],
       }),
     );
-    const change = days('2025-01-01', null);
     const found = await differences(
-      people.flatMap(({ id }) =>
-        months.map(({ start }) => changed('schedule', change, { month: start, person: id })),
-      ),
+      people.flatMap(({ id }) => {
+        const change = added(planId('2025-01-01', id), '2025-01-01', 360);
+        return months.map(({ start }) => changed('schedule', change, { month: start, person: id }));
+      }),
       people.flatMap(({ id }) => months.map((month) => stored(month, {}, id))),
       { people, months },
     );

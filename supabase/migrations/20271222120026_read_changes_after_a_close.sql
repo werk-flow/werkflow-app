@@ -15,10 +15,9 @@ revoke all on function app_private.date_or_null(text) from public, anon, authent
 grant execute on function app_private.date_or_null(text) to service_role;
 
 -- The changes a closed month was closed without: one row per change and closed
--- month it can touch, with its cause and its days. An absence keeps its history
--- payload. A Wochenplan and an employment date give their days in the same form:
--- start_date to end_date, open when null, or both sides of a correction. An open
--- start is the first day of the calendar.
+-- month it can touch, with its cause, oldest first. An absence and a Wochenplan
+-- keep their history payload. An employment date gives its days as start_date to
+-- end_date, open when null. An open start is the first day of the calendar.
 create function public.read_changes_after_close(p_organization_id uuid, p_first_date date, p_last_date date)
 returns table (period_start_date date, employee_record_id uuid, cause text, change jsonb)
 language sql stable security invoker set search_path = '' as $$
@@ -36,7 +35,7 @@ language sql stable security invoker set search_path = '' as $$
       and period.period_start_date <= p_last_date
       and period.period_end_date >= p_first_date
   ), events as (
-    select event.id, event.employee_record_id, event.created_at, event.event_type, event.event_payload as payload
+    select event.employee_record_id, event.created_at, event.event_type, event.event_payload as payload
     from public.employee_record_events event
     where event.organization_id = p_organization_id
       and event.created_at >= (select min(closed.changed_from) from closed)
@@ -45,41 +44,21 @@ language sql stable security invoker set search_path = '' as $$
         'created', 'master_data_updated', 'employment_transition', 'membership_removed'
       )
   ), changes as (
-    -- A Wochenplan counts from its start until the next other one. Its seven
-    -- weekday targets are the portion, so a correction that keeps them changes
-    -- only the days it adds or removes.
+    -- A Wochenplan keeps its history entry: the app rebuilds from it which plans
+    -- the month was prepared with. It can touch every month from its start on.
     select event.employee_record_id, event.created_at, 'schedule' as cause,
-      min(coalesce(version.first_day, '-infinity')) as first_day,
-      max(coalesce(version.last_day, 'infinity')) as last_day,
-      jsonb_object_agg(version.side, jsonb_build_object(
-        'start_date', coalesce(version.first_day, '0001-01-01'),
-        'end_date', version.last_day,
-        'day_portion', version.day_minutes
-      )) as change
+      (
+        select min(coalesce(app_private.date_or_null(version ->> 'valid_from'), '-infinity'))
+        from unnest(case event.event_type
+          when 'schedule_updated' then array[event.payload -> 'before', event.payload -> 'after']
+          when 'schedule_deleted' then array[event.payload -> 'deleted']
+          else array[event.payload]
+        end) version
+      ) as first_day,
+      'infinity'::date as last_day,
+      event.payload as change
     from events event
-    cross join lateral (
-      select plan.side, plan.first_day, plan.day_minutes, (
-        select min(other.valid_from) - 1
-        from public.work_schedules other
-        where other.organization_id = p_organization_id
-          and other.employee_record_id = event.employee_record_id
-          and other.id::text is distinct from event.payload ->> 'schedule_id'
-          and other.valid_from > plan.first_day
-      ) as last_day
-      from (
-        select side.name as side, app_private.date_or_null(side.version ->> 'valid_from') as first_day,
-          (side.version -> 'day_minutes')::text as day_minutes
-        from (values
-          ('before', event.payload -> 'before'),
-          ('after', event.payload -> 'after'),
-          ('only', case when event.event_type <> 'schedule_updated'
-            then coalesce(event.payload -> 'deleted', event.payload) end)
-        ) side(name, version)
-        where side.version is not null
-      ) plan
-    ) version
     where event.event_type in ('schedule_added', 'schedule_updated', 'schedule_deleted')
-    group by event.id, event.employee_record_id, event.created_at
     union all
     select event.employee_record_id, event.created_at, 'employment',
       coalesce(days.first_day, '-infinity'), coalesce(days.last_day, 'infinity'),
@@ -134,17 +113,20 @@ language sql stable security invoker set search_path = '' as $$
       where event.payload -> 'changes' ? 'exit_date'
     ) days
   )
-  select absence.period_start_date, absence.employee_record_id, 'absence', absence.event_payload
-  from public.read_absence_changes_after_close(p_organization_id, p_first_date, p_last_date) absence
-  union all
-  select closed.period_start_date, changes.employee_record_id, changes.cause,
-    coalesce(changes.change -> 'only', changes.change)
-  from changes
-  join closed
-    on changes.created_at >= closed.changed_from
-    and changes.first_day <= closed.period_end_date
-    and changes.last_day >= closed.period_start_date
-  order by 1, 2, 3, 4
+  select late.period_start_date, late.employee_record_id, late.cause, late.change
+  from (
+    select absence.period_start_date, absence.employee_record_id, 'absence' as cause,
+      absence.event_payload as change, null::timestamptz as created_at
+    from public.read_absence_changes_after_close(p_organization_id, p_first_date, p_last_date) absence
+    union all
+    select closed.period_start_date, changes.employee_record_id, changes.cause, changes.change, changes.created_at
+    from changes
+    join closed
+      on changes.created_at >= closed.changed_from
+      and changes.first_day <= closed.period_end_date
+      and changes.last_day >= closed.period_start_date
+  ) late
+  order by late.period_start_date, late.employee_record_id, late.cause, late.created_at, late.change
 $$;
 revoke all on function public.read_changes_after_close(uuid, date, date)
   from public, anon, authenticated, service_role;

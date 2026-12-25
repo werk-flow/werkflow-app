@@ -181,13 +181,13 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
       employee_records: [
         { organization_id, id: 'worker', user_id: null, first_name: 'Max', last_name: 'Mustermann' },
       ],
-      // Friday the 10th was stored without a target; by the Wochenplan of today it has one.
+      // Friday the 31st was stored without a target; by the corrected Wochenplan it has one.
       work_schedules: [
         {
           id: 'plan',
           organization_id,
           employee_record_id: 'worker',
-          valid_from: '2026-01-01',
+          valid_from: '2026-07-31',
           friday_minutes: 480,
         },
       ],
@@ -196,14 +196,18 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
           period_start_date: '2026-07-01',
           employee_record_id: 'worker',
           cause: 'schedule',
-          change: { start_date: '2026-07-10', end_date: '2026-07-10' },
+          change: {
+            schedule_id: 'plan',
+            before: { valid_from: '2026-07-31', day_minutes: [0, 0, 0, 0, 0, 0, 0] },
+            after: { valid_from: '2026-07-31', day_minutes: [0, 0, 0, 0, 480, 0, 0] },
+          },
         },
       ],
       'rpc:read_closed_month_days': [
         {
           period_start_date: '2026-07-01',
           employee_record_id: 'worker',
-          days: ['2026-07-10'],
+          days: ['2026-07-31'],
           target_minutes: [0],
           vacation_minutes: [0],
           sickness_minutes: [0],
@@ -223,7 +227,7 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
         {
           employeeRecordId: 'worker',
           employeeName: 'Max Mustermann',
-          causes: [{ cause: 'schedule', ranges: [{ start: '2026-07-10', end: '2026-07-10' }] }],
+          causes: [{ cause: 'schedule', ranges: [{ start: '2026-07-31', end: '2026-07-31' }] }],
         },
       ],
     });

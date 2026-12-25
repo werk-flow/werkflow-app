@@ -54,7 +54,6 @@ declare
   v_june constant date := '2026-06-01';
   v_july constant date := '2026-07-01';
   v_week constant integer[] := array[480, 480, 480, 480, 480, 0, 0];
-  v_portion constant text := '[480, 480, 480, 480, 480, 0, 0]';
   v_stored uuid := (select stored from people);
   v_result uuid;
   v_calculation uuid;
@@ -111,15 +110,9 @@ begin
   -- The Wochenplan.
   v_record := pg_temp.person('New plan');
   perform public.add_work_schedule(v_admin, v_org, v_record, '2026-06-15', v_week, null);
-  insert into expected
-  select 'New plan', month, 'schedule',
-    jsonb_build_object('start_date', '2026-06-15', 'end_date', null, 'day_portion', v_portion)
-  from unnest(array[v_june, v_july]) month;
 
   select id into strict v_record from public.employee_records where organization_id = v_org and last_name = 'Followed plan';
   perform public.add_work_schedule(v_admin, v_org, v_record, '2026-06-01', v_week, null);
-  insert into expected values ('Followed plan', v_june, 'schedule',
-    jsonb_build_object('start_date', '2026-06-01', 'end_date', '2026-06-30', 'day_portion', v_portion));
 
   perform public.add_work_schedule(v_admin, v_org, pg_temp.person('Later plan'), '2026-08-01', v_week, null);
 
@@ -127,18 +120,22 @@ begin
   join public.employee_records record on record.id = schedule.employee_record_id
   where record.organization_id = v_org and record.last_name = 'Moved plan';
   perform public.update_work_schedule(v_admin, v_org, v_plan, '2026-07-06', v_week, null);
-  insert into expected
-  select 'Moved plan', month, 'schedule', jsonb_build_object(
-    'before', jsonb_build_object('start_date', '2026-06-15', 'end_date', null, 'day_portion', v_portion),
-    'after', jsonb_build_object('start_date', '2026-07-06', 'end_date', null, 'day_portion', v_portion))
-  from unnest(array[v_june, v_july]) month;
 
   select schedule.id into strict v_plan from public.work_schedules schedule
   join public.employee_records record on record.id = schedule.employee_record_id
   where record.organization_id = v_org and record.last_name = 'Deleted plan';
   perform public.delete_work_schedule(v_admin, v_org, v_plan);
-  insert into expected values ('Deleted plan', v_july, 'schedule',
-    jsonb_build_object('start_date', '2026-07-01', 'end_date', null, 'day_portion', v_portion));
+
+  -- Each keeps the entry the history holds, for the months from the plan's earliest start on.
+  insert into expected
+  select item.person, month, 'schedule', event.event_payload
+  from (values
+    ('New plan', array[v_june, v_july]), ('Followed plan', array[v_june, v_july]),
+    ('Moved plan', array[v_june, v_july]), ('Deleted plan', array[v_july])
+  ) item(person, months)
+  join public.employee_records record on record.organization_id = v_org and record.last_name = item.person
+  join public.employee_record_events event on event.employee_record_id = record.id
+  cross join unnest(item.months) month;
 
   -- The entry and exit dates in the master data.
   perform public.create_employee_record(v_admin, v_org, null, 'New record', null, '2026-07-10', null);
@@ -169,6 +166,22 @@ begin
 
   -- The contract decides no target of a closed month.
   perform public.add_employment_condition(v_admin, v_org, pg_temp.person('Contract'), '2026-06-01', 'vollzeit', 40, 30, null);
+
+  -- The first entry of a plan after a close says what the plan was, so a person's entries come oldest first.
+  v_record := pg_temp.person('Plan corrected again');
+  insert into public.employee_record_events (organization_id, employee_record_id, event_type, event_payload, created_by, created_at)
+  select v_org, v_record, 'schedule_updated',
+    jsonb_build_object('before', jsonb_build_object('valid_from', '2026-07-01'), 'after', jsonb_build_object('valid_from', '2026-07-01'), 'place', place),
+    v_admin, now() + place * interval '1 second'
+  from unnest(array[2, 1, 3]) place;
+  insert into expected
+  select 'Plan corrected again', v_july, 'schedule', event.event_payload
+  from public.employee_record_events event where event.employee_record_id = v_record;
+  if (select array_agg((change.change ->> 'place')::integer) from public.read_changes_after_close(v_org, v_july, '2026-07-31') change
+      where change.employee_record_id = v_record) is distinct from array[1, 2, 3]
+  then
+    raise exception 'the entries of a plan do not come oldest first';
+  end if;
 
   -- Entries no function above writes: around the preparation, unreadable, and of another organization.
   insert into public.employee_record_events (organization_id, employee_record_id, event_type, event_payload, created_by, created_at)
@@ -201,7 +214,7 @@ begin
   ) item(person, months, first_day, last_day)
   cross join unnest(item.months) month;
   insert into expected
-  select 'Unreadable plan', month, 'schedule', '{"start_date":"0001-01-01","end_date":null,"day_portion":null}'::jsonb
+  select 'Unreadable plan', month, 'schedule', '{"valid_from":"2026-06-41"}'::jsonb
   from unnest(array[v_june, v_july]) month;
 
   -- An absence comes with its own payload (closed_months_missing_absences.sql).
