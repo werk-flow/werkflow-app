@@ -1,13 +1,11 @@
 'use client';
 
-import { HandCoins } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SectionTitle } from '@/components/shared/section-title';
+import { Section } from '@/components/shared/section';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -269,46 +267,49 @@ export function ClientPaymentTermsSection({
   };
 
   return (
-    <section aria-labelledby="zahlungsbedingungen-title" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle id="zahlungsbedingungen-title" icon={<HandCoins className="size-4" />}>
-          Zahlungsbedingungen
-        </SectionTitle>
-        <div className="flex items-center gap-2">
-          <InlinePending active={save.isSettling} label="Zahlungsbedingungen werden aktualisiert" />
-          {!archived && terms && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setOpenedWith(terms)}>
-              Zahlungsbedingungen ändern
-            </Button>
-          )}
-        </div>
-      </div>
-      {terms ? (
-        <div className="rounded-lg border p-3 text-sm sm:p-4">{renderPaymentTerms(terms)}</div>
-      ) : (
-        <RegionLoadError title="Die Zahlungsbedingungen dieses Kunden konnten nicht geladen werden" />
-      )}
+    <>
+      <Section
+        title="Zahlungsbedingungen"
+        {...(!archived &&
+          terms && {
+            action: {
+              label: 'Ändern',
+              name: 'Zahlungsbedingungen ändern',
+              icon: Pencil,
+              onClick: () => setOpenedWith(terms),
+            },
+          })}
+        state={
+          terms
+            ? { kind: 'ready', content: renderPaymentTerms(terms, save.isSettling) }
+            : {
+                kind: 'failed',
+                message: 'Die Zahlungsbedingungen dieses Kunden konnten nicht geladen werden',
+              }
+        }
+      />
       {/* A failed refresh while the dialog is open keeps it, with the terms it opened with, so no typed value is lost. */}
       {openedWith && (
         <PaymentTermsDialog terms={terms ?? openedWith} onSave={onSave} onClose={() => setOpenedWith(null)} />
       )}
-    </section>
+    </>
   );
 }
 
-function renderPaymentTerms(terms: CustomerPaymentTerms) {
+function renderPaymentTerms(terms: CustomerPaymentTerms, settling: boolean) {
   return (
-    <>
-      <p className="font-medium">
+    <div className="text-action">
+      <p className="flex items-center gap-1.5 text-sm">
         {terms.own
           ? paymentTermsLabel(terms.own)
           : `Wie in den Einstellungen (${paymentTermsLabel(terms.organization)})`}
+        <InlinePending active={settling} label="Zahlungsbedingungen werden aktualisiert" />
       </p>
       <p className="mt-1 text-muted-foreground">
         {terms.own
           ? 'Gelten für neue Rechnungsentwürfe an diesen Kunden.'
           : 'Neue Rechnungsentwürfe an diesen Kunden nehmen die Zahlungsbedingungen aus den Einstellungen.'}
       </p>
-    </>
+    </div>
   );
 }
