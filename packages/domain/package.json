@@ -13,9 +13,13 @@
     "./live-minutes": "./src/live-minutes.ts",
     "./shown-clock-rule": "./src/shown-clock-rule.ts",
     "./standby-working-time": "./src/standby-working-time.ts",
+    "./stored-clock": "./src/stored-clock.ts",
+    "./stored-clock-facts": "./src/stored-clock-facts.ts",
     "./time-outbox": "./src/time-outbox.ts",
     "./time-outbox-answer": "./src/time-outbox-answer.ts",
     "./time-outbox-record": "./src/time-outbox-record.ts",
+    "./time-outbox-schema": "./src/time-outbox-schema.ts",
+    "./time-outbox-send": "./src/time-outbox-send.ts",
     "./time-outbox-status": "./src/time-outbox-status.ts",
     "./fixtures/berlin-arbitraries": "./src/fixtures/berlin-arbitraries.ts",
     "./fixtures/clock-state": "./src/fixtures/clock-state.ts"
