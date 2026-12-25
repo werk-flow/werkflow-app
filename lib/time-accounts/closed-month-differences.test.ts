@@ -15,13 +15,7 @@ import { berlinMonth } from '@/lib/testing/time-account-arbitraries';
 // supabase/tests/closed_month_changes.sql shows which changes the database hands over, with their
 // days, and what it stored. June 2026 begins on a Monday; everyone works eight hours on weekdays.
 
-// The real absence readers: the fixture stubs them, and this file reads their rows.
-const readers = {
-  vacation: { ...(await import('@/lib/vacation/server')) },
-  sickness: { ...(await import('@/lib/sickness/server')) },
-  school: { ...(await import('@/lib/personnel/school-day-server')) },
-};
-const ownProcess = inOwnPeriodProcess(import.meta.path);
+const ownProcess = inOwnPeriodProcess(import.meta.path, { absences: 'rows' });
 
 const organization_id = PERIOD_ORGANIZATION;
 const JUNE = { start: '2026-06-01', end: '2026-06-30' };
@@ -171,9 +165,6 @@ function seed(people: Person[], rows: InMemoryTables) {
 }
 
 if (ownProcess) {
-  mock.module('@/lib/vacation/server', () => readers.vacation);
-  mock.module('@/lib/sickness/server', () => readers.sickness);
-  mock.module('@/lib/personnel/school-day-server', () => readers.school);
   mock.module('@/lib/data/cached', () => ({ getCachedOrganizationCalendar: async () => calendar }));
   const { readMonthDifferences } = await import('./closed-month-differences');
   const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');

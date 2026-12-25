@@ -310,18 +310,26 @@ export async function loadApprovedVacationSpansByRecord(
   employeeRecordIds?: readonly string[],
 ): Promise<Map<string, ApprovedAbsenceSpan[]> | null> {
   const admin = createSupabaseAdminClient();
-  const read = (ids?: readonly string[]) =>
-    readCompleteRows((from, to) => {
-      const query = admin
-        .from('vacation_requests')
-        .select('employee_record_id, start_date, end_date, day_portion')
-        .eq('organization_id', organizationId)
-        .eq('status', 'approved')
-        .lte('start_date', windowEndIso)
-        .gte('end_date', windowStartIso);
-      return (ids ? query.in('employee_record_id', [...ids]) : query).order('id').range(from, to);
-    }, LIST_ROW_CAP);
-  const { data, error } = await (employeeRecordIds ? readInBatches(employeeRecordIds, read) : read());
+  const rows = () =>
+    admin
+      .from('vacation_requests')
+      .select('employee_record_id, start_date, end_date, day_portion')
+      .eq('organization_id', organizationId)
+      .eq('status', 'approved')
+      .lte('start_date', windowEndIso)
+      .gte('end_date', windowStartIso);
+  const { data, error } = await (employeeRecordIds
+    ? readInBatches(employeeRecordIds, (ids) =>
+        readCompleteRows(
+          (from, to) =>
+            rows()
+              .in('employee_record_id', [...ids])
+              .order('id')
+              .range(from, to),
+          LIST_ROW_CAP,
+        ),
+      )
+    : readCompleteRows((from, to) => rows().order('id').range(from, to), LIST_ROW_CAP));
 
   if (error) {
     logError('Failed to load approved vacation spans:', error);

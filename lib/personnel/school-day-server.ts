@@ -47,18 +47,26 @@ async function loadActiveSchoolDays(
   employeeRecordIds?: readonly string[],
 ): Promise<SchoolDay[] | null> {
   const admin = createSupabaseAdminClient();
-  const read = (ids?: readonly string[]) =>
-    readCompleteRows((from, to) => {
-      const query = admin
-        .from('school_days')
-        .select(SCHOOL_DAY_COLUMNS)
-        .eq('organization_id', organizationId)
-        .is('cancelled_at', null)
-        .lte('start_date', windowEndIso)
-        .or(`end_date.gte.${windowStartIso},end_date.is.null`);
-      return (ids ? query.in('employee_record_id', [...ids]) : query).order('id').range(from, to);
-    }, LIST_ROW_CAP);
-  const { data, error } = await (employeeRecordIds ? readInBatches(employeeRecordIds, read) : read());
+  const rows = () =>
+    admin
+      .from('school_days')
+      .select(SCHOOL_DAY_COLUMNS)
+      .eq('organization_id', organizationId)
+      .is('cancelled_at', null)
+      .lte('start_date', windowEndIso)
+      .or(`end_date.gte.${windowStartIso},end_date.is.null`);
+  const { data, error } = await (employeeRecordIds
+    ? readInBatches(employeeRecordIds, (ids) =>
+        readCompleteRows(
+          (from, to) =>
+            rows()
+              .in('employee_record_id', [...ids])
+              .order('id')
+              .range(from, to),
+          LIST_ROW_CAP,
+        ),
+      )
+    : readCompleteRows((from, to) => rows().order('id').range(from, to), LIST_ROW_CAP));
   if (error) {
     logError('loadActiveSchoolDays: school days read failed', error);
     return null;
