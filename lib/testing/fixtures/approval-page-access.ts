@@ -4,10 +4,12 @@
 // pending entries and the correction review, the vacation requests) only for
 // their holders; a holder never sees or decides an own entry or request (four
 // eyes); a member who holds no approval sees no queue entry and is refused the
-// decision; a substitute approves inside the delegation and is refused once it
-// ended; a holder who lost the responsibility is refused although an open card
-// still shows the request; and a member of another organization reviews
-// nothing. The vacation queue tells the approver that another absence
+// decision; a substitute sees the delegated surface and approves inside the
+// delegation, and is refused once it ended; a failed read of the
+// responsibilities shows a load error, never a page without approvals; a
+// holder who lost the responsibility is refused although an open card still
+// shows the request; and a member of another organization reviews nothing.
+// The vacation queue tells the approver that another absence
 // overlaps, never which kind. Each refusal is checked against a holder who
 // reaches the database function for the same entry or request.
 import assert from 'node:assert/strict';
@@ -269,15 +271,44 @@ const delegation = {
 };
 world.tables.organization_responsibility_delegations = [delegation];
 actAs(employeeId, 'employee');
+assert.deepEqual(await approvalSurfaces(), { time: true, leave: false });
+// The page asks for the rights once: a later read that fails cannot hide the approvals.
+const { failingTables } = world;
+let delegationReads = 0;
+world.failingTables = new (class extends Set<string> {
+  override has(table: string): boolean {
+    return table === 'organization_responsibility_delegations' && ++delegationReads > 1;
+  }
+})();
+assert.deepEqual(await approvalSurfaces(), { time: true, leave: false });
+assert.equal(delegationReads, 1);
+world.failingTables = failingTables;
 assert.deepEqual(await queuedTimeUsers(), [bueroId]);
 await review(bueroEntries, 'decided');
+world.tables.organization_responsibility_delegations = [{ ...delegation, responsibility: 'leave_approval' }];
+assert.deepEqual(await approvalSurfaces(), { time: false, leave: true });
 world.tables.organization_responsibility_delegations = [{ ...delegation, revoked_from: today }];
+assert.deepEqual(await approvalSurfaces(), { time: false, leave: false });
 await review(bueroEntries, 'not_responsible');
 assert.deepEqual(await queuedTimeUsers(), []);
 world.tables.organization_responsibility_delegations = [
   { ...delegation, valid_from: '2026-10-01', valid_until: '2026-10-13' },
 ];
+assert.deepEqual(await approvalSurfaces(), { time: false, leave: false });
 await review(bueroEntries, 'not_responsible');
+
+// Rights that could not be read are no missing rights: the page says so.
+world.failingTables.add('organization_responsibility_delegations');
+const failedPage = await renderTree(() =>
+  ZeiterfassungPage({ searchParams: Promise.resolve({ tab: 'approvals' }) }),
+);
+world.failingTables.clear();
+assert.ok(
+  failedPage.some(
+    (element) => field(element, 'props', 'title') === 'Die Zeiterfassung konnte nicht geladen werden',
+  ),
+);
+assert.ok(!failedPage.some((element) => field(element, 'props', 'canApproveTime') !== undefined));
 
 // Leave approval by role default (P1-06): Büro's own request never reaches
 // Büro's queue and Büro cannot decide it; the admin decides it.

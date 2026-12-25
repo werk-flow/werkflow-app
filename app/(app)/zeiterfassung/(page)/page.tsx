@@ -21,7 +21,7 @@ import {
   getWeekBounds,
 } from '@/lib/time-tracking/weekly';
 import {
-  getEffectiveResponsibilityHolderForActor,
+  findEffectiveResponsibilityHolder,
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -96,24 +96,18 @@ async function ZeiterfassungData({
   if (!membersRead.success) {
     return <RegionLoadError title="Die Zeiterfassung konnte nicht geladen werden" />;
   }
-  // The holder lookups below return null both for "not responsible" and for a
-  // failed read; the render-cached state tells the two apart, so a failed
-  // read never hides the approval tab as if the caller had no approvals.
+  // A failed read never hides the approval tab as if the caller had no approvals.
   if (!responsibilityState) {
     return <RegionLoadError title="Die Zeiterfassung konnte nicht geladen werden" />;
   }
-  const [timeApprovalHolder, leaveApprovalHolder] = await Promise.all([
-    getEffectiveResponsibilityHolderForActor({
-      organizationId: activeOrgId,
-      responsibility: 'time_approval',
-      actorUserId: userId,
-    }),
-    getEffectiveResponsibilityHolderForActor({
-      organizationId: activeOrgId,
-      responsibility: 'leave_approval',
-      actorUserId: userId,
-    }),
-  ]);
+  const timeApprovalHolder = findEffectiveResponsibilityHolder(responsibilityState, {
+    responsibility: 'time_approval',
+    actorUserId: userId,
+  });
+  const leaveApprovalHolder = findEffectiveResponsibilityHolder(responsibilityState, {
+    responsibility: 'leave_approval',
+    actorUserId: userId,
+  });
 
   return (
     <ZeiterfassungContent
