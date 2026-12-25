@@ -5,6 +5,7 @@ import {
   CLOCKED_OUT_STATE,
   keepLateChain,
   mountClock,
+  openStoppedChain,
   recordReplacedSegment,
   RUNNING_SINCE_SEVEN,
   unsentBadge,
@@ -41,7 +42,7 @@ test('a filed request takes no note off the phone, so nothing behind it is sent;
 }) => {
   const server = await mountClock(page, CLOCKED_OUT_STATE, () => undefined, DEVICE_CLOCK_WRONG);
   await keepLateChain(page, CLOCKED_OUT_STATE, TWO_SESSIONS);
-  await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
+  await openStoppedChain(page);
   const section = unsentSection(page);
   await expect(section).toContainText('Korrektur nötig');
   // The clock is right from here on: the server would record whatever the phone still sends.
@@ -80,6 +81,7 @@ test('a form that was open before the clock was named wrong closes for good, and
     code: 'unavailable',
   });
   await keepLateChain(page, CLOCKED_OUT_STATE, TWO_SESSIONS);
+  // Nothing stopped the chain yet, so the launcher stays enabled.
   await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
   const section = unsentSection(page);
   await correctionButton(section).click();
@@ -118,7 +120,7 @@ test('the open form of the guided replacement closes too once the chain is only 
     ['clock_in', '2026-11-09T07:00:00.000Z'],
     ['clock_out', '2026-11-10T10:00:00.000Z'],
   ]);
-  await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
+  await openStoppedChain(page);
   const section = unsentSection(page);
   await correctionButton(section).click();
   const form = page.getByRole('dialog', { name: 'Zeit korrigieren', exact: true });
@@ -170,7 +172,7 @@ test('an unreadable record is settled before the notes; the tap it hid becomes a
 }) => {
   const server = await mountClock(page, CLOCKED_OUT_STATE, () => undefined, DEVICE_CLOCK_WRONG);
   await keepLateChain(page, CLOCKED_OUT_STATE, TWO_SESSIONS);
-  await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
+  await openStoppedChain(page);
   const section = unsentSection(page);
   await expect(unsentBadge(section)).toHaveText('Korrektur nötig');
   server.verdict = ACCEPTED;
@@ -204,7 +206,7 @@ test('notes stay while a tap behind them waits for its online call, and the ques
   await page.clock.setFixedTime(new Date('2026-11-11T12:00:00Z'));
   await mountClock(page, CLOCKED_OUT_STATE, () => undefined, DEVICE_CLOCK_WRONG);
   await keepLateChain(page, CLOCKED_OUT_STATE, TWO_SESSIONS);
-  await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
+  await openStoppedChain(page);
   const section = unsentSection(page);
   await expect(unsentBadge(section)).toHaveText('Korrektur nötig');
   await section.getByRole('button', { name: 'Löschen', exact: true }).click();
@@ -247,7 +249,7 @@ test('the end of a session that still runs is no guided replacement: the order n
 }) => {
   await mountClock(page, RUNNING_SINCE_SEVEN, () => undefined, DEVICE_CLOCK_WRONG);
   await keepLateChain(page, RUNNING_SINCE_SEVEN, [['end', '2026-11-09T16:00:00.000Z']]);
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
   await expect(section.locator('[data-clock-open-session]')).toContainText(
     'Beantrage dann eine Zeitkorrektur mit den richtigen Zeiten.',
@@ -262,7 +264,7 @@ test('the end of a session another device already ended is settled in the Zeiter
 }) => {
   await mountClock(page, CLOCKED_OUT_STATE, () => undefined, DEVICE_CLOCK_WRONG);
   await keepLateChain(page, RUNNING_SINCE_SEVEN, [['end', '2026-11-09T16:00:00.000Z']]);
-  await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
+  await openStoppedChain(page);
   const section = unsentSection(page);
   await expect(section).toContainText('Vergleiche die Zeiten unten mit deiner Zeiterfassung.');
   await expect(section.locator('[data-clock-replacement]')).toHaveCount(0);
@@ -279,7 +281,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await mountClock(page, CLOCKED_OUT_STATE, () => undefined, DEVICE_CLOCK_WRONG);
     await page.addStyleTag({ path: css });
     await keepLateChain(page, CLOCKED_OUT_STATE, TWO_SESSIONS);
-    await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
+    await openStoppedChain(page);
     const section = unsentSection(page);
     await expect(section).toContainText('So gehst du vor');
     await section.getByRole('button', { name: 'Löschen', exact: true }).scrollIntoViewIfNeeded();
@@ -300,7 +302,7 @@ for (const width of [375, 1280]) {
       await mountClock(page, CLOCKED_OUT_STATE, () => undefined, DEVICE_CLOCK_WRONG);
       await page.addStyleTag({ path: css });
       await keepLateChain(page, CLOCKED_OUT_STATE, TWO_SESSIONS);
-      await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
+      await openStoppedChain(page);
       const section = unsentSection(page);
       await expect(unsentBadge(section)).toHaveText('Korrektur nötig');
       await keepRecordAndTapBehindIt(page);
