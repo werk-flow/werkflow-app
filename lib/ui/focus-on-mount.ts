@@ -7,3 +7,8 @@
 export function focusOnMount(element: HTMLElement | null): void {
   element?.focus();
 }
+
+/** The same for a control that arrives after the click: it never takes the focus from where the user went meanwhile. */
+export function focusLateArrival(element: HTMLElement | null): void {
+  if (document.activeElement === document.body) focusOnMount(element);
+}

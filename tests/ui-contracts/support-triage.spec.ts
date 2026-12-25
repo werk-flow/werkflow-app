@@ -74,6 +74,24 @@ test('a save shows its pending state in the first frame, sends only the changed 
   ]);
 });
 
+test('a save stays busy until the saved report is on screen', async ({ page }) => {
+  await page.evaluate(() => {
+    window.uiContractSupport.holdRefresh = true;
+  });
+  await answerField(page).fill(ANSWER);
+  await saveButton(page).click();
+  await answerOpenSave(page, null);
+  await expect(savedBanner(page)).toBeVisible();
+  await expect(saveButton(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(saveButton(page)).toBeDisabled();
+
+  await page.evaluate(() => {
+    window.uiContractSupport.holdRefresh = false;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(saveButton(page)).toBeEnabled();
+});
+
 test('a refused save keeps what was typed and names the reason', async ({ page }) => {
   await answerField(page).fill(ANSWER);
   await saveButton(page).click();
@@ -104,6 +122,19 @@ test('an unsaved answer survives „Original öffnen“ and the refresh it start
   await expect(page.getByRole('main').getByText(ORIGINAL)).toBeVisible();
   // The refresh brought the report with the new history entry.
   await expect(page.getByRole('main').getByText('Original geöffnet')).toBeVisible();
+  await expect(answerField(page)).toHaveValue(ANSWER);
+});
+
+test('an original that arrives while support types the answer leaves the focus in the answer', async ({
+  page,
+}) => {
+  await answerField(page).evaluate((field) => {
+    const buttons = [...document.querySelectorAll('button')];
+    buttons.find((button) => button.textContent === 'Original öffnen')?.click();
+    field.focus();
+  });
+  await expect(page.getByRole('main').getByText('Gemeldet von Rita Melder')).toBeVisible();
+  await page.keyboard.type(ANSWER);
   await expect(answerField(page)).toHaveValue(ANSWER);
 });
 

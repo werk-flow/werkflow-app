@@ -19,7 +19,7 @@ import {
 } from '@/lib/problem-reports/support-actions';
 import { supportFailureMessage } from '@/lib/problem-reports/support-messages';
 import type { ProblemReportOriginal, SupportReport } from '@/lib/problem-reports/types';
-import { focusOnMount } from '@/lib/ui/focus-on-mount';
+import { focusLateArrival } from '@/lib/ui/focus-on-mount';
 
 import { ReportContext } from './report-context';
 import { REPORT_PAGE } from './report-labels';
@@ -166,8 +166,8 @@ export function SupportOriginalSection({ report }: { report: SupportReport }) {
   }
   return (
     <>
-      {/* The pressed button is gone: the keyboard goes on at the first line it brought. */}
-      <p ref={focusOnMount} tabIndex={-1} className="outline-none">
+      {/* The pressed button is gone: the keyboard goes on at the first line it brought, unless support moved on. */}
+      <p ref={focusLateArrival} tabIndex={-1} className="outline-none">
         <span className="text-muted-foreground">Gemeldet von </span>
         {original.reporterName}
       </p>
