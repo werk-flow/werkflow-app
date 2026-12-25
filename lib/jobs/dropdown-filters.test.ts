@@ -144,4 +144,25 @@ describe('a list whose rows show the next visit', () => {
     expect(kept('', '2026-12-06', visits)).toEqual(['open']);
     expect(kept('', '2026-12-06')).toEqual(['returns', 'open']);
   });
+
+  test('keeps a project for any day its jobs show, and by its planned start without visits', () => {
+    const projects: UnifiedListEntry[] = [
+      {
+        type: 'project',
+        project: buildFilterTestProject('project', null, '2026-12-01'),
+        childJobs: [
+          buildFilterTestJob('returns', null, '2026-12-01'),
+          buildFilterTestJob('on-site', null, null),
+        ],
+      },
+    ];
+    const kept = (day: string, shown?: NextVisits) =>
+      filteredEntryIds(
+        applyDropdownFilters(projects, { ...EMPTY_FILTER_STATE, dateFrom: day, dateTo: day }, {}, shown),
+      );
+    for (const shownDay of ['2026-12-01', '2026-12-09', '2026-12-20'])
+      expect(kept(shownDay, visits)).toEqual(['project']);
+    expect(kept('2026-12-15', visits)).toEqual([]);
+    expect(kept('2026-12-09')).toEqual([]);
+  });
 });

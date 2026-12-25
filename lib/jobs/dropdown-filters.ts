@@ -1,11 +1,12 @@
-import { shownDays, type NextVisits } from '@/lib/jobs/shown-date';
+import { shownDays, type NextVisits, type ShownDays } from '@/lib/jobs/shown-date';
 import type { FilterState, UnifiedListEntry } from '@/lib/jobs/unified-list';
 
 /**
  * Applies the filter-bar dropdowns (entry type, clients, employees, date range)
  * to unified list entries. A project matches a client or employee through its
  * own client or any child job. A job matches the range with any day its row
- * shows; entries without a date pass it.
+ * shows. With visits a project matches through its jobs' days too. Entries
+ * without a date pass.
  */
 export function applyDropdownFilters(
   entries: UnifiedListEntry[],
@@ -48,14 +49,25 @@ export function applyDropdownFilters(
 
   if (filters.dateFrom || filters.dateTo) {
     result = result.filter((e) => {
-      const start = e.type === 'project' ? e.project.plannedStartDate : null;
-      const days = e.type === 'project' ? start && { first: start, last: start } : shownDays(e.job, visits);
-      if (!days) return true;
-      if (filters.dateFrom && days.last < filters.dateFrom) return false;
-      if (filters.dateTo && days.first > filters.dateTo) return false;
-      return true;
+      const days = entryDays(e, visits);
+      return (
+        days.length === 0 ||
+        days.some(
+          ({ first, last }) =>
+            (!filters.dateFrom || last >= filters.dateFrom) && (!filters.dateTo || first <= filters.dateTo),
+        )
+      );
     });
   }
 
   return result;
+}
+
+function entryDays(entry: UnifiedListEntry, visits: NextVisits | undefined): ShownDays[] {
+  if (entry.type === 'standalone-job') return [shownDays(entry.job, visits)].filter((days) => days !== null);
+  const start = entry.project.plannedStartDate;
+  return [
+    start ? { first: start, last: start } : null,
+    ...(visits ? entry.childJobs.map((job) => shownDays(job, visits)) : []),
+  ].filter((days) => days !== null);
 }

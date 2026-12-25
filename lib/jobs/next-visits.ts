@@ -56,5 +56,6 @@ export async function readNextVisits(
 /** On one day an all-day visit comes first: it covers the timed one. */
 function startsBefore(left: NextJobVisit, right: NextJobVisit): boolean {
   if (left.date !== right.date) return left.date < right.date;
-  return Date.parse(left.startAt ?? left.date) < Date.parse(right.startAt ?? right.date);
+  if (!left.startAt || !right.startAt) return !left.startAt;
+  return Date.parse(left.startAt) < Date.parse(right.startAt);
 }
