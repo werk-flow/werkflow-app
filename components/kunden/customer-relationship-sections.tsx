@@ -1,16 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { Check, Pencil } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import type { RecordGroups } from '@/components/shared/record-groups';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import type { CustomerRelationshipBundle } from '@/lib/customer-relationships/types';
+import type { ClientFollowUp, CustomerRelationshipBundle } from '@/lib/customer-relationships/types';
 import type { ClientContact } from '@/lib/clients/types';
 import { CommunicationPreferencesSection } from './communication-preferences-section';
 import { CustomerFollowUpDialog } from './customer-follow-up-dialog';
 import { CustomerTimelineSection } from './customer-timeline-section';
-import { FollowUpsSection } from './follow-ups-section';
+import { FollowUpMarkers, FollowUpsSection, followUpDueText } from './follow-ups-section';
 import { useCustomerTimeline } from './use-customer-timeline';
 import { useFollowUpEditor } from './use-follow-up-editor';
 
@@ -18,37 +19,73 @@ import { useFollowUpEditor } from './use-follow-up-editor';
 // the section header can show them settling.
 const COMMUNICATION_ID = 'communication';
 
-interface CustomerRelationshipProps {
-  clientId: string;
-  currentUserId: string;
-  contacts: ClientContact[];
-  initialBundle: CustomerRelationshipBundle;
+/** What the sections hold while the read failed: the page shows the failure instead of them. */
+const EMPTY_BUNDLE: CustomerRelationshipBundle = {
+  timeline: { items: [], nextCursor: null },
+  followUps: [],
+  followUpOwners: [],
+  communicationSettings: null,
+  communicationPreferences: [],
+};
+
+type RecordNextStep = Pick<Extract<RecordGroups, { kind: 'ready' }>, 'next'>;
+
+/** The earliest open follow-up as the page's next step; without one the page has none. */
+function followUpNextStep(
+  followUp: ClientFollowUp | undefined,
+  editor: Pick<ReturnType<typeof useFollowUpEditor>, 'openExistingFollowUp' | 'transitionFollowUp'>,
+  isBusy: (id: string) => boolean,
+): RecordNextStep {
+  if (!followUp) return {};
+  return {
+    next: {
+      title: `Nächster Schritt: ${followUp.title}`,
+      detail: (
+        <div className="flex flex-wrap items-center gap-x-2.5 wrap-anywhere">
+          <FollowUpMarkers followUp={followUp} />
+          <span>{[followUpDueText(followUp), followUp.note].filter(Boolean).join(' · ')}</span>
+        </div>
+      ),
+      action: {
+        id: 'complete-follow-up',
+        label: 'Erledigen',
+        accessibleName: 'Nächsten Schritt erledigen',
+        icon: Check,
+        pending: isBusy(followUp.id),
+        onClick: () => editor.transitionFollowUp(followUp, 'completed'),
+      },
+      secondary: [
+        {
+          id: 'edit-follow-up',
+          label: 'Bearbeiten',
+          accessibleName: 'Nächsten Schritt bearbeiten',
+          icon: Pencil,
+          onClick: () => editor.openExistingFollowUp(followUp),
+        },
+      ],
+    },
+  };
 }
 
-export function CustomerRelationshipWorkspace(props: CustomerRelationshipProps) {
-  const { followUps, preferences, timeline, dialog } = useCustomerRelationshipParts(props);
-  return (
-    <div className="space-y-8" data-testid="customer-relationship-workspace">
-      {followUps}
-      {preferences}
-      {timeline}
-      {dialog}
-    </div>
-  );
-}
-
-// Both the list and the history open the same editor. Keep the bundle, pending rows and refresh here.
-function useCustomerRelationshipParts({
+/**
+ * The next step, the follow-ups, the contact rules and the history of a customer, for the page to place.
+ * The list, the next step and the history open the same editor, so the bundle, the pending rows and the
+ * refresh stay here. `bundle` is null for a failed read.
+ */
+export function useCustomerRelationshipSections({
   clientId,
   currentUserId,
   contacts,
-  initialBundle,
-}: CustomerRelationshipProps) {
+  bundle: initialBundle,
+}: {
+  clientId: string;
+  currentUserId: string;
+  contacts: ClientContact[];
+  bundle: CustomerRelationshipBundle | null;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const focusedFollowUpId = searchParams.get('followUp');
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [preferenceOpen, setPreferenceOpen] = useState(false);
   const { run: runRelationshipTask, isPending } = usePendingTask();
   // Row actions (erledigen, abbrechen) and the settle window after a dialog
   // save mark only the affected follow-up; the other rows stay usable.
@@ -56,7 +93,7 @@ function useCustomerRelationshipParts({
   const waitForBundle = useSettleOnChange(initialBundle);
   const timeline = useCustomerTimeline({
     clientId,
-    initialBundle,
+    initialBundle: initialBundle ?? EMPTY_BUNDLE,
     runTask: runRelationshipTask,
   });
   const { bundle } = timeline;
@@ -70,6 +107,7 @@ function useCustomerRelationshipParts({
   });
 
   return {
+    nextStep: followUpNextStep(followUps.openFollowUps[0], followUps, isBusy),
     followUps: (
       <FollowUpsSection
         openFollowUps={followUps.openFollowUps}
@@ -86,12 +124,8 @@ function useCustomerRelationshipParts({
         clientId={clientId}
         contacts={contacts}
         bundle={bundle}
-        settingsOpen={settingsOpen}
-        preferenceOpen={preferenceOpen}
         isPending={isPending}
         isSettling={isBusy(COMMUNICATION_ID)}
-        onSettingsOpenChange={setSettingsOpen}
-        onPreferenceOpenChange={setPreferenceOpen}
         onSaved={() => {
           router.refresh();
           void runRowTask(COMMUNICATION_ID, waitForBundle);
