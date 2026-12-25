@@ -14,6 +14,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { APP_VARIANTS } from '../src/variant.ts';
 import {
+  addPicture,
   androidDevice,
   androidSdk,
   buttonBar,
@@ -243,9 +244,11 @@ try {
   else await logged('install', 'xcrun', ['simctl', 'install', device.id, iosApp()]);
   const { id } = device;
   // The phone's own localhost leads to this machine: on iOS by itself, on Android through adb.
-  if (platform === 'android')
+  if (platform === 'android') {
     for (const port of [STAND_IN_PORT, ELSEWHERE_PORT])
       output(join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'reverse', `tcp:${port}`, `tcp:${port}`]);
+    addPicture(id, join(import.meta.dir, 'media/heating.jpg'));
+  }
   standIn = await startStandIn();
   device.checkOffline?.();
   /**

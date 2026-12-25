@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { z } from '@werkflow/contracts/zod';
 import { EMULATOR, SYSTEM_IMAGE } from './tools.ts';
 
@@ -28,6 +28,19 @@ export function androidSdk(): string {
   return sdk;
 }
 export const adb = (...args: string[]): string => output(join(androidSdk(), 'platform-tools/adb'), args);
+
+/**
+ * Puts a picture into an Android phone's library and returns once the library lists it. The phone's picker
+ * reads its list a single time as it opens, and Maestro's `addMedia` returns before the picture is in it.
+ */
+export function addPicture(id: string, file: string): void {
+  const stored = `/storage/emulated/0/Pictures/${basename(file)}`;
+  adb('-s', id, 'push', file, stored);
+  const content = (...args: string[]): string => adb('-s', id, 'shell', 'content', ...args);
+  content('call', '--uri', 'content://media', '--method', 'scan_file', '--arg', stored);
+  const listed = content('query', '--uri', 'content://media/external/images/media', '--projection', '_data');
+  if (!listed.includes(stored)) throw new Error(`The phone's library does not list ${stored}: ${listed}`);
+}
 
 /** What adb says of every device, such as `emulator-5584 offline`, or why it says nothing. It never throws. */
 export function deviceStates(): string {

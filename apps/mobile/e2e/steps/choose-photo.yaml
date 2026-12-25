@@ -1,15 +1,8 @@
 # Chooses a picture in the phone's own library picker. Its words are the phone's, in English on both
 # test devices. A new iPhone simulator has pictures of its own and needs minutes to take another one; a
-# new Android emulator has none. The picture is added here, because Maestro refuses a flow that adds one
-# itself when it gets several flow files.
+# new Android emulator has none, so the job gives it one before the flows (e2e/run.ts).
 appId: ${APP_ID}
 ---
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - addMedia:
-          - ../media/heating.jpg
 - tapOn: Aus der Galerie wählen
 - runFlow:
     when:
