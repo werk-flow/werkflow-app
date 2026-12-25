@@ -35,5 +35,19 @@ appId: ${APP_ID}
                 start: 50%, 70%
                 end: 50%, 60%
                 duration: 500
+# In a large text an Einsatz's own bar with „Einsatz abschließen“ stands higher too, and would take the tap.
+- runFlow:
+    when:
+      platform: iOS
+      true: ${LONG == 12}
+    commands:
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 60%
+          duration: 500
+      - swipe:
+          start: 50%, 70%
+          end: 50%, 60%
+          duration: 500
 - evalScript: ${output.stay = false}
 - assertVisible: ${TEXT}
