@@ -46,6 +46,8 @@ tags:
 - tapOn: Abbrechen
 - assertVisible: Arbeit seit .* Uhr
 - tapOn: Erfassung beenden
+# The card behind the question has a button of the same name, so the question's own must stand there first.
+- assertVisible: Abbrechen
 - tapOn:
     text: Erfassung beenden
     below: Erfassung beenden\?
