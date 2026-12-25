@@ -1,0 +1,160 @@
+import type { CustomerActions, CustomerPhotoName } from './customer-client';
+import type { PhotoTopic } from './customer-form';
+import { photoFailure, type PhotoRemedy } from './customer-messages';
+import { shrinkPhoto } from './shrink-photo';
+
+// The photos of one case on the customer's page. For each motif the page keeps what the customer wants, a picture or
+// none, and runs one call at a time towards it. A new wish waits for the running call, then the latest one counts.
+
+/** One photo of the page. Its picture stays on the phone: after a reload only the tick is left. */
+export type CustomerPhoto = CustomerPhotoName & {
+  /** `uploading` also while it waits for the call before it. */
+  state: 'uploading' | 'stored' | 'failed';
+  file?: Blob;
+  picture?: Blob;
+  error?: string | undefined;
+  /** What helps after a failure. It stays with its reason during another try, so nothing on the page moves. */
+  remedy?: PhotoRemedy | undefined;
+};
+
+type Motif = Pick<CustomerPhotoName, 'topic' | 'slot'>;
+type Wish = {
+  photo?: CustomerPhoto | undefined;
+  /** The photos the server holds or may hold: a lost answer does not say. */
+  held: readonly string[];
+  /** The last call to remove a photo failed, so the server still holds it. */
+  undeleted?: boolean;
+};
+
+const keyOf = ({ topic, slot }: Motif): string => `${topic}/${slot}`;
+
+/** What the page starts with: the photos the server lists, and those a reload interrupted before they arrived. */
+function firstWishes(
+  stored: readonly CustomerPhotoName[],
+  unfinished: readonly CustomerPhotoName[],
+): Map<string, Wish> {
+  const wishes = new Map<string, Wish>(
+    stored.map((photo) => [keyOf(photo), { photo: { ...photo, state: 'stored' }, held: [photo.id] }]),
+  );
+  for (const photo of unfinished) {
+    const held = wishes.get(keyOf(photo))?.held ?? [];
+    if (held.includes(photo.id)) continue;
+    wishes.set(keyOf(photo), {
+      photo: { ...photo, state: 'failed', ...photoFailure('photo_interrupted', false) },
+      held: [...held, photo.id],
+    });
+  }
+  return wishes;
+}
+
+export class PhotoWishes {
+  private wishes: ReadonlyMap<string, Wish>;
+  private readonly listeners = new Set<() => void>();
+  private readonly running = new Map<string, Promise<string | null>>();
+
+  constructor(
+    private readonly token: string,
+    stored: readonly CustomerPhotoName[],
+    unfinished: readonly CustomerPhotoName[],
+    private readonly actions: Pick<CustomerActions, 'storePhoto' | 'removePhoto'>,
+  ) {
+    this.wishes = firstWishes(stored, unfinished);
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  readonly read = (): ReadonlyMap<string, Wish> => this.wishes;
+
+  photoOf(motif: Motif): CustomerPhoto | undefined {
+    return this.wishOf(keyOf(motif)).photo;
+  }
+  /** Whether the customer took a photo back that the server still holds. */
+  undeletedOf(motif: Motif): boolean {
+    return this.wishOf(keyOf(motif)).undeleted === true;
+  }
+  /** The photos of the topic that did not arrive, which the customer may not have noticed while going on. */
+  lostOf(topic: PhotoTopic): CustomerPhoto[] {
+    return [...this.wishes.values()].flatMap(({ photo }) =>
+      photo?.topic === topic && photo.state === 'failed' ? [photo] : [],
+    );
+  }
+
+  choose(motif: Motif, file: Blob): void {
+    this.want(motif, { ...motif, id: crypto.randomUUID(), state: 'uploading', file });
+  }
+  remove(motif: Motif): void {
+    this.want(motif, undefined);
+  }
+  retry(photo: CustomerPhoto): void {
+    if (photo.state === 'failed' && photo.remedy === 'retry')
+      this.want(photo, { ...photo, state: 'uploading' });
+  }
+  /** Repeats what the lost connection stopped: an upload, or a removal. */
+  readonly reconnect = (): void => {
+    for (const [key, { photo, undeleted }] of this.wishes) {
+      if (photo) this.retry(photo);
+      if (undeleted) void this.start(key);
+    }
+  };
+  /** Waits until no call of the topic runs. The reason when the server may still hold a photo nobody wants. */
+  async settle(topic: PhotoTopic): Promise<string | null> {
+    const keys = [...this.wishes.keys()].filter((key) => key.startsWith(`${topic}/`));
+    const failures = await Promise.all(keys.map((key) => this.start(key)));
+    return failures.find((failure) => failure !== null) ?? null;
+  }
+
+  private wishOf(key: string): Wish {
+    return this.wishes.get(key) ?? { held: [] };
+  }
+  private change(key: string, changes: Partial<Wish>): void {
+    this.wishes = new Map(this.wishes).set(key, { ...this.wishOf(key), ...changes });
+    this.listeners.forEach((listener) => listener());
+  }
+  private want(motif: Motif, photo: CustomerPhoto | undefined): void {
+    this.change(keyOf(motif), { photo });
+    void this.start(keyOf(motif));
+  }
+  private start(key: string): Promise<string | null> {
+    const run = this.running.get(key) ?? this.work(key).finally(() => this.running.delete(key));
+    this.running.set(key, run);
+    return run;
+  }
+
+  /** Goes on until the server holds nothing but the photo the customer wants, or a removal fails. */
+  private async work(key: string): Promise<string | null> {
+    const { photo, held } = this.wishOf(key);
+    if (photo?.state === 'uploading') {
+      await this.upload(key, photo);
+      return this.work(key);
+    }
+    const unwanted = held.find((id) => id !== photo?.id);
+    if (!unwanted) return null;
+    const answer = await this.actions.removePhoto(this.token, unwanted);
+    this.change(key, {
+      held: held.filter((id) => !answer.success || id !== unwanted),
+      undeleted: !answer.success,
+    });
+    return answer.success || this.wishOf(key).photo?.state === 'uploading' ? this.work(key) : answer.error;
+  }
+
+  private async upload(key: string, photo: CustomerPhoto): Promise<void> {
+    const wanted = () => this.wishOf(key).photo?.id === photo.id;
+    const show = (changes: Partial<CustomerPhoto>) => {
+      if (wanted()) this.change(key, { photo: { ...photo, ...changes } });
+    };
+    const picture = photo.picture ?? (photo.file && (await shrinkPhoto(photo.file)));
+    if (!wanted()) return;
+    if (!picture) return show({ state: 'failed', ...photoFailure('photo_unreadable', false) });
+    show({ picture });
+    this.change(key, { held: [...new Set([...this.wishOf(key).held, photo.id])] });
+    const { id, topic, slot } = photo;
+    const answer = await this.actions.storePhoto(this.token, { id, topic, slot }, picture);
+    if (answer.success) {
+      // The server put it in the place of the motif's last one.
+      this.change(key, { held: [id], undeleted: false });
+      show({ picture, state: 'stored', error: undefined, remedy: undefined });
+    } else show({ picture, state: 'failed', ...photoFailure(answer.error, photo.remedy === 'retry') });
+  }
+}

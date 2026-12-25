@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, RotateCw } from 'lucide-react';
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { phoneHref } from '@/components/on-call/on-call-labels';
 import { Button } from '@/components/ui/button';
@@ -11,10 +11,10 @@ import { TextLink } from '@/components/ui/text-link';
 import type { CustomerBusiness } from '@/lib/photo-cases/customer-client';
 import type { PhotoTopic } from '@/lib/photo-cases/customer-form';
 import { PHOTO_MOTIFS, type PhotoMotif } from '@/lib/photo-cases/customer-motifs';
+import type { CustomerPhoto, PhotoWishes } from '@/lib/photo-cases/photo-wishes';
 import { cn } from '@/lib/utils';
 import { GuestFrame, StepActions } from './guest-frame';
 import { PhotoExample } from './photo-example';
-import type { CustomerPhoto, CustomerPhotos } from './use-customer-photos';
 
 /** The customer's own photo, from the bytes on the phone. */
 function TakenPhoto({ picture, title }: { picture: Blob; title: string }) {
@@ -34,9 +34,11 @@ function TakenPhoto({ picture, title }: { picture: Blob; title: string }) {
 /** What the photo is at. During another try the reason of the failure only keeps its place, so nothing jumps. */
 function PhotoState({
   photo,
+  undeleted,
   phone,
 }: {
   photo: CustomerPhoto | undefined;
+  undeleted: boolean;
   phone: CustomerBusiness['phone'];
 }) {
   const failed = Boolean(photo?.error) && photo?.state !== 'uploading';
@@ -72,7 +74,10 @@ function PhotoState({
               Dieses Foto ist da.
             </>
           )}
-          {!photo && 'Bitte ohne Personen auf dem Bild.'}
+          {!photo &&
+            (undeleted
+              ? 'Das Foto ist noch nicht gelöscht, das holt die Seite beim Absenden nach.'
+              : 'Bitte ohne Personen auf dem Bild.')}
         </p>
       )}
     </div>
@@ -81,10 +86,24 @@ function PhotoState({
 
 type PhotoWays = {
   onRetry: (photo: CustomerPhoto) => void;
-  onRemove: (photo: CustomerPhoto) => void;
+  onRemove: () => void;
   onNext: () => void;
   onBack: () => void;
 };
+
+/** The button a keyboard pressed can vanish or lock: the focus then goes to the main one, and the page stays put. */
+function useFocusOnMain(photo: CustomerPhoto | undefined) {
+  const main = useRef<HTMLButtonElement>(null);
+  const shown = useRef(photo);
+  useEffect(() => {
+    if (shown.current === photo) return;
+    shown.current = photo;
+    const { activeElement, body } = document;
+    if (!activeElement || activeElement === body || activeElement.matches(':disabled'))
+      main.current?.focus({ preventScroll: true });
+  }, [photo]);
+  return main;
+}
 
 /**
  * What helps stands filled on top, what concerns the photo below it, then the ways on and back. An upload ends while a
@@ -98,28 +117,25 @@ function PhotoActions({
   onNext,
   onBack,
 }: PhotoWays & { photo: CustomerPhoto | undefined; onPick: () => void }) {
+  const main = useFocusOnMain(photo);
   const remedy = photo?.remedy;
   const uploading = photo?.state === 'uploading';
   const next = !photo || remedy ? 'Trotzdem weiter' : 'Weiter';
-  const helps = !photo || remedy === 'retry' || remedy === 'another';
+  let help: { label: string; act: () => void } | null = null;
+  if (!photo) help = { label: 'Foto aufnehmen oder auswählen', act: onPick };
+  else if (remedy === 'retry') help = { label: 'Noch einmal übertragen', act: () => onRetry(photo) };
+  else if (remedy === 'another') help = { label: 'Anderes Foto wählen', act: onPick };
   return (
     <StepActions>
-      {photo && remedy === 'retry' && (
-        <Button size="form-submit" disabled={uploading} onClick={() => onRetry(photo)}>
-          <RotateCw aria-hidden="true" />
-          Noch einmal übertragen
-        </Button>
-      )}
-      {(!photo || remedy === 'another') && (
-        <Button size="form-submit" onClick={onPick}>
-          {photo ? 'Anderes Foto wählen' : 'Foto aufnehmen oder auswählen'}
-        </Button>
-      )}
-      {!helps && (
-        <Button size="form-submit" onClick={onNext}>
-          {next}
-        </Button>
-      )}
+      <Button
+        ref={main}
+        size="form-submit"
+        disabled={uploading && remedy === 'retry'}
+        onClick={help?.act ?? onNext}
+      >
+        {remedy === 'retry' && <RotateCw aria-hidden="true" />}
+        {help?.label ?? next}
+      </Button>
       {photo && remedy && (
         <div className="flex gap-2 md:basis-full max-md:*:flex-1">
           {remedy === 'retry' && (
@@ -127,17 +143,17 @@ function PhotoActions({
               Anderes Foto
             </Button>
           )}
-          <Button variant="ghost" disabled={uploading} onClick={() => onRemove(photo)}>
+          <Button variant="ghost" disabled={uploading} onClick={onRemove}>
             Foto entfernen
           </Button>
         </div>
       )}
       {photo && !remedy && (
-        <Button size="form-submit" variant="outline" disabled={uploading} onClick={() => onRemove(photo)}>
+        <Button size="form-submit" variant="outline" disabled={uploading} onClick={onRemove}>
           Foto entfernen
         </Button>
       )}
-      {helps && (
+      {help && (
         <Button size="form-submit" variant="outline" onClick={onNext}>
           {next}
         </Button>
@@ -153,12 +169,14 @@ function PhotoActions({
 function PhotoStep({
   motif,
   photo,
+  undeleted,
   phone,
   onChoose,
   ...ways
 }: PhotoWays & {
   motif: PhotoMotif;
   photo: CustomerPhoto | undefined;
+  undeleted: boolean;
   phone: CustomerBusiness['phone'];
   onChoose: (file: File) => void;
 }) {
@@ -175,7 +193,7 @@ function PhotoStep({
             <PhotoExample example={motif.example} />
           )}
         </div>
-        <PhotoState photo={photo} phone={phone} />
+        <PhotoState photo={photo} undeleted={undeleted} phone={phone} />
       </div>
       <input
         ref={input}
@@ -211,7 +229,7 @@ export function GuidedPhoto({
 }: {
   topic: PhotoTopic;
   index: number;
-  photos: CustomerPhotos;
+  photos: PhotoWishes;
   business: CustomerBusiness;
   moved: boolean;
   onShow: (index: number) => void;
@@ -228,10 +246,11 @@ export function GuidedPhoto({
         key={slot}
         motif={motif}
         photo={photos.photoOf({ topic, slot })}
+        undeleted={photos.undeletedOf({ topic, slot })}
         phone={business.phone}
         onChoose={(file) => photos.choose({ topic, slot }, file)}
-        onRetry={photos.retry}
-        onRemove={(photo) => void photos.remove(photo)}
+        onRetry={(photo) => photos.retry(photo)}
+        onRemove={() => photos.remove({ topic, slot })}
         onNext={() => (index + 1 < motifs.length ? onShow(index + 1) : onDone())}
         onBack={() => (index > 0 ? onShow(index - 1) : onBack())}
       />

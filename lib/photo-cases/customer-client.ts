@@ -8,12 +8,12 @@ import { PHOTO_TOPICS, type CustomerEntry } from './customer-form';
 const businessSchema = z.object({ name: z.string(), phone: z.string().nullable() });
 export type CustomerBusiness = z.output<typeof businessSchema>;
 
-const photoSchema = z.object({ id: z.string(), topic: z.enum(PHOTO_TOPICS), slot: z.string() });
+export const photoNameSchema = z.object({ id: z.string(), topic: z.enum(PHOTO_TOPICS), slot: z.string() });
 /** A photo by the id the page gave it, and what it was asked for. */
-export type CustomerPhotoName = z.output<typeof photoSchema>;
+export type CustomerPhotoName = z.output<typeof photoNameSchema>;
 
 const openedSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('ready'), business: businessSchema, photos: z.array(photoSchema) }),
+  z.object({ state: z.literal('ready'), business: businessSchema, photos: z.array(photoNameSchema) }),
   z.object({ state: z.literal('received'), business: businessSchema }),
 ]);
 /** What a link opens. `invalid` is one answer for every link that opens nothing, whatever the reason. */
@@ -29,13 +29,16 @@ export type CustomerActions = {
   removePhoto: (token: string, id: string) => Promise<ActionResult>;
 };
 
+/** A call that stalls becomes a failure with its retry, so nothing that waits for it waits for ever. */
+const CALL_TIMEOUT_MS = 30_000;
+
 const failureSchema = z.object({ error: z.string() });
 
 async function post<Answer extends z.ZodType>(
   step: 'oeffnen' | 'code' | 'senden' | 'foto-ticket' | 'foto-fertig' | 'foto-entfernen',
   body: unknown,
   answer: Answer,
-  signal?: AbortSignal,
+  signal: AbortSignal = AbortSignal.timeout(CALL_TIMEOUT_MS),
 ): Promise<ActionResult<{ data: z.output<Answer> }>> {
   try {
     const response = await fetch(`/api/fotos/${step}`, {
@@ -45,7 +48,7 @@ async function post<Answer extends z.ZodType>(
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: signal ?? null,
+      signal,
     });
     const json: unknown = await response.json();
     const parsed = answer.safeParse(json);

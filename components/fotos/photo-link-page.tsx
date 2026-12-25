@@ -23,11 +23,12 @@ import {
 } from '@/lib/photo-cases/customer-form';
 import { ALREADY_SENT, describeOpenFailure, describeSendFailure } from '@/lib/photo-cases/customer-messages';
 import { PHOTO_MOTIFS } from '@/lib/photo-cases/customer-motifs';
+import type { PhotoWishes } from '@/lib/photo-cases/photo-wishes';
 import { CodeForm } from './code-form';
-import { ContactStep, type LostPhoto } from './contact-step';
+import { ContactStep } from './contact-step';
 import { GasWarning, GuestFrame, StepActions, ThreeLinesSkeleton } from './guest-frame';
 import { GuidedPhoto } from './photo-step';
-import { useCustomerPhotos, type CustomerPhotos } from './use-customer-photos';
+import { useCustomerPhotos } from './use-customer-photos';
 
 const START_TITLE = 'Was ist bei Ihnen los?';
 const BEGIN = 'Los geht’s';
@@ -169,12 +170,56 @@ function QuestionsStep({
   );
 }
 
-/** The photo of the topic that did not arrive, with the way back to its step. */
-function lostPhotoOf(topic: PhotoTopic, photos: CustomerPhotos, go: Go): LostPhoto | null {
+/** The last step. It sends once every call for the topic's photos has ended. */
+function SendStep({
+  token,
+  topic,
+  draft,
+  photos,
+  send,
+  change,
+  go,
+  onSent,
+}: {
+  token: string;
+  topic: PhotoTopic;
+  draft: CustomerDraft;
+  photos: PhotoWishes;
+  send: CustomerActions['send'];
+  change: (changes: Partial<CustomerDraft>) => void;
+  go: Go;
+  onSent: (sent: { repeated: boolean }) => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const { run, isPending } = useServerAction(async (entry: CustomerEntry, named: readonly string[]) => {
+    const failure = await photos.settle(topic);
+    if (failure) return { success: false as const, error: failure };
+    // Only a photo the step had named may be left behind; it names another one now.
+    if (photos.lostOf(topic).some(({ id }) => !named.includes(id))) return null;
+    return send(token, entry);
+  });
   const lost = photos.lostOf(topic);
-  const photo = PHOTO_MOTIFS[topic].findIndex(({ slot }) => slot === lost?.slot);
-  const motif = PHOTO_MOTIFS[topic][photo];
-  return motif ? { title: motif.title, onShow: () => go('photos', { photo }) } : null;
+  return (
+    <ContactStep
+      draft={draft}
+      lostPhotos={PHOTO_MOTIFS[topic].flatMap(({ slot, title }, photo) =>
+        lost.some((candidate) => candidate.slot === slot)
+          ? [{ title, onShow: () => go('photos', { photo }) }]
+          : [],
+      )}
+      onChange={change}
+      onBack={() => go('questions')}
+      isPending={isPending}
+      error={error}
+      onSend={async (contact, withoutLost) => {
+        setError(null);
+        const entry = { topic, answers: draft.answers, text: draft.text.trim(), ...contact };
+        const answer = await run(entry, withoutLost ? lost.map(({ id }) => id) : []);
+        if (answer?.success) onSent({ repeated: answer.repeated });
+        else if (answer) setError(describeSendFailure(answer.error));
+      }}
+    />
+  );
 }
 
 function CustomerSteps({
@@ -191,21 +236,19 @@ function CustomerSteps({
   const [draft, setDraft] = useState(() => readCustomerDraft(token));
   const [moved, setMoved] = useState(false);
   const [sent, setSent] = useState<{ repeated: boolean } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const photos = useCustomerPhotos(token, stored, actions);
-  const { run, isPending } = useServerAction(async (entry: CustomerEntry, withoutPhoto: boolean) =>
-    withoutPhoto || (await photos.arrived(entry.topic)) ? actions.send(token, entry) : null,
-  );
+  const { photos, unfinished } = useCustomerPhotos(token, stored, draft.unfinished, actions);
   const change = (changes: Partial<CustomerDraft>) => setDraft((current) => ({ ...current, ...changes }));
-  useEffect(() => writeCustomerDraft(token, sent ? null : draft), [token, draft, sent]);
+  useEffect(
+    () => writeCustomerDraft(token, sent ? null : { ...draft, unfinished }),
+    [token, draft, unfinished, sent],
+  );
   const go: Go = (step, changes = {}) => {
     setMoved(true);
-    setError(null);
     change({ ...changes, step });
   };
 
   if (sent) return <Received business={business} moved repeated={sent.repeated} />;
-  const { step, topic, answers, text } = draft;
+  const { step, topic } = draft;
   if (step === 'start')
     return (
       <GuestFrame title={START_TITLE} above={<GasWarning />} business={business} moved={moved}>
@@ -239,21 +282,15 @@ function CustomerSteps({
     );
   return (
     <GuestFrame title="Wo sind Sie zu erreichen?" business={business} moved={moved}>
-      <ContactStep
+      <SendStep
+        token={token}
+        topic={topic}
         draft={draft}
-        lostPhoto={lostPhotoOf(topic, photos, go)}
-        onChange={change}
-        onBack={() => go('questions')}
-        isPending={isPending}
-        error={error}
-        onSend={async (contact, withoutPhoto) => {
-          setError(null);
-          const answer = await run({ topic, answers, text: text.trim(), ...contact }, withoutPhoto);
-          // A photo did not arrive after all: the step names it now.
-          if (!answer) return;
-          if (answer.success) setSent({ repeated: answer.repeated });
-          else setError(describeSendFailure(answer.error));
-        }}
+        photos={photos}
+        send={actions.send}
+        change={change}
+        go={go}
+        onSent={setSent}
       />
     </GuestFrame>
   );

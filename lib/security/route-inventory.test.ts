@@ -229,7 +229,7 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
   },
   'app/api/fotos/oeffnen/route.ts': {
     authorization:
-      "no session: handleLinkRequest accepts same-origin JSON only, counts the client address, the link and its organization, each failing closed, and takes the organization from the row of the token's hash; the database function checks the link, its end and the release again under the case's lock; reads and sets no cookie (proxy.ts skips the path); unknown, expired and foreign tokens and an ended release get one answer; returns the business's name and phone number only, private no-store",
+      "no session: handleLinkRequest accepts same-origin JSON only, counts the client address, the link and its organization, each failing closed, and takes the organization from the row of the token's hash; the database function checks the link, its end and the release again under the case's lock; reads and sets no cookie (proxy.ts skips the path); unknown, expired and foreign tokens and an ended release get one answer; returns the business's name and phone number and, until the case is sent, the id, topic and slot of each photo stored in it, private no-store",
     mustCall: ['handleLinkRequest', 'refuseCall', 'readPhotoLinkSender'],
   },
   'app/api/fotos/code/route.ts': {

@@ -58,3 +58,18 @@ test('a break at any step can be repeated, and a refusal keeps its reason', asyn
     error: 'photo_refused',
   });
 });
+
+test('a ticket or a finish that stalls ends as a failure, so „Absenden“ never waits for ever', async () => {
+  const limits: number[] = [];
+  const realTimeout = AbortSignal.timeout;
+  AbortSignal.timeout = (milliseconds) => {
+    limits.push(milliseconds);
+    return realTimeout.call(AbortSignal, milliseconds);
+  };
+  try {
+    await storeWith(ticket(UPLOAD), new Response(), Response.json({ stored: true }));
+  } finally {
+    AbortSignal.timeout = realTimeout;
+  }
+  expect(limits).toEqual([30_000, 90_000, 30_000]);
+});

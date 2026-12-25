@@ -53,6 +53,11 @@ const PHOTO_REFUSALS: Readonly<Record<string, { remedy: PhotoRemedy; error: stri
     remedy: 'another',
     error: `Ihr Telefon kann dieses Foto hier nicht öffnen, ${ANOTHER_PHOTO}`,
   },
+  /** The page was dropped before the upload finished, and the picture went with it. */
+  photo_interrupted: {
+    remedy: 'another',
+    error: `Dieses Foto ist nicht angekommen, ${ANOTHER_PHOTO}`,
+  },
   photo_refused: {
     remedy: 'another',
     error: `Dieses Foto ist nicht vollständig angekommen, ${ANOTHER_PHOTO}`,
@@ -60,15 +65,15 @@ const PHOTO_REFUSALS: Readonly<Record<string, { remedy: PhotoRemedy; error: stri
   photo_too_large: { remedy: 'another', error: `Dieses Foto ist größer als 6 MB, ${ANOTHER_PHOTO}` },
   too_many_photos_for_link: {
     remedy: 'limit',
-    error: `Über diesen Link kamen in einer Stunde 30 Fotos, ${WITHOUT_PHOTO}`,
+    error: `Über diesen Link gab es in einer Stunde 30 Versuche, ${WITHOUT_PHOTO}`,
   },
   too_many_photos_for_case: {
     remedy: 'limit',
-    error: `Zu Ihrem Anliegen kamen in 24 Stunden 60 Fotos, ${WITHOUT_PHOTO}`,
+    error: `Zu Ihrem Anliegen gab es in 24 Stunden 60 Versuche, ${WITHOUT_PHOTO}`,
   },
   too_many_photos_for_business: {
     remedy: 'limit',
-    error: `Bei Ihrem Betrieb kamen in 24 Stunden zu viele Fotos an, ${WITHOUT_PHOTO}`,
+    error: `Bei Ihrem Betrieb gab es in 24 Stunden zu viele Versuche, ${WITHOUT_PHOTO}`,
   },
 };
 
@@ -87,6 +92,3 @@ export function photoFailure(code: string, again: boolean): { remedy: PhotoRemed
         })
   );
 }
-
-export const describePhotoRemovalFailure = (code: string): string =>
-  describeFailure(code, REFUSALS, `Das Foto konnte nicht entfernt werden. ${NO_CONNECTION}`);

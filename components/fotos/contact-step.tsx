@@ -65,7 +65,7 @@ const contactOf = (contact: Contact): Contact => ({
   phone: contactValue('phone', contact.phone).value,
 });
 
-export type LostPhoto = { title: string; onShow: () => void };
+type LostPhoto = { title: string; onShow: () => void };
 
 /** Names a photo that did not arrive and leads back to it. */
 function LostPhotoNotice({ photo, disabled }: { photo: LostPhoto; disabled: boolean }) {
@@ -113,7 +113,7 @@ const keepFocus = (event: MouseEvent): void => event.preventDefault();
 /** Address and phone. A gap, also a photo that did not arrive, is named once; „Trotzdem senden“ then sends the rest. */
 export function ContactStep({
   draft,
-  lostPhoto,
+  lostPhotos,
   onChange,
   onSend,
   onBack,
@@ -121,9 +121,9 @@ export function ContactStep({
   error,
 }: {
   draft: CustomerDraft;
-  lostPhoto: LostPhoto | null;
+  lostPhotos: readonly LostPhoto[];
   onChange: (changes: Partial<Contact>) => void;
-  onSend: (contact: Contact, withoutPhoto: boolean) => void;
+  onSend: (contact: Contact, withoutLost: boolean) => void;
   onBack: () => void;
   isPending: boolean;
   error: string | null;
@@ -138,7 +138,7 @@ export function ContactStep({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setAttempted(true);
-    if (!focusFirstInvalidField(problems) && !lostPhoto) onSend(contactOf(draft), false);
+    if (!focusFirstInvalidField(problems) && lostPhotos.length === 0) onSend(contactOf(draft), false);
   };
   const field = (name: ContactField) => (
     <ContactInput
@@ -149,7 +149,7 @@ export function ContactStep({
       onChange={onChange}
     />
   );
-  const incomplete = lostPhoto !== null || Object.values(problems).some(Boolean);
+  const incomplete = lostPhotos.length > 0 || Object.values(problems).some(Boolean);
   return (
     <form noValidate onSubmit={submit} className="space-y-4">
       {field('street')}
@@ -158,7 +158,8 @@ export function ContactStep({
         {field('city')}
       </div>
       {field('phone')}
-      {attempted && lostPhoto && <LostPhotoNotice photo={lostPhoto} disabled={isPending} />}
+      {attempted &&
+        lostPhotos.map((photo) => <LostPhotoNotice key={photo.title} photo={photo} disabled={isPending} />)}
       <ErrorText>{error}</ErrorText>
       <StepActions>
         <Button type="submit" size="form-submit" pending={isPending} onMouseDown={keepFocus}>

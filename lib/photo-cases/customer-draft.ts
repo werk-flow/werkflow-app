@@ -1,5 +1,6 @@
 import { tabStorage } from '@/lib/time-tracking/manual-entry-bridge-storage';
 import { z } from '@/lib/zod';
+import { photoNameSchema } from './customer-client';
 import { PHOTO_TOPICS } from './customer-form';
 
 // What a customer entered so far, in this tab's sessionStorage: a phone may drop the page while its camera or
@@ -17,6 +18,8 @@ const draftSchema = z.object({
   postalCode: typed,
   city: typed,
   phone: typed,
+  /** The photos whose upload had not finished, by name only: a picture stays in the page. */
+  unfinished: z.array(photoNameSchema).catch([]),
 });
 export type CustomerDraft = z.output<typeof draftSchema>;
 

@@ -287,10 +287,6 @@ test('a photo is shrunk on the phone and uploads while the customer goes on, and
   await press(page, 'Foto entfernen');
   await expect(visibleText(page, 'Dieses Foto ist da.')).toBeHidden();
   await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto');
-  await answerHeldWrite(page, 'unavailable');
-  await expect(page.getByRole('alert')).toContainText('Das Foto konnte nicht entfernt werden.');
-  await press(page, 'Foto entfernen');
-  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'removePhoto');
   await answerHeldWrite(page, null);
   await expect(
     page.getByRole('button', { name: 'Foto aufnehmen oder auswählen', exact: true }),
@@ -368,7 +364,7 @@ for (const [open, called] of [
   }) => {
     await openPhotos(page, open);
     await failPhoto(page, 'too_many_photos_for_case');
-    await expect(page.getByRole('alert')).toContainText('in 24 Stunden 60 Fotos');
+    await expect(page.getByRole('alert')).toContainText('in 24 Stunden 60 Versuche');
     expect(await buttonsOf(page)).toEqual([
       ['Trotzdem weiter', 'filled'],
       ['Foto entfernen', 'quiet'],
@@ -438,14 +434,11 @@ for (const width of [320, 375, 1280]) {
   });
 
   // A tap that was meant for the button before must never take the photo back.
-  for (const [label, again] of [
-    ['an upload', false],
-    ['another try', true],
-  ] as const)
-    for (const answer of [null, 'unavailable', 'photo_refused', 'too_many_photos_for_link'])
-      test(`„Foto entfernen“ stands where no button was when ${label} ends with ${answer ?? 'the photo'} at ${width} px`, async ({
-        page,
-      }) => {
+  for (const again of [false, true])
+    test(`„Foto entfernen“ never stands where a button was when ${again ? 'another try' : 'an upload'} ends at ${width} px`, async ({
+      page,
+    }) => {
+      for (const answer of [null, 'unavailable', 'photo_refused', 'too_many_photos_for_link']) {
         await openPhotos(page, null, width);
         if (again) {
           await failPhoto(page, 'unavailable');
@@ -462,9 +455,188 @@ for (const width of [320, 375, 1280]) {
         const remove = page.getByRole('button', { name: 'Foto entfernen', exact: true });
         await expect(remove).toBeEnabled();
         const place = await boxOf(remove);
-        for (const [name, box] of before) expect(overlap(place, box), name).toBe(false);
-      });
+        for (const [name, box] of before)
+          expect(overlap(place, box), `${name}, ${answer ?? 'arrived'}`).toBe(false);
+        // The next round starts without this one's draft.
+        await page.evaluate(() => window.sessionStorage.clear());
+      }
+    });
 }
+
+/** The ids of the photo calls in their order, each after its kind. */
+const photoCalls = (page: Page) =>
+  page.evaluate(() =>
+    window.uiContractWrites.calls
+      .filter(({ kind }) => kind.endsWith('Photo'))
+      .map(({ kind, input }) => [
+        kind,
+        input && typeof input === 'object' && 'id' in input ? String(input.id) : '',
+      ]),
+  );
+
+/** From the first photo of a heating to the last step, where the address stays empty. */
+async function passToContact(page: Page): Promise<void> {
+  for (let step = 1; step <= 4; step += 1)
+    await page.getByRole('button', { name: /^(Trotzdem weiter|Weiter)$/ }).click();
+  await expect(heading(page, 'Wo sind Sie zu erreichen?')).toBeVisible();
+}
+
+test('„Trotzdem senden“ waits for a photo on its way and leaves only a photo behind that was named', async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await passToContact(page);
+  await press(page, 'Absenden');
+  await expect(visibleText(page, 'Straße fehlt.')).toBeVisible();
+  await press(page, 'Trotzdem senden');
+  await expect(page.getByRole('button', { name: 'Absenden', exact: true })).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  await expect(visibleText(page, 'Das Foto „Ganzes Gerät“ ist nicht angekommen.')).toBeVisible();
+  expect(await inputs(page)).toHaveLength(2);
+  await press(page, 'Trotzdem senden');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'send');
+});
+
+test('nothing is sent while the server still holds a photo the customer took back', async ({ page }) => {
+  await openPhotos(page);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await answerHeldWrite(page, null);
+  await press(page, 'Foto entfernen');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  // It stays away from the step, which says what is still open.
+  await expect(visibleText(page, 'Das Foto ist noch nicht gelöscht')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Foto aufnehmen oder auswählen', exact: true }),
+  ).toBeVisible();
+  await passToContact(page);
+  await press(page, 'Absenden');
+  await press(page, 'Trotzdem senden');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'removePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  await expect(visibleText(page, 'Ihre Angaben konnten nicht gesendet werden')).toBeVisible();
+  await press(page, 'Trotzdem senden');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'removePhoto', 'removePhoto');
+  await answerHeldWrite(page, null);
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'removePhoto', 'removePhoto', 'send');
+});
+
+test('the returning connection repeats the removal of a photo, never its upload', async ({ page }) => {
+  await openPhotos(page);
+  await failPhoto(page, 'unavailable');
+  await press(page, 'Foto entfernen');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  await expect(visibleText(page, 'Das Foto ist noch nicht gelöscht')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'removePhoto');
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Bitte ohne Personen auf dem Bild.')).toBeVisible();
+});
+
+test('a photo that was taken back is still removed after the one in its place failed', async ({ page }) => {
+  await openPhotos(page);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await answerHeldWrite(page, null);
+  await press(page, 'Foto entfernen');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto');
+  // The other photo waits for the removal, and comes before its repeat.
+  await choosePhoto(page, 200);
+  await expect(visibleText(page, 'Wird übertragen.')).toBeVisible();
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'storePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'storePhoto', 'removePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  await press(page, 'Foto entfernen');
+  await expect.poll(async () => (await photoCalls(page)).length).toBe(5);
+  await answerHeldWrite(page, null);
+  await expect.poll(async () => (await photoCalls(page)).length).toBe(6);
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Bitte ohne Personen auf dem Bild.')).toBeVisible();
+  const calls = await photoCalls(page);
+  const [first, second] = [calls[0]?.[1], calls[2]?.[1]];
+  expect(first).not.toBe(second);
+  expect(calls.slice(3)).toEqual([
+    ['removePhoto', first],
+    ['removePhoto', first],
+    ['removePhoto', second],
+  ]);
+});
+
+test('a picture chosen during another try is stored after the one before it, never before', async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await failPhoto(page, 'unavailable');
+  // The connection returns while the phone's dialog is open.
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
+  await choosePhoto(page, 200);
+  await expect(visibleText(page, 'Wird übertragen.')).toBeVisible();
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
+  await answerHeldWrite(page, null);
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto');
+  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeHidden();
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
+  const [first, again, other] = (await photoCalls(page)).map(([, id]) => id);
+  expect(again).toBe(first);
+  expect(other).not.toBe(first);
+});
+
+test('a photo whose upload a reload interrupted is asked for again and named before sending', async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  const [, upload] = await inputs(page);
+  const { id } = z.object({ id: uuidSchema }).parse(upload);
+  const kept = await page.evaluate(() => window.sessionStorage.getItem('werkflow:fotos:firstLink'));
+  expect(JSON.parse(kept ?? '{}')).toMatchObject({ unfinished: [{ id, topic: 'heizung', slot: 'geraet' }] });
+  await openLink(page, null);
+  await expect(photoStep(page, 1)).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Dieses Foto ist nicht angekommen');
+  await expect(page.getByRole('button', { name: 'Anderes Foto wählen', exact: true })).toBeVisible();
+  await passToContact(page);
+  await press(page, 'Absenden');
+  await expect(visibleText(page, 'Das Foto „Ganzes Gerät“ ist nicht angekommen.')).toBeVisible();
+});
+
+test('the focus goes to the next main button when the pressed one is gone, and the page stays put', async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await page.setViewportSize({ width: 375, height: 420 });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Foto aufnehmen oder auswählen').focus();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await expect(button('Weiter')).toBeFocused();
+  await answerHeldWrite(page, 'unavailable');
+  await expect(button('Noch einmal übertragen')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
+  await answerHeldWrite(page, null);
+  await expect(button('Weiter')).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await button('Foto entfernen').focus();
+  const lower = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press('Enter');
+  await expect(button('Foto aufnehmen oder auswählen')).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(lower);
+});
 
 // The server keeps the first bytes it stored under an id, also while a removed photo waits for the purge.
 test('every picture the customer takes has an id of its own, also for the same motif and after a removal', async ({
