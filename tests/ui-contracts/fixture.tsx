@@ -37,6 +37,7 @@ import {
   SicknessRecordContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
+import { ClockOverviewContractFixture } from './clock-overview-boundaries';
 import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
 import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
@@ -52,6 +53,7 @@ import {
   CalendarMonthContractFixture,
 } from './calendar-views-boundaries';
 import { OptionContractFixture } from './option-boundaries';
+import { DocumentRowsFixture } from './document-rows-fixture';
 import { DocumentSearchFixture, ListNavigationFixture } from './list-navigation-boundaries';
 import {
   DocumentArchiveContractFixture,
@@ -111,6 +113,8 @@ import { IdsShopContractFixture } from './ids-shop-fixture';
 import { IdsBasketContractFixture, IdsBasketOmdContractFixture } from './ids-basket-fixture';
 import { OmdRefreshContractFixture } from './omd-refresh-fixture';
 import {
+  EmployeeStockContractFixture,
+  EmployeeStockLoadingContractFixture,
   initializeInventoryMovementsBoundary,
   InventoryMovementsContractFixture,
 } from './inventory-movements-boundaries';
@@ -133,6 +137,7 @@ import {
 } from './invoice-editor-boundaries';
 import { AuthUrlContractFixture } from './auth-url-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
+import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
@@ -752,6 +757,14 @@ createRoot(root).render(
     <SupportFilingContractFixture />
   ) : window.uiContractFixture === 'inventory-stock-count' ? (
     <InventoryStockCountContractFixture />
+  ) : window.uiContractFixture === 'inventory-employee-stock' ? (
+    <BannerProvider>
+      <EmployeeStockContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'inventory-employee-loading' ? (
+    <BannerProvider>
+      <EmployeeStockLoadingContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'inventory-goods-receipt' ? (
     <GoodsReceiptContractFixture />
   ) : window.uiContractFixture === 'inventory-unit' ? (
@@ -885,6 +898,9 @@ createRoot(root).render(
     window.uiContractFixture === 'maintenance-billing-access' ||
     window.uiContractFixture === 'maintenance-billing-workspace-error' ? (
     <MaintenanceBillingContractFixture />
+  ) : window.uiContractFixture === 'maintenance-due-action' ||
+    window.uiContractFixture === 'maintenance-follow-up' ? (
+    <MaintenanceDialogContractFixture />
   ) : window.uiContractFixture === 'maintenance-settings' ? (
     <MaintenanceSettingsContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
@@ -925,6 +941,8 @@ createRoot(root).render(
     <TableColumnsContractFixture />
   ) : window.uiContractFixture === 'clock' ? (
     <ClockContractFixture />
+  ) : window.uiContractFixture === 'clock-overview' ? (
+    <ClockOverviewContractFixture />
   ) : window.uiContractFixture === 'wait-line' ? (
     <WaitLineContractFixture />
   ) : window.uiContractFixture?.startsWith('entry-history-') ? (
@@ -997,6 +1015,8 @@ createRoot(root).render(
     <ListNavigationFixture />
   ) : window.uiContractFixture === 'document-links' ? (
     <DocumentLinksContractFixture />
+  ) : window.uiContractFixture === 'document-rows' ? (
+    <DocumentRowsFixture />
   ) : window.uiContractFixture === 'document-search' ? (
     <DocumentSearchFixture />
   ) : window.uiContractFixture === 'document-viewer' ? (

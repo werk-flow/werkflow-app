@@ -10,6 +10,7 @@ import {
   type QuestionBody,
   type TodoBody,
   type ToolCallBody,
+  jobMatches,
   pageLink,
   rowFromItem,
 } from '@/lib/ai/thread-rows';
@@ -169,12 +170,14 @@ const SUMMARY_CHARACTERS = 200;
  * A finished read's line and source as its row stores them. A source outside the page rule stays out,
  * so it can never cost the row.
  */
-function shownOf(result: AiToolResult): Pick<ToolCallBody, 'summary' | 'source'> {
+function shownOf(result: AiToolResult): Pick<ToolCallBody, 'summary' | 'source' | 'jobs'> {
   if (result.status !== 'ok' || !result.shown?.summary) return {};
   const { summary } = result.shown;
+  const jobs = jobMatches.safeParse(result.shown.jobs);
   const source = pageLink.safeParse(result.shown.source);
   return {
     summary: summary.length > SUMMARY_CHARACTERS ? `${summary.slice(0, SUMMARY_CHARACTERS - 1)}…` : summary,
+    ...(jobs.success ? { jobs: jobs.data } : {}),
     ...(source.success ? { source: source.data } : {}),
   };
 }

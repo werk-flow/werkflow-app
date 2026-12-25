@@ -84,6 +84,8 @@ const ALL_DETAIL_PAGES = [...DETAIL_PAGES, ...OUTSIDE_SHELL_DETAIL_PAGES];
 const VARIANT_PAGES: Readonly<Record<string, string>> = {
   'components/mitarbeiter/personnel-record-detail-content.tsx':
     'the record without a login at /mitarbeiter/[userId]; the skeleton mirrors the member detail',
+  'components/zeiterfassung/zeiterfassung-dashboard-layout.tsx':
+    'the overview at /zeiterfassung, no detail route; the page and its skeleton both render this frame',
 };
 
 /** Detail routes without page columns, with the reason. */

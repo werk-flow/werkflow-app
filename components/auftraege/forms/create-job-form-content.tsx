@@ -1,9 +1,9 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
+import { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { FormBody, type EmbeddedFormState } from '@/components/shared/form-body';
 import { useReportPending } from '@/hooks/use-report-pending';
-import { DialogBody, DialogFooter } from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { QualificationWarningDialog } from '../shared/qualification-warning-dialog';
 import type { Job } from '@/lib/jobs/types';
@@ -48,7 +48,7 @@ export interface CreateJobFormContentProps {
   onPendingChange?: ((pending: boolean) => void) | undefined;
 }
 
-export function CreateJobFormContent({
+export function useJobCreation({
   members,
   readOnlyProject,
   onPendingChange,
@@ -56,31 +56,48 @@ export function CreateJobFormContent({
 }: CreateJobFormContentProps) {
   const form = useCreateJobForm(formOptions);
   const { isLoading } = form;
+  const [teamPending, setTeamPending] = useState(false);
 
   useReportPending(isLoading, onPendingChange);
 
-  return (
-    <>
-      <form onSubmit={form.handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-        <DialogBody className="grid grid-cols-1 gap-4 py-2">
-          <CreateJobBasicsFields form={form} />
-
-          <CreateJobAssignmentFields
+  const state = {
+    kind: 'ready',
+    sections: [
+      {
+        title: 'Kunde und Ort',
+        fields: <CreateJobAssignmentFields form={form} readOnlyProject={readOnlyProject} />,
+      },
+      { title: 'Auftrag', fields: <CreateJobBasicsFields form={form} /> },
+      {
+        title: 'Planung',
+        fields: (
+          <CreateJobPlanningFields
             form={form}
-            selectedClient={formOptions.defaultClient}
-            readOnlyProject={readOnlyProject}
+            members={members}
+            onTeamExpansionPendingChange={setTeamPending}
           />
-
-          <CreateJobPlanningFields form={form} members={members} />
-
-          <ErrorText>{form.error}</ErrorText>
-        </DialogBody>
-        <DialogFooter>
-          <Button pending={isLoading} type="submit" disabled={form.submitDisabled}>
-            {isLoading ? 'Wird erstellt…' : 'Auftrag erstellen'}
-          </Button>
-        </DialogFooter>
-      </form>
+        ),
+      },
+    ],
+    error: form.error,
+    onSubmit: form.handleSubmit,
+    submit: {
+      icon: Plus,
+      label: 'Auftrag anlegen',
+      pendingLabel: 'Wird erstellt…',
+      pending: isLoading,
+      ...((teamPending || form.submitDisabled) &&
+        !isLoading && {
+          blockedReason: teamPending
+            ? 'Das Team wird übernommen.'
+            : form.isLoadingProjectDefaults
+              ? 'Die Projektvorgaben werden geladen.'
+              : 'Lade die Projektvorgaben erneut, um den Auftrag anzulegen.',
+        }),
+    },
+  } satisfies EmbeddedFormState;
+  const warnings = (
+    <>
       <QualificationWarningDialog
         evaluation={form.qualificationWarning}
         isSubmitting={isLoading}
@@ -88,6 +105,18 @@ export function CreateJobFormContent({
         onConfirm={form.submitJob}
       />
       {form.planningWarningDialog}
+    </>
+  );
+  return { state, warnings, teamPending };
+}
+
+/** The calendar and the job-only dialog already own their layer. */
+export function CreateJobFormContent(props: CreateJobFormContentProps) {
+  const { state, warnings } = useJobCreation(props);
+  return (
+    <>
+      <FormBody dialog={{}} state={state} />
+      {warnings}
     </>
   );
 }

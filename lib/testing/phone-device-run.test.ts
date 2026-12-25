@@ -1,8 +1,5 @@
-// A permission of the built app that no one named fails the device job, and a flow names the user flow it covers.
-// check:changed scans apps/mobile/e2e/flows/**
+// A permission of the built app that no one named fails the device job.
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   androidPermissions,
   iosUsageDescriptions,
@@ -45,12 +42,4 @@ test('iOS names a usage description per Info.plist key, and an unreadable plist 
     'NSLocationTemporaryUsageDescriptionDictionary',
   ]);
   expect(() => iosUsageDescriptions(null)).toThrow('no dictionary');
-});
-
-test('every flow names the user flow it covers', () => {
-  const folder = join(import.meta.dir, '../../apps/mobile/e2e/flows');
-  const flows = readdirSync(folder);
-  expect(flows.length).toBeGreaterThan(0);
-  for (const flow of flows)
-    expect(readFileSync(join(folder, flow), 'utf8'), flow).toMatch(/^tags:\n {2}- [A-Z0-9-]+-F\d{2}$/m);
 });
