@@ -39,9 +39,10 @@ export function ContextualDocumentsFrame({
     >
       <div
         data-slot="contextual-documents-header"
-        className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+        // Wraps by the frame's own width: it also stands in a narrow record column on a wide screen.
+        className="mb-4 flex flex-wrap items-start gap-3"
       >
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-64">
           <SectionTitle id={titleId} icon={<FileText className="size-4" />}>
             {title}
           </SectionTitle>

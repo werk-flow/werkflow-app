@@ -74,8 +74,9 @@ test('resolved and loading documents use the same responsive frame and inert row
   ]) {
     expect(slotClass(loading, slot)).toBe(slotClass(resolved, slot));
   }
-  expect(slotClass(loading, 'contextual-documents-header')).toContain('flex-col');
-  expect(slotClass(loading, 'contextual-documents-header')).toContain('sm:flex-row');
+  // The frame's width decides, not the screen's: a narrow column keeps the text above the buttons.
+  expect(slotClass(loading, 'contextual-documents-header')).toContain('flex-wrap');
+  expect(slotClass(loading, 'contextual-documents-header')).not.toContain('sm:');
   expect(slotClass(loading, 'list-row')).not.toContain('hover:');
   expect(loading).toContain('Dokumente &amp; Bilder');
   expect(loading).toContain(description);
