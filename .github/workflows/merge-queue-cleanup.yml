@@ -8,8 +8,9 @@ name: Merge queue cleanup
 # that build, so a run without its branch is outdated. A landed entry loses its branch too: its run
 # is on `main`, and main's own run reuses it (lib/testing/ci/actions-reuse.ts), so it goes on.
 #
-# New builds are what makes old ones outdated, so the start of a queue run starts it. It runs from
-# `main`, checks nothing out, and every event field reaches its script as data through `env`.
+# New builds usually make the old ones outdated, so the start of a queue run starts it. When the last
+# entry leaves the queue, its run goes on until the next one starts. It runs from `main`, checks
+# nothing out, and every event field reaches its script as data through `env`.
 on:
   workflow_run:
     workflows: [CI]
