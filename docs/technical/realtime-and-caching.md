@@ -57,7 +57,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 - A picker of an organization-sized kind searches on the server one page at a time, keeps the selected records, offers „Erneut versuchen“ after a failed read, and orders numbers naturally in the database.
 - Every background-read kind answers 401 without identity and 403 for a foreign organization.
 - Client state adopts new server props during render, never in an effect, which can starve under hydration. Seed clock state in render and tick in an effect. A settled page's main thread goes idle.
-- The authenticated layout waits only for identity, organization, profile and the office's automation release.
+- The authenticated layout waits for identity, organization and profile only.
 - No layout awaits a read outside a `Suspense` (`lib/conventions/layout-loading-boundary.test.ts`).
 - A reader that runs on every event of every session pins its queries per role and reads in proportion to the pending work, never the closed history.
 

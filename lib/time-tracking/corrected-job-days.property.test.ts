@@ -44,7 +44,8 @@ import { prepareLiveTime, seedLiveTimePeriod } from '@/lib/testing/fixtures/live
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
-import { intervalMinutes, jobActivityIntervals } from './activity-intervals';
+import { intervalMinutes } from '@werkflow/domain/activity-intervals';
+import { jobActivityIntervals } from './activity-intervals';
 import { personDayKey } from './closed-period-dates';
 import { readCorrectedJobDays } from './corrected-job-days';
 import type { TimeEntry } from './types';
