@@ -22,6 +22,7 @@ import { DriftLayoutFixture } from './drift-layout-fixture';
 import {
   CreateClientContractFixture,
   CustomerContractFixture,
+  CustomerCommunicationContractFixture,
   CustomerMenuEditContractFixture,
 } from './customer-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
@@ -867,6 +868,8 @@ createRoot(root).render(
     <CreateClientContractFixture />
   ) : window.uiContractFixture === 'customer-menu-edit' ? (
     <CustomerMenuEditContractFixture />
+  ) : window.uiContractFixture === 'customer-communication' ? (
+    <CustomerCommunicationContractFixture />
   ) : window.uiContractFixture === 'request-capture' ? (
     <RequestCaptureContractFixture />
   ) : window.uiContractFixture === 'request-attach' ? (

@@ -116,6 +116,7 @@ declare global {
       | 'customer'
       | 'customer-create'
       | 'customer-menu-edit'
+      | 'customer-communication'
       | 'request-capture'
       | 'request-attach'
       | 'global-search'
