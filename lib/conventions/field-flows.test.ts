@@ -238,6 +238,8 @@ const RUNS_EVERY_FLOW = [
   "if (platform === 'ios') runFlows('flows'); else {",
   "for (const bar of ['three-buttons', 'gestures'] as const) { await setButtonBar(id, bar); runFlows(`flows-${bar}`); }",
   "const [flow, ...extra] = rest.filter((argument) => argument !== '--no-build');",
+  "if (!flow) { const files = (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);",
+  "const plain = storedFileProblems(files); if (plain.length) throw new Error(`The stored day is not proven encrypted: ${plain.join(', ')}.`);",
   "if (ran.status !== 0) { console.error(readFileSync(log, 'utf8').split('\\n').slice(-120).join('\\n')); throw new Error(",
 ];
 const lostLines = (source: string): string[] =>
@@ -256,6 +258,11 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
   expect(
     lostLines(run.replace('throw new Error(`${name} ended', 'return void (`${name} ended')),
   ).toHaveLength(1);
+  // The proof that the stored day is encrypted runs behind the flows and fails the job too.
+  expect(
+    lostLines(run.replace('if (plain.length) throw new Error(', 'if (plain.length) console.warn(')),
+  ).toHaveLength(1);
+  expect(lostLines(run.replace('if (!flow) {', 'if (flow) {'))).toHaveLength(1);
   // Neither the nightly's workflow nor a landing's job names one flow.
   const nightly = readWorkflow('mobile.yml');
   for (const platform of ['android', 'ios'])

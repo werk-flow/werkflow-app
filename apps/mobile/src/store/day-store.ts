@@ -2,7 +2,7 @@ import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import type { SessionStore } from '@/session/session-store';
 import { daySchema } from '@/store/day-schema';
-import { inTransaction, StoreRefusedError, type DeviceStore } from '@/store/device-store';
+import { inTransaction, type DeviceStore } from '@/store/device-store';
 
 /** Whose rows a reader gets. There is no way to ask for anybody's. */
 export type Owner = { readonly userId: string; readonly organizationId: string };
@@ -44,13 +44,8 @@ export function createDayStore(device: DeviceStore) {
       return daySchema.safeParse(JSON.parse(rowSchema.parse(row).snapshot)).data ?? null;
     });
 
-  /** Deletes every stored day. A store nobody can read shows none, so there is nothing left to do. */
-  const wipe = (): Promise<void> =>
-    device
-      .use((database) => database.exec('DELETE FROM day_snapshots'))
-      .catch((error: unknown) => {
-        if (!(error instanceof StoreRefusedError)) throw error;
-      });
+  /** Deletes every stored day. */
+  const wipe = (): Promise<void> => device.wipe((database) => database.exec('DELETE FROM day_snapshots'));
 
   return { save, read, wipe, startNew: device.replace };
 }

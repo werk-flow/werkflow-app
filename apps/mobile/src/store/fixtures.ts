@@ -43,13 +43,23 @@ export const todayOf = (userId: string, organizationId = ORGANIZATION): FieldSyn
 });
 
 /**
+ * What a statement that reads a damaged page behind the first one ends with, measured with the SQLCipher of
+ * expo-sqlite and a file with changed bytes. `zeros`: it ends well, and the text holds zeros.
+ */
+export const DAMAGES = [
+  'Error code 11: database disk image is malformed',
+  'Error code 1: SQL logic error',
+  'zeros',
+] as const;
+
+/**
  * A phone in memory with a real SQLite. SQLCipher is played: it names its version and refuses a key
  * that is not the file's, in SQLite's words. That the built app holds the real one, e2e/run.ts proves.
  */
 export function memoryDatabase() {
   const phone: {
     key: string | null;
-    file: { sqlite: Sqlite; key: string | null } | null;
+    file: { sqlite: Sqlite; key: string | null; damage?: (typeof DAMAGES)[number] } | null;
     cipher: boolean;
     /** Sees each statement first, and may throw in its place. */
     meddle: (sql: string) => void;
@@ -59,6 +69,8 @@ export function memoryDatabase() {
   function connect(): Database {
     const file = (phone.file ??= { sqlite: new Sqlite(':memory:'), key: null });
     let key: string | null = null;
+    /** After a page that failed its check, SQLCipher gives this connection nothing more of the file. */
+    let failed = false;
     phone.connections += 1;
     async function run<T>(sql: string, work: () => T): Promise<T> {
       phone.meddle(sql);
@@ -66,7 +78,9 @@ export function memoryDatabase() {
       if (given) key = given;
       else if (phone.cipher && sql !== 'PRAGMA cipher_version') {
         file.key ??= key;
-        if (file.key !== key) throw new Error('Error code 26: file is not a database');
+        if (file.key !== key || failed) throw new Error('Error code 26: file is not a database');
+        failed = file.damage !== undefined && /^(SELECT|INSERT|DELETE|PRAGMA quick_check)/.test(sql);
+        if (failed && file.damage !== 'zeros' && !sql.startsWith('PRAGMA')) throw new Error(file.damage);
       }
       return work();
     }
@@ -77,7 +91,9 @@ export function memoryDatabase() {
         run(sql, () =>
           sql === 'PRAGMA cipher_version' && phone.cipher
             ? { cipher_version: '4.17.0 community' }
-            : file.sqlite.query(sql).get(...values),
+            : failed
+              ? { snapshot: '\0\0', quick_check: '*** in database main ***' }
+              : file.sqlite.query(sql).get(...values),
         ),
       close: async () => {
         // What a connection had not committed is gone with it, as when the phone ends the app.

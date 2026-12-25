@@ -47,21 +47,32 @@ export function createDay({
   const refusal = (error: unknown): DayState['storage'] =>
     error instanceof StoreRefusedError && error.reason === 'unreadable' ? 'unreadable' : 'failed';
 
-  /** Stores `day` in place of every other one. Call it only while the session of `current` lives. */
-  async function keep(day: FieldSyncToday, current: () => boolean): Promise<void> {
+  /** Stores the shown `day` in place of every other one. Call it only while the session of `binding` lives. */
+  async function keep(day: FieldSyncToday, binding: Binding): Promise<void> {
     const storage = await store.save(day).then(() => 'ok' as const, refusal);
-    if (current()) set({ storage });
+    // Also when the next load has begun: it must know what is not on the phone.
+    if (session.isLive(binding) && state.day === day) set({ storage });
+  }
+
+  const hasEnded = (day: FieldSyncToday): boolean => Date.parse(day.validUntil) <= Date.now();
+  /** Takes a day that has ended off the screen, which then waits for the next answer. */
+  function dropEnded(): void {
+    if (!state.day || !hasEnded(state.day)) return;
+    clearTimeout(ending);
+    set({ day: null, loading: true, noAnswer: null });
   }
 
   /** Shows `day` until it ends. The phone must not show it a moment longer, also when the app stays open. */
   function show(day: FieldSyncToday): void {
     clearTimeout(ending);
-    const left = Date.parse(day.validUntil) - Date.now();
-    if (left <= 0) return set({ day: null });
-    ending = setTimeout(() => {
-      set({ day: null });
-      void load('ask');
-    }, left);
+    if (hasEnded(day)) return set({ day: null });
+    ending = setTimeout(
+      () => {
+        dropEnded();
+        void load('ask');
+      },
+      Date.parse(day.validUntil) - Date.now(),
+    );
     set({ day });
   }
 
@@ -76,7 +87,7 @@ export function createDay({
     // By this phone's clock the day has already ended. Its clock is wrong, and the screen must not stay blank.
     if (!state.day) return set({ loading: false, noAnswer: 'failed' });
     set({ loading: false, noAnswer: null });
-    await keep(day, current);
+    await keep(day, binding);
   }
 
   /** `ask`: also asks the server. Otherwise its last answer, `noAnswer`, was that it cannot be reached. */
@@ -86,14 +97,20 @@ export function createDay({
     const load = (latest += 1);
     const current = (): boolean => load === latest && session.isLive(binding);
     const settled = next === 'ask' || next === 'keep' ? {} : { loading: false, noAnswer: next };
-    // Before the server named the organization, no stored day can be this session's.
-    if (binding.organizationId === null) return set(settled);
+    // Before the server named the organization, no stored day can be this session's. One that is there is
+    // left over from a session whose end could not delete it.
+    if (binding.organizationId === null) {
+      set(settled);
+      const storage = await store.wipe().then(() => 'ok' as const, refusal);
+      if (current()) set({ storage });
+      return;
+    }
     const owner = { userId: binding.userId, organizationId: binding.organizationId };
-    // The app may come back after the day it shows has ended.
-    if (state.day) show(state.day);
+    dropEnded();
     if (state.day) {
+      show(state.day);
       // What the phone could not store yet it tries again, also without signal.
-      if (state.storage === 'failed') await keep(state.day, current);
+      if (state.storage === 'failed') await keep(state.day, binding);
       if (!current()) return;
     } else
       try {
@@ -112,6 +129,8 @@ export function createDay({
   /** Follows the session: another person or organization starts with nothing, an ended one leaves nothing. */
   function follow(): void {
     const now = session.state();
+    // Android's timers stand still while the phone sleeps, so the return to the app looks itself.
+    dropEnded();
     if (now === seen) return;
     seen = now;
     const binding = session.binding();

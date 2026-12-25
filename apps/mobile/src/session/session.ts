@@ -106,10 +106,12 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   /** Opens the app with the session this phone kept. */
   async function restore(): Promise<void> {
     // A key store that does not answer opens nothing, and deletes nothing: the next start asks again.
-    const stored = await store.load().catch(() => null);
+    const stored = await store.load().catch(() => undefined);
     if (state.status !== 'loading') return;
-    if (stored) begin(stored, 'restored');
-    else setState({ status: 'signedOut', reason: null, wipeFailed: false });
+    if (stored) return begin(stored, 'restored');
+    setState({ status: 'signedOut', reason: null, wipeFailed: false });
+    // The app may have closed before the end of the last session had deleted everything.
+    if (stored === null) await wipe();
   }
 
   async function signIn(email: string, password: string): Promise<'signed_in' | SignInFailure> {

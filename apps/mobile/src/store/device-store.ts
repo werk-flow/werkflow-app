@@ -23,9 +23,9 @@ export type DatabaseParts = {
 };
 
 /**
- * Why nobody can read what the store holds. `unreadable`: the file or its key is gone, or they do not
- * fit each other. `unencrypted`: this build has no SQLCipher, so the store wrote nothing. Every other
- * failure, such as a key store that is locked, passes and says nothing about the data.
+ * Why nobody can read what the store holds. `unreadable`: the file or its key is gone, they do not fit
+ * each other, or the file is damaged. `unencrypted`: this build has no SQLCipher, so the store wrote
+ * nothing. Every other failure, such as a key store that is locked, passes and says nothing about the data.
  */
 export class StoreRefusedError extends Error {
   constructor(readonly reason: 'unreadable' | 'unencrypted') {
@@ -51,11 +51,29 @@ const MIGRATIONS: readonly string[] = [
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */
 const UNFINISHED = 'new:';
 const cipherSchema = z.object({ cipher_version: z.string().min(1) });
+const checkSchema = z.object({ quick_check: z.string() });
 const versionSchema = z.object({ user_version: z.number().int() });
 
 /** SQLite's own words for a file that a wrong key opens, and for a damaged one. */
 const saysUnreadable = (error: unknown): boolean =>
   error instanceof Error && /file is not a database|database disk image is malformed/.test(error.message);
+
+/**
+ * What a failure on `database` means: a store nobody can read, or the failure itself. SQLCipher checks each
+ * page as it is read. A damaged one comes back as zeros, so the statement ends as `malformed`, as `SQL logic
+ * error` or even well. From then on the connection takes its own file for no database, and that is asked here.
+ */
+async function meaningOf(error: unknown, database: Database): Promise<unknown> {
+  const unreadable =
+    saysUnreadable(error) || (await database.first('PRAGMA user_version').then(() => false, saysUnreadable));
+  return unreadable ? new StoreRefusedError('unreadable') : error;
+}
+
+/** Reads every page, also those behind the first one, which is all that opening a file reads. */
+async function checkWhole(database: Database): Promise<void> {
+  const { quick_check: found } = checkSchema.parse(await database.first('PRAGMA quick_check(1)'));
+  if (found !== 'ok') throw new StoreRefusedError('unreadable');
+}
 
 /** Runs `work` as one step: all of it is in the file afterwards, or none. */
 export async function inTransaction(database: Database, work: () => Promise<void>): Promise<void> {
@@ -80,7 +98,8 @@ async function migrate(database: Database, from: number, migrations: readonly st
 
 /**
  * The phone's one encrypted database (decision 0013, "Local data on a lost phone"). It never replaces
- * a store it cannot read with an empty one: only `replace` does, when the person asks for it.
+ * a store it cannot read with an empty one: only `replace` does, when the person asks for it. `wipe`, at a
+ * session's end, deletes it.
  */
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
@@ -119,29 +138,60 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
       await unlock(database, key, finished);
       return database;
     } catch (error) {
+      const meaning = await meaningOf(error, database);
       await database.close().catch(() => undefined);
-      throw saysUnreadable(error) ? new StoreRefusedError('unreadable') : error;
+      throw meaning;
     }
+  }
+
+  async function run<T>(work: (database: Database) => Promise<T>): Promise<T> {
+    const database = (opened ??= await open());
+    try {
+      return await work(database);
+    } catch (error) {
+      const meaning = await meaningOf(error, database);
+      if (meaning instanceof StoreRefusedError) {
+        opened = null;
+        await database.close().catch(() => undefined);
+      }
+      throw meaning;
+    }
+  }
+
+  /** Runs `work`, or `instead` when nobody can read the store. */
+  const runOr = (work: (database: Database) => Promise<void>, instead: () => Promise<void>): Promise<void> =>
+    run(work).catch((error: unknown) => {
+      if (!(error instanceof StoreRefusedError) || error.reason !== 'unreadable') throw error;
+      return instead();
+    });
+  /** If only one of the two goes, the store stays unreadable, and the next try deletes the other. */
+  async function discard(): Promise<void> {
+    await parts.deleteFile();
+    await parts.deleteKey();
   }
 
   return {
     /** Runs `work` alone on the open database. Throws `StoreRefusedError` when nobody can read the store. */
-    use: <T>(work: (database: Database) => Promise<T>): Promise<T> =>
-      inTurn(async () => work((opened ??= await open()))),
+    use: <T>(work: (database: Database) => Promise<T>): Promise<T> => inTurn(() => run(work)),
+    /**
+     * Runs `deletion`. A store it cannot read goes as a whole while its key is there, because the key opens
+     * what is not damaged. Without its key nobody can read the file, so that one stays.
+     */
+    wipe: (deletion: (database: Database) => Promise<void>): Promise<void> =>
+      inTurn(async () => {
+        if (!opened && !(await parts.fileExists())) return;
+        await runOr(deletion, async () => {
+          if ((await parts.readKey()) !== null) await discard();
+        });
+      }),
     /** Deletes a store nobody can read and starts an empty one. A readable store stays as it is. */
     replace: (): Promise<void> =>
-      inTurn(async () => {
-        if (opened) return;
-        try {
+      inTurn(() =>
+        runOr(checkWhole, async () => {
+          await discard();
           opened = await open();
-        } catch (error) {
-          if (!(error instanceof StoreRefusedError) || error.reason !== 'unreadable') throw error;
-          // If only one of the two goes, the store stays unreadable and the person can ask again.
-          await parts.deleteFile();
-          await parts.deleteKey();
-          opened = await open();
-        }
-      }),
+        }),
+      ),
   };
 }
 
