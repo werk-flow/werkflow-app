@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState, type ReactElement } from 'react';
+import { Activity, useEffect, useReducer, type ReactElement } from 'react';
 import { JobPreferences } from '@/components/settings/job-preferences';
 import { SettingsFrame } from '@/components/settings/settings-frame';
 import { SettingsLoadError } from '@/components/settings/settings-load-error';
@@ -21,6 +21,7 @@ import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import type { OrgRole } from '@/lib/roles';
+import { ContractPathname, usePathname } from './service-boundaries';
 
 declare global {
   interface Window {
@@ -34,6 +35,8 @@ declare global {
     sidebarSettingsFailed?: boolean;
     /** How many page titles each commit of a navigation left on the page. */
     settingsTitleCounts?: number[];
+    /** Every page title the settings showed since the page load. */
+    settingsTitles?: Set<string | null>;
     /** Shows the jobs page's loading screen in the page column. */
     sidebarJobsLoading?: boolean;
     /** The person's role in a second organization, with a button that switches there. */
@@ -53,23 +56,37 @@ const PROFILE = {
   avatarUrl: null,
 };
 
+/** `path` is the settings page that is mounted, `current` where the person is. */
+type SettingsVisit = { path: string; current: string; loading: boolean };
+
+/** Like the router: another area hides the settings and keeps them mounted, another settings page loads first. */
+function visitSettings(visit: SettingsVisit, current: string | 'loaded'): SettingsVisit {
+  if (current === 'loaded') return { ...visit, loading: false };
+  const returns = visit.current !== visit.path && current === visit.path;
+  if (returns || !current.startsWith('/einstellungen/')) return { ...visit, current };
+  return { path: current, current, loading: true };
+}
+
 // Next's link boundary renders anchors. Let the browser own Back and update the
 // fixture on the same history changes the router would publish.
 function SettingsFixture() {
-  const [version, navigate] = useReducer((version: number) => version + 1, 0);
-  const [loaded, setLoaded] = useState(0);
+  const [visit, navigate] = useReducer(visitSettings, {
+    path: window.location.pathname,
+    current: window.location.pathname,
+    loading: false,
+  });
   useEffect(() => {
-    window.sidebarSettingsLoaded = () => setLoaded(version);
-  }, [version]);
+    window.sidebarSettingsLoaded = () => navigate('loaded');
+  }, []);
   useEffect(() => {
     function follow(event: MouseEvent) {
       const link = event.target instanceof Element && event.target.closest('a');
-      if (!link || !link.pathname.startsWith('/einstellungen/')) return;
+      if (!link || !/^\/(einstellungen\/|auftraege$)/.test(link.pathname)) return;
       event.preventDefault();
       history.pushState(null, '', link.href);
-      navigate();
+      navigate(link.pathname);
     }
-    const back = () => navigate();
+    const back = () => navigate(window.location.pathname);
     document.addEventListener('click', follow);
     window.addEventListener('popstate', back);
     return () => {
@@ -86,9 +103,15 @@ function SettingsFixture() {
   if (window.sidebarSettings === 'section')
     return (
       <UserProfileProvider initialProfile={PROFILE}>
-        <SettingsFrame>
-          <SettingsRoute loading={loaded !== version} />
-        </SettingsFrame>
+        <ContractPathname value={visit.current}>
+          <Activity mode={visit.current === visit.path ? 'visible' : 'hidden'}>
+            <SettingsFrame>
+              <SettingsRoute path={visit.path} loading={visit.loading} />
+            </SettingsFrame>
+            <RenderedPath />
+          </Activity>
+          {visit.current !== visit.path && <h1>Aufträge</h1>}
+        </ContractPathname>
       </UserProfileProvider>
     );
 
@@ -128,9 +151,14 @@ function SettingsFixture() {
   );
 }
 
+/** The path the settings last rendered with: React renders a hidden part later than the visible page. */
+function RenderedPath(): ReactElement {
+  return <output hidden>{usePathname()}</output>;
+}
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
-function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
-  const { section, ownsFrame } = getSettingsRoute(window.location.pathname);
+function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
+  const { section, ownsFrame } = getSettingsRoute(path);
   if (window.sidebarSettingsFailed) return <SettingsLoadError />;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')

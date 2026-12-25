@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { PageHeader } from '@/components/shared/page-header';
@@ -11,12 +11,24 @@ import type { OrgRole } from '@/lib/roles';
 import { SettingsNav, SettingsNavColumn } from './settings-nav';
 import { useSettingsNavigation } from './use-settings-header';
 
+/**
+ * The settings path that decides the frame. Next keeps the settings mounted but hidden behind another area,
+ * whose path must not frame them anew: the page would lose what the person typed and did not save.
+ */
+function useSettingsPathname(): string {
+  const pathname = usePathname();
+  const [last, setLast] = useState(pathname);
+  if (pathname === last || !pathname.startsWith('/einstellungen')) return last;
+  setLast(pathname);
+  return pathname;
+}
+
 export function SettingsShell({ children }: { children: ReactNode }) {
   const { activeOrg } = useOrganization();
   // Until membership arrives, show only the links common to every role.
   const role = activeOrg?.role ?? 'employee';
   const nav = useSettingsNavigation();
-  const route = getSettingsRoute(usePathname());
+  const route = getSettingsRoute(useSettingsPathname());
   return (
     <PageShell className="bg-background" rail={<SettingsNavColumn {...nav} />}>
       {route.ownsFrame ? (

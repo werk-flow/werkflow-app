@@ -473,6 +473,56 @@ test('a settings page that arrives keeps the open sheet, its focus and the place
   await expect(page.getByRole('heading', { name: 'Profil' })).toBeFocused();
 });
 
+test('unsaved settings survive a visit to another area, and each settings page keeps its own frame', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin', 1280, '/einstellungen/auftraege-projekte', 'section', JOBS);
+  const title = page.getByRole('main').getByRole('heading', { level: 1 });
+  const settings = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
+  const jobNumber = page.getByRole('checkbox', { name: 'Auftragsnummer' });
+  const days = page.getByRole('textbox', { name: 'Fällige Wartungen anzeigen' });
+  const visitJobs = async () => {
+    await page.getByRole('link', { name: 'Aufträge', exact: true }).click();
+    await expect(title).toHaveText('Aufträge');
+    await expect(settings).toHaveCount(0);
+    // Someone who stays there for a moment: the hidden settings have rendered with the new path.
+    await expect(
+      page.getByRole('status', { includeHidden: true }).filter({ hasText: /^\/auftraege$/ }),
+    ).toHaveCount(1);
+  };
+  await jobNumber.uncheck();
+  await days.fill('30');
+  await visitJobs();
+  await page.goBack();
+  await expect(title).toHaveText(JOBS);
+  await expect(jobNumber).not.toBeChecked();
+  await expect(days).toHaveValue('30');
+
+  await settings.getByRole('link', { name: 'Profil' }).click();
+  await expect(title).toHaveText('Einstellungen');
+  await visitJobs();
+  await page.goBack();
+  await expect(title).toHaveText('Einstellungen');
+  await settings.getByRole('link', { name: JOBS }).click();
+  await expect(title).toHaveText(JOBS);
+});
+
+test('a settings page with its own frame never shows the shared one on a direct visit', async ({ page }) => {
+  await page.addInitScript(() => {
+    const titles = new Set<string | null>();
+    window.settingsTitles = titles;
+    // Removed parts count too: two commits can follow each other before the observer runs.
+    new MutationObserver((changes) => {
+      for (const node of changes.flatMap(({ addedNodes, removedNodes }) => [...addedNodes, ...removedNodes]))
+        if (node instanceof Element)
+          for (const title of node.querySelectorAll('h1')) titles.add(title.textContent);
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await openSettings(page, 'admin', 375, '/einstellungen/auftraege-projekte', 'section', JOBS);
+  await expect(page.getByRole('checkbox', { name: 'Auftragsnummer' })).toBeVisible();
+  expect(await page.evaluate(() => [...(window.settingsTitles ?? [])])).toEqual([JOBS]);
+});
+
 for (const role of ['admin', 'employee'] as const) {
   test(`a failed membership read keeps the title and the navigation of ${role} on the phone`, async ({
     page,
