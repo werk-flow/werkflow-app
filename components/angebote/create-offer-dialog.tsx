@@ -3,17 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { createOffer } from '@/lib/offers/actions';
@@ -52,8 +42,7 @@ export function CreateOfferDialog({ onClose }: { onClose: () => void }) {
   const { run, isPending: pending } = usePendingTask();
   const errors = offerCustomerErrors(form);
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (focusFirstInvalidField(errors) || !form.client) return;
     const clientId = form.client.id;
@@ -76,34 +65,33 @@ export function CreateOfferDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={pending}>
-      <DialogContent size="lg">
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>Angebot anlegen</DialogTitle>
-            <DialogDescription>
-              Rechnungsempfänger ist der Kunde. Gültigkeit und Texte kommen aus dem Firmenprofil.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            <OfferCustomerFields
-              form={form}
-              onChange={setForm}
-              errors={attempted ? errors : {}}
-              disabled={pending}
-            />
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={pending}>
-              Angebot anlegen
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && onClose()}
+      size="form"
+      title="Angebot anlegen"
+      description="Rechnungsempfänger ist der Kunde. Gültigkeit und Texte kommen aus dem Firmenprofil."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: 'Angebot anlegen', pending, pendingLabel: 'Wird gespeichert…' },
+          error,
+          sections: [
+            {
+              fields: (
+                <OfferCustomerFields
+                  form={form}
+                  onChange={setForm}
+                  errors={attempted ? errors : {}}
+                  disabled={pending}
+                />
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 }

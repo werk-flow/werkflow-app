@@ -102,6 +102,22 @@ for (const width of [375, 1280]) {
       await expect(loading).toHaveCSS('height', width === 375 ? '45px' : '39px');
     });
 
+    test('the loading list action keeps the ready button width and padding', async () => {
+      const primary = page
+        .getByRole('region', { name: 'Seitenaufbau' })
+        .locator(
+          '[data-pattern="list-page"]:has([data-pattern-region="filters"]) [data-pattern-region="primary"]:visible',
+        );
+      const measure = (control: Locator) =>
+        control.evaluate((element) => ({
+          width: element.getBoundingClientRect().width,
+          padding: getComputedStyle(element).paddingInline,
+        }));
+      const ready = await measure(primary.locator('button'));
+      expect(ready.width).toBeGreaterThan(0);
+      expect(await measure(primary.locator('[data-slot="skeleton"] > span'))).toEqual(ready);
+    });
+
     test('filter placeholders fit on the same line as the ready controls', async () => {
       const lists = page
         .getByRole('region', { name: 'Seitenaufbau' })
@@ -413,6 +429,10 @@ for (const width of [375, 1280, 1920]) {
     const root = main.locator(':scope > [data-pattern="form"]');
     await expect(root).toHaveCount(1);
     await expect(root.getByRole('link', { name: 'Anfragen' })).toHaveAttribute('href', '/anfragen');
+    await expect(root.getByRole('link', { name: 'Anfragen' }).locator('svg')).toHaveCSS(
+      'width',
+      width === 375 ? '22px' : '16px',
+    );
     await expect(root.getByRole('heading', { level: 2 })).toHaveText(['Kontakt', 'Gespräch']);
     const headings = root.getByRole('heading', { level: 2 });
     const dimensions = await headings.evaluateAll((nodes) =>

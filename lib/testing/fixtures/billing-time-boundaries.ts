@@ -32,6 +32,8 @@ const projectJob = '95600000-0000-4000-8000-000000000212';
 /** An earlier Leistung by number whose first price starts later: it prefills nothing. */
 const unpriced = '95600000-0000-4000-8000-000000000400';
 
+const runningSegment = '95600000-0000-4000-8000-000000000603';
+
 const world = installActionWorld({
   jobs: [
     {
@@ -52,7 +54,8 @@ const world = installActionWorld({
     },
   ],
   projects: [{ id: project, organization_id: ORGANIZATION_A, project_number: 'PRJ-1', name: 'Neubau' }],
-  time_segments: [],
+  // It was captured on another job and moved to this one by a correction, and it still runs.
+  time_segments: [{ id: runningSegment, organization_id: ORGANIZATION_A, job_id: otherJob, ended_at: null }],
   time_timeline_revisions: [{ organization_id: ORGANIZATION_A, revision: 7 }],
   leistungen: [
     {
@@ -75,7 +78,8 @@ const world = installActionWorld({
   profiles: [{ id: lena, first_name: 'Lena', last_name: 'Monteurin', email: 'lena@example.test' }],
 });
 
-// Lena's approved 2 h on the job, as the job's time read returns it, which the test counts.
+// Lena's approved 2 h on the job, as the job's time read returns it, which the test counts, and the
+// evening of time that still runs, which bills nothing.
 const timeReads: string[] = [];
 function approved(id: string, entryType: 'clock_in' | 'clock_out', timestamp: string): TimeEntry {
   return {
@@ -101,6 +105,10 @@ mock.module('@/lib/time-tracking/entry-read-actions', () => ({
       entries: [
         approved('95600000-0000-4000-8000-000000000601', 'clock_in', '2026-11-30T07:00:00.000Z'),
         approved('95600000-0000-4000-8000-000000000602', 'clock_out', '2026-11-30T09:00:00.000Z'),
+        ...(['clock_in', 'clock_out'] as const).map((type, index) => ({
+          ...approved(`running-${type}`, type, `2026-11-30T${20 + 3 * index}:00:00.000Z`),
+          canonicalSegmentId: runningSegment,
+        })),
       ],
       participants: [],
     };

@@ -9,9 +9,8 @@ import type { InventoryOverview } from './types';
 
 /**
  * One page of `/inventar` for `query` in the caller's organization, with the
- * listed articles' supplier references and prices. It only reads: the page's
- * action creates the default categories and Lager first, and WerkFlow KI's
- * `artikel_finden` writes nothing. The caller authorizes Admin or Büro.
+ * listed articles' supplier references and prices. It only reads. The caller
+ * authorizes Admin or Büro.
  */
 export async function readInventoryOverview(
   admin: AdminClient,

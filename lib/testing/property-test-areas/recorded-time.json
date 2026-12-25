@@ -16,6 +16,8 @@
     "lib/time-tracking/canonical-clock-state.ts",
     "lib/time-tracking/clock-day-totals.ts",
     "lib/time-tracking/closed-period-dates.ts",
+    "lib/time-tracking/corrected-job-days.ts",
+    "lib/time-tracking/entry-block-rules.ts",
     "lib/time-tracking/helpers.ts",
     "lib/time-tracking/live-totals.ts",
     "lib/time-tracking/member-day.ts",
@@ -86,6 +88,8 @@
     "packages/contracts/src/activity-selection-schema.ts": "Zod shape of an activity selection.",
     "packages/contracts/src/time-activity.ts": "Types of an activity selection.",
     "packages/domain/src/clock-state.ts": "Types of the live clock.",
-    "packages/domain/src/live-minutes.ts": "The elapsed minutes of a running activity, exercised by the live-totals and member-day properties."
+    "packages/domain/src/live-minutes.ts": "The elapsed minutes of a running activity, exercised by the live-totals and member-day properties.",
+    "lib/time-tracking/entry-block-actions.ts": "Server Action that authorizes the save of a recorded block; the rules live in validation.ts and the database.",
+    "lib/time-tracking/entry-block-checks.ts": "Reads the days a block save touches and asks entry-block-rules.ts and added-overlap.ts; it computes no time."
   }
 }

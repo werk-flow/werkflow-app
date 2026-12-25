@@ -49,20 +49,72 @@ export type MaintenanceDueRequiredField =
   | 'nextActionNote'
   | 'reason';
 
-// Focus order on a failed submit.
+// Focus order on a failed submit: the order the dialog shows the fields in.
 const MAINTENANCE_DUE_REQUIRED_FIELD_IDS: Array<[MaintenanceDueRequiredField, string]> = [
   ['date', 'due-date'],
   ['durationHours', 'due-duration'],
   ['completedOn', 'due-completed'],
   ['defects', 'due-defects'],
   ['nextAction', 'due-next-action'],
-  ['nextActionOwnerId', 'due-next-action-owner'],
   ['nextActionTargetDate', 'due-next-action-date'],
+  ['nextActionOwnerId', 'due-next-action-owner'],
   ['nextActionNote', 'due-next-action-note'],
+  ['evidenceIds', 'due-evidence'],
   ['serviceCaseId', 'maintenance-service-case'],
   ['reason', 'due-reason'],
-  ['evidenceIds', 'due-evidence'],
 ];
+
+/** The field a refusal is about. Any other failure is about the due item itself or the connection. */
+const REFUSED_FIELDS: Readonly<Partial<Record<string, MaintenanceDueRequiredField>>> = {
+  maintenance_completion_date_invalid: 'completedOn',
+  maintenance_due_evidence_required: 'evidenceIds',
+  maintenance_due_evidence_mismatch: 'evidenceIds',
+  maintenance_next_action_owner_invalid: 'nextActionOwnerId',
+  maintenance_next_action_date_invalid: 'nextActionTargetDate',
+  maintenance_return_date_taken: 'nextActionTargetDate',
+};
+
+/** The target date is judged against the completion and by the kind of the next step. */
+const TARGET_DATE_VALUES = ['nextActionTargetDate', 'completedOn', 'nextAction'] as const;
+
+export type MaintenanceDueRefusal = {
+  field: MaintenanceDueRequiredField;
+  /** What the user had chosen when the server refused it. */
+  submitted: MaintenanceDueActionValues;
+};
+
+export function dueActionRefusal(
+  code: string,
+  submitted: MaintenanceDueActionValues,
+): MaintenanceDueRefusal | null {
+  const field = REFUSED_FIELDS[code];
+  return field ? { field, submitted } : null;
+}
+
+/** An unfinished visit's next step has an owner and a target date, unless nothing follows. */
+export function hasOwnedNextStep({
+  scopeOutcome,
+  nextAction,
+}: Pick<MaintenanceDueActionValues, 'scopeOutcome' | 'nextAction'>): boolean {
+  return scopeOutcome !== 'complete' && nextAction !== null && nextAction !== 'none';
+}
+
+/** A refusal is over once a choice it was about has changed or its field has left the form. */
+export function dueActionRefusalHolds(
+  { field, submitted }: MaintenanceDueRefusal,
+  values: MaintenanceDueActionValues,
+): boolean {
+  if (field === 'nextActionOwnerId') {
+    return hasOwnedNextStep(values) && values[field] === submitted[field];
+  }
+  if (field === 'nextActionTargetDate') {
+    return hasOwnedNextStep(values) && TARGET_DATE_VALUES.every((key) => values[key] === submitted[key]);
+  }
+  if (field === 'completedOn' || field === 'evidenceIds') {
+    return values[field] === submitted[field];
+  }
+  return false;
+}
 
 /** The missing fields by control id, in focus order. */
 export function dueActionErrorsById(

@@ -13,7 +13,7 @@ import { CI_EVENTS, CI_JOBS, type CiEvent, type CiJob } from './dag';
  * The job that runs each kind of test group: the fast tier's selection (fast-tier.ts) and the
  * browser plan (ci-plan.ts) fill these jobs. A kind CI never runs names why instead.
  */
-export const GROUP_KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | { outside: string }>> = {
+const GROUP_KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | { outside: string }>> = {
   static: 'fast',
   unit: 'fast',
   sql: 'sql',
@@ -25,6 +25,10 @@ export const GROUP_KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | { outsi
       'The cloud canary runs against DEV with its credentials, a local release check (docs/technical/testing.md, "CI").',
   },
 };
+
+/** The job that runs a test group: Lint has its own, every other group goes by its kind. */
+export const groupJob = (group: Pick<TestGroup, 'id' | 'kind'>): CiJob | { outside: string } =>
+  group.id === 'static:lint' ? 'lint' : GROUP_KIND_JOBS[group.kind];
 
 /** One `on.schedule` entry of a workflow, as written there: GitHub's clock. */
 type WorkflowCron = { workflow: string; cron: string; timezone?: typeof BERLIN_TIME_ZONE };
@@ -111,7 +115,7 @@ export const SCHEDULES = {
     trigger: { on: 'time', dispatch: true },
   },
   'health-ci-queue': {
-    runs: "The week's p90 wait of CI jobs for a machine, against its ceiling (.github/scripts/ci-queue.sh).",
+    runs: "The week's p90 wait of CI jobs for a machine, median time of Fast and longest browser shard, against their ceilings (.github/scripts/ci-queue.sh).",
     sources: ['health.yml#ci-queue'],
     trigger: { on: 'time', workflow: { workflow: 'health.yml', cron: '0 5 * * 1' } },
   },
@@ -255,6 +259,8 @@ export const OUTSIDE_INVENTORY: Readonly<Record<string, string>> = {
   'mustang-cache.yml#seed': "Keeps Mustang's pinned jar in main's Actions cache: no check.",
   'staging.yml#migrate': 'Migrates DEV after a merge.',
   'staging.yml#deploy': 'Deploys staging after a merge.',
+  'staging.yml#security': "Checks DEV's live schema after its migration: DEV's state, not a commit's.",
+  'staging.yml#alert': "Reports the staging run's failure.",
   'production-alert.yml#alert': "Writes ci-alert's release and Boat key alerts as github-actions.",
   'prod-inspect.yml#inspect': "Reads PROD's structure with a read-only token, which only main may hold.",
   'prod-inspect.yml#auth': "Reads PROD's auth settings and copies mailer fields to DEV, when dispatched.",

@@ -1,6 +1,6 @@
 'use client';
 
-import { ListResultRow } from '@/components/shared/list-rows';
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
@@ -14,10 +14,8 @@ export function AuftraegeTableSkeleton({ count, showActions }: { count: number; 
     <>
       <div className="divide-y md:hidden">
         {Array.from({ length: count }, (_, index) => (
-          <ListResultRow
+          <ListResultSkeleton
             key={index}
-            loading
-            title=""
             subtitle="Kunde"
             status={<Skeleton className="h-[22px] w-20" />}
             meta="Datum"

@@ -1,6 +1,11 @@
-import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
+import {
+  entryBusinessDate,
+  isEntryInClosedPeriod,
+  type ClosedTimePeriod,
+} from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
+import { atMidnight, isSession, partsOfShiftEnd } from './shift-end';
 import { correctionFactIdOf, type TimeCorrectionKind } from './types';
 
 type EntrySource = { kind: NonNullable<TimeEntry['sourceKind']>; id: string };
@@ -72,19 +77,13 @@ export function activityCorrectsTimeOnly(kind: TimeSegmentKind, entry: TimeEntry
   return kind === 'break' && correctsTimeOnly(entry);
 }
 
-export type SplitInterval = { start: TimeEntry; end: TimeEntry; canDelete: boolean };
-
-// Mirror isSession in merge-proposal on the loaded transitions.
-function isCompleteCorrectionSession(facts: readonly Pick<TimeEntry, 'entryType'>[]): boolean {
-  return (
-    facts.length >= 2 &&
-    facts.every(({ entryType }, index) => {
-      if (index === 0) return entryType === 'clock_in';
-      if (index === facts.length - 1) return entryType === 'clock_out';
-      return entryType === (index % 2 === 1 ? 'break_start' : 'break_end');
-    })
-  );
-}
+export type SplitInterval = {
+  start: TimeEntry;
+  end: TimeEntry;
+  canDelete: boolean;
+  /** Whether the interval is its whole source: the server moves a correction to another person whole. */
+  canReassign: boolean;
+};
 
 // As in deleteSessionActivity, removing work also removes its adjacent break.
 // Only an outer activity can go, and the work across that break must remain.
@@ -96,7 +95,7 @@ function canDeleteSessionActivity(
   const first = index === 0;
   if (!first && index !== session.length - 2) return false;
   const edge = first ? session[0] : session.at(-1);
-  if (!edge || isMidnightBoundary(edge)) return false;
+  if (!edge || atMidnight(edge)) return false;
   const adjacent = first ? index + 2 : index - 2;
   const start = session[adjacent];
   const end = session[adjacent + 1];
@@ -114,7 +113,7 @@ function indexApplication(entries: TimeEntry[], intervals: HistoryIntervals) {
     if (entry.entryType !== 'clock_out') continue;
     const session = entries.slice(from, index + 1);
     from = index + 1;
-    if (!isCompleteCorrectionSession(session)) continue;
+    if (!isSession(session)) continue;
     // Even when a shift starts or ends on a break, its outer boundaries
     // can move the whole session. A real activity below adds its other choices.
     if (session.length === entries.length && session[0]) {
@@ -132,7 +131,12 @@ function indexApplication(entries: TimeEntry[], intervals: HistoryIntervals) {
         Date.parse(start.timestamp) >= Date.parse(end.timestamp)
       )
         continue;
-      const interval = { start, end, canDelete: canDeleteSessionActivity(session, i) };
+      const interval = {
+        start,
+        end,
+        canDelete: canDeleteSessionActivity(session, i),
+        canReassign: session.length === entries.length,
+      };
       intervals.set(start.id, interval);
       if (end.entryType === 'clock_out') intervals.set(end.id, interval);
     }
@@ -140,13 +144,6 @@ function indexApplication(entries: TimeEntry[], intervals: HistoryIntervals) {
 }
 
 type HistoryRange = { from: string; to: string };
-
-function isMidnightBoundary(entry: Pick<TimeEntry, 'timestamp'>) {
-  return (
-    Date.parse(entry.timestamp) % 60_000 === 0 &&
-    formatBerlinLocalDateTime(entry.timestamp).endsWith('T00:00')
-  );
-}
 
 /** A split replaces the entire segment. Only join consecutive day pieces,
  * and never assume a boundary at midnight or the window edge is the real one. */
@@ -160,8 +157,8 @@ function wholeSegment(entries: TimeEntry[], range: HistoryRange): SplitInterval 
     end.entryType !== 'clock_out' ||
     Date.parse(start.timestamp) <= Date.parse(range.from) ||
     Date.parse(end.timestamp) >= Date.parse(range.to) ||
-    isMidnightBoundary(start) ||
-    isMidnightBoundary(end)
+    atMidnight(start) ||
+    atMidnight(end)
   )
     return;
   for (let i = 1; i < entries.length - 1; i += 2) {
@@ -171,11 +168,11 @@ function wholeSegment(entries: TimeEntry[], range: HistoryRange): SplitInterval 
       close?.entryType !== 'clock_out' ||
       open?.entryType !== 'clock_in' ||
       close.timestamp !== open.timestamp ||
-      !isMidnightBoundary(close)
+      !atMidnight(close)
     )
       return;
   }
-  return { start, end, canDelete: true };
+  return { start, end, canDelete: true, canReassign: true };
 }
 
 /** Group by what the server replaces, before the view filters rows. A legacy
@@ -199,45 +196,88 @@ export function entrySplitIntervals(entries: readonly TimeEntry[], range: Histor
   return intervals;
 }
 
-export type HistoryWindow = { entries: readonly TimeEntry[]; range: HistoryRange };
+export type HistoryWindow = {
+  entries: readonly TimeEntry[];
+  range: HistoryRange;
+  /** The server refuses a correction of any source that reaches into one of these. */
+  closedPeriods?: readonly ClosedTimePeriod[];
+};
 
-// Deleting a stamped segment removes only its own transitions. Across a break
-// that either breaks the sequence or removes the close of a finished shift.
-// A clipped shift does not prove either outcome.
-function sharesStampedShift(entry: TimeEntry, { entries, range }: HistoryWindow): boolean {
-  const id = entry.canonicalSegmentId;
-  if (!id || entry.correctionApplicationId || entry.isManual) return false;
-  const rows = entries
-    .filter((row) => row.userId === entry.userId && row.status === 'approved')
-    .sort(compareTimeEntries)
-    // The same segment clocks out and back in at midnight, even while still running.
-    .filter((row, i, sorted) => {
-      if (!row.canonicalSegmentId || (row.entryType !== 'clock_in' && row.entryType !== 'clock_out'))
-        return true;
-      const adjacent = sorted[row.entryType === 'clock_in' ? i - 1 : i + 1];
-      return adjacent?.canonicalSegmentId !== row.canonicalSegmentId || adjacent.timestamp !== row.timestamp;
-    });
-  let start = -1;
-  for (const [i, row] of rows.entries()) {
-    if (row.entryType === 'clock_in') start = i;
-    if (start < 0 || row.entryType !== 'clock_out') continue;
-    const session = rows.slice(start, i + 1);
-    start = -1;
-    if (session.length <= 2 || !session.some((e) => e.canonicalSegmentId === id)) continue;
-    const first = session[0];
-    if (
-      first &&
-      Date.parse(first.timestamp) > Date.parse(range.from) &&
-      Date.parse(row.timestamp) < Date.parse(range.to) &&
-      isCompleteCorrectionSession(session) &&
-      session.every((e) => e.canonicalSegmentId && !e.correctionApplicationId && !e.isManual) &&
-      session.some((e) => e.canonicalSegmentId !== id)
-    )
-      return true;
+const holdsClosedMonth = (rows: readonly TimeEntry[], { closedPeriods = [] }: HistoryWindow): boolean =>
+  rows.some((row) => isEntryInClosedPeriod(row, closedPeriods));
+
+/** Whether the dialog can name a time to the minute inside the interval. */
+const hasMinuteInside = ({ start, end }: SplitInterval): boolean => {
+  const nextMinute = (Math.floor(Date.parse(start.timestamp) / 60_000) + 1) * 60_000;
+  return nextMinute < Date.parse(end.timestamp);
+};
+
+/** Whether two entries are boundaries of one source: one segment, one correction, or the entry itself. */
+const isOneSource = (left: TimeEntry, right: TimeEntry): boolean => {
+  const [source, other] = [correctionSource(left), correctionSource(right)];
+  return source !== null && source.kind === other?.kind && source.id === other.id;
+};
+
+/** Whether entries are whole shifts, of which only the last may still be open, and only when `mayStayOpen`. */
+function areShifts(entries: readonly TimeEntry[], mayStayOpen: boolean): boolean {
+  let shift: Pick<TimeEntry, 'entryType'>[] = [];
+  for (const [index, entry] of entries.entries()) {
+    // Older time may clock in again after a break, which goes on with the shift.
+    if (entry.entryType === 'clock_in' && entries[index - 1]?.entryType === 'break_end') continue;
+    shift.push(entry);
+    if (entry.entryType !== 'clock_out') continue;
+    if (!isSession(shift)) return false;
+    shift = [];
   }
-  return false;
+  return !shift.length || (mayStayOpen && isSession([...shift, { entryType: 'clock_out' }]));
 }
 
+/**
+ * Whether the server accepts that a clock or older entry's source leaves its shift, deleted or moved
+ * to another person: whole shifts must remain, and an ended one keeps an end. The last part of an
+ * uncorrected live shift can also go, since the shift then ends before it (`partsOfShiftEnd`).
+ * True when the window cuts off or does not explain the shift: only the server can answer then.
+ */
+function canLeaveShift(entry: TimeEntry, kind: 'delete' | 'reassign', history: HistoryWindow): boolean {
+  const rows = history.entries
+    .filter((row) => row.userId === entry.userId && row.status === 'approved')
+    .sort(compareTimeEntries);
+  const first = rows.find((row) => isOneSource(row, entry));
+  const last = rows.findLast((row) => isOneSource(row, entry));
+  if (!first || !last) return true;
+  // The server checks each day by itself, so a clock-out missing on another day does not count here.
+  const [firstDay, lastDay] = [entryBusinessDate(first), entryBusinessDate(last)];
+  const days = rows.filter((row) => {
+    const day = entryBusinessDate(row);
+    return firstDay <= day && day <= lastDay;
+  });
+  const from = days.slice(0, days.indexOf(first)).findLastIndex((row) => row.entryType === 'clock_out') + 1;
+  const close = days.findIndex((row, index) => index >= days.indexOf(last) && row.entryType === 'clock_out');
+  const isOpen = close < 0;
+  const shift = days.slice(from, isOpen ? undefined : close + 1);
+  if (!areShifts(shift, isOpen)) return true;
+  const [own = [], others = []] = [true, false].map((mine) =>
+    shift.filter((row) => isOneSource(row, entry) === mine),
+  );
+  // One open shift may not become two, one for each person.
+  const staysOpen = others.length > 0 && others.at(-1)?.entryType !== 'clock_out';
+  if (areShifts(others, isOpen)) return kind === 'delete' || areShifts(own, isOpen && !staysOpen);
+  if (kind === 'reassign') return false;
+  const parts: { facts: TimeEntry[] }[] = [];
+  for (const row of rows.slice(0, rows.indexOf(last) + 1)) {
+    const part = parts.at(-1);
+    if (part?.facts[0] && isOneSource(part.facts[0], row)) part.facts.push(row);
+    else parts.push({ facts: [row] });
+  }
+  const changed = partsOfShiftEnd(parts)?.flatMap(({ facts }) => facts);
+  return (
+    changed !== undefined &&
+    changed.every((row) => correctionSource(row)?.kind === 'canonical_segment') &&
+    !holdsClosedMonth(changed, history)
+  );
+}
+
+/** Whether the dialog offers a kind of correction for an entry: what the server then accepts. */
 export function canChooseEntryCorrectionKind(
   entry: TimeEntry,
   interval: SplitInterval | null | undefined,
@@ -248,11 +288,19 @@ export function canChooseEntryCorrectionKind(
   // The server refuses what does not leave running time running for its person (`stopsRunningActivity`).
   if (entry.isRunning && (kind === 'delete' || kind === 'split' || kind === 'reassign')) return false;
   // The history passes null when it cannot prove the bounds. Other callers omit the interval.
-  if (kind === 'split') return interval !== null;
+  if (kind === 'split') return interval === undefined || (interval !== null && hasMinuteInside(interval));
+  if ((kind === 'delete' || kind === 'reassign') && history) {
+    const own = history.entries.filter((row) => isOneSource(row, entry));
+    if (holdsClosedMonth(own, history)) return false;
+  }
   const resumes = entry.entryType === 'break_end' && entry.correctionApplicationId !== undefined;
   // Reassignment moves the whole session. The action after a break names only one activity.
-  if (kind === 'reassign') return isOffice && !resumes;
+  if (kind === 'reassign') {
+    if (!isOffice || resumes) return false;
+    if (interval || entry.correctionApplicationId || !history) return interval?.canReassign ?? true;
+    return canLeaveShift(entry, kind, history);
+  }
   if (interval === null && entry.correctionApplicationId) return kind === 'edit';
-  if (kind === 'delete') return interval?.canDelete ?? (!history || !sharesStampedShift(entry, history));
+  if (kind === 'delete') return interval?.canDelete ?? (!history || canLeaveShift(entry, kind, history));
   return true;
 }
