@@ -67,6 +67,24 @@ export function localThreadStarts(
 }
 
 /**
+ * Whether a tool call starts a thread on this machine's own Codex account, T3's instance `codex`.
+ * Unlike the room rule, a named environment counts only when it is known to be this one: another
+ * machine may use another account.
+ */
+export function startsCodexHere(call: unknown, here: string | undefined): boolean {
+  const onCodexHere = (environmentId: unknown, instance: unknown) =>
+    instance === 'codex' && (!environmentId || environmentId === here);
+  const input = field(call, 'tool_input');
+  if (THREAD_STARTS.exec(String(field(call, 'tool_name')))?.[1] === 't3_thread_launch')
+    return onCodexHere(field(input, 'environmentId'), field(field(input, 'modelSelection'), 'instanceId'));
+  const threads = field(input, 'threads');
+  return (Array.isArray(threads) ? threads : [input]).some((thread) => {
+    const target = field(thread, 'target');
+    return onCodexHere(field(target, 'environmentId'), field(target, 'providerInstanceId'));
+  });
+}
+
+/**
  * The refusal of a tool call that starts threads on a machine without room for
  * them, with the numbers and the ways on, or undefined. `call` is the hook's
  * payload as it arrived; `measure` answers for the number of threads the call

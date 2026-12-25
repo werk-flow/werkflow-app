@@ -422,7 +422,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   {
     path: '.claude/hooks/refuse-child-start-without-room.ts',
-    tests: ['lib/testing/runner/child-start.test.ts'],
+    tests: ['lib/testing/runner/child-start.test.ts', 'lib/testing/runner/codex-limit.test.ts'],
   },
   { path: '.claude/hooks/refuse-heavy-commands.ts', tests: ['lib/testing/runner/heavy-command.test.ts'] },
   { path: '.claude/hooks/refuse-pattern-kill.ts', tests: ['lib/testing/runner/pattern-kill.test.ts'] },
