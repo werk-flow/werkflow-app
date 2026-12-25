@@ -1,5 +1,6 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
+import { AreaPicker } from '@/components/settings/area-picker';
 
 export default function MitarbeiterSettingsLoading() {
-  return <SettingsSectionSkeleton slug="mitarbeiter" />;
+  return <PersonnelSettingsSkeleton picker={AreaPicker} />;
 }

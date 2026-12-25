@@ -1,16 +1,20 @@
 'use client';
 
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
 
+import {
+  noTemplates,
+  PersonnelRow,
+  PersonnelRows,
+  TEMPLATES_GROUP,
+} from '@/components/settings/personnel-settings-parts';
 import { SettingsCheckboxRow } from '@/components/settings/settings-checkbox-row';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-layout';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { PageActionUnavailable, usePageAction } from '@/components/shared/page-action';
+import { Section, type RegionState } from '@/components/shared/section';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { ListCheckbox } from '@/components/ui/list-checkbox';
@@ -224,104 +228,66 @@ function OnboardingTemplateFields({ form }: { form: ReturnType<typeof useOnboard
   );
 }
 
-function OnboardingTemplateList({
-  templates,
-  isAdmin,
-}: {
-  templates: PersonnelOnboardingTemplateSummary[] | null;
-  isAdmin: boolean;
-}) {
-  if (templates === null) {
-    return <RegionLoadError title="Die Onboardingvorlagen konnten nicht geladen werden" />;
-  }
-  if (templates.length === 0) {
-    return (
-      <EmptyState
-        size="compact"
-        title="Noch keine Vorlage eingerichtet."
-        reason="WerkFlow legt keine Standardvorlage an."
-        nextStep={
-          isAdmin
-            ? 'Richte über „Vorlage“ die erste für neue Mitarbeiter ein.'
-            : 'Ein Admin richtet die erste für neue Mitarbeiter ein.'
-        }
-      />
-    );
-  }
-  return (
-    <ul className="divide-y rounded-md border">
-      {templates.map((template) => (
-        <li key={template.id} className="flex items-center justify-between gap-3 p-3">
-          <div>
-            <p className="text-sm font-medium">{template.name}</p>
-            <p className="text-xs text-muted-foreground">
-              Version {template.currentVersionNumber}
-              {template.description ? ` · ${template.description}` : ''}
-            </p>
-          </div>
-          <StatusPill domain="onboardingTemplate" state={template.state}>
-            {template.state === 'published'
-              ? 'Veröffentlicht'
-              : template.state === 'draft'
-                ? 'Entwurf'
-                : 'Archiviert'}
-          </StatusPill>
-        </li>
-      ))}
-    </ul>
-  );
+const TEMPLATE_STATES = {
+  published: 'Veröffentlicht',
+  draft: 'Entwurf',
+  archived: 'Archiviert',
+} as const satisfies Record<PersonnelOnboardingTemplateSummary['state'], string>;
+
+function templatesState(
+  templates: PersonnelOnboardingTemplateSummary[] | null,
+  isAdmin: boolean,
+): RegionState {
+  if (templates === null)
+    return { kind: 'failed', message: 'Die Onboardingvorlagen konnten nicht geladen werden' };
+  if (templates.length === 0) return { kind: 'empty', empty: { ...noTemplates(isAdmin), size: 'compact' } };
+  return {
+    kind: 'ready',
+    content: (
+      <PersonnelRows>
+        {templates.map((template) => (
+          <PersonnelRow
+            key={template.id}
+            title={template.name}
+            status={
+              <StatusPill domain="onboardingTemplate" state={template.state}>
+                {TEMPLATE_STATES[template.state]}
+              </StatusPill>
+            }
+            lines={[
+              `Version ${template.currentVersionNumber}${template.description ? ` · ${template.description}` : ''}`,
+            ]}
+          />
+        ))}
+      </PersonnelRows>
+    ),
+  };
 }
 
-/** Only Admin publishes a template, so only Admin gets „Vorlage“. */
-function OnboardingTemplatesHeader({
-  isAdmin,
-  canAdd,
-  onAdd,
-}: {
-  isAdmin: boolean;
-  canAdd: boolean;
-  onAdd: () => void;
-}) {
+/** Only Admin publishes a template, so only Admin's page has the button that opens this dialog. */
+export function OnboardingTemplateAction({ available }: { available: boolean }) {
+  const { open, setOpen } = usePageAction();
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 id="onboarding-template-settings-title" className="text-base font-semibold">
-          Onboardingvorlagen
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Wiederverwendbare Ausgangspunkte. Es gibt keine automatisch angelegte Standardvorlage.
-        </p>
-      </div>
-      {isAdmin ? (
-        <Button size="sm" onClick={onAdd} disabled={!canAdd}>
-          <Plus className="size-4" /> Vorlage
-        </Button>
-      ) : null}
-    </div>
-  );
-}
-
-export function PersonnelOnboardingTemplateSettings({
-  templates,
-  isAdmin,
-}: {
-  templates: PersonnelOnboardingTemplateSummary[] | null;
-  /** Whether the caller administers the organization (`canAdminister`), the server's rule for publishing. */
-  isAdmin: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-
-  useRealtimeRouterRefresh({ tables: ['personnel_onboarding_templates'] });
-
-  return (
-    <section
-      className="space-y-4 border-b px-4 py-5 sm:px-6"
-      aria-labelledby="onboarding-template-settings-title"
-    >
-      <OnboardingTemplatesHeader isAdmin={isAdmin} canAdd={templates !== null} onAdd={() => setOpen(true)} />
-      <OnboardingTemplateList templates={templates} isAdmin={isAdmin} />
-
+    <>
+      {!available && <PageActionUnavailable />}
       <OnboardingTemplateDialog open={open} onOpenChange={setOpen} />
-    </section>
+    </>
+  );
+}
+
+export function OnboardingTemplates({
+  templates,
+  isAdmin,
+}: {
+  templates: PersonnelOnboardingTemplateSummary[] | null;
+  isAdmin: boolean;
+}) {
+  useRealtimeRouterRefresh({ tables: ['personnel_onboarding_templates'] });
+  return (
+    <Section
+      title={TEMPLATES_GROUP.title}
+      note={TEMPLATES_GROUP.note}
+      state={templatesState(templates, isAdmin)}
+    />
   );
 }

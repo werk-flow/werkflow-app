@@ -1,25 +1,31 @@
 'use client';
 
 import { useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
 
-import { OwnResponsibilitySummary } from '@/components/settings/own-responsibility-summary';
+import {
+  NoOwnResponsibility,
+  OwnResponsibilitySummary,
+} from '@/components/settings/own-responsibility-summary';
+import {
+  NoDelegations,
+  PersonnelGroups,
+  PersonnelRow,
+  PersonnelRows,
+  RULE_ACTIONS,
+  RuleFrame,
+  RulesLead,
+} from '@/components/settings/personnel-settings-parts';
 import { ConfigurationDialog } from '@/components/settings/responsibility-configuration-dialog';
 import { lazyDelegationDialog } from '@/components/settings/responsibility-delegation-lazy-dialog';
 import { DelegationList } from '@/components/settings/responsibility-delegation-list';
 import { holderSourceLabel, personName } from '@/components/settings/responsibility-display';
-import { Badge } from '@/components/ui/badge';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import {
   orderByPersonName,
   ORGANIZATION_RESPONSIBILITIES,
-  RESPONSIBILITY_DESCRIPTIONS,
-  RESPONSIBILITY_LABELS,
   type OrganizationResponsibility,
   type ResponsibilityPerson,
 } from '@/lib/responsibilities/types';
@@ -48,102 +54,51 @@ export function ResponsibilitySettings({ data }: { data: ResponsibilitySettingsD
           delegation.substituteEmployeeRecordId === data.currentEmployeeRecordId,
       ));
 
-  if (data.currentUserRole === 'employee') {
-    return isCurrentUserAffected ? (
-      <OwnResponsibilitySummary data={data} />
-    ) : (
-      <Card>
-        <CardHeader>
-          <CardTitle>Meine Verantwortlichkeiten und Vertretungen</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <EmptyState
-            size="compact"
-            title="Keine Verantwortlichkeit und keine Vertretung."
-            reason="Für dich ist gerade nichts eingetragen."
-            nextStep="Beides trägt der Admin ein; dann siehst du es hier."
-          />
-        </CardContent>
-      </Card>
-    );
-  }
+  if (data.currentUserRole === 'employee')
+    return isCurrentUserAffected ? <OwnResponsibilitySummary data={data} /> : <NoOwnResponsibility />;
 
   return (
-    <div className="space-y-6">
-      {isCurrentUserAffected ? <OwnResponsibilitySummary data={data} /> : null}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShieldCheck className="size-5 text-muted-foreground" />
-            Verantwortlichkeiten und Freigaben
-          </CardTitle>
-          <CardDescription>
-            Feste Rollen bleiben verständlich. Einzelne Freigaben können gezielt übertragen werden, ohne
-            weitere Verwaltungsrechte zu vergeben.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">
-            Änderungen gelten ab der Speicherung. Vergangene Zuständigkeiten und Vertretungszeiträume bleiben
-            im Verlauf erhalten.
-          </p>
-        </CardContent>
-      </Card>
-
-      {ORGANIZATION_RESPONSIBILITIES.map((responsibility) => (
-        <ResponsibilityCard key={responsibility} data={data} responsibility={responsibility} />
-      ))}
-    </div>
+    <PersonnelGroups
+      groups={[
+        ...(isCurrentUserAffected ? [{ id: 'own', content: <OwnResponsibilitySummary data={data} /> }] : []),
+        { id: 'lead', content: <RulesLead /> },
+        ...ORGANIZATION_RESPONSIBILITIES.map((responsibility) => ({
+          id: responsibility,
+          testId: `responsibility-${responsibility}`,
+          content: <ResponsibilityRule data={data} responsibility={responsibility} />,
+        })),
+      ]}
+    />
   );
 }
 
-function CurrentHolderSection({
+function CurrentHolders({
   people,
   holders,
 }: {
   people: ResponsibilityPerson[];
   holders: EffectiveResponsibilityHolder[];
 }) {
+  if (holders.length === 0)
+    return (
+      <p className="text-action text-warning-text">
+        Aktuell ist keine aktive Person verfügbar. Bitte prüfe die Verantwortlichkeit.
+      </p>
+    );
   return (
-    <section className="space-y-2">
-      <h3 className="text-sm font-medium">Aktuell verantwortlich</h3>
-      <ul className="grid gap-2">
-        {holders.length > 0 ? (
-          orderByPersonName(holders, people).map((holder) => (
-            <li
-              key={holder.employeeRecordId}
-              className="flex flex-col gap-1 rounded-md border px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <span className="text-sm font-medium">{personName(people, holder.employeeRecordId)}</span>
-              <span className="text-xs text-muted-foreground">{holderSourceLabel(holder)}</span>
-            </li>
-          ))
-        ) : (
-          <li className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-            Aktuell ist keine aktive Person verfügbar. Bitte prüfe die Verantwortlichkeit.
-          </li>
-        )}
-      </ul>
-    </section>
+    <PersonnelRows>
+      {orderByPersonName(holders, people).map((holder) => (
+        <PersonnelRow
+          key={holder.employeeRecordId}
+          title={personName(people, holder.employeeRecordId)}
+          lines={[holderSourceLabel(holder)]}
+        />
+      ))}
+    </PersonnelRows>
   );
 }
 
-function NoDelegations({ canEdit }: { canEdit: boolean }): React.JSX.Element {
-  return (
-    <EmptyState
-      size="compact"
-      title="Keine Vertretung eingetragen."
-      reason="Fällt jemand aus, bleibt die Verantwortung bei den Zuständigen oben."
-      nextStep={
-        canEdit
-          ? 'Für Urlaub oder Krankheit trägst du unten eine Vertretung ein.'
-          : 'Vertretungen trägt der Admin ein.'
-      }
-    />
-  );
-}
-
-function ResponsibilityCard({
+function ResponsibilityRule({
   data,
   responsibility,
 }: {
@@ -161,55 +116,39 @@ function ResponsibilityCard({
   const delegationWaiting = lazyDelegationDialog.useWaiting(delegationOpen);
 
   return (
-    <Card data-testid={`responsibility-${responsibility}`}>
-      <CardHeader>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1">
-            <CardTitle>{RESPONSIBILITY_LABELS[responsibility]}</CardTitle>
-            <CardDescription>{RESPONSIBILITY_DESCRIPTIONS[responsibility]}</CardDescription>
-          </div>
-          <Badge variant="secondary">
-            {effective.mode === 'role_default' ? 'Standardrollen' : 'Bestimmte Personen'}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-5 wrap-anywhere">
-        <CurrentHolderSection people={data.people} holders={effective.holders} />
-
-        <section className="space-y-2">
-          <h3 className="text-sm font-medium">Vertretungen</h3>
-          {delegations.length === 0 ? (
+    <>
+      <RuleFrame
+        responsibility={responsibility}
+        mode={effective.mode === 'role_default' ? 'Standardrollen' : 'Bestimmte Personen'}
+        canEdit={canEdit}
+        actions={
+          canEdit && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={delegationWaiting}
+                onPointerEnter={lazyDelegationDialog.preload}
+                onFocus={lazyDelegationDialog.preload}
+                onClick={() => setDelegationOpen(true)}
+              >
+                {RULE_ACTIONS.delegate}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setConfigurationOpen(true)}>
+                {RULE_ACTIONS.change}
+              </Button>
+            </>
+          )
+        }
+        holders={<CurrentHolders people={data.people} holders={effective.holders} />}
+        delegations={
+          delegations.length === 0 ? (
             <NoDelegations canEdit={canEdit} />
           ) : (
             <DelegationList data={data} delegations={delegations} canEdit={canEdit} />
-          )}
-        </section>
-      </CardContent>
-      <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          {canEdit
-            ? 'Vor dem Speichern wird die effektive Wirkung angezeigt.'
-            : 'Du kannst die Regel einsehen. Nur der Admin kann sie ändern.'}
-        </p>
-        {canEdit ? (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={delegationWaiting}
-              onPointerEnter={lazyDelegationDialog.preload}
-              onFocus={lazyDelegationDialog.preload}
-              onClick={() => setDelegationOpen(true)}
-            >
-              Vertretung eintragen
-            </Button>
-            <Button type="button" onClick={() => setConfigurationOpen(true)}>
-              Verantwortung ändern
-            </Button>
-          </div>
-        ) : null}
-      </CardFooter>
-
+          )
+        }
+      />
       <ConfigurationDialog
         key={`configuration-${effective.configurationId ?? 'default'}`}
         data={data}
@@ -224,6 +163,6 @@ function ResponsibilityCard({
         open={delegationOpen}
         onOpenChange={setDelegationOpen}
       />
-    </Card>
+    </>
   );
 }

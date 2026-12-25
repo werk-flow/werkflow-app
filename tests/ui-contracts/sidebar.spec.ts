@@ -264,7 +264,7 @@ for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} settings strip reveals a deep link and lines its picker up with the page tools`, async ({
     page,
   }) => {
-    await openSettings(page, role, 375, '/einstellungen/mitarbeiter');
+    await openSettings(page, role, 375, '/einstellungen/mitarbeiter', 'section', 'Mitarbeiter');
     const people = page
       .getByRole('navigation', { name: 'Einstellungsbereiche' })
       .getByRole('link', { name: 'Mitarbeiter' });
@@ -299,7 +299,7 @@ for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} settings sheet returns focus or follows a link, and Back reveals the last one`, async ({
     page,
   }) => {
-    await openSettings(page, role, 375, '/einstellungen/mitarbeiter');
+    await openSettings(page, role, 375, '/einstellungen/mitarbeiter', 'section', 'Mitarbeiter');
     const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
     const people = strip.getByRole('link', { name: 'Mitarbeiter' });
     const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
@@ -350,9 +350,9 @@ for (const role of Constants.public.Enums.org_role) {
 test('Back in the settings moves only the link strip and keeps the page where it was read', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/mitarbeiter');
+  await openSettings(page, 'admin', 375, '/einstellungen/kunden');
   const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
-  const people = strip.getByRole('link', { name: 'Mitarbeiter' });
+  const people = strip.getByRole('link', { name: 'Kunden' });
   const account = strip.getByRole('link', { name: ACCOUNT });
   await account.click();
   await expect(account).toHaveAttribute('aria-current', 'page');
@@ -387,6 +387,7 @@ for (const [name, loadedControl] of [
   ['Dokumente & Briefpapier', 'Angaben speichern'],
   ['Rechnungen', 'Nummernkreis hinzufügen'],
   ['Zeiterfassung', 'Zeiterfassung speichern'],
+  ['Mitarbeiter', 'Erneut versuchen'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({

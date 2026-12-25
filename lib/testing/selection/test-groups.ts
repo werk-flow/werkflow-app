@@ -143,6 +143,7 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
     'app/(app)/einstellungen/mitarbeiter/',
     'hooks/use-member-status.ts',
     'components/settings/personnel-onboarding-template-settings.tsx',
+    'components/settings/personnel-settings.tsx',
     'components/settings/responsibility-configuration-dialog.tsx',
     'components/settings/responsibility-settings.tsx',
     'components/loading-states/mitarbeiter-content-skeleton.tsx',

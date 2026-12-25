@@ -4,7 +4,14 @@
 // spawns itself: module mocks stay in the child.
 import assert from 'node:assert/strict';
 import { expect, mock, test } from 'bun:test';
-import { Children, isValidElement, type ReactNode } from 'react';
+import { isValidElement } from 'react';
+
+type HandedOver = {
+  organizationId: string;
+  role: string;
+  templates: unknown;
+  responsibilities: { currentUserRole: string } | null;
+};
 
 const FIXTURE_FLAG = 'SETTINGS_SECTION_ACCESS_FIXTURE';
 
@@ -42,25 +49,16 @@ async function runFixture(): Promise<void> {
       return role === 'employee' ? { success: false, error: 'not_authorized' } : { success: true, data: [] };
     },
   }));
-  mock.module('@/components/settings/personnel-onboarding-template-settings', () => ({
-    PersonnelOnboardingTemplateSettings: function OnboardingTemplates() {
-      return null;
-    },
-  }));
-  mock.module('@/components/settings/responsibility-settings', () => ({
-    ResponsibilitySettings: function Responsibilities() {
-      return null;
-    },
-  }));
+  mock.module('@/components/settings/personnel-settings', () => ({ PersonnelSettings: () => null }));
   const { readSettingsSectionMembership } = await import('./section-access');
   const { default: EmployeesSettingsPage } = await import('@/app/(app)/einstellungen/mitarbeiter/page');
 
-  const renderedBlocks = async (): Promise<string[]> => {
+  /** What the page hands to the settings: whose they are and which reads arrived. */
+  const handedOver = async () => {
     const page = await EmployeesSettingsPage();
-    if (!isValidElement<{ children?: ReactNode }>(page)) return [];
-    return Children.toArray(page.props.children).flatMap((child) =>
-      isValidElement(child) && typeof child.type === 'function' ? [child.type.name] : [],
-    );
+    assert.ok(isValidElement<HandedOver>(page));
+    const { organizationId, role, templates, responsibilities } = page.props;
+    return { organizationId, role, templates, currentUserRole: responsibilities?.currentUserRole };
   };
   const redirectOf = async (read: () => Promise<unknown>): Promise<string | null> => {
     try {
@@ -74,7 +72,13 @@ async function runFixture(): Promise<void> {
 
   // The employee's Mitarbeiter section shows their responsibilities only and
   // never asks for the templates.
-  assert.deepEqual(await renderedBlocks(), ['Responsibilities']);
+  const organizationId = 'organization';
+  assert.deepEqual(await handedOver(), {
+    organizationId,
+    role: 'employee',
+    templates: null,
+    currentUserRole: 'employee',
+  });
   assert.equal(templateReads, 0);
 
   // A manager-only section sends the employee to the default section.
@@ -89,9 +93,14 @@ async function runFixture(): Promise<void> {
   }
   assert.equal(await redirectOf(() => readSettingsSectionMembership('auftraege-projekte')), null);
 
-  // Büro manages people: the templates render above the responsibilities.
+  // Büro manages people: its page gets the templates beside the responsibilities.
   role = 'buero';
-  assert.deepEqual(await renderedBlocks(), ['OnboardingTemplates', 'Responsibilities']);
+  assert.deepEqual(await handedOver(), {
+    organizationId,
+    role: 'buero',
+    templates: [],
+    currentUserRole: 'buero',
+  });
   assert.equal(templateReads, 1);
   assert.equal(await redirectOf(() => readSettingsSectionMembership('organisation')), null);
   // Only Admin opens the organization export (werk-flow/werkflow-planning#287) and

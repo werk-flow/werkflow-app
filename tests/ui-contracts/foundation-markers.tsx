@@ -7,6 +7,7 @@ import {
   ListTodo,
   Receipt,
   Shield,
+  ShieldCheck,
   Truck,
   User,
   type LucideIcon,
@@ -64,7 +65,7 @@ const FILES: Readonly<Record<FileKind, string>> = {
   document: 'Dokument',
 };
 
-/** The areas of the settings navigation (lib/settings/sections.ts) whose symbol stands nowhere else on this page. */
+/** The areas of the settings navigation (lib/settings/sections.ts), and the group of rules in one of them, whose symbol stands nowhere else on this page. */
 const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   Profil: User,
   'Konto & Sicherheit': Shield,
@@ -73,6 +74,7 @@ const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   Rechnungen: Receipt,
   Großhändler: Truck,
   Zeiterfassung: Clock,
+  'Verantwortlichkeiten und Freigaben': ShieldCheck,
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {
@@ -182,7 +184,10 @@ export function MarkerBlock(): ReactNode {
           </Example>
         </Row>
       </Group>
-      <Group title="Einstellungen" note="Vor dem Namen eines Bereichs in der Navigation der Einstellungen.">
+      <Group
+        title="Einstellungen"
+        note="Vor dem Namen eines Bereichs oder einer Gruppe in den Einstellungen."
+      >
         <Row>
           {Object.entries(SETTINGS_AREAS).map(([area, Icon]) => (
             <Example key={area} label={area}>

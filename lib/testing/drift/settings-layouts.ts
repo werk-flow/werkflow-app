@@ -37,4 +37,18 @@ export const SETTINGS_LAYOUTS = {
     375: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },
     1280: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },
   },
+  // Rows without a preview, a search or tabs. Only Admin has „Vorlage“.
+  'admin-einstellungen-mitarbeiter': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'results', 'primary'],
+      docked: ['primary'],
+      components: { results: ['list-row', 'badge', 'separator'], primary: ['button'] },
+    },
+    1280: {
+      rows: ['header', 'results'],
+      inside: { header: ['primary'] },
+      components: { results: ['list-row', 'badge', 'separator'], primary: ['button'] },
+    },
+  },
 } as const satisfies Record<string, Layout>;

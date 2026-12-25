@@ -3,6 +3,7 @@ import { JobPreferences } from '@/components/settings/job-preferences';
 import { DocumentSettings } from '@/components/settings/document-settings';
 import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
+import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { AreaPicker } from '@/components/settings/area-picker';
 import { TimeSettings } from '@/components/settings/time-settings';
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
@@ -18,6 +19,7 @@ import { DocumentSettingsSkeleton } from '@/components/loading-states/document-s
 import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
 import { TimeSettingsSkeleton } from '@/components/loading-states/time-settings-skeleton';
+import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
@@ -190,6 +192,18 @@ function TimeRoute(): ReactElement {
   );
 }
 
+/** Without its responsibilities the page still has its frame, the templates and „Vorlage“. */
+function PersonnelRoute(): ReactElement {
+  return (
+    <PersonnelSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      templates={[]}
+      responsibilities={null}
+    />
+  );
+}
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(window.location.pathname);
@@ -201,6 +215,8 @@ function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
     return loading ? <InvoiceSettingsSkeleton picker={AreaPicker} /> : INVOICES;
   if (ownsFrame && section.slug === 'zeiterfassung')
     return loading ? <TimeSettingsSkeleton picker={AreaPicker} /> : <TimeRoute />;
+  if (ownsFrame && section.slug === 'mitarbeiter')
+    return loading ? <PersonnelSettingsSkeleton picker={AreaPicker} /> : <PersonnelRoute />;
   if (ownsFrame && section.slug === 'dokumente')
     return loading ? <DocumentSettingsSkeleton picker={AreaPicker} /> : DOCUMENTS;
   if (ownsFrame)
