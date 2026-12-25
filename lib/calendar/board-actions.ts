@@ -12,7 +12,7 @@ import { readVisitsInPeriod } from '@/lib/planning/period-visits';
 import { loadDailyTargetsByRecord, type DailyTargetsByRecord } from '@/lib/planning/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { OrgRole } from '@/lib/roles';
-import { readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import {
   EMPTY_CALENDAR_BOARD,
@@ -288,12 +288,19 @@ async function loadCalendarBoardOccurrenceContext(input: {
     ),
     jobIds.length
       ? readInBatches(jobIds, (ids) =>
-          admin
-            .from('job_material_lines')
-            .select('job_id')
-            .eq('organization_id', orgId)
-            .in('job_id', [...ids])
-            .gt('planned_quantity', 0),
+          // A job holds many lines, so one answer can end before the batch's last job.
+          readCompleteRows(
+            (from, to) =>
+              admin
+                .from('job_material_lines')
+                .select('job_id')
+                .eq('organization_id', orgId)
+                .in('job_id', [...ids])
+                .gt('planned_quantity', 0)
+                .order('id')
+                .range(from, to),
+            LIST_ROW_CAP,
+          ),
         )
       : { data: [], error: null },
     // An employee's board names nobody else, so only a manager's read collects the assignees.
