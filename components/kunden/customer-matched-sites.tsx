@@ -65,11 +65,11 @@ export function CustomerMatchedSites({ client }: { client: CustomerListItem }) {
   if (sites.length === 0) return null;
   const more = (client.matchedSiteTotal ?? sites.length) - sites.length;
   return (
-    <ul className="space-y-2 wrap-anywhere" aria-label={`Gefundene Einsatzorte von ${client.name}`}>
+    <ul className="space-y-2 text-xs wrap-anywhere" aria-label={`Gefundene Einsatzorte von ${client.name}`}>
       {sites.map((site) => {
         const address = formatSiteAddress(site);
         return (
-          <li key={site.id} className="flex gap-2 text-sm">
+          <li key={site.id} className="flex gap-2">
             <MapPin className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             <div className="min-w-0 space-y-0.5">
               <p className="flex flex-wrap gap-x-2">

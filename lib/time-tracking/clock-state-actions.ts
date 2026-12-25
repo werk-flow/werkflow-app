@@ -247,6 +247,7 @@ export async function getCurrentClockState(
           totals,
           session: canonicalDay.openSession,
           day: canonicalDay,
+          applications,
           now,
         })
       : await buildLegacyClockState(admin, { organizationId, currentState: legacyState, totals, now });

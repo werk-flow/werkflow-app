@@ -48,10 +48,6 @@ mock.module('@/lib/supabase/admin', () => ({
           };
           return page;
         },
-        in: async () => {
-          queries.push({ table, organization: 'profile-by-owned-user' });
-          return { data: [], error: null };
-        },
       }),
     }),
   }),
@@ -64,10 +60,10 @@ const first = await withReadRequest(new Request('https://fixture.invalid/read'),
   const values = await Promise.all(
     Array.from({ length: 4 }, () => loadResponsibilityRuntimeState('organization-one')),
   );
-  assert.equal(queries.length, 6, 'Concurrent derivations must share one complete responsibility read');
+  assert.equal(queries.length, 5, 'Concurrent derivations must share one complete responsibility read');
   assert.ok(values.every((value) => value === values[0]));
   await loadResponsibilityRuntimeState('organization-two');
-  assert.equal(queries.length, 12, 'Different organizations cannot share a result');
+  assert.equal(queries.length, 10, 'Different organizations cannot share a result');
   return values[0];
 });
 assert.equal(first?.members[0]?.role, 'admin');
@@ -76,11 +72,11 @@ const second = await withReadRequest(new Request('https://fixture.invalid/read')
   loadResponsibilityRuntimeState('organization-one'),
 );
 assert.equal(second?.members[0]?.role, 'employee', 'A new GET must observe changed permission facts');
-assert.equal(queries.length, 18);
+assert.equal(queries.length, 15);
 await loadResponsibilityRuntimeState('organization-one');
 role = 'buero';
 assert.equal((await loadResponsibilityRuntimeState('organization-one'))?.members[0]?.role, 'buero');
-assert.equal(queries.length, 30, 'Outside a GET, each call must load fresh permission facts');
+assert.equal(queries.length, 25, 'Outside a GET, each call must load fresh permission facts');
 fail = true;
 assert.equal(
   await withReadRequest(new Request('https://fixture.invalid/read'), () =>

@@ -12,7 +12,7 @@ import {
   isFailingRow,
   labCarryoverSchema,
   labReferenceProblems,
-  labReferencesSchema,
+  withoutScriptFiles,
   type LabReferences,
 } from './lab-counts';
 import {
@@ -21,11 +21,12 @@ import {
   labObservationSchema,
   type LabObservation,
 } from './lab-record';
+import { parseLabReferences } from './lab-reference-file';
 import { LAB_STEPS, type LabStep } from './lab-steps';
 
 export function readLabReferences(): LabReferences {
   const references = carryOverLabReferences(
-    labReferencesSchema.parse(referenceFile),
+    parseLabReferences(referenceFile),
     labCarryoverSchema.parse(carryoverFile),
   );
   const problems = labReferenceProblems(references, LAB_STEPS);
@@ -46,7 +47,7 @@ export function readLabObservations(directory: string): {
     .filter(Boolean)
     .forEach((line, index) => {
       try {
-        observations.push(labObservationSchema.parse(JSON.parse(line)));
+        observations.push(withoutScriptFiles(labObservationSchema.parse(JSON.parse(line))));
       } catch (error) {
         problems.push(
           `${LAB_ARCHIVE} line ${index + 1} is malformed: ${error instanceof Error ? error.message : String(error)}`,

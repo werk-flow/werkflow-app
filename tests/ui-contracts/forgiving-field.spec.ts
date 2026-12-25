@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
 test.beforeEach(async ({ page }) => {
@@ -28,6 +28,165 @@ test('a problem shows when the field is left, never while typing, and leaves onc
   await iban.fill('DE89 3704 0044 0532 0130 00');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(iban).not.toHaveAttribute('aria-invalid');
+});
+
+const dateForm = (page: Page): Locator => page.getByRole('region', { name: 'Termin', exact: true });
+const formDate = (page: Page): Locator => dateForm(page).getByRole('group', { name: 'Termin am' });
+const savedDates = (page: Page): Locator => page.getByLabel('Gespeicherte Termine');
+/** Replaces the form's draft from another control while the date field keeps the focus. */
+async function openRepair(page: Page): Promise<void> {
+  await dateForm(page).getByRole('button', { name: 'Reparatur öffnen' }).dispatchEvent('click');
+  await expect(page.getByLabel('Offener Termin')).toHaveText('Reparatur');
+  await expect(formDate(page)).toBeFocused();
+}
+
+test('Enter in a date submits its form, and not during a save', async ({ page }) => {
+  await formDate(page).focus();
+  await page.keyboard.type('15112027');
+  await page.keyboard.press('Enter');
+  await expect(savedDates(page)).toHaveText('Wartung 2027-11-15');
+
+  await expect(dateForm(page).getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await dateForm(page).getByRole('button', { name: 'Speichern beantworten' }).click();
+  await formDate(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(savedDates(page)).toHaveText('Wartung 2027-11-15, Wartung 2027-11-15');
+});
+
+test('Enter completes a year still being typed, and only the next one submits it', async ({ page }) => {
+  await formDate(page).focus();
+  await page.keyboard.type('1511202');
+  await page.keyboard.down('Enter');
+  await expect(formDate(page)).toContainText('15.11.0202');
+  // A key held down repeats, which is no second press.
+  await page.keyboard.down('Enter');
+  await expect(savedDates(page)).toBeEmpty();
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('Enter');
+  await expect(savedDates(page)).toHaveText('Wartung 0202-11-15');
+});
+
+test('Enter in a date picks none of several submit buttons', async ({ page }) => {
+  const rule = page.getByRole('region', { name: 'Regel', exact: true });
+  await rule.getByRole('group', { name: 'Gültig ab' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Gewählte Regel')).toBeEmpty();
+  await rule.getByRole('button', { name: 'Ausnahme anlegen' }).click();
+  await expect(page.getByLabel('Gewählte Regel')).toHaveText('Gesendet');
+});
+
+test('a date its owner reads differently keeps the digits typed', async ({ page }) => {
+  await page.clock.install();
+  await page.getByRole('group', { name: 'Beginn', exact: true }).locator('[data-segment="year"]').click();
+  await page.keyboard.type('20');
+  await page.clock.runFor(1000);
+  await expect(page.getByLabel('Gespeicherter Beginn')).toHaveText('0020-12-10T12:34');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('07');
+  await expect(page.getByLabel('Gespeicherter Beginn')).toHaveText('0020-07-10T12:34');
+});
+
+test('Enter in the calendar picks its day and submits nothing', async ({ page }) => {
+  await formDate(page).focus();
+  await formDate(page).getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page
+    .getByRole('grid')
+    .getByRole('button', { name: /17\. Dezember/ })
+    .press('Enter');
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  await expect(formDate(page)).toContainText('17.12.2026');
+  await expect(savedDates(page)).toBeEmpty();
+});
+
+test('a draft replaced while the date has the focus is the one the next key changes', async ({ page }) => {
+  await formDate(page).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(formDate(page)).toContainText('11.12.2026');
+  await openRepair(page);
+  await page.keyboard.press('ArrowUp');
+  await expect(formDate(page)).toContainText('21.05.2027');
+});
+
+test('a year being typed outlives a replaced draft and changes nothing else in it', async ({ page }) => {
+  await page.clock.install();
+  await formDate(page).locator('[data-segment="year"]').click();
+  await page.keyboard.type('202');
+  await openRepair(page);
+  await expect(formDate(page)).toContainText('20.05.202–');
+  await page.clock.runFor(1000);
+  await expect(formDate(page)).toContainText('20.05.0202');
+  await expect(page.getByLabel('Offener Termin')).toHaveText('Reparatur');
+});
+
+const filterDate = (page: Page): Locator => page.getByRole('group', { name: 'Datum von' });
+const nextValue = (page: Page): Locator => page.getByRole('button', { name: 'Nächsten Stand zeigen' });
+/** Shows the values the filter still owes, oldest first, while the date keeps the focus. */
+async function showLateValues(page: Page, days: string[]): Promise<void> {
+  for (const day of days) {
+    await nextValue(page).dispatchEvent('click');
+    await expect(filterDate(page)).toContainText(day);
+  }
+}
+
+test('a filter value that arrives late leaves the newer digits alone', async ({ page }) => {
+  await filterDate(page).focus();
+  await page.keyboard.type('15');
+  await showLateValues(page, ['01.12.2026']);
+  await page.keyboard.type('07');
+  await page.keyboard.press('Enter');
+  await showLateValues(page, ['15.12.2026', '15.07.2026']);
+  await expect(nextValue(page)).toBeDisabled();
+  await expect(savedDates(page)).toBeEmpty();
+});
+
+test('a day corrected before its late values arrive stays corrected', async ({ page }) => {
+  await filterDate(page).focus();
+  await page.keyboard.type('15');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('17');
+  await showLateValues(page, ['01.12.2026', '15.12.2026']);
+  await page.keyboard.type('07');
+  await showLateValues(page, ['01.12.2026', '17.12.2026', '17.07.2026']);
+});
+
+test('a late value from before the field was left does not replace digits typed after it', async ({
+  page,
+}) => {
+  await filterDate(page).focus();
+  await page.keyboard.type('15');
+  await filterDate(page).blur();
+  await filterDate(page).focus();
+  await page.keyboard.type('20');
+  await showLateValues(page, ['01.12.2026']);
+  await page.keyboard.type('09');
+  await showLateValues(page, ['15.12.2026', '02.12.2026', '20.12.2026', '20.09.2026']);
+});
+
+test('late values that arrive after the field was left are what the next key changes', async ({ page }) => {
+  await filterDate(page).focus();
+  await page.keyboard.type('15');
+  await filterDate(page).blur();
+  await filterDate(page).focus();
+  await showLateValues(page, ['01.12.2026', '15.12.2026']);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('07');
+  await showLateValues(page, ['15.07.2026']);
+});
+
+test('a late value from before a calendar pick leaves the picked day alone', async ({ page }) => {
+  await filterDate(page).focus();
+  await page.keyboard.type('15');
+  await page.keyboard.press('ArrowLeft');
+  await filterDate(page).getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page
+    .getByRole('grid')
+    .getByRole('button', { name: /17\. Dezember/ })
+    .click();
+  await showLateValues(page, ['01.12.2026']);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('07');
+  await showLateValues(page, ['15.12.2026', '17.12.2026', '17.07.2026']);
 });
 
 test('a limited field counts the characters left once a fifth or less remain', async ({ page }) => {

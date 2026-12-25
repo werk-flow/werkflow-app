@@ -29,7 +29,6 @@ Wochenzahlen
 MK
 Martin Krämer
 Admin
-Einstellungen
 Persönlich
 Profil
 Name und Profilbild
@@ -57,6 +56,10 @@ Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
 Kunden
+Kundenverwaltung und Defaults
+Datenexport
+Alle Daten herunterladen
+Einstellungen
 Aufträge & Projekte
 Steuert, welche Spalten du in der Aufträge-Ansicht innerhalb der aktiven Organisation sehen möchtest.
 Persönliche Einstellungen
@@ -79,4 +82,5 @@ Fällige Wartungen
 Lege fest, wie früh offene Wartungen in Aufgaben erscheinen. Die Auswahl gilt für deine ganze Organisation.
 Fällige Wartungen anzeigen
 Tage im Voraus, von 1 bis 90. Überfällige Wartungen bleiben sichtbar.
+Wartungsvorlauf speichern
 Nicht eingestempelt

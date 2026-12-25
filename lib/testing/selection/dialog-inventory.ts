@@ -149,6 +149,10 @@ export const DIALOG_INVENTORY = {
   'components/job-picker-modal.tsx#JobPickerModal|{title}': {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'field.job-picker' }],
   },
+  'components/ki/ki-planning-dialog.tsx#KiPlanningDialog|Termin planen': {
+    skip: 'released-organization-only',
+    note: 'The audit organization has no WerkFlow KI. The chat contract opens the planning form for a saved job result and saves a changed selection.',
+  },
   'components/ki/ki-panel.tsx#KiPanel|{AI_PRODUCT_NAME}': {
     skip: 'released-organization-only',
     note: 'The job pages render „Mit KI zusammenfassen“ only in a released organization; the E5 journey (tests/golden/e5.spec.ts) opens the panel there on a computer and at 375 px, where it checks the full-screen sheet, sideways overflow, Escape with focus back on the button and the keyboard reopen.',
@@ -457,7 +461,7 @@ export const DIALOG_INVENTORY = {
   'components/mitarbeiter/role-escalation-confirm-dialog.tsx#RoleEscalationConfirmDialog|{copy.title}': {
     audits: [{ route: '/mitarbeiter', role: 'admin', opener: 'people.member-role-escalation' }],
   },
-  'components/mitarbeiter/personnel-invite-dialog.tsx#PersonnelInviteDialog|Zugang für {personName} einladen':
+  'components/mitarbeiter/personnel-invite-dialog.tsx#PersonnelInviteDialog|{`Zugang für ${personName} einladen`}':
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.personnel-invite' }],
     },
@@ -541,6 +545,9 @@ export const DIALOG_INVENTORY = {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'settings.join-org' }],
   },
   ...SERVICE_DIALOG_INVENTORY,
+  'components/settings/settings-frame.tsx#AreaPicker|{ariaLabel}': {
+    audits: [{ route: '/einstellungen/profil', role: 'admin', opener: 'settings.areas' }],
+  },
   'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings|Onboardingvorlage veröffentlichen':
     {
       audits: [

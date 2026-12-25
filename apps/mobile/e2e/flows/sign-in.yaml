@@ -53,6 +53,6 @@ tags:
       - tapOn: E-Mail, Pflichtfeld
       - inputText: monteur@example.com
       - pressKey: Enter
-      - waitForAnimationToEnd
+      - runFlow: ../steps/password-focused.yaml
       - inputText: "Richtig-2026\n"
       - runFlow: ../steps/signed-in.yaml

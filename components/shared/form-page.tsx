@@ -2,13 +2,10 @@
 
 import { Fragment, type ComponentProps, type ReactNode } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { AREA_COLUMN, PageBody, PageShell } from '@/components/shared/page-shell';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Separator } from '@/components/ui/separator';
 import { FormBody, FormGroupBody, type FormGroupProps, type Header } from './form-body';
-
-/** Two columns share 880 px, as in the form dialog. Inline: a class for this one place would ship to every page. */
-const AREA_COLUMN = { maxWidth: 'calc(var(--spacing) * 220)' };
 
 function FormPage({ header, children }: { header: Header; children: ReactNode }) {
   return (
@@ -37,7 +34,11 @@ export function FormLayout(props: ComponentProps<typeof FormBody>) {
   if (!props.header) return form;
   const read = props.state.kind === 'ready' ? props.state.stale : undefined;
   return (
-    <FormPage header={props.header}>{read ? <StaleRegion {...read}>{form}</StaleRegion> : form}</FormPage>
+    <FormPage header={props.header}>
+      <StaleRegion stale={false} onRetry={async () => undefined} {...read}>
+        {form}
+      </StaleRegion>
+    </FormPage>
   );
 }
 

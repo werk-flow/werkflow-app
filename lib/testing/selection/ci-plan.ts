@@ -316,7 +316,7 @@ const SHARD_KINDS: readonly { kind: string; holds: (group: CiGroup) => boolean }
   { kind: 'critical', holds: (group) => group.trigger === 'critical' },
 ];
 
-/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Check and the midnight wait run in every run. */
+/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Lint, Check and the midnight wait run in every run. */
 const FAST_KINDS_OF_JOB: Readonly<Partial<Record<CiJob, readonly FastKind[]>>> = {
   fast: ['static'],
   sql: ['sql'],
@@ -535,30 +535,27 @@ function planCiDiff(
       ...browserGroups.map((group) => ({ id: group.id, reason: fullReason ?? 'Full run' })),
       ...wallClockSteps,
     ]);
-  // A row-only registry change selects no browser group through the groups that import the registry:
-  // the page, tab or dialog a row adds selects its own sweep (surface-closure.ts). Rows the runner
-  // loads still run the runner integration pilots, below.
-  const changed = input.changedFiles.filter(
-    (file) => !tooling.lintOnly.includes(file) && !input.rowChanges.includes(file),
-  );
-  const runnerRows = input.rowChanges.find((file) => input.runnerModules.has(file));
+  // The page, tab or dialog a registry row adds selects its own sweep (surface-closure.ts).
+  const changed = input.changedFiles.filter((file) => !tooling.lintOnly.includes(file));
   // Every browser group's support counts as shared; the plan then never runs a wall-clock group.
   const request: Parameters<typeof select>[0] = {
     mode: 'change',
     changedFiles: changed,
+    rowChanges: input.rowChanges,
     unresolvedGroupIds: [],
   };
   const selected = select(request);
   const reasons = new Map(
     [...selected].map(([id, entry]) => [id, `${entry.reason} (${entry.changedFiles[0] ?? 'no file'})`]),
   );
-  const credited = changed.some(isTestInput) ? concrete(request) : selected;
+  // The pilots a row selects are samples, no proof that a group covers the registry.
+  const content = changed.filter((file) => !input.rowChanges.includes(file));
+  const credited = changed.some(isTestInput)
+    ? concrete({ ...request, changedFiles: content, rowChanges: [] })
+    : selected;
   const pathSelections = new Set(
     browserGroups.filter((group) => credited.has(group.id)).map((group) => group.id),
   );
-  if (runnerRows)
-    for (const id of RUNNER_PILOTS)
-      if (!reasons.has(id)) reasons.set(id, `Runner integration pilot (${runnerRows})`);
   if (tooling.browser) {
     const seconds = groupSecondsOf(input.durations);
     for (const id of RUNNER_PILOTS)
@@ -711,6 +708,7 @@ export function plannerOutputs(input: {
     selected_sql: fast.sql.join(),
     selected_static: fast.static.join(),
     selected_lint: fast.lint.join(),
+    text_only: String(fast.textOnly),
     selected_invoices: input.selectedInvoices,
     selected_devices: input.selectedDevices,
   };

@@ -23,11 +23,11 @@ import {
 } from '../selection/ci-plan';
 import { deviceReason } from '../selection/device-selection';
 import { E_INVOICE_STEP, eInvoiceReason } from '../selection/e-invoice-selection';
-import { fastTierPlan } from '../selection/fast-tier';
+import { fastTierPlan, isTextOnly } from '../selection/fast-tier';
 import type { GroupDurations } from '../selection/group-durations';
 import { getTestGroups, type TestGroup } from '../selection/test-groups';
 import { CI_DAG, CI_EVENTS, CI_JOBS, type CiEvent, DEVICE_STEPS, isDeviceJob } from './dag';
-import { GROUP_KIND_JOBS, INVENTORY_KEYS, type InventoryKey, SCHEDULE_NAMES, SCHEDULES } from './inventory';
+import { groupJob, INVENTORY_KEYS, type InventoryKey, SCHEDULE_NAMES, SCHEDULES } from './inventory';
 import { CI_PROFILES, type CiProfile, placementOf, type Timing } from './profiles';
 import type { RunPlan } from './results';
 import { isStep, planRun } from './run-plan';
@@ -101,9 +101,10 @@ function dryRun(input: {
 }): DryRun {
   const groups = input.groups ?? GROUPS;
   const changedFiles = input.fullRun === undefined ? input.changedFiles : [];
+  const tailwindScans = (file: string): boolean => file.endsWith('.tsx');
   const browser = ciPlan({
     groups,
-    changedFiles,
+    changedFiles: isTextOnly(changedFiles, tailwindScans) ? [] : changedFiles,
     fullRun: input.fullRun,
     runnerModules: runnerModules(GRAPH, []),
     rowChanges: [],
@@ -118,7 +119,7 @@ function dryRun(input: {
     fullReason: browser.fullReason,
     everyGroupOf: browser.tooling.fast,
     rowChanges: [],
-    tailwindScans: (file) => file.endsWith('.tsx'),
+    tailwindScans,
   });
   const invoices = eInvoiceReason({
     graph: GRAPH,
@@ -299,8 +300,16 @@ const runOf = (name: string): DryRun => {
 
 test('the dry runs keep the fleet design: a PR runs the fast tier, the queue the browser groups once, the landing nothing', () => {
   expect(runOf('docs-only PR').plan.jobs).toEqual(['plan', 'fast', 'check']);
-  expect(runOf('code PR').plan.jobs).toEqual(['plan', 'fast', 'sql', 'check']);
-  expect(runOf('tooling PR').plan.jobs).toEqual(['plan', 'fast', 'sql', 'invoices', 'check']);
+  // Text beside code, under a folder whose code selects browser groups, plans like any other text.
+  for (const file of ['packages/contracts/README.md', 'supabase/README.md', 'README.mdx'])
+    for (const event of ['pr', 'integration'] as const)
+      expect(dryRun({ name: file, event, changedFiles: [file] }).plan.jobs, file).toEqual([
+        'plan',
+        'fast',
+        'check',
+      ]);
+  expect(runOf('code PR').plan.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'check']);
+  expect(runOf('tooling PR').plan.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'invoices', 'check']);
   for (const name of ['docs-only PR', 'code PR', 'tooling PR']) expect(runOf(name).plan.shards).toEqual([]);
   expect(runOf('queue batch of 4').plan.shards.length).toBeGreaterThan(0);
   expect(runOf('push that lands the batch').plan.jobs).toEqual(['plan', 'check']);
@@ -309,10 +318,10 @@ test('the dry runs keep the fleet design: a PR runs the fast tier, the queue the
   expect(runOf('full run of main').plan.jobs).toEqual(CI_JOBS.filter((job) => !isDeviceJob(job)));
 });
 
-test("the full run's work holds every fixture group in the job its kind names, and no group CI never runs", () => {
+test("the full run's work holds every fixture group in its job, and no group CI never runs", () => {
   const work = runOf('full run of main').plan.work ?? [];
   for (const { id, kind } of GROUPS) {
-    const carrier = GROUP_KIND_JOBS[kind];
+    const carrier = groupJob({ id, kind });
     if (typeof carrier === 'string') expect(work, id).toContain(`${carrier}:${id}`);
     else
       expect(
@@ -333,7 +342,7 @@ const REGISTERED: readonly FixtureGroup[] = getTestGroups(repositoryRoot).map((r
 }));
 
 for (const profile of Object.values(CI_PROFILES))
-  test(`the ${profile.name} profile's full run of main does every registered group in the job its kind names, and nothing else`, () => {
+  test(`the ${profile.name} profile's full run of main does every registered group in its job, and nothing else`, () => {
     const { plan } = dryRun({
       name: `${profile.name} full run of the registry`,
       event: 'full',
@@ -346,7 +355,7 @@ for (const profile of Object.values(CI_PROFILES))
     expect(plan.jobs).toEqual(CI_JOBS.filter((job) => CI_DAG[job].events.includes('full')));
     for (const job of plan.jobs) expect(placementOf(profile, `job:${job}`), job).toBeDefined();
     const expected = REGISTERED.flatMap(({ id, kind }) => {
-      const carrier = GROUP_KIND_JOBS[kind];
+      const carrier = groupJob({ id, kind });
       return typeof carrier === 'string' ? [`${carrier}:${id}`] : [];
     });
     expect(expected.length).toBeGreaterThan(0);
