@@ -6,20 +6,12 @@ import { Pencil, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorText } from '@/components/ui/error-text';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { DiscardQuestion } from '@/components/shared/metadata-discard-question';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import type { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { earlyDateError } from '@/lib/ui/date-segments';
 import { parseIsoLocalDate } from '@/lib/utils';
 import { focusLateArrival, focusOnMount } from '@/lib/ui/focus-on-mount';
@@ -83,6 +75,11 @@ type MetadataSectionProps = {
   title?: string;
   fields: MetadataField[];
   isEditable: boolean;
+  /**
+   * Pages download the editor on demand. One that fetches a form with the same controls as soon as it opens
+   * passes `MetadataFieldEditor`, or that form has to bring them itself (`lab.field.job-open`).
+   */
+  editor?: typeof MetadataFieldEditor;
 } & ({ variant?: 'card'; loading?: never } | { variant: 'compact'; loading?: boolean });
 
 /** Saving the edited value, behind the field's confirmation question when it asks for one. */
@@ -159,7 +156,14 @@ function useEditorFocus() {
   return { section, focusEditor };
 }
 
-export function MetadataSection({ title, fields, isEditable, variant, loading }: MetadataSectionProps) {
+export function MetadataSection({
+  title,
+  fields,
+  isEditable,
+  editor,
+  variant,
+  loading,
+}: MetadataSectionProps) {
   const { section, focusEditor } = useEditorFocus();
   const compact = variant === 'compact';
   const Fields = compact ? 'dl' : 'div';
@@ -190,6 +194,7 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
                 key={field.label}
                 label={field.label}
                 config={field.editableConfig}
+                editorComponent={editor}
                 {...row}
                 editValue={editValue}
                 saveError={saveError}
@@ -203,6 +208,7 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
                 field={field}
                 {...row}
                 loading={!!loading}
+                downloadsEditor={!editor}
                 isEditable={isEditable}
                 onStartEditing={() => navigation.requestStartEditing(field.label)}
               />
@@ -210,24 +216,12 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
           })}
         </Fields>
       </div>
-      <AlertDialog open={state.showDiscardDialog} onOpenChange={navigation.handleDiscardDialogChange}>
-        <AlertDialogContent onCloseAutoFocus={compact && !state.hasUnsavedChanges ? focusEditor : undefined}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Ungespeicherte Änderungen verwerfen?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Deine aktuellen Änderungen wurden noch nicht gespeichert. Wenn du ein anderes Feld bearbeitest,
-              gehen diese Änderungen verloren.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Zurück</AlertDialogCancel>
-            {/* eslint-disable-next-line ui/confirm-action-stays-open -- discarding the draft only changes local state and cannot fail */}
-            <AlertDialogAction onClick={navigation.handleDiscardAndContinue}>
-              Verwerfen und wechseln
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DiscardQuestion
+        open={state.showDiscardDialog}
+        onOpenChange={navigation.handleDiscardDialogChange}
+        onDiscard={navigation.handleDiscardAndContinue}
+        onCloseAutoFocus={compact && !state.hasUnsavedChanges ? focusEditor : undefined}
+      />
       <ConfirmActionDialog
         open={pendingSaveConfirmation !== null}
         onOpenChange={(open) => !open && state.setPendingSaveConfirmation(null)}
@@ -245,6 +239,7 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
 function MetadataFieldEditorRow({
   label,
   config,
+  editorComponent,
   compact,
   editValue,
   saveError,
@@ -255,6 +250,7 @@ function MetadataFieldEditorRow({
 }: {
   label: string;
   config: MetadataFieldConfig;
+  editorComponent: typeof MetadataFieldEditor | undefined;
   compact: boolean;
   saveError: string | null;
 } & Omit<MetadataFieldEditorProps, 'hasChanges'>) {
@@ -267,7 +263,12 @@ function MetadataFieldEditorRow({
       <div
         className={supportsInlineActions ? 'flex flex-col gap-2 sm:flex-row sm:items-start' : 'grid gap-2'}
       >
-        <MetadataFieldControl compact={compact} config={config} {...editorProps} />
+        <MetadataFieldControl
+          compact={compact}
+          config={config}
+          editorComponent={editorComponent}
+          {...editorProps}
+        />
         <MetadataFieldActions
           compact={compact}
           supportsInlineActions={supportsInlineActions}
@@ -290,6 +291,7 @@ function MetadataValueRow({
   field,
   compact,
   loading,
+  downloadsEditor,
   isEditable,
   isPending,
   onStartEditing,
@@ -297,6 +299,7 @@ function MetadataValueRow({
   field: MetadataField;
   compact: boolean;
   loading: boolean;
+  downloadsEditor: boolean;
   isEditable: boolean;
   isPending: boolean;
   onStartEditing: () => void;
@@ -304,7 +307,9 @@ function MetadataValueRow({
   const canEdit = isEditable && !!field.editableConfig;
   const Term = compact ? 'dt' : 'span';
   const Value = compact ? 'dd' : 'div';
-  const preload = () => preloadFieldEditor(field.editableConfig);
+  const preload = () => {
+    if (downloadsEditor) preloadFieldEditor(field.editableConfig);
+  };
   return (
     <div
       className={compact ? 'grid min-w-0 gap-3' : 'group grid min-w-0 gap-0.5'}
@@ -357,14 +362,18 @@ function MetadataValueRow({
 function MetadataFieldControl({
   compact,
   config,
+  editorComponent,
   ...editor
 }: {
   compact: boolean;
   config: MetadataFieldConfig;
+  editorComponent: typeof MetadataFieldEditor | undefined;
 } & MetadataFieldEditorProps) {
   const { editValue, hasChanges, isPending, onEditValueChange, onSave, onCancel } = editor;
   const download = fieldEditor.useDownload();
-  const stage = isTextInput(config) || download.status === 'loaded' ? 'ready' : download.status;
+  const Editor =
+    editorComponent ?? (download.status === 'loaded' ? download.module.MetadataFieldEditor : undefined);
+  const stage = isTextInput(config) || Editor ? 'ready' : download.status;
   return (
     <div
       // A new element per stage, so the focus moves on to the control or the retry that arrived.
@@ -396,9 +405,7 @@ function MetadataFieldControl({
           disabled={isPending}
         />
       )}
-      {!isTextInput(config) && download.status === 'loaded' && (
-        <download.module.MetadataFieldEditor config={config} {...editor} />
-      )}
+      {!isTextInput(config) && Editor && <Editor config={config} {...editor} />}
       {stage === 'loading' && <Skeleton className="h-9 w-full" />}
       {stage === 'failed' && (
         <div className="grid justify-items-start gap-2">

@@ -578,6 +578,22 @@ test('in a card, a late duration takes the focus only while the user has not mov
   }
 });
 
+test('a page that brings the field editor shows its controls at once and downloads nothing', async ({
+  page,
+}) => {
+  await show(page, 1280, { page: 'record', example: 'card-own-editor' });
+  await holdFieldEditor(page);
+  for (const [field, role] of [
+    ['Dauer', 'textbox'],
+    ['Kolonne', 'combobox'],
+  ] as const) {
+    const row = page.getByRole('group', { name: field, exact: true });
+    await row.getByRole('button', { name: `${field} bearbeiten` }).click();
+    await expect(row.getByRole(role), field).toBeVisible();
+  }
+  expect(await fieldEditorLoads(page)).toBe(0);
+});
+
 test('a long supplier wraps beside its quantity on a phone', async ({ page }) => {
   await show(page, 375, { page: 'record', example: 'no-step' });
   const material = page.getByRole('region', { name: 'Material' });

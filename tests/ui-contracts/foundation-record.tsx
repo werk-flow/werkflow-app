@@ -12,6 +12,7 @@ import {
   SquarePen,
   Upload,
 } from 'lucide-react';
+import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
 import { Marker } from '@/components/ui/marker';
@@ -162,7 +163,8 @@ export type RecordExample =
   | 'refused'
   | 'files-only'
   | 'field-types'
-  | 'card-fields';
+  | 'card-fields'
+  | 'card-own-editor';
 const CONTROLS = {
   Datum: ['date', '2026-12-12'],
   Uhrzeit: ['time', '08:00'],
@@ -220,7 +222,7 @@ function RecordFacts({
 }
 
 /** Editable facts as a card, as the app's records show them: a duration, and a select long enough for its search. */
-function CardFacts() {
+function CardFacts({ bringsEditor }: { bringsEditor: boolean }) {
   const field = (label: string, type: 'duration' | 'select', currentValue: string) => ({
     label,
     value: currentValue,
@@ -237,6 +239,7 @@ function CardFacts() {
   return (
     <MetadataSection
       isEditable
+      {...(bringsEditor ? { editor: MetadataFieldEditor } : {})}
       fields={[field('Dauer', 'duration', '2'), field('Kolonne', 'select', 'Kolonne 3')]}
     />
   );
@@ -317,8 +320,8 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
   const edit = { id: 'edit', label: 'Bearbeiten', icon: SquarePen, href: '#notiz' };
   const finish = { id: 'finish', label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) };
   const facts =
-    example === 'card-fields' ? (
-      <CardFacts />
+    example === 'card-fields' || example === 'card-own-editor' ? (
+      <CardFacts bringsEditor={example === 'card-own-editor'} />
     ) : (
       <RecordFacts loading={loading} readOnly={noStep} allTypes={example === 'field-types'} />
     );
