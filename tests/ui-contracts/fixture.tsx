@@ -10,7 +10,7 @@ import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
-import { RouteRefreshFixture } from './route-refresh-boundaries';
+import { OfficeJobRefreshFixture, RouteRefreshFixture } from './route-refresh-boundaries';
 import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
 import { SectionFixture } from './section-fixture';
@@ -139,6 +139,7 @@ import {
   InvoiceDeliveriesContractFixture,
   InvoiceDeliveryRetryContractFixture,
   InvoiceEditorContractFixture,
+  InvoiceListContractFixture,
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
 } from './invoice-editor-boundaries';
@@ -919,6 +920,8 @@ createRoot(root).render(
     <OfferWorkLinkContractFixture />
   ) : window.uiContractFixture === 'invoice-editor' ? (
     <InvoiceEditorContractFixture />
+  ) : window.uiContractFixture === 'invoice-list' ? (
+    <InvoiceListContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
   ) : window.uiContractFixture === 'invoice-deliveries-issued' ? (
@@ -959,6 +962,8 @@ createRoot(root).render(
     <ScheduleParkedPickerContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
+  ) : window.uiContractFixture === 'office-job-refresh' ? (
+    <OfficeJobRefreshFixture />
   ) : window.uiContractFixture === 'live-read-cause' ? (
     <LiveReadCauseFixture />
   ) : window.uiContractFixture === 'live-view' ? (
