@@ -24,7 +24,7 @@ export const MAIN_HISTORY_DEPTH = 100;
 export const FULL_RUN_SLOTS = { first: '06:00', last: '20:00', intervalMs: 6 * 60 * 60 * 1000 };
 /**
  * A full run in a ledger without its final Check this long after its start has died with its
- * runner (its jobs' own timeouts and the midnight hold end a live one sooner), so it neither holds
+ * runner (its jobs' own timeouts end a live one sooner), so it neither holds
  * the next one back nor counts as tested.
  */
 const FULL_RUN_STALE_MS = 4 * 60 * 60 * 1000;

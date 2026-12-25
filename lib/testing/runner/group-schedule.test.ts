@@ -4,20 +4,19 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   changedTestsFirstBlock,
-  ciBrowserHoldUntil,
   ciBrowserStartWaitMs,
+  clockPastMidnight,
   CI_BROWSER_JOB_TIMEOUT_MS,
   CI_JOB_STOP_GRACE_MS,
-  CI_FAST_JOB_TIMEOUT_MS,
-  CI_MIDNIGHT_HOLD_MAX_MS,
   holdOutsideMidnightWindow,
   MIDNIGHT_START_WINDOW,
-  midnightProofHoldUntil,
   midnightStartWaitMs,
+  nextMidnightWindowOpens,
   overlapsNeighbours,
   runGroupSchedule,
 } from './group-schedule';
 import { workflowsFolder } from '../ci-workflow';
+import { resolveBusinessDate } from './business-date';
 
 const MINUTE_MS = 60_000;
 const WINDOW_MS = MIDNIGHT_START_WINDOW.leadMs + MIDNIGHT_START_WINDOW.trailMs;
@@ -111,41 +110,7 @@ test('in CI a group inside the window is blocked at once as a harness result, an
   expect(await hold(SUMMER_MIDNIGHT + MIDNIGHT_START_WINDOW.trailMs)).toBeUndefined();
 });
 
-test('a CI run that starts inside the window holds until it closes, so no group is blocked', () => {
-  // Runs 41360164346 and 42123492074 started at 00:03 and 23:40 Berlin, and every browser group was blocked.
-  for (const started of ['2026-11-01T23:03:13Z', '2026-11-05T22:40:37Z']) {
-    const holdUntil = ciBrowserHoldUntil(new Date(started));
-    expect(holdUntil?.toISOString().slice(11)).toBe('23:10:00.000Z');
-    expect(holdUntil && midnightStartWaitMs(holdUntil)).toBe(0);
-  }
-});
-
-test('a CI run holds from one Fast and one Browser job timeout before the window, for at most the longest hold', () => {
-  const opening =
-    SUMMER_MIDNIGHT - MIDNIGHT_START_WINDOW.leadMs - CI_FAST_JOB_TIMEOUT_MS - CI_BROWSER_JOB_TIMEOUT_MS;
-  const closes = SUMMER_MIDNIGHT + MIDNIGHT_START_WINDOW.trailMs;
-  expect(ciBrowserHoldUntil(new Date(opening - 1))).toBeUndefined();
-  expect(ciBrowserHoldUntil(new Date(opening))?.getTime()).toBe(closes);
-  expect(closes - opening).toBe(CI_MIDNIGHT_HOLD_MAX_MS);
-  expect(ciBrowserHoldUntil(new Date(closes - 1))?.getTime()).toBe(closes);
-  expect(ciBrowserHoldUntil(new Date(closes))).toBeUndefined();
-});
-
-test("a Browser job of an unheld plan never reaches a group inside the window, even after Fast's whole timeout", () => {
-  // Every minute of the days around both daylight-saving changes.
-  for (const firstDay of ['2026-03-27T00:00:00Z', '2026-10-23T00:00:00Z']) {
-    const first = Date.parse(firstDay);
-    for (let start = first; start < first + 4 * 24 * 60 * MINUTE_MS; start += MINUTE_MS) {
-      if (ciBrowserHoldUntil(new Date(start))) continue;
-      // The job's last instant counts: a group that reaches the window then would be blocked.
-      const latest = CI_FAST_JOB_TIMEOUT_MS + CI_BROWSER_JOB_TIMEOUT_MS - 1;
-      for (const elapsed of [0, CI_BROWSER_JOB_TIMEOUT_MS / 3, latest])
-        expect(midnightStartWaitMs(new Date(start + elapsed))).toBe(0);
-    }
-  }
-});
-
-test('a Browser job starts later than Fast allows only when it ends, stop grace included, before the window opens, else once it closes', () => {
+test('a Browser job may start when it ends, stop grace included, before the window opens, else once it closes', () => {
   // A job stopped at its timeout may run CI_JOB_STOP_GRACE_MS longer before SIGKILL.
   expect(CI_JOB_STOP_GRACE_MS).toBe(10_000);
   const opening =
@@ -170,24 +135,64 @@ test('a Browser job starts later than Fast allows only when it ends, stop grace 
   }
 });
 
-test('ci.yml keeps the timeouts the hold is built on', () => {
+// The clocks a GitHub-hosted runner may move to (.github/workflows/ci.yml, Browser).
+test.each([
+  // [season, Berlin midnight in UTC, midday of the new Berlin day]
+  ['winter', '2026-11-24T23:00:00Z', '2026-11-25T11:00:00.000Z'],
+  ['summer', '2026-07-16T22:00:00Z', '2026-07-17T11:00:00.000Z'],
+  ['the eve of the spring change', '2026-03-28T23:00:00Z', '2026-03-29T11:00:00.000Z'],
+  ['the eve of the autumn change', '2026-10-24T22:00:00Z', '2026-10-25T11:00:00.000Z'],
+])(
+  'in %s a shard that could reach midnight takes the next midday, and one before or after keeps its clock',
+  (_season, midnightUtc, midday) => {
+    const berlin = (minutes: number, seconds = 0): Date =>
+      new Date(Date.parse(midnightUtc) + minutes * MINUTE_MS + seconds * 1_000);
+    // 22:54:49 Berlin is the last start whose timeout and stop grace end before 23:40.
+    for (const outside of [berlin(-12 * 60), berlin(-66, 49), berlin(10), berlin(12 * 60)])
+      expect(clockPastMidnight(outside)).toBeUndefined();
+    // 22:54:50, a late start at 23:39, the window's opening, both sides of midnight, its last second.
+    for (const inside of [berlin(-66, 50), berlin(-21), berlin(-20), berlin(0, -1), berlin(0), berlin(9, 59)])
+      expect(clockPastMidnight(inside)?.toISOString()).toBe(midday);
+  },
+);
+
+test("no shard of a GitHub-hosted runner sees its business date change, whatever minute it starts, and its moved clock is never behind the run's", () => {
+  for (const firstDay of ['2026-03-27T00:00:00Z', '2026-10-23T00:00:00Z']) {
+    const first = Date.parse(firstDay);
+    for (let start = first; start < first + 4 * 24 * 60 * MINUTE_MS; start += MINUTE_MS) {
+      const clock = (clockPastMidnight(new Date(start)) ?? new Date(start)).getTime();
+      expect(clock).toBeGreaterThanOrEqual(start);
+      const last = clock + CI_BROWSER_JOB_TIMEOUT_MS + CI_JOB_STOP_GRACE_MS - 1;
+      for (const instant of [clock, (clock + last) / 2, last])
+        expect(midnightStartWaitMs(new Date(instant))).toBe(0);
+      expect(resolveBusinessDate(undefined, new Date(last))).toBe(
+        resolveBusinessDate(undefined, new Date(clock)),
+      );
+    }
+  }
+});
+
+test('the next midnight window opens at 23:40 Berlin, in winter, in summer and across both clock changes', () => {
+  for (const [now, opens] of [
+    ['2026-11-24T11:00:00Z', '2026-11-24T22:40:00.000Z'],
+    ['2026-07-16T11:00:00Z', '2026-07-16T21:40:00.000Z'],
+    ['2026-03-28T11:00:00Z', '2026-03-28T22:40:00.000Z'],
+    ['2026-03-29T11:00:00Z', '2026-03-29T21:40:00.000Z'],
+    ['2026-10-24T11:00:00Z', '2026-10-24T21:40:00.000Z'],
+    ['2026-10-25T11:00:00Z', '2026-10-25T22:40:00.000Z'],
+  ] as const) {
+    const window = nextMidnightWindowOpens(new Date(now));
+    expect(window.toISOString()).toBe(opens);
+    // The instant a midnight proof acts on moves the clock.
+    expect(clockPastMidnight(window)).toBeDefined();
+  }
+});
+
+test('ci.yml keeps the Browser timeout the start rule is built on', () => {
   const workflow = readFileSync(resolve(import.meta.dir, '../../..', workflowsFolder(), 'ci.yml'), 'utf8');
   const timeoutOf = (job: string): number =>
     Number(new RegExp(`\\n  ${job}:\\n(?:    .*\\n|\\n)*?    timeout-minutes: (\\d+)`).exec(workflow)?.[1]);
   expect(timeoutOf('browser') * MINUTE_MS).toBe(CI_BROWSER_JOB_TIMEOUT_MS);
-  expect(timeoutOf('fast') * MINUTE_MS).toBe(CI_FAST_JOB_TIMEOUT_MS);
-  expect(timeoutOf('midnight') * MINUTE_MS).toBeGreaterThan(CI_MIDNIGHT_HOLD_MAX_MS);
-});
-
-test('a midnight proof holds for the asked minutes and never on a branch that ships', () => {
-  const now = new Date(SUMMER_MIDNIGHT + 12 * 60 * MINUTE_MS);
-  const proof = (minutes: string, ref = 't3/ci-midnight-waits'): Date =>
-    midnightProofHoldUntil({ now, minutes, ref });
-  expect(proof('7').getTime()).toBe(now.getTime() + 7 * MINUTE_MS);
-  for (const ref of ['main', 'production'])
-    expect(() => proof('7', ref)).toThrow(`A midnight proof run never runs on ${ref}.`);
-  for (const minutes of ['0', '-1', '1.5', 'soon', '106'])
-    expect(() => proof(minutes)).toThrow('A midnight proof holds 1 to 105 minutes.');
 });
 
 test('a single worker keeps plan order across exclusive groups and duration differences', async () => {

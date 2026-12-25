@@ -137,7 +137,7 @@ A failed static gate or changed-spec tier, input drift, or interruption blocks l
 
 One worker keeps plan order. Multiple workers start each tier's longest groups first. SQL and measurements run alone afterward. Freshness, readiness, scenarios, and lab steps lock the stack. Groups sharing the KI organization or support queue never overlap.
 
-Browsers use the recorded production build on the checkout's [port](environments.md#work-in-a-worktree). To preserve business dates, browser starts wait from 23:40 to 00:10 Berlin. CI's `Midnight wait` holds shards a Fast and Browser timeout ahead. Late shards defer themselves. Rerun a group blocked by `midnight start window` (harness).
+Browsers use the recorded production build on the checkout's [port](environments.md#work-in-a-worktree). To preserve business dates, browser starts wait from 23:40 to 00:10 Berlin. A CI shard that could reach 23:40 moves its GitHub-hosted runner's clock to midday (`lib/testing/ci/midnight-clock.ts`). Rerun a group blocked by `midnight start window` (harness).
 
 ## Specs
 

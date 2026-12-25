@@ -36,7 +36,6 @@ const EMPTY_OUTPUTS = {
   full: 'false',
   full_reason: '',
   shards: '[]',
-  midnight_until: '',
   static: '',
   sql: '',
   selected_lint: '',
@@ -55,7 +54,6 @@ const RUN_PLAN: RunPlan = {
     invoices: 'The plan selects no e-invoice check.',
     android: 'The plan selects no device job.',
     ios: 'The plan selects no device job.',
-    midnight: 'No browser shard waits for the midnight start window.',
   },
   shards: [
     { shard: 1, groups: 'golden:p1-01' },
@@ -107,7 +105,7 @@ const passing = [
 test('every planned job passed and every skip has its reason: Check passes', () => {
   const verdict = checkRun({ run: RUN, plan, results: passing, scheduler: undefined });
   expect(verdict.passed).toBe(true);
-  expect(verdict.lines).toContain('midnight: skipped. No browser shard waits for the midnight start window.');
+  expect(verdict.lines).toContain('invoices: skipped. The plan selects no e-invoice check.');
   expect(verdict.lines).toContain('browser 2: passed');
 });
 
@@ -184,7 +182,7 @@ test('an unexplained skip fails Check: a planned job the scheduler skipped, or a
   const silent = result('plan', { plan: { ...RUN_PLAN, skips: {} } });
   const verdict = checkRun({ run: RUN, plan: silent, results: passing, scheduler: undefined });
   expect(verdict.passed).toBe(false);
-  expect(verdict.lines).toContain('FAILED midnight: skipped without a reason in the plan');
+  expect(verdict.lines).toContain('FAILED invoices: skipped without a reason in the plan');
 });
 
 test("a missing or failed plan, an unreadable result and another tree's result fail Check", () => {
@@ -257,9 +255,9 @@ test('a push whose tree already passed checks only its plan, and says which run 
     plan: {
       jobs: ['plan', 'check'],
       skips: Object.fromEntries(
-        (
-          ['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'] as const
-        ).map((job) => [job, 'Tree passed.']),
+        (['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'browser'] as const).map(
+          (job) => [job, 'Tree passed.'],
+        ),
       ),
       shards: [],
       outputs: EMPTY_OUTPUTS,
