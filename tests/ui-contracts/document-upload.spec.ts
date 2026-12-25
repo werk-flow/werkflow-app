@@ -300,6 +300,7 @@ test.describe('the linked files', () => {
     await expect(page.getByRole('row', { name: /Projektplan/ })).toHaveCount(0);
     const jobLink = page.getByRole('link', { name: 'Zum Auftrag', exact: true });
     await expect(jobLink).toHaveAttribute('href', '/auftraege/A-Wartung');
+    await expect(jobLink).toHaveAttribute('data-automatic-prefetch', 'false');
     // Records in view load nothing ahead; the pointer on a link does.
     expect(await page.evaluate(() => window.sidebarPrefetches)).toEqual([]);
     await jobLink.hover();
