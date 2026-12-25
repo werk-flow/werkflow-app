@@ -1,7 +1,7 @@
 'use client';
 
 import { Ban } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { TextLink } from '@/components/ui/text-link';
@@ -19,6 +19,7 @@ import { formatBerlinDateTime } from '@/lib/utils';
 import { GoodsReceiptHistory } from './goods-receipt-history';
 import { PurchaseOrderLines } from './order-lines';
 import { orderTitle, PurchaseOrderStateBadge } from './order-state-badge';
+import { readySection } from './ready-section';
 import { useGoodsReceipt } from './use-goods-receipt';
 
 const CANCEL_MESSAGES = {
@@ -36,10 +37,6 @@ const TARGET_LABEL: Record<PurchaseOrderDetail['target']['kind'], string> = {
   project: 'Projekt',
   location: 'Lager',
 };
-
-function section(id: string, title: string, content: ReactNode) {
-  return { id, title, state: { kind: 'ready', content } } as const;
-}
 
 /** „2 von 3 Positionen sind noch offen.“: a line without a matching article stays open as well. */
 function openLinesLabel(lines: PurchaseOrderDetail['lines']): string {
@@ -105,9 +102,9 @@ function useOrderStep(order: PurchaseOrderDetail) {
 /** Who it was ordered from, under which number and what for. */
 function orderFacts(order: PurchaseOrderDetail) {
   return [
-    section('grosshaendler', 'Großhändler', <p className="font-semibold">{order.supplierName}</p>),
-    section('bestellnummer', 'Bestellnummer', order.supplierOrderNumber ?? '—'),
-    section(
+    readySection('grosshaendler', 'Großhändler', <p className="font-semibold">{order.supplierName}</p>),
+    readySection('bestellnummer', 'Bestellnummer', order.supplierOrderNumber ?? '—'),
+    readySection(
       'ziel',
       TARGET_LABEL[order.target.kind],
       <TextLink href={order.target.href}>{order.target.label}</TextLink>,
@@ -117,7 +114,7 @@ function orderFacts(order: PurchaseOrderDetail) {
 
 /** The order's note for the wholesaler, and who recorded or cancelled it when. */
 function orderDetails(order: PurchaseOrderDetail) {
-  return section(
+  return readySection(
     'angaben',
     'Angaben zur Bestellung',
     <MetadataFacts
@@ -143,7 +140,7 @@ function receiptSection({ receipts, target }: PurchaseOrderDetail) {
   const title = 'Wareneingänge';
   return receipts
     ? {
-        ...section(
+        ...readySection(
           'wareneingaenge',
           title,
           <GoodsReceiptHistory receipts={receipts} workLabel={target.label} />,
@@ -182,7 +179,7 @@ export function PurchaseOrderDetailView({ order }: { order: PurchaseOrderDetail 
           ...(step && { next: step.next }),
           main: [
             {
-              ...section('positionen', 'Positionen', <PurchaseOrderLines lines={order.lines} />),
+              ...readySection('positionen', 'Positionen', <PurchaseOrderLines lines={order.lines} />),
               count: order.lines.length,
             },
           ],

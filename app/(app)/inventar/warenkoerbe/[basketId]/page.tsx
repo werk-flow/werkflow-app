@@ -1,19 +1,15 @@
-import { Suspense } from 'react';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { IdsBasketTakeover } from '@/components/inventar/ids-basket-takeover';
-import {
-  IDS_BASKET_BREADCRUMBS,
-  IdsBasketContentSkeleton,
-} from '@/components/loading-states/ids-basket-page-skeleton';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { EmptyState } from '@/components/ui/empty-state';
-import { TextLink } from '@/components/ui/text-link';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { Button } from '@/components/ui/button';
 import { readIdsBasketTakeover } from '@/lib/ids/basket-reads';
+import { PURCHASE_ORDERS_CRUMB } from '@/lib/inventory/orders-crumb';
 
-async function IdsBasketData({ basketId }: { basketId: string }) {
+/** A wholesaler shop's basket, returned through IDS Connect, for the office to take over or discard. */
+export default async function IdsBasketPage({ params }: { params: Promise<{ basketId: string }> }) {
+  const { basketId } = await params;
   const result = await readIdsBasketTakeover(basketId);
   if (result.success) return <IdsBasketTakeover key={result.basket.id} basket={result.basket} />;
   if (
@@ -23,28 +19,28 @@ async function IdsBasketData({ basketId }: { basketId: string }) {
   )
     redirect('/login');
   if (result.error === 'not_authorized') redirect('/dashboard');
-  if (result.error === 'basket_not_found')
-    return (
-      <EmptyState
-        title="Kein Warenkorb gefunden"
-        reason="Diesen Warenkorb gibt es in deiner Organisation nicht. Empfangene Warenkörbe stehen bei den Bestellungen."
-        action={<TextLink href="/inventar?tab=orders">Zu den Bestellungen</TextLink>}
-      />
-    );
-  return <RegionLoadError title="Der Warenkorb konnte nicht geladen werden" />;
-}
-
-/** A wholesaler shop's basket, returned through IDS Connect, for the office to take over or discard. */
-export default async function IdsBasketPage({ params }: { params: Promise<{ basketId: string }> }) {
-  const { basketId } = await params;
   return (
-    <PageShell>
-      <PageHeader title="Warenkorb" breadcrumbs={IDS_BASKET_BREADCRUMBS} />
-      <PageBody>
-        <Suspense fallback={<IdsBasketContentSkeleton />}>
-          <IdsBasketData basketId={basketId} />
-        </Suspense>
-      </PageBody>
-    </PageShell>
+    <RecordPageFrame
+      variant="standard"
+      back={PURCHASE_ORDERS_CRUMB}
+      number="Warenkorb"
+      state={
+        result.error === 'basket_not_found'
+          ? {
+              kind: 'empty',
+              empty: {
+                title: 'Kein Warenkorb gefunden',
+                reason:
+                  'Diesen Warenkorb gibt es in deiner Organisation nicht. Empfangene Warenkörbe stehen bei den Bestellungen.',
+                action: (
+                  <Button variant="outline" asChild>
+                    <Link href={PURCHASE_ORDERS_CRUMB.href}>Zu den Bestellungen</Link>
+                  </Button>
+                ),
+              },
+            }
+          : { kind: 'failed', message: 'Der Warenkorb konnte nicht geladen werden' }
+      }
+    />
   );
 }

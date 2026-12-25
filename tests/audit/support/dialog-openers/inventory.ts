@@ -435,7 +435,7 @@ export const INVENTORY_OPENERS = {
     layer: (page) => page.getByRole('alertdialog', { name: /^Bestellung „.+“ stornieren\?$/ }),
   },
   'inventory.ids-basket-discard': {
-    trigger: async ({ page }) => page.getByRole('button', { name: 'Verwerfen', exact: true }),
+    trigger: async ({ page }) => page.getByRole('button', { name: 'Warenkorb verwerfen', exact: true }),
     layer: (page) => page.getByRole('alertdialog', { name: 'Warenkorb verwerfen?', exact: true }),
   },
   'inventory.goods-receipt': {

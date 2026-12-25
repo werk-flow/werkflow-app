@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { Section } from '@/components/shared/section';
+import { SectionTitle } from '@/components/shared/section-title';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -135,16 +137,17 @@ function useBasketLookup(basketId: string) {
 /** The found articles as the catalog will hold them. */
 function FoundArticles({ found }: { found: OmdBasketLookup['found'] }) {
   return (
-    <section aria-label="Beim Großhandel gefunden" className="space-y-3">
-      <p className="text-sm font-medium">Beim Großhandel gefunden</p>
+    <section aria-label="Beim Großhandel gefunden" className="space-y-1">
+      <SectionTitle className="text-foreground">Beim Großhandel gefunden</SectionTitle>
       <RevealedImportRows
+        flat
         rows={found}
         rowKey={(article) => article.articleNumber}
         renderRow={(article) => (
-          <ListRow variant="plain" rowId={`omd-found-${article.articleNumber}`}>
-            <p className="text-sm font-medium wrap-anywhere">{article.name || 'Ohne Bezeichnung'}</p>
+          <ListRow variant="record" rowId={`omd-found-${article.articleNumber}`}>
+            <p className="text-sm font-semibold wrap-anywhere">{article.name || 'Ohne Bezeichnung'}</p>
             <p className="text-xs text-muted-foreground">Nr. {article.articleNumber}</p>
-            <p className="text-sm">{foundPriceText(article)}</p>
+            <p className="text-sm tabular-nums">{foundPriceText(article)}</p>
           </ListRow>
         )}
       />
@@ -184,8 +187,6 @@ function LookupAnswer({ shown }: { shown: Shown }) {
   );
 }
 
-const REGION_LABEL = 'Unbekannte Artikelnummern';
-
 /** „Beim Großhandel nachschlagen“, or „Verwerfen“ and „In den Katalog übernehmen“ beside an open preview. */
 function LookupActions({
   lookup,
@@ -197,7 +198,7 @@ function LookupActions({
   const { shown, isPending, lookUp, confirm, discard } = lookup;
   const preview = shown?.preview ?? null;
   return (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+    <div className="flex flex-wrap gap-2">
       {preview ? (
         <>
           <Button
@@ -253,22 +254,26 @@ export function IdsBasketOmdLookup({
   const state = useBasketLookup(basketId);
   const { shown, error } = state;
   if (lookup.status === 'none' && !shown) return null;
-  return (
-    <section className="space-y-3 border-y py-3" aria-label={REGION_LABEL}>
+  const content = (
+    <div className="space-y-3">
       {lookup.status === 'failed' && (
         <RegionLoadError title="Großhandelszugang nicht lesbar">
           Ob du Positionen beim Großhandel nachschlagen kannst, ist gerade nicht lesbar. Die Bestellung kannst
           du trotzdem übernehmen.
         </RegionLoadError>
       )}
-      {lookup.status === 'offered' && (
-        <p className="text-sm text-muted-foreground">{introText(lookup.articles)}</p>
-      )}
       {shown && <LookupAnswer shown={shown} />}
       {(lookup.status === 'offered' || shown?.preview != null) && (
         <LookupActions lookup={state} disabled={disabled} />
       )}
       <ErrorText>{error}</ErrorText>
-    </section>
+    </div>
+  );
+  return (
+    <Section
+      title="Unbekannte Artikelnummern"
+      {...(lookup.status === 'offered' && { note: introText(lookup.articles) })}
+      state={{ kind: 'ready', content }}
+    />
   );
 }

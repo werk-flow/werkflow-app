@@ -82,6 +82,14 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     pages: ['components/inventar/stock-count-record.tsx', 'app/(app)/inventar/zaehlung/[countId]/page.tsx'],
     skeleton: 'components/loading-states/stock-count-page-skeleton.tsx',
   },
+  {
+    route: '/inventar/warenkoerbe/[basketId]',
+    pages: [
+      'components/inventar/ids-basket-record.tsx',
+      'app/(app)/inventar/warenkoerbe/[basketId]/page.tsx',
+    ],
+    skeleton: 'components/loading-states/ids-basket-page-skeleton.tsx',
+  },
 ];
 
 /** Detail pages outside the app shell, which the phone route inventory of the shell does not hold. */
@@ -115,7 +123,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
   '/auftraege/abrechnung/[targetType]/[targetId]': 'the billing review is one form of sources and its steps',
   '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',
-  '/inventar/warenkoerbe/[basketId]': 'a basket is its facts above one list of lines to decide',
 };
 
 /** The `DetailColumns` layouts a source renders, in order. */
