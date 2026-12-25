@@ -6,8 +6,8 @@ begin;
 -- however often it is resent, a retry leaves none, and a later accepted send
 -- of the same operation by the same person settles it as the system. Only
 -- Admin and Büro of the organization read it; an employee and another
--- organization read nothing. The office settles a record through its own
--- function. The daily retention deletes a record 90 days after it was
+-- organization read nothing. The office settles a record through a public
+-- function that only the server runs. The daily retention deletes a record 90 days after it was
 -- settled and keeps every unsettled one.
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -99,7 +99,13 @@ begin
   then
     raise exception 'the record writer must be executable by service_role only';
   end if;
-  -- The office's settlement and the retention are no role's until a caller exists.
+  if has_function_privilege('anon', 'public.settle_field_sync_refusal(uuid, uuid, uuid)', 'EXECUTE')
+    or has_function_privilege('authenticated', 'public.settle_field_sync_refusal(uuid, uuid, uuid)', 'EXECUTE')
+    or not has_function_privilege('service_role', 'public.settle_field_sync_refusal(uuid, uuid, uuid)', 'EXECUTE')
+  then
+    raise exception 'the office''s settlement must be executable by service_role only';
+  end if;
+  -- The step behind the settlement and the retention are no role's.
   foreach v_signature in array array[
     'app_private.settle_field_sync_refusal(uuid, uuid, uuid)',
     'app_private.delete_settled_field_sync_refusals()'
@@ -117,6 +123,13 @@ begin
       and command = 'select app_private.delete_settled_field_sync_refusals()'
   ) then
     raise exception 'the retention must run on the daily schedule';
+  end if;
+  -- The office's open Aufgaben hear of a refusal and of its settlement.
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'field_sync_refusals'
+  ) then
+    raise exception 'the refusal record must be published to Realtime';
   end if;
 end $$;
 
@@ -320,7 +333,7 @@ begin
     if sqlerrm <> 'not_authorized' then raise; end if;
   end;
   begin
-    perform app_private.settle_field_sync_refusal('72000000-0000-4000-8000-000000000010',
+    perform public.settle_field_sync_refusal('72000000-0000-4000-8000-000000000010',
       '72000000-0000-4000-8000-000000000007',
       (select id from public.field_sync_refusals where operation_id = '72000000-0000-4000-8000-000000000102'));
     raise exception 'a suspended Büro member must not settle a record';
@@ -335,32 +348,51 @@ begin
   end if;
 end $$;
 
--- The office settles a record: Admin and Büro of its organization only.
+-- Two more open refusals: one for Admin's settlement, one that stays open.
+select public.record_field_sync_verdicts('72000000-0000-4000-8000-000000000010',
+  '72000000-0000-4000-8000-000000000003', jsonb_build_array(
+    jsonb_build_object('operationId', '72000000-0000-4000-8000-000000000107', 'kind', 'time.transition',
+      'outcome', 'conflict', 'code', 'correction_required', 'fingerprint', repeat('c', 64),
+      'capturedAt', '2037-11-09T09:00:00Z', 'sentAt', '2037-11-11T10:00:00Z', 'jobId', null, 'lineId', null),
+    jsonb_build_object('operationId', '72000000-0000-4000-8000-000000000108', 'kind', 'job.visit_outcome',
+      'outcome', 'conflict', 'code', 'office_changed', 'fingerprint', repeat('d', 64),
+      'capturedAt', '2037-11-09T09:30:00Z', 'sentAt', '2037-11-11T10:00:00Z', 'jobId', null, 'lineId', null)
+  ));
+
+-- The office settles a record as the server calls it: Admin and Büro of its organization only.
+set local role service_role;
 do $$
 declare
   v_org constant uuid := '72000000-0000-4000-8000-000000000010';
+  v_admin constant uuid := '72000000-0000-4000-8000-000000000001';
+  v_buero constant uuid := '72000000-0000-4000-8000-000000000002';
+  v_worker constant uuid := '72000000-0000-4000-8000-000000000003';
   v_refusal uuid;
+  v_admins_refusal uuid;
+  v_system_settled public.field_sync_refusals%rowtype;
   v_settled timestamptz;
   v_again timestamptz;
   v_record public.field_sync_refusals%rowtype;
 begin
   select id into v_refusal from public.field_sync_refusals
   where operation_id = '72000000-0000-4000-8000-000000000102';
+  select id into v_admins_refusal from public.field_sync_refusals
+  where operation_id = '72000000-0000-4000-8000-000000000107';
 
   begin
-    perform app_private.settle_field_sync_refusal(v_org, '72000000-0000-4000-8000-000000000003', v_refusal);
+    perform public.settle_field_sync_refusal(v_org, v_worker, v_refusal);
     raise exception 'an employee must not settle a record';
   exception when raise_exception then
     if sqlerrm <> 'not_authorized' then raise; end if;
   end;
   begin
-    perform app_private.settle_field_sync_refusal(v_org, '72000000-0000-4000-8000-000000000004', v_refusal);
+    perform public.settle_field_sync_refusal(v_org, '72000000-0000-4000-8000-000000000004', v_refusal);
     raise exception 'another organization''s admin must not settle a record';
   exception when raise_exception then
     if sqlerrm <> 'not_authorized' then raise; end if;
   end;
   begin
-    perform app_private.settle_field_sync_refusal('72000000-0000-4000-8000-000000000011',
+    perform public.settle_field_sync_refusal('72000000-0000-4000-8000-000000000011',
       '72000000-0000-4000-8000-000000000004', v_refusal);
     raise exception 'a record of another organization must not be found';
   exception when raise_exception then
@@ -370,19 +402,56 @@ begin
     raise exception 'a refused settlement must leave the record unsettled';
   end if;
 
-  v_settled := app_private.settle_field_sync_refusal(v_org, '72000000-0000-4000-8000-000000000002', v_refusal);
+  v_settled := public.settle_field_sync_refusal(v_org, v_buero, v_refusal);
   select * into v_record from public.field_sync_refusals where id = v_refusal;
-  if v_record.settled_at is distinct from v_settled or v_record.settled_by_kind is distinct from 'office'
-    or v_record.settled_by is distinct from '72000000-0000-4000-8000-000000000002'
+  if v_settled is null or v_record.settled_at is distinct from v_settled
+    or v_record.settled_by_kind is distinct from 'office' or v_record.settled_by is distinct from v_buero
   then
     raise exception 'Büro''s settlement must be the office''s: %', row_to_json(v_record);
   end if;
-  v_again := app_private.settle_field_sync_refusal(v_org, '72000000-0000-4000-8000-000000000001', v_refusal);
+  v_again := public.settle_field_sync_refusal(v_org, v_admin, v_refusal);
   select * into v_record from public.field_sync_refusals where id = v_refusal;
-  if v_again is distinct from v_settled
-    or v_record.settled_by is distinct from '72000000-0000-4000-8000-000000000002'
-  then
+  if v_again is distinct from v_settled or v_record.settled_by is distinct from v_buero then
     raise exception 'a second settlement must change nothing: %', row_to_json(v_record);
+  end if;
+
+  v_settled := public.settle_field_sync_refusal(v_org, v_admin, v_admins_refusal);
+  select * into v_record from public.field_sync_refusals where id = v_admins_refusal;
+  if v_settled is null or v_record.settled_at is distinct from v_settled
+    or v_record.settled_by_kind is distinct from 'office' or v_record.settled_by is distinct from v_admin
+  then
+    raise exception 'Admin''s settlement must be the office''s: %', row_to_json(v_record);
+  end if;
+
+  -- The operation got through before the office pressed: the record stays the system's.
+  select * into v_system_settled from public.field_sync_refusals
+  where operation_id = '72000000-0000-4000-8000-000000000101';
+  perform public.settle_field_sync_refusal(v_org, v_buero, v_system_settled.id);
+  select * into v_record from public.field_sync_refusals where id = v_system_settled.id;
+  if v_record is distinct from v_system_settled then
+    raise exception 'the office must not change a record the system settled: %', row_to_json(v_record);
+  end if;
+
+  if (select settled_at from public.field_sync_refusals
+      where operation_id = '72000000-0000-4000-8000-000000000108') is not null
+  then
+    raise exception 'a settlement must leave the person''s other records open';
+  end if;
+
+  -- A resend of what the office settled, refused again or accepted, opens and changes nothing.
+  select * into v_record from public.field_sync_refusals where id = v_refusal;
+  perform public.record_field_sync_verdicts(v_org, v_worker, jsonb_build_array(
+    jsonb_build_object('operationId', v_record.operation_id, 'kind', v_record.kind, 'outcome', 'conflict',
+      'code', v_record.code, 'fingerprint', v_record.fingerprint, 'capturedAt', v_record.captured_at,
+      'sentAt', '2037-11-12T10:00:00Z', 'jobId', null, 'lineId', null),
+    jsonb_build_object('operationId', v_record.operation_id, 'kind', v_record.kind, 'outcome', 'accepted',
+      'code', 'accepted', 'fingerprint', v_record.fingerprint, 'capturedAt', v_record.captured_at,
+      'sentAt', '2037-11-12T10:00:00Z', 'jobId', null, 'lineId', null)
+  ));
+  if (select refusal from public.field_sync_refusals refusal where refusal.id = v_refusal)
+    is distinct from v_record
+  then
+    raise exception 'a resend must leave a record the office settled as it was';
   end if;
 end $$;
 reset role;

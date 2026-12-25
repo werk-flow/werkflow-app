@@ -29027,6 +29027,14 @@ export type Database = {
         };
         Returns: boolean;
       };
+      settle_field_sync_refusal: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_refusal_id: string;
+        };
+        Returns: string;
+      };
       settle_werkflow_billing_mail: {
         Args: {
           p_failure_code?: string;
