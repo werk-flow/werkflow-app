@@ -5,6 +5,7 @@ import { auditSurfaceTest } from '../support/surface-audit';
 import { SERVICE_OPENERS } from '../support/dialog-openers/service';
 import { expectServiceDialogContracts } from '../support/service-dialog-contracts';
 import { openSurface } from '../support/surface-routes';
+import { hydratedAndSettled } from '../../golden/support/steps/interaction';
 import { serviceDialogForms } from '../../golden/support/steps/service-area';
 
 // Rendered audit of the service pages (werkflow-design, "Checklist"): every page in
@@ -25,6 +26,7 @@ test.describe('@AUDIT-LAYOUT-SURFACES service: tabs and dialogs fit, pass axe an
     }) => {
       await adminPage.setViewportSize({ width: 375, height: 812 });
       await openSurface(adminPage, { route });
+      await hydratedAndSettled(adminPage);
       await expectServiceDialogContracts(adminPage, route);
     });
   }
