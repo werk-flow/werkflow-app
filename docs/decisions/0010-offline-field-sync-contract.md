@@ -616,3 +616,12 @@ Decided for werk-flow/werkflow-planning#1127, on the amendment above.
 
 - **The responsible person counts for a defect only.** No other kind stores `responsibleEmployeeRecordId`, so another kind that names a person who is not there is accepted.
 - **A revision attached under another operation** is `idempotency_conflict`, as a measurement line's id that another line holds is. It is not among the failures that stay `retry`.
+
+## Amendment 2026-12-25: a work pack's material line names its Lager and the job's totals
+
+Decided for werk-flow/werkflow-planning#1261, on [reading a job's field work pack](#amendment-2026-12-04-reading-a-jobs-field-work-pack).
+
+- **Own and job quantities.** Each material line keeps the caller's own takes, uses and returns (`takenQuantity`, `usedQuantity`, `returnedQuantity`). Beside them it carries the job's totals over every person's bookings (`jobTakenQuantity`, `jobUsedQuantity`, `jobReturnedQuantity`). The job totals tell two people on one job what is still open; the own fields tell each person what they hold.
+- **Lager.** `preferredLocation` names the Lager to take the line from, as its id and name, or null when the office named none.
+- **Source.** The totals and the Lager come from the line the web page shows its assignee, with no further read.
+- **Compatibility.** The fields are added; older apps ignore them.
