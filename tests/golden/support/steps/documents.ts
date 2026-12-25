@@ -518,9 +518,6 @@ export async function uploadIntoDocumentsSection(
   options?: { enclosingDialog?: Locator },
 ): Promise<void> {
   const documentsContainer = options?.enclosingDialog ?? page.getByRole('main');
-  const documentsHeading = visibleText(documentsContainer, SHARED_COPY.region.documents);
-  await expect(documentsHeading).toBeVisible();
-
   const section = documentsRegion(documentsContainer);
   await expect(section).toHaveCount(1);
   await expect(section).toBeVisible();

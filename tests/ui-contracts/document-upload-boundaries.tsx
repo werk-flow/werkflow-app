@@ -4,6 +4,9 @@ import {
   DocumentBatchUploadDialog,
   DocumentUploadDialog,
 } from '@/components/dokumente/document-upload-dialog';
+import { JobFilesSection } from '@/components/auftraege/work-pack/job-files-section';
+import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
+import { BannerProvider } from '@/components/ui/banner';
 import { uploadDocumentVersionDirect } from '@/lib/documents/upload-client';
 import {
   failedUploadRow,
@@ -18,6 +21,8 @@ import type { OrganizationDocument } from '@/lib/documents/types';
 
 type UploadActions = typeof import('@/lib/documents/upload-actions');
 type FolderActions = typeof import('@/lib/documents/folder-actions');
+type DocumentActions = typeof import('@/lib/documents/actions');
+type LibraryActions = typeof import('@/lib/documents/library-actions');
 type SignatureActions = typeof import('@/lib/work-artifacts/signature-upload-actions');
 type PersonnelActions = typeof import('@/lib/personnel/lifecycle-actions');
 
@@ -43,6 +48,10 @@ type DocumentUploadBoundaryState = {
 declare global {
   interface Window {
     uiContractDocumentUpload: DocumentUploadBoundaryState;
+    /** The names of the files a record holds when its section opens. */
+    uiContractFiles?: string[];
+    /** Another person deletes a file, and the page's next read arrives without it. */
+    uiContractLoseFile: (name: string) => void;
     /** The real version upload of the upload client, for the version retry contracts. */
     uiContractUploadVersion: typeof uploadDocumentVersionDirect;
   }
@@ -75,7 +84,7 @@ export function contractDocument(documentId: string, fileName: string): Organiza
     storagePath: `contract-organization/${documentId}/${fileName}`,
     originalFileName: fileName,
     displayName: fileName,
-    mimeType: 'application/pdf',
+    mimeType: fileName.endsWith('.png') ? 'image/png' : 'application/pdf',
     sizeBytes: 64,
     uploadedBy: 'contract-user',
     copiedFromDocumentId: null,
@@ -181,6 +190,14 @@ export async function finalizeDocumentVersionUpload(
   };
 }
 
+export const unlinkDocument: DocumentActions['unlinkDocument'] = unexpectedDocumentAction;
+export const linkDocumentsToTarget: DocumentActions['linkDocumentsToTarget'] = unexpectedDocumentAction;
+export const deleteDocument: LibraryActions['deleteDocument'] = async (documentId) => {
+  window.uiContractLoseFile(documentId);
+  return { success: true };
+};
+export const renameDocument: LibraryActions['renameDocument'] = unexpectedDocumentAction;
+export const restoreDocument: LibraryActions['restoreDocument'] = unexpectedDocumentAction;
 export const createDocumentFolder: FolderActions['createDocumentFolder'] = unexpectedDocumentAction;
 export const createWorkArtifactSignatureUploadTicket: SignatureActions['createWorkArtifactSignatureUploadTicket'] =
   unexpectedDocumentAction;
@@ -263,5 +280,59 @@ export function DocumentVersionUploadContractFixture(): React.JSX.Element {
       onCancel={() => undefined}
       onClose={() => undefined}
     />
+  );
+}
+
+/** The files of one record as the server hands them over; every name but a PDF's is a photo from a phone. */
+function useContractFiles(): OrganizationDocument[] {
+  const [files, setFiles] = useState(() =>
+    (window.uiContractFiles ?? []).map((name) => ({
+      ...contractDocument(name, name),
+      originalFileName: name.endsWith('.pdf') ? name : 'IMG_4711.jpg',
+      mimeType: name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
+    })),
+  );
+  useEffect(() => {
+    window.uiContractLoseFile = (name) => setFiles((current) => current.filter((file) => file.id !== name));
+  }, []);
+  return files;
+}
+
+/** The files of a job as its field worker sees them. */
+export function JobFilesContractFixture(): React.JSX.Element {
+  return (
+    <BannerProvider>
+      <main>
+        <JobFilesSection jobId="contract-job" documents={useContractFiles()} readOnly={false} />
+      </main>
+    </BannerProvider>
+  );
+}
+
+/** The files of a job as the office manages them, or of a project that also links its job's last file directly. */
+export function OfficeFilesContractFixture({ project = false }: { project?: boolean }): React.JSX.Element {
+  const files = useContractFiles();
+  return (
+    <BannerProvider>
+      <main>
+        <ContextualDocumentsSection
+          title="Dokumente & Bilder"
+          description="Dateien zu diesem Auftrag."
+          documents={project ? files.slice(-1) : files}
+          jobDocumentGroups={
+            project
+              ? [{ jobId: 'contract-job', jobNumber: null, jobTitle: 'Bad erneuern', documents: files }]
+              : []
+          }
+          documentTarget={
+            project
+              ? { kind: 'project', projectId: 'contract-project' }
+              : { kind: 'job', jobId: 'contract-job' }
+          }
+          canUpload
+          canManage
+        />
+      </main>
+    </BannerProvider>
   );
 }

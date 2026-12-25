@@ -39,7 +39,7 @@ This catalog lists the user flows that a test, a golden journey in `lib/testing/
 ### Dokumente
 
 - `BASE-DOCUMENT-F02` — Büro/Admin: laden Dateien einzeln, als Stapel oder als ganze Ordner hoch (auch Drag & Drop), verschieben/kopieren sie über einen Ziel-Dialog und verknüpfen sie mit Aufträgen, Projekten, Kunden oder Mitarbeitern — ohne Dateikopien.
-- `BASE-DOCUMENT-F04` — Handwerker: sehen die Bibliothek nicht, können aber auf ihren zugewiesenen Aufträgen unter „Dokumente & Bilder“ Dateien und Fotos hochladen, ansehen und herunterladen.
+- `BASE-DOCUMENT-F04` — Handwerker: sehen die Bibliothek nicht, können aber auf ihren zugewiesenen Aufträgen unter „Fotos“ und „Dokumente“ ein Foto mit der Kamera aufnehmen, Dateien hochladen, ansehen und herunterladen.
 
 ## Phase 1
 

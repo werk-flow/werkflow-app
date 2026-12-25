@@ -1,15 +1,16 @@
 'use client';
 
+import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import { PlainButton } from '@/components/ui/plain-button';
 import { useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ClipboardList, Plus } from 'lucide-react';
+import { ChevronRight, FileText, Plus } from 'lucide-react';
 
 import { StatusPill } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { KindIcon } from '@/components/ui/kind-icon';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView } from '@/hooks/use-live-view';
 import { isLeadSignal, withLeadSignal } from '@/lib/projects/work-lead-signal';
@@ -31,8 +32,6 @@ import {
 } from './use-device-drafts';
 import type { WorkArtifactTarget } from '@/lib/work-artifacts/types';
 import type { WorkArtifactEvidenceRequirement } from './work-artifact-content';
-import { InlinePending } from '@/components/ui/inline-pending';
-import { SectionTitle } from '@/components/shared/section-title';
 
 type WorkArtifactsSectionProps = WorkArtifactTarget & {
   initialArtifacts: WorkArtifactSummary[];
@@ -86,20 +85,20 @@ export function WorkArtifactsSection({
   const artifacts = view.data ?? initialArtifacts;
 
   return (
-    <section
+    <div
       id="arbeitsnachweise"
       data-testid="work-artifacts-section"
       className="rounded-lg border bg-card p-4 sm:p-5"
     >
-      <WorkArtifactsSectionHeader
+      <WorkArtifactList
+        artifacts={artifacts}
         readOnly={readOnly}
-        isManager={isManager}
+        isStale={view.isStale}
         isRefreshing={view.isRefreshing}
+        onRetry={view.replace}
         onCreate={open.create}
+        onSelect={open.select}
       />
-      <StaleRegion stale={view.isStale} onRetry={view.replace}>
-        <WorkArtifactList artifacts={artifacts} readOnly={readOnly} onSelect={open.select} />
-      </StaleRegion>
       <SectionDeviceDrafts
         code={code}
         failure={failure}
@@ -136,7 +135,7 @@ export function WorkArtifactsSection({
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 
@@ -231,89 +230,76 @@ function useWorkArtifactsLiveView(
   });
 }
 
-function WorkArtifactsSectionHeader({
-  readOnly,
-  isManager,
-  isRefreshing,
-  onCreate,
-}: {
-  readOnly: boolean;
-  isManager: boolean;
-  isRefreshing: boolean;
-  onCreate: () => void;
-}) {
-  // A click on server HTML is lost: the dialog opens only once React owns the button.
-  const hydrated = useHydrated();
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        {/* In the icon's place: a sign with room of its own would move „Neu“ or the sections below. */}
-        <div className="flex items-center gap-1.5 text-muted-foreground">
-          {isRefreshing ? (
-            <InlinePending active label="Arbeitsnachweise werden aktualisiert" />
-          ) : (
-            <ClipboardList className="size-4" />
-          )}
-          <SectionTitle>Arbeitsnachweise</SectionTitle>
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Bautagebuch, Arbeitsbericht, Aufmaß, Mangel und Regiearbeit versionssicher erfassen.
-        </p>
-      </div>
-      {!readOnly && (
-        <Button size="sm" variant={isManager ? 'default' : 'outline'} disabled={!hydrated} onClick={onCreate}>
-          <Plus className="size-4" />
-          Neu
-        </Button>
-      )}
-    </div>
-  );
-}
-
+/** The saved proofs under their heading; a stale list keeps „Neu“ usable. */
 function WorkArtifactList({
   artifacts,
   readOnly,
+  isStale,
+  isRefreshing,
+  onRetry,
+  onCreate,
   onSelect,
 }: {
   artifacts: WorkArtifactSummary[];
   readOnly: boolean;
+  isStale: boolean;
+  isRefreshing: boolean;
+  onRetry: () => Promise<unknown>;
+  onCreate: () => void;
   onSelect: (artifactId: string) => void;
 }) {
+  // A click on server HTML is lost: the dialog opens only once React owns the button.
   const hydrated = useHydrated();
-  return artifacts.length === 0 ? (
-    <EmptyState
-      size="compact"
-      className="mt-4"
-      title="Noch keine Arbeitsnachweise erfasst."
-      reason="Vor Ort hat noch niemand einen Nachweis angelegt."
-      nextStep={
-        readOnly
-          ? 'Nachweise vom Einsatz erscheinen hier, sobald sie erfasst sind.'
-          : 'Halte Bericht, Aufmaß oder Mangel über „Neu“ fest.'
-      }
-    />
-  ) : (
-    <div className="mt-4 divide-y rounded-md border">
-      {artifacts.map((artifact) => (
-        <PlainButton
-          key={artifact.id}
-          type="button"
-          data-artifact-id={artifact.id}
-          disabled={!hydrated}
-          onClick={() => onSelect(artifact.id)}
-          className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-hover"
-        >
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{artifact.currentRevision.title}</p>
-            <p className="text-xs text-muted-foreground">
-              {WORK_ARTIFACT_KIND_LABELS[artifact.kind]} · Version {artifact.currentRevision.revision_number}
-            </p>
-          </div>
-          <StatusPill domain="artifact" state={artifact.status}>
-            {WORK_ARTIFACT_STATUS_LABELS[artifact.status]}
-          </StatusPill>
-        </PlainButton>
-      ))}
-    </div>
+  const list =
+    artifacts.length === 0 ? (
+      <EmptyState
+        size="compact"
+        title="Noch keine Arbeitsnachweise erfasst."
+        reason="Vor Ort hat noch niemand einen Nachweis angelegt."
+        nextStep={
+          readOnly
+            ? 'Nachweise vom Einsatz erscheinen hier, sobald sie erfasst sind.'
+            : 'Halte Bericht, Aufmaß oder Mangel über „Neu“ fest.'
+        }
+      />
+    ) : (
+      <div className="divide-y">
+        {artifacts.map((artifact) => (
+          <PlainButton
+            key={artifact.id}
+            type="button"
+            data-artifact-id={artifact.id}
+            disabled={!hydrated}
+            onClick={() => onSelect(artifact.id)}
+            className="flex min-h-14 w-full items-center gap-3 py-2 text-left hover:bg-hover"
+          >
+            <KindIcon action={FileText} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{artifact.currentRevision.title}</span>
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <StatusPill domain="artifact" state={artifact.status}>
+                  {WORK_ARTIFACT_STATUS_LABELS[artifact.status]}
+                </StatusPill>
+                {WORK_ARTIFACT_KIND_LABELS[artifact.kind]} · Version{' '}
+                {artifact.currentRevision.revision_number}
+              </span>
+            </span>
+            <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          </PlainButton>
+        ))}
+      </div>
+    );
+  return (
+    <section aria-label="Arbeitsnachweise">
+      <JobSectionHeading
+        title="Arbeitsnachweise"
+        count={artifacts.length}
+        refreshing={isRefreshing && 'Arbeitsnachweise werden aktualisiert'}
+        action={readOnly ? undefined : { label: 'Neu', icon: Plus, disabled: !hydrated, onClick: onCreate }}
+      />
+      <StaleRegion stale={isStale} onRetry={onRetry}>
+        {list}
+      </StaleRegion>
+    </section>
   );
 }

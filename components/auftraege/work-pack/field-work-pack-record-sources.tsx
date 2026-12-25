@@ -1,4 +1,4 @@
-import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
+import { JobFilesSection } from '@/components/auftraege/work-pack/job-files-section';
 import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
 import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-artifacts-section';
 import { FieldWorkPackSource } from '@/components/auftraege/work-pack/field-work-pack-source';
@@ -107,17 +107,7 @@ function FieldWorkPackDocumentsSource({ job, data }: Omit<FieldWorkPackRecordPro
       description="Dokumente und Bilder konnten nicht geladen werden. Ein fehlgeschlagener Abruf wird nicht als leere Ablage angezeigt."
     >
       {documentsResult.success ? (
-        <ContextualDocumentsSection
-          title="Dokumente & Bilder"
-          description="Dateien zu diesem Auftrag ansehen oder direkt vom Einsatz hochladen."
-          documents={documents}
-          documentTarget={{ kind: 'job', jobId: job.id }}
-          contextLabel={job.title}
-          canUpload={!readOnly}
-          canManage={false}
-          emphasizeUpload={false}
-          keepUploadedDocumentsVisible
-        />
+        <JobFilesSection jobId={job.id} documents={documents} readOnly={readOnly} />
       ) : null}
     </FieldWorkPackSource>
   );

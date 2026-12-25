@@ -1,0 +1,157 @@
+'use client';
+
+import { Camera, Upload } from 'lucide-react';
+import { useRef, useState, type ReactElement } from 'react';
+
+import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
+import { PhotoGrid } from '@/components/shared/photo-grid';
+import { EmptyState } from '@/components/ui/empty-state';
+import type { OrganizationDocument } from '@/lib/documents/types';
+import { cn } from '@/lib/utils';
+import { ContextualDocumentsEmptyState } from '@/components/dokumente/contextual-documents-empty-state';
+import { CONTEXTUAL_DOCUMENTS_FRAME_CLASS } from '@/components/dokumente/contextual-documents-layout';
+import {
+  ContextualDocumentList,
+  documentDialogIntent,
+  documentFacts,
+  documentFocus,
+  DocumentReadDialogs,
+  isPhoto,
+  useDocumentDialogWaits,
+} from '@/components/dokumente/contextual-documents-section';
+import {
+  useContextualDocumentsSectionState,
+  type ContextualDocumentsSectionState,
+} from '@/components/dokumente/contextual-documents-section-state';
+import { DocumentFileInput } from '@/components/dokumente/contextual-documents-toolbar';
+
+type FileListInput = {
+  section: ContextualDocumentsSectionState;
+  documents: OrganizationDocument[];
+  canUpload: boolean;
+  isRowBusy: (documentId: string) => boolean;
+};
+
+/** A phone's file ending says nothing on a tile. „Bad 1.01“ is no ending but a name the office gave. */
+const PHOTO_ENDING = /(?<=.)\.(?:avif|bmp|gif|hei[cf]|jpe?g|png|webp)$/i;
+
+function photoTiles({ section, documents, canUpload, isRowBusy }: FileListInput): ReactElement {
+  if (documents.length === 0)
+    return (
+      <EmptyState
+        size="compact"
+        title="Noch keine Fotos vorhanden."
+        reason="Hier hat noch niemand ein Foto abgelegt."
+        nextStep={
+          canUpload ? 'Nimm über „Foto“ das erste auf.' : 'Sobald Fotos vorhanden sind, erscheinen sie hier.'
+        }
+      />
+    );
+  const photos = documents.map((photo, index) => ({
+    id: photo.id,
+    label: photo.displayName.replace(PHOTO_ENDING, ''),
+    name: `${photo.displayName}, ${documentFacts(photo)}`,
+    pending: isRowBusy(photo.id),
+    onOpen: () => section.setViewerDocument(photo),
+    ...documentFocus(documents, index),
+  }));
+  return <PhotoGrid photos={photos} />;
+}
+
+function otherFiles({ section, documents, canUpload, isRowBusy }: FileListInput): ReactElement {
+  return documents.length === 0 ? (
+    <ContextualDocumentsEmptyState canUpload={canUpload} canAttach={false} context={section.context} />
+  ) : (
+    <ContextualDocumentList documents={documents} isBusy={isRowBusy} rowProps={section.rowProps} />
+  );
+}
+
+type JobFilesSectionProps = {
+  jobId: string;
+  documents: OrganizationDocument[];
+  /** The work is closed: its files stay readable, and no new one is taken. */
+  readOnly: boolean;
+};
+
+/**
+ * The files of a job as the field worker needs them: the photos as tiles with the camera beside them,
+ * then every other file. Both buttons lead to the same upload dialog.
+ */
+export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionProps): ReactElement {
+  const canUpload = !readOnly;
+  const documentTarget = { kind: 'job', jobId } as const;
+  const section = useContextualDocumentsSectionState({
+    documents,
+    jobDocumentGroups: [],
+    documentTarget,
+    canUpload,
+    canManage: false,
+    keepUploadedDocumentsVisible: true,
+  });
+  const { displayedDocuments, uploads } = section;
+  const cameraRef = useRef<HTMLInputElement>(null);
+  // The button that shows the wait while the upload dialog downloads.
+  const [chosenWith, setChosenWith] = useState<'camera' | 'files'>('files');
+  const { uploadWaiting, isRowBusy } = useDocumentDialogWaits(section);
+  const photos = displayedDocuments.filter(isPhoto);
+  const others = displayedDocuments.filter((document) => !isPhoto(document));
+
+  /** One heading's button and the unseen file control behind it. */
+  const chooser = (source: 'camera' | 'files') => {
+    const inputRef = source === 'camera' ? cameraRef : uploads.fileInputRef;
+    return {
+      step: { pending: uploadWaiting && chosenWith === source, onClick: () => inputRef.current?.click() },
+      input: (
+        <DocumentFileInput
+          camera={source === 'camera'}
+          inputRef={inputRef}
+          onFilesSelected={(files) => {
+            setChosenWith(source);
+            uploads.handleUpload(files);
+          }}
+        />
+      ),
+    };
+  };
+  const camera = chooser('camera');
+  const picker = chooser('files');
+
+  return (
+    <div
+      role="region"
+      aria-label="Dokumente & Bilder"
+      data-testid="contextual-documents-section"
+      className={cn(
+        CONTEXTUAL_DOCUMENTS_FRAME_CLASS,
+        'grid gap-6',
+        section.isDragActive && 'border-primary-text bg-panel',
+      )}
+      onDragOver={section.handleDragOver}
+      onDragLeave={() => section.setIsDragActive(false)}
+      onDrop={section.handleDrop}
+      {...documentDialogIntent({ canUpload, canManage: false, canAttach: false })}
+    >
+      <section aria-label="Fotos" className="min-w-0" data-focus-return="job-photos">
+        <JobSectionHeading
+          title="Fotos"
+          focusKey="job-photos"
+          count={photos.length}
+          action={canUpload ? { label: 'Foto', icon: Camera, ...camera.step } : undefined}
+        />
+        {photoTiles({ section, documents: photos, canUpload, isRowBusy })}
+      </section>
+      <section aria-label="Dokumente" className="min-w-0" data-focus-return="job-documents">
+        <JobSectionHeading
+          title="Dokumente"
+          focusKey="job-documents"
+          count={others.length}
+          action={canUpload ? { label: 'Hochladen', icon: Upload, ...picker.step } : undefined}
+        />
+        {otherFiles({ section, documents: others, canUpload, isRowBusy })}
+      </section>
+      {canUpload && camera.input}
+      {canUpload && picker.input}
+      <DocumentReadDialogs section={section} documentTarget={documentTarget} />
+    </div>
+  );
+}
