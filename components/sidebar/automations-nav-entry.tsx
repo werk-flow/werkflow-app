@@ -13,5 +13,6 @@ export function automationsNavEntry(organizationIds: readonly string[]): ServerN
     group: 'Start',
     icon: <Workflow className="size-4.5" />,
     organizationIds,
+    officeOnly: true,
   };
 }

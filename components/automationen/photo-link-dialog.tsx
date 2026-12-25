@@ -30,6 +30,7 @@ export type PhotoLinkStep =
   | ({ kind: 'issued' } & Issued);
 
 const NAME_FIELD = 'photo-link-name';
+const PHONE_FIELD = 'photo-link-phone';
 
 async function issued(request: Promise<IssueAnswer>): Promise<IssuedPhotoLink | string> {
   const answer = await request.catch(() => ({ success: false, error: 'unexpected_error' }) as const);
@@ -68,6 +69,7 @@ function useNewCustomer(organizationId: string, onIssued: (issued: Issued) => vo
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = useServerAction((input: CreatePhotoCaseInput) => issued(createPhotoCase(input)));
   const nameError = customer.name.trim() ? undefined : 'Bitte gib einen Namen ein.';
+  const phoneError = PHONE_KIND.normalize(customer.phone).invalid;
   return {
     customer,
     change: (changes: Partial<typeof customer>) => {
@@ -75,13 +77,14 @@ function useNewCustomer(organizationId: string, onIssued: (issued: Issued) => vo
       setAttemptKey(crypto.randomUUID());
     },
     nameError: attempted ? nameError : undefined,
+    phoneError: attempted ? phoneError : undefined,
     error,
     isPending,
     submit: async (event: FormEvent) => {
       event.preventDefault();
       setAttempted(true);
-      if (nameError) {
-        focusFirstInvalidField({ [NAME_FIELD]: nameError });
+      if (nameError || phoneError) {
+        focusFirstInvalidField({ [NAME_FIELD]: nameError, [PHONE_FIELD]: phoneError });
         return;
       }
       setError(null);
@@ -141,6 +144,8 @@ export function NewPhotoLinkDialog({
                   <Field
                     density="form"
                     label="Handynummer"
+                    htmlFor={PHONE_FIELD}
+                    error={form.phoneError}
                     description="Damit öffnen WhatsApp und SMS gleich beim richtigen Kunden."
                   >
                     <Input

@@ -128,16 +128,18 @@ begin
 end;
 $$;
 
--- A repeat under the same key adds its own link and code to the same case.
+-- A repeat under the same key is a further link for the same case: the reminder counts from it.
+update public.photo_cases set link_issued_at = now() - interval '3 days'
+where id = (select id from ids) and organization_id = '12760000-0000-4000-8000-000000000010';
 select pg_temp.create_case('12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000010',
   '12760000-0000-4000-8000-000000000101', '  Erika Beispiel ', 'repeat');
 do $$
 begin
-  if (select count(*) from public.photo_cases photo_case
-      where photo_case.organization_id = '12760000-0000-4000-8000-000000000010') <> 1
+  if (select array_agg(photo_case.link_issued_at) from public.photo_cases photo_case
+      where photo_case.organization_id = '12760000-0000-4000-8000-000000000010') is distinct from array[now()]
     or (select count(*) from public.photo_case_tokens token
       where token.organization_id = '12760000-0000-4000-8000-000000000010' and token.case_id = (select id from ids)) <> 4 then
-    raise exception 'a repeated creation made a second case or no usable link';
+    raise exception 'a repeated creation made a second case, no usable link or kept the old reminder time';
   end if;
 end;
 $$;
@@ -210,6 +212,9 @@ where id = (select id from ids) and organization_id = '12760000-0000-4000-8000-0
 select pg_temp.expect_refusal('a further link on a sent case',
   $sql$select public.issue_photo_case_link('12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000010',
     (select id from ids), pg_temp.hash('late'), pg_temp.hash('late-code'))$sql$, 'photo_case_received');
+select pg_temp.expect_refusal('a repeated creation of a sent case',
+  $sql$select pg_temp.create_case('12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000010',
+    '12760000-0000-4000-8000-000000000101', '  Erika Beispiel ', 'lateRepeat')$sql$, 'photo_case_received');
 select pg_temp.expect_refusal('the deletion of a case with an Anfrage',
   $sql$select public.delete_photo_case('12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000010',
     (select id from ids))$sql$, 'photo_case_has_request');

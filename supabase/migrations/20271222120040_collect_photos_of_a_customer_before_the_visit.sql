@@ -113,8 +113,8 @@ revoke all on function app_private.add_photo_case_tokens(uuid, uuid, text, text)
 grant execute on function app_private.add_photo_case_tokens(uuid, uuid, text, text) to service_role;
 
 -- A customer's case with its first link and code. The server cannot show a link twice, because only its hash is
--- stored: a repeat under the same key adds this call's link and code to the case the first call made.
--- Refusals: invalid_input, not_authorized, automation_not_released, attempt_changed, photo_case_not_found.
+-- stored: a repeat under the same key is a further link for the case the first call made.
+-- Refusals: invalid_input, attempt_changed, and those of issue_photo_case_link.
 create function public.create_photo_case(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -132,16 +132,15 @@ begin
   perform app_private.require_photo_case_actor(p_organization_id, p_actor_id);
   v_first := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'create_photo_case',
     jsonb_build_object('customerName', p_customer_name, 'customerPhone', p_customer_phone));
-  if v_first then
-    insert into public.photo_cases (organization_id, customer_name, customer_phone, attempt_key, created_by)
-    values (p_organization_id, btrim(p_customer_name), nullif(btrim(p_customer_phone), ''), p_attempt_key, p_actor_id)
-    returning id into v_case_id;
-  else
+  if not v_first then
     select photo_case.id into v_case_id from public.photo_cases photo_case
-    where photo_case.organization_id = p_organization_id and photo_case.attempt_key = p_attempt_key
-    for update;
-    if not found then raise exception 'photo_case_not_found'; end if;
+    where photo_case.organization_id = p_organization_id and photo_case.attempt_key = p_attempt_key;
+    perform public.issue_photo_case_link(p_actor_id, p_organization_id, v_case_id, p_link_hash, p_code_hash);
+    return;
   end if;
+  insert into public.photo_cases (organization_id, customer_name, customer_phone, attempt_key, created_by)
+  values (p_organization_id, btrim(p_customer_name), nullif(btrim(p_customer_phone), ''), p_attempt_key, p_actor_id)
+  returning id into v_case_id;
   perform app_private.add_photo_case_tokens(p_organization_id, v_case_id, p_link_hash, p_code_hash);
 end;
 $$;

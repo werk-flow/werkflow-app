@@ -23,7 +23,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export async function releaseAutomations(organizationId: string): Promise<void> {
   await createAdminClient()
     .from('automation_releases')
-    .upsert({ organization_id: organizationId })
+    // The service role may add a release, never change one.
+    .upsert({ organization_id: organizationId }, { ignoreDuplicates: true })
     .throwOnError();
 }
 

@@ -60,11 +60,15 @@ test('„Neuer Link“ keeps a refused name and number, then offers the finished
   await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
   await expect(form.getByText('Bitte gib einen Namen ein.')).toBeVisible();
   await form.getByRole('textbox', { name: 'Name' }).fill('Erika Beispiel');
+  // A number nobody can be reached at is no recipient: the form keeps it and says so.
+  await form.getByRole('textbox', { name: 'Handynummer' }).fill('01');
+  await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
+  await expect(form.getByText('Die Telefonnummer ist zu kurz. Prüf sie bitte noch mal.')).toBeVisible();
   await form.getByRole('textbox', { name: 'Handynummer' }).fill('0170/5550109');
   await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
   await expectHeldWrite(page, 'create');
   await answerHeldWrite(page, 'too_many_attempts');
-  await expect(form.getByRole('alert')).toContainText('Morgen geht es weiter.');
+  await expect(form.getByRole('alert')).toContainText('in 24 Stunden 500 Links erstellt');
   await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('Erika Beispiel');
   await form.getByRole('button', { name: 'Link erstellen', exact: true }).click();
   await expectHeldWrite(page, 'create', 'create');
