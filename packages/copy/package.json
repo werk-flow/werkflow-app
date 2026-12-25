@@ -6,6 +6,7 @@
   "sideEffects": false,
   "exports": {
     "./action-messages": "./src/action-messages.ts",
+    "./clock-actions": "./src/clock-actions.ts",
     "./field-sync": "./src/field-sync.ts"
   },
   "dependencies": {
