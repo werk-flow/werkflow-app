@@ -43,7 +43,7 @@ const noChange = () => undefined;
  * It listens to the click, which a label's press and the space bar also send. A press before the page is
  * hydrated has already flipped the box when React takes it over, so React sees no change and drops it.
  */
-function RowCheckbox({
+function ChecklistCheckbox({
   checked,
   disabled,
   onTick,
@@ -88,4 +88,4 @@ function RowCheckbox({
   );
 }
 
-export { Checkbox, RowCheckbox };
+export { Checkbox, ChecklistCheckbox };

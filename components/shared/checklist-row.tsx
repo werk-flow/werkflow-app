@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 
-import { RowCheckbox } from '@/components/ui/checkbox';
+import { ChecklistCheckbox } from '@/components/ui/checkbox';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { cn } from '@/lib/utils';
 
@@ -36,7 +36,7 @@ export function ChecklistRow({ tick, editor, children, ...props }: ChecklistRowP
       <Line className={LINE_CLASS}>
         <Target className="relative shrink-0">
           {editor && <span className="absolute left-1/2 top-1/2 size-11 -translate-x-1/2 -translate-y-1/2" />}
-          <RowCheckbox
+          <ChecklistCheckbox
             checked={tick?.checked ?? false}
             disabled={!tick || tick.readOnly}
             aria-hidden={!tick}
