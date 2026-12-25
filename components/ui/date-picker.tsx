@@ -28,6 +28,8 @@ interface DatePickerProps {
   // field-specific accessible name instead of the generic "Datum".
   id?: string;
   ariaLabel?: string;
+  /** The id of the form this field belongs to when it stands outside it, such as in a table cell. */
+  form?: string;
 }
 
 type DateSegment = (typeof DATE_SEGMENTS)[number];
@@ -148,6 +150,7 @@ export function DatePicker({
   size,
   id,
   ariaLabel,
+  form,
 }: DatePickerProps) {
   const field = useFieldContext();
   const {
@@ -190,6 +193,7 @@ export function DatePicker({
       aria-disabled={disabled || undefined}
       data-invalid={field?.invalid || undefined}
       data-active={isFocused || undefined}
+      data-form={form}
       tabIndex={disabled ? -1 : 0}
       onFocus={handleFocus}
       onBlur={handleBlur}
