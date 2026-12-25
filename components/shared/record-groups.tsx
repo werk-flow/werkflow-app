@@ -26,7 +26,8 @@ export type RecordGroups = {
 
 type LoadingStep = {
   action?: RecordLabel;
-  detail?: boolean;
+  /** The sentence itself where it is known, so every line it takes keeps its room. */
+  detail?: boolean | string;
   secondary?: readonly RecordLabel[];
   /** On a phone the action and its answer stand below the page's scroll region, in reach along a long form. */
   docked?: boolean;
@@ -70,6 +71,10 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
           {step.detail &&
             (ready ? (
               <div className="mt-0.5 text-action text-muted-foreground">{step.detail}</div>
+            ) : typeof step.detail === 'string' ? (
+              <Skeleton className="mt-0.5 text-action">
+                <span className="invisible">{step.detail}</span>
+              </Skeleton>
             ) : (
               <div className="mt-0.5 flex h-5 items-center">
                 <Skeleton className="h-3 w-full" />
