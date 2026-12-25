@@ -20,6 +20,7 @@ type GroupedNav = {
 };
 /** The button that opens the grouped list, inside the settings frame. */
 export const AreaPickerContext = createContext<ReactElement | null>(null);
+const PICKER = Symbol('picker');
 /** The picker's box beside the strip. */
 export const AREA_PICKER_CLASS = '-my-1 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-md';
 
@@ -55,8 +56,13 @@ const mounted: { pathname: string | null; strip: HTMLElement | null; title: HTML
   strip: null,
   title: null,
 };
-/** The strip's place and focus in the navigation that just left, for the one that replaces it in the same commit. */
-let leftStrip: { pathname: string; scroll: number; focused: boolean } | null = null;
+/** What the navigation that just left hands to the one that replaces it in the same commit. */
+let leftStrip: {
+  pathname: string;
+  scroll: number;
+  /** The control with the focus: a link's address, or the button that opens the sheet. */
+  focused: string | typeof PICKER | null;
+} | null = null;
 
 // The new route and the sheet's close can finish in either order. Focus
 // only once the destination is current and the closing layer has let go.
@@ -74,6 +80,17 @@ export function focusDestination(href: string | null) {
   title.tabIndex = -1;
   // The page keeps its scroll position across routes: focus also brings the new title into view.
   title.focus();
+}
+
+function focusedControl(): string | typeof PICKER | null {
+  const active = document.activeElement;
+  if (!active || !mounted.strip) return null;
+  if (active === mounted.strip.nextElementSibling) return PICKER;
+  return mounted.strip.contains(active) ? active.getAttribute('href') : null;
+}
+
+function linkTo(strip: HTMLElement | null, href: string): HTMLElement | null {
+  return strip?.querySelector<HTMLElement>(`a[href="${CSS.escape(href)}"]`) ?? null;
 }
 
 /** The sheet closed without a choice. The button that opened it can be gone or on a page that is hidden by now. */
@@ -98,8 +115,7 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
     focusDestination(destination === pathname ? destination : null);
     const links = strip.current?.querySelector('a')?.parentElement;
     return () => {
-      const focused = links?.contains(document.activeElement) ?? false;
-      leftStrip = links ? { pathname, scroll: links.scrollLeft, focused } : null;
+      leftStrip = links ? { pathname, scroll: links.scrollLeft, focused: focusedControl() } : null;
       mounted.pathname = null;
       // A loading screen's title goes with it: the page that replaces it in this commit takes the focus.
       if (mounted.title && document.activeElement === mounted.title) destination = pathname;
@@ -115,7 +131,9 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
   useLayoutEffect(() => {
     const link = strip.current?.querySelector<HTMLAnchorElement>('[aria-current]') ?? null;
     if (leftStrip && link?.parentElement) link.parentElement.scrollLeft = leftStrip.scroll;
-    if (leftStrip?.focused) link?.focus({ preventScroll: true });
+    if (leftStrip?.focused === PICKER) focusPicker();
+    else if (leftStrip?.focused)
+      (linkTo(strip.current, leftStrip.focused) ?? link)?.focus({ preventScroll: true });
     return keepInStrip(link, leftStrip?.pathname === pathname);
   }, [pathname, items]);
   return (
