@@ -59,6 +59,8 @@ mock.module('@/lib/supabase/admin', () => ({
               'personnel_onboarding_requirements!personnel_onboarding_requirements_employee_org_fkey',
             ),
           );
+          // A missing embed reads as "not released", so without this line the entry could vanish unnoticed.
+          assert.ok(selection.includes('automation_releases (organization_id)'));
           return query;
         },
         eq: (...args: unknown[]) => {
