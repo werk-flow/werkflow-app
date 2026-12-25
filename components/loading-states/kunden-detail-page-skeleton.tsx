@@ -1,14 +1,13 @@
 'use client';
 
-import { Pencil, Phone, Plus, Navigation, ReceiptText } from 'lucide-react';
-import type { ComponentProps, ReactElement } from 'react';
+import { Pencil, Phone, Plus, Navigation, ReceiptText, type LucideIcon } from 'lucide-react';
+import type { ReactElement } from 'react';
 
 import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { RecordPage } from '@/components/shared/record-page';
 import { RecordRow } from '@/components/shared/record-rows';
-import { Section } from '@/components/shared/section';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -16,24 +15,17 @@ import {
   resolveVisibleAuftraegeColumns,
 } from '@/lib/jobs/auftraege-table-columns';
 
-const noop = () => undefined;
-const ADD = { label: 'Hinzufügen', icon: Plus, onClick: noop };
-const CHANGE = { label: 'Ändern', icon: Pencil, onClick: noop };
+const ADD = { label: 'Hinzufügen', icon: Plus, loading: true } as const;
+const CHANGE = { label: 'Ändern', icon: Pencil, loading: true } as const;
 
-/** A section whose heading, action included, holds its place as bars. */
+/** Every section here is on each customer's page, so its real heading stands while its content loads. */
 function loadingGroup(
   id: string,
   title: string,
   skeleton: ReactElement,
-  options: Pick<ComponentProps<typeof Section>, 'density' | 'action'> = {},
+  options: { density?: 'fact'; action?: { label: string; icon: LucideIcon; loading: true } } = {},
 ) {
-  return {
-    id,
-    state: {
-      kind: 'loading',
-      skeleton: <Section title={title} {...options} state={{ kind: 'loading', skeleton }} />,
-    } as const,
-  };
+  return { id, title, ...options, state: { kind: 'loading', skeleton } as const };
 }
 
 /** A name, a role and the lines under it: one contact or one site. */
@@ -143,8 +135,8 @@ export function KundenDetailPageSkeleton() {
             loadingFacts([
               'Name',
               'Typ',
-              'Kundennummer',
-              'Kundennummer im Altsystem',
+              'Kundennr.',
+              'Kundennr. im Altsystem',
               'Telefon',
               'E-Mail',
               'Adresse',
