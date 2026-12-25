@@ -197,7 +197,7 @@ export const DIALOG_INVENTORY = {
   'components/anfragen/edit-request-dialog.tsx#EditRequestDialog|Anfrage bearbeiten': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.edit' }],
   },
-  'components/anfragen/request-detail-content.tsx#RequestDetailContent|Kunden zuordnen': {
+  'components/anfragen/match-request-dialog.tsx#MatchRequestDialog|Kunden zuordnen': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.assign-customer' }],
   },
   'components/arbeitsvorlagen/apply-work-template-card.tsx#ApplyWorkTemplateCard|Arbeitsvorlage anwenden': {

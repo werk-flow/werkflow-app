@@ -1,15 +1,15 @@
 'use client';
 
-import { formatBerlinDateTime as formatDateTime } from '@/lib/utils';
-import { REQUEST_CATEGORY_LABELS, REQUEST_SOURCE_LABELS, type ClientRequest } from '@/lib/requests/types';
-import { Section } from '@/components/shared/section';
+import { MetadataSection } from '@/components/shared/metadata-section';
 import { TextLink } from '@/components/ui/text-link';
+import type { WorkBillingParties } from '@/lib/billing-parties/types';
+import { REQUEST_CATEGORY_LABELS, REQUEST_SOURCE_LABELS, type ClientRequest } from '@/lib/requests/types';
+import { formatBerlinDateTime as formatDateTime } from '@/lib/utils';
 import { CallbackOverdueBadge } from './request-badges';
-import { useCallbackOverdue } from './use-callback-overdue';
 // Static: a dynamic chunk would hold the page's hydration, and a press on a
 // header action right after the page opens would get lost.
-import { RequestBillingRows } from './request-billing-rows';
-import type { WorkBillingParties } from '@/lib/billing-parties/types';
+import { useRequestBilling } from './request-billing-rows';
+import { useCallbackOverdue } from './use-callback-overdue';
 
 interface RequestFactsCardProps {
   request: ClientRequest;
@@ -24,6 +24,7 @@ interface RequestFactsCardProps {
   isEditable: boolean;
 }
 
+/** Who answers for the request, by when, who pays, and how it came in. */
 export function RequestFactsCard({
   request,
   assigneeName,
@@ -33,62 +34,49 @@ export function RequestFactsCard({
   isEditable,
 }: RequestFactsCardProps) {
   const isOverdue = useCallbackOverdue([request])(request, callbackOverdue);
+  const billing = useRequestBilling({
+    requestId: request.id,
+    clientId: request.clientId,
+    initialParties: billingParties,
+    isEditable,
+  });
   return (
     <>
-      <dl className="space-y-1.5 text-sm">
-        <div className="flex gap-2">
-          <dt className="w-28 shrink-0 text-muted-foreground">Zuständig</dt>
-          <dd>{assigneeName || '—'}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-28 shrink-0 text-muted-foreground">Rückruf bis</dt>
-          <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {request.callbackDueAt ? formatDateTime(request.callbackDueAt) : '—'}
-            {isOverdue && <CallbackOverdueBadge />}
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-28 shrink-0 text-muted-foreground">Anlage</dt>
-          <dd className="min-w-0">
-            {equipment ? (
+      <MetadataSection
+        variant="compact"
+        isEditable={false}
+        fields={[
+          { label: 'Zuständig', value: assigneeName },
+          {
+            label: 'Rückruf bis',
+            value: request.callbackDueAt && (
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {formatDateTime(request.callbackDueAt)}
+                {isOverdue && <CallbackOverdueBadge />}
+              </span>
+            ),
+          },
+          {
+            label: 'Anlage',
+            value: equipment && (
               <TextLink href={`/service/anlagen/${encodeURIComponent(equipment.equipmentNumber)}`}>
                 {equipment.label}
               </TextLink>
-            ) : (
-              '—'
-            )}
-          </dd>
-        </div>
-        <RequestBillingRows
-          requestId={request.id}
-          clientId={request.clientId}
-          initialParties={billingParties}
-          isEditable={isEditable}
-        />
-        <div className="flex gap-2">
-          <dt className="w-28 shrink-0 text-muted-foreground">Kategorie</dt>
-          <dd>{REQUEST_CATEGORY_LABELS[request.category]}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-28 shrink-0 text-muted-foreground">Eingang über</dt>
-          <dd>{REQUEST_SOURCE_LABELS[request.source]}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-28 shrink-0 text-muted-foreground">Eingegangen</dt>
-          <dd>{formatDateTime(request.receivedAt)}</dd>
-        </div>
-      </dl>
-      {request.details && (
-        <div className="mt-3 border-t pt-3">
-          <Section
-            title="Beschreibung"
-            state={{
-              kind: 'ready',
-              content: <p className="whitespace-pre-wrap text-sm">{request.details}</p>,
-            }}
-          />
-        </div>
-      )}
+            ),
+          },
+          ...billing.fields,
+          { label: 'Kategorie', value: REQUEST_CATEGORY_LABELS[request.category] },
+          { label: 'Eingang über', value: REQUEST_SOURCE_LABELS[request.source] },
+          { label: 'Eingegangen', value: formatDateTime(request.receivedAt) },
+        ]}
+      />
+      {billing.notice}
+      {billing.dialog}
     </>
   );
+}
+
+/** The description keeps the lines the office wrote. */
+export function RequestDescription({ children }: { children: string }) {
+  return <p className="max-w-prose text-sm whitespace-pre-wrap wrap-anywhere">{children}</p>;
 }

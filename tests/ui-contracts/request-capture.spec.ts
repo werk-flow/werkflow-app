@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
+import { openRequest, refreshRequest } from './request-record-page';
 
 // Every press of one opening of „Neue Anfrage erfassen“ sends the same attempt
 // key, so a retry after a lost answer returns the request the first press
@@ -59,6 +60,126 @@ test('a retry after a lost answer reuses the attempt key; the next opening gets 
   expect(keys[2]).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
   expect(keys[2]).not.toBe(firstKey);
 });
+
+// A refresh that fails keeps the last request on screen, so an open dialog and
+// what was typed there outlive it (werk-flow/werkflow-planning#1006).
+test('a failed refresh keeps the request, its open dialog and the typed text', async ({ page }) => {
+  await openRequest(page);
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  const summary = page.getByRole('dialog').getByLabel('Anliegen');
+  await summary.fill('Heizung und Warmwasser fallen aus');
+
+  await refreshRequest(page, 'failed');
+  await expect(summary).toHaveValue('Heizung und Warmwasser fallen aus');
+  await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
+
+  await expect(
+    page.getByRole('main').getByText('Die Anfrage konnte nicht aktualisiert werden'),
+  ).toBeVisible();
+  // The outdated request offers no new change until its retry has read it again.
+  await expect(page.getByRole('heading', { name: 'Heizung fällt aus' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Umwandeln' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Bearbeiten' })).toBeDisabled();
+  await page.evaluate(() => {
+    window.uiContractRequestRead = 'caller';
+  });
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(page.getByRole('main').getByText('Die Anfrage konnte nicht aktualisiert werden')).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole('button', { name: 'Umwandeln' })).toBeEnabled();
+});
+
+test('a region that fails to refresh keeps its last answer and says so', async ({ page }) => {
+  await openRequest(page);
+  await refreshRequest(page, 'regions-failed');
+  await expect(
+    page.getByRole('main').getByText('Ein Teil der Anfrage konnte nicht aktualisiert werden'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText('Der Verlauf der Anfrage konnte nicht geladen werden'),
+  ).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Verlauf' })).toContainText('Erika Musterfrau');
+  await expect(page.getByRole('button', { name: 'Umwandeln' })).toBeEnabled();
+});
+
+test('a new customer after a lost answer keeps the attempt key, also across refreshes', async ({ page }) => {
+  await openRequest(page);
+  const create = page.getByRole('button', { name: 'Als neuen Kunden anlegen' });
+  await create.click();
+  const [firstKey] = await heldSaveKeys(page, 1);
+  expect(firstKey).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
+  await answerHeldWrite(page, 'lost');
+  await expect(page.getByRole('main').getByText('Der Kunde konnte nicht angelegt werden.')).toBeVisible();
+
+  await refreshRequest(page, 'failed');
+  await expect(create).toBeDisabled();
+  await refreshRequest(page, 'caller');
+  await create.click();
+  expect(await heldSaveKeys(page, 2)).toEqual([firstKey, firstKey]);
+  await page.evaluate(() => {
+    window.uiContractRequestRead = 'customer';
+  });
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('link', { name: 'Familie Imhof' })).toHaveAttribute(
+    'href',
+    '/kunden/contract-client',
+  );
+});
+
+test('a status change whose answer is lost returns to the old status and says so', async ({ page }) => {
+  await openRequest(page);
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await page.getByRole('menuitem', { name: 'In Klärung setzen' }).click();
+  await expect(page.getByRole('main').getByText('In Klärung', { exact: true })).toBeVisible();
+  await answerHeldWrite(page, 'lost');
+  await expect(page.getByRole('main').getByText('Der Status konnte nicht geändert werden.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('In Klärung', { exact: true })).toHaveCount(0);
+});
+
+for (const width of [375, 1280, 1920]) {
+  test(`at ${width} px the request offers its next step, the caller and the way there`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openRequest(page, { stylesheet: true });
+    const call = page.getByRole('link', { name: 'Ines Imhof anrufen' });
+    const route = page.getByRole('link', { name: 'Route zu Lindenweg 4, 34260 Kaufungen öffnen' });
+    if (width === 375) {
+      await expect(call).toHaveAttribute('href', 'tel:05615550134');
+      await expect(route).toHaveAttribute('href', /^geo:0,0\?q=Lindenweg%204/);
+      await expect(call).toBeInViewport({ ratio: 1 });
+    } else {
+      await expect(call).toBeHidden();
+      await expect(route).toBeHidden();
+    }
+    // The captured number itself calls at every width.
+    await expect(page.getByRole('link', { name: '0561 555 0134' })).toHaveAttribute(
+      'href',
+      'tel:05615550134',
+    );
+    const convert = page.getByRole('button', { name: 'Umwandeln' });
+    await expect(convert).toBeInViewport({ ratio: 1 });
+    // An unmatched caller can become neither a Servicefall nor part of a customer's work yet.
+    await expect(page.getByRole('button', { name: 'Zu Arbeit hinzufügen' })).toHaveCount(0);
+
+    const customer = await page.getByRole('region', { name: 'Kunde', exact: true }).boundingBox();
+    const details = await page.getByRole('region', { name: 'Details' }).boundingBox();
+    if (!customer || !details) throw new Error('Expected both regions on screen.');
+    if (width === 375) expect(details.x).toBe(customer.x);
+    else expect(details.x).not.toBe(customer.x);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+    // On the phone every way to plan the work is as wide as the first one.
+    await refreshRequest(page, 'customer');
+    const widthOf = async (name: string) =>
+      (await page.getByRole('button', { name, exact: true }).boundingBox())?.width;
+    const first = await widthOf('Umwandeln');
+    for (const name of ['Als Servicefall übernehmen', 'Zu Arbeit hinzufügen']) {
+      await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+      if (width === 375) expect(await widthOf(name)).toBe(first);
+      else expect(await widthOf(name)).not.toBe(first);
+    }
+  });
+}
 
 for (const width of [375, 1280]) {
   test(`at ${width} px the request form keeps a failed save and its retry in view`, async ({ page }) => {

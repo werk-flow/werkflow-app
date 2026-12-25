@@ -124,6 +124,7 @@ declare global {
       | 'customer-communication'
       | 'request-capture'
       | 'request-attach'
+      | 'request-record'
       | 'global-search'
       | 'billing-parties'
       | 'sickness-record'

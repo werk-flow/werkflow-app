@@ -205,6 +205,16 @@ export async function prepareLayoutDetails(world: TestWorld): Promise<LayoutDeta
       details: 'Die bestehende Anlage soll geprüft und anschließend modernisiert werden.',
     })
     .throwOnError();
+  // Creating a request in the app writes this entry with it, so no real request lacks it.
+  await server
+    .from('client_request_events')
+    .insert({
+      organization_id: world.orgId,
+      request_id: requestId,
+      event_type: 'created',
+      created_by: world.users.admin.id,
+    })
+    .throwOnError();
   const equipment = equipmentCreateSchema.parse({
     equipmentId: randomUUID(),
     idempotencyKey: randomUUID(),
