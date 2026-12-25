@@ -231,6 +231,23 @@ test.describe('form parts', () => {
     expect(frame).toBe(20);
   });
 
+  test('a focused field stays blue under the mouse', async ({ page }) => {
+    const fields = [
+      parts(page).getByRole('textbox', { name: 'Geschätzte Dauer' }).locator('..'),
+      parts(page).getByRole('textbox', { name: 'Ein langer Name' }),
+      parts(page).getByRole('group', { name: 'Geplante Uhrzeit' }),
+    ];
+    for (const field of fields) {
+      await field.click();
+      const focused = await field.evaluate((element) => {
+        const { borderColor, boxShadow } = getComputedStyle(element);
+        return boxShadow === `${borderColor} 0px 0px 0px 1px inset`;
+      });
+      expect(await field.evaluate((element) => element.matches(':hover'))).toBe(true);
+      expect(focused).toBe(true);
+    }
+  });
+
   test('a label that wraps starts each line at the left', async ({ page }) => {
     const label = parts(page).getByText('Ein langer Name, der in zwei Zeilen umbricht');
     const lines = await label.evaluate((element) => {

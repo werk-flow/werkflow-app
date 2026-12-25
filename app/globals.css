@@ -1029,19 +1029,18 @@ body.is-dragging * {
    adds to it: 2 px red, then 2 px blue inside. Segmented fields show focus by
    their active state after pointer-submit validation, when a focused group need
    not match that selector, and a frame around a bare input, select or textarea
-   by its child (`:where` keeps that selector no stronger than the red edge). A
-   framed Textarea draws no ring of its own (the chat composer). */
+   by its child. One `:is` gives all three the strength to outrank a field's
+   hover border. A framed Textarea draws no ring of its own (the chat composer). */
 @utility focus-field {
   outline: none;
-  &:focus-visible,
-  &:has(> :where(input, select, textarea):focus-visible),
-  &[data-active='true'] {
-    border-color: var(--ring);
+  &:is(:focus-visible, :has(> :is(input, select, textarea):focus-visible), [data-active='true']) {
+    border-color: var(--field-edge, var(--ring));
     box-shadow: var(--field-focus, inset 0 0 0 1px var(--ring));
     /* A field fades its shadow; the focus shows in the first frame. */
     transition: none;
   }
   &:is(.border-destructive, [aria-invalid='true']) {
+    --field-edge: var(--destructive);
     --field-focus: inset 0 0 0 1px var(--destructive), inset 0 0 0 3px var(--ring);
     border-color: var(--destructive);
   }
