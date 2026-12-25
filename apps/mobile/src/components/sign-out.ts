@@ -6,7 +6,7 @@ export function useSignOut(leaves: () => Promise<boolean>) {
   /** `busy` is the drawn value, and two taps can both come before the next drawing. */
   const running = useRef(false);
 
-  async function signOut(): Promise<void> {
+  async function run(): Promise<void> {
     if (running.current) return;
     running.current = true;
     setBusy(true);
@@ -17,5 +17,5 @@ export function useSignOut(leaves: () => Promise<boolean>) {
       setBusy(false);
     }
   }
-  return { busy, signOut };
+  return { busy, run };
 }

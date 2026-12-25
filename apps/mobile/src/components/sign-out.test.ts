@@ -14,10 +14,10 @@ test('two taps before the next drawing are one sign-out, and after â€žAbbrechenâ
   renderToStaticMarkup(createElement(Probe));
   const [button] = drawn;
   if (!button) throw new Error('The button was not drawn.');
-  const taps = [button.signOut(), button.signOut()];
+  const taps = [button.run(), button.run()];
   expect(asked).toBe(1);
   held.resolve(false);
   await Promise.all(taps);
-  await button.signOut();
+  await button.run();
   expect(asked).toBe(2);
 });

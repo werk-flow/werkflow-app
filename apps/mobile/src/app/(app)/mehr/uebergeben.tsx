@@ -8,7 +8,7 @@ import { signOutHere } from '@/session/phone-session';
 
 /** Before a shared phone changes hands: what happens now and what the next person needs. */
 export default function UebergebenScreen() {
-  const { busy, signOut } = useSignOut(() => signOutHere(questionsBefore('handOver')));
+  const { busy, run } = useSignOut(() => signOutHere(questionsBefore('handOver')));
   return (
     <Screen testID="screen-uebergeben">
       <View style={styles.page}>
@@ -16,7 +16,7 @@ export default function UebergebenScreen() {
           Du wirst auf diesem Gerät abgemeldet. Die nächste Person braucht Netz, um sich mit ihrem eigenen
           Konto anzumelden.
         </Text>
-        <Button label="Gerät übergeben" busy={busy} onPress={() => void signOut()} />
+        <Button label="Gerät übergeben" busy={busy} onPress={() => void run()} />
       </View>
     </Screen>
   );
