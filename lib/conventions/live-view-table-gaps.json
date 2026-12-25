@@ -510,8 +510,6 @@
     "personnel_onboarding_requirements",
     "planning_dispatches",
     "planning_occurrences",
-    "time_entries",
-    "time_segments",
     "time_sessions"
   ],
   "app/(app)/auftraege/abrechnung/[targetType]/[targetId]/page.tsx": [
@@ -591,8 +589,6 @@
     "personnel_onboarding_requirements",
     "planning_dispatches",
     "planning_occurrences",
-    "time_entries",
-    "time_segments",
     "time_sessions"
   ],
   "app/(app)/auftraege/projekt/[projectNumber]/page.tsx": [
@@ -651,8 +647,6 @@
     "personnel_onboarding_requirements",
     "planning_dispatches",
     "planning_occurrences",
-    "time_entries",
-    "time_segments",
     "time_sessions"
   ],
   "app/(app)/auftraege/uebergaben/[targetType]/[targetId]/page.tsx": [
@@ -671,8 +665,6 @@
     "personnel_onboarding_requirements",
     "planning_dispatches",
     "planning_occurrences",
-    "time_entries",
-    "time_segments",
     "time_sessions"
   ],
   "app/(app)/dashboard/page.tsx": [

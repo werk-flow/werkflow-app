@@ -61,6 +61,10 @@ const HANDOVER_REALTIME_TABLES: readonly RealtimeTable[] = [
   'work_artifacts',
   'job_instruction_items',
   'job_instruction_item_evidence_fulfillments',
+  // The warning about missing time counts running, segmented and corrected time.
+  'time_entries',
+  'time_segments',
+  'time_correction_requests',
 ];
 
 type WorkHandoverPreview = {
