@@ -39,6 +39,11 @@ const MEASURED_GROUP_PREFIX = 'audit:performance:';
 const VISUAL_REFERENCE_GROUP = 'audit:visual';
 const RENDERS_NOTHING =
   /^(?:(?:docs|scripts|ci|eslint-rules|\.github|\.claude|\.agents|\.codex|\.t3|supabase\/tests|lib\/docs)\/|(?:bunfig\.toml|eslint\.config\.mjs|knip\.ts|\.prettierrc\.json|\.prettierignore|\.editorconfig|\.coderabbit\.yaml|\.gitattributes|\.gitignore|t3\.json|vercel\.json|package-lock\.json)$)|\.md$/;
+/**
+ * What judges the lab counts, with their references: a change to it runs both lab groups. #1475 set a
+ * reference from an older build, its queue run selected no lab group, and every later one failed.
+ */
+const LAB_GATE = /^lib\/testing\/lab-[\w-]+\.(?:ts|json)$/;
 /** The browser groups that prove the runner itself: a runner or tooling change runs them. */
 export const RUNNER_PILOTS: ReadonlySet<string> = new Set(['golden:p1-24a', 'audit:wave-3:p1-24a']);
 const ORCHESTRATION_INPUTS =
@@ -169,6 +174,7 @@ function browserSelection(input: ReturnType<typeof browserInput>, group: Indexed
   // A shared fixture also runs the integration pilots; besides them only the critical journeys run,
   // and a lab group that imports it, because its counts are measured through the fixture.
   if (input.runner) return trigger === 'product' ? ownSupport : criticalSupport;
+  if (trigger === 'product' && LAB_GATE.test(input.file)) return 'Lab counts: their gate changed';
   if (input.testInput) return ownSupport ?? criticalSupport;
   if (input.product && trigger === 'critical') return `Critical journey: ${input.product} changed`;
   if (input.product && trigger === 'product') return `Lab counts: ${input.product} changed`;

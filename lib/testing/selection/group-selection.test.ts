@@ -528,6 +528,13 @@ test('every product, migration or dependency change runs both lab groups; a docs
   expect(plan(['bun.lock'])).toEqual(
     both('Lab counts: Dependencies or backend environment changed', 'bun.lock'),
   );
+  // The gate and its references judge both groups, whichever one imports the file.
+  for (const file of [
+    'lib/testing/lab-counts.ts',
+    'lib/testing/lab-count-references.json',
+    'lib/testing/lab-steps.ts',
+  ])
+    expect([file, plan([file])]).toEqual([file, both('Lab counts: their gate changed', file)]);
   // Docs, other groups' tests, shared test support and the runner select no lab group.
   for (const file of [
     'docs/technical/performance.md',
@@ -537,6 +544,7 @@ test('every product, migration or dependency change runs both lab groups; a docs
     'supabase/tests/p1_21_time.sql',
     'lib/inventory/stock.test.ts',
     'lib/testing/runner/run-policy.ts',
+    'lib/testing/lab-counts.test.ts',
   ])
     expect([file, plan([file])]).toEqual([file, []]);
   // A shared fixture the runner owns still selects the lab group that imports it.
