@@ -23,7 +23,7 @@ import {
 } from '../selection/ci-plan';
 import { deviceReason } from '../selection/device-selection';
 import { E_INVOICE_STEP, eInvoiceReason } from '../selection/e-invoice-selection';
-import { fastTierPlan } from '../selection/fast-tier';
+import { fastTierPlan, isTextOnly } from '../selection/fast-tier';
 import type { GroupDurations } from '../selection/group-durations';
 import { getTestGroups, type TestGroup } from '../selection/test-groups';
 import { CI_DAG, CI_EVENTS, CI_JOBS, type CiEvent, DEVICE_STEPS, isDeviceJob } from './dag';
@@ -101,9 +101,10 @@ function dryRun(input: {
 }): DryRun {
   const groups = input.groups ?? GROUPS;
   const changedFiles = input.fullRun === undefined ? input.changedFiles : [];
+  const tailwindScans = (file: string): boolean => file.endsWith('.tsx');
   const browser = ciPlan({
     groups,
-    changedFiles,
+    changedFiles: isTextOnly(changedFiles, tailwindScans) ? [] : changedFiles,
     fullRun: input.fullRun,
     runnerModules: runnerModules(GRAPH, []),
     rowChanges: [],
@@ -118,7 +119,7 @@ function dryRun(input: {
     fullReason: browser.fullReason,
     everyGroupOf: browser.tooling.fast,
     rowChanges: [],
-    tailwindScans: (file) => file.endsWith('.tsx'),
+    tailwindScans,
   });
   const invoices = eInvoiceReason({
     graph: GRAPH,
@@ -299,6 +300,14 @@ const runOf = (name: string): DryRun => {
 
 test('the dry runs keep the fleet design: a PR runs the fast tier, the queue the browser groups once, the landing nothing', () => {
   expect(runOf('docs-only PR').plan.jobs).toEqual(['plan', 'fast', 'check']);
+  // Text beside code, under a folder whose code selects browser groups, plans like any other text.
+  for (const file of ['packages/contracts/README.md', 'supabase/README.md', 'README.mdx'])
+    for (const event of ['pr', 'integration'] as const)
+      expect(dryRun({ name: file, event, changedFiles: [file] }).plan.jobs, file).toEqual([
+        'plan',
+        'fast',
+        'check',
+      ]);
   expect(runOf('code PR').plan.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'check']);
   expect(runOf('tooling PR').plan.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'invoices', 'check']);
   for (const name of ['docs-only PR', 'code PR', 'tooling PR']) expect(runOf(name).plan.shards).toEqual([]);

@@ -45,6 +45,23 @@ export function isDocsFile(file: string): boolean {
 }
 
 /**
+ * Whether a diff is text alone: documentation files, none of which Tailwind scans (it reads Markdown
+ * under its sources too). An unreadable diff or an unknown scan is not. The browser planner sees no
+ * change in such a diff (repository-plan.ts), wherever its files lie.
+ */
+export function isTextOnly(
+  changed: readonly string[] | undefined,
+  tailwindScans: ((file: string) => boolean) | undefined,
+): boolean {
+  return (
+    tailwindScans !== undefined &&
+    changed !== undefined &&
+    changed.length > 0 &&
+    changed.every((file) => isDocsFile(file) && !tailwindScans(file))
+  );
+}
+
+/**
  * Modules whose one unresolved import is gitignored private code under `vendor/`, which no diff can
  * change and no CI checkout holds; the contract bundle swaps it for a stand-in. Every other
  * unresolved import counts as unknown (fast-tier.test.ts holds the exception to its import).
@@ -150,7 +167,7 @@ const SQL_FILE_LISTS = 'lib/testing/selection/sql-file-lists.ts';
  * the contracts' support, or an unresolved import. SQL groups run for their own files, and all of them for any other
  * change under `supabase/`, the generated types or the SQL job's scripts. The unit suite runs in
  * every plan with code, because its convention tests read the repository at run time, as do Lint and
- * the static gates. A diff of text alone (`isDocsFile`, and no file Tailwind scans) runs the gates
+ * the static gates. A diff of text alone (`isTextOnly`) runs the gates
  * that read text and the unit tests that read a changed file (scripts/ci/text-tests.ts).
  */
 type FastTierDiff = {
@@ -211,14 +228,10 @@ function planFastTier(
     (file) => unitInputs.has(file) || UNIT_SCRIPT_PATHS.has(file) || file === 'bunfig.toml',
   );
   const scans = input.tailwindScans;
-  // Tailwind reads Markdown under its sources too, so such a file is code here.
   const textOnly =
     input.fullReason === undefined &&
     Object.keys(input.everyGroupOf).length === 0 &&
-    scans !== undefined &&
-    changed !== undefined &&
-    changed.length > 0 &&
-    changed.every((file) => isDocsFile(file) && !scans(file));
+    isTextOnly(changed, scans);
   if (textOnly) {
     const textGates = gates.filter((group) => TEXT_GATES.includes(group.id));
     take(textGates, 'Only text changed', false);
