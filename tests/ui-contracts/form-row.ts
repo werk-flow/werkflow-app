@@ -17,6 +17,7 @@ export async function expectRow(
     if (layout === 'side by side') {
       expect(box.top).toBe(previous.top);
       expect(Math.abs(box.left - previous.right - 24)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box.right - box.left - (previous.right - previous.left))).toBeLessThanOrEqual(1);
     } else {
       expect([box.left, box.right]).toEqual([previous.left, previous.right]);
       expect(box.top).toBeGreaterThan(previous.top);
