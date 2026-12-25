@@ -27,6 +27,7 @@ import { createActivitySelection } from './segments';
 import { collectActiveJobIds } from './active-jobs';
 import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
 import { getDayBounds, getUserEntriesForDay } from './action-access';
+import { isInEntryWindow } from './work-sessions';
 
 // The clock Server Actions: the caller's live clock state, the jobs someone
 // works on right now, and the clock-out before sign-out.
@@ -178,20 +179,20 @@ async function buildLegacyClockState(
 }
 
 /**
- * The approved corrections of the caller's day, as the week reads them, with
+ * The approved corrections of the caller since `from`, as the week reads them, with
  * only the facts of the caller's effective employee record
  * (`loadPersonCorrections`); null when a read fails.
  */
 async function readTodaysCorrections(
   admin: AdminClient,
-  input: { organizationId: string; userId: string; dayStart: Date; dayEnd: Date },
+  input: { organizationId: string; userId: string; from: Date; dayEnd: Date },
 ): Promise<TimeCorrectionApplicationProjection[] | null> {
   try {
     return await loadPersonCorrections(admin, {
       organizationId: input.organizationId,
       userId: input.userId,
       employeeRecordId: getOwnEmployeeRecordId(input.userId, input.organizationId),
-      from: correctionsReadFrom(input.dayStart.toISOString()),
+      from: input.from.toISOString(),
       to: input.dayEnd.toISOString(),
     });
   } catch (error) {
@@ -218,11 +219,13 @@ export async function getCurrentClockState(
     const admin = createSupabaseAdminClient();
     const now = new Date();
     const { start: dayStart, end: dayEnd } = getDayBounds(now);
+    // The evening before counts too: a shift over midnight goes on from it.
+    const readFrom = new Date(correctionsReadFrom(dayStart.toISOString()));
     const [canonicalDay, todayRows, settings, applications] = await Promise.all([
-      readCanonicalClockDay(admin, { organizationId, userId, dayStart, dayEnd, now }),
+      readCanonicalClockDay(admin, { organizationId, userId, from: readFrom, dayEnd, now }),
       getUserEntriesForDay(admin, userId, organizationId, now),
       readOrganizationSettings(organizationId),
-      readTodaysCorrections(admin, { organizationId, userId, dayStart, dayEnd }),
+      readTodaysCorrections(admin, { organizationId, userId, from: readFrom, dayEnd }),
     ]);
     if (!canonicalDay || !todayRows || !settings || !applications) {
       return { success: false, error: 'fetch_failed' };
@@ -230,15 +233,18 @@ export async function getCurrentClockState(
 
     const legacyEntries = toTimeEntries(todayRows);
     const legacyState = deriveCurrentClockState(legacyEntries);
-    // Today's closed minutes from the records the week reads, the caller's
-    // own only: a reassignment's facts name the person who now holds the
-    // time. The running activity comes from the open session or legacy stream below.
-    const dayEntries = correctedEntriesInWindow(
+    // The records the week reads, the caller's own only: a reassignment's facts
+    // name the person who now holds the time.
+    const entries = correctedEntriesInWindow(
       [...legacyEntries, ...canonicalDay.entries],
       applications,
       organizationId,
-      { fromMs: dayStart.getTime(), toMs: dayEnd.getTime() },
+      { fromMs: readFrom.getTime(), toMs: dayEnd.getTime() },
     ).filter((entry) => entry.userId === userId);
+    // Today's closed minutes. The running activity comes from the open session or legacy stream below.
+    const dayEntries = entries.filter((entry) =>
+      isInEntryWindow(entry, { fromMs: dayStart.getTime(), toMs: dayEnd.getTime() }),
+    );
     const running = canonicalDay.openSession !== null || legacyState.isClockedIn;
     const totals = clockTotalsState(dayEntries, settings, running, now);
     const result = canonicalDay.openSession
@@ -248,6 +254,8 @@ export async function getCurrentClockState(
           session: canonicalDay.openSession,
           day: canonicalDay,
           applications,
+          entries,
+          readFrom,
           now,
         })
       : await buildLegacyClockState(admin, { organizationId, currentState: legacyState, totals, now });

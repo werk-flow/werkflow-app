@@ -8,6 +8,7 @@ import {
   approveLatest,
   approveRequest,
   as,
+  at,
   boundary,
   clock,
   clockOuts,
@@ -21,6 +22,7 @@ import {
   onThePhone,
   onTheWeb,
   openRow,
+  readClock,
   rowsOf,
   runningSource,
   startCase,
@@ -189,6 +191,7 @@ const cases: Record<string, () => Promise<void>> = {
     await clock('07:30', 'switch', 'break');
     await clock('08:00', 'switch', 'work');
     approveRequest({ p_request_id: fileDeletionOfRunning().requestId });
+    assert.equal((await readClock()).state.clockInTime, at('07:00'), 'the recorded start of the shift');
     await clock('15:21', 'end');
     await clock('32:00', 'start', 'work');
     await correctRunning('34:00', { entryType: 'clock_in', to: '31:30' });

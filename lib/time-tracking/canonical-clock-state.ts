@@ -22,6 +22,7 @@ import { standbyCountsOn } from './standby-rule';
 import type { ClockJobInfo, LiveClockState } from '@werkflow/domain/clock-state';
 import type { TimeEntry } from './types';
 import { dayBreakPolicy } from './weekly';
+import { runsWithoutGapSince } from './work-sessions';
 
 // The caller's canonical clock day for getCurrentClockState: the segments of
 // every session that overlaps today and, while one is open, its live state.
@@ -34,22 +35,22 @@ type OpenSession = Pick<
 
 export type CanonicalClockDay = {
   openSession: OpenSession | null;
-  /** Every segment of today's sessions that overlaps the Berlin day, in start order. */
+  /** Every segment of these sessions since the start of the read, in start order. */
   segments: TimeSegmentFact[];
-  /** The segments' transitions inside the day, as the week reads them (`getCanonicalTimeEntries`). */
+  /** The segments' transitions since then, as the week reads them (`getCanonicalTimeEntries`). */
   entries: TimeEntry[];
 };
 
 /**
- * Today's canonical capture of one person in one organization, in one read:
- * the sessions open now or overlapping the day, each with its segments of the
- * day. Null when the read fails, so a failed read is never a zero day.
+ * The canonical capture of one person in one organization from `from` to the
+ * end of today, in one read: the sessions open now or overlapping it, each with
+ * its segments. Null when the read fails, so a failed read is never a zero day.
  */
 export async function readCanonicalClockDay(
   admin: AdminClient,
-  input: { organizationId: string; userId: string; dayStart: Date; dayEnd: Date; now: Date },
+  input: { organizationId: string; userId: string; from: Date; dayEnd: Date; now: Date },
 ): Promise<CanonicalClockDay | null> {
-  const dayStart = input.dayStart.toISOString();
+  const readFrom = input.from.toISOString();
   const dayEnd = input.dayEnd.toISOString();
   const { data, error } = await readCompleteRows(
     (from, to) =>
@@ -61,9 +62,9 @@ export async function readCanonicalClockDay(
         .eq('organization_id', input.organizationId)
         .eq('user_id', input.userId)
         .lte('started_at', dayEnd)
-        .or(`ended_at.is.null,ended_at.gte.${dayStart}`)
+        .or(`ended_at.is.null,ended_at.gte.${readFrom}`)
         .lte('time_segments.started_at', dayEnd)
-        .or(`ended_at.is.null,ended_at.gte.${dayStart}`, { referencedTable: 'time_segments' })
+        .or(`ended_at.is.null,ended_at.gte.${readFrom}`, { referencedTable: 'time_segments' })
         .order('started_at', { ascending: true })
         .order('id')
         .range(from, to),
@@ -86,7 +87,7 @@ export async function readCanonicalClockDay(
     openSession: data.find((session) => session.ended_at === null) ?? null,
     segments: rows.map(({ segment }) => segment),
     entries: projectedTransitionEntries(rows, userByEmployee, {
-      from: input.dayStart,
+      from: input.from,
       to: input.dayEnd,
       now: input.now,
     }),
@@ -173,8 +174,11 @@ export async function buildCanonicalClockState(
     totals: ClockTotalsState;
     session: OpenSession;
     day: CanonicalClockDay;
-    /** The approved corrections of the day, only the caller's own facts (`loadPersonCorrections`). */
+    /** The approved corrections since `readFrom`, only the caller's own facts (`loadPersonCorrections`). */
     applications: readonly TimeCorrectionApplicationProjection[];
+    /** The caller's entries since `readFrom` with these corrections applied, as the week shows them. */
+    entries: TimeEntry[];
+    readFrom: Date;
     now: Date;
   },
 ): Promise<ActionResult<{ state: LiveClockState }>> {
@@ -187,16 +191,20 @@ export async function buildCanonicalClockState(
   const activity = running?.selection ?? (current ? toTimeActivitySelection(current) : null);
   const isOnBreak = activity?.kind === 'break';
   let resumeActivity = isOnBreak ? (running?.before ?? null) : activity;
-  const readFrom = own[0]?.startedAt;
-  // The activity a break interrupted may have ended before the day's read, as across midnight.
-  if (isOnBreak && !resumeActivity && readFrom && Date.parse(session.started_at) < Date.parse(readFrom)) {
-    const resume = await readResumeActivity(admin, organizationId, session.id, readFrom);
+  const firstRead = own[0]?.startedAt;
+  // The activity a break interrupted may have ended before the read.
+  if (isOnBreak && !resumeActivity && firstRead && Date.parse(session.started_at) < Date.parse(firstRead)) {
+    const resume = await readResumeActivity(admin, organizationId, session.id, firstRead);
     if (!resume.success) return { success: false, error: 'fetch_failed' };
     resumeActivity = resume.activity;
   }
   const activeJobId = activity?.jobId ?? null;
   const jobs = await readClockJobs(admin, organizationId, activeJobId, resumeActivity?.jobId ?? null);
   if (!jobs.success) return jobs;
+  const since = runsWithoutGapSince(input.entries) ?? session.started_at;
+  // Time that runs since the read began goes on from the recorded start before it.
+  const beganBeforeRead =
+    Date.parse(since) === input.readFrom.getTime() && Date.parse(session.started_at) < Date.parse(since);
   return {
     success: true,
     state: {
@@ -205,7 +213,7 @@ export async function buildCanonicalClockState(
       status: isOnBreak ? 'on_break' : 'working',
       isClockedIn: true,
       isOnBreak,
-      clockInTime: session.started_at,
+      clockInTime: beganBeforeRead ? session.started_at : since,
       statusStartedAt: startedAt,
       breakStartTime: isOnBreak ? startedAt : null,
       activeJobId,
