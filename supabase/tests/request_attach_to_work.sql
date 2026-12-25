@@ -423,23 +423,23 @@ declare
   v_employee constant uuid := '32800000-0000-0000-0000-000000000003';
   v_photo constant uuid := '32800000-0000-0000-0000-000000000080';
 begin
-  if not app_private.can_access_document(v_photo, v_employee) then
+  if app_private.can_access_document(v_photo, v_employee) is distinct from true then
     raise exception 'the employee on the job cannot read the photo of the request that joined it';
   end if;
-  if app_private.can_access_document('32800000-0000-0000-0000-000000000083', v_employee) then
+  if app_private.can_access_document('32800000-0000-0000-0000-000000000083', v_employee) is distinct from false then
     raise exception 'an employee reads a file linked only to a request';
   end if;
-  if app_private.can_access_document('32800000-0000-0000-0000-000000000082', v_employee) then
+  if app_private.can_access_document('32800000-0000-0000-0000-000000000082', v_employee) is distinct from false then
     raise exception 'an employee reads a request''s file on work they are not assigned to';
   end if;
   update public.documents set category = 'offer' where id = v_photo;
-  if app_private.can_access_document(v_photo, v_employee) then
+  if app_private.can_access_document(v_photo, v_employee) is distinct from false then
     raise exception 'the employee on the job reads an offer that came with the request';
   end if;
   update public.documents set category = 'photo' where id = v_photo;
   delete from public.job_assignments
   where job_id = '32800000-0000-0000-0000-000000000051' and user_id = v_employee;
-  if app_private.can_access_document(v_photo, v_employee) then
+  if app_private.can_access_document(v_photo, v_employee) is distinct from false then
     raise exception 'the employee still reads the request''s photo after their assignment ended';
   end if;
 end;
