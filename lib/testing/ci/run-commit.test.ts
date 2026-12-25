@@ -43,6 +43,7 @@ const OUTPUTS: Record<string, string> = {
   component_shards: JSON.stringify([{ shard: 1, groups: 'ui:contracts:work' }]),
   selected_invoices: '',
   selected_devices: '',
+  text_only: 'false',
 };
 const NO_PHONE = { android: 'No phone change.', ios: 'No phone change.' };
 const PLAN: RunPlan = {

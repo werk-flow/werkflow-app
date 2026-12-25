@@ -7,10 +7,36 @@ type VerificationReportState = {
   results: GroupResult[];
 };
 
+/** The groups a report plans, as a result needs them; verify.ts keeps them beside the report. */
+export const PLANNED_GROUPS_FILE = 'planned-groups.json';
+type PlannedGroup = Pick<GroupResult, 'groupId' | 'fingerprint' | 'logPath'>;
+
+/** A blocked result, dated `at`, for each planned group that `results` does not hold. */
+export function blockedResults(
+  planned: readonly PlannedGroup[],
+  results: readonly Pick<GroupResult, 'groupId'>[],
+  at: string,
+  reason: string,
+): GroupResult[] {
+  const finished = new Set(results.map((result) => result.groupId));
+  return planned
+    .filter((group) => !finished.has(group.groupId))
+    .map((group) => ({
+      ...group,
+      status: 'blocked',
+      startedAt: at,
+      completedAt: at,
+      durationMs: 0,
+      runKey: null,
+      buildId: null,
+      reason,
+    }));
+}
+
 /** Own the report from first publication through setup, execution and terminal accounting. */
 export async function withVerificationReport(input: {
   report: VerificationReportState;
-  groups: readonly Pick<GroupResult, 'groupId' | 'fingerprint' | 'logPath'>[];
+  groups: readonly PlannedGroup[];
   publish: () => void;
   run: (signal: AbortSignal) => Promise<void>;
   summarize: () => void;
@@ -41,20 +67,9 @@ export async function withVerificationReport(input: {
     if (previousPreparedPlan === undefined) delete process.env[PREPARED_PLAN_ENV];
     else process.env[PREPARED_PLAN_ENV] = previousPreparedPlan;
     report.completedAt = new Date().toISOString();
-    const finished = new Set(report.results.map((result) => result.groupId));
-    for (const group of input.groups) {
-      if (finished.has(group.groupId)) continue;
-      report.results.push({
-        ...group,
-        status: 'blocked',
-        startedAt: report.completedAt,
-        completedAt: report.completedAt,
-        durationMs: 0,
-        runKey: null,
-        buildId: null,
-        reason: unfinishedReason,
-      });
-    }
+    report.results.push(
+      ...blockedResults(input.groups, report.results, report.completedAt, unfinishedReason),
+    );
     if (report.status === 'running' || report.results.some((result) => result.status !== 'passed'))
       report.status = 'failed';
     try {
