@@ -68,7 +68,21 @@ const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
   npx: new Set(['-p', '--package']),
   bunx: new Set(['-p', '--package']),
   node: new Set(['-r', '--require', '--import']),
-  xargs: new Set(['-I', '-n', '-L', '-P', '-d', '-s', '-a', '-E']),
+  xargs: new Set([
+    '-I',
+    '-J',
+    '-n',
+    '--max-args',
+    '-L',
+    '-P',
+    '--max-procs',
+    '-d',
+    '--delimiter',
+    '-s',
+    '-a',
+    '--arg-file',
+    '-E',
+  ]),
 };
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 /** tsc flags that print and exit without building the program. */
@@ -288,7 +302,7 @@ function programRefusal(started: StartedProgram): string | undefined {
     if (!isInCheckout(cwd)) return undefined;
     return [
       `Refused: \`${shown}\` lints with type-aware rules ${SLOT}. Even one file takes over 1 GiB, and a direct run cannot wait for room.`,
-      'Lint your changes with `bun run check:changed`, or name the files: `bun run lint path/to/file.ts` takes the same paths and flags, and waits only where the machine has no room.',
+      'Lint your changes with `bun run check:changed`, or name the files from the repository root: `bun run lint path/to/file.ts` takes the same flags, and waits only where the machine has no room. It starts in the root from any folder, so a path relative to a subfolder names something else.',
       'Lint the whole repository with `bun run test:verify --group static:lint` (Boat or a heavy slot) or `bun run lint` (a heavy slot).',
       DELIBERATE,
     ].join(' ');

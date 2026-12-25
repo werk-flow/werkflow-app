@@ -99,6 +99,7 @@ test('a direct type-aware lint is refused in a checkout, whether it names the re
     // werk-flow/werkflow-app#1473: beside a Next build on the PC.
     'bunx eslint lib/testing/drift components/auftraege/billing',
     'git diff --name-only -z | xargs -0 bunx eslint',
+    'git diff --name-only | xargs --max-args 20 bunx eslint',
     "git diff --name-only | xargs -n 20 -I {} sh -c 'bunx eslint {}'",
   ].filter((command) => !refusal(command)?.includes('bun run test:verify --group static:lint'));
   expect(passed).toEqual([]);
@@ -108,6 +109,8 @@ test('a direct type-aware lint is refused in a checkout, whether it names the re
   // subshell a relative cd may start from the folder before it.
   const runner = resolve(repositoryRoot, 'lib/testing/runner');
   expect(heavyCommandRefusal('(cd ../../.. && eslint .)', runner)).toContain('static:lint');
+  // `bun run lint` starts in the root, where `.` is the whole repository.
+  expect(heavyCommandRefusal('eslint .', runner)).toContain('from the repository root');
   expect(heavyCommandRefusal('(cd /tmp && pwd); cd ../../.. && eslint .', runner)).toContain('static:lint');
 });
 

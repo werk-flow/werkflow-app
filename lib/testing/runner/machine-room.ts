@@ -327,6 +327,7 @@ const stillReserved = (heavy: readonly HeavyCommand[]): number =>
  * On 2026-12-25 two such lints started on the PC beside a Next build that held 4.7 GiB. Together they passed
  * the memory limit of all agent work, and lints that take a minute ran for over 19 (werk-flow/werkflow-app#1473).
  * An unwatched machine has no measured room, so there such a lint runs as before.
+ * A small lint reserves nothing: two that start in the same second may both pass where one fits.
  */
 export function smallLintFits(reading: RoomReading, heavy: readonly HeavyCommand[]): boolean {
   if ('unwatched' in reading) return true;
