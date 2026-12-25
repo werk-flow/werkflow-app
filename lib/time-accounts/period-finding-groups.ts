@@ -140,12 +140,14 @@ export const PERIOD_FINDING_FIXES: Partial<Record<TimeFindingKind, PeriodFinding
     target: TIME_HISTORY,
   },
   time_outside_employment: {
-    instruction: 'Eintritts- und Austrittsdatum prüfen oder die Zeit im Verlauf korrigieren.',
-    fixedBy: 'office',
+    instruction:
+      'Stimmt das Eintritts- oder Austrittsdatum nicht, ändern Admin oder Büro es in der Personalakte. Stimmt es, korrigiere die Zeit im Verlauf.',
+    fixedBy: 'manager',
     target: PERSONNEL_RECORD,
   },
   left_since_close: {
-    instruction: 'War im letzten Abschluss dabei. Nur freigeben, wenn Eintritts- und Austrittsdatum stimmen.',
+    instruction:
+      'Im letzten Abschluss noch enthalten. Mit der Freigabe zählt die Person in diesem Monat nicht mehr mit. Gib nur frei, wenn Eintritts- und Austrittsdatum stimmen.',
     fixedBy: 'manager',
     target: PERSONNEL_RECORD,
   },

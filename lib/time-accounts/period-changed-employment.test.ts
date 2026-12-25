@@ -97,6 +97,28 @@ if (ownProcess)
     test.each<[string, LiveTime, Employment, string[], unknown[][]]>([
       ['time inside the employment', FRIDAY, { entry: '2026-11-06', exit: '2026-11-06' }, [LIVE_RECORD], []],
       ['a person without entry and exit date', FRIDAY, { entry: null, exit: null }, [LIVE_RECORD], []],
+      [
+        'time from the first midnight of the entry day to the last one of the exit day',
+        {
+          ...NO_TIME,
+          segments: [work(at('00:00', -1), at('08:00', -1)), work(at('16:00', 2), at('00:00', 3))].flatMap(
+            ({ segments }, index) =>
+              segments.map((segment) => ({ ...segment, id: `s-${index}`, sessionId: `s-${index}` })),
+          ),
+        },
+        { entry: '2026-11-05', exit: '2026-11-08' },
+        [LIVE_RECORD],
+        [],
+      ],
+      ['an exit date without an end', FRIDAY, { entry: null, exit: '9999-12-31' }, [LIVE_RECORD], []],
+      ['an entry in a mistyped year', FRIDAY, { entry: '0026-05-01', exit: null }, [LIVE_RECORD], []],
+      [
+        'an exit in a mistyped year',
+        FRIDAY,
+        { entry: null, exit: '0026-05-01' },
+        [],
+        [blocks(['2026-11-06', 480])],
+      ],
       ['a comeback after the time', FRIDAY, COMEBACK, [], [blocks(['2026-11-06', 480])]],
       [
         'an exit before the time',
@@ -125,6 +147,13 @@ if (ownProcess)
         { entry: null, exit: '2026-11-06' },
         [LIVE_RECORD],
         [blocks(['2026-11-07', 120])],
+      ],
+      [
+        'a night shift into the entry day',
+        work(at('22:00'), at('02:00', 1)),
+        { entry: '2026-11-07', exit: null },
+        [LIVE_RECORD],
+        [blocks(['2026-11-06', 120])],
       ],
       [
         'a night shift into the period after the last day',

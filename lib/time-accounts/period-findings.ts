@@ -416,20 +416,25 @@ function pushTimeOutsideEmploymentFinding(
     ({ activityKind }) => activityKind !== 'break',
   );
   const { entry_date: entry, exit_date: exit } = employee;
-  const outside = [
-    ...(entry === null
-      ? []
-      : partsInPeriod(recorded, {
-          startInstant: shared.startInstant,
-          endInstant: getBerlinInstant(`${entry}T00:00`),
-        })),
-    ...(exit === null
-      ? []
-      : partsInPeriod(recorded, {
-          startInstant: getBerlinInstant(`${addLocalDays(exit, 1)}T00:00`),
-          endInstant: shared.endInstant,
-        })),
-  ];
+  // Only days of the period become instants: an exit date like 9999-12-31 has no next day to convert.
+  const employed = shared.index.dates.filter(
+    (date) => (entry === null || entry <= date) && (exit === null || date <= exit),
+  );
+  const firstDay = employed.at(0);
+  const lastDay = employed.at(-1);
+  const outside =
+    firstDay === undefined || lastDay === undefined
+      ? recorded
+      : [
+          ...partsInPeriod(recorded, {
+            startInstant: shared.startInstant,
+            endInstant: getBerlinInstant(`${firstDay}T00:00`),
+          }),
+          ...partsInPeriod(recorded, {
+            startInstant: getBerlinInstant(`${addLocalDays(lastDay, 1)}T00:00`),
+            endInstant: shared.endInstant,
+          }),
+        ];
   if (outside.length === 0) return false;
   const explanation = describeRecordedTime(outside);
   shared.payloads.findingPayload.push({

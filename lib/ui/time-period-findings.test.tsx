@@ -276,6 +276,9 @@ describe('people outside the period by their entry and exit date', () => {
     expect(time).toContain('Mo., 07.09.2026 · 08:00–09:15');
     expect(left).toContain('Begründung');
     for (const group of [time, left]) expect(group).not.toContain('href=');
+    // Whoever manages the period corrects the time, so no badge keeps it to Admin and Büro.
+    expect(time).toContain('korrigiere die Zeit im Verlauf');
+    expect(time).not.toContain('Nur Admin und Büro');
   });
 });
 
