@@ -160,7 +160,7 @@ export function createClock({
       device: view,
       deviceFrom: answeredAt ?? -1,
       keptEcho: null,
-      checkingDevice: answeredAt === null && !storeFailed,
+      checkingDevice: answeredAt === null,
       online,
       scope: holder?.scope ?? null,
     });

@@ -261,17 +261,12 @@ export type TimeEventCapture = {
 
 /**
  * What the chain left on the server, where it was settled after a read of the server's clock from `readAt`;
- * null where that read is the fresher one. A settlement after `now` was dated by a clock that ran ahead.
+ * null where that read is the fresher one.
  */
-function leftSince(
-  clock: StoredClock | null,
-  readAt: Date | null,
-  now: Date,
-): NonNullable<StoredClock['after']> | null {
+function leftSince(clock: StoredClock | null, readAt: Date | null): NonNullable<StoredClock['after']> | null {
   const { after, afterAt } = clock ?? {};
   if (!after || !readAt || !afterAt) return after ?? null;
-  const settledAt = Date.parse(afterAt);
-  return settledAt > readAt.getTime() && settledAt <= now.getTime() ? after : null;
+  return Date.parse(afterAt) > readAt.getTime() ? after : null;
 }
 
 /** The outbox with one captured clock action behind its chain, or null when it holds or recorded that action already. */
@@ -279,7 +274,6 @@ export function outboxWithEvent(
   current: TimeOutbox,
   holder: OutboxHolder,
   capture: TimeEventCapture,
-  now: Date = new Date(),
 ): TimeOutbox | null {
   const { command, base } = capture;
   if (current.events.some((kept) => kept.operationId === command.operationId)) return null;
@@ -303,7 +297,7 @@ export function outboxWithEvent(
     ...clockToKeep(holder, base, capture.wipeGeneration),
     recorded: current.clock?.recorded,
   };
-  const after = leftSince(current.clock, capture.readAt, now);
+  const after = leftSince(current.clock, capture.readAt);
   // Kept behind events the outbox has sent since the page read the server: it expects what the last of them left.
   if (after) return { clock: current.clock, events: [{ ...event, expected: after }] };
   return { clock: kept ?? current.clock, events: [event] };
@@ -319,11 +313,10 @@ export function outboxWithClock(
   holder: OutboxHolder,
   confirmed: { state: LiveClockState; readAt: Date },
   wipeGeneration: string,
-  now: Date = new Date(),
 ): TimeOutbox | null {
   const { clock } = current;
   if (current.events.length > 0) return null;
-  if (clock?.afterAt && leftSince(clock, confirmed.readAt, now)) return null;
+  if (clock?.afterAt && Date.parse(clock.afterAt) > confirmed.readAt.getTime()) return null;
   return {
     clock: { ...clockToKeep(holder, confirmed.state, wipeGeneration), recorded: clock?.recorded },
     events: [],
@@ -443,7 +436,7 @@ export function outboxWithoutEvents(
   if (!head) return { clock: current.clock && { ...current.clock, base: null }, events: [] };
   if (head.operationId === current.events[0]?.operationId) return { clock: current.clock, events: left };
   const wipeGeneration = current.clock?.wipeGeneration ?? 'unreadable';
-  const after = readAt === undefined ? null : leftSince(current.clock, readAt, new Date());
+  const after = readAt === undefined ? null : leftSince(current.clock, readAt);
   const resumed = resume ? { sessionId: resume.sessionId, version: resume.sessionVersion } : NO_SESSION;
   return {
     clock: after

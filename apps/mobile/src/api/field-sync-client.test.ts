@@ -302,6 +302,12 @@ describe('the way to the server', () => {
     });
     await client.checkAccess();
     expect([sent.length, heard.offline]).toEqual([0, 1]);
+
+    const refused = await annaWith(() => verdict(401, 'unauthenticated'), {
+      refresh: async () => ({ kind: 'offline' }),
+    });
+    await refused.client.checkAccess();
+    expect([refused.sent.length, refused.heard.offline]).toEqual([1, 1]);
   });
 
   test('no signal, a fault or an answer that is not the server’s keeps the session and says so', async () => {

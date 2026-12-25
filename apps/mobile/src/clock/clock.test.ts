@@ -115,6 +115,18 @@ describe('with signal', () => {
     });
   });
 
+  test('a read the server refuses is not repeated without a pause while nobody can renew the token', async () => {
+    const phone = await signedIn();
+    const read = phone.server.clocksRead;
+    const expired = { outcome: 'retry', code: 'unauthenticated' };
+    phone.server.clock = () =>
+      phone.server.clocksRead < read + 20 ? Response.json(expired, { status: 401 }) : 'cut';
+    expect(await phone.clock.act(BREAK)).toBe(true);
+    await quiet();
+    expect(phone.server.clocksRead).toBe(read + 1);
+    expect(phone.clock.state()).toMatchObject({ ready: true, shown: { settling: true } });
+  });
+
   test('of two reads only the newer one counts, whichever answers last', async () => {
     const phone = await signedIn();
     const older = Promise.withResolvers<Response>();
@@ -298,7 +310,8 @@ describe('a phone that cannot store', () => {
     };
     await phone.signIn('anna');
     await quiet();
-    expect(phone.clock.state()).toMatchObject({ ready: false, failed: true });
+    // The server's clock may be from before taps that nobody can read now, so it does not show.
+    expect(phone.clock.state()).toMatchObject({ ready: false, failed: true, shown: { state: null } });
     disk.meddle = () => undefined;
     await phone.clock.retry();
     await quiet();
@@ -483,6 +496,13 @@ describe('whose clock it is', () => {
     await phone.signIn('anna');
     await quiet();
     expect(phone.clock.state().unsaved).toBeNull();
+
+    await phone.clock.act(BREAK);
+    expect(phone.clock.state().unsaved).not.toBeNull();
+    for (const organization of [OTHER_ORGANIZATION, ORGANIZATION])
+      expect(await phone.client.chooseOrganization(organization)).toBe('chosen');
+    await quiet();
+    expect(phone.clock.state()).toMatchObject({ unsaved: null, ready: true });
   });
 
   test('a tap that fails while the session ends is not the next person’s either', async () => {
