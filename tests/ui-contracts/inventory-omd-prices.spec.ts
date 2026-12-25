@@ -134,6 +134,10 @@ test('the bulk refresh shows how far it is and stays open meanwhile, and „Verw
   await expect.poll(partWaits).toBe(true);
   await releasePart();
 
+  // A price from the wholesaler's service has no rebate group, so the preview asks nothing.
+  const prices = dialog.getByRole('region', { name: 'Preise eigener Artikel' });
+  await expect(prices).toContainText('Mehrschichtverbundrohr 16 mm');
+  await expect(prices.getByRole('textbox')).toHaveCount(0);
   const refused = dialog.getByRole('region', { name: 'Artikel ohne neuen Preis' });
   await expect(refused).toContainText('Nr. NR-1508');
   await expect(bar).toHaveCount(0);

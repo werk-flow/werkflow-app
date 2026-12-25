@@ -22,56 +22,51 @@ import { rebateFieldId } from './use-wholesaler-import';
 
 /** Where the prices came from: a DATANORM delivery or an OMD fetch, in the preview's own words. */
 type PriceOrigin = 'delivery' | 'omd';
-const ORIGIN_WORDS: Record<PriceOrigin, { prices: string; unit: string; proposal: string }> = {
+const ORIGIN_WORDS: Record<PriceOrigin, { prices: string; unit: string }> = {
   delivery: {
     prices: 'die Preise der Lieferung',
     unit: 'die Einheit der Lieferung',
-    proposal: 'laut Lieferung',
   },
   omd: {
     prices: 'die Preise vom Großhandel',
     unit: 'die Einheit beim Großhandel',
-    proposal: 'vom Großhandel',
   },
 };
 
-function rebateDescription(
-  group: WholesalerPricePreview['rebateGroups'][number],
-  origin: PriceOrigin,
-): string {
+function rebateDescription(group: WholesalerPricePreview['rebateGroups'][number]): string {
   if (group.officeBasisPoints !== null)
     return `Gespeichert: ${formatRebatePercent(group.officeBasisPoints)} %`;
   if (group.deliveryBasisPoints !== null) {
-    return `Vorschlag ${ORIGIN_WORDS[origin].proposal}: ${formatRebatePercent(group.deliveryBasisPoints)} %`;
+    return `Vorschlag laut Lieferung: ${formatRebatePercent(group.deliveryBasisPoints)} %`;
   }
   return 'Ohne Rabatt bekommt ein Artikel mit Listenpreis keinen Einkaufspreis.';
 }
 
-/** The office's rebate per rebate group of the delivered own articles; leaving a field prices them again. */
-function RebateFields({
-  prices,
-  origin,
-  texts,
-  errors,
-  disabled,
-  onChange,
-  onCommit,
-}: {
-  prices: WholesalerPricePreview;
-  origin: PriceOrigin;
+/** What the office types for a delivery's rebate groups. */
+type Rebates = {
   texts: Readonly<Record<string, string>>;
   errors: Readonly<Record<string, string | undefined>>;
   disabled: boolean;
   onChange: (rebateGroup: string, text: string) => void;
   onCommit: () => void;
-}) {
-  const fields = prices.rebateGroups.map((group, index) => (
+};
+
+/** The office's rebate per rebate group of the delivered own articles; leaving a field prices them again. */
+function RebateFields({
+  groups,
+  texts,
+  errors,
+  disabled,
+  onChange,
+  onCommit,
+}: Rebates & { groups: WholesalerPricePreview['rebateGroups'] }) {
+  const fields = groups.map((group, index) => (
     <Field
       density="form"
       key={group.rebateGroup}
       label={`Rabatt in % für „${group.rebateGroup}“${group.text ? ` · ${group.text}` : ''}`}
       htmlFor={rebateFieldId(index)}
-      description={rebateDescription(group, origin)}
+      description={rebateDescription(group)}
       error={errors[rebateFieldId(index)]}
     >
       <Input
@@ -109,29 +104,21 @@ function PriceChangeRow({ change }: { change: WholesalerPriceChange }) {
 /** The rebates and the own articles' price changes of a wholesaler preview, for the office's unit choice. */
 export function WholesalerPriceChanges({
   prices,
-  origin,
   unitMapping,
-  rebateTexts,
-  rebateErrors,
-  disabled,
-  onRebateChange,
-  onRebateCommit,
+  rebates,
 }: {
   prices: WholesalerPricePreview;
-  origin: PriceOrigin;
   unitMapping: Readonly<Record<string, InventoryUnitCode | null>>;
-  rebateTexts: Readonly<Record<string, string>>;
-  rebateErrors: Readonly<Record<string, string | undefined>>;
-  disabled: boolean;
-  onRebateChange: (rebateGroup: string, text: string) => void;
-  onRebateCommit: () => void;
+  /** Only a delivery names rebate groups; a price from the wholesaler's service has none. */
+  rebates?: Rebates;
 }) {
+  const origin: PriceOrigin = rebates ? 'delivery' : 'omd';
   const { applied, otherUnit } = ownPriceChangesForUnits(prices.changes, unitMapping);
   const [first] = applied;
   return (
     <section
       aria-label="Preise eigener Artikel"
-      className={cn('grid grid-cols-1 gap-4 md:gap-4.5', origin === 'delivery' && 'mt-3')}
+      className={cn('grid grid-cols-1 gap-4 md:gap-4.5', rebates && 'mt-3')}
     >
       <div className="space-y-1">
         <SectionTitle className="text-foreground">Preise eigener Artikel</SectionTitle>
@@ -141,16 +128,8 @@ export function WholesalerPriceChanges({
           {first ? ` ab ${formatGermanDate(first.validFrom)}` : ''}. Frühere Preise bleiben erhalten.
         </p>
       </div>
-      {prices.rebateGroups.length > 0 && (
-        <RebateFields
-          prices={prices}
-          origin={origin}
-          texts={rebateTexts}
-          errors={rebateErrors}
-          disabled={disabled}
-          onChange={onRebateChange}
-          onCommit={onRebateCommit}
-        />
+      {rebates && prices.rebateGroups.length > 0 && (
+        <RebateFields groups={prices.rebateGroups} {...rebates} />
       )}
       {applied.length === 0 ? (
         <EmptyState
