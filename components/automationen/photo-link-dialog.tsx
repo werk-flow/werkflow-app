@@ -1,0 +1,193 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { useServerAction } from '@/hooks/use-server-action';
+import {
+  createPhotoCase,
+  issuePhotoCaseLink,
+  type CreatePhotoCaseInput,
+  type IssuedPhotoLink,
+} from '@/lib/photo-cases/actions';
+import type { PhotoCaseListEntry } from '@/lib/photo-cases/list-page';
+import { PHOTO_CASE_REFUSALS, PHOTO_LINK_FAILED } from '@/lib/photo-cases/messages';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { PHONE_KIND } from '@/lib/ui/forgiving-input';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { PhotoLinkShare } from './photo-link-share';
+
+type Issued = { link: IssuedPhotoLink; customerName: string; customerPhone: string | null };
+type IssueAnswer = Awaited<ReturnType<typeof createPhotoCase>>;
+
+/** What the dialog shows: the form of a new customer, a further link on its way, or a link to hand on. */
+export type PhotoLinkStep =
+  | { kind: 'form' }
+  | { kind: 'issuing' | 'failed'; entry: PhotoCaseListEntry; error?: string }
+  | ({ kind: 'issued' } & Issued);
+
+const NAME_FIELD = 'photo-link-name';
+
+async function issued(request: Promise<IssueAnswer>): Promise<IssuedPhotoLink | string> {
+  const answer = await request.catch(() => ({ success: false, error: 'unexpected_error' }) as const);
+  return answer.success ? answer.link : describeFailure(answer.error, PHOTO_CASE_REFUSALS, PHOTO_LINK_FAILED);
+}
+
+/** Opens the dialog for a new customer or, at the press, asks for a customer's further link. */
+export function usePhotoLinkDialog(organizationId: string) {
+  const [step, setStep] = useState<PhotoLinkStep | null>(null);
+  return {
+    step,
+    close: () => setStep(null),
+    openForm: () => setStep({ kind: 'form' }),
+    show: (next: Issued) => setStep({ kind: 'issued', ...next }),
+    issueFurther: async (entry: PhotoCaseListEntry) => {
+      const asked: PhotoLinkStep = { kind: 'issuing', entry };
+      setStep(asked);
+      const answer = await issued(issuePhotoCaseLink({ organizationId, caseId: entry.id }));
+      const next: PhotoLinkStep =
+        typeof answer === 'string'
+          ? { kind: 'failed', entry, error: answer }
+          : { kind: 'issued', link: answer, ...entry };
+      // The office may have closed the dialog, or asked for another customer's link, meanwhile.
+      setStep((current) => (current === asked ? next : current));
+    },
+  };
+}
+
+/** The name and the phone number of a new customer, and their save. */
+function useNewCustomer(organizationId: string, onIssued: (issued: Issued) => void) {
+  const [customer, setCustomer] = useState({ name: '', phone: '' });
+  // One key per text: a repeat after a lost answer adds no second customer, a changed text is a new attempt.
+  const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
+  const [attempted, setAttempted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { run, isPending } = useServerAction((input: CreatePhotoCaseInput) => issued(createPhotoCase(input)));
+  const nameError = customer.name.trim() ? undefined : 'Bitte gib einen Namen ein.';
+  return {
+    customer,
+    change: (changes: Partial<typeof customer>) => {
+      setCustomer({ ...customer, ...changes });
+      setAttemptKey(crypto.randomUUID());
+    },
+    nameError: attempted ? nameError : undefined,
+    error,
+    isPending,
+    submit: async (event: FormEvent) => {
+      event.preventDefault();
+      setAttempted(true);
+      if (nameError) {
+        focusFirstInvalidField({ [NAME_FIELD]: nameError });
+        return;
+      }
+      setError(null);
+      const answer = await run({
+        organizationId,
+        attemptKey,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+      });
+      if (typeof answer === 'string') setError(answer);
+      else
+        onIssued({
+          link: answer,
+          customerName: customer.name.trim(),
+          customerPhone: customer.phone.trim() || null,
+        });
+    },
+  };
+}
+
+/** „Neuer Link“: who the link is for. The number only fills in WhatsApp's and the SMS's recipient. */
+export function NewPhotoLinkDialog({
+  organizationId,
+  onClose,
+  onIssued,
+}: {
+  organizationId: string;
+  onClose: () => void;
+  onIssued: (issued: Issued) => void;
+}) {
+  const form = useNewCustomer(organizationId, onIssued);
+  return (
+    <DialogLayout
+      open
+      onOpenChange={onClose}
+      title="Neuer Link"
+      description="Der Kunde schickt euch darüber Fotos, bevor jemand hinfährt."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: form.submit,
+          submit: { label: 'Link erstellen', pending: form.isPending },
+          error: form.error,
+          sections: [
+            {
+              fields: (
+                <>
+                  <Field density="form" label="Name" htmlFor={NAME_FIELD} required error={form.nameError}>
+                    <Input
+                      value={form.customer.name}
+                      maxLength={200}
+                      disabled={form.isPending}
+                      onChange={(event) => form.change({ name: event.target.value })}
+                    />
+                  </Field>
+                  <Field
+                    density="form"
+                    label="Handynummer"
+                    description="Damit öffnen WhatsApp und SMS gleich beim richtigen Kunden."
+                  >
+                    <Input
+                      kind={PHONE_KIND}
+                      value={form.customer.phone}
+                      maxLength={100}
+                      disabled={form.isPending}
+                      onChange={(event) => form.change({ phone: event.target.value })}
+                    />
+                  </Field>
+                </>
+              ),
+            },
+          ],
+        },
+      }}
+    />
+  );
+}
+
+/** A further link on its way, its failure, or a link to hand on. */
+export function PhotoLinkDialog({
+  step,
+  onClose,
+  onRetry,
+}: {
+  step: Exclude<PhotoLinkStep, { kind: 'form' }>;
+  onClose: () => void;
+  onRetry: (entry: PhotoCaseListEntry) => void;
+}) {
+  const name = step.kind === 'issued' ? step.customerName : step.entry.customerName;
+  return (
+    <DialogLayout
+      open
+      onOpenChange={onClose}
+      title={`Link für ${name}`}
+      description="WerkFlow verschickt nichts. Du schickst die Nachricht selbst."
+      state={
+        step.kind === 'issued'
+          ? { kind: 'ready', content: <PhotoLinkShare link={step.link} customerPhone={step.customerPhone} /> }
+          : step.kind === 'failed'
+            ? {
+                kind: 'failed',
+                message: 'Der Link konnte nicht erstellt werden',
+                ...(step.error && { detail: step.error }),
+                retry: () => onRetry(step.entry),
+              }
+            : { kind: 'loading' }
+      }
+    />
+  );
+}
