@@ -273,10 +273,13 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     this.page = { from, to };
     return this;
   }
-  /** `not … is null` keeps the rows with a value; any other negation filters nothing here. */
-  not(column: string, operator: string, value: unknown): this {
-    if (operator !== 'is' || value !== null) return this;
-    return this.where((row) => (row[column] ?? null) !== null);
+  /** `not … is null`, and `not … in (…)` over plain values, which a null column fails, as in SQL. */
+  not(column: string, operator: string, value: string | null): this {
+    if (operator === 'is' && value === null) return this.compare(column, (field) => field != null);
+    if (operator !== 'in' || !/^\([^"()]*\)$/.test(value ?? ''))
+      throw new Error(`in-memory admin: not ${operator} ${value} is not modeled`);
+    const excluded = value?.slice(1, -1).split(',') ?? [];
+    return this.compare(column, (field) => field != null && !excluded.includes(String(field)));
   }
   /**
    * Comparison terms, `is.null`, `not.is.null` and `and(…)` groups of them
