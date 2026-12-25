@@ -1,3 +1,4 @@
+// check:changed scans scripts/run-playwright.ts scripts/boat/build-snapshot.ts
 import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
