@@ -47,7 +47,7 @@ const PurchaseOrderCreateDialog = lazyDialog(() =>
   import('./order-create-dialog').then((mod) => mod.PurchaseOrderCreateDialog),
 );
 // Only the office opens it, and rarely.
-const OmdRefreshDialog = lazyDialog(() => import('./omd-refresh-dialog').then((mod) => mod.OmdRefreshDialog));
+const OmdRefreshDialog = lazyDialog(() => import('./omd-batch-dialog').then((mod) => mod.OmdRefreshDialog));
 
 const InventoryMovementsView = dynamic(
   () => import('./inventory-movements-view').then((mod) => mod.InventoryMovementsView),

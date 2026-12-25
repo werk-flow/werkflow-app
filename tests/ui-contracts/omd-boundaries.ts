@@ -9,7 +9,7 @@ import type { OmdBasketLookup, OmdPartOutcome, OmdRefreshPartInput } from '@/lib
 type OmdContract = {
   /** Whether the fetches answer instead of refusing. */
   answers: boolean;
-  /** Keeps the article fetch waiting until `release` is called. */
+  /** Keeps a fetch, or each part of the bulk refresh, waiting until `release` is called. */
   held: boolean;
   release: (() => void) | null;
   /** Each part's input, in the order the dialog asked. */
@@ -85,21 +85,24 @@ export async function startOmdPriceRefresh(): Promise<ActionResult<{ importId: s
   return window.uiContractOmd.answers ? { success: true, importId: 'omd-refresh', articles: 8 } : refused;
 }
 
-/** Two parts of 4 articles; the first ends on two timeouts in a row. */
+/** Two parts of 4 articles; the first ends on two timeouts in a row, the second refuses one article. */
 export async function fetchOmdPriceRefreshPart(
   input: OmdRefreshPartInput,
 ): Promise<ActionResult<{ outcome: OmdPartOutcome }>> {
   const contract = window.uiContractOmd;
   if (!contract.answers) return refused;
   contract.parts.push(input);
+  await whileHeld(contract);
   const first = input.after === null;
   return {
     success: true,
     outcome: {
       read: 4,
-      staged: first ? 2 : 4,
+      staged: first ? 2 : 3,
       surcharged: [],
-      refused: [],
+      refused: first
+        ? []
+        : [{ articleNumber: 'NR-1508', reason: 'Den Artikel gibt es beim Großhandel nicht.' }],
       next: first ? 'NR-1504' : null,
       stopped: null,
       timeouts: first ? 2 : 0,

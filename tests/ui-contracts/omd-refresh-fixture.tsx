@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { OmdRefreshDialog } from '@/components/inventar/omd-refresh-dialog';
+import { OmdRefreshDialog } from '@/components/inventar/omd-batch-dialog';
 import { Button } from '@/components/ui/button';
 
 // The bulk OMD refresh dialog over the stand-ins of ./omd-boundaries.ts and

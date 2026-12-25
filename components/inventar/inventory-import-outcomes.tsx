@@ -126,12 +126,10 @@ export function ImportCountGrid({ counts }: { counts: readonly { label: string; 
 
 /** Rows of an import revealed in steps, so a long list keeps the dialog responsive. */
 export function RevealedImportRows<Row>({
-  flat = false,
   rows,
   rowKey,
   renderRow,
 }: {
-  flat?: boolean;
   rows: readonly Row[];
   rowKey: (row: Row) => string | number;
   renderRow: (row: Row) => ReactNode;
@@ -139,7 +137,7 @@ export function RevealedImportRows<Row>({
   const [visibleCount, setVisibleCount] = useState(ROWS_PER_STEP);
   return (
     <>
-      <div className={flat ? 'divide-y' : 'divide-y rounded-lg border'}>
+      <div className="divide-y">
         {rows.slice(0, visibleCount).map((row) => (
           <Fragment key={rowKey(row)}>{renderRow(row)}</Fragment>
         ))}
@@ -259,7 +257,6 @@ export function ImportOutcomeList({
         <RevealedImportRows
           // A changed filter starts the list from its first step again.
           key={filter}
-          flat
           rows={shown}
           rowKey={(row) => row.index}
           renderRow={(row) => (
