@@ -219,7 +219,7 @@ end $$;
 -- Each finding about amounts is answered by the amounts it is about, and by no others.
 do $$
 declare
-  stated constant jsonb := pg_temp.values_of('SUMMEN', 20, '{"gross_cents":238001,"lines":[{"name":"Rohr","net_cents":190000}]}');
+  stated jsonb := pg_temp.values_of('SUMMEN', 20, '{"gross_cents":238001,"lines":[{"name":"Rohr","net_cents":190000}]}');
   invoice uuid;
 begin
   invoice := pg_temp.register(117, stated, '{"rule_check":"passed","findings":[{"kind":"amounts","code":"total_missing"},
@@ -236,6 +236,23 @@ begin
   perform pg_temp.review(invoice, 3, stated || '{"net_cents":200001}');
   if pg_temp.open_codes(invoice) is distinct from 'total_missing line_total allowance_total' then
     raise exception 'a corrected net must answer the sums it is part of: %', pg_temp.open_codes(invoice);
+  end if;
+
+  stated := pg_temp.values_of('SÄTZE', 22, '{"gross_cents":261801,"taxes":[{"tax_category":"S",
+    "tax_rate_basis_points":1900,"net_cents":219999,"tax_cents":41801}]}');
+  invoice := pg_temp.register(119, stated, '{"rule_check":"passed","findings":[{"kind":"amounts","code":"gross_total"},
+    {"kind":"amounts","code":"net_by_tax_rate"},{"kind":"amounts","code":"tax_by_tax_rate"}]}');
+  perform pg_temp.review(invoice, 1, stated || '{"gross_cents":261800}');
+  if pg_temp.open_codes(invoice) is distinct from 'net_by_tax_rate tax_by_tax_rate' then
+    raise exception 'a corrected gross must leave the sums per tax rate: %', pg_temp.open_codes(invoice);
+  end if;
+  perform pg_temp.review(invoice, 2, jsonb_set(stated, '{taxes,0,net_cents}', '220000'));
+  if pg_temp.open_codes(invoice) is distinct from 'gross_total tax_by_tax_rate' then
+    raise exception 'a corrected net per tax rate must leave the gross and the tax: %', pg_temp.open_codes(invoice);
+  end if;
+  perform pg_temp.review(invoice, 3, jsonb_set(stated, '{taxes,0,tax_cents}', '41800'));
+  if pg_temp.open_codes(invoice) is distinct from 'gross_total net_by_tax_rate' then
+    raise exception 'a corrected tax per tax rate must leave the gross and the net: %', pg_temp.open_codes(invoice);
   end if;
 
   invoice := pg_temp.register(118, pg_temp.values_of('OHNE-SUMME', 21, '{"tax_cents":null}'),
@@ -290,6 +307,14 @@ begin
   if (select array_agg((value ->> 'id')::uuid) from jsonb_array_elements(pg_temp.page('to_check', 'D 2') -> 'rows' -> 0
       -> 'duplicates')) is distinct from array[first] then
     raise exception 'a row must name the invoice it may repeat';
+  end if;
+  -- Two numbers alike in their first 200 characters are two numbers, however long they are.
+  perform pg_temp.register(120 + n, pg_temp.values_of(long || n, 22 + n)) from generate_series(1, 2) n,
+    (select string_agg(md5(i::text), '' order by i) from generate_series(1, 400) i) digits(long);
+  if exists (select 1 from jsonb_array_elements(pg_temp.page('to_check', md5('1')) -> 'rows')
+      where value -> 'duplicates' is distinct from '[]'::jsonb)
+    or (pg_temp.page('to_check', md5('1')) ->> 'total')::integer is distinct from 2 then
+    raise exception 'an invoice with a very long number must be registered, and be no duplicate of another';
   end if;
   -- A corrected number no longer matches, though an earlier version does.
   perform pg_temp.review(third, 1, pg_temp.values_of('D 3', 14));

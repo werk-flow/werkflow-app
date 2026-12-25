@@ -241,9 +241,10 @@ begin
 end $$;
 
 -- As 20271222120004_record_supplier_invoices.sql, for a list that asks it once per row: three indexes name the
--- candidates, and only their current versions are read, not those of every invoice of the supplier.
+-- candidates, and only their current versions are read, not those of every invoice of the supplier. An index row has
+-- a largest size and a stated number has none, so the index holds its first 200 characters.
 create index supplier_invoice_revisions_number_idx on public.supplier_invoice_revisions
-  (organization_id, supplier_id, app_private.stated_number_key(invoice_number));
+  (organization_id, supplier_id, left(app_private.stated_number_key(invoice_number), 200));
 create index supplier_invoice_revisions_amount_idx on public.supplier_invoice_revisions
   (organization_id, supplier_id, issue_date, gross_cents);
 create or replace function app_private.match_supplier_invoices(
@@ -260,7 +261,8 @@ language sql stable security invoker set search_path = '' as $$
       union all
       select named.supplier_invoice_id from public.supplier_invoice_revisions named
       where named.organization_id = p_organization_id and named.supplier_id = p_supplier_id
-        and app_private.stated_number_key(named.invoice_number) = app_private.stated_number_key(p_invoice_number)
+        and left(app_private.stated_number_key(named.invoice_number), 200)
+          = left(app_private.stated_number_key(p_invoice_number), 200)
       union all
       select billed.supplier_invoice_id from public.supplier_invoice_revisions billed
       where billed.organization_id = p_organization_id and billed.supplier_id = p_supplier_id
@@ -324,11 +326,14 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     and entry.version = 1
     and case
       when finding.value ->> 'kind' = 'format' then given.id is null
-      when finding.value ->> 'code' in ('gross_total', 'net_by_tax_rate', 'tax_by_tax_rate') then
-        (given.net_cents, given.tax_cents, given.gross_cents)
-          is not distinct from (stated.net_cents, stated.tax_cents, stated.gross_cents)
-        and app_private.supplier_invoice_tax_rows(p_organization_id, given.id)
-          = app_private.supplier_invoice_tax_rows(p_organization_id, stated.id)
+      when finding.value ->> 'code' = 'gross_total' then (given.net_cents, given.tax_cents, given.gross_cents)
+        is not distinct from (stated.net_cents, stated.tax_cents, stated.gross_cents)
+      when finding.value ->> 'code' = 'net_by_tax_rate' then given.net_cents is not distinct from stated.net_cents
+        and jsonb_path_query_array(app_private.supplier_invoice_tax_rows(p_organization_id, given.id), '$[*].net_cents')
+          = jsonb_path_query_array(app_private.supplier_invoice_tax_rows(p_organization_id, stated.id), '$[*].net_cents')
+      when finding.value ->> 'code' = 'tax_by_tax_rate' then given.tax_cents is not distinct from stated.tax_cents
+        and jsonb_path_query_array(app_private.supplier_invoice_tax_rows(p_organization_id, given.id), '$[*].tax_cents')
+          = jsonb_path_query_array(app_private.supplier_invoice_tax_rows(p_organization_id, stated.id), '$[*].tax_cents')
       when finding.value ->> 'code' = 'net_total' then given.net_cents is not distinct from stated.net_cents
       -- With all three stated, the total of the lines is the missing one.
       when finding.value ->> 'code' = 'total_missing' then given.net_cents + given.tax_cents + given.gross_cents is null
