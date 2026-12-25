@@ -35,6 +35,8 @@ Admin and Büro create and steer jobs and projects from request handoff through 
 
 The phone can read an assigned job's field work pack through field-sync v1 with the same field readers as the web page. Lists report overflow. The server confirms when the pack was read and when it expires, normally at the next Berlin midnight. An own open session on the job extends this until at most its start plus 24 hours. Documents carry names only and open online. Material shows the planned lines and the caller's own takes, use, and returns.
 
+The server keeps each phone operation it answered `rejected` or `conflict`, once per operation, so the office can see phone work that did not go through: the person it identified, the kind, the code, the captured, sent and received times, and the job or material line it names, never payload text. Only Admin and Büro of the organization read the records; an employee sees their refusals on the phone. A later accepted or replayed send of the same operation by the same person settles its record. The office's settlement exists in the database, but nothing calls it yet. A settled record is deleted 90 days after its settlement; an unsettled one stays until it is settled or the person's account is erased. No screen shows the records yet ([decision 0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)).
+
 ### Current limits
 
 - A request cannot update existing work.
