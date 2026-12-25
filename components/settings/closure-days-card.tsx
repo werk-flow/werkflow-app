@@ -2,12 +2,12 @@
 
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 
 import {
   CLOSURE_FIELDS,
   CLOSURE_GROUP,
-  CLOSURE_SUBMIT_LABEL,
+  CLOSURE_SUBMIT,
   ClosureDayRow,
   ClosureDayRows,
   ClosureDaysFrame,
@@ -85,7 +85,7 @@ function ClosureDayList({
                     pending={isRemoving(id)}
                     onClick={() => onRemove(id)}
                   >
-                    <Trash2 className="size-4" />
+                    <Trash2 aria-hidden="true" />
                   </Button>
                 </>
               )
@@ -160,7 +160,13 @@ function useNewClosureDay() {
   };
 
   const date = (
-    <Field density="form" {...CLOSURE_FIELDS.date} htmlFor={DATE_FIELD_ID} error={dateError}>
+    <Field
+      density="form"
+      label={CLOSURE_FIELDS.date.label}
+      required
+      htmlFor={DATE_FIELD_ID}
+      error={dateError}
+    >
       <DatePicker
         ariaLabel="Datum der Betriebsruhe"
         value={draft.closureDate ? new Date(`${draft.closureDate}T00:00:00`) : undefined}
@@ -173,7 +179,7 @@ function useNewClosureDay() {
     </Field>
   );
   const label = (
-    <Field density="form" {...CLOSURE_FIELDS.label} htmlFor="closure-label">
+    <Field density="form" label={CLOSURE_FIELDS.label.label} htmlFor="closure-label">
       <Input
         placeholder="z. B. Betriebsferien"
         value={draft.label}
@@ -223,7 +229,7 @@ export function useClosureDaysGroup({
     state: {
       kind: 'ready',
       sections: [{ fields: <ClosureDaysFrame days={days} date={entry.date} label={entry.label} /> }],
-      submit: { label: CLOSURE_SUBMIT_LABEL, icon: Plus, pending: entry.isPending },
+      submit: { ...CLOSURE_SUBMIT, pending: entry.isPending },
       error: entry.failure,
       onSubmit: () => void entry.add(),
     },

@@ -16,6 +16,7 @@ import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
 import { JobPreferencesSkeleton } from './job-preferences-skeleton';
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
+import { TimeSettingsSkeleton } from './time-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
 import {
   AccountSecuritySkeleton,
@@ -131,35 +132,7 @@ const SECTION_SKELETONS = {
   datenexport: () => <OrganizationExportSkeleton />,
   kalender: () => PLACEHOLDER,
   dashboard: () => PLACEHOLDER,
-  zeiterfassung: () => (
-    <>
-      <SettingsCardSkeleton footer>
-        <div className="grid gap-1.5 sm:col-span-2">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-9 w-full" />
-        </div>
-        {Array.from({ length: 2 }).map((_, index) => (
-          <div key={index} className="grid gap-1.5">
-            <Skeleton className="h-4 w-48" />
-            <Skeleton className="h-9 w-full" />
-          </div>
-        ))}
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton fieldCount={2} footer>
-        <TextLinesSkeleton lines={2} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton fieldCount={3} columns={3} footer>
-        <TextLinesSkeleton lines={2} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton fieldCount={1} footer />
-      <SettingsCardSkeleton>
-        <TextLinesSkeleton lines={3} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton columns={1}>
-        <Skeleton className="h-9 w-52" />
-      </SettingsCardSkeleton>
-    </>
-  ),
+  zeiterfassung: () => <TimeSettingsSkeleton />,
 } as const satisfies Record<SettingsSectionSlug, (known: KnownBeforeLoad) => ReactElement>;
 
 /** Content skeleton of one settings subpage; rendered inside the settings shell. */

@@ -270,3 +270,54 @@ for (const role of ['admin', 'buero'] as const)
     await expect(visibleText(page, 'Der Betriebsruhe-Tag konnte nicht entfernt werden.')).toBeVisible();
     await expect(remove).toBeEnabled();
   });
+
+test('Büro reads every rule, is offered no save but the closure days, and keeps the way to the time rules', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'time-settings');
+  await show(page, { role: 'buero' });
+  const main = page.getByRole('main');
+  const { mode, threshold, duration, secondStep, secondThreshold, total } = breakRule(page);
+  for (const control of [mode, threshold, duration, secondStep, secondThreshold, total])
+    await expect(control).toBeDisabled();
+  await expect(main.getByRole('combobox', { name: 'Bundesland' })).toBeDisabled();
+  await expect(main.getByRole('button', { name: /speichern/ })).toHaveCount(0);
+  await expect(main.getByRole('form')).toHaveCount(1);
+  await expect(main.getByRole('form', { name: 'Betriebsruhe' })).toBeVisible();
+  for (const reader of [
+    'Du kannst diese Regeln einsehen, aber nur der Admin kann sie ändern.',
+    'Du kannst die Regel einsehen, aber nur der Admin kann sie ändern.',
+    'Du kannst die Pauschale einsehen, aber nur der Admin kann sie ändern.',
+    'Du kannst den Feiertagskalender einsehen, aber nur der Admin kann ihn ändern.',
+  ])
+    await expect(main).toContainText(reader);
+  await expect(main).toContainText('Heute: 150,00 € pro Woche');
+  await expect(main.getByRole('link', { name: 'Zu den Zeitkonto-Regeln' })).toHaveAttribute(
+    'href',
+    '/zeiterfassung/einstellungen',
+  );
+});
+
+test('a failed standby read holds its own group with the draft, and the other forms still save', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'time-settings');
+  const form = page.getByRole('form', { name: 'Bereitschaftspauschale ändern' });
+  await form.getByRole('textbox', { name: 'Betrag in Euro' }).fill('80,50');
+  await show(page, { standbyAllowance: null });
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
+  const main = page.getByRole('main');
+  await expect(main.locator('[inert]')).toHaveCount(1);
+  await expect(main.locator('#bereitschaftspauschale [inert]')).toHaveCount(1);
+  await expect(form.getByRole('textbox', { name: 'Betrag in Euro' })).toHaveValue('80,50');
+
+  // Opened with the failure, as another organization's page.
+  await show(page, { organizationId: '00000000-0000-4000-8000-0000000000a2', standbyRule: null });
+  await expect(visibleText(page, 'Die Bereitschaftsregel konnte nicht geladen werden')).toBeVisible();
+  await expect(visibleText(page, 'Die Bereitschaftspauschale konnte nicht geladen werden')).toBeVisible();
+  await expect(page.getByRole('form', { name: /^Bereitschaft/ })).toHaveCount(0);
+  await breakRule(page).secondStep.click();
+  await breakRule(page).save.click();
+  await expectHeldWrite(page, 'updateTimeTrackingSettings');
+  expect(await inputs(page)).toEqual([{ ...SAVED_RULE, secondStepEnabled: true }]);
+});

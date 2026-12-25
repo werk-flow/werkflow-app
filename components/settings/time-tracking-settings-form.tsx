@@ -1,21 +1,25 @@
 'use client';
 
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm, useWatch, type UseFormReturn } from 'react-hook-form';
-import { z } from '@/lib/zod';
-
-import { useSaveChangesSubmit } from '@/components/settings/use-save-changes-submit';
-import { saveFailureBanner } from '@/lib/settings/save-answers';
+import { SettingsCheckboxWithNote } from '@/components/settings/settings-checkbox-with-note';
+import {
+  BREAK_FIELDS,
+  BREAK_GROUP,
+  BREAK_READ_GROUP,
+  BREAK_SUBMIT,
+  BreakRuleFrame,
+  SECOND_STEP_LABEL,
+  SECOND_STEP_NOTE_ID,
+  secondStepNote,
+} from '@/components/settings/time-settings-parts';
+import { useSavedValues } from '@/components/settings/use-saved-values';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
-import { Form, FormField } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { InlinePending } from '@/components/ui/inline-pending';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useServerAction } from '@/hooks/use-server-action';
+import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';
 import { updateTimeTrackingSettings } from '@/lib/time-tracking/settings-actions';
 import {
   BREAK_MODE_OPTIONS,
@@ -23,7 +27,8 @@ import {
   timeTrackingSettingsSchema,
   type TimeTrackingSettingsValues,
 } from '@/lib/time-tracking/break-rule-form';
-import { canAdminister } from '@/lib/org/can-administer';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { describeFailure } from '@werkflow/copy/action-messages';
 
 const ERROR_MESSAGES = {
   org_not_found: 'Die aktive Organisation konnte nicht gefunden werden.',
@@ -32,279 +37,204 @@ const ERROR_MESSAGES = {
   update_failed: 'Die Zeiterfassungsregeln konnten nicht gespeichert werden.',
 } satisfies Record<string, string>;
 
-type TimeTrackingSettingsFormProps = {
-  initialSettings: TimeTrackingSettingsValues;
-  role: 'admin' | 'buero' | 'employee';
-};
+type MinutesKey = keyof typeof BREAK_FIELDS.minutes;
+const FIELD_IDS = {
+  breakMode: 'break-rule-mode',
+  autoBreakThresholdMinutes: 'break-rule-threshold',
+  autoBreakDurationMinutes: 'break-rule-duration',
+  secondStepThresholdMinutes: 'break-rule-second-threshold',
+  secondStepDurationMinutes: 'break-rule-second-duration',
+} as const satisfies Record<MinutesKey | 'breakMode', string>;
 
-type TimeTrackingSettingsFormInput = z.input<typeof timeTrackingSettingsSchema>;
-type TimeTrackingSettingsFormOutput = z.output<typeof timeTrackingSettingsSchema>;
+/** The first problem of each field by its control, in the order the fields stand. */
+type Errors = Readonly<Record<string, string | undefined>>;
+type Values = { form: TimeTrackingSettingsValues; errors: Errors; failure: string | null };
 
-type TimeTrackingRulesForm = UseFormReturn<
-  TimeTrackingSettingsFormInput,
-  undefined,
-  TimeTrackingSettingsFormOutput
->;
-
-function TimeTrackingHeader({ isSaving }: { isSaving: boolean }) {
-  return (
-    <CardHeader>
-      <CardTitle className="flex items-center gap-2">
-        Pausenregel
-        <InlinePending active={isSaving} label="Zeiterfassungsregeln werden gespeichert" />
-      </CardTitle>
-      <CardDescription>
-        Lege fest, ob Pausen weiter manuell gestempelt werden oder automatisch abgezogen werden.
-      </CardDescription>
-    </CardHeader>
+function errorsOf(form: TimeTrackingSettingsValues): Errors {
+  const issues = timeTrackingSettingsSchema.safeParse(form).error?.issues ?? [];
+  return Object.fromEntries(
+    Object.entries(FIELD_IDS).map(([key, id]) => [
+      id,
+      issues.find((issue) => issue.path[0] === key)?.message,
+    ]),
   );
 }
+const isRefused = (errors: Errors) => Object.values(errors).some(Boolean);
 
-function BreakModeField({ form, disabled }: { form: TimeTrackingRulesForm; disabled: boolean }) {
-  return (
-    <FormField
-      control={form.control}
-      name="breakMode"
-      render={({ field, fieldState }) => (
-        <Field
-          label="Art der Pausenbuchung"
-          required
-          description={
-            BREAK_MODE_OPTIONS.find((option) => option.value === field.value)?.description ??
-            BREAK_MODE_OPTIONS[0]?.description
-          }
-          error={fieldState.error?.message}
-        >
-          <Select disabled={disabled} onValueChange={field.onChange} value={field.value}>
-            <SelectTrigger>
-              <SelectValue placeholder="Bitte wählen" />
-            </SelectTrigger>
-            <SelectContent>
-              {BREAK_MODE_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      )}
-    />
-  );
-}
-
-type MinutesFieldName =
-  | 'autoBreakThresholdMinutes'
-  | 'autoBreakDurationMinutes'
-  | 'secondStepThresholdMinutes'
-  | 'secondStepDurationMinutes';
-
-function MinutesField({
-  form,
-  name,
-  label,
-  description,
-  required = false,
+function BreakModeField({
+  mode,
   disabled,
+  onChange,
 }: {
-  form: TimeTrackingRulesForm;
-  name: MinutesFieldName;
-  label: string;
-  description: string;
-  required?: boolean;
+  mode: TimeTrackingSettingsValues['breakMode'];
   disabled: boolean;
+  onChange: (mode: TimeTrackingSettingsValues['breakMode']) => void;
 }) {
   return (
-    <FormField
-      control={form.control}
-      name={name}
-      render={({ field, fieldState }) => (
-        <Field label={label} required={required} description={description} error={fieldState.error?.message}>
-          <Input
-            name={field.name}
-            ref={field.ref}
-            type="text"
-            inputMode="numeric"
-            disabled={disabled}
-            onBlur={field.onBlur}
-            value={typeof field.value === 'number' ? field.value : ''}
-            onChange={(event) => field.onChange(Number(event.target.value.replace(/[^0-9]/g, '') || 0))}
-          />
-        </Field>
-      )}
-    />
+    <Field
+      density="form"
+      label={BREAK_FIELDS.mode.label}
+      required
+      htmlFor={FIELD_IDS.breakMode}
+      description={BREAK_MODE_OPTIONS.find((option) => option.value === mode)?.description}
+    >
+      <Select
+        disabled={disabled}
+        value={mode}
+        onValueChange={(value) => onChange(value === 'automatic' ? 'automatic' : 'manual')}
+      >
+        <SelectTrigger id={FIELD_IDS.breakMode}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {BREAK_MODE_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
   );
 }
 
-function AutoBreakFields({ form, disabled }: { form: TimeTrackingRulesForm; disabled: boolean }) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <MinutesField
-        form={form}
-        name="autoBreakThresholdMinutes"
-        label="Automatische Schwelle (Minuten)"
-        required
-        description="Ab dieser gesamten Anwesenheitszeit wird die automatische Pause berücksichtigt."
-        disabled={disabled}
-      />
-      <MinutesField
-        form={form}
-        name="autoBreakDurationMinutes"
-        label="Automatische Pausendauer (Minuten)"
-        description="Diese Minuten werden automatisch abgezogen, sobald die Schwelle erreicht ist."
-        disabled={disabled}
-      />
-    </div>
-  );
-}
-
-function SecondStepFields({
-  form,
-  disabled,
-  toggleDisabled,
+function BreakRuleFields({
+  values: { form, errors },
+  update,
+  saving,
+  canEdit,
   startsWithSave,
 }: {
-  form: TimeTrackingRulesForm;
-  disabled: boolean;
-  toggleDisabled: boolean;
-  /** The step is off in the saved rule: switching it on starts with the save. */
+  values: Values;
+  update: (patch: Partial<TimeTrackingSettingsValues>) => void;
+  saving: boolean;
+  canEdit: boolean;
+  /** The second step is off in the saved rule: switching it on starts with the save. */
   startsWithSave: boolean;
 }) {
-  const enabled = useWatch({ control: form.control, name: 'secondStepEnabled' });
+  const manual = form.breakMode !== 'automatic';
   return (
-    <fieldset className="space-y-4">
-      <FormField
-        control={form.control}
-        name="secondStepEnabled"
-        render={({ field }) => (
-          <label className="flex items-start gap-2 text-sm">
-            <Checkbox
-              ref={field.ref}
-              checked={field.value}
-              disabled={toggleDisabled}
-              onCheckedChange={(checked) => field.onChange(checked === true)}
+    <BreakRuleFrame
+      canEdit={canEdit}
+      mode={
+        <BreakModeField
+          mode={form.breakMode}
+          disabled={!canEdit || saving}
+          onChange={(breakMode) => update({ breakMode })}
+        />
+      }
+      secondStep={
+        <SettingsCheckboxWithNote
+          label={SECOND_STEP_LABEL}
+          note={secondStepNote(startsWithSave)}
+          noteId={SECOND_STEP_NOTE_ID}
+          checkbox={
+            <ListCheckbox
+              checked={form.secondStepEnabled}
+              // The switch stays available in manual mode: an invalid second step can be switched off there.
+              disabled={!canEdit || saving}
+              aria-describedby={SECOND_STEP_NOTE_ID}
+              onCheckedChange={(checked) => update({ secondStepEnabled: checked === true })}
             />
-            <span className="font-medium">
-              Zweite Stufe für lange Tage
-              <span className="block font-normal text-muted-foreground">
-                Ab der zweiten Schwelle gilt die längere Gesamtpause. Vorgabe nach ArbZG § 4: ab 9 Stunden
-                insgesamt 45 Minuten.
-                {startsWithSave ? ' Sie gilt ab dem Speichern, frühere Tage behalten ihre Pause.' : null}
-              </span>
-            </span>
-          </label>
-        )}
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <MinutesField
-          form={form}
-          name="secondStepThresholdMinutes"
-          label="Zweite Schwelle (Minuten)"
-          description="Ab dieser gesamten Anwesenheitszeit gilt die längere Pause."
-          disabled={disabled || !enabled}
+          }
         />
-        <MinutesField
-          form={form}
-          name="secondStepDurationMinutes"
-          label="Pause gesamt ab der zweiten Schwelle (Minuten)"
-          description="Die gesamte Pause des Tages, nicht zusätzlich zur ersten Stufe."
-          disabled={disabled || !enabled}
-        />
-      </div>
-    </fieldset>
-  );
-}
-
-function TimeTrackingSaveFooter({ canEdit, isSaving }: { canEdit: boolean; isSaving: boolean }) {
-  return (
-    <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted-foreground">
-        {canEdit
-          ? 'Neue Regeln gelten sofort für offene und kommende Zeiterfassungen. Bereits abgeschlossene Historie wird nicht rückwirkend umgeschrieben.'
-          : 'Du kannst diese Regeln einsehen, aber nur der Admin kann sie ändern.'}
-      </p>
-      <Button type="submit" disabled={!canEdit || isSaving}>
-        {isSaving ? 'Speichert…' : 'Zeiterfassung speichern'}
-      </Button>
-    </CardFooter>
+      }
+      minutes={(key, { label, required, description }) => {
+        const secondStep = key === 'secondStepThresholdMinutes' || key === 'secondStepDurationMinutes';
+        return (
+          <Field
+            density="form"
+            label={label}
+            required={required ?? false}
+            description={description}
+            htmlFor={FIELD_IDS[key]}
+            error={errors[FIELD_IDS[key]]}
+          >
+            <Input
+              inputMode="numeric"
+              value={form[key]}
+              onChange={(event) => update({ [key]: Number(event.target.value.replace(/[^0-9]/g, '') || 0) })}
+              // Read-only and not disabled while it saves, so the field keeps the focus.
+              readOnly={saving}
+              disabled={!canEdit || manual || (secondStep && !form.secondStepEnabled)}
+            />
+          </Field>
+        );
+      }}
+    />
   );
 }
 
 /**
- * Saved rules from new server props, such as another admin's save, remount
- * the form with them, so the first render shows them (adopted during render,
- * never in an effect).
+ * How breaks are booked: the Admin's form, Büro's values to read. New saved rules, such as another admin's
+ * save, start the form anew.
  */
-export function TimeTrackingSettingsForm(props: TimeTrackingSettingsFormProps) {
-  return <TimeTrackingRulesCard key={JSON.stringify(props.initialSettings)} {...props} />;
-}
-
-function TimeTrackingRulesCard({ initialSettings, role }: TimeTrackingSettingsFormProps) {
+export function useBreakRuleGroup({
+  settings,
+  canEdit,
+}: {
+  settings: TimeTrackingSettingsValues;
+  canEdit: boolean;
+}): FormGroupProps<typeof BREAK_GROUP.id> {
   const { showBanner } = useBanner();
-  const { run: runSave, isPending: isSaving } = useServerAction(updateTimeTrackingSettings);
-  const canEdit = canAdminister(role);
-  const form = useForm<TimeTrackingSettingsFormInput, undefined, TimeTrackingSettingsFormOutput>({
-    resolver: zodResolver(timeTrackingSettingsSchema),
-    defaultValues: initialSettings,
-  });
+  const saved = JSON.stringify(settings);
+  const { values, change } = useSavedValues<Values>(saved, () => ({
+    form: settings,
+    errors: {},
+    failure: null,
+  }));
+  const { form, errors, failure } = values;
+  const { run, isPending } = useServerAction(updateTimeTrackingSettings);
 
-  const selectedBreakMode = useWatch({ control: form.control, name: 'breakMode' });
-
-  const onSubmit = useSaveChangesSubmit(form, async (values) => {
-    if (!canEdit) {
+  const submit = async () => {
+    const found = errorsOf(form);
+    change({ errors: found });
+    if (focusFirstInvalidField(found)) return;
+    if (JSON.stringify(form) === saved) {
+      showBanner(NOTHING_TO_SAVE);
       return;
     }
-
-    try {
-      const result = await runSave(values);
-
-      if (!result.success) {
-        showBanner(saveFailureBanner(result.error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed));
-        return;
-      }
-
+    change({ failure: null });
+    const result = await run(form).catch(() => null);
+    if (result?.success) {
       // The action's response renders the route with the saved rules.
-      form.reset(breakPolicyFormValues(result.policy));
-      showBanner({
-        message: 'Die Regeln für die Zeiterfassung wurden gespeichert.',
-        variant: 'success',
-      });
-    } catch {
-      showBanner({ message: ERROR_MESSAGES.update_failed, variant: 'error' });
+      change({ form: breakPolicyFormValues(result.policy) });
+      showBanner({ message: 'Die Regeln für die Zeiterfassung wurden gespeichert.', variant: 'success' });
+      return;
     }
-  });
+    if (result?.error === 'no_changes') showBanner(NOTHING_TO_SAVE);
+    else
+      change({
+        failure: describeFailure(
+          result?.error ?? 'update_failed',
+          ERROR_MESSAGES,
+          ERROR_MESSAGES.update_failed,
+        ),
+      });
+  };
 
-  return (
-    <div className="space-y-6">
-      <Card>
-        <TimeTrackingHeader isSaving={isSaving} />
-        <Form {...form}>
-          <form onSubmit={onSubmit}>
-            <CardContent className="space-y-5 pb-8">
-              <BreakModeField form={form} disabled={!canEdit || isSaving} />
-
-              <AutoBreakFields
-                form={form}
-                disabled={!canEdit || isSaving || selectedBreakMode !== 'automatic'}
-              />
-
-              <SecondStepFields
-                form={form}
-                disabled={!canEdit || isSaving || selectedBreakMode !== 'automatic'}
-                // The switch stays available in manual mode: an invalid second step can be switched off there.
-                toggleDisabled={!canEdit || isSaving}
-                startsWithSave={!initialSettings.secondStepEnabled}
-              />
-
-              <p className="text-sm text-muted-foreground">
-                Die automatische Pause ist eine Rechenhilfe, kein Nachweis, dass die Pausen nach dem
-                Arbeitszeitgesetz eingehalten wurden.
-              </p>
-            </CardContent>
-            <TimeTrackingSaveFooter canEdit={canEdit} isSaving={isSaving} />
-          </form>
-        </Form>
-      </Card>
-    </div>
+  const fields = (
+    <BreakRuleFields
+      values={values}
+      update={(patch) => {
+        const next = { ...form, ...patch };
+        // Once a save was refused, each change says at once whether it helped.
+        change({ form: next, errors: isRefused(errors) ? errorsOf(next) : errors });
+      }}
+      saving={isPending}
+      canEdit={canEdit}
+      startsWithSave={!settings.secondStepEnabled}
+    />
   );
+  if (!canEdit) return { ...BREAK_READ_GROUP, state: { kind: 'read', content: fields } };
+  return {
+    ...BREAK_GROUP,
+    state: {
+      kind: 'ready',
+      sections: [{ fields }],
+      submit: { ...BREAK_SUBMIT, pending: isPending, pendingLabel: 'Speichert…' },
+      error: failure,
+      onSubmit: () => void submit(),
+    },
+  };
 }

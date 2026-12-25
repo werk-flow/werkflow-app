@@ -6,8 +6,8 @@
 // day. The organization's Büro sees that closure day, and its owner sets the
 // holiday calendar and the break rule with the same calls, so each refusal
 // answers the role or the organization, not a missing row. A failed
-// standby-rule read fails only its card: the break rule and the holiday
-// calendar still render.
+// standby-rule read fails only its group: the break rule and the holiday
+// calendar still arrive.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, tableRows } from './action-boundary-world';
@@ -55,10 +55,7 @@ mock.module('@/lib/data/cached', () => ({
 }));
 
 const { default: TimeTrackingSettingsPage } = await import('@/app/(app)/einstellungen/zeiterfassung/page');
-const { TimeTrackingSettingsForm } = await import('@/components/settings/time-tracking-settings-form');
-const { HolidayCalendarSettings } = await import('@/components/settings/holiday-calendar-settings');
-const { StandbyRuleCard } = await import('@/components/settings/standby-rule-card');
-const { RegionLoadError } = await import('@/components/shared/region-load-error');
+const { TimeSettings } = await import('@/components/settings/time-settings');
 const { setHolidayRegion, addClosureDay, removeClosureDay } = await import('@/lib/org/calendar-actions');
 const { updateTimeTrackingSettings } = await import('@/lib/time-tracking/settings-actions');
 
@@ -74,13 +71,11 @@ const automaticBreak: TimeTrackingSettingsValues = {
 };
 const unchangedRows = (table: string) => JSON.stringify(tableRows(world, table));
 
-/** The props the page passes to the settings components. */
-async function renderedSettings(): Promise<{ form: unknown; calendar: unknown }> {
-  const elements = await renderTree(page);
-  const form = elements.find((element) => element.type === TimeTrackingSettingsForm);
-  const calendar = elements.find((element) => element.type === HolidayCalendarSettings);
-  assert.ok(form && calendar, 'the page rendered no time-tracking settings');
-  return { form: form.props, calendar: calendar.props };
+/** The props the page passes to the settings. */
+async function renderedSettings(): Promise<unknown> {
+  const settings = (await renderTree(page)).find((element) => element.type === TimeSettings);
+  assert.ok(settings, 'the page rendered no time-tracking settings');
+  return settings.props;
 }
 
 const settingsBefore = unchangedRows('organization_settings');
@@ -101,15 +96,14 @@ assert.deepEqual(await removeClosureDay(closureDayId), notAuthorized);
 // calendar nor the break rule; it sees the organization's closure day.
 signInAs(world, 'buero');
 const bueroView = await renderedSettings();
-assert.equal(field(bueroView.form, 'role'), 'buero');
-assert.equal(field(bueroView.calendar, 'role'), 'buero');
-assert.deepEqual(field(bueroView.calendar, 'closureDays'), [{ id: closureDayId, ...closureDay }]);
+assert.equal(field(bueroView, 'role'), 'buero');
+assert.deepEqual(field(bueroView, 'closureDays'), [{ id: closureDayId, ...closureDay }]);
 assert.deepEqual(await setHolidayRegion('BY'), notAuthorized);
 assert.deepEqual(await updateTimeTrackingSettings(automaticBreak), notAuthorized);
 
 // The admin of another organization sees none of its closure days and cannot remove one.
 signInAs(world, 'admin', ORGANIZATION_B);
-assert.deepEqual(field((await renderedSettings()).calendar, 'closureDays'), []);
+assert.deepEqual(field(await renderedSettings(), 'closureDays'), []);
 assert.deepEqual(await removeClosureDay(closureDayId), { success: false, error: 'closure_day_not_found' });
 
 assert.equal(unchangedRows('organization_settings'), settingsBefore, 'a refused call wrote settings');
@@ -125,7 +119,7 @@ const organizationA = tableRows(world, 'organizations').find((row) => row.id ===
 assert.ok(organizationA);
 organizationA.admin_id = CALLER_ID;
 signInAs(world, 'admin');
-assert.equal(field((await renderedSettings()).form, 'role'), 'admin');
+assert.equal(field(await renderedSettings(), 'role'), 'admin');
 assert.deepEqual(await setHolidayRegion('BY'), { success: true });
 assert.deepEqual(
   tableRows(world, 'organization_settings').map((row) => [row.organization_id, row.holiday_region]),
@@ -137,17 +131,12 @@ assert.deepEqual(
   [['update_time_tracking_settings', CALLER_ID, ORGANIZATION_A]],
 );
 
-// A failed standby-rule read shows only the card's retry state: the break rule and the
-// holiday calendar still render, and the card is the region error, not a rule.
+// A failed standby-rule read reaches the page as that group's failure alone: the break rule and the
+// holiday calendar still arrive.
 world.failingTables.add('standby_working_time_rules');
-const withoutStandbyRule = await renderTree(page);
-const renderedTypes = new Set(withoutStandbyRule.map((element) => element.type));
-assert.ok(renderedTypes.has(TimeTrackingSettingsForm), 'a failed standby-rule read hid the break rule');
-assert.ok(renderedTypes.has(HolidayCalendarSettings), 'a failed standby-rule read hid the holiday calendar');
-assert.ok(renderedTypes.has(RegionLoadError), 'a failed standby-rule read showed no retry');
-assert.ok(!renderedTypes.has(StandbyRuleCard), 'a failed standby-rule read showed a rule');
+const withoutStandbyRule = await renderedSettings();
+assert.equal(field(withoutStandbyRule, 'standbyRule'), null, 'a failed standby-rule read showed a rule');
+assert.equal(field(withoutStandbyRule, 'holidayRegion'), 'BY');
+assert.equal(field(field(withoutStandbyRule, 'breakRule'), 'breakMode'), 'manual');
 world.failingTables.delete('standby_working_time_rules');
-assert.ok(
-  (await renderTree(page)).some((element) => element.type === StandbyRuleCard),
-  'a readable standby rule showed no card',
-);
+assert.ok(field(await renderedSettings(), 'standbyRule'), 'a readable standby rule reached no group');

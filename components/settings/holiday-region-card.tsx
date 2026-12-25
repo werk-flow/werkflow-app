@@ -38,7 +38,12 @@ function HolidayRegionField({
   onChange: (region: string) => void;
 }) {
   return (
-    <Field density="form" {...HOLIDAY_FIELD} htmlFor="holiday-region">
+    <Field
+      density="form"
+      label={HOLIDAY_FIELD.label}
+      description={HOLIDAY_FIELD.description}
+      htmlFor="holiday-region"
+    >
       <SearchableSelect
         disabled={disabled}
         options={[

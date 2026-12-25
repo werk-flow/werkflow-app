@@ -11,9 +11,9 @@ import {
   STANDBY_RULE_NOTE,
   STANDBY_RULE_SUBMIT,
   standbyRuleHeading,
-  TimeGroupCard,
+  ZEITKONTO_NOTE,
 } from '@/components/settings/time-settings-parts';
-import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { FormPair } from '@/components/shared/form-layout';
 import { useBanner } from '@/components/ui/banner';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -88,7 +88,7 @@ function RuleChange({
 }) {
   return (
     <FormPair>
-      <Field density="form" {...STANDBY_RULE_FIELDS.choice} htmlFor="standby-rule-choice">
+      <Field density="form" label={STANDBY_RULE_FIELDS.choice.label} required htmlFor="standby-rule-choice">
         <Select
           value={countsAsWorkingTime ? 'counts' : 'doesNotCount'}
           onValueChange={(value) => onRuleChange(value === 'counts')}
@@ -102,7 +102,13 @@ function RuleChange({
           </SelectContent>
         </Select>
       </Field>
-      <Field density="form" {...STANDBY_RULE_FIELDS.date} htmlFor={DATE_FIELD_ID} error={dateError}>
+      <Field
+        density="form"
+        label={STANDBY_RULE_FIELDS.date.label}
+        required
+        htmlFor={DATE_FIELD_ID}
+        error={dateError}
+      >
         <DatePicker id={DATE_FIELD_ID} ariaLabel="Gilt ab" value={effectiveFrom} onChange={onDateChange} />
       </Field>
     </FormPair>
@@ -171,7 +177,7 @@ function StandbyRuleForm({
         />
       </DatedChangeFields>
       <SettingsFormActions
-        {...STANDBY_RULE_SUBMIT}
+        label={STANDBY_RULE_SUBMIT.label}
         pending={isPending}
         pendingLabel="Speichert…"
         failure={failure}
@@ -193,17 +199,17 @@ type StandbyRuleProps = {
  * every switch with who made it and the value before, and for the Admin the
  * form for the next switch. Büro reads it.
  */
-function standbyRuleGroup({ settings, organizationId, canEdit }: StandbyRuleProps): FormGroupProps {
+export function standbyRuleGroup({
+  settings,
+  organizationId,
+  canEdit,
+}: StandbyRuleProps): FormGroupProps<'bereitschaft'> {
   const { countsToday, zeitkontoFollowsRule, lines } = settings;
   const content = (
     <>
       <DatedHistory
         today={ruleLabel(countsToday)}
-        note={
-          zeitkontoFollowsRule
-            ? undefined
-            : 'Bis zum Startdatum der ersten Umstellung gelten für Bereitschaft im Zeitkonto eure bisherigen Gutschriftregeln.'
-        }
+        note={zeitkontoFollowsRule ? undefined : ZEITKONTO_NOTE}
         label="Verlauf der Bereitschaftsregel"
         start={`Seit Beginn: ${RULE_LABELS.doesNotCount}.`}
       >
@@ -216,12 +222,4 @@ function standbyRuleGroup({ settings, organizationId, canEdit }: StandbyRuleProp
     ...standbyRuleHeading({ zeitkonto: zeitkontoFollowsRule, canEdit }),
     state: { kind: 'read', content },
   };
-}
-
-export function StandbyRuleCard(props: StandbyRuleProps) {
-  return (
-    <TimeGroupCard>
-      <FormGroupBody {...standbyRuleGroup(props)} primary={false} />
-    </TimeGroupCard>
-  );
 }

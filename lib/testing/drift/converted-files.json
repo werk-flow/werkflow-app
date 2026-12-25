@@ -88,5 +88,16 @@
     "components/settings/invoice-kind-series-fields.tsx",
     "components/settings/invoice-settings-form.tsx",
     "components/settings/invoice-release-setting.tsx"
+  ],
+  "admin-einstellungen-zeiterfassung": [
+    "app/(app)/einstellungen/zeiterfassung/page.tsx",
+    "app/(app)/einstellungen/zeiterfassung/loading.tsx",
+    "components/loading-states/time-settings-skeleton.tsx",
+    "components/settings/time-settings.tsx",
+    "components/settings/time-tracking-settings-form.tsx",
+    "components/settings/standby-rule-card.tsx",
+    "components/settings/standby-allowance-card.tsx",
+    "components/settings/holiday-region-card.tsx",
+    "components/settings/closure-days-card.tsx"
   ]
 }

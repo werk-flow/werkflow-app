@@ -4,6 +4,7 @@ import { DocumentSettings } from '@/components/settings/document-settings';
 import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
 import { AreaPicker } from '@/components/settings/area-picker';
+import { TimeSettings } from '@/components/settings/time-settings';
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { SettingsFrame } from '@/components/settings/settings-frame';
 import { FileInput } from '@/components/ui/file-input';
@@ -16,6 +17,7 @@ import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferen
 import { DocumentSettingsSkeleton } from '@/components/loading-states/document-settings-skeleton';
 import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
+import { TimeSettingsSkeleton } from '@/components/loading-states/time-settings-skeleton';
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
@@ -167,6 +169,27 @@ const INVOICES = (
   />
 );
 
+function TimeRoute(): ReactElement {
+  return (
+    <TimeSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      breakRule={{
+        breakMode: 'manual',
+        autoBreakThresholdMinutes: 360,
+        autoBreakDurationMinutes: 30,
+        secondStepEnabled: false,
+        secondStepThresholdMinutes: 540,
+        secondStepDurationMinutes: 45,
+      }}
+      standbyRule={null}
+      standbyAllowance={null}
+      holidayRegion="NW"
+      closureDays={[]}
+    />
+  );
+}
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(window.location.pathname);
@@ -176,6 +199,8 @@ function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
     return loading ? <ProfileSettingsSkeleton picker={AreaPicker} /> : <ProfileSettings />;
   if (ownsFrame && section.slug === 'rechnungen')
     return loading ? <InvoiceSettingsSkeleton picker={AreaPicker} /> : INVOICES;
+  if (ownsFrame && section.slug === 'zeiterfassung')
+    return loading ? <TimeSettingsSkeleton picker={AreaPicker} /> : <TimeRoute />;
   if (ownsFrame && section.slug === 'dokumente')
     return loading ? <DocumentSettingsSkeleton picker={AreaPicker} /> : DOCUMENTS;
   if (ownsFrame)

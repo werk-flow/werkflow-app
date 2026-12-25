@@ -13,9 +13,8 @@ import {
   DatedChangeFields,
   DatedHistory,
   HistoryEntry,
-  TimeGroupCard,
 } from '@/components/settings/time-settings-parts';
-import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
@@ -133,7 +132,7 @@ function AllowanceChange({
   return (
     <AllowanceFields
       unit={
-        <Field density="form" {...ALLOWANCE_FIELDS.unit} htmlFor={FIELD.unit}>
+        <Field density="form" label={ALLOWANCE_FIELDS.unit.label} required htmlFor={FIELD.unit}>
           <Select value={unit} onValueChange={(value) => onUnitChange(toUnitChoice(value))}>
             <SelectTrigger id={FIELD.unit}>
               <SelectValue />
@@ -150,7 +149,8 @@ function AllowanceChange({
         unit === 'off' ? null : (
           <Field
             density="form"
-            {...ALLOWANCE_FIELDS.amount}
+            label={ALLOWANCE_FIELDS.amount.label}
+            required
             htmlFor={FIELD.amount}
             error={errors[FIELD.amount]}
           >
@@ -165,7 +165,13 @@ function AllowanceChange({
         )
       }
       date={
-        <Field density="form" {...ALLOWANCE_FIELDS.date} htmlFor={FIELD.date} error={errors[FIELD.date]}>
+        <Field
+          density="form"
+          label={ALLOWANCE_FIELDS.date.label}
+          required
+          htmlFor={FIELD.date}
+          error={errors[FIELD.date]}
+        >
           <DatePicker id={FIELD.date} ariaLabel="Gilt ab" value={effectiveFrom} onChange={onDateChange} />
         </Field>
       }
@@ -237,7 +243,7 @@ function StandbyAllowanceForm({
         />
       </DatedChangeFields>
       <SettingsFormActions
-        {...ALLOWANCE_SUBMIT}
+        label={ALLOWANCE_SUBMIT.label}
         pending={isPending}
         pendingLabel="Speichert…"
         failure={failure}
@@ -259,7 +265,11 @@ type StandbyAllowanceProps = {
  * made it and the amount before, and for the Admin the form for the next
  * change. Büro reads it.
  */
-function standbyAllowanceGroup({ settings, organizationId, canEdit }: StandbyAllowanceProps): FormGroupProps {
+export function standbyAllowanceGroup({
+  settings,
+  organizationId,
+  canEdit,
+}: StandbyAllowanceProps): FormGroupProps<typeof ALLOWANCE_GROUP.id> {
   const { lines, ruleCount } = settings;
   const content = (
     <>
@@ -277,12 +287,4 @@ function standbyAllowanceGroup({ settings, organizationId, canEdit }: StandbyAll
     </>
   );
   return { ...(canEdit ? ALLOWANCE_GROUP : ALLOWANCE_READ_GROUP), state: { kind: 'read', content } };
-}
-
-export function StandbyAllowanceCard(props: StandbyAllowanceProps) {
-  return (
-    <TimeGroupCard>
-      <FormGroupBody {...standbyAllowanceGroup(props)} primary={false} />
-    </TimeGroupCard>
-  );
 }

@@ -386,6 +386,7 @@ for (const [name, loadedControl] of [
   ['Profil', 'Profil speichern'],
   ['Dokumente & Briefpapier', 'Angaben speichern'],
   ['Rechnungen', 'Nummernkreis hinzufügen'],
+  ['Zeiterfassung', 'Zeiterfassung speichern'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({
