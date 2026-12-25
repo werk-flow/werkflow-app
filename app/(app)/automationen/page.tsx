@@ -1,7 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 
 import { AutomationsContent } from '@/components/automationen/automations-content';
-import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { logError } from '@/lib/logging';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { resolvePageMembership } from '@/lib/org/page-context';
@@ -31,14 +30,5 @@ export default async function AutomationenPage({
       logError('automationen.read_failed', error);
       return null;
     }));
-  if (!data) {
-    return (
-      <ListPage title="Automationen">
-        <ListPageContent
-          results={{ kind: 'failed', message: 'Die Automationen konnten nicht geladen werden' }}
-        />
-      </ListPage>
-    );
-  }
   return <AutomationsContent organizationId={organizationId} query={query} data={data} />;
 }

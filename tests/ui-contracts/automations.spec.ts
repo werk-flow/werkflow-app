@@ -52,6 +52,41 @@ test('dragging moves the chart and chooses no stage, the arrow keys move it too'
   expect(await requests(page)).toEqual(['/ui-contracts?schritt=fotos']);
 });
 
+test('Tab to a stage that was moved out of sight brings the chart back', async ({ page }) => {
+  await open(page, 1280);
+  const top = async () => (await stage(page, 'Link gesendet').boundingBox())?.y;
+  const start = await top();
+  await stage(page, 'Link gesendet').focus();
+  for (let press = 0; press < 5; press += 1) await page.keyboard.press('ArrowUp');
+  await expect.poll(top).toBeLessThan(start ?? 0);
+  await page.keyboard.press('Tab');
+  await expect(stage(page, 'Geöffnet')).toBeFocused();
+  await expect.poll(top).toBe(start);
+});
+
+test('a failed refresh keeps the customers and an open dialog, and can be tried again', async ({ page }) => {
+  await open(page, 1280);
+  await page.getByRole('button', { name: 'Neuer Link', exact: true }).filter({ visible: true }).click();
+  const form = page.getByRole('dialog', { name: 'Neuer Link', exact: true });
+  await form.getByRole('textbox', { name: 'Name' }).fill('Erika Beispiel');
+  await page.evaluate(() => window.dispatchEvent(new Event('contract-automations-read-fails')));
+  const notice = visibleText(page, 'Die Kunden konnten nicht aktualisiert werden. Bitte versuche es erneut.');
+  await expect(notice).toBeVisible();
+  await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('Erika Beispiel');
+  await expect(visibleText(page, 'Renate Söllner')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(visibleText(page, 'Renate Söllner')).toBeVisible();
+});
+
+test('a page whose last customer is gone says so and leads back', async ({ page }) => {
+  await open(page, 1280);
+  await page.evaluate(() => window.dispatchEvent(new Event('contract-automations-page-gone')));
+  await expect(visibleText(page, 'Auf dieser Seite steht kein Kunde mehr')).toBeVisible();
+  await expect(visibleText(page, 'Seite nicht mehr vorhanden')).toBeVisible();
+});
+
 test('„Neuer Link“ keeps a refused name and number, then offers the finished message', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page, 375);

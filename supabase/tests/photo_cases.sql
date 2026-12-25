@@ -364,7 +364,8 @@ declare
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  select count(id) into v_count from public.photo_cases;
+  select count(id) into v_count from public.photo_cases
+  where organization_id::text like '12760000-0000-4000-8000-%';
   execute 'reset role';
   return v_count;
 end;
