@@ -7,8 +7,8 @@ import { openContractFixture } from './open-fixture';
 // the job today finds Beginn and Ende prefilled from it, and the submitted
 // report shows them (werk-flow/werkflow-planning#67).
 
-async function openNewReport(page: Page) {
-  await openContractFixture(page, 'work-artifact-report');
+async function openNewReport(page: Page, options: Parameters<typeof openContractFixture>[2] = {}) {
+  await openContractFixture(page, 'work-artifact-report', options);
   await page.getByRole('button', { name: 'Neu', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Arbeitsnachweis erstellen', exact: true });
   await dialog.getByRole('textbox', { name: 'Titel', exact: true }).fill('Wartung Heizung');
@@ -81,3 +81,31 @@ test('an empty Aufmaß position left behind by a kind switch never blocks the Ar
     ['work_report', undefined],
   ]);
 });
+
+// The line „Arbeitsnachweise werden aktualisiert…“ stood below the list during each read. It pushed every
+// later section down and up again, so a tap on „Hochladen“ below could miss.
+for (const width of [375, 1024])
+  test(`the list reads again without moving the sections below it at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    await openNewReport(page, { stylesheet: true });
+    await page.getByRole('button', { name: 'Als Entwurf speichern', exact: true }).click();
+    const report = page.getByRole('dialog', { name: 'Wartung Heizung', exact: true });
+    await expect(report).toBeVisible();
+    const section = page.getByTestId('work-artifacts-section');
+    const height = () => section.evaluate((element) => element.getBoundingClientRect().height);
+    const settledHeight = await height();
+
+    await page.evaluate(() => {
+      window.uiContractWorkArtifacts.holdList = true;
+    });
+    await report.getByText('Schließen', { exact: true }).last().click();
+    await expect(report).toHaveCount(0);
+    const refreshing = section.getByRole('status', { name: 'Arbeitsnachweise werden aktualisiert' });
+    await page.waitForFunction(() => window.uiContractWorkArtifacts.releaseList !== undefined);
+    expect(await height(), 'the section keeps its height while its list reads again').toBe(settledHeight);
+    await expect(refreshing).toBeVisible();
+
+    await page.evaluate(() => window.uiContractWorkArtifacts.releaseList?.());
+    await expect(refreshing).toHaveCount(0);
+    expect(await height(), 'the section keeps its height once the list has answered').toBe(settledHeight);
+  });
