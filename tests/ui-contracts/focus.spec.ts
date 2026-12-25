@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -236,3 +236,75 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
     });
   }
 }
+
+/** The server refuses the running save; resolves once handlers that wait for a frame have run too. */
+const refuseSave = (page: Page) =>
+  page.evaluate(async () => {
+    window.uiContractRefuseSave?.();
+    for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
+  });
+
+for (const { opener, name, action } of [
+  { opener: 'Dialog öffnen', name: 'Gerät ändern', action: 'Speichern' },
+  { opener: 'Bestätigung öffnen', name: 'Gerät löschen?', action: 'Löschen' },
+]) {
+  test(`${name} refused by keyboard gives the focus and its ring back to „${action}“`, async ({ page }) => {
+    await page.getByRole('button', { name: opener, exact: true }).click();
+    const layer = page.getByLabel(name, { exact: true });
+    const button = layer.getByRole('button', { name: action });
+    await button.press('Enter');
+    // The disabled button lost the focus to the layer's frame.
+    await expect(layer).toBeFocused();
+    await refuseSave(page);
+    await expect(layer.getByText('Die Änderung konnte nicht gespeichert werden.')).toBeVisible();
+    await expect(button).toBeFocused();
+    await expectFocusPaint(button, { visible: true, outline: 'solid' });
+    await expectFocusPaint(layer, { visible: false, outline: 'none' });
+  });
+
+  test(`${name} refused by mouse shows no ring`, async ({ page }) => {
+    await page.getByRole('button', { name: opener, exact: true }).click();
+    const layer = page.getByLabel(name, { exact: true });
+    const button = layer.getByRole('button', { name: action });
+    await button.click();
+    await expect(layer).toBeFocused();
+    await refuseSave(page);
+    await expect(button).toBeFocused();
+    await expectFocusPaint(button, { visible: false, outline: 'none' });
+    await expectFocusPaint(layer, { visible: false, outline: 'none' });
+  });
+}
+
+test('a save sent with Enter and refused gives the focus back to its field', async ({ page }) => {
+  await page.getByRole('button', { name: 'Dialog öffnen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gerät ändern' });
+  const field = dialog.getByRole('textbox', { name: 'Bezeichnung' });
+  await field.press('Enter');
+  await expect(dialog).toBeFocused();
+  await refuseSave(page);
+  await expect(field).toBeFocused();
+});
+
+for (const opener of ['Dialog mit Feldfehler öffnen', 'Dialog mit spätem Feldfehler öffnen']) {
+  test(`${opener}: a handler that focuses the refused field keeps it`, async ({ page }) => {
+    await page.getByRole('button', { name: opener, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Gerät ändern' });
+    await dialog.getByRole('button', { name: 'Speichern' }).press('Enter');
+    await expect(dialog).toBeFocused();
+    await refuseSave(page);
+    await expect(dialog.getByRole('textbox', { name: 'Bezeichnung' })).toBeFocused();
+  });
+}
+
+test('a refused save leaves the focus where the person moved it meanwhile', async ({ page }) => {
+  await page.getByRole('button', { name: 'Dialog öffnen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gerät ändern' });
+  await dialog.getByRole('button', { name: 'Speichern' }).press('Enter');
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Tab');
+  const note = dialog.getByRole('textbox', { name: 'Notiz' });
+  await expect(note).toBeFocused();
+  await refuseSave(page);
+  await expect(dialog.getByText('Die Änderung konnte nicht gespeichert werden.')).toBeVisible();
+  await expect(note).toBeFocused();
+});

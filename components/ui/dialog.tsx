@@ -8,6 +8,7 @@ import { XIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { RegisterOpenDialog } from '@/components/ui/open-dialog-context';
+import { useFocusAfterPending } from '@/components/ui/pending-focus';
 import { useReturnFocus } from '@/components/ui/return-focus';
 
 /** True while the dialog's request runs; see `Dialog`'s `pending`. */
@@ -211,6 +212,7 @@ const DialogContent = React.forwardRef<
     ref,
   ) => {
     const pending = React.useContext(DialogPendingContext);
+    const rememberFocus = useFocusAfterPending(pending);
     const returnFocus = useReturnFocus({
       onOpenAutoFocus: (event) => {
         onOpenAutoFocus?.(event);
@@ -228,6 +230,7 @@ const DialogContent = React.forwardRef<
           className={dialogContentClassName({ placement, workspace, size, className })}
           {...props}
           {...returnFocus}
+          onFocus={rememberFocus}
           // The refused dismissal is observable: assistive technology and the
           // browser tests' settle step wait on it instead of on time.
           aria-busy={pending || undefined}
