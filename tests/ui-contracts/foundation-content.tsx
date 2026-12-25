@@ -1,6 +1,6 @@
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
-import { FoundationRecord, StandardRecord } from './foundation-record';
+import { FoundationRecord, StandaloneRecord, StandardRecord } from './foundation-record';
 import { DropBlock, SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
@@ -15,6 +15,7 @@ import { ListPagination } from '@/components/shared/list-pagination';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { PhotoGrid } from '@/components/shared/photo-grid';
 import { StandaloneMessage, StandaloneMessageSkeleton } from '@/components/shared/standalone-message';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
@@ -156,6 +157,17 @@ export function ListBlock() {
               </ListRow>
             ))}
           </div>
+        </Group>
+        <Group title="Fotos" note="Vier Kacheln je Zeile. Ein Druck öffnet das Foto.">
+          <PhotoGrid
+            photos={['Therme', 'Abgasführung', 'Keilriemen und Spannrolle an der Rückseite'].map((label) => ({
+              id: label,
+              label,
+              name: label,
+              pending: false,
+              onOpen: ignore,
+            }))}
+          />
         </Group>
       </Columns>
     </Block>
@@ -318,6 +330,12 @@ export function PageBlock() {
         note="Die Dokumente stehen je nach Platz unter den Angaben oder beim Material."
       >
         <StandardRecord />
+      </Group>
+      <Group
+        title="Detailseite ohne App-Rahmen"
+        note="Über dem Titel steht der Bereich. Der Schritt enthält das Formular, mit dem er erledigt wird."
+      >
+        <StandaloneRecord />
       </Group>
       <FormBlock />
       <Group

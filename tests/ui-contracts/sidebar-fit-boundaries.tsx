@@ -4,6 +4,7 @@ import { SettingsNav, SettingsNavColumn } from '@/components/settings/settings-n
 import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
 import { PageShell } from '@/components/shared/page-shell';
 import { Field } from '@/components/ui/field';
+import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import { getSettingsNavigation } from '@/lib/settings/sections';
@@ -73,6 +74,7 @@ function SettingsFixture() {
     return (
       <SettingsFrame>
         <div style={{ height: 1600 }} />
+        <FileInput buttonLabel="Datei auswählen" fileName={null} onSelect={() => undefined} />
       </SettingsFrame>
     );
 

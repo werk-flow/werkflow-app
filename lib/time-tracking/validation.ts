@@ -1,7 +1,6 @@
-import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
+import { compareTimeEntries, getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
 import type { BreakSession, TimeEntry, ManualEntryInput, ValidationResult, WorkSession } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
-import { getEffectiveTimeEntries } from './effective-entries';
 import { calculateBreakSessions, calculateWorkSessions, isToday } from './work-sessions';
 
 // A refusal answers a code and the instants it names, never a sentence:

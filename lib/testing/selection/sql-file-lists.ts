@@ -1,9 +1,11 @@
 // SQL groups whose file lists live here, so each group stays one line under
 // test-groups.ts's line cap (werk-flow/werkflow-planning#502).
 
-/** Work execution boundaries, the customer's decisions on work artifacts, the draft attachment and the handover's time warning (`sql:work-execution`). */
+/** Work execution boundaries, a project's handover, the customer's decisions on work artifacts, the draft attachment and the handover's time warning (`sql:work-execution`). */
 export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_execution_boundaries.sql',
+  'work_handover_project_state.sql',
+  'work_handover_project_state_concurrency.sql',
   'work_artifact_customer_decisions.sql',
   'work_artifact_customer_decision_operations.sql',
   'work_artifact_draft_attach.sql',
@@ -27,6 +29,7 @@ export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'closed_month_absence_concurrency.sql',
   'first_period_close_concurrency.sql',
   'period_close_pending_corrections.sql',
+  'period_close_left_out_people.sql',
   'standby_working_time_rules.sql',
   'standby_allowance_rules.sql',
 ];
@@ -218,10 +221,13 @@ export const PAYROLL_EXPORT_SQL_FILES: readonly string[] = [
   'payroll_export_reopen_concurrency.sql',
 ];
 
-/** A Zeitkorrektur from filing to approval (`sql:p1-22`). */
+/** A Zeitkorrektur from filing to approval, and the jobs recorded time keeps (`sql:p1-22`). */
 export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
   'p1_22_time_corrections.sql',
   'open_session_past_day_addition.sql',
   'late_chain_replacement.sql',
   'time_correction_shift_end.sql',
+  'clock_switch_after_correction.sql',
+  'job_delete_recorded_time.sql',
+  'job_delete_recorded_time_concurrency.sql',
 ];
