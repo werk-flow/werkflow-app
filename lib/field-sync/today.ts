@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import type { ActionResult } from '@/lib/action-result';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { logReadFailure } from '@/lib/data/read-request-cache';
-import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
+import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
+import { readVisitsInPeriod } from '@/lib/planning/period-visits';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type { FieldSyncToday, FieldSyncTodayAssignment } from '@werkflow/contracts/today';
@@ -27,11 +28,10 @@ type FieldSyncTodayRead = ActionResult<{ today: FieldSyncToday }, 'load_failed'>
 
 const FAILED: FieldSyncTodayRead = { success: false, error: 'load_failed' };
 
-/** The day's window: from Berlin midnight to the next one. */
-function berlinDay(now: Date): { date: string; from: string; to: string } {
+/** The Berlin day and the midnight that ends it. */
+function berlinDay(now: Date): { date: string; to: string } {
   return {
     date: formatBerlinLocalDate(now),
-    from: getLocalDayStart(now).toISOString(),
     to: new Date(getLocalDayEnd(now).getTime() + 1).toISOString(),
   };
 }
@@ -51,26 +51,18 @@ async function readDayVisits(
   admin: AdminClient,
   caller: Caller,
   employeeRecordId: string,
-  day: { date: string; from: string; to: string },
+  day: { date: string },
 ): Promise<{ visits: Map<string, Visit[]>; error: ReadError | null }> {
-  const occurrences = await readCompleteRows(
-    (start, end) =>
-      admin
-        .from('planning_occurrences')
-        .select(
-          'id, job_id, time_kind, start_at, end_at, assignee:planning_occurrence_assignments!inner(employee_record_id)',
-        )
-        .eq('organization_id', caller.organizationId)
+  const occurrences = await readVisitsInPeriod(
+    admin,
+    { orgId: caller.organizationId, periods: [{ from: day.date, to: day.date }], people: [employeeRecordId] },
+    (visits, start, end) =>
+      visits
+        .select('id, job_id, time_kind, start_at, end_at')
         .eq('entry_kind', 'job_visit')
         .eq('status', 'scheduled')
-        .eq('assignee.employee_record_id', employeeRecordId)
-        .or(
-          `and(time_kind.eq.timed,start_at.lt.${day.to},end_at.gt.${day.from}),` +
-            `and(time_kind.eq.all_day,start_date.lte.${day.date},end_date_exclusive.gt.${day.date})`,
-        )
         .order('id')
         .range(start, end),
-    LIST_ROW_CAP,
   );
   const visits = new Map<string, Visit[]>();
   for (const occurrence of occurrences.data) {

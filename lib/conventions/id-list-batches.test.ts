@@ -25,7 +25,7 @@ const BOUNDED_LISTS: Readonly<Record<string, Readonly<Record<string, string>>>> 
       "the card rows of one thread's newest WAITING_CHANGES (50) waiting approvals and each one's turn question and answer, at most 150",
   },
   'lib/calendar/absence-visits.ts': {
-    'absent.employee_record_id <- employeeRecordIds':
+    'assignments.person.id <- employeeRecordIds':
       'the people of one batch of at most ABSENCE_BATCH_SIZE (15) absences',
   },
   'lib/documents/actions.ts': {

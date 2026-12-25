@@ -1,16 +1,7 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -41,51 +32,42 @@ export function CommunicationSettingsDialog({
   onOpenChange,
   onSave,
 }: CommunicationSettingsDialogProps) {
+  const field = { settingsDraft, onDraftChange };
+  const fields = (
+    <>
+      <FormPair>
+        <CommunicationSettingsContactField contacts={contacts} {...field} />
+        <CommunicationSettingsChannelField {...field} />
+      </FormPair>
+      <CommunicationSettingsNoteFields {...field} />
+      <Field density="form" label="Quelle der Angaben" htmlFor="settings-source">
+        <Input
+          value={settingsDraft.sourceNote ?? ''}
+          onChange={(event) => onDraftChange({ ...settingsDraft, sourceNote: event.target.value })}
+          placeholder="z. B. Kundengespräch am 10.08.2026"
+        />
+      </Field>
+    </>
+  );
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Allgemeine Kontaktvorgaben</DialogTitle>
-          <DialogDescription>
-            Halte praktische Hinweise und ihre Quelle fest. Leere Felder bleiben unkonfiguriert.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSave();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <DialogBody className="space-y-4 py-1">
-            <CommunicationSettingsContactField
-              contacts={contacts}
-              settingsDraft={settingsDraft}
-              onDraftChange={onDraftChange}
-            />
-            <CommunicationSettingsChannelField settingsDraft={settingsDraft} onDraftChange={onDraftChange} />
-            <CommunicationSettingsNoteFields settingsDraft={settingsDraft} onDraftChange={onDraftChange} />
-            <Field label="Quelle der Angaben" htmlFor="settings-source">
-              <Input
-                value={settingsDraft.sourceNote ?? ''}
-                onChange={(event) => onDraftChange({ ...settingsDraft, sourceNote: event.target.value })}
-                placeholder="z. B. Kundengespräch am 10.08.2026"
-              />
-            </Field>
-            <ErrorText>{settingsError}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              Speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Allgemeine Kontaktvorgaben"
+      description="Halte praktische Hinweise und ihre Quelle fest. Leere Felder bleiben unkonfiguriert."
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: onSave,
+          submit: { label: 'Speichern', pending: isPending },
+          error: settingsError,
+          sections: [{ fields }],
+        },
+      }}
+    />
   );
 }
 
@@ -100,7 +82,7 @@ function CommunicationSettingsContactField({
   onDraftChange,
 }: CommunicationSettingsFieldProps & { contacts: ClientContact[] }) {
   return (
-    <Field label="Bevorzugter Ansprechpartner" htmlFor="preferred-contact">
+    <Field density="form" label="Bevorzugter Ansprechpartner" htmlFor="preferred-contact">
       <SearchableSelect
         options={contacts
           // The selected archived contact stays visible so editing
@@ -127,7 +109,7 @@ function CommunicationSettingsChannelField({
   onDraftChange,
 }: CommunicationSettingsFieldProps) {
   return (
-    <Field label="Bevorzugter Kanal" htmlFor="preferred-channel">
+    <Field density="form" label="Bevorzugter Kanal" htmlFor="preferred-channel">
       <Select
         value={settingsDraft.preferredChannel ?? '__none__'}
         onValueChange={(value) => {
@@ -155,7 +137,7 @@ function CommunicationSettingsChannelField({
 function CommunicationSettingsNoteFields({ settingsDraft, onDraftChange }: CommunicationSettingsFieldProps) {
   return (
     <>
-      <Field label="Nicht-kontaktieren-Hinweis" htmlFor="dnc-note">
+      <Field density="form" label="Nicht-kontaktieren-Hinweis" htmlFor="dnc-note">
         <Textarea
           value={settingsDraft.doNotContactInstruction ?? ''}
           onChange={(event) =>
@@ -163,19 +145,21 @@ function CommunicationSettingsNoteFields({ settingsDraft, onDraftChange }: Commu
           }
         />
       </Field>
-      <Field label="Geeignete Kontaktzeit" htmlFor="contact-time">
-        <Input
-          value={settingsDraft.contactTimeNote ?? ''}
-          onChange={(event) => onDraftChange({ ...settingsDraft, contactTimeNote: event.target.value })}
-        />
-      </Field>
-      <Field label="Sprache" htmlFor="language-note">
-        <Input
-          value={settingsDraft.languageNote ?? ''}
-          onChange={(event) => onDraftChange({ ...settingsDraft, languageNote: event.target.value })}
-        />
-      </Field>
-      <Field label="Barrierefreiheit / Unterstützungsbedarf" htmlFor="accessibility-note">
+      <FormPair>
+        <Field density="form" label="Geeignete Kontaktzeit" htmlFor="contact-time">
+          <Input
+            value={settingsDraft.contactTimeNote ?? ''}
+            onChange={(event) => onDraftChange({ ...settingsDraft, contactTimeNote: event.target.value })}
+          />
+        </Field>
+        <Field density="form" label="Sprache" htmlFor="language-note">
+          <Input
+            value={settingsDraft.languageNote ?? ''}
+            onChange={(event) => onDraftChange({ ...settingsDraft, languageNote: event.target.value })}
+          />
+        </Field>
+      </FormPair>
+      <Field density="form" label="Barrierefreiheit / Unterstützungsbedarf" htmlFor="accessibility-note">
         <Textarea
           value={settingsDraft.accessibilityNote ?? ''}
           onChange={(event) => onDraftChange({ ...settingsDraft, accessibilityNote: event.target.value })}

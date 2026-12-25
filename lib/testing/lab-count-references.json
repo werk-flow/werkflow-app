@@ -16,7 +16,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 51, "tolerance": 1 },
+        "requests": { "reference": 49, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -842,6 +842,14 @@
           },
           "runKeys": ["2026-12-22T191609699Z-7ea79d"],
           "reason": "The loading placeholder no longer sends its shared look (pulse, corners, fill) as class names: Skeleton puts one attribute on each of the page's 187 placeholders, up to 34 characters less per placeholder, and app/globals.css draws the look. Rows, reads and components are the same as on main."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 51, "tolerance": 1 },
+          "to": { "reference": 49, "tolerance": 1 },
+          "runKeys": ["2026-12-24T021919328Z-9b5576"],
+          "reason": null
         }
       ]
     },
@@ -2591,7 +2599,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 43, "tolerance": 1 },
+        "requests": { "reference": 41, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -3339,6 +3347,14 @@
           },
           "runKeys": ["2026-12-22T192739508Z-d7490a"],
           "reason": "The loading placeholder no longer sends its shared look (pulse, corners, fill) as class names: Skeleton puts one attribute on each placeholder of the page, up to 34 characters less per placeholder, and app/globals.css draws the look. Rows, reads and components are the same as on main (424,397 bytes there before this change)."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 43, "tolerance": 1 },
+          "to": { "reference": 41, "tolerance": 1 },
+          "runKeys": ["2026-12-24T021919328Z-a27eea"],
+          "reason": null
         }
       ]
     },

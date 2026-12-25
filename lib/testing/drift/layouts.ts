@@ -42,6 +42,11 @@ export type Arrangement<R extends string> = {
   rows: Rows<R>;
   /** Regions nested in a region of the same part, in the same row form. */
   inside?: Partial<Record<R, Rows<R>>>;
+  /**
+   * The rows a list's preview (`detail`) stands right of: one region of each, top to bottom. The preview
+   * stands in no row itself. No other region can span rows, because the order rules read the rows.
+   */
+  detailBeside?: readonly R[];
   /** Regions whose bottom edge is the outermost root's bottom: a docked composer or a dialog's actions. */
   docked?: readonly R[];
   /** A part nested in that region. */
@@ -55,6 +60,8 @@ export type Arrangement<R extends string> = {
 
 type NestedOf<P extends NestablePattern> = Arrangement<RegionOf<P>> & {
   pattern: P;
+  /** Only a list page has a preview. */
+  detailBeside?: never;
   /** Floats over its region, so it takes no row in the region's stack, such as the bulk bar. */
   floats?: true;
   /** Shown only in this state: absent is fine, present must match. */
@@ -101,7 +108,10 @@ const rowOf = <R extends string>(rows: Rows<R>, region: R): number =>
 
 /** Every region an arrangement names, in reading order, with the region that holds it (null at the top). */
 function placedRegions(arrangement: Arrangement<string>): { region: string; parent: string | null }[] {
-  const top = flat(arrangement.rows).map((region) => ({ region, parent: null }));
+  const top = [...flat(arrangement.rows), ...(arrangement.detailBeside ? ['detail'] : [])].map((region) => ({
+    region,
+    parent: null,
+  }));
   const nested = Object.entries(arrangement.inside ?? {}).flatMap(([parent, rows]) =>
     flat(rows ?? []).map((region) => ({ region, parent })),
   );
@@ -252,11 +262,24 @@ export function layoutProblems(layout: Layout): string[] {
       ...nesting,
       ...twice,
       ...strange,
+      ...besideProblems(arrangement),
       ...parts,
     ]
       .filter((problem): problem is string => problem !== null)
       .map((problem) => `${width} px: ${problem}`);
   });
+}
+
+/** The preview stands beside two or more rows of the arrangement, each directly below the one before it. */
+function besideProblems({ rows, detailBeside: spanned }: Arrangement<string>): string[] {
+  if (!spanned) return [];
+  const missing = spanned.filter((name) => rowOf(rows, name) < 0);
+  if (missing.length > 0) return missing.map((name) => `detail stands beside ${name}, which is in no row`);
+  if (spanned.length < 2) return ['detail stands beside fewer than two rows'];
+  const first = rowOf(rows, spanned[0] ?? '');
+  return spanned.every((name, index) => rowOf(rows, name) === first + index)
+    ? []
+    : ['the rows beside detail do not follow each other'];
 }
 
 /** Parts are named only for a region the arrangement places, each once, here and in every part nested in it. */

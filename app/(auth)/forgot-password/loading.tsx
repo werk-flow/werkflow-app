@@ -1,5 +1,5 @@
-import { FormCardSkeleton } from '@/components/loading-states/standalone-skeletons';
+import { EntryFormSkeleton } from '@/components/loading-states/standalone-skeletons';
 
 export default function ForgotPasswordLoading() {
-  return <FormCardSkeleton fields={1} />;
+  return <EntryFormSkeleton page="forgot-password" />;
 }

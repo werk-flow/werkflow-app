@@ -22,7 +22,8 @@ begin;
 -- Until the rollback, no other session writes these tables, no autovacuum or ANALYZE runs on them,
 -- and a concurrent run of this file waits. Another worktree's writes to them wait about a second.
 lock table public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
-  public.personnel_documents, public.time_entries, public.planning_occurrences, public.maintenance_due_work,
+  public.personnel_documents, public.time_entries, public.planning_occurrences,
+  public.planning_occurrence_assignments, public.maintenance_due_work,
   public.time_correction_applications, public.time_correction_application_spans,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals in share row exclusive mode;
 create temp table hot_ids as select gen_random_uuid() run, gen_random_uuid() owner,
@@ -110,12 +111,16 @@ create function pg_temp.seed() returns void language sql as $$
   select pg_temp.org(o),pg_temp.worker(o),kind,
     '2026-11-01T07:00:00Z'::timestamptz+d*interval '1 day'+case kind when 'clock_in' then interval '0' else interval '4 hours' end,'pending',true
   from generate_series(1,2) o, generate_series(0,1) d, unnest(array['clock_in','clock_out']) kind;
-  -- Four visits a day over the same year.
-  insert into public.planning_occurrences(organization_id,entry_kind,time_kind,internal_type,title,start_at,end_at)
-  select pg_temp.org(o),'internal','timed','other','Einsatz',
+  -- Four visits a day over the same year, the first of each day for the worker.
+  insert into public.planning_occurrences(id,organization_id,entry_kind,time_kind,internal_type,title,start_at,end_at)
+  select pg_temp.id('visit',o,d*4+s),pg_temp.org(o),'internal','timed','other','Einsatz',
     '2025-11-02T06:00:00Z'::timestamptz+d*interval '1 day'+s*interval '2 hours',
     '2025-11-02T06:00:00Z'::timestamptz+d*interval '1 day'+(s+1)*interval '2 hours'
   from generate_series(1,2) o, generate_series(0,364) d, generate_series(0,3) s where (o=1 or d between 337 and 343);
+  insert into public.planning_occurrence_assignments(organization_id,occurrence_id,employee_record_id)
+  select record.organization_id,pg_temp.id('visit',o,d*4),record.id
+  from generate_series(1,2) o join public.employee_records record on record.organization_id=pg_temp.org(o) and record.user_id=pg_temp.worker(o),
+    generate_series(0,364) d where (o=1 or d between 337 and 343);
 $$;
 
 -- One maintenance plan per organization with the same open due work: ten items from five days
@@ -238,13 +243,27 @@ select run,run||'/hot-read/trash/'||d,'datei.pdf','Datei '||d,1,owner,now() from
 insert into public.time_entries(organization_id,user_id,entry_type,timestamp,status,is_manual)
 select pg_temp.id('young-company',c,0),pg_temp.id('young-clerk',c,0),'clock_in','2025-11-02T07:00:00Z'::timestamptz+(n*36+c%36)*interval '1 day',
   case when n<=2 then 'pending' else 'approved' end::public.time_entry_status,true from generate_series(1,500) c, generate_series(1,10) n;
+-- One visit of one person: a company and a person look as selective as a week, so a planner that is
+-- offered an index of either walks its whole past.
+create function pg_temp.seed_young_visits(p_from integer, p_to integer, p_start timestamptz) returns void language sql as $$
+  insert into public.planning_occurrences(id,organization_id,entry_kind,time_kind,internal_type,title,start_at,end_at)
+  select pg_temp.id('young-visit',3,v),run,'internal','timed','other','Einsatz',p_start+v*interval '20 minutes',
+    p_start+v*interval '20 minutes'+interval '2 hours' from hot_ids, generate_series(p_from,p_to) v;
+  insert into public.planning_occurrence_assignments(organization_id,occurrence_id,employee_record_id)
+  select run,pg_temp.id('young-visit',3,v),pg_temp.id('young-worker',1,1) from hot_ids, generate_series(p_from,p_to) v;
+$$;
+select pg_temp.seed_young_visits(1,1,'2020-01-01T06:00:00Z');
 analyze public.time_entries;
+analyze public.planning_occurrences;
+analyze public.planning_occurrence_assignments;
 analyze public.projects;
 analyze public.jobs;
 analyze public.job_assignments;
 analyze public.clients;
 analyze public.documents;
 analyze public.document_links;
+-- 40 more in the measured week after the statistics, so a read that forgets the organization shows.
+select pg_temp.seed_young_visits(2,41,'2026-10-05T06:00:00Z');
 select pg_temp.seed_ki();
 select pg_temp.seed_maintenance();
 select pg_temp.seed_corrections();
@@ -281,7 +300,6 @@ do $$ declare
   -- Reads whose touched rows grow with the closed history, and why (werk-flow/werkflow-planning#340).
   -- Shrink-only: a read that stops growing fails until its entry goes.
   history_reads constant jsonb := jsonb_build_object(
-    'plantafel-week', 'Every visit that started before the week''s end: no index bounds end_at.',
     'dokumente', 'The exact total: one index entry per document of the library, and its protected documents. The page itself reads what it shows.');
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.
@@ -291,10 +309,12 @@ do $$ declare
   -- organization, %2$L its owner and %3$L its worker.
   reads constant jsonb := jsonb_build_object(
     -- Plantafel: the manager's week (lib/planning/calendar-entries.ts, loadPlanningCalendarEntries).
-    'plantafel-week', jsonb_build_array('{planning_occurrences}', $q$select id from public.planning_occurrences where organization_id=%1$L
-      and status in ('scheduled','skipped','cancelled')
-      and ((start_at<'2026-10-11T22:00:00Z' and end_at>'2026-10-04T22:00:00Z') or (start_date<='2026-10-11' and end_date_exclusive>'2026-10-05'))
-      order by start_at, id limit 1000$q$),
+    'plantafel-week', jsonb_build_array('{planning_occurrences}', $q$select id from public.list_planning_occurrences_in_period(
+      %1$L,'{[2026-10-05,2026-10-11]}',null) where status in ('scheduled','skipped','cancelled') order by start_at, id limit 1000$q$),
+    -- The worker's own week: the same reader for an employee, and the visits of one person elsewhere.
+    'plantafel-week-person', jsonb_build_array('{planning_occurrences,planning_occurrence_assignments}', $q$select id from public.list_planning_occurrences_in_period(
+      %1$L,'{[2026-10-05,2026-10-11]}',array(select id from public.employee_records where organization_id=%1$L and user_id=%3$L))
+      where status in ('scheduled','skipped','cancelled') order by start_at, id limit 1000$q$),
     -- Zeiterfassung: the worker's week (lib/time-tracking/entry-read-actions.ts, getTimeEntries).
     'zeiterfassung-week', jsonb_build_array('{time_entries}', $q$select id from public.time_entries where organization_id=%1$L
       and timestamp>='2026-10-04T22:00:00Z' and timestamp<='2026-10-11T21:59:59Z' and user_id=%3$L
@@ -376,10 +396,11 @@ begin
   end loop;
   -- What the comparison cannot see. The library: its total counts the 1,020 documents once and the page
   -- reads its own 50; a page that collects the library shares the count's read or adds a second one. The
-  -- trash: another organization's costs both organizations the same.
-  for label, grown in select * from (values ('dokumente', 1070), ('dokumente-trash', 5)) expected loop
-    if abs((costs#>>array[label,'large','documents'])::bigint - grown) > probe_noise then
-      raise exception 'hot read % reads % documents instead of %', label, costs#>>array[label,'large','documents'], grown;
+  -- trash and the week's 28 visits: another organization's cost both organizations the same.
+  for label, table_name, grown in select * from (values ('dokumente', 'documents', 1070), ('dokumente-trash', 'documents', 5),
+      ('plantafel-week', 'planning_occurrences', 28), ('plantafel-week-person', 'planning_occurrences', 28)) expected loop
+    if abs(coalesce((costs#>>array[label,'large',table_name])::bigint, 0) - grown) > probe_noise then
+      raise exception 'hot read % reads % rows of % instead of %', label, costs#>>array[label,'large',table_name], table_name, grown;
     end if;
   end loop;
   -- The counters see the index entries an index returns, not the ones it walks past. Without an
@@ -395,4 +416,13 @@ begin
   raise notice 'hot read costs %', costs;
 end $$;
 reset role;
+-- Without its two indexes the week is a sequential scan: no other index can serve it, so no statistics lead
+-- the planner to one that walks the company's past. A comparison of costs finds that only by chance.
+drop index public.planning_occurrences_timed_period_idx, public.planning_occurrences_all_day_period_idx;
+do $$ begin
+  if pg_temp.measure(format($q$select id from public.list_planning_occurrences_in_period(%L,'{[2026-10-05,2026-10-11]}',null)$q$, pg_temp.org(1)))
+       ->'seqScans'->>'planning_occurrences' is distinct from '2' then
+    raise exception 'another index can serve the visits of a period, so the plan depends on statistics';
+  end if;
+end $$;
 rollback;

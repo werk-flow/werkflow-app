@@ -27,6 +27,7 @@ import {
   typeIntoDatePickerById,
   visibleText,
 } from './shared';
+import { EQUIPMENT_FORM_COPY, MAINTENANCE_FORM_COPY, SERVICE_CASE_CREATE } from './service-area';
 import {
   getInstalledEquipmentByNumber,
   getServiceCaseByNumber,
@@ -49,11 +50,8 @@ const SERVICE_COPY = {
 } as const;
 
 const EQUIPMENT_COPY = {
-  create: 'Anlage erfassen',
   search: 'Anlagen durchsuchen',
   categoryFilter: 'Anlagen nach Kategorie filtern',
-  technicalSection: 'Technische Angaben und Kennungen',
-  lifecycleSection: 'Installation, Inbetriebnahme und Gewährleistung',
   field: {
     location: 'Position am Einsatzort',
     manufacturer: 'Hersteller',
@@ -98,7 +96,6 @@ const EQUIPMENT_RELATION_PREFIXES = {
 } as const;
 
 const SERVICE_CASE_COPY = {
-  create: 'Servicefall erfassen',
   search: 'Servicefälle durchsuchen',
   convert: 'Als Servicefall übernehmen',
   convertDialog: 'Anfrage als Servicefall übernehmen?',
@@ -110,9 +107,6 @@ const SERVICE_CASE_COPY = {
 } as const;
 
 const MAINTENANCE_COPY = {
-  createCoverage: 'Wartungsvertrag erfassen',
-  saveCoverage: 'Vertrag speichern',
-  createPlan: 'Wartungsplan anlegen',
   planEquipment: 'Anlagen im Wartungsumfang',
   dueDialog: 'Fälligkeit bearbeiten',
   dueActionPicker: 'Aktion',
@@ -280,9 +274,9 @@ export async function createInstalledEquipment(
   },
 ): Promise<PersistedEquipment> {
   await page.goto('/service/anlagen');
-  await page.getByRole('button', { name: EQUIPMENT_COPY.create, exact: true }).first().click();
+  await page.getByRole('button', { name: EQUIPMENT_FORM_COPY.create, exact: true }).first().click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading', { name: EQUIPMENT_COPY.create })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: EQUIPMENT_FORM_COPY.create })).toBeVisible();
   await selectFromSearchable(page, dialog.locator('#equipment-client'), options.customerName);
   await selectFromSearchable(page, dialog.locator('#equipment-site'), options.siteName);
   await dialog.getByLabel(SHARED_COPY.field.name).fill(options.name);
@@ -301,7 +295,7 @@ export async function createInstalledEquipment(
   }
   if (options.location) await dialog.getByLabel(EQUIPMENT_COPY.field.location).fill(options.location);
   if (options.manufacturer || options.model || options.serialNumber) {
-    await dialog.getByRole('button', { name: EQUIPMENT_COPY.technicalSection }).click();
+    await dialog.getByRole('button', { name: EQUIPMENT_FORM_COPY.technicalSection }).click();
     if (options.manufacturer) {
       await dialog.getByLabel(EQUIPMENT_COPY.field.manufacturer, { exact: true }).fill(options.manufacturer);
     }
@@ -317,7 +311,7 @@ export async function createInstalledEquipment(
     options.warrantyProvider ||
     options.warrantyEndDate
   ) {
-    await dialog.getByRole('button', { name: EQUIPMENT_COPY.lifecycleSection }).click();
+    await dialog.getByRole('button', { name: EQUIPMENT_FORM_COPY.lifecycleSection }).click();
     if (options.installationDate) {
       await typeIntoDatePickerById(dialog, 'equipment-installation-date', options.installationDate);
     }
@@ -431,7 +425,7 @@ export async function replaceInstalledEquipment(
   await page.getByRole('button', { name: EQUIPMENT_COPY.replace }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(SHARED_COPY.field.name).fill(options.successorName);
-  await dialog.getByRole('button', { name: EQUIPMENT_COPY.technicalSection }).click();
+  await dialog.getByRole('button', { name: EQUIPMENT_FORM_COPY.technicalSection }).click();
   await dialog.getByLabel(EQUIPMENT_COPY.field.serialNumber, { exact: true }).fill(options.serialNumber);
   await dialog.getByLabel(EQUIPMENT_COPY.field.changeReason).fill(options.reason);
   await dialog.getByRole('button', { name: EQUIPMENT_COPY.createSuccessor }).click();
@@ -453,12 +447,12 @@ export async function expectDuplicateInstalledEquipmentRejected(
   },
 ): Promise<void> {
   await page.goto('/service/anlagen');
-  await page.getByRole('button', { name: EQUIPMENT_COPY.create, exact: true }).first().click();
+  await page.getByRole('button', { name: EQUIPMENT_FORM_COPY.create, exact: true }).first().click();
   const dialog = page.getByRole('dialog');
   await selectFromSearchable(page, dialog.locator('#equipment-client'), options.customerName);
   await selectFromSearchable(page, dialog.locator('#equipment-site'), options.siteName);
   await dialog.getByLabel(SHARED_COPY.field.name).fill(options.name);
-  await dialog.getByRole('button', { name: EQUIPMENT_COPY.technicalSection }).click();
+  await dialog.getByRole('button', { name: EQUIPMENT_FORM_COPY.technicalSection }).click();
   await dialog.getByLabel(EQUIPMENT_COPY.field.manufacturer, { exact: true }).fill(options.manufacturer);
   await dialog.getByLabel(EQUIPMENT_COPY.field.serialNumber, { exact: true }).fill(options.serialNumber);
   await dialog.getByRole('button', { name: SHARED_COPY.action.save, exact: true }).click();
@@ -536,9 +530,9 @@ export async function createDirectServiceCase(
   },
 ): Promise<PersistedServiceCase> {
   await page.goto('/service/faelle');
-  await page.getByRole('button', { name: SERVICE_CASE_COPY.create, exact: true }).click();
+  await page.getByRole('button', { name: SERVICE_CASE_CREATE, exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading', { name: SERVICE_CASE_COPY.create })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: SERVICE_CASE_CREATE })).toBeVisible();
   await selectFromSearchable(page, dialog.locator('#service-client'), options.customerName);
   await selectFromSearchable(page, dialog.locator('#service-site'), options.siteName);
   await dialog.locator('#service-statement').fill(options.statement);
@@ -897,7 +891,7 @@ export async function createMaintenanceCoverageViaDialog(
   },
 ): Promise<void> {
   await page.goto('/service/wartung');
-  await page.getByRole('button', { name: MAINTENANCE_COPY.createCoverage, exact: true }).click();
+  await page.getByRole('button', { name: MAINTENANCE_FORM_COPY.createCoverage, exact: true }).click();
   const dialog = page.getByRole('dialog');
   await selectFromSearchable(page, dialog.locator('#coverage-client'), options.clientName);
   await selectFromSearchable(page, dialog.locator('#coverage-site'), options.siteName);
@@ -910,7 +904,7 @@ export async function createMaintenanceCoverageViaDialog(
   if (options.operationalNote) {
     await dialog.locator('#coverage-note').fill(options.operationalNote);
   }
-  await dialog.getByRole('button', { name: MAINTENANCE_COPY.saveCoverage }).click();
+  await dialog.getByRole('button', { name: MAINTENANCE_FORM_COPY.saveCoverage }).click();
   await expect(dialog).toHaveCount(0);
   await maintenanceTab(page, 'coverages').click();
   await expect(visibleText(page, options.reference)).toBeVisible();
@@ -932,7 +926,7 @@ type MaintenancePlanFormInput = {
 /** Opens the empty „Wartungsplan anlegen“ dialog from the workspace. */
 export async function openMaintenancePlanDialog(page: Page): Promise<Locator> {
   await page.goto('/service/wartung');
-  await page.getByRole('button', { name: MAINTENANCE_COPY.createPlan, exact: true }).click();
+  await page.getByRole('button', { name: MAINTENANCE_FORM_COPY.createPlan, exact: true }).click();
   return page.getByRole('dialog');
 }
 
@@ -970,7 +964,7 @@ export function maintenancePlanOverlapReason(dialog: Locator): Locator {
 }
 
 export function maintenancePlanSubmit(dialog: Locator): Locator {
-  return dialog.getByRole('button', { name: MAINTENANCE_COPY.createPlan });
+  return dialog.getByRole('button', { name: MAINTENANCE_FORM_COPY.createPlan });
 }
 
 export async function createMaintenancePlanViaDialog(
@@ -1018,124 +1012,20 @@ export function maintenancePlanActionSubmit(dialog: Locator, action: Maintenance
 }
 
 // ---------------------------------------------------------------------------
-// The service area's shared header and its create dialogs, as the phone layout
-// audit measures them.
-
-/** The service area's header: title, subpage navigation and the equipment subpage heading. */
-export const SERVICE_AREA_HEADER = {
-  title: 'Service',
-  navigation: 'Servicebereiche',
-  subpageHeading: 'Anlagen & Geräte',
-} as const;
-
-/** A create dialog of the service area, its first input and its submit. */
-type ServiceDialogForm = {
-  open: string;
-  title: string;
-  input: string;
-  save: string;
-  /** Collapsed sections the audit opens so the dialog body must scroll. */
-  collapsedSections: readonly string[];
-};
-
-const SERVICE_DIALOG_FORMS: Record<string, readonly ServiceDialogForm[]> = {
-  '/service/faelle': [
-    {
-      open: SERVICE_CASE_COPY.create,
-      title: SERVICE_CASE_COPY.create,
-      input: '#service-summary',
-      save: SHARED_COPY.action.save,
-      collapsedSections: [],
-    },
-  ],
-  '/service/anlagen': [
-    {
-      open: EQUIPMENT_COPY.create,
-      title: EQUIPMENT_COPY.create,
-      input: '#equipment-name',
-      save: SHARED_COPY.action.save,
-      collapsedSections: [EQUIPMENT_COPY.technicalSection, EQUIPMENT_COPY.lifecycleSection],
-    },
-  ],
-  '/service/wartung': [
-    {
-      open: MAINTENANCE_COPY.createCoverage,
-      title: 'Wartungsvertrag erfassen',
-      input: '#coverage-reference',
-      save: MAINTENANCE_COPY.saveCoverage,
-      collapsedSections: [],
-    },
-    {
-      open: MAINTENANCE_COPY.createPlan,
-      title: MAINTENANCE_COPY.createPlan,
-      input: '#maintenance-interval',
-      save: MAINTENANCE_COPY.createPlan,
-      collapsedSections: [],
-    },
-  ],
-};
-
-const SERVICE_FORM_COPY = {
-  customer: 'Kunde',
-  customerRequired: 'Bitte wähle einen Kunden.',
-} as const;
-
-/** The service create dialogs a route offers; none outside the service lists. */
-export function serviceDialogForms(route: string): readonly ServiceDialogForm[] {
-  return SERVICE_DIALOG_FORMS[route] ?? [];
-}
-
-/** The „Servicefall erfassen“ trigger of the service case list. */
-export function serviceCaseCaptureButton(scope: Page | Locator): Locator {
-  return scope.getByRole('button', { name: SERVICE_CASE_COPY.create, exact: true });
-}
-
-export function serviceFormTrigger(page: Page, form: ServiceDialogForm): Locator {
-  return page.getByRole('button', { name: form.open, exact: true });
-}
-
-export function serviceFormDialog(page: Page, form: ServiceDialogForm): Locator {
-  return page.getByRole('dialog', { name: form.title, exact: true });
-}
-
-export function serviceFormHeading(dialog: Locator, form: ServiceDialogForm): Locator {
-  return dialog.getByRole('heading', { name: form.title, exact: true });
-}
-
-export function serviceFormSave(dialog: Locator, form: ServiceDialogForm): Locator {
-  return dialog.getByRole('button', { name: form.save, exact: true });
-}
-
-/** The required-customer error a service dialog shows after an empty submit. */
-export function serviceFormCustomerRequired(dialog: Locator): Locator {
-  return dialog.getByText(SERVICE_FORM_COPY.customerRequired, { exact: true });
-}
-
-export function serviceFormCustomerPicker(dialog: Locator): Locator {
-  return dialog.getByRole('combobox', { name: SERVICE_FORM_COPY.customer, exact: true });
-}
-
-/** Opens the dialog's collapsed sections, in order. */
-export async function expandServiceFormSections(dialog: Locator, form: ServiceDialogForm): Promise<void> {
-  for (const section of form.collapsedSections)
-    await dialog.getByRole('button', { name: section, exact: true }).click();
-}
-
-// ---------------------------------------------------------------------------
 // The service dialogs as the rendered audit opens them: each trigger on screen
 // and each open layer by its title, its accessible name.
 
 const SERVICE_DIALOG_TITLES = {
-  equipmentCreate: EQUIPMENT_COPY.create,
+  equipmentCreate: EQUIPMENT_FORM_COPY.create,
   equipmentState: EQUIPMENT_COPY.changeState,
   equipmentWorkLink: EQUIPMENT_COPY.workLinkDialog,
   equipmentSource: EQUIPMENT_COPY.linkSource,
-  caseCreate: SERVICE_CASE_COPY.create,
+  caseCreate: SERVICE_CASE_CREATE,
   caseRelation: 'Servicefälle verknüpfen',
   caseEvidence: 'Arbeitsnachweis verknüpfen',
   followUp: SERVICE_CASE_COPY.createFollowUp,
-  coverageCreate: 'Wartungsvertrag erfassen',
-  planCreate: MAINTENANCE_COPY.createPlan,
+  coverageCreate: MAINTENANCE_FORM_COPY.createCoverage,
+  planCreate: MAINTENANCE_FORM_COPY.createPlan,
   equipmentReplace: 'Anlage ersetzen',
 } as const;
 
@@ -1162,7 +1052,7 @@ export function equipmentConfirmation(
 
 /** The „Anlage erfassen“ action of the equipment list. */
 export function equipmentCreateButton(page: Page): Locator {
-  return page.getByRole('button', { name: EQUIPMENT_COPY.create, exact: true });
+  return page.getByRole('button', { name: EQUIPMENT_FORM_COPY.create, exact: true });
 }
 
 /** The „Ersetzen“ action of an equipment's detail. */
@@ -1215,11 +1105,11 @@ export function serviceCaseFollowUpButton(page: Page): Locator {
 }
 
 export function maintenanceCoverageCreateButton(page: Page): Locator {
-  return page.getByRole('button', { name: MAINTENANCE_COPY.createCoverage, exact: true });
+  return page.getByRole('button', { name: MAINTENANCE_FORM_COPY.createCoverage, exact: true });
 }
 
 export function maintenancePlanCreateButton(page: Page): Locator {
-  return page.getByRole('button', { name: MAINTENANCE_COPY.createPlan, exact: true });
+  return page.getByRole('button', { name: MAINTENANCE_FORM_COPY.createPlan, exact: true });
 }
 
 /** The first confirmed due row that names this text, such as a customer name. */

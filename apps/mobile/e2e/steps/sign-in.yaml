@@ -1,0 +1,20 @@
+# Starts the app without a session and signs PERSON in. The stand-in server (e2e/stand-in.ts) says
+# who exists and what each of them is answered.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+# The app's first start needs up to 5 s on a CI emulator, too near Maestro's fixed 7 s wait. This
+# wait ends as soon as the screen shows.
+- extendedWaitUntil:
+    visible:
+      id: screen-anmelden
+    timeout: 60000
+- tapOn: E-Mail, Pflichtfeld
+- inputText: ${PERSON}@example.com
+# The keyboard's own button leads to the password and then sends the form.
+- pressKey: Enter
+# The next field has the cursor once the page stands still.
+- waitForAnimationToEnd
+- inputText: ${PASSWORD || 'Richtig-2026'}
+- pressKey: Enter

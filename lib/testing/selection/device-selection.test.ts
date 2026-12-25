@@ -37,7 +37,7 @@ test('a migration with its generated types, a web-only change and a docs change 
   for (const changed of [
     ['supabase/migrations/20261216000000_x.sql', 'packages/database-types/database.types.ts'],
     ['app/(app)/auftraege/page.tsx', 'components/ui/button.tsx', 'lib/jobs/status.ts', 'package.json'],
-    // The shell calls no server yet (werk-flow/werkflow-planning#698).
+    // The flows talk to a stand-in, never to the real server.
     ['app/api/field-sync/route.ts', 'lib/field-sync/commands.ts', 'lib/org/action-context.ts'],
     ['docs/technical/architecture.md', 'apps/mobile/README.md'],
     ['.github/actions/playwright/action.yml', 'scripts/ci-plan.ts'],

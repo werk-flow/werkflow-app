@@ -173,7 +173,7 @@ test('a plan refused for its evidence ends as a refusal: no machine, no group ru
   ]);
 });
 
-// A 55-group verify outlived its kept machine on 2026-12-18 and brought no results back.
+// A 55-group verify outlived its machine on 2026-12-18 and brought no results back.
 test('a plan too long for one Boat machine is refused before a machine starts', async () => {
   const run = (index: number) => `RUN   audit:visual-${index} | Explicit selection | 788 proof inputs | x`;
   const { repository } = refusingRepository(Array.from({ length: 70 }, (_, index) => run(index)).join('\n'));

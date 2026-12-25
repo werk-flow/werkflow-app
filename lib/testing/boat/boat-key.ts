@@ -93,8 +93,9 @@ export async function withBoatKey<T>(
   if (key.reminder) console.info(`[verify] ${key.reminder}`);
   const interrupt = new AbortController();
   const stop = () => interrupt.abort();
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
+  // Bun can forward the group's signal a second time while the run deletes its machine.
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
   try {
     return await run(key.key, interrupt.signal);
   } finally {

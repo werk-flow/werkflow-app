@@ -1,27 +1,24 @@
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
-import { z } from '@werkflow/contracts/zod';
 import Constants from 'expo-constants';
 import { View } from 'react-native';
 import { Screen } from '@/components/ui/screen';
 import { Heading, Text } from '@/components/ui/text';
-import { APP_VARIANTS, appVariantNamed, type AppVariant } from '@/variant';
+import { EMBEDDED_VARIANT } from '@/embedded-variant';
+import { APP_VARIANTS, type AppVariant } from '@/variant';
 
 const VARIANT_LABELS: Record<AppVariant, string> = {
   development: 'Entwicklung',
   staging: 'Staging',
   production: 'Produktion',
+  test: 'Test',
 };
-
-// app.config.ts writes the variant into the app's embedded configuration.
-const embeddedSchema = z.object({ variant: z.string() });
 
 /** Which build this is and which WerkFlow server it talks to. */
 export default function UeberScreen() {
-  const variant = appVariantNamed(embeddedSchema.parse(Constants.expoConfig?.extra).variant);
   const rows: [string, string][] = [
     ['Version', Constants.expoConfig?.version ?? 'unbekannt'],
-    ['Variante', VARIANT_LABELS[variant]],
-    ['Server', new URL(FIELD_SYNC_OPERATIONS_PATH, APP_VARIANTS[variant].backendUrl).href],
+    ['Variante', VARIANT_LABELS[EMBEDDED_VARIANT]],
+    ['Server', new URL(FIELD_SYNC_OPERATIONS_PATH, APP_VARIANTS[EMBEDDED_VARIANT].backendUrl).href],
   ];
   return (
     <Screen testID="screen-ueber">

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { filledPrimaryActions } from '../../lib/testing/primary-actions';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -35,6 +36,55 @@ test('only an article with a unit outside the list shows „Einheit prüfen“, 
     await expect(page.getByLabel(`${prefix} ${LEGACY}`).getByText('Einheit prüfen')).toBeVisible();
     await expect(page.getByLabel(`${prefix} ${LISTED}`).getByText('Einheit prüfen')).toHaveCount(0);
   }
+});
+
+test('the chosen stock direction changes the effect and Enter saves only the corrected quantity', async ({
+  page,
+}) => {
+  await openUnitFixture(page);
+  const trigger = page.getByRole('button', { name: 'Bestand ändern', exact: true });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Bestand ändern' });
+  const add = dialog.getByRole('button', { name: 'Hinzufügen' });
+  const remove = dialog.getByRole('button', { name: 'Entnehmen' });
+  await expect(add).toBeFocused();
+  await expect(add).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Tab');
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(remove).toHaveAttribute('aria-pressed', 'true');
+  await expect(add).toHaveAttribute('aria-pressed', 'false');
+  const actions = await page.evaluate(filledPrimaryActions, '[role="dialog"]');
+  expect(actions.map(({ actions }) => actions)).toEqual([['Speichern']]);
+  const quantity = dialog.getByRole('textbox', { name: /Menge/ });
+  const stepper = await dialog.evaluate((element) => {
+    const minus = element.querySelector('[aria-label="Menge verringern"]')?.getBoundingClientRect();
+    const plus = element.querySelector('[aria-label="Menge erhöhen"]')?.getBoundingClientRect();
+    const input = element.querySelector('#inventory-stock-quantity')?.getBoundingClientRect();
+    const reason = element.querySelector('#inventory-stock-reason')?.getBoundingClientRect();
+    if (!minus || !plus || !input || !reason) throw new Error('Expected the stock stepper and reason');
+    return {
+      leftInset: minus.left - reason.left,
+      rightInset: reason.right - plus.right,
+      gaps: [input.left - minus.right, plus.left - input.right],
+    };
+  });
+  expect(stepper).toEqual({ leftInset: 0, rightInset: 0, gaps: [8, 8] });
+  await quantity.fill('0');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(quantity).toBeFocused();
+  await expect(quantity).toHaveAttribute('aria-invalid', 'true');
+  expect(await page.evaluate(() => window.uiContractAdjustment)).toBeNull();
+  await quantity.fill('2,5');
+  await expect(dialog.getByText('Diese Aktion zieht 2,5 Meter aus Hauptlager ab.')).toBeVisible();
+  await quantity.press('Enter');
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractAdjustment)).toMatchObject({
+    direction: 'remove',
+    quantity: '2,5',
+    locationId: 'lager',
+  });
 });
 
 test('the form marks a unit outside the list, focuses it and saves only after a listed unit is chosen', async ({

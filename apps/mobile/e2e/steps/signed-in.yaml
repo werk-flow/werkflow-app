@@ -1,0 +1,14 @@
+# What follows a sign-in that worked: the app opens. The iPhone lays its offer to keep the password
+# over it, after a time of its own, so the flow waits for the offer and closes it.
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: Not Now
+          timeout: 60000
+      - tapOn: Not Now
+- assertVisible:
+    id: screen-heute

@@ -4,8 +4,29 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFi
 import { join, resolve } from 'node:path';
 import { saveRecord } from './notified-run';
 import { temporaryDirectory } from './temporary-directory';
+import { startUserService } from './user-service';
 
 const script = resolve(import.meta.dir, '../../scripts/run-notified.ts');
+
+test('a Linux user service keeps the command arguments literal', () => {
+  const bin = temporaryDirectory('user-service-');
+  writeFileSync(join(bin, 'systemd-run'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${bin}/arguments'\n`, {
+    mode: 0o755,
+  });
+  const { platform } = process;
+  const path = process.env.PATH;
+  try {
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    process.env.PATH = bin;
+    expect(startUserService([process.execPath, script, 'a $variable'])).toBe(true);
+  } finally {
+    process.env.PATH = path;
+    Object.defineProperty(process, 'platform', { value: platform });
+  }
+  const args = readFileSync(join(bin, 'arguments'), 'utf8').trimEnd().split('\n');
+  expect(args).toContain('--user');
+  expect(args.slice(args.indexOf('--') + 1)).toEqual([process.execPath, script, 'a $$variable']);
+});
 
 test.each(['available', 'missing', 'failing'])('launches the supervisor with systemd-run %s', (systemd) => {
   const directory = temporaryDirectory('notified-run-launch-');

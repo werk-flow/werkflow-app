@@ -1,6 +1,6 @@
 // A Boat run's cost record (lib/testing/boat/boat-runs.ts): it holds synthetic metadata only, never
-// fails the run it records, makes the whole file unreadable when one line is, and splits a kept
-// machine's running total into each run's own dollars.
+// fails the run it records, makes the whole file unreadable when one line is, and splits historical
+// running totals into each run's own dollars.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -94,7 +94,7 @@ test('one unreadable line makes the whole file unreadable, so no run is silently
   });
 });
 
-test("a kept machine's running total splits into each run's own dollars; a missing total leaves them unknown", () => {
+test("a historical running total splits into each run's own dollars; a missing total leaves them unknown", () => {
   const runs = [
     run('bx_aaaaaaaa', 20, 0.12),
     run('bx_aaaaaaaa', 0, 0.05),

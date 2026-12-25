@@ -525,7 +525,7 @@ test('Boat runs count beside CI to the merged PR whose run tested their commit, 
   const merged = 'c'.repeat(40);
   const summary = summarizeCost(receipts, [
     boat('bx_aaaaaaaa', 0, merged, 0.1),
-    // The same kept machine: its total grew by 0.05 for this run.
+    // The historical counter grew by 0.05 for this run.
     boat('bx_aaaaaaaa', 20, merged, 0.15),
     boat('bx_bbbbbbbb', 0, 'd'.repeat(40), 0.2),
     boat('bx_cccccccc', 0, null, null),

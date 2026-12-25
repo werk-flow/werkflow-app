@@ -17,7 +17,7 @@ import type {
 } from '@/lib/customer-relationships/types';
 import type { ClientContact } from '@/lib/clients/types';
 import { CommunicationPreferenceDialog } from './communication-preference-dialog';
-import { CHANNEL_LABELS, PURPOSE_LABELS, STATE_LABELS } from './communication-preference-labels';
+import { ANSWER_LOST, CHANNEL_LABELS, PURPOSE_LABELS, STATE_LABELS } from './communication-preference-labels';
 import { CommunicationSettingsDialog } from './communication-settings-dialog';
 
 function communicationTargetLabel(contactId: string | null, contacts: ClientContact[]): string {
@@ -158,9 +158,11 @@ function useCommunicationPreferenceEditors({
   function saveSettings() {
     setSettingsError(null);
     void runTask(async () => {
-      const result = await saveCustomerCommunicationSettings(clientId, settingsDraft);
-      if (!result.success) {
-        setSettingsError('Die allgemeinen Kontaktvorgaben konnten nicht gespeichert werden.');
+      const result = await saveCustomerCommunicationSettings(clientId, settingsDraft).catch(() => null);
+      if (!result?.success) {
+        setSettingsError(
+          result ? 'Die allgemeinen Kontaktvorgaben konnten nicht gespeichert werden.' : ANSWER_LOST,
+        );
         return;
       }
       onSettingsOpenChange(false);
@@ -172,9 +174,10 @@ function useCommunicationPreferenceEditors({
   function savePreference() {
     setPreferenceError(null);
     void runTask(async () => {
-      const result = await saveCustomerCommunicationPreference(clientId, preferenceDraft);
-      if (!result.success) {
-        setPreferenceError('Die Kontaktpräferenz konnte nicht gespeichert werden.');
+      const result = await saveCustomerCommunicationPreference(clientId, preferenceDraft).catch(() => null);
+      if (!result?.success) {
+        // A repeat after a lost answer updates the same preference: the table holds one per target and channel.
+        setPreferenceError(result ? 'Die Kontaktpräferenz konnte nicht gespeichert werden.' : ANSWER_LOST);
         return;
       }
       handlePreferenceOpenChange(false);

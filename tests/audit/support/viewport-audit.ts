@@ -22,7 +22,7 @@ import {
   serviceFormHeading,
   serviceFormSave,
   serviceFormTrigger,
-} from '../../golden/support/steps/service';
+} from '../../golden/support/steps/service-area';
 import { pageHeader, SHARED_COPY } from '../../golden/support/steps/shared';
 import type { TestWorld } from '../../golden/support/world';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';

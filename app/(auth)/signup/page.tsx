@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
-import { StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card';
+import { StandaloneForm, StandaloneFormFooter } from '@/components/shared/standalone-form';
 import { TextLink } from '@/components/ui/text-link';
 import { getSupabaseServerSession } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -104,28 +103,21 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <StandaloneTitle>
-          {organizationName ? `Tritt ${organizationName} bei` : 'Erstelle dein Konto'}
-        </StandaloneTitle>
-        <CardDescription>
-          {organizationName
-            ? `Du wurdest eingeladen, ${organizationName} beizutreten. Erstelle dein Konto, um fortzufahren.`
-            : 'Werde Teil von WerkFlow und verwalte deine Arbeitsbereiche nahtlos.'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <SignupForm inviteCode={inviteCode} invitedEmail={invitedEmail} />
-      </CardContent>
-      <CardFooter className="flex justify-center">
-        <p className="text-sm text-muted-foreground">
-          Bereits ein Konto?{' '}
-          <TextLink href={inviteCode ? `/login?invite_code=${encodeURIComponent(inviteCode)}` : '/login'}>
-            Anmelden
-          </TextLink>
-        </p>
-      </CardFooter>
-    </Card>
+    <StandaloneForm
+      title={organizationName ? `Tritt ${organizationName} bei` : 'Erstelle dein Konto'}
+      description={
+        organizationName
+          ? `Du wurdest eingeladen, ${organizationName} beizutreten. Erstelle dein Konto, um fortzufahren.`
+          : 'Werde Teil von WerkFlow und verwalte deine Arbeitsbereiche nahtlos.'
+      }
+    >
+      <SignupForm inviteCode={inviteCode} invitedEmail={invitedEmail} />
+      <StandaloneFormFooter>
+        Bereits ein Konto?{' '}
+        <TextLink href={inviteCode ? `/login?invite_code=${encodeURIComponent(inviteCode)}` : '/login'}>
+          Anmelden
+        </TextLink>
+      </StandaloneFormFooter>
+    </StandaloneForm>
   );
 }

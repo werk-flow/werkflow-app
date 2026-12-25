@@ -1102,7 +1102,7 @@ body.is-dragging * {
     container: record-label / inline-size;
   }
   @container record-label (width > 0) {
-    [data-pattern-region='heading'] > :is(h2, span) {
+    [data-pattern-region='heading'] > div > div > :is(h2, span) {
       font: var(--font-weight-medium) var(--text-xs) / var(--text-xs--line-height) var(--font-sans);
       letter-spacing: 0;
       color: var(--muted-foreground);

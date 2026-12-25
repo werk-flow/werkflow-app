@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectDockedActions } from './dialog-actions';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -80,6 +81,25 @@ test('an unmapped unit text rejects its articles until the office picks a unit, 
   ]);
 });
 
+test('the phone preview keeps the delivery warning and lets the office choose other files without confirming', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  const dialog = await openPreview(page);
+  await expect(dialog.getByText('Vorschau der Lieferung. Noch ist nichts übernommen.')).toBeInViewport({
+    ratio: 1,
+  });
+  await prices(dialog).scrollIntoViewIfNeeded();
+  const footer = dialog.locator('[data-pattern="form"] [data-pattern-region="actions"]');
+  await expectDockedActions(footer);
+  const back = footer.getByRole('button', { name: 'Andere Dateien wählen' });
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await back.click();
+  await expect(footer.getByRole('button', { name: 'Vorschau anzeigen' })).toBeVisible();
+  await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
+  expect((await contract(page)).confirmations).toEqual([]);
+});
+
 test('the unit choice is locked while the confirm runs, so the preview never shows a choice it did not send', async ({
   page,
 }) => {
@@ -100,6 +120,7 @@ test('the unit choice is locked while the confirm runs, so the preview never sho
         priceFingerprint: (3000).toString(16).padStart(32, '0'),
       },
     ]);
+  await expect(dialog.getByRole('button', { name: 'Andere Dateien wählen' })).toBeDisabled();
   await expect(unit).toBeDisabled();
   await expect(dialog.getByRole('textbox', { name: /Rabatt in % für „CU1“/ })).toBeDisabled();
 });

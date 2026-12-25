@@ -1,0 +1,58 @@
+# A person signs in, stays signed in over a restart, and signs out. Before and after that nothing of
+# the app opens, not even through a link.
+appId: ${APP_ID}
+name: Sign in, stay signed in and sign out
+tags:
+  - E16-F02
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: monteur
+- runFlow: ../steps/signed-in.yaml
+- assertNotVisible: Erneut versuchen
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: screen-heute
+    timeout: 60000
+- tapOn: Mehr
+- tapOn: Abmelden
+- assertVisible:
+    id: screen-anmelden
+- assertNotVisible: Mehr
+# Nothing the last person typed is left, neither to see nor to send.
+- assertNotVisible: monteur@example.com
+- assertNotVisible: •+
+- tapOn: Anmelden
+- assertVisible: Bitte gib eine gültige E-Mail-Adresse ein.
+- assertVisible: Bitte gib dein Passwort ein.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: screen-anmelden
+    timeout: 60000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # iOS would ask first whether to open the link.
+      - openLink: ${APP_ID}://mehr/ueber
+      - assertVisible:
+          id: screen-anmelden
+      - assertNotVisible:
+          id: screen-ueber
+# The keyboard's button right behind the last letter, as from a fast thumb: the form still sends the
+# whole password. On iOS Maestro types both in one go.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: E-Mail, Pflichtfeld
+      - inputText: monteur@example.com
+      - pressKey: Enter
+      - waitForAnimationToEnd
+      - inputText: "Richtig-2026\n"
+      - runFlow: ../steps/signed-in.yaml

@@ -1,0 +1,48 @@
+# What does not end a session: no network, a server that fails, an answer that sends the app to
+# another server, and a token that has to be renewed. The app says so and asks again on a tap.
+appId: ${APP_ID}
+name: Session kept without an answer
+tags:
+  - E16-F02
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: ../steps/signed-in.yaml
+- assertVisible: Gerade kein Netz
+# A start without network opens the app too.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- tapOn: Erneut versuchen
+- assertNotVisible: Gerade kein Netz
+- assertVisible:
+    id: screen-heute
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: stoerung
+- runFlow: ../steps/signed-in.yaml
+- tapOn: Erneut versuchen
+- assertNotVisible: Erneut versuchen
+# The phone's own HTTP code must not follow a redirect: the token would go to the other server.
+- evalScript: ${output.before = json(http.get('http://localhost:4698/stand-in/redirects').body)}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: umleitung
+- runFlow: ../steps/signed-in.yaml
+- assertVisible: Erneut versuchen
+- evalScript: ${output.after = json(http.get('http://localhost:4698/stand-in/redirects').body)}
+- assertTrue: ${output.after.sent > output.before.sent && output.after.followed === 0}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: abgelaufen
+- runFlow: ../steps/signed-in.yaml
+- assertNotVisible: Erneut versuchen

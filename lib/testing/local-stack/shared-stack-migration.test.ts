@@ -69,7 +69,8 @@ test('a migration file never reaches psql on this machine', () => {
   ]) {
     const refusal = sharedStackMigrationRefusal(command);
     expect(refusal, command).toContain(`\`psql\` with ${file}`);
-    expect(refusal, command).toContain('bun run test:verify');
+    expect(refusal, command).toContain('A private database in the same container counts too');
+    expect(refusal, command).toContain('bun run test:verify --group sql:<name>');
   }
 });
 

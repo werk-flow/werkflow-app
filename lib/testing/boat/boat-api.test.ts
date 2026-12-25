@@ -37,10 +37,8 @@ test('over the budget, no method of the client sends a start, and a create says 
     create: () => client.create({ type: 'large' }, 'idempotency'),
     sandbox: () => client.sandbox(id),
     limits: () => client.limits(signal),
-    stopMachine: () => client.stopMachine(id, signal),
     list: () => client.list({ purpose: 'werkflow-verify' }),
     start: () => client.start(id, 'true'),
-    runCommand: () => client.runCommand(id, 'true', signal),
     status: () => client.status(id, 7, { stdout: 0, stderr: 0 }),
     stop: () => client.stop(id, 7),
     upload: () => client.upload(id, '/home/user/run.tgz', new Uint8Array([1]), signal),
@@ -75,9 +73,7 @@ test('over the budget, no method of the client sends a start, and a create says 
     sandbox: unreadable,
     list: unreadable,
     limits: unreadable,
-    stopMachine: 'answered',
     start: unreadable,
-    runCommand: unreadable,
     status: unreadable,
     stop: 'answered',
     upload: unreadable,
@@ -88,16 +84,13 @@ test('over the budget, no method of the client sends a start, and a create says 
     snapshotStatus: unreadable,
   });
   expect(requests.filter((request) => START.test(request))).toEqual([]);
-  // A command runs on a machine the run already holds: acquireMachine asks the budget before reuse.
   expect(sent).toEqual({
     withinBudget: [],
     create: [],
     sandbox: ['GET /api/v1/sandboxes/bx_00000000'],
     limits: ['GET /api/v1/limits'],
-    stopMachine: ['POST /api/v1/sandboxes/bx_00000000/stop'],
     list: ['GET /api/v1/sandboxes'],
     start: ['POST /api/v1/sandboxes/bx_00000000/commands'],
-    runCommand: ['POST /api/v1/sandboxes/bx_00000000/commands'],
     status: ['GET /api/v1/sandboxes/bx_00000000/commands/7'],
     stop: ['DELETE /api/v1/sandboxes/bx_00000000/commands/7'],
     upload: ['POST /api/v1/sandboxes/bx_00000000/files/upload-url'],

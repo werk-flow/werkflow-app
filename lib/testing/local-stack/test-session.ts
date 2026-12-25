@@ -34,6 +34,12 @@ async function terminateTree(child: ChildProcess): Promise<void> {
   if (!child.pid) return;
   const groupId = child.pid;
   try {
+    // check:changed's large unit step may own a Boat machine. Interrupt the whole group
+    // so the verifier behind the package script can delete it before forced teardown.
+    if (child.spawnargs[1] === 'run' && child.spawnargs[2] === 'test:verify') {
+      process.kill(-groupId, 'SIGINT');
+      if (await groupGone(groupId, 30_000)) return;
+    }
     process.kill(-groupId, 'SIGKILL');
   } catch (error) {
     // -- ESRCH confirms the group is already gone; all other signal errors propagate.

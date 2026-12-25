@@ -37,6 +37,33 @@ export function changedCheckSteps(plan: ChangedCheckPlan, bun = process.execPath
   return steps;
 }
 
+/**
+ * The steps that take gigabytes: tsc 4.7 to 5.1, eslint 1.5, knip 0.5 and the unit tests 2 to 5. Every
+ * other step takes little.
+ */
+const LARGE_STEPS = /^(?:static:(?:typecheck|lint|unused)|unit)/;
+
+/**
+ * Runs the large steps one after another beside the small ones, and resolves with the outcomes in step
+ * order. On the PC on 2026-12-24 the large steps ran at once without measured room: with the agents they
+ * passed the 9.6 GiB that T3 Code grants all agent work there, and a type check of 67 s took 43 minutes
+ * (werk-flow/werkflow-app#1360).
+ */
+function runInTurns<Outcome>(
+  steps: readonly Step[],
+  run: (step: Step) => Promise<Outcome>,
+): Promise<Outcome[]> {
+  let turn: Promise<unknown> = Promise.resolve();
+  return Promise.all(
+    steps.map((step) => {
+      if (!LARGE_STEPS.test(step.name)) return run(step);
+      const outcome = turn.then(() => run(step));
+      turn = outcome;
+      return outcome;
+    }),
+  );
+}
+
 async function runStep(step: Step, signal: AbortSignal, cwd: string) {
   const started = Date.now();
   let output = '';
@@ -65,8 +92,15 @@ export function runChangedCheck(steps: readonly Step[], repositoryRoot: string):
       const outcomes = await withWorkspaceTestLock(
         { operation: 'check:changed', repositoryRoot },
         async () => {
-          const isUnit = ({ name }: Step): boolean => name.startsWith('unit');
           const run = (step: Step) => runStep(step, signal, repositoryRoot);
+          if (slot && !slot.measured) {
+            slot.enterUnitPhase();
+            console.info(
+              '[check:changed] This machine has no measured room for every step at once, so the large ones run one after another.',
+            );
+            return runInTurns(steps, run);
+          }
+          const isUnit = ({ name }: Step): boolean => name.startsWith('unit');
           const units = Promise.all(steps.filter(isUnit).map(run));
           const gates = await Promise.all(steps.filter((step) => !isUnit(step)).map(run));
           try {

@@ -308,4 +308,115 @@ begin
 end;
 $$;
 
+-- The visits of a period (list_planning_occurrences_in_period) are those that start before it ends and end
+-- after it starts: Berlin midnights for a timed visit, whatever the session's time zone, and dates for an
+-- all-day one. Each case names the periods it belongs to: the week of the autumn clock change
+-- (2037-10-19 to 2037-10-25), the week of the spring one (2037-03-23 to 2037-03-29).
+reset role;
+set local timezone = 'America/New_York';
+create temp table period_visits(label text, periods text[], start_at timestamptz, end_at timestamptz, start_date date, end_date_exclusive date,
+  status public.planning_occurrence_status default 'scheduled', id uuid default gen_random_uuid());
+insert into period_visits(label, periods, start_at, end_at) values
+  ('ends when autumn starts', '{}', '2037-10-18T20:00Z', '2037-10-18T22:00Z'),
+  ('ends a microsecond after autumn starts', '{autumn}', '2037-10-18T20:00Z', '2037-10-18T22:00:00.000001Z'),
+  ('starts when autumn starts', '{autumn}', '2037-10-18T22:00Z', '2037-10-18T23:00Z'),
+  ('across midnight into autumn', '{autumn}', '2037-10-18T20:00Z', '2037-10-19T04:00Z'),
+  ('starts in the last hour of the 25-hour day', '{autumn}', '2037-10-25T22:30Z', '2037-10-26T06:00Z'),
+  ('starts when autumn ends', '{}', '2037-10-25T23:00Z', '2037-10-26T06:00Z'),
+  ('longer than the autumn week', '{autumn}', '2037-10-01T06:00Z', '2037-11-20T15:00Z'),
+  ('longer than both weeks', '{autumn,spring}', '2037-03-01T06:00Z', '2037-11-20T15:00Z'),
+  ('ends when spring starts', '{}', '2037-03-22T21:00Z', '2037-03-22T23:00Z'),
+  ('starts when spring starts', '{spring}', '2037-03-22T23:00Z', '2037-03-23T01:00Z'),
+  ('starts in the last hour of the 23-hour day', '{spring}', '2037-03-29T21:30Z', '2037-03-30T05:00Z'),
+  ('starts when spring ends', '{}', '2037-03-29T22:00Z', '2037-03-30T05:00Z');
+insert into period_visits(label, periods, start_date, end_date_exclusive) values
+  ('the day before autumn', '{}', '2037-10-18', '2037-10-19'),
+  ('the first day of autumn', '{autumn}', '2037-10-19', '2037-10-20'),
+  ('the last day of autumn', '{autumn}', '2037-10-25', '2037-10-26'),
+  ('the day after autumn', '{}', '2037-10-26', '2037-10-27'),
+  ('days around autumn', '{autumn}', '2037-10-01', '2037-11-20'),
+  ('the first day of spring', '{spring}', '2037-03-23', '2037-03-24'),
+  ('the last day of spring', '{spring}', '2037-03-29', '2037-03-30'),
+  ('the day after spring', '{}', '2037-03-30', '2037-03-31');
+insert into period_visits(label, periods, start_at, end_at, status) values
+  ('cancelled', '{autumn}', '2037-10-20T06:00Z', '2037-10-20T08:00Z', 'cancelled'),
+  ('skipped', '{autumn}', '2037-10-20T06:00Z', '2037-10-20T08:00Z', 'skipped');
+insert into public.planning_occurrences(id, organization_id, entry_kind, internal_type, title, time_kind, start_at, end_at, start_date, end_date_exclusive, status)
+select id, '76000000-0000-4000-8000-000000000010', 'internal', 'meeting', label,
+  case when start_at is null then 'all_day' else 'timed' end::public.planning_time_kind, start_at, end_at, start_date, end_date_exclusive, status
+from period_visits;
+-- The same visits in another organization. In this one the worker holds two visits and the admin another;
+-- the other organization's admin holds one there.
+insert into public.planning_occurrences(organization_id, entry_kind, internal_type, title, time_kind, start_at, end_at, start_date, end_date_exclusive, status)
+select '76000000-0000-4000-8000-000000000011', 'internal', 'meeting', 'fremd '||label,
+  case when start_at is null then 'all_day' else 'timed' end::public.planning_time_kind, start_at, end_at, start_date, end_date_exclusive, status
+from period_visits;
+insert into public.planning_occurrence_assignments(organization_id, occurrence_id, employee_record_id)
+select record.organization_id, visit.id, record.id
+from (values ('10', '02', 'longer than both weeks'), ('10', '02', 'the first day of autumn'), ('10', '01', 'cancelled'),
+    ('11', '03', 'fremd cancelled')) held(organization, person, title)
+join public.planning_occurrences visit on visit.title = held.title
+  and visit.organization_id = ('76000000-0000-4000-8000-0000000000'||held.organization)::uuid
+join public.employee_records record on record.organization_id = visit.organization_id
+  and record.user_id = ('76000000-0000-4000-8000-0000000000'||held.person)::uuid;
+-- The table refuses an assignment of another organization's; one that got past it must not open the visit.
+set local session_replication_role = replica;
+insert into public.planning_occurrence_assignments(organization_id, occurrence_id, employee_record_id)
+select '76000000-0000-4000-8000-000000000011', visit.id, record.id from period_visits visit, public.employee_records record
+where visit.label = 'skipped' and record.organization_id = '76000000-0000-4000-8000-000000000010'
+  and record.user_id = '76000000-0000-4000-8000-000000000002';
+set local session_replication_role = origin;
+grant select on period_visits to service_role;
+set local role service_role;
+do $$
+declare
+  org constant uuid := '76000000-0000-4000-8000-000000000010';
+  autumn constant datemultirange := '{[2037-10-19,2037-10-26)}';
+  spring constant datemultirange := '{[2037-03-23,2037-03-30)}';
+  signature constant text := 'public.list_planning_occurrences_in_period(uuid,datemultirange,uuid[])';
+  foreign_org constant uuid := '76000000-0000-4000-8000-000000000011';
+  person uuid;
+  foreign_person uuid;
+  problems text;
+  refused boolean := false;
+begin
+  select id into strict person from public.employee_records
+  where organization_id = org and user_id = '76000000-0000-4000-8000-000000000002';
+  select id into strict foreign_person from public.employee_records
+  where organization_id = foreign_org and user_id = '76000000-0000-4000-8000-000000000003';
+  if has_function_privilege('anon', signature, 'execute') or has_function_privilege('authenticated', signature, 'execute')
+    then raise exception 'a signed-in caller can read the visits of any organization by period'; end if;
+  select string_agg(format('%s in %s', coalesce(expected.label, found.title), coalesce(expected.period, found.period)), '; ') into problems
+  from (select visit.id, visit.label, period from period_visits visit, unnest(visit.periods) period) expected
+  full join (
+    select 'autumn' as period, visit.id, visit.title from public.list_planning_occurrences_in_period(org, autumn, null) visit
+    where visit.series_id is null
+    union all
+    select 'spring', visit.id, visit.title from public.list_planning_occurrences_in_period(org, spring, null) visit where visit.series_id is null
+  ) found on found.id = expected.id and found.period = expected.period
+  where expected.id is null or found.id is null;
+  if problems is not null then raise exception 'a period misses a visit or holds one that lies outside: %', problems; end if;
+  if (select count(*) from public.list_planning_occurrences_in_period(org, autumn + spring, null) visit where visit.series_id is null)
+     is distinct from (select count(*) from period_visits where periods <> '{}')
+    then raise exception 'two periods lost a visit or returned one twice'; end if;
+  if (select array_agg(visit.title order by visit.title) from public.list_planning_occurrences_in_period(org, autumn, array[person]) visit where visit.series_id is null)
+     is distinct from array['longer than both weeks', 'the first day of autumn']
+    then raise exception 'a person''s period did not hold exactly their visits'; end if;
+  if (select array_agg(visit.title) from public.list_planning_occurrences_in_period(foreign_org, autumn, array[person, foreign_person]) visit)
+     is distinct from array['fremd cancelled']
+    then raise exception 'the other organization''s period did not hold exactly its person''s visit'; end if;
+  if exists (select 1 from public.list_planning_occurrences_in_period(org, autumn, array[foreign_person]))
+    then raise exception 'a person of another organization opened a visit'; end if;
+  if exists (select 1 from public.list_planning_occurrences_in_period(org, autumn, '{}'))
+     or exists (select 1 from public.list_planning_occurrences_in_period(org, '{}', null))
+    then raise exception 'nobody''s period or no days returned a visit'; end if;
+  -- The period of a visit without an end would reach forever, so the table has to refuse one.
+  begin
+    insert into public.planning_occurrences(organization_id, entry_kind, internal_type, title, time_kind, start_at)
+    values (org, 'internal', 'meeting', 'Ohne Ende', 'timed', '2037-10-20T06:00Z');
+  exception when check_violation then refused := true; end;
+  if not refused then raise exception 'a visit without an end was accepted'; end if;
+end;
+$$;
+
 rollback;

@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 
-import { StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { StandaloneForm } from '@/components/shared/standalone-form';
 import { readAddressCookie, RESET_ADDRESS_COOKIE } from '@/lib/auth/address-cookies';
 
 import { ForgotPasswordForm } from './forgot-password-form';
@@ -36,20 +35,15 @@ export default async function ForgotPasswordPage({
   const isKnownAccountReset = params.source === 'settings';
 
   return (
-    <Card>
-      <CardHeader>
-        <StandaloneTitle>Passwort zurücksetzen</StandaloneTitle>
-        <CardDescription>
-          Gib deine E-Mail-Adresse ein und wir senden dir einen Link zum Zurücksetzen deines Passworts.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ForgotPasswordForm
-          initialEmail={initialEmail}
-          serverErrorMessage={errorMessage}
-          isKnownAccountReset={isKnownAccountReset}
-        />
-      </CardContent>
-    </Card>
+    <StandaloneForm
+      title="Passwort zurücksetzen"
+      description="Gib deine E-Mail-Adresse ein und wir senden dir einen Link zum Zurücksetzen deines Passworts."
+    >
+      <ForgotPasswordForm
+        initialEmail={initialEmail}
+        serverErrorMessage={errorMessage}
+        isKnownAccountReset={isKnownAccountReset}
+      />
+    </StandaloneForm>
   );
 }

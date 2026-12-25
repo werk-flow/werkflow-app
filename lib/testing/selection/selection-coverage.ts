@@ -48,13 +48,6 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
   },
   {
     kind: 'script',
-    id: 'scripts/boat/wipe-machine.sh',
-    owner: 'Boat verification maintainer',
-    reason:
-      'Wipes an isolated Boat machine using its recorded baseline. The unit test covers fetching the script, and the wipe requires the remote image.',
-  },
-  {
-    kind: 'script',
     id: 'scripts/check-r2.ts',
     owner: 'Document storage maintainer',
     reason:

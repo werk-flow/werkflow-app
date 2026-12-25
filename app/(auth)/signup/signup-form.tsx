@@ -9,8 +9,8 @@ import { z } from '@/lib/zod';
 import { PasswordRequirements } from '@/components/password/PasswordRequirements';
 import { PasswordStrengthMeter } from '@/components/password/PasswordStrengthMeter';
 import { maskEmail } from '@/components/auth/mask-email';
+import { StandaloneActions, StandaloneFields } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Form, FormField } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -95,35 +95,39 @@ function flagInvalidSignupFields(
   return firstInvalidField;
 }
 
-function SignupNameFields({
-  control,
-  hasAttemptedSubmit,
-}: {
-  control: Control<SignupValues>;
-  hasAttemptedSubmit: boolean;
-}) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
-      <FormField
-        control={control}
-        name="firstName"
-        render={({ field, fieldState }) => (
-          <Field label="Vorname" required error={hasAttemptedSubmit ? fieldState.error?.message : undefined}>
-            <Input autoComplete="given-name" placeholder="Max" {...field} />
-          </Field>
-        )}
-      />
-      <FormField
-        control={control}
-        name="lastName"
-        render={({ field, fieldState }) => (
-          <Field label="Nachname" required error={hasAttemptedSubmit ? fieldState.error?.message : undefined}>
-            <Input autoComplete="family-name" placeholder="Mustermann" {...field} />
-          </Field>
-        )}
-      />
-    </div>
-  );
+function signupNameFields(control: Control<SignupValues>, hasAttemptedSubmit: boolean) {
+  return [
+    <FormField
+      control={control}
+      key="firstName"
+      name="firstName"
+      render={({ field, fieldState }) => (
+        <Field
+          density="form"
+          label="Vorname"
+          required
+          error={hasAttemptedSubmit ? fieldState.error?.message : undefined}
+        >
+          <Input autoComplete="given-name" placeholder="Max" {...field} />
+        </Field>
+      )}
+    />,
+    <FormField
+      control={control}
+      key="lastName"
+      name="lastName"
+      render={({ field, fieldState }) => (
+        <Field
+          density="form"
+          label="Nachname"
+          required
+          error={hasAttemptedSubmit ? fieldState.error?.message : undefined}
+        >
+          <Input autoComplete="family-name" placeholder="Mustermann" {...field} />
+        </Field>
+      )}
+    />,
+  ] as const;
 }
 
 function SignupEmailField({
@@ -141,6 +145,7 @@ function SignupEmailField({
       name="email"
       render={({ field, fieldState }) => (
         <Field
+          density="form"
           label="E-Mail"
           required
           description={isInviteSignup ? 'Die E-Mail-Adresse ist durch die Einladung vorgegeben.' : undefined}
@@ -274,11 +279,7 @@ export function SignupForm({ inviteCode = '', invitedEmail = null }: SignupFormP
     },
   });
 
-  const passwordValue =
-    useWatch({
-      control: form.control,
-      name: 'password',
-    }) ?? '';
+  const passwordValue = useWatch({ control: form.control, name: 'password' }) ?? '';
   const passwordRequirements = useMemo(() => getPasswordRequirements(passwordValue), [passwordValue]);
   const passwordStrength = useMemo(() => getPasswordStrengthLevel(passwordValue), [passwordValue]);
 
@@ -309,39 +310,39 @@ export function SignupForm({ inviteCode = '', invitedEmail = null }: SignupFormP
 
   return (
     <Form {...form}>
-      <form className="grid gap-4" method="post" onSubmit={handleSubmit} noValidate>
-        <SignupNameFields control={form.control} hasAttemptedSubmit={hasAttemptedSubmit} />
+      <form method="post" onSubmit={handleSubmit} noValidate>
+        <StandaloneFields firstPair={signupNameFields(form.control, hasAttemptedSubmit)}>
+          <SignupEmailField
+            control={form.control}
+            isInviteSignup={isInviteSignup}
+            hasAttemptedSubmit={hasAttemptedSubmit}
+          />
 
-        <SignupEmailField
-          control={form.control}
-          isInviteSignup={isInviteSignup}
-          hasAttemptedSubmit={hasAttemptedSubmit}
-        />
-
-        <FormField
-          control={form.control}
-          name="password"
-          render={({ field, fieldState }) => (
-            // Client-side rules are already visible in the requirements
-            // checklist; only server rejections (e.g. the leaked-password
-            // check) carry information the checklist cannot show.
-            <Field
-              label="Passwort"
-              required
-              error={fieldState.error?.type === 'server' ? fieldState.error.message : undefined}
-            >
-              <PasswordInput {...field} autoComplete="new-password" />
-              <PasswordStrengthMeter className="mt-2" level={passwordStrength} />
-              <PasswordRequirements className="mt-2" requirements={passwordRequirements} />
-            </Field>
-          )}
-        />
-
-        <ErrorText>{formError}</ErrorText>
-
-        <Button className="w-full" disabled={isSubmitting} type="submit">
-          {isSubmitting ? 'Konto wird erstellt…' : 'Registrieren'}
-        </Button>
+          <FormField
+            control={form.control}
+            name="password"
+            render={({ field, fieldState }) => (
+              // Client-side rules are already visible in the requirements
+              // checklist; only server rejections (e.g. the leaked-password
+              // check) carry information the checklist cannot show.
+              <Field
+                density="form"
+                label="Passwort"
+                required
+                error={fieldState.error?.type === 'server' ? fieldState.error.message : undefined}
+              >
+                <PasswordInput {...field} autoComplete="new-password" />
+                <PasswordStrengthMeter level={passwordStrength} />
+                <PasswordRequirements requirements={passwordRequirements} />
+              </Field>
+            )}
+          />
+        </StandaloneFields>
+        <StandaloneActions error={formError}>
+          <Button size="form-submit" disabled={isSubmitting} aria-busy={isSubmitting} type="submit">
+            {isSubmitting ? 'Konto wird erstellt…' : 'Registrieren'}
+          </Button>
+        </StandaloneActions>
       </form>
     </Form>
   );

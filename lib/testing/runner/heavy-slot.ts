@@ -130,9 +130,11 @@ const FLOCK_MISSING =
   'Refused: flock is missing, so nothing would limit the heavy commands on this machine. Install it (macOS: `brew install flock`; Linux: the util-linux package) and run the command again.';
 export type HeavySlot = HeldLock & {
   readonly slot: number;
-  /** Tells the room that this command only runs unit tests from now on (UNIT_PHASE_COST). */
+  /** Tells the room that this command only runs unit tests, or one large step at a time, from now on (UNIT_PHASE_COST). */
   enterUnitPhase(): void;
 };
+/** A slot from the gate. `measured` is false when the machine has no measured room for the whole command. */
+type AdmittedSlot = HeavySlot & { readonly measured: boolean };
 
 export const hasFlock = (): boolean => spawnSync('flock', ['--version'], { stdio: 'ignore' }).status === 0;
 
@@ -332,7 +334,7 @@ async function waitForHeavySlot(
   directory: string,
   position: () => number,
   signal?: AbortSignal,
-): Promise<HeavySlot> {
+): Promise<AdmittedSlot> {
   let explainedWait = false;
   let lastAhead = 0;
   let warned = false;
@@ -392,6 +394,7 @@ async function waitForHeavySlot(
         if (!offer.unwatched && !offer.measured) console.info(`[heavy-slot] ${label}: ${offer.reason}`);
         return {
           ...held,
+          measured: offer.measured,
           release: () => {
             delete process.env[HEAVY_SLOT_VARIABLE];
             held.release();
@@ -415,7 +418,7 @@ async function waitForHeavySlot(
  * Takes a place in the machine-wide queue, then waits for room and a free
  * heavy slot. CI and commands already inside a slot skip the queue.
  */
-export async function acquireHeavySlot(label: string, signal?: AbortSignal): Promise<HeavySlot | null> {
+export async function acquireHeavySlot(label: string, signal?: AbortSignal): Promise<AdmittedSlot | null> {
   const skip = heavySlotSkip(process.env);
   if (skip === 'no-flock') throw new Error(FLOCK_MISSING);
   if (skip) return null;
