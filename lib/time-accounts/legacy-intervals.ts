@@ -39,9 +39,10 @@ function isEndedBy(entry: TimeEntry, next: TimeEntry): boolean {
 /**
  * What becomes of the time an entry starts. The next entry ends it, or it is `open`: its end is
  * missing, and it counts nothing. `none`: the entry starts no time, or a clock-in goes on with it.
- * Entries pair as in the week, on any days: a break start or clock-out ends work, a break end or
- * clock-out ends a break, and time that goes on as a break also ends at the next start of its day. One
- * the clock wrote to end older time (`isHandOver`) pairs on its day only. So hours never go unnoticed
+ * Entries pair as in the week, but also over midnight, where the week counts no older time
+ * (werk-flow/werkflow-planning#1212): a break start or clock-out ends work, a break end or clock-out
+ * ends a break, and time that goes on as a break also ends at the next start of its day. One the
+ * clock wrote to end older time (`isHandOver`) pairs on its day only. So hours never go unnoticed
  * when an end or a break start is missing, waits, was refused or was removed by a correction.
  */
 export function timeStartedAt(approved: readonly RecordedEntry[], index: number): 'ended' | 'open' | 'none' {

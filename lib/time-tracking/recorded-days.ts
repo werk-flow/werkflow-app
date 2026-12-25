@@ -7,7 +7,7 @@ import type { AdminClient } from '@/lib/supabase/admin';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { entryBusinessDate } from './closed-period-dates';
 import type { TimeEntry } from './types';
-import { validateDayEntrySequence } from './validation';
+import { countingInOrder, validateDayEntrySequence } from './validation';
 import type { TimeValidationFailure } from './validation-messages';
 import { windowReadEnd } from './work-sessions';
 
@@ -37,8 +37,7 @@ async function readWindow(admin: AdminClient, window: DayWindow): Promise<TimeEn
 }
 
 /**
- * One person's entries on the Berlin day of an instant; null when a read fails. An end at midnight
- * closes the day before, so that day is read as well. Running time ends about now.
+ * One person's entries on the Berlin day of an instant; null when a read fails. Running time ends about now.
  */
 export async function readRecordedDay(
   admin: AdminClient,
@@ -47,7 +46,7 @@ export async function readRecordedDay(
   return readWindow(admin, {
     organizationId: scope.organizationId,
     userIds: [scope.userId],
-    fromMs: getLocalDayStart(new Date(scope.day.getTime() - 1)).getTime(),
+    fromMs: getLocalDayStart(scope.day).getTime(),
     toMs: getLocalDayEnd(scope.day).getTime(),
   });
 }
@@ -78,6 +77,15 @@ export async function readDaysOfEntries(
 }
 
 /**
+ * Whether a new break starts in live time that no correction covers. The Zeitkonto counts
+ * that time by its segments, so the break would count beside it instead of within it.
+ */
+const breaksIntoLiveTime = (entry: TimeEntry, previous: TimeEntry | undefined): boolean =>
+  entry.entryType === 'break_start' &&
+  previous?.canonicalSegmentId !== undefined &&
+  previous.correctionApplicationId === undefined;
+
+/**
  * The rule that new entries break on one of their days, null when every day keeps its order. A day
  * that is out of order without them is not theirs to repair.
  */
@@ -91,6 +99,11 @@ export function faultOfNewEntries(
     if (others.length === day.length || !validateDayEntrySequence(others, others).valid) continue;
     const result = validateDayEntrySequence(day, others);
     if (!result.valid) return result.failure;
+    const inOrder = countingInOrder(day);
+    const intoLive = inOrder.find(
+      (entry, index) => newIds.has(entry.id) && breaksIntoLiveTime(entry, inOrder[index - 1]),
+    );
+    if (intoLive) return { error: 'sequence_break_start_not_working', at: intoLive.timestamp };
   }
   return null;
 }

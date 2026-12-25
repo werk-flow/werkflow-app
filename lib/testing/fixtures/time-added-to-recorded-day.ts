@@ -230,6 +230,44 @@ const cases: Record<string, Case> = {
     await clock('15:00', 'end');
     return answer;
   },
+  'a break by hand inside clocked work': async () => {
+    await clock('06:00', 'start', 'work');
+    await clock('15:00', 'end');
+    return decide(await byHand('16:00', ['break_start', '10:00'], ['break_end', '10:30']), 'approved');
+  },
+  'a break by hand inside running work': async () => {
+    await clock('06:00', 'start', 'work');
+    const answer = await decide(
+      await byHand('13:00', ['break_start', '10:00'], ['break_end', '10:30']),
+      'approved',
+    );
+    await clock('15:00', 'end');
+    return answer;
+  },
+  'the end of a running break by hand': async () => {
+    await clock('06:00', 'start', 'work');
+    await clock('08:00', 'switch', 'break');
+    const answer = await decide(await byHand('13:00', ['break_end', '08:30']), 'approved');
+    await clock('15:00', 'end');
+    return answer;
+  },
+  'a break by hand inside older work': async () => {
+    older(['clock_in', '06:00'], ['clock_out', '15:00']);
+    return decide(await byHand('16:00', ['break_start', '10:00'], ['break_end', '10:30']), 'approved');
+  },
+  'by hand from midnight, after an evening clocked until midnight': async () => {
+    await clock('20:00', 'start', 'work');
+    await clock('24:00', 'end');
+    return decide(await byHand('27:00', ['clock_in', '24:00'], ['clock_out', '26:00']), 'approved');
+  },
+  'by hand from midnight, after an evening corrected until midnight': async () => {
+    await clock('20:00', 'start', 'work');
+    await clock('23:00', 'end');
+    return [
+      await correctAt('24:10', ['clock_out', '23:00'], endAt('24:00')),
+      await decide(await byHand('27:00', ['clock_in', '24:00'], ['clock_out', '26:00']), 'approved'),
+    ];
+  },
   'by hand beside clocked work': async () => {
     await LIVE_DAY();
     return decide(await byHand('18:00', ['clock_in', '16:00'], ['clock_out', '17:00']), 'approved');

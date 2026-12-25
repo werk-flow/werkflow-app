@@ -193,7 +193,8 @@ function deriveSequenceStateAtTimestamp(entries: TimeEntry[], referenceDate: Dat
   return state;
 }
 
-const countingInOrder = (entries: readonly TimeEntry[]): TimeEntry[] =>
+/** The entries that count, in the order the day reads them. */
+export const countingInOrder = (entries: readonly TimeEntry[]): TimeEntry[] =>
   entries
     .filter((entry) => entry.status !== 'rejected' && entry.status !== 'pending_delete')
     .sort(compareTimeEntries);
