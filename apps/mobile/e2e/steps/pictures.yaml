@@ -1,47 +1,166 @@
-# Takes the Einsatz and its open Arbeitsnachweis from top to end, PAGES pictures each, in the look the device
-# is set to. LOOK names the files. Run it after pictures-start.yaml, once for each theme and text size.
+# Takes the screens of the field work with signal, in the look the device is set to: LOOK names the files, LONG
+# and SHORT are how many pictures a long and a short screen gets. Run it after pictures-draft.yaml and
+# pictures-refused.yaml, once for each theme and text size, and pictures-offline.yaml after it.
 appId: ${APP_ID}
 name: Pictures
 ---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - stopApp
 - launchApp
-- scrollUntilVisible:
-    element: .*Heizung warten.*
-    centerElement: true
+- extendedWaitUntil:
+    visible: Einsatz öffnen
     timeout: 60000
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: heute
+      PAGES: ${SHORT}
+# The ways out stand below the visit's facts, so with them the whole of it is above the clock.
+- runFlow:
+    file: picture-find-up.yaml
+    env:
+      TEXT: Navigation zu Ahornweg 7, 34117 Kassel öffnen
 - tapOn: .*Heizung warten.*
-- assertVisible:
-    id: screen-einsatz
-- assertVisible: Stand ..:..
-- waitForAnimationToEnd
-- evalScript: ${output.n = 0}
-- repeat:
-    times: ${PAGES}
-    commands:
-      - evalScript: ${output.n = output.n + 1; output.page = 'p' + output.n}
-      - takeScreenshot: "pic-${LOOK}-einsatz-${output.page}"
-      - swipe:
-          start: 50%, 70%
-          end: 50%, 30%
-          duration: 1200
-      - waitForAnimationToEnd
-- scrollUntilVisible:
-    element: Arbeitsnachweis öffnen
-    direction: UP
-    centerElement: true
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
     timeout: 60000
+- assertVisible: Stand ..:..
+- extendedWaitUntil:
+    visible: Einsatz abschließen
+    timeout: 60000
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: einsatz
+      PAGES: ${LONG}
+- runFlow:
+    file: picture-find-up.yaml
+    env:
+      TEXT: Arbeitsnachweis öffnen
 - tapOn: Arbeitsnachweis öffnen
-- assertVisible:
-    id: screen-arbeitsnachweis
-- waitForAnimationToEnd
-- evalScript: ${output.n = 0}
+- extendedWaitUntil:
+    visible:
+      id: screen-arbeitsnachweis
+    timeout: 60000
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: report
+      PAGES: ${LONG}
+- tapOn: Zurück
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- tapOn: Einsatz abschließen
+- extendedWaitUntil:
+    visible:
+      id: screen-abschluss
+    timeout: 60000
+- evalScript: ${output.stay = true}
+- runFlow:
+    file: picture-find-down.yaml
+    env:
+      TEXT: Erledigt
+- tapOn: Erledigt
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: finish-done
+      PAGES: ${SHORT}
+- evalScript: ${output.stay = true}
+- runFlow:
+    file: picture-find-up.yaml
+    env:
+      TEXT: Nicht möglich
+- tapOn: Nicht möglich
+- runFlow:
+    file: picture-find-down.yaml
+    env:
+      TEXT: Kunde nicht angetroffen
+- tapOn: Kunde nicht angetroffen
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: finish-not-possible
+      PAGES: ${SHORT}
+- tapOn: Zurück
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
 - repeat:
-    times: ${PAGES}
+    times: ${LONG}
     commands:
-      - evalScript: ${output.n = output.n + 1; output.page = 'p' + output.n}
-      - takeScreenshot: "pic-${LOOK}-report-${output.page}"
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 70%
+          duration: 300
+- runFlow:
+    file: picture-find-down.yaml
+    env:
+      TEXT: "Entnahme buchen: Kupferrohr 18 mm"
+- tapOn: "Entnahme buchen: Kupferrohr 18 mm"
+- extendedWaitUntil:
+    visible:
+      id: screen-material
+    timeout: 60000
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: material-take
+      PAGES: ${SHORT}
+- tapOn: Zurück
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- runFlow:
+    file: picture-find-down.yaml
+    env:
+      TEXT: Aus Lager entnehmen
+- tapOn: Aus Lager entnehmen
+- extendedWaitUntil:
+    visible:
+      id: screen-material
+    timeout: 60000
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: material-picker
+      PAGES: ${SHORT}
+- tapOn: Zurück
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- tapOn: Zurück
+# The last visit stands above the clock at the page's end.
+- repeat:
+    times: ${LONG}
+    commands:
       - swipe:
           start: 50%, 70%
-          end: 50%, 30%
-          duration: 1200
-      - waitForAnimationToEnd
+          end: 50%, 25%
+          duration: 300
+- tapOn: .*Waschbecken tauschen.*
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: einsatz-refused
+      PAGES: ${LONG}
+# The server refuses the report once more: its answer must be in view without scrolling.
+- runFlow:
+    file: picture-find-up.yaml
+    env:
+      TEXT: Erneut senden
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&blocked=true')}
+- tapOn: Erneut senden
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-sent-again"
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}

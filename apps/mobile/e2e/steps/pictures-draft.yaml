@@ -1,6 +1,7 @@
-# Signs in for the pictures of pictures.yaml and leaves an Arbeitsnachweis with a photo open on the phone.
+# Signs in for the pictures and leaves an Arbeitsnachweis with a photo open on the phone. pictures-heute.yaml
+# starts from here, the other pictures after pictures-refused.yaml.
 appId: ${APP_ID}
-name: Pictures start
+name: Pictures draft
 ---
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - runFlow:
@@ -22,7 +23,7 @@ name: Pictures start
     element: Titel, Pflichtfeld
     centerElement: true
 - tapOn: Titel, Pflichtfeld
-- inputText: Pumpe getauscht
+- inputText: Dichtung getauscht
 - scrollUntilVisible:
     element: Ausgeführte Arbeiten, Pflichtfeld
     centerElement: true

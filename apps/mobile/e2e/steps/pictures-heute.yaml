@@ -1,6 +1,6 @@
-# Takes the draft of pictures-start.yaml once its job is none of today's: „Heute“ with signal (heute) and
+# Takes the draft of pictures-draft.yaml once its job is none of today's: „Heute“ with signal (heute) and
 # without (offline), the end of the form (delete), and the report after its person saved it (waits). It
-# then opens the draft again, so pictures.yaml and the next look find what they expect.
+# then opens the draft again, so the next look finds what it expects.
 appId: ${APP_ID}
 name: Pictures Heute
 ---
@@ -8,7 +8,7 @@ name: Pictures Heute
 - stopApp
 - launchApp
 - scrollUntilVisible:
-    element: .*Pumpe getauscht.*
+    element: .*Dichtung getauscht.*
     centerElement: true
     timeout: 60000
 - assertVisible: Angefangene Arbeitsnachweise
@@ -23,9 +23,10 @@ name: Pictures Heute
 - waitForAnimationToEnd
 - takeScreenshot: "pic-${LOOK}-offline"
 - scrollUntilVisible:
-    element: .*Pumpe getauscht.*
+    element: .*Dichtung getauscht.*
     centerElement: true
-- tapOn: .*Pumpe getauscht.*
+    timeout: 60000
+- tapOn: .*Dichtung getauscht.*
 - assertVisible:
     id: screen-arbeitsnachweis
 - assertVisible: AUF-2026-1 · Heizung warten
@@ -38,6 +39,7 @@ name: Pictures Heute
 - scrollUntilVisible:
     element: Als Entwurf speichern
     centerElement: true
+    timeout: 60000
 - tapOn:
     text: Als Entwurf speichern
     enabled: true
@@ -51,6 +53,7 @@ name: Pictures Heute
     element: Bearbeiten
     direction: UP
     centerElement: true
+    timeout: 60000
 - tapOn: Bearbeiten
 - scrollUntilVisible:
     element: Als Entwurf speichern

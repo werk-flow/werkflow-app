@@ -1,0 +1,102 @@
+# Takes the screens of the field work without signal, as pictures.yaml does with it. Last, the report arrives.
+appId: ${APP_ID}
+name: Pictures offline
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: heute-offline
+      PAGES: ${SHORT}
+# The ways out stand below the visit's facts, so with them the whole of it is above the clock.
+- runFlow:
+    file: picture-find-up.yaml
+    env:
+      TEXT: Navigation zu Ahornweg 7, 34117 Kassel öffnen
+- tapOn: .*Heizung warten.*
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- runFlow:
+    file: picture-find-down.yaml
+    env:
+      TEXT: "Entnahme buchen: Dichtung 3/4 Zoll"
+- tapOn: "Entnahme buchen: Dichtung 3/4 Zoll"
+- extendedWaitUntil:
+    visible:
+      id: screen-material
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      text: Entnahme buchen
+      below: Notiz
+    centerElement: true
+    timeout: 90000
+- tapOn:
+    text: Entnahme buchen
+    below: Notiz
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- tapOn: Einsatz abschließen
+- extendedWaitUntil:
+    visible:
+      id: screen-abschluss
+    timeout: 60000
+- evalScript: ${output.stay = true}
+- runFlow:
+    file: picture-find-down.yaml
+    env:
+      TEXT: Teilweise erledigt
+- tapOn: Teilweise erledigt
+- runFlow:
+    file: picture-find-down.yaml
+    env:
+      TEXT: Was ist noch offen\?, Pflichtfeld
+- tapOn: Was ist noch offen\?, Pflichtfeld
+- inputText: Dichtung fehlt noch
+- scroll
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: finish-partial
+      PAGES: ${SHORT}
+- scrollUntilVisible:
+    element: Teilweise erledigt melden
+    centerElement: true
+    timeout: 90000
+- tapOn: Teilweise erledigt melden
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- repeat:
+    times: ${LONG}
+    commands:
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 70%
+          duration: 300
+- runFlow:
+    file: picture-pages.yaml
+    env:
+      NAME: einsatz-offline
+      PAGES: ${LONG}
+- runFlow:
+    file: picture-find-up.yaml
+    env:
+      TEXT: Jetzt senden
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- tapOn: Jetzt senden
+- extendedWaitUntil:
+    visible: Übertragen
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-arrived"
