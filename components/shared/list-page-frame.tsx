@@ -42,11 +42,13 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
         {words}
       </Button>
     ) : primary.kind === 'menu' ? (
-      primary.menu(
+      (primary.menu(
         <Button type="button" size={size} className={className} disabled={primary.disabled}>
           {words}
         </Button>,
-      )
+      ) ??
+      // Where nothing is created, the header keeps the button's height; the phone's bar hides itself.
+      (phone ? null : <div className="h-9" />))
     ) : (
       <PageActionButton size={size} className={className}>
         {words}
@@ -148,14 +150,14 @@ export function ListPageSkeleton({
   primary,
   ...props
 }: Omit<ComponentProps<typeof ListPageFrame>, 'primary' | 'icon'> & {
-  primary?: Pick<Primary, 'label' | 'docked'> | undefined;
+  primary?: Pick<Primary, 'label' | 'docked'> | Extract<Primary, { kind: 'menu' }> | undefined;
 }) {
   // Button padding depends on a direct SVG child, even while the contents are invisible.
   return (
     <ListPageFrame
       {...props}
       icon={<svg aria-hidden="true" />}
-      {...(primary && { primary: { ...primary, kind: 'loading' } })}
+      {...(primary && { primary: { kind: 'loading', ...primary } })}
     />
   );
 }

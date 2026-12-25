@@ -28,6 +28,25 @@ async function chooseAllLinks(page: Page): Promise<void> {
   await page.getByRole('option', { name: 'Alle Verknüpfungen', exact: true }).click();
 }
 
+/** The library with a link to one document. `q` marks the read, so a test can wait until it shows. */
+function linkedDocument(q: string, read: 'ja' | 'nein'): string {
+  return `/ui-contracts?document=vertrag&q=${q}&gelesen=${read}`;
+}
+
+async function commitRead(page: Page, q: string, read: 'ja' | 'nein'): Promise<void> {
+  await page.evaluate((href) => window.listNavigationContract.commit(href), linkedDocument(q, read));
+  await expect(page.getByLabel('Angezeigte Suche')).toHaveText(q);
+}
+
+async function openLinkedDocument(page: Page, read: 'ja' | 'nein'): Promise<void> {
+  await page.goto(`http://localhost${linkedDocument('eins', read)}`);
+  await page.evaluate(() => {
+    window.uiContractFixture = 'document-search';
+  });
+  await loadContractBundle(page);
+  await expect(page.getByLabel('Angezeigte Suche')).toHaveText('eins');
+}
+
 async function commitRequest(page: Page, index: number): Promise<void> {
   await page.evaluate((requestIndex) => {
     const request = window.listNavigationContract.requests[requestIndex];
@@ -95,6 +114,17 @@ test('beside the trash and the search every view keeps its whole name on a table
   expect(hidden).toBe(0);
 });
 
+test('the views keep their place where nothing can be created', async ({ page }) => {
+  await openContractFixture(page, 'document-search', { stylesheet: true });
+  const create = page.getByRole('button', { name: 'Erstellen', exact: true });
+  const views = page.getByRole('navigation', { name: 'Dokumente anzeigen' });
+  await expect(create).toHaveCount(0);
+  const without = await views.boundingBox();
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?view=all'));
+  await expect(create.filter({ visible: true })).toHaveCount(1);
+  expect(await views.boundingBox()).toEqual(without);
+});
+
 test('on the phone one sheet holds both filters, and a chip takes one away', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole('button', { name: 'Filter, 1 aktiv', exact: true }).click();
@@ -151,4 +181,27 @@ test('a search cleared between a URL commit and its passive effects stays reques
       '/dokumente?view=all&link=employees',
       '/dokumente?view=all&q=neu&link=employees',
     ]);
+});
+
+test('a linked document that could not be read opens once a retry reads it', async ({ page }) => {
+  await openLinkedDocument(page, 'nein');
+  const viewer = page.getByRole('dialog', { name: 'Vertrag.pdf' });
+  await expect(viewer).toHaveCount(0);
+  await commitRead(page, 'zwei', 'ja');
+  await expect(viewer).toBeVisible();
+});
+
+test('a failed refresh keeps an open document, and never reopens a closed one', async ({ page }) => {
+  await openLinkedDocument(page, 'ja');
+  const viewer = page.getByRole('dialog', { name: 'Vertrag.pdf' });
+  await expect(viewer).toBeVisible();
+  await commitRead(page, 'zwei', 'nein');
+  await expect(viewer).toBeVisible();
+  await commitRead(page, 'drei', 'ja');
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await commitRead(page, 'vier', 'nein');
+  await commitRead(page, 'fuenf', 'ja');
+  await expect(viewer).toHaveCount(0);
 });

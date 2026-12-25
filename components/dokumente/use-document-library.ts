@@ -43,6 +43,7 @@ type DocumentLibraryOptions = {
   serverDocuments: OrganizationDocument[];
   initialDocument: OrganizationDocument | null;
   initialDocumentId: string | null;
+  readFailed: boolean;
   isNavigationPending: boolean;
   startNavigationTransition: TransitionStartFunction;
 };
@@ -157,7 +158,7 @@ export function useDocumentLibrary(options: DocumentLibraryOptions) {
   const canUseUploadActions = viewTakesUploads(visibleView);
   const libraryScope = { isTrashView, mutations };
 
-  const viewer = useDocumentViewer({ initialDocument, initialDocumentId });
+  const viewer = useDocumentViewer({ initialDocument, initialDocumentId, readFailed: options.readFailed });
   const [linkDialog, setLinkDialog] = useState<OrganizationDocument | null>(null);
   const folderCreation = useDocumentFolderCreation({ currentFolderId, isTrashView });
   const rename = useDocumentRename(libraryScope);

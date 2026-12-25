@@ -148,6 +148,7 @@ function useDocumentLibraryContentState({
   documents: serverDocuments,
   initialDocumentId,
   initialDocument,
+  readFailed,
 }: LibraryContent) {
   const paginationNavigation = useListNavigation();
   const [isNavigationPending, startNavigationTransition] = useTransition();
@@ -164,6 +165,7 @@ function useDocumentLibraryContentState({
     serverDocuments,
     initialDocument,
     initialDocumentId,
+    readFailed,
     isNavigationPending,
     startNavigationTransition,
   });

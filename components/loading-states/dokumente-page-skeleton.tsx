@@ -24,7 +24,14 @@ export function DokumentePageSkeleton({
   inFolder?: boolean;
 }) {
   return (
-    <ListPageSkeleton title="Dokumente" primary={viewTakesUploads(view) ? DOCUMENT_PRIMARY : undefined}>
+    <ListPageSkeleton
+      title="Dokumente"
+      primary={
+        viewTakesUploads(view)
+          ? DOCUMENT_PRIMARY
+          : { ...DOCUMENT_PRIMARY, kind: 'menu', disabled: true, menu: () => null }
+      }
+    >
       <DocumentLibraryFrame
         jump={<DocumentTrashSkeleton />}
         notice={inFolder && <DocumentLibraryBreadcrumbsSkeleton />}

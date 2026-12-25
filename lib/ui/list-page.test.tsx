@@ -60,6 +60,9 @@ test('several things to create share one trigger per screen size, and none where
   const hidden = menu(() => null);
   expect(hidden).not.toContain('<button');
   expect(hidden).toContain('empty:hidden');
+  // The loading page stands the same way.
+  const primary = { label: 'Erstellen', kind: 'menu', disabled: true, menu: () => null } as const;
+  expect(renderToStaticMarkup(<ListPageSkeleton {...page} primary={primary} />)).toBe(hidden);
 });
 
 test('views with an address are links in the strip, and a search can wait for Enter', () => {
