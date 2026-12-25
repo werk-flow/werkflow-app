@@ -5,8 +5,8 @@ import { loggedRead } from '@/lib/data/read-request-cache';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@/lib/documents/types';
 import { logError } from '@/lib/logging';
 import {
+  copyStagedUpload,
   discardStorageObjects,
-  promoteUploadedObject,
   uploadStagingPath,
   type PromotedUpload,
 } from '@/lib/storage/r2';
@@ -46,41 +46,56 @@ export async function readPersonnelUploadOwner(
   return error ? undefined : data;
 }
 
+type AcceptedPersonnelUpload = ActionResult<{
+  storagePath: string;
+  copied: boolean;
+  sizeBytes: number;
+  contentType: string | null;
+}>;
+
 /**
- * The object a finalize registers. A first finalize copies the staging key to
- * a key of its own and checks it; a rejected copy is discarded. A replay of a
- * registered upload copies nothing: the database function answers it from its
- * operation record, so the ticket's path stands in for the key (`copied` is false).
+ * The upload as a registered document holds it, or null when none does. A
+ * replay copies nothing: the database function answers it from its operation
+ * record, so the ticket's path stands in for the key (`copied` is false).
  */
-export async function acceptPersonnelUpload(
-  upload: PersonnelUpload,
-): Promise<
-  ActionResult<{ storagePath: string; copied: boolean; sizeBytes: number; contentType: string | null }>
-> {
+async function acceptRegisteredUpload(upload: PersonnelUpload): Promise<AcceptedPersonnelUpload | null> {
   const owner = await readPersonnelUploadOwner(upload, 'acceptPersonnelUpload: documents read failed');
   if (owner === undefined) return { success: false, error: 'load_failed' };
+  if (owner === null) return null;
+  return {
+    success: true,
+    storagePath: upload.storagePath,
+    copied: false,
+    sizeBytes: owner.size_bytes,
+    contentType: owner.mime_type,
+  };
+}
+
+/**
+ * The object a finalize registers. A first finalize copies the staging key to
+ * a key of its own and checks it; a file it refuses leaves neither. A failed
+ * read or storage call keeps the staged upload for the retry.
+ */
+export async function acceptPersonnelUpload(upload: PersonnelUpload): Promise<AcceptedPersonnelUpload> {
+  const registered = await acceptRegisteredUpload(upload);
+  if (registered) return registered;
   const { organizationId } = upload;
-  if (owner) {
-    return {
-      success: true,
-      storagePath: upload.storagePath,
-      copied: false,
-      sizeBytes: owner.size_bytes,
-      contentType: owner.mime_type,
-    };
-  }
   let head: PromotedUpload;
   try {
-    head = await promoteUploadedObject({ organizationId, path: upload.storagePath });
+    head = await copyStagedUpload({ organizationId, path: upload.storagePath });
   } catch (error) {
     logError('acceptPersonnelUpload: storage failed', error);
     return { success: false, error: 'upload_failed' };
   }
+  // Another finalize of this upload may have registered it and removed the
+  // staged original since the first read.
+  if (!head.exists)
+    return (await acceptRegisteredUpload(upload)) ?? { success: false, error: 'file_missing' };
   const reject = async (error: 'file_missing' | 'file_too_large') => {
-    await discardStorageObjects({ organizationId, paths: [head.path] });
+    await discardUploadAndCopy(upload, head.path);
     return { success: false, error } as const;
   };
-  if (!head.exists || !head.sizeBytes || head.sizeBytes <= 0) return reject('file_missing');
+  if (!head.sizeBytes || head.sizeBytes <= 0) return reject('file_missing');
   if (head.sizeBytes > DOCUMENT_MAX_FILE_SIZE_BYTES) return reject('file_too_large');
   return {
     success: true,
@@ -91,22 +106,34 @@ export async function acceptPersonnelUpload(
   };
 }
 
+async function discardUploadAndCopy(
+  { organizationId, storagePath }: PersonnelUpload,
+  copyPath: string,
+): Promise<void> {
+  await discardStorageObjects({
+    organizationId,
+    paths: [copyPath, uploadStagingPath(organizationId, storagePath)],
+  });
+}
+
 /**
- * Removes a finalize's own copy after the database refused its registration.
- * After an unknown outcome the copy stays, since the registration may still
- * commit; a replay copied nothing.
+ * Removes the staged upload and the finalize's own copy after the database
+ * refused the registration. After an unknown outcome both stay: the
+ * registration may still commit, and if it did not, the retry copies the
+ * staged upload again.
  */
-export async function discardRefusedPersonnelCopy(
-  { organizationId }: PersonnelUpload,
+export async function discardRefusedPersonnelUpload(
+  upload: PersonnelUpload,
   accepted: { storagePath: string; copied: boolean },
   error: { code?: string } | null,
 ): Promise<void> {
-  if (!accepted.copied || !isConfirmedWriteRefusal(error)) return;
-  await discardStorageObjects({ organizationId, paths: [accepted.storagePath] });
+  if (!isConfirmedWriteRefusal(error)) return;
+  if (accepted.copied) await discardUploadAndCopy(upload, accepted.storagePath);
+  else await discardStagedPersonnelUpload(upload);
 }
 
-/** Removes an unregistered upload's staging object; a finalize removes its own copy. */
-export async function discardPersonnelUpload({
+/** Removes the staging object of a registered or abandoned upload, never a copy a document registered. */
+export async function discardStagedPersonnelUpload({
   organizationId,
   storagePath,
 }: PersonnelUpload): Promise<void> {

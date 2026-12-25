@@ -315,6 +315,19 @@ export async function uploadDocumentVersionDirect({
   }
 }
 
+/** Finalize failures that do not say whether the upload is registered; the server kept the staged upload. */
+const UNSETTLED_PERSONNEL_FAILURES: ReadonlySet<string> = new Set([
+  'load_failed',
+  'upload_failed',
+  'mutation_failed',
+]);
+
+/**
+ * Uploads one protected personnel document. The caller starts every try as a
+ * new upload, so a finalize whose outcome is unknown is repeated here, once:
+ * the repeat of the same operation answers with the document the first call
+ * registered, or registers it.
+ */
 export async function uploadPersonnelDocumentDirect({
   employeeRecordId,
   file,
@@ -350,17 +363,24 @@ export async function uploadPersonnelDocumentDirect({
       cleanupToken: ticket.data.cleanupToken,
     };
     await putFileWithProgress(ticket.data.uploadUrl, file, onProgress);
-    const finalized = await finalizePersonnelDocumentUpload({
-      employeeRecordId,
-      documentId: ticket.data.documentId,
-      fileName: file.name,
-      documentType,
-      accessClass,
-      evidenceState,
-      validUntil,
-      operationId,
-      cleanupToken: ticket.data.cleanupToken,
+    const finalize = () =>
+      finalizePersonnelDocumentUpload({
+        employeeRecordId,
+        documentId: ticket.data.documentId,
+        fileName: file.name,
+        documentType,
+        accessClass,
+        evidenceState,
+        validUntil,
+        operationId,
+        cleanupToken: ticket.data.cleanupToken,
+      });
+    const first = await finalize().catch((error: unknown) => {
+      logError('Personnel document finalize answer lost', error);
+      return null;
     });
+    const settled = first !== null && (first.success || !UNSETTLED_PERSONNEL_FAILURES.has(first.error));
+    const finalized = settled ? first : await finalize();
     if (!finalized.success) {
       await cleanupPersonnelDocumentUpload({
         employeeRecordId,
