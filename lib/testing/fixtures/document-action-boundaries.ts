@@ -19,6 +19,7 @@ import {
 import { assertRefused } from './operations-boundary-refusals';
 
 const ownFolderId = '8f000000-0000-4000-8000-000000000001';
+const childFolderId = '8f000000-0000-4000-8000-000000000013';
 const foreignFolderId = '8f000000-0000-4000-8000-000000000002';
 const foreignDocumentId = '8f000000-0000-4000-8000-000000000003';
 const foreignDeletedDocumentId = '8f000000-0000-4000-8000-000000000004';
@@ -418,3 +419,27 @@ assert.deepEqual(
   [],
   'the permanent deletion removed an object before the backup window passed',
 );
+
+// A folder move or copy whose folder tree or documents cannot be read answers the load failure before
+// it changes anything. The source folder's own read, the first one, succeeds.
+world.rpcCalls.length = 0;
+storageCalls.length = 0;
+world.tables.document_folders?.push({
+  ...folder(childFolderId, ORGANIZATION_A),
+  parent_folder_id: ownFolderId,
+});
+const foldersBefore = structuredClone(world.tables.document_folders);
+const failReadsAfter = (table: string, successes: number): void => {
+  let reads = 0;
+  world.failingTables.has = (name) => name === table && ++reads > successes;
+};
+for (const [call, table, successes] of [
+  [() => moveDocumentFolder({ folderId: childFolderId, parentFolderId: null }), 'document_folders', 1],
+  [() => copyDocumentFolder({ folderId: childFolderId }), 'document_folders', 1],
+  [() => copyDocumentFolder({ folderId: childFolderId }), 'documents', 0],
+] as const) {
+  failReadsAfter(table, successes);
+  assert.deepEqual(await call(), { success: false, error: 'load_failed' }, `a failed ${table} read`);
+}
+assert.deepEqual(world.tables.document_folders, foldersBefore);
+assert.deepEqual([world.rpcCalls, storageCalls], [[], []], 'a failed read reached a write');

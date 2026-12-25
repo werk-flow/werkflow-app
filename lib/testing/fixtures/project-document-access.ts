@@ -16,6 +16,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
+import { recordFailureLabels } from './logged-failures';
 
 const projectId = '90000000-0000-4000-8000-000000000001';
 const otherProjectId = '90000000-0000-4000-8000-000000000002';
@@ -295,6 +296,31 @@ assert.ok(managerOverview.success, JSON.stringify(managerOverview));
 assert.deepEqual(
   managerOverview.jobDocumentGroups.map((group) => group.jobId),
   [assignedJobId, unassignedJobId],
+);
+
+// A job whose read failed is no job without documents: the overview reports the failure, for the
+// office and for the assigned field worker, and the failed read is logged.
+const failureLabels = recordFailureLabels();
+world.failingTables.add('jobs');
+assert.deepEqual(await overviewOf(projectId), { success: false, error: 'load_failed' });
+world.failingTables.delete('jobs');
+assert.deepEqual([...new Set(failureLabels)], ['readOrganizationJob: jobs read failed']);
+failureLabels.length = 0;
+signInAs(world, 'employee');
+assignCallerTo([assignedJobId]);
+world.failingTables.add('job_assignments');
+assert.deepEqual(await overviewOf(projectId), { success: false, error: 'load_failed' });
+world.failingTables.delete('job_assignments');
+assert.deepEqual([...new Set(failureLabels)], ['readJobAssignmentOfUser: job_assignments read failed']);
+// A job that is gone is left out without a word, like the unassigned one.
+const withGoneJob = await actions.getProjectDocumentsOverview(projectId, [
+  { id: '91000000-0000-4000-8000-0000000000ff', jobNumber: 'A-003', title: 'Abgebaut' },
+  ...overviewJobs,
+]);
+assert.ok(withGoneJob.success, JSON.stringify(withGoneJob));
+assert.deepEqual(
+  withGoneJob.jobDocumentGroups.map((group) => group.jobId),
+  [assignedJobId],
 );
 
 // The project's own documents stay read-only for the assigned field worker: no upload

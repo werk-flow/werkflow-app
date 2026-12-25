@@ -5,44 +5,27 @@ import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-er
 import { getSupabasePublishableKey, getSupabaseUrl } from '@/lib/env/public';
 import type { Database } from '@werkflow/database-types';
 import { fetchWithTimeout } from './fetch-with-timeout';
+import { keepSessionThroughOutage } from './session-guard';
 
 export async function createSupabaseServerClient(): Promise<SupabaseClient<Database>> {
   const cookieStore = await cookies();
 
+  // A stalled request must reject instead of hanging the server action.
+  const sessionGuard = keepSessionThroughOutage(fetchWithTimeout, (cookiesToSet) => {
+    try {
+      cookiesToSet.forEach(({ name, value, options }) => cookieStore.set({ name, value, ...options }));
+    } catch {
+      // best-effort: a Server Component cannot write cookies; proxy.ts refreshes the session cookies instead.
+    }
+  });
+
   return createServerClient<Database>(getSupabaseUrl(), getSupabasePublishableKey(), {
-    global: {
-      // A stalled request must reject instead of hanging the server action.
-      fetch: fetchWithTimeout,
-    },
+    global: { fetch: sessionGuard.fetch },
     cookies: {
-      get(name) {
-        return cookieStore.get(name)?.value;
+      getAll() {
+        return cookieStore.getAll();
       },
-      set(name, value, options) {
-        try {
-          cookieStore.set({
-            name,
-            value,
-            ...options,
-            sameSite: options?.sameSite,
-          });
-        } catch {
-          // best-effort: a Server Component cannot write cookies; proxy.ts refreshes the session cookies instead.
-        }
-      },
-      remove(name, options) {
-        try {
-          cookieStore.set({
-            name,
-            value: '',
-            ...options,
-            sameSite: options?.sameSite,
-            maxAge: 0,
-          });
-        } catch {
-          // best-effort: a Server Component cannot write cookies; proxy.ts refreshes the session cookies instead.
-        }
-      },
+      setAll: sessionGuard.setAll,
     },
   });
 }

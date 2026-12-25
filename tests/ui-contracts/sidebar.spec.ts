@@ -402,6 +402,23 @@ test('the organization stays current on its knowledge page and Büro can edit no
   await expect(notice).toHaveCount(0);
 });
 
+test('a page scrolls in its body alone, though a control far down holds an unseen input', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin', 375, '/einstellungen/konto-sicherheit');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('button', { name: 'Datei auswählen' })).toHaveCount(1);
+  const scrolled = await main.locator('[data-page-body]').evaluate((body) => {
+    const regions: string[] = [];
+    for (let region: Element | null = body; region; region = region.parentElement) {
+      region.scrollTop = 50;
+      if (region.scrollTop > 0) regions.push(region === body ? 'page body' : region.className);
+    }
+    return regions;
+  });
+  expect(scrolled).toEqual(['page body']);
+});
+
 for (const width of [375, 1280, 1920]) {
   test(`an area form has one title, one navigation and one scroll region at ${width} px`, async ({
     page,

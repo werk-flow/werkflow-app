@@ -60,6 +60,7 @@ export async function getAvailableDisplayName({
       .order('id')
       .range(from, to);
   }, LIST_ROW_CAP);
+  // The name only avoids a double in the list; a failed read must not stop the upload or copy.
   if (error) logReadFailure('getAvailableDisplayName: sibling names failed', error);
   return firstAvailableName({
     preferredName: preferredName.trim() || 'Dokument',

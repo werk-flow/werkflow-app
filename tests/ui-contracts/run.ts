@@ -323,7 +323,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^(next\/link|next\/navigation)$/ }, (args) => {
-              if (args.importer.endsWith('sidebar-link.tsx'))
+              if (
+                args.importer.endsWith('sidebar-link.tsx') ||
+                args.importer.endsWith('document-work-context-row-parts.tsx')
+              )
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
             // The sidebar fit contract renders the real app shell outside a Next.js app. The shell only carries the
@@ -473,6 +476,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/site-access-proposals\/actions$/ }, () => ({
               path: join(import.meta.dir, 'site-access-boundaries.tsx'),
             }));
+            // The job files contract uploads only: every other document action is outside it.
+            builder.onResolve({ filter: /^@\/lib\/documents\/(?:library-)?actions$/ }, (args) => {
+              if (
+                /\/(?:use-contextual-documents-row-actions|attach-document-dialog)\.tsx$/.test(args.importer)
+              )
+                return { path: join(import.meta.dir, 'document-upload-boundaries.tsx') };
+            });
             builder.onResolve({ filter: /^@\/lib\/documents\/actions$/ }, (args) => {
               if (args.importer.endsWith('document-link-dialog-state.ts'))
                 return { path: join(import.meta.dir, 'document-links-boundaries.tsx') };

@@ -169,7 +169,7 @@ export async function moveDocumentFolder(rawInput: MoveFolderInput): Promise<Fol
   );
   if (allFoldersError) {
     logError('Failed to load the folder tree', allFoldersError);
-    return { success: false, error: 'update_failed' };
+    return { success: false, error: 'load_failed' };
   }
 
   const descendantIds = getDescendantFolderIds(
@@ -227,7 +227,7 @@ export async function copyDocumentFolder(rawInput: CopyFolderInput): Promise<Fol
   );
   if (allFoldersError) {
     logError('Failed to load the folder tree', allFoldersError);
-    return { success: false, error: 'copy_failed' };
+    return { success: false, error: 'load_failed' };
   }
 
   const { sourceFolderIds, orderedSourceFolders } = orderCopiedFolderTree(allFolders, input.folderId);
