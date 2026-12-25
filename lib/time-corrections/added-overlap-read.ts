@@ -6,6 +6,7 @@ import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { addsWorkOnStampedTime } from './added-overlap';
 import { loadApprovedCorrectionProjection } from './approved-projection';
 import { keepEffectiveFacts } from './person-corrections';
+import { correctionsReadFrom } from './projection';
 
 /** What counts on one Berlin day beside the person's stored entries: the stamped time and the approved corrections. */
 export type StampedDay = Pick<
@@ -31,7 +32,12 @@ export async function readStampedDays(
       const to = new Date(windowReadEnd(window.toMs)).toISOString();
       const [stamped, applications] = await Promise.all([
         getCanonicalTimeEntries({ organizationId, userId, from, to }),
-        loadApprovedCorrectionProjection(admin, { organizationId, userIds: [userId], from, to }),
+        loadApprovedCorrectionProjection(admin, {
+          organizationId,
+          userIds: [userId],
+          from: correctionsReadFrom(from),
+          to,
+        }),
       ]);
       if (!stamped.success) throw new Error('stamped_time_read_failed');
       return {

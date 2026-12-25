@@ -79,6 +79,8 @@ async function runFixture(): Promise<void> {
   let calls = 0;
   /** Other time of the organization is written before each of this many saves reaches the database. */
   let writesInBetween = 0;
+  /** When the stored correction's time was recorded and where it put it. */
+  let correctionTimes: string[] = [];
   const reset = (role: typeof callerRole = 'admin') => {
     callerRole = role;
     breakMode = 'manual';
@@ -128,7 +130,13 @@ async function runFixture(): Promise<void> {
             const revision = tables.time_timeline_revisions?.[0];
             if (calls <= writesInBetween && revision) revision.revision = Number(revision.revision) + 1;
           }
-          return admin.rpc(name, args);
+          // As the database function: a correction whose recorded or corrected time lies in the window.
+          const isRead = (time: string) =>
+            Date.parse(time) >= Date.parse(String(args.p_from)) &&
+            Date.parse(time) <= Date.parse(String(args.p_to));
+          return name === 'read_time_correction_applications' && !correctionTimes.some(isRead)
+            ? createInMemoryAdmin({}).rpc(name)
+            : admin.rpc(name, args);
         },
       };
     },
@@ -303,11 +311,25 @@ async function runFixture(): Promise<void> {
   breakMode = 'automatic';
   await expectRefusal(swapsBreak, 'break_mode_automatic');
 
-  /** An approved correction with one fact; without a source it adds a missed time. */
-  const storeCorrection = (
-    fact: { entryType: TimeEntryType; timestamp: string },
-    source?: Record<string, unknown>,
-  ) => {
+  type Fact = { entryType: TimeEntryType; timestamp: string };
+  const snapshotOf = (facts: readonly Fact[]) => ({
+    schemaVersion: 1,
+    facts: facts.map((fact) => ({
+      factId: 'fact',
+      employeeRecordId: uuid(7, 1),
+      userId: employee,
+      ...fact,
+      jobId: null,
+      activityKind: 'work',
+      isManual: true,
+    })),
+  });
+  /**
+   * An approved correction with one fact, or without one a deletion; without a source it adds a
+   * missed time. `recorded` is the time it replaced, as the request read it.
+   */
+  const storeCorrection = (fact: Fact | null, source?: Record<string, unknown>, recorded?: Fact) => {
+    correctionTimes = [recorded, fact].flatMap((time) => (time ? [time.timestamp] : []));
     tables['rpc:read_time_correction_applications'] = [
       {
         id: uuid(9, 1),
@@ -316,20 +338,8 @@ async function runFixture(): Promise<void> {
         applied_at: '2026-07-17T08:00:00.000Z',
         applied_by: colleague,
         source_fingerprint: '',
-        applied_snapshot: {
-          schemaVersion: 1,
-          facts: [
-            {
-              factId: 'fact',
-              employeeRecordId: uuid(7, 1),
-              userId: employee,
-              ...fact,
-              jobId: null,
-              activityKind: 'work',
-              isManual: true,
-            },
-          ],
-        },
+        before_snapshot: snapshotOf(recorded ? [recorded] : []),
+        applied_snapshot: snapshotOf(fact ? [fact] : []),
       },
     ];
     tables.time_correction_request_sources = source
@@ -420,6 +430,29 @@ async function runFixture(): Promise<void> {
     },
     'break_mode_automatic',
   );
+  // Work clocked from the evening before to 14:30 UTC, corrected while it still ran that evening.
+  const correctedOvernight = (fact: Fact | null) => {
+    tables.time_segments = [segment('2026-07-14T20:00:00.000Z', '2026-07-15T14:30:00.000Z')];
+    storeCorrection(
+      fact,
+      { source_kind: 'canonical_segment', time_segment_id: uuid(5, 1) },
+      { entryType: 'clock_in', timestamp: '2026-07-14T20:00:00.000Z' },
+    );
+  };
+  // A deletion takes the work after midnight too, so its clock-out is no last entry of the day.
+  switchRule('manual', 'automatic', '2026-07-15T14:15:00.000Z');
+  correctedOvernight(null);
+  await expectSaved({ addedBreaks: [newBreak] });
+  switchRule('automatic', 'manual', '2026-07-15T14:15:00.000Z');
+  correctedOvernight(null);
+  await expectRefusal({ addedBreaks: [newBreak] }, 'break_mode_automatic');
+  // Nor is the deleted work time that a longer block could overlap; with a new start it stays such time.
+  const endsLater: Partial<Edit> = { changes: [{ id: clockOut, timestamp: '2026-07-15T14:10:00.000Z' }] };
+  reset();
+  correctedOvernight({ entryType: 'clock_in', timestamp: '2026-07-14T19:00:00.000Z' });
+  await expectRefusal(endsLater, 'overlapping_time_block');
+  correctedOvernight(null);
+  await expectSaved(endsLater);
 
   // The work after a new break stays on its job: the week, the job's hours and its billing
   // proposal lose the 20 minutes of the break and nothing else.
