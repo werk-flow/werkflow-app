@@ -138,6 +138,9 @@ function useSidebarGroups(role: OrgRole | undefined): SidebarGroup[] {
   return groups;
 }
 
+/** More links than this do not fit an 800 px high window at the usual row height (tests/ui-contracts/sidebar.spec.ts). */
+const MOST_ROWS_AT_FULL_HEIGHT = 17;
+
 /** The work that waits behind a link, as a number to see and a sentence to hear. */
 function OpenWorkCount({ count, words, isActive }: { count: number; words: string; isActive: boolean }) {
   return (
@@ -158,6 +161,9 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
   const { activeOrg } = useOrganization();
   const groups = useSidebarGroups(activeOrg?.role);
   const handleNavClick = () => onNavigate?.();
+  const rowCount = groups.reduce((sum, { rows }) => sum + rows.length, 0);
+  // The phone's menu scrolls and is pressed with a finger; the desktop shows every link at once.
+  const rowHeight = cn('h-9', rowCount > MOST_ROWS_AT_FULL_HEIGHT ? 'md:h-7' : 'md:h-7.5');
 
   return (
     <>
@@ -188,7 +194,7 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
                 const open = openWorkAt(item.href, counts);
                 if (item.label === null)
                   return (
-                    <li key={item.href} className="flex h-9 items-center px-2 md:h-7.5">
+                    <li key={item.href} className={cn('flex items-center px-2', rowHeight)}>
                       <Skeleton className="h-4 w-32" />
                     </li>
                   );
@@ -199,8 +205,8 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
                       onClick={handleNavClick}
                       aria-current={isActive ? 'page' : undefined}
                       className={cn(
-                        // The phone's menu scrolls and is pressed with a finger; the desktop shows every link at once.
-                        'flex h-9 items-center gap-2.5 rounded-md px-2 text-action md:h-7.5',
+                        'flex items-center gap-2.5 rounded-md px-2 text-action',
+                        rowHeight,
                         isActive
                           ? 'bg-accent font-semibold text-accent-foreground'
                           : 'font-medium hover:bg-hover',

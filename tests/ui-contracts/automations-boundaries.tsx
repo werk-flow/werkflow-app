@@ -5,7 +5,7 @@ const entry = (id: string, customerName: string, reminderDue: boolean): PhotoCas
   id: `12760000-0000-4000-8000-00000000000${id}`,
   customerName,
   customerPhone: '0170 5550101',
-  createdAt: '2026-12-20T08:00:00.000Z',
+  stageDate: '2026-12-20T08:00:00.000Z',
   awaitsCustomer: true,
   reminderDue,
   deletable: true,

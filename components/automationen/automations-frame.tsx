@@ -20,7 +20,7 @@ export function PhotoCasesFrame({
       figures={
         <Section
           title="Fotos vor der Fahrt"
-          note="Der Kunde schickt Fotos über einen Link, bevor jemand hinfährt. Wähle einen Schritt, um seine Kunden zu sehen."
+          note="Der Kunde schickt Fotos über einen Link, bevor jemand hinfährt. Wähle einen Schritt, um die Kunden darin zu sehen."
           state={{ kind: 'ready', content: chart }}
         />
       }

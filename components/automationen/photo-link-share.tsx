@@ -20,6 +20,8 @@ export function PhotoLinkShare({
   link: IssuedPhotoLink;
   customerPhone: string | null;
 }) {
+  // The address may break anywhere, so its first line is full; a hyphen in it would end the line early.
+  const [before, after] = link.message.split(link.url);
   const [copy, setCopy] = useState<'copied' | 'failed' | null>(null);
   const addresses = photoLinkAddresses(link.message, customerPhone);
   // „Kopiert“ in the press's frame; a refused clipboard takes it back and says so.
@@ -30,8 +32,12 @@ export function PhotoLinkShare({
   return (
     <div className="grid gap-6">
       <div className="grid gap-3">
-        <p className="rounded-lg bg-panel p-4 text-sm whitespace-pre-line wrap-anywhere">{link.message}</p>
-        <div className="flex flex-wrap gap-2">
+        <p className="rounded-lg bg-panel p-4 text-sm whitespace-pre-line wrap-anywhere">
+          {before}
+          <span className="break-all">{link.url}</span>
+          {after}
+        </p>
+        <div className="grid grid-cols-2 gap-2 md:flex">
           <Button asChild>
             <a href={addresses.whatsApp} target="_blank" rel="noopener noreferrer">
               <MessageCircle aria-hidden="true" />

@@ -6,6 +6,7 @@ import { ListResultRow } from '@/components/shared/list-rows';
 import { Button } from '@/components/ui/button';
 import { RowActionsMenu, type RowActionMenuItem } from '@/components/ui/row-actions-menu';
 import type { PhotoCaseListEntry } from '@/lib/photo-cases/list-page';
+import { PHOTO_CASE_STAGE_DATE_WORDS, type PhotoCaseStage } from '@/lib/photo-cases/stages';
 import { formatGermanDate } from '@/lib/utils';
 
 /**
@@ -13,10 +14,12 @@ import { formatGermanDate } from '@/lib/utils';
  * that, and the deletion of a customer who became no Anfrage.
  */
 export function PhotoCaseRows({
+  stage,
   entries,
   onFurtherLink,
   onDelete,
 }: {
+  stage: PhotoCaseStage;
   entries: readonly PhotoCaseListEntry[];
   onFurtherLink: (entry: PhotoCaseListEntry) => void;
   onDelete: (entry: PhotoCaseListEntry) => void;
@@ -46,8 +49,12 @@ export function PhotoCaseRows({
           >
             <ListResultRow
               title={entry.customerName}
-              {...(entry.customerPhone && { subtitle: entry.customerPhone })}
-              meta={`Angelegt am ${formatGermanDate(entry.createdAt)}`}
+              meta={[
+                entry.customerPhone,
+                `${PHOTO_CASE_STAGE_DATE_WORDS[stage]} ${formatGermanDate(entry.stageDate)}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               actions={
                 <div className="flex items-center gap-1">
                   {entry.reminderDue && (

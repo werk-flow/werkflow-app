@@ -8,7 +8,8 @@ export type PhotoCaseListEntry = {
   id: string;
   customerName: string;
   customerPhone: string | null;
-  createdAt: string;
+  /** When the customer reached the asked stage; for a sent link the latest one, so a reminded customer looks reminded. */
+  stageDate: string;
   /** Nothing was sent yet: the office can give a further link. */
   awaitsCustomer: boolean;
   /** No photo came within two days of the latest link, when the page was read. */
@@ -20,7 +21,7 @@ export type PhotoCaseListEntry = {
 export type PhotoCasePage = {
   /** How many customers are in each stage. */
   counts: Readonly<Record<PhotoCaseStage, number>>;
-  /** The page's customers in the asked stage, newest first. */
+  /** The page's customers in the asked stage, the last to reach it first. */
   entries: PhotoCaseListEntry[];
 };
 

@@ -40,7 +40,7 @@ export function AutomationsPageSkeleton() {
                 skeleton: (
                   <div className="divide-y">
                     {[1, 2, 3].map((row) => (
-                      <ListResultSkeleton key={row} subtitle="Handynummer" meta="Angelegt am" />
+                      <ListResultSkeleton key={row} meta="Handynummer und Datum" />
                     ))}
                   </div>
                 ),

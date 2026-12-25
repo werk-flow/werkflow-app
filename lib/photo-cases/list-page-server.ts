@@ -3,7 +3,7 @@ import 'server-only';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import type { PhotoCaseListQuery, PhotoCasePage } from './list-page';
-import { isReminderDue, PHOTO_CASE_STAGES, stageColumns, type PhotoCaseStage } from './stages';
+import { isReminderDue, PHOTO_CASE_STAGES, stageColumns, stageDate, type PhotoCaseStage } from './stages';
 
 /** How many customers are in one stage, by the stored times that make it. */
 async function countStage(admin: AdminClient, organizationId: string, stage: PhotoCaseStage) {
@@ -19,7 +19,7 @@ async function countStage(admin: AdminClient, organizationId: string, stage: Pho
   return [stage, count] as const;
 }
 
-/** One page of a stage's customers, newest first. */
+/** One page of a stage's customers, the last to reach it first. A further link moves nobody. */
 async function readStage(admin: AdminClient, organizationId: string, { stage, page }: PhotoCaseListQuery) {
   const { reached, open } = stageColumns(stage);
   const from = (page - 1) * LIST_PAGE_SIZE;
@@ -30,7 +30,7 @@ async function readStage(admin: AdminClient, organizationId: string, { stage, pa
     .not(reached, 'is', null);
   for (const column of open) customers = customers.is(column, null);
   const { data, error } = await customers
-    .order('created_at', { ascending: false })
+    .order(reached, { ascending: false })
     .order('id', { ascending: false })
     .range(from, from + LIST_PAGE_SIZE - 1);
   if (error) throw new Error('photo_case_page_read_failed');
@@ -66,7 +66,7 @@ export async function readPhotoCasePage(
       id: row.id,
       customerName: row.customer_name,
       customerPhone: row.customer_phone,
-      createdAt: row.created_at,
+      stageDate: stageDate(query.stage, row),
       awaitsCustomer: row.received_at === null,
       reminderDue: isReminderDue(row, readAt),
       deletable: row.request_id === null,

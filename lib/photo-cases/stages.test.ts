@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { isReminderDue, PHOTO_CASE_STAGES, stageColumns } from './stages';
+import { isReminderDue, PHOTO_CASE_STAGES, stageColumns, stageDate } from './stages';
 
 const CREATED = '2026-12-01T08:00:00.000Z';
 const LATER = '2026-12-01T09:00:00.000Z';
@@ -45,6 +45,20 @@ describe('stageColumns', () => {
             expect(
               stagesOf({ created_at: CREATED, link_opened_at, photos_at, checked_at, received_at }),
             ).toHaveLength(1);
+  });
+});
+
+describe('stageDate', () => {
+  const LATEST_LINK = '2026-12-04T08:00:00.000Z';
+  const times = { ...REACHED.bereit, link_issued_at: LATEST_LINK, photos_at: '2026-12-02T08:00:00.000Z' };
+
+  test('a sent link shows the latest one, so a reminded customer looks reminded', () => {
+    expect(stageDate('gesendet', times)).toBe(LATEST_LINK);
+  });
+
+  test('every other stage shows when the customer reached it', () => {
+    expect(stageDate('geoeffnet', times)).toBe(LATER);
+    expect(stageDate('fotos', times)).toBe('2026-12-02T08:00:00.000Z');
   });
 });
 

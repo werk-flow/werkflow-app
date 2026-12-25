@@ -71,6 +71,17 @@ test('„Neuer Link“ keeps a refused name and number, then offers the finished
   await answerHeldWrite(page, null);
 
   const share = page.getByRole('dialog', { name: 'Link für Erika Beispiel', exact: true });
+  // Four buttons in two rows of two, equally wide.
+  const boxes = await Promise.all(
+    [
+      share.getByRole('link', { name: 'WhatsApp', exact: true }),
+      share.getByRole('link', { name: 'E-Mail', exact: true }),
+      share.getByRole('link', { name: 'SMS', exact: true }),
+      share.getByRole('button', { name: 'Kopieren', exact: true }),
+    ].map((button) => button.boundingBox()),
+  );
+  expect(new Set(boxes.map((box) => Math.round(box?.width ?? 0))).size).toBe(1);
+  expect(new Set(boxes.map((box) => Math.round(box?.y ?? 0))).size).toBe(2);
   const address = (name: string) => share.getByRole('link', { name, exact: true }).getAttribute('href');
   expect(await address('WhatsApp')).toMatch(/^https:\/\/wa\.me\/491705550109\?text=Guten%20Tag/);
   expect(await address('E-Mail')).toMatch(/^mailto:\?subject=/);
@@ -78,7 +89,9 @@ test('„Neuer Link“ keeps a refused name and number, then offers the finished
   await expect(share.getByText('ACDE-FGHJ', { exact: true })).toBeVisible();
   await share.getByRole('button', { name: 'Kopieren', exact: true }).click();
   await expect(share.getByRole('button', { name: 'Kopiert', exact: true })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('/fotos#abc');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'Guten Tag,\n\nbitte schicken Sie uns Fotos:\nhttps://app.example.test/fotos#abc',
+  );
 });
 
 test('„Erinnern“ stands only on a due customer and opens its link; a failure can be tried again', async ({
@@ -86,6 +99,7 @@ test('„Erinnern“ stands only on a due customer and opens its link; a failure
 }) => {
   await open(page, 1280);
   await expect(page.getByRole('button', { name: 'Erinnern', exact: true })).toHaveCount(1);
+  await expect(visibleText(page, '0170 5550101 · Link vom 20.12.2026')).toHaveCount(2);
   await page.getByRole('button', { name: 'Erinnern', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Link für Renate Söllner', exact: true });
   await expect(dialog).toBeVisible();

@@ -25,6 +25,15 @@ export const PHOTO_CASE_STAGE_LABELS: Readonly<Record<PhotoCaseStage, string>> =
   bereit: 'Bereit',
 };
 
+/** What stands before the date of each stage on a customer's row. */
+export const PHOTO_CASE_STAGE_DATE_WORDS: Readonly<Record<PhotoCaseStage, string>> = {
+  gesendet: 'Link vom',
+  geoeffnet: 'Geöffnet am',
+  fotos: 'Fotos vom',
+  geprueft: 'Geprüft am',
+  bereit: 'Bereit seit',
+};
+
 /**
  * The stored times that place a case in `stage`: its own is set, and every later one is empty. So a case stands at
  * the furthest stage it reached: a skipped one, such as a check that failed, holds nobody back.
@@ -33,6 +42,12 @@ export function stageColumns(stage: PhotoCaseStage): { reached: StageColumn; ope
   const later = PHOTO_CASE_STAGES.slice(PHOTO_CASE_STAGES.indexOf(stage) + 1);
   return { reached: REACHED_AT[stage], open: later.map((next) => REACHED_AT[next]) };
 }
+
+/** The date a row shows for its stage: when the case reached it, or when its latest link was given. */
+export const stageDate = (
+  stage: PhotoCaseStage,
+  times: Pick<CaseRow, StageColumn | 'link_issued_at'>,
+): string => (stage === 'gesendet' ? null : times[REACHED_AT[stage]]) ?? times.link_issued_at;
 
 const REMINDER_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
 

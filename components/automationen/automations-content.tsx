@@ -84,14 +84,14 @@ function StageCustomers({
   stage: PhotoCaseStage;
   data: PhotoCasePage;
   onCreate: () => void;
-} & Omit<ComponentProps<typeof PhotoCaseRows>, 'entries'>) {
+} & Omit<ComponentProps<typeof PhotoCaseRows>, 'stage' | 'entries'>) {
   return (
     <Section
       title={PHOTO_CASE_STAGE_LABELS[stage]}
       count={counts[stage]}
       state={
         entries.length > 0
-          ? { kind: 'ready', content: <PhotoCaseRows entries={entries} {...rowActions} /> }
+          ? { kind: 'ready', content: <PhotoCaseRows stage={stage} entries={entries} {...rowActions} /> }
           : { kind: 'empty', empty: emptyStage(customerCount(counts) === 0, onCreate) }
       }
     />
