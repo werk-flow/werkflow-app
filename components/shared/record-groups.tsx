@@ -22,7 +22,13 @@ export type RecordGroups = {
   history?: Group;
 } & ({ kind: 'ready'; next?: RecordStep } | { kind: 'loading'; next?: LoadingStep });
 
-type LoadingStep = { action?: RecordLabel; detail?: boolean; secondary?: readonly RecordLabel[] };
+/** A sentence the step usually shows keeps its room unseen, wraps included. */
+type LoadingStep = {
+  action?: RecordLabel;
+  detail?: boolean | string;
+  secondary?: readonly RecordLabel[];
+  hint?: string;
+};
 /** A title and optional detail without an action form the read-only next notice. */
 type RecordStep =
   | (LoadingStep & { kind: 'loading' })
@@ -40,6 +46,14 @@ function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
     <div className="flex h-5 items-center">
       <Skeleton className={cn('h-3.5 max-w-full', width)} />
     </div>
+  );
+}
+
+function SentencePlaceholder({ text }: { text: string }) {
+  return (
+    <Skeleton className="w-fit text-action">
+      <span className="invisible">{text}</span>
+    </Skeleton>
   );
 }
 
@@ -61,6 +75,10 @@ function NextStep({ step }: { step: RecordStep }) {
           {step.detail &&
             (ready ? (
               <div className="mt-0.5 text-action text-muted-foreground">{step.detail}</div>
+            ) : typeof step.detail === 'string' ? (
+              <div className="mt-0.5">
+                <SentencePlaceholder text={step.detail} />
+              </div>
             ) : (
               <div className="mt-0.5 flex h-5 items-center">
                 <Skeleton className="h-3 w-full" />
@@ -83,7 +101,7 @@ function NextStep({ step }: { step: RecordStep }) {
               ))}
         </div>
       )}
-      {ready && step.feedback}
+      {ready ? step.feedback : step.hint && <SentencePlaceholder text={step.hint} />}
     </div>
   );
 }

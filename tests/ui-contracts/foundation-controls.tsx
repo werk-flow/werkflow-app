@@ -1,5 +1,5 @@
 import type { VariantProps } from 'class-variance-authority';
-import { Archive, Pencil, Plus } from 'lucide-react';
+import { Archive, CheckCircle2, Download, ExternalLink, Navigation, Pencil, Plus, Save } from 'lucide-react';
 import { useState } from 'react';
 import { de } from 'react-day-picker/locale';
 import { AreaNav } from '@/components/shared/area-nav';
@@ -94,6 +94,14 @@ function ButtonStates({ variant }: { variant: ButtonVariant }) {
   );
 }
 
+const ACTIONS = [
+  ['Freigeben', CheckCircle2],
+  ['Entwurf speichern', Save],
+  ['Herunterladen', Download],
+  ['Auftrag öffnen', ExternalLink],
+  ['Route', Navigation],
+] as const;
+
 export function ButtonBlock() {
   return (
     <Block
@@ -105,6 +113,16 @@ export function ButtonBlock() {
         .map((variant) => (
           <ButtonStates key={variant} variant={variant} />
         ))}
+      <Group title="Symbole" note="Ein Schritt trägt überall dasselbe Zeichen.">
+        <Row>
+          {ACTIONS.map(([label, Icon]) => (
+            <Button key={label} variant="outline">
+              <Icon />
+              {label}
+            </Button>
+          ))}
+        </Row>
+      </Group>
       <Group title="Größen" note="Ein Button ohne Text hat immer einen Namen, der beim Zeigen erscheint.">
         <Row>
           <Example label="sm">

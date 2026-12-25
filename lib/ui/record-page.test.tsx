@@ -155,6 +155,17 @@ test('a standard record needs neither a number nor placeholder actions or an emp
   expect(ready).toContain('Die Anfrage ist abgeschlossen.');
 });
 
+test('a loading next step keeps the room of the sentences it usually shows, unseen and unread', () => {
+  const next = { detail: 'Inhalte auswählen und prüfen.', hint: 'Wähle zuerst einen Inhalt aus.' };
+  const page = renderToStaticMarkup(
+    <RecordPage {...standard} state={{ kind: 'loading', main: [work], next }} />,
+  );
+  for (const text of [next.detail, next.hint])
+    expect(page).toMatch(
+      new RegExp(`data-slot="skeleton" aria-hidden="true"[^>]*><span class="invisible">${text}<`),
+    );
+});
+
 test('a pending menu command stays visible beside its focusable trigger after the menu closes', () => {
   const page = renderToStaticMarkup(
     <RecordPage

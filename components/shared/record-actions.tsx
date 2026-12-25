@@ -56,6 +56,7 @@ function buttonProps(place: Place) {
       place === 'quick' && 'flex-1',
       place === 'edit' && 'max-md:hidden',
       place === 'next' && 'mt-1.5 md:mt-0',
+      place === 'secondary' && 'max-md:w-full',
     ),
   } as const;
 }
