@@ -997,7 +997,23 @@
           "tolerance": 1
         },
         "componentRenders": {
-          "reference": 537,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 537,
+                "tolerance": 10
+              },
+              "to": {
+                "reference": 513,
+                "tolerance": 10
+              },
+              "runKeys": ["2026-12-25T065412421Z-5cda6b"],
+              "reason": null
+            }
+          ],
+          "reference": 513,
           "tolerance": 10
         }
       },
@@ -3729,9 +3745,23 @@
               },
               "runKeys": ["2026-12-25T062849797Z-aae897"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 1424,
+                "tolerance": 31
+              },
+              "to": {
+                "reference": 1359,
+                "tolerance": 31
+              },
+              "runKeys": ["2026-12-25T065412421Z-965990"],
+              "reason": null
             }
           ],
-          "reference": 1424,
+          "reference": 1359,
           "tolerance": 31
         }
       },
@@ -4140,9 +4170,23 @@
               },
               "runKeys": ["2026-12-25T062849797Z-aae897"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 711,
+                "tolerance": 15
+              },
+              "to": {
+                "reference": 689,
+                "tolerance": 15
+              },
+              "runKeys": ["2026-12-25T065412421Z-965990"],
+              "reason": null
             }
           ],
-          "reference": 711,
+          "reference": 689,
           "tolerance": 15
         }
       },

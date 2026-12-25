@@ -33,6 +33,7 @@ import {
   personnelDocumentUploadTicketInputSchema,
   personnelDocumentReleaseInputSchema,
   isSelfConfirmableRequirement,
+  mayManageAccessClass,
   type PersonnelDocumentAccessClass,
   type PersonnelDocumentEvidenceState,
 } from './lifecycle';
@@ -425,8 +426,7 @@ async function requirePersonnelUploadActor(request: {
   if (manager.success) {
     const { admin, organizationId, actorId, userId, role } = manager;
     const allowed =
-      canAdminister(role) ||
-      request.accessClass === 'personnel_standard' ||
+      mayManageAccessClass(request.accessClass, canAdminister(role)) ||
       (request.accessClass === 'health_evidence' && userId === actorId);
     if (!allowed) return { success: false, error: 'not_authorized' };
     return { success: true, admin, organizationId, actorId };
