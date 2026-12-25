@@ -80,13 +80,14 @@ function ExpandableTitle({ title }: { title: string }) {
   );
 }
 
-export function RecordTitle({ title }: { title: string | null }) {
+/** While loading, a phone keeps room for `lines` lines of the title. */
+export function RecordTitle({ title, lines = 2 }: { title: string | null; lines?: 1 | 2 | undefined }) {
   const preview = useContext(PreviewContext);
   const name = title ?? preview?.title;
   return name ? (
     <ExpandableTitle key={name} title={name} />
   ) : (
-    <span className="block h-14 md:h-8">
+    <span className={cn('block md:h-8', lines === 1 ? 'h-7' : 'h-14')}>
       <span {...skeletonProps('block h-7 w-64 max-w-full md:h-8')} />
     </span>
   );
