@@ -29,8 +29,8 @@ type Wish = {
 
 const keyOf = ({ topic, slot }: Motif): string => `${topic}/${slot}`;
 
-const nameOf = ({ id, topic, slot }: CustomerPhotoName): CustomerPhotoName => ({ id, topic, slot });
-const without = (photos: readonly CustomerPhotoName[], id: string | undefined): CustomerPhotoName[] =>
+const photoNameOf = ({ id, topic, slot }: CustomerPhotoName): CustomerPhotoName => ({ id, topic, slot });
+const withoutPhoto = (photos: readonly CustomerPhotoName[], id: string | undefined): CustomerPhotoName[] =>
   photos.filter((photo) => photo.id !== id);
 
 /** What the page starts with: the photos the server lists, and what a reload interrupted: uploads and removals. */
@@ -45,7 +45,7 @@ function firstWishes(
     const before: Wish = wishes.get(keyOf(photo)) ?? { held: [] };
     // The upload had arrived after all.
     if (wanted && before.photo?.id === photo.id) continue;
-    const held = [...without(before.held, photo.id), photo];
+    const held = [...withoutPhoto(before.held, photo.id), photo];
     if (wanted) {
       const interrupted = { ...photo, state: 'failed', ...photoFailure('photo_interrupted', false) } as const;
       wishes.set(keyOf(photo), { ...before, photo: interrupted, held });
@@ -59,8 +59,8 @@ function firstWishes(
 /** What the server cannot tell after a reload: photos that have not arrived, and held ones nobody wants. */
 export const unsettledOf = (wishes: ReadonlyMap<string, Wish>): UnsettledPhoto[] =>
   [...wishes.values()].flatMap(({ photo, held }) => [
-    ...(photo && photo.state !== 'stored' ? [{ ...nameOf(photo), wanted: true }] : []),
-    ...without(held, photo?.id).map((name) => ({ ...name, wanted: false })),
+    ...(photo && photo.state !== 'stored' ? [{ ...photoNameOf(photo), wanted: true }] : []),
+    ...withoutPhoto(held, photo?.id).map((name) => ({ ...name, wanted: false })),
   ]);
 
 export class PhotoWishes {
@@ -155,10 +155,10 @@ export class PhotoWishes {
       await this.upload(key, photo);
       return this.work(key);
     }
-    const [unwanted] = without(held, photo?.id);
+    const [unwanted] = withoutPhoto(held, photo?.id);
     if (!unwanted) return;
     const answer = await this.actions.removePhoto(this.token, unwanted.id);
-    if (answer.success) this.change(key, { held: without(held, unwanted.id), undeleted: undefined });
+    if (answer.success) this.change(key, { held: withoutPhoto(held, unwanted.id), undeleted: undefined });
     else this.change(key, { undeleted: answer.error });
     if (answer.success || this.wishOf(key).photo?.state === 'uploading') await this.work(key);
   }
@@ -172,8 +172,8 @@ export class PhotoWishes {
     if (!wanted()) return;
     if (!picture) return show({ state: 'failed', ...photoFailure('photo_unreadable', false) });
     show({ picture });
-    const name = nameOf(photo);
-    this.change(key, { held: [...without(this.wishOf(key).held, name.id), name] });
+    const name = photoNameOf(photo);
+    this.change(key, { held: [...withoutPhoto(this.wishOf(key).held, name.id), name] });
     const answer = await this.actions.storePhoto(this.token, name, picture);
     if (answer.success) {
       // The server put it in the place of the motif's last one.

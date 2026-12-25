@@ -79,3 +79,8 @@ export const PHOTO_MOTIFS: Readonly<Record<PhotoTopic, readonly PhotoMotif[]>> =
     },
   ],
 };
+
+/** Every slot the page can show. A case holds at most one photo for each topic and slot. */
+export const PHOTO_SLOTS: readonly string[] = [
+  ...new Set(Object.values(PHOTO_MOTIFS).flatMap((motifs) => motifs.map(({ slot }) => slot))),
+];

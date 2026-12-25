@@ -1,3 +1,5 @@
+import { PHOTO_TOPICS } from '@/lib/photo-cases/customer-form';
+import { PHOTO_SLOTS } from '@/lib/photo-cases/customer-motifs';
 import {
   answerCustomer,
   handleLinkRequest,
@@ -21,7 +23,10 @@ export async function POST(request: Request): Promise<Response> {
       .from('photo_case_files')
       .select('id, topic, slot')
       .eq('organization_id', link.organizationId)
-      .eq('case_id', link.caseId);
+      .eq('case_id', link.caseId)
+      // The table holds one photo per case, topic and slot, so the limit never cuts one off.
+      .in('slot', PHOTO_SLOTS)
+      .limit(PHOTO_TOPICS.length * PHOTO_SLOTS.length);
     if (photosError) return refuseCall(photosError, 'photoOpenRoute: photo read failed');
     return answerCustomer({
       state: 'ready',
