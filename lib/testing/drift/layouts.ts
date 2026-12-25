@@ -5,8 +5,8 @@
 // registry. The lead approves every change to an entry.
 
 import { DIALOG_LAYOUTS } from './dialog-layouts';
-import { KI_LAYOUTS } from './ki-layouts';
 import { PEOPLE_LAYOUTS } from './people-layouts';
+import { KI_LAYOUTS } from './ki-layouts';
 
 /** The regions each part marks (`data-pattern-region`), named by #998 in the werkflow-design skill. */
 const PATTERN_REGIONS = {
@@ -106,7 +106,6 @@ const ownReports = {
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
   ...DIALOG_LAYOUTS,
-  ...PEOPLE_LAYOUTS,
   'admin-kunden': {
     pattern: 'list-page',
     375: {
@@ -119,6 +118,7 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   },
   'admin-meldungen': ownReports,
   'employee-meldungen': ownReports,
+  ...PEOPLE_LAYOUTS,
 };
 
 /** The arrangement a screen shows at a width. */
