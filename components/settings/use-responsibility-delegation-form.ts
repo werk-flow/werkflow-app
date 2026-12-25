@@ -4,12 +4,16 @@ import { useState } from 'react';
 
 import { ERROR_MESSAGES, responsibilityErrorMessage } from '@/components/settings/responsibility-display';
 import { useBanner } from '@/components/ui/banner';
+import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useServerAction } from '@/hooks/use-server-action';
 import { createResponsibilityDelegation } from '@/lib/responsibilities/actions';
-import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import { isAbsentForWholeWindow } from '@/lib/responsibilities/substitute-absence';
-import { orderByPersonName, type OrganizationResponsibility } from '@/lib/responsibilities/types';
+import {
+  orderByPersonName,
+  type OrganizationResponsibility,
+  type ResponsibilityPerson,
+} from '@/lib/responsibilities/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 type DelegationPersonErrors = {
@@ -17,13 +21,17 @@ type DelegationPersonErrors = {
   substitute?: string | undefined;
 };
 
-type ResponsibilityDelegationForm = {
-  baseHolders: EffectiveResponsibilityHolder[];
-  delegatorId: string;
-  substituteId: string;
+/** The chosen people are kept whole, so a name stays on screen when the fresh rule no longer lists it. */
+type DelegationEntries = {
+  delegator: ResponsibilityPerson | null;
+  substitute: ResponsibilityPerson | null;
   validFrom: string;
   validUntil: string;
   note: string;
+};
+
+type ResponsibilityDelegationForm = DelegationEntries & {
+  baseHolders: ResponsibilityPerson[];
   isSaving: boolean;
   saveError: string | null;
   personErrors: DelegationPersonErrors;
@@ -33,37 +41,43 @@ type ResponsibilityDelegationForm = {
   substituteAbsent: boolean;
   selectDelegator: (value: string) => void;
   selectSubstitute: (value: string) => void;
-  setValidFrom: (value: string) => void;
-  setValidUntil: (value: string) => void;
-  setNote: (value: string) => void;
+  change: (entered: Partial<DelegationEntries>) => void;
   handleOpenChange: (nextOpen: boolean) => void;
   handleSave: (event: React.FormEvent) => Promise<void>;
 };
 
-/** Choosing a person clears that field's error. */
-function personSelectors(
-  setDelegatorId: (value: string) => void,
-  setSubstituteId: (value: string) => void,
-  setPersonErrors: React.Dispatch<React.SetStateAction<DelegationPersonErrors>>,
-): Pick<ResponsibilityDelegationForm, 'selectDelegator' | 'selectSubstitute'> {
-  const selectDelegator = (value: string) => {
-    setDelegatorId(value);
-    setPersonErrors((current) => ({ ...current, delegator: undefined }));
-  };
-  const selectSubstitute = (value: string) => {
-    setSubstituteId(value);
-    setPersonErrors((current) => ({ ...current, substitute: undefined }));
-  };
-  return { selectDelegator, selectSubstitute };
+const includesPerson = (people: readonly ResponsibilityPerson[], person: ResponsibilityPerson) =>
+  people.some((candidate) => candidate.employeeRecordId === person.employeeRecordId);
+
+/** What the rule on the page says against the two chosen people; the save asks the server again. */
+function personProblems(
+  { delegator, substitute }: DelegationEntries,
+  baseHolders: ResponsibilityPerson[],
+  people: ResponsibilityPerson[],
+): DelegationPersonErrors {
+  const problems: DelegationPersonErrors = {};
+  if (!delegator) problems.delegator = 'Bitte wähle die verantwortliche Person aus.';
+  else if (!includesPerson(baseHolders, delegator))
+    problems.delegator = ERROR_MESSAGES.responsibility_delegator_not_current_holder;
+  if (!substitute) problems.substitute = 'Bitte wähle eine Vertretung aus.';
+  else if (!includesPerson(people, substitute))
+    problems.substitute = ERROR_MESSAGES.responsibility_substitute_not_active_member;
+  else if (substitute.employeeRecordId === delegator?.employeeRecordId)
+    problems.substitute = ERROR_MESSAGES.responsibility_delegation_same_person;
+  return problems;
+}
+
+/** The refusals that belong to one of the two people stand at that field. */
+function refusedPerson(code: string): DelegationPersonErrors | null {
+  if (code === 'responsibility_delegator_not_current_holder') return { delegator: ERROR_MESSAGES[code] };
+  if (code === 'responsibility_substitute_not_active_member') return { substitute: ERROR_MESSAGES[code] };
+  return null;
 }
 
 type DelegationSaveContext = {
   responsibility: OrganizationResponsibility;
-  delegatorId: string;
-  substituteId: string;
-  validFrom: string;
-  validUntil: string;
-  note: string;
+  entries: DelegationEntries;
+  problems: DelegationPersonErrors;
   isSaving: boolean;
   dateRangeError: string | null;
   substituteAbsent: boolean;
@@ -72,6 +86,8 @@ type DelegationSaveContext = {
   /** The server found the substitute away on every day; the dialog warns for this choice. */
   markSubstituteAbsent: () => void;
   setPersonErrors: (errors: DelegationPersonErrors) => void;
+  /** Reads the fresh rule; the open dialog keeps what was entered. */
+  refresh: () => void;
   handleOpenChange: (nextOpen: boolean) => void;
   showBanner: ReturnType<typeof useBanner>['showBanner'];
 };
@@ -82,11 +98,8 @@ type DelegationSaveContext = {
  */
 function createDelegationSave({
   responsibility,
-  delegatorId,
-  substituteId,
-  validFrom,
-  validUntil,
-  note,
+  entries,
+  problems,
   isSaving,
   dateRangeError,
   substituteAbsent,
@@ -94,32 +107,31 @@ function createDelegationSave({
   setSaveError,
   markSubstituteAbsent,
   setPersonErrors,
+  refresh,
   handleOpenChange,
   showBanner,
 }: DelegationSaveContext): (event: React.FormEvent) => Promise<void> {
+  const showInvalid = (errors: DelegationPersonErrors, dates: string | null) => {
+    setPersonErrors(errors);
+    return focusFirstInvalidField({
+      [`${responsibility}-delegator`]: errors.delegator,
+      [`${responsibility}-substitute`]: errors.substitute,
+      [`${responsibility}-valid-until`]: dates ?? undefined,
+    });
+  };
   return async (event: React.FormEvent) => {
     event.preventDefault();
     if (isSaving) return;
-    const nextPersonErrors = {
-      delegator: delegatorId ? undefined : 'Bitte wähle die verantwortliche Person aus.',
-      substitute: substituteId ? undefined : 'Bitte wähle eine Vertretung aus.',
-    };
-    setPersonErrors(nextPersonErrors);
-    const invalid = focusFirstInvalidField({
-      [`${responsibility}-delegator`]: nextPersonErrors.delegator,
-      [`${responsibility}-substitute`]: nextPersonErrors.substitute,
-      [`${responsibility}-valid-until`]: dateRangeError ?? undefined,
-    });
-    if (invalid) return;
+    if (showInvalid(problems, dateRangeError)) return;
     setSaveError(null);
     try {
       const result = await runSave({
         responsibility,
-        delegatorEmployeeRecordId: delegatorId,
-        substituteEmployeeRecordId: substituteId,
-        validFrom,
-        validUntil,
-        note,
+        delegatorEmployeeRecordId: entries.delegator?.employeeRecordId ?? '',
+        substituteEmployeeRecordId: entries.substitute?.employeeRecordId ?? '',
+        validFrom: entries.validFrom,
+        validUntil: entries.validUntil,
+        note: entries.note,
         acceptAbsentSubstitute: substituteAbsent,
       });
       if (!result.success && result.error === 'responsibility_substitute_absent') {
@@ -128,7 +140,11 @@ function createDelegationSave({
         return;
       }
       if (!result.success) {
-        setSaveError(responsibilityErrorMessage(result.error));
+        const refused = refusedPerson(result.error);
+        if (refused) {
+          showInvalid(refused, null);
+          refresh();
+        } else setSaveError(responsibilityErrorMessage(result.error));
         return;
       }
       // The action's response renders the route with the new delegation.
@@ -142,13 +158,33 @@ function createDelegationSave({
 
 /** The holders a substitute can stand in for, by name: those who hold the responsibility themselves. */
 function baseHoldersOf(
-  data: ResponsibilitySettingsData,
+  { effective, people }: ResponsibilitySettingsData,
   responsibility: OrganizationResponsibility,
-): EffectiveResponsibilityHolder[] {
+): ResponsibilityPerson[] {
   return orderByPersonName(
-    data.effective[responsibility].holders.filter((holder) => holder.source.kind !== 'delegation'),
-    data.people,
-  );
+    effective[responsibility].holders.filter((holder) => holder.source.kind !== 'delegation'),
+    people,
+  ).flatMap((holder) => people.find((person) => person.employeeRecordId === holder.employeeRecordId) ?? []);
+}
+
+/**
+ * The entries of one delegation. An untouched dialog follows the saved rule; from the first entry on,
+ * everything stays as it stood on screen, also when somebody else saves another rule.
+ */
+function useDelegationEntries(businessDate: string, firstHolder: ResponsibilityPerson | null) {
+  const [entered, setEntered] = useState<DelegationEntries | null>(null);
+  const entries: DelegationEntries = entered ?? {
+    delegator: firstHolder,
+    substitute: null,
+    validFrom: businessDate,
+    validUntil: businessDate,
+    note: '',
+  };
+  return {
+    entries,
+    change: (next: Partial<DelegationEntries>) => setEntered({ ...entries, ...next }),
+    reset: () => setEntered(null),
+  };
 }
 
 /**
@@ -193,47 +229,47 @@ export function useResponsibilityDelegationForm({
   onOpenChange: (open: boolean) => void;
 }): ResponsibilityDelegationForm {
   const { showBanner } = useBanner();
+  const { refresh } = useRouterRefresh();
   const baseHolders = baseHoldersOf(data, responsibility);
-  const [delegatorId, setDelegatorId] = useState(baseHolders[0]?.employeeRecordId ?? '');
-  const [substituteId, setSubstituteId] = useState('');
-  const [validFrom, setValidFrom] = useState(data.businessDate);
-  const [validUntil, setValidUntil] = useState(data.businessDate);
-  const [note, setNote] = useState('');
+  const { entries, change, reset } = useDelegationEntries(data.businessDate, baseHolders[0] ?? null);
+  const { delegator, substitute, validFrom, validUntil } = entries;
   const { run: runSave, isPending: isSaving } = useServerAction(createResponsibilityDelegation);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [personErrors, setPersonErrors] = useState<DelegationPersonErrors>({});
+  const problems = personProblems(entries, baseHolders, data.people);
   const dateRangeError = validUntil < validFrom ? 'Das Enddatum darf nicht vor dem Startdatum liegen.' : null;
-  const canSave = Boolean(delegatorId) && Boolean(substituteId) && dateRangeError === null;
-  const absentChoice = useAbsentSubstituteChoice({ data, substituteId, validFrom, validUntil, canSave });
+  const canSave = !problems.delegator && !problems.substitute && dateRangeError === null;
+  const absentChoice = useAbsentSubstituteChoice({
+    data,
+    substituteId: substitute?.employeeRecordId ?? '',
+    validFrom,
+    validUntil,
+    canSave,
+  });
 
-  const reset = () => {
-    setDelegatorId(baseHolders[0]?.employeeRecordId ?? '');
-    setSubstituteId('');
-    setValidFrom(data.businessDate);
-    setValidUntil(data.businessDate);
-    setNote('');
-    setSaveError(null);
-    setPersonErrors({});
-    absentChoice.reset();
-  };
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) reset();
+    if (!nextOpen) {
+      reset();
+      setSaveError(null);
+      setPersonErrors({});
+      absentChoice.reset();
+    }
     onOpenChange(nextOpen);
   };
 
-  const { selectDelegator, selectSubstitute } = personSelectors(
-    setDelegatorId,
-    setSubstituteId,
-    setPersonErrors,
-  );
+  /** Choosing a person clears that field's error. */
+  const selectPerson = (field: 'delegator' | 'substitute') => (employeeRecordId: string) => {
+    const person = [...data.people, delegator, substitute].find(
+      (candidate) => candidate?.employeeRecordId === employeeRecordId,
+    );
+    change({ [field]: person ?? null });
+    setPersonErrors((current) => ({ ...current, [field]: undefined }));
+  };
 
   const handleSave = createDelegationSave({
     responsibility,
-    delegatorId,
-    substituteId,
-    validFrom,
-    validUntil,
-    note,
+    entries,
+    problems,
     isSaving,
     dateRangeError,
     substituteAbsent: absentChoice.substituteAbsent,
@@ -241,28 +277,27 @@ export function useResponsibilityDelegationForm({
     setSaveError,
     markSubstituteAbsent: absentChoice.markAbsent,
     setPersonErrors,
+    refresh,
     handleOpenChange,
     showBanner,
   });
 
   return {
+    ...entries,
     baseHolders,
-    delegatorId,
-    substituteId,
-    validFrom,
-    validUntil,
-    note,
     isSaving,
     saveError,
-    personErrors,
+    // An empty field is marked by the submit; a chosen person the rule no longer allows, at once.
+    personErrors: {
+      delegator: personErrors.delegator ?? (delegator ? problems.delegator : undefined),
+      substitute: personErrors.substitute ?? (substitute ? problems.substitute : undefined),
+    },
     dateRangeError,
     canSave,
     substituteAbsent: absentChoice.substituteAbsent,
-    selectDelegator,
-    selectSubstitute,
-    setValidFrom,
-    setValidUntil,
-    setNote,
+    selectDelegator: selectPerson('delegator'),
+    selectSubstitute: selectPerson('substitute'),
+    change,
     handleOpenChange,
     handleSave,
   };

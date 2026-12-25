@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ResponsibilityDelegation } from '@/lib/responsibilities/resolution';
+import type { OrgRole } from '@/lib/roles';
 import {
   datePickerDigits,
   selectFromSearchable,
@@ -39,14 +40,25 @@ const delegation = (change: Partial<ResponsibilityDelegation>): ResponsibilityDe
   ...change,
 });
 
+const person = (employeeRecordId: string, firstName: string, lastName: string, role: OrgRole) => ({
+  employeeRecordId,
+  userId: employeeRecordId,
+  firstName,
+  lastName,
+  email: null,
+  role,
+});
+const WITHOUT_EMIL = [person(ADA, 'Ada', 'Admin', 'admin'), person(BERTA, 'Berta', 'Büro', 'buero')];
+
 const OUTDATED =
   'Die Verantwortlichkeit wurde zwischenzeitlich geändert. Bitte prüfe die aktuelle Wirkung erneut.';
 /** Another admin names Berta alone: the next preview reads that version, and the page shows it. */
-async function saveElsewhere(page: Page, configurationId: string) {
+async function saveElsewhere(page: Page, configurationId: string, data: NonNullable<Change['data']> = {}) {
   await page.evaluate((next) => {
     window.uiContractConfigurationId = next;
   }, configurationId);
   await show(page, {
+    data,
     rule: {
       responsibility: 'time_approval',
       configurationId,
@@ -153,6 +165,18 @@ test('a rule saved elsewhere reaches an open dialog, and never a confirmation of
   await expect(dialog.getByRole('button', { name: 'Änderung bestätigen' })).toHaveCount(0);
   await expect(ada).toBeChecked();
   await expect(berta).toBeChecked();
+
+  // Somebody chosen who left meanwhile is no hidden part of the next preview.
+  await dialog.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
+  await saveElsewhere(page, id('ed'), { people: WITHOUT_EMIL });
+  await expect(dialog.getByRole('checkbox')).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  expect((await inputs(page)).at(-1)).toEqual({
+    responsibility: 'time_approval',
+    mode: 'selected',
+    employeeRecordIds: [BERTA, ADA],
+  });
+  await answerHeldWrite(page, null);
 
   // Left without a save, it starts from the rule as it is now.
   await page.keyboard.press('Escape');
@@ -262,6 +286,71 @@ test('a substitute is entered for a holder, and an absent one only after the war
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
   await expect(visibleText(page, 'Die Vertretung wurde eingetragen.')).toBeVisible();
+});
+
+test('a rule saved elsewhere leaves the entered substitution, and the person it no longer allows is marked', async ({
+  page,
+}) => {
+  await openPage(page);
+  await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
+  const delegator = dialog.getByRole('combobox', { name: 'Verantwortliche Person' });
+  const substitute = dialog.getByRole('combobox', { name: 'Vertretung' });
+  const note = dialog.getByRole('textbox', { name: 'Hinweis (optional)' });
+  const save = dialog.getByRole('button', { name: 'Vertretung speichern' });
+  const noHolder = /Die vertretene Person trägt diese Verantwortung nicht mehr\./;
+  const noMember = /Die Vertretung ist kein aktives Organisationsmitglied mehr\./;
+  await expect(delegator).toContainText('Ada Admin');
+  await selectFromSearchable(page, substitute, 'Emil Einsatz');
+  await typeIntoDatePicker(dialog, 'Gültig bis', datePickerDigits('2037-03-09'));
+  await typeIntoDatePicker(dialog, 'Gültig ab', datePickerDigits('2037-03-05'));
+  await note.fill('Urlaub');
+  const entered = {
+    responsibility: 'time_approval',
+    delegatorEmployeeRecordId: ADA,
+    substituteEmployeeRecordId: EMIL,
+    validFrom: '2037-03-05',
+    validUntil: '2037-03-09',
+    note: 'Urlaub',
+    acceptAbsentSubstitute: false,
+  };
+
+  // The server knows the newer rule first: its refusal stands at the person it is about.
+  await save.click();
+  expect(await inputs(page)).toEqual([entered]);
+  await answerHeldWrite(page, 'responsibility_delegator_not_current_holder');
+  await expect(delegator).toBeFocused();
+  await expect(delegator).toHaveAccessibleDescription(noHolder);
+
+  // The fresh rule empties nothing, and what it no longer allows is not sent again.
+  await saveElsewhere(page, id('ea'));
+  await expect(delegator).toContainText('Ada Admin');
+  await expect(substitute).toContainText('Emil Einsatz');
+  await expect(note).toHaveValue('Urlaub');
+  await save.click();
+  await expect(delegator).toBeFocused();
+  await expect(delegator).toHaveAccessibleDescription(noHolder);
+  expect(await inputs(page)).toHaveLength(1);
+  await selectFromSearchable(page, delegator, 'Berta Büro');
+  await expect(delegator).not.toHaveAccessibleDescription(noHolder);
+
+  // A substitute who left meanwhile keeps the name in the field, with the reason below it.
+  await show(page, { data: { people: WITHOUT_EMIL } });
+  await expect(substitute).toContainText('Emil Einsatz');
+  await expect(substitute).toHaveAccessibleDescription(noMember);
+  await selectFromSearchable(page, substitute, 'Ada Admin');
+  await expect(substitute).not.toHaveAccessibleDescription(noMember);
+  await save.click();
+  expect((await inputs(page)).at(-1)).toEqual({
+    ...entered,
+    delegatorEmployeeRecordId: BERTA,
+    substituteEmployeeRecordId: ADA,
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
+  await expect(delegator).toContainText('Berta Büro');
+  await expect(note).toHaveValue('');
 });
 
 test('the server finds an absent substitute the dialog could not read', async ({ page }) => {

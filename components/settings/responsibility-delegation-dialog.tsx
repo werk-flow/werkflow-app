@@ -3,7 +3,6 @@
 import { useMemo } from 'react';
 import { TriangleAlert } from 'lucide-react';
 
-import { personName } from '@/components/settings/responsibility-display';
 import { SettingsNote } from '@/components/settings/settings-note';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-layout';
@@ -20,6 +19,7 @@ import {
   formatResponsibilityPersonName,
   RESPONSIBILITY_LABELS,
   type OrganizationResponsibility,
+  type ResponsibilityPerson,
 } from '@/lib/responsibilities/types';
 import { toLocalDateString } from '@/lib/utils';
 
@@ -71,9 +71,10 @@ export function DelegationDialog({
             label: substituteAbsent ? 'Trotzdem speichern' : 'Vertretung speichern',
             pending: form.isSaving,
           },
-          feedback: substituteAbsent ? (
-            <AbsentSubstituteWarning name={personName(data.people, form.substituteId)} />
-          ) : null,
+          feedback:
+            substituteAbsent && form.substitute ? (
+              <AbsentSubstituteWarning name={formatResponsibilityPersonName(form.substitute)} />
+            ) : null,
           error: form.saveError,
         },
       }}
@@ -82,6 +83,12 @@ export function DelegationDialog({
 }
 
 type DelegationForm = ReturnType<typeof useResponsibilityDelegationForm>;
+
+/** A chosen person keeps their name in the field, also when the list no longer offers them. */
+const withChosen = (people: ResponsibilityPerson[], chosen: ResponsibilityPerson | null) =>
+  chosen && !people.some((person) => person.employeeRecordId === chosen.employeeRecordId)
+    ? [...people, chosen]
+    : people;
 
 function DelegationPeopleFields({
   data,
@@ -94,8 +101,8 @@ function DelegationPeopleFields({
 }) {
   const {
     baseHolders,
-    delegatorId,
-    substituteId,
+    delegator,
+    substitute,
     validFrom,
     validUntil,
     personErrors,
@@ -112,11 +119,11 @@ function DelegationPeopleFields({
         error={personErrors.delegator}
       >
         <SearchableSelect
-          options={baseHolders.map((holder) => ({
-            value: holder.employeeRecordId,
-            label: personName(data.people, holder.employeeRecordId),
+          options={withChosen(baseHolders, delegator).map((person) => ({
+            value: person.employeeRecordId,
+            label: formatResponsibilityPersonName(person),
           }))}
-          value={delegatorId}
+          value={delegator?.employeeRecordId ?? ''}
           onChange={selectDelegator}
           placeholder="Person wählen"
           searchPlaceholder="Person suchen …"
@@ -131,19 +138,15 @@ function DelegationPeopleFields({
         error={personErrors.substitute}
       >
         <SearchableSelect
-          options={data.people
-            .filter((person) => person.employeeRecordId !== delegatorId)
-            .map((person) => ({
-              value: person.employeeRecordId,
-              label: formatResponsibilityPersonName(person),
-              description: substituteOptionDescription(
-                person,
-                data.substituteAbsences,
-                validFrom,
-                validUntil,
-              ),
-            }))}
-          value={substituteId}
+          options={withChosen(
+            data.people.filter((person) => person.employeeRecordId !== delegator?.employeeRecordId),
+            substitute,
+          ).map((person) => ({
+            value: person.employeeRecordId,
+            label: formatResponsibilityPersonName(person),
+            description: substituteOptionDescription(person, data.substituteAbsences, validFrom, validUntil),
+          }))}
+          value={substitute?.employeeRecordId ?? ''}
           onChange={selectSubstitute}
           placeholder="Vertretung wählen"
           searchPlaceholder="Person suchen …"
@@ -161,7 +164,7 @@ function DelegationPeriodFields({
   responsibility: OrganizationResponsibility;
   form: DelegationForm;
 }) {
-  const { validFrom, validUntil, dateRangeError, setValidFrom, setValidUntil } = form;
+  const { validFrom, validUntil, dateRangeError, change } = form;
   return (
     <>
       <FormPair>
@@ -169,7 +172,7 @@ function DelegationPeriodFields({
           <DatePicker
             ariaLabel="Gültig ab"
             value={isoToDate(validFrom)}
-            onChange={(date) => date && setValidFrom(toLocalDateString(date))}
+            onChange={(date) => date && change({ validFrom: toLocalDateString(date) })}
           />
         </Field>
         <Field
@@ -182,7 +185,7 @@ function DelegationPeriodFields({
           <DatePicker
             ariaLabel="Gültig bis"
             value={isoToDate(validUntil)}
-            onChange={(date) => date && setValidUntil(toLocalDateString(date))}
+            onChange={(date) => date && change({ validUntil: toLocalDateString(date) })}
           />
         </Field>
       </FormPair>
@@ -206,7 +209,7 @@ function DelegationNoteField({
     <Field density="form" label="Hinweis (optional)" htmlFor={`${responsibility}-delegation-note`}>
       <Textarea
         value={form.note}
-        onChange={(event) => form.setNote(event.target.value)}
+        onChange={(event) => form.change({ note: event.target.value })}
         placeholder="Zum Beispiel: Urlaubsvertretung"
         maxLength={500}
       />

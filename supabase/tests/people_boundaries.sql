@@ -223,6 +223,7 @@ declare
   holder_two_record uuid;
   configuration_id uuid;
   saved_configuration_id uuid;
+  business_today date := (now() at time zone 'Europe/Berlin')::date;
   save_source text;
 begin
   select id into holder_one_record from public.employee_records
@@ -296,6 +297,30 @@ begin
     exception when others then
       if sqlerrm <> 'last_responsibility_holder:time_approval' then raise; end if;
     end;
+    raise exception 'responsibility_holder_probe';
+  exception when others then
+    if sqlerrm <> 'responsibility_holder_probe' then raise; end if;
+  end;
+
+  -- A substitution entered under an earlier rule: the person it stands in for is checked against the rule
+  -- as it is now, so nobody stands in for somebody who no longer holds the responsibility.
+  begin
+    insert into public.organization_responsibility_configurations (
+      organization_id, responsibility, mode, created_by, created_at
+    ) values (org, 'time_approval', 'selected', owner_user, now() + interval '1 second')
+    returning id into saved_configuration_id;
+    insert into public.organization_responsibility_assignments (
+      organization_id, configuration_id, employee_record_id, source
+    ) values (org, saved_configuration_id, holder_one_record, 'direct');
+    begin
+      perform public.create_responsibility_delegation(
+        org, 'time_approval', holder_two_record, holder_one_record, business_today, business_today, null, owner_user);
+      raise exception 'a substitution for a former holder was saved';
+    exception when others then
+      if sqlerrm <> 'responsibility_delegator_not_current_holder' then raise; end if;
+    end;
+    perform public.create_responsibility_delegation(
+      org, 'time_approval', holder_one_record, holder_two_record, business_today, business_today, null, owner_user);
     raise exception 'responsibility_holder_probe';
   exception when others then
     if sqlerrm <> 'responsibility_holder_probe' then raise; end if;

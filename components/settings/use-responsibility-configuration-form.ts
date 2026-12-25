@@ -16,6 +16,7 @@ import {
   RESPONSIBILITY_LABELS,
   type OrganizationResponsibility,
   type ResponsibilityConfigurationMode,
+  type ResponsibilityPerson,
 } from '@/lib/responsibilities/types';
 
 type ResponsibilityConfigurationForm = {
@@ -38,6 +39,12 @@ const withPerson = (ids: string[], employeeRecordId: string, checked: boolean | 
 
 type Selection = { mode: ResponsibilityConfigurationMode; selectedIds: string[] };
 
+/** Somebody who left has no checkbox any more, so nobody could take them out of the selection. */
+const withoutFormerMembers = ({ mode, selectedIds }: Selection, people: ResponsibilityPerson[]) => ({
+  mode,
+  selectedIds: selectedIds.filter((id) => people.some((person) => person.employeeRecordId === id)),
+});
+
 /**
  * The chosen mode and holders and the preview of their effect; any change drops the preview. The saved rule
  * shows until the person chooses, and what they chose stays when somebody else saves another rule.
@@ -45,11 +52,13 @@ type Selection = { mode: ResponsibilityConfigurationMode; selectedIds: string[] 
 function useHolderSelection({
   configurationId,
   saved,
+  people,
   responsibility,
   isSaving,
 }: {
   configurationId: string | null;
   saved: Selection;
+  people: ResponsibilityPerson[];
   /** The answer of an own save brings its rule along; that one outdates nothing. */
   isSaving: boolean;
   responsibility: OrganizationResponsibility;
@@ -73,6 +82,7 @@ function useHolderSelection({
   const [shownConfigurationId, setShownConfigurationId] = useState(configurationId);
   if (shownConfigurationId !== configurationId) {
     setShownConfigurationId(configurationId);
+    setChosen(chosen && withoutFormerMembers(chosen, people));
     if (!isSaving && preview && preview.expectedConfigurationId !== configurationId) outdated();
   }
 
@@ -152,6 +162,7 @@ export function useResponsibilityConfigurationForm({
   const selection = useHolderSelection({
     configurationId: current.configurationId,
     saved: { mode: current.mode, selectedIds: baseHolderIds },
+    people: data.people,
     responsibility,
     isSaving,
   });
