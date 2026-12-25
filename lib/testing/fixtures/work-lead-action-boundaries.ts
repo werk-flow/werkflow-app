@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs, tableRows } from './action-boundary-world';
 import { databaseSnapshot } from './workforce-boundary-support';
+import { embedWorkAccess } from './work-artifact-embeds';
 
 const projectA = '8c000000-0000-4000-8000-000000000001';
 const projectB = '8c000000-0000-4000-8000-000000000002';
@@ -112,6 +113,7 @@ const { getWorkArtifactDetail, getWorkArtifacts, recordWorkArtifactAction, saveW
   '@/lib/work-artifacts/actions'
 );
 
+embedWorkAccess(world);
 const initialDatabase = databaseSnapshot(world);
 const notAuthorized = { success: false, error: 'not_authorized' };
 const approve = (artifactId: string, revisionId: string) =>
@@ -229,6 +231,7 @@ const requestReview = () =>
 world.tables.work_artifacts = tableRows(world, 'work_artifacts').map((row) =>
   row.id === changeRecord ? { ...row, status: 'draft' } : row,
 );
+embedWorkAccess(world);
 const answer = {
   organization_id: ORGANIZATION_A,
   revision_id: changeRevision,
