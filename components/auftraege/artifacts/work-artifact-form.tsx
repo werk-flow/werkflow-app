@@ -16,7 +16,6 @@ import {
   WorkArtifactSiteDiaryFields,
   WorkArtifactWorkReportFields,
 } from './work-artifact-kind-fields';
-import { CAPTURED_DATE_ID } from './work-artifact-early-dates';
 
 export function ArtifactForm({
   editor,
@@ -26,11 +25,12 @@ export function ArtifactForm({
   instructionOptions: Array<{ id: string; label: string }>;
 }) {
   const { content, patchContent, fieldState } = editor;
+  const captured = fieldState('capturedAt');
   return (
     <div className="space-y-5">
       <ArtifactKindAndVisibilityFields editor={editor} />
       <TextField {...fieldState('title')} label="Titel" value={editor.title} onChange={editor.setTitle} />
-      <Field label="Erfasst am" htmlFor={CAPTURED_DATE_ID} error={editor.fieldErrors[CAPTURED_DATE_ID]}>
+      <Field label="Erfasst am" htmlFor={captured.id} error={captured.error}>
         <DateTimeField
           value={editor.capturedAt}
           onChange={editor.setCapturedAt}
@@ -140,7 +140,7 @@ function ArtifactInstructionItemField({
 
 function ArtifactKindSpecificFields({ editor }: { editor: WorkArtifactEditor }) {
   const { kind, content, patchContent, fieldState } = editor;
-  const fields = { content, patchContent, fieldState, fieldErrors: editor.fieldErrors };
+  const fields = { content, patchContent, fieldState };
   return (
     <>
       {kind === 'site_diary' && <WorkArtifactSiteDiaryFields {...fields} />}
@@ -148,6 +148,7 @@ function ArtifactKindSpecificFields({ editor }: { editor: WorkArtifactEditor }) 
       {kind === 'measurement' && (
         <WorkArtifactMeasurementFields
           {...fields}
+          fieldErrors={editor.fieldErrors}
           measurementLines={editor.measurementLines}
           setMeasurementLines={(lines) => patchContent({ measurementLines: lines })}
         />

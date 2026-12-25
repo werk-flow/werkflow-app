@@ -5,19 +5,12 @@ import type { RefObject } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 import { recordWorkArtifactAction, saveWorkArtifact } from '@/lib/work-artifacts/actions';
-import { workArtifactFieldIssues } from '@/lib/work-artifacts/field-rules';
 import { DRAFT_SEND_BUSY, whileNoDraftSend } from '@/lib/field-sync/device/draft-sync';
 import type { DeviceDraftHandle } from './use-device-drafts';
 import type { WorkArtifactEditor } from './use-work-artifact-editor';
 import type { WorkArtifactTarget } from '@/lib/work-artifacts/types';
-import { contentForKind, iso, savedContent } from './work-artifact-content';
-import {
-  CAPTURED_DATE_ID,
-  DUE_DATE_ID,
-  NEXT_VISIT_DATE_ID,
-  workArtifactEarlyDates,
-} from './work-artifact-early-dates';
-import { WORK_ARTIFACT_CONTROL_IDS, workArtifactFieldErrors } from './work-artifact-field-errors';
+import { iso, savedContent } from './work-artifact-content';
+import { workArtifactDraftErrors } from './work-artifact-field-errors';
 
 type WorkArtifactSaveOptions = WorkArtifactTarget & {
   editor: WorkArtifactEditor;
@@ -91,25 +84,6 @@ function saveThroughDevice(
     await onDevice.discard();
     return { plan, result, keptForm: false };
   });
-}
-
-/** Every control of each kind from top to bottom, so the first invalid one on the screen takes the focus. */
-const FIELD_ORDER = [
-  WORK_ARTIFACT_CONTROL_IDS.title,
-  CAPTURED_DATE_ID,
-  ...Object.values(WORK_ARTIFACT_CONTROL_IDS),
-  NEXT_VISIT_DATE_ID,
-  DUE_DATE_ID,
-];
-
-/** What keeps the form from saving, by control id: the save schema's own field rules and the dates before 1900. */
-function saveErrors({ kind, title, capturedAt, content }: WorkArtifactEditor, submit: boolean) {
-  const issues = workArtifactFieldIssues({ kind, title, submit, content: contentForKind(kind, content) });
-  return {
-    ...Object.fromEntries(FIELD_ORDER.map((id) => [id, undefined])),
-    ...workArtifactFieldErrors(issues),
-    ...workArtifactEarlyDates(kind, capturedAt, content),
-  };
 }
 
 /**
@@ -204,8 +178,9 @@ export function useWorkArtifactSave({
       requiresCorrectionReason && correctionReason.trim().length < 3 ? REASON_MIN_3_MESSAGE : undefined;
     editor.setAttemptedSave({ submit });
     editor.setCorrectionReasonError(reasonError ?? null);
-    if (focusFirstInvalidField({ ...saveErrors(editor, submit), 'artifact-correction-reason': reasonError }))
-      return;
+    // What the save would refuse marks and focuses its field before the request.
+    const errors = { ...workArtifactDraftErrors(editor, submit), 'artifact-correction-reason': reasonError };
+    if (focusFirstInvalidField(errors)) return;
     editor.setError(null);
     void editor.runArtifactTask(submit ? 'submit' : 'draft', () => runSave(submit));
   };

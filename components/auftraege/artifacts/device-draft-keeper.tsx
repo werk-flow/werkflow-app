@@ -8,12 +8,11 @@ import type { DraftPhoto, StoredDraft } from '@/lib/field-sync/device/draft-stor
 import type { DraftSendOutcome } from '@/lib/field-sync/device/draft-sync';
 import { logError } from '@/lib/logging';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { workArtifactFieldIssues } from '@/lib/work-artifacts/field-rules';
 import { WORK_ARTIFACT_DRAFT_PHOTO_LIMIT } from '@/lib/work-artifacts/types';
 import type { DeviceDraftHandle, DraftDevice, RestoredDraft } from './use-device-drafts';
 import type { WorkArtifactEditor } from './use-work-artifact-editor';
-import { contentForKind, iso, savedContent } from './work-artifact-content';
-import { workArtifactEarlyDates } from './work-artifact-early-dates';
+import { iso, savedContent } from './work-artifact-content';
+import { workArtifactDraftErrors } from './work-artifact-field-errors';
 import { PHOTO_CONTROL_ID, WorkArtifactPhotoField } from './work-artifact-photo-field';
 
 // The draft of a new Arbeitsnachweis while its dialog is open (decision
@@ -34,16 +33,15 @@ function storageFailureMessage(error: unknown): string {
 }
 
 /** The form's text as the device stores it, and whether it meets the rules of a saved draft. */
-function draftText({ kind, visibility, title, capturedAt, content }: WorkArtifactEditor) {
+function draftText(editor: WorkArtifactEditor) {
+  const { kind, visibility, title, capturedAt, content } = editor;
   return {
     kind,
     visibility,
     capturedAt: iso(capturedAt) ?? '',
     title,
     content: savedContent(kind, content),
-    ready:
-      workArtifactFieldIssues({ kind, title, submit: false, content: contentForKind(kind, content) })
-        .length === 0 && Object.keys(workArtifactEarlyDates(kind, capturedAt, content)).length === 0,
+    ready: !Object.values(workArtifactDraftErrors(editor, false)).some(Boolean),
   };
 }
 
