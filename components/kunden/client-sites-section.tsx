@@ -1,6 +1,6 @@
 'use client';
 
-import { ArchiveRestore, Hash, KeyRound, MapPin, Plus, UserRound, Wrench } from 'lucide-react';
+import { ArchiveRestore, Hash, KeyRound, MapPin, Plus, UserRound, UsersRound, Wrench } from 'lucide-react';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Section } from '@/components/shared/section';
@@ -79,7 +79,8 @@ function ClientSiteRoleSummary({
             ` ${describeSiteRolePeriod(role, today, formatGermanDate)}`}
         </p>
       ))}
-      <Button variant="ghost" size="sm" className="-ml-3" onClick={() => onOpenRoles(site)}>
+      <Button variant="ghost" size="sm" className="-ml-3 text-foreground" onClick={() => onOpenRoles(site)}>
+        <UsersRound aria-hidden />
         Rollen verwalten
       </Button>
     </div>
