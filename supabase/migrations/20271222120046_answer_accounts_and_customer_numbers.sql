@@ -196,15 +196,11 @@ returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare
   v_first integer;
   v_last integer;
+  v_found bigint;
   v_missing boolean;
   v_rows jsonb;
 begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
-  -- Each given customer once, and each one of this organization.
-  if p_client_ids is null or cardinality(p_client_ids) is distinct from (select count(*) from public.clients c
-      where c.organization_id = p_organization_id and c.id = any (p_client_ids)) then
-    raise exception 'invalid_input';
-  end if;
   select given.first_number, given.last_number into v_first, v_last
   from app_private.accounting_number_range(p_organization_id) given;
   -- One statement, so a number saved meanwhile is never both a customer's and another one's proposal.
@@ -234,10 +230,12 @@ begin
     from candidate cross join known
     where not exists (select 1 from taken where taken.number = candidate.number)
   )
-  select coalesce(bool_or(asked.is_open and free.number is null), false),
+  select count(distinct asked.detail -> 'client_id'), coalesce(bool_or(asked.is_open and free.number is null), false),
     coalesce(jsonb_agg(asked.detail || jsonb_build_object('proposed_number', free.number::text) order by asked.place), '[]')
-  into v_missing, v_rows
+  into v_found, v_missing, v_rows
   from asked left join free on asked.is_open and free.turn = asked.turn;
+  -- Each given customer once, and each one of this organization.
+  if v_found is distinct from cardinality(p_client_ids) then raise exception 'invalid_input'; end if;
   if v_first is not null and v_missing then raise exception 'account_numbers_used_up'; end if;
   return v_rows;
 end $$;
