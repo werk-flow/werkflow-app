@@ -25913,6 +25913,35 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_changes_after_close: {
+        Args: {
+          p_first_date: string;
+          p_last_date: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          cause: string;
+          change: Json;
+          employee_record_id: string;
+          period_start_date: string;
+        }[];
+      };
+      read_closed_month_days: {
+        Args: {
+          p_employee_record_ids: string[];
+          p_first_date: string;
+          p_last_date: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          days: string[];
+          employee_record_id: string;
+          period_start_date: string;
+          sickness_minutes: number[];
+          target_minutes: number[];
+          vacation_minutes: number[];
+        }[];
+      };
       read_closed_months_missing_absences: {
         Args: {
           p_employee_record_ids: string[];
