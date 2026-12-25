@@ -1,4 +1,4 @@
-import { formatBerlinLocalDate, getLocalDayStart, isSameLocalDay } from './berlin';
+import { formatBerlinLocalDate, isSameLocalDay } from './berlin';
 import { applyTransitionEcho } from './clock-echo';
 import type { LiveClockState } from './clock-state';
 import {
@@ -92,23 +92,21 @@ function headStatus(head: StoredTimeEvent, now: Date): { status: UnsentEventStat
 /** How many recorded operation ids the clock record remembers against a late second take-in. */
 const RECORDED_IDS_KEPT = 50;
 
-/** The clock on the Berlin day `at` falls on: a new day starts its totals at midnight. */
+/** The clock with the totals of the Berlin day `at` falls on: a new day starts them at zero. */
 function onDayOf(state: LiveClockState, at: Date): LiveClockState {
   if (isSameLocalDay(new Date(state.fetchedAt), at)) return state;
-  const midnight = getLocalDayStart(at).toISOString();
   return {
     ...state,
     todayMinutes: 0,
     workMinutes: 0,
     breakMinutes: 0,
+    trackedBreakMinutes: 0,
     travelMinutes: 0,
     standbyMinutes: 0,
     uncountedStandbyMinutes: 0,
     calloutMinutes: 0,
     internalMinutes: 0,
     timelineSegments: [],
-    statusStartedAt: state.isClockedIn ? midnight : state.statusStartedAt,
-    fetchedAt: midnight,
   };
 }
 

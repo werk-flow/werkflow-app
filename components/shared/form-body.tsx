@@ -41,6 +41,8 @@ type Edit = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   submit: Submit & {
     pending: boolean;
+    /** Another change holds this form: its button waits without a spinner, and Enter sends nothing. */
+    disabled?: boolean;
     variant?: 'destructive';
     pendingLabel?: string;
     /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
@@ -152,7 +154,7 @@ function FormActions({
     );
   }
   const { submit } = state;
-  const formDisabled = Boolean(submit.blockedReason);
+  const formDisabled = Boolean(submit.disabled || submit.blockedReason);
   return (
     <>
       {cancel &&
@@ -194,7 +196,8 @@ function FormActions({
 function submitForm(event: FormEvent<HTMLFormElement>, state: FormState, stale = false) {
   event.preventDefault();
   event.stopPropagation();
-  if (state.kind !== 'ready' || stale || state.submit.pending || state.submit.blockedReason) return;
+  if (state.kind !== 'ready' || stale) return;
+  if (state.submit.pending || state.submit.disabled || state.submit.blockedReason) return;
   state.onSubmit(event);
 }
 

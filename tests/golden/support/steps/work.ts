@@ -1057,10 +1057,12 @@ export async function saveWorkColumnSettings(page: Page): Promise<void> {
 // ---------------------------------------------------------------------------
 // The creation dialog of /auftraege and of the other creation contexts.
 
-const WORK_CREATE_COPY = {
-  title: 'Neuen Auftrag oder Projekt erstellen',
-  /** The tabs, and the submit of each tab's form. */
-  tab: { job: 'Auftrag erstellen', project: 'Projekt erstellen' },
+export const WORK_CREATE_COPY = {
+  relationUnavailable: 'Nicht verfügbar',
+  teamPending: 'Das Team wird übernommen.',
+  title: /^(Auftrag|Projekt) anlegen$/,
+  submit: { job: 'Auftrag anlegen', project: 'Projekt anlegen' },
+  tab: { job: 'Auftrag', project: 'Projekt' },
   jobNumber: 'Auftragsnummer *',
   plannedDate: SHARED_COPY.field.date,
   noProject: 'Kein Projekt',
@@ -1083,7 +1085,7 @@ export function workCreateDialog(page: Page): Locator {
 }
 
 export function workCreateTab(scope: Page | Locator, tab: WorkCreateTab): Locator {
-  return scope.getByRole('tab', { name: WORK_CREATE_COPY.tab[tab] });
+  return scope.getByRole('tab', { name: WORK_CREATE_COPY.tab[tab], exact: true });
 }
 
 /**
@@ -1098,9 +1100,9 @@ export async function openJobEmployeePickerSearch(page: Page): Promise<Locator> 
   return employeeAssignmentSearch(page);
 }
 
-/** The submit of the open tab's form; it carries the tab's name. */
+/** The submit of the active form also works inside the calendar and job-only dialogs. */
 export function workCreateSubmit(scope: Page | Locator, tab: WorkCreateTab): Locator {
-  return scope.getByRole('button', { name: WORK_CREATE_COPY.tab[tab], exact: true });
+  return scope.getByRole('button', { name: WORK_CREATE_COPY.submit[tab], exact: true });
 }
 
 export function workCreateJobNumberField(dialog: Locator): Locator {
@@ -1206,12 +1208,16 @@ const JOB_FORM_FIELD_IDS = {
   number: 'job-number',
   title: 'job-title',
   description: 'job-description',
-  priority: 'job-priority',
   duration: 'job-duration',
   location: 'job-location',
+  project: 'job-project',
   site: 'job-site',
   contact: 'job-contact',
 } as const;
+
+export function projectSitePicker(dialog: Locator): Locator {
+  return dialog.locator('#create-project-site');
+}
 
 /** One field of the job form, by its element id. */
 export function jobFormField(scope: Page | Locator, field: keyof typeof JOB_FORM_FIELD_IDS): Locator {
@@ -1509,8 +1515,8 @@ export async function createProject(
       .click();
   }
   if (options.siteName) {
-    await expect(dialog.locator('#create-project-site')).toBeVisible();
-    await selectFromSearchable(page, dialog.locator('#create-project-site'), options.siteName);
+    await expect(projectSitePicker(dialog)).toBeVisible();
+    await selectFromSearchable(page, projectSitePicker(dialog), options.siteName);
   }
   if (options.contactName) {
     await expect(dialog.locator('#create-project-contact')).toBeVisible();
