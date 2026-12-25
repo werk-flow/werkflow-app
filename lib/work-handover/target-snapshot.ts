@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { logReadErrors } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { WorkExecutionState } from '@/lib/work-lifecycle/types';
 
@@ -81,8 +82,11 @@ async function loadJobTarget(
     .eq('organization_id', organizationId)
     .eq('id', jobId)
     .maybeSingle();
-  if (error || !job) throw new Error('work_handover_target_not_found');
+  logReadErrors('Work handover job read failed', error);
+  if (error) throw new Error('work_handover_target_load_failed');
+  if (!job) throw new Error('work_handover_target_not_found');
   const parties = await readTargetParties(admin, organizationId, job);
+  logReadErrors('Work handover customer read failed', ...parties.map((result) => result.error));
   if (parties.some((result) => result.error)) throw new Error('work_handover_target_load_failed');
   const site = parties[1].data;
   return {
@@ -115,7 +119,9 @@ async function loadProjectTarget(
     .eq('organization_id', organizationId)
     .eq('id', projectId)
     .maybeSingle();
-  if (error || !project) throw new Error('work_handover_target_not_found');
+  logReadErrors('Work handover project read failed', error);
+  if (error) throw new Error('work_handover_target_load_failed');
+  if (!project) throw new Error('work_handover_target_not_found');
   const [parties, jobsResult] = await Promise.all([
     readTargetParties(admin, organizationId, project),
     admin
@@ -126,6 +132,11 @@ async function loadProjectTarget(
       .order('job_number')
       .limit(MAX_HANDOVER_SOURCE_ROWS + 1),
   ]);
+  logReadErrors(
+    'Work handover project target read failed',
+    jobsResult.error,
+    ...parties.map((result) => result.error),
+  );
   if (parties.some((result) => result.error) || jobsResult.error) {
     throw new Error('work_handover_target_load_failed');
   }

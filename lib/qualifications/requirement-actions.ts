@@ -1,6 +1,6 @@
 'use server';
 
-import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -83,16 +83,12 @@ export async function getJobQualificationDetail(
     return { success: false, error: 'not_authorized' };
   }
   const admin = createSupabaseAdminClient();
-  const { data: job, error: jobError } = await admin
-    .from('jobs')
-    .select('id')
-    .eq('id', jobId)
-    .eq('organization_id', auth.context.orgId)
-    .maybeSingle();
-  if (jobError || !job) {
-    logReadErrors('getJobQualificationDetail: read failed', jobError);
-    return { success: false, error: 'job_not_found' };
-  }
+  const { data: job, error: jobError } = await loggedRead(
+    'getJobQualificationDetail: read failed',
+    admin.from('jobs').select('id').eq('id', jobId).eq('organization_id', auth.context.orgId).maybeSingle(),
+  );
+  if (jobError) return { success: false, error: 'load_failed' };
+  if (!job) return { success: false, error: 'job_not_found' };
   const rows = await loadJobQualificationRows(admin, auth.context.orgId, jobId);
   if (!rows) return { success: false, error: 'load_failed' };
   const evaluationResult = await loadAssignmentEvaluation({

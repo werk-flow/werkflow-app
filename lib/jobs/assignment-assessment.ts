@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
-import { logReadErrors } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AssignmentApproval, AssignmentEvaluation } from '@/lib/qualifications/types';
 import { loadAssignmentEvaluation } from '@/lib/qualifications/server';
 import type { AdminClient } from '@/lib/supabase/admin';
@@ -121,18 +121,16 @@ export async function getProjectClientContext(
   admin: AdminClient,
   orgId: string,
   projectId: string,
-): Promise<ActionResult<{ project: ProjectClientContext }, 'project_not_found'>> {
-  const { data: project, error: projectError } = await admin
-    .from('projects')
-    .select('id, client_id, site_id, contact_id')
-    .eq('id', projectId)
-    .eq('organization_id', orgId)
-    .single();
-
-  if (projectError || !project) {
-    logReadErrors('getProjectClientContext: read failed', projectError);
-    return { success: false, error: 'project_not_found' };
-  }
-
-  return { success: true, project };
+): Promise<ActionResult<{ project: ProjectClientContext }, 'project_not_found' | 'load_failed'>> {
+  const { data: project, error } = await loggedRead(
+    'getProjectClientContext: read failed',
+    admin
+      .from('projects')
+      .select('id, client_id, site_id, contact_id')
+      .eq('id', projectId)
+      .eq('organization_id', orgId)
+      .maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  return project ? { success: true, project } : { success: false, error: 'project_not_found' };
 }

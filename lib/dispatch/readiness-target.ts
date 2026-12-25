@@ -8,7 +8,7 @@ import 'server-only';
 import { getJobMaterialLines } from '@/lib/inventory/actions';
 import { fingerprintSnapshot } from '@/lib/planning/capacity';
 import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@werkflow/domain/berlin';
-import { logReadFailure } from '@/lib/data/read-request-cache';
+import { loggedRead, logReadFailure } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
@@ -266,26 +266,24 @@ async function loadVisitFacts(input: {
   return planning && travelNotes ? { planning, travelNotes } : null;
 }
 
-/** The job's site and planned material; null when the job is not found. */
+/** The job's site and planned material. */
 async function loadJobFacts(
   admin: AdminClient,
   orgId: string,
   jobId: string,
   context?: ActionContext,
-): Promise<{ site: SiteReadinessFacts; material: MaterialReadinessFacts } | null> {
-  const { data: job, error: jobError } = await admin
-    .from('jobs')
-    .select('id, site_id')
-    .eq('organization_id', orgId)
-    .eq('id', jobId)
-    .maybeSingle();
-  if (jobError) logReadFailure('composeReadinessForTarget: job failed', { code: jobError.code });
-  if (jobError || !job) return null;
+): Promise<ActionResult<{ facts: { site: SiteReadinessFacts; material: MaterialReadinessFacts } }>> {
+  const { data: job, error } = await loggedRead(
+    'composeReadinessForTarget: job failed',
+    admin.from('jobs').select('id, site_id').eq('organization_id', orgId).eq('id', jobId).maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  if (!job) return { success: false, error: 'dispatch_job_not_found' };
   const [site, material] = await Promise.all([
     loadSiteFacts(admin, orgId, job.site_id),
     loadMaterialFacts(jobId, context),
   ]);
-  return { site, material };
+  return { success: true, facts: { site, material } };
 }
 
 export async function composeReadinessForTarget(input: {
@@ -313,9 +311,9 @@ export async function composeReadinessForTarget(input: {
     }),
     loadJobFacts(input.admin, input.orgId, target.jobId, input.context),
   ]);
-  if (!jobFacts) return { success: false, error: 'dispatch_job_not_found' };
+  if (!jobFacts.success) return jobFacts;
   if (!visitFacts) return { success: false, error: 'load_failed' };
-  const readiness = composeReadiness({ ...visitFacts, ...jobFacts });
+  const readiness = composeReadiness({ ...visitFacts, ...jobFacts.facts });
   const fingerprint = await fingerprintSnapshot(readiness.snapshot);
   return { success: true, readiness, fingerprint };
 }

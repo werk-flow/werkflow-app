@@ -205,7 +205,7 @@ assert.deepEqual(await actions.getProjectDetails(unassignedProjectId), {
 assert.deepEqual(await actions.getProjectByNumber('P-2026-002'), { success: false, error: 'not_authorized' });
 assert.deepEqual(await actions.getProjectDetails(foreignProjectId), {
   success: false,
-  error: 'project_not_found',
+  error: 'not_authorized',
 });
 
 // A manager reaches own projects by id and by URL-encoded number, never another organization's.

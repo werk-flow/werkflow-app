@@ -287,7 +287,7 @@ export type UpdateProjectResult = ActionResult<{ project: Project }>;
 export type DeleteProjectResult = ActionResult;
 
 export type UpdateJobAssignmentsResult =
-  | { success: true; assignments: JobAssignment[] }
+  | { success: true }
   | QualificationWarningResult
   | PlanningWarningFailure
   | ActionFailure;
