@@ -45,12 +45,12 @@ await withTestSession(async (signal) => {
   });
 });
 
-/** Runs `use` on a fresh machine, deletes the machine and logs its cost. */
+/** Runs `work` on a fresh machine, deletes the machine and logs its cost. */
 async function onMachine<T>(
   step: Step,
   from: string | undefined,
   signal: AbortSignal,
-  use: (machine: Machine) => Promise<T>,
+  work: (machine: Machine) => Promise<T>,
 ): Promise<T> {
   const machine = await createMachine(client, {
     signal,
@@ -62,7 +62,7 @@ async function onMachine<T>(
   });
   log(`${step}: machine ${machine.id} ready`);
   try {
-    return await use(machine);
+    return await work(machine);
   } finally {
     const usage = await machineUsage(machine);
     await deleteMachine(machine);
