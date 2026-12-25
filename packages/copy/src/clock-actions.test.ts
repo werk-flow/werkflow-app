@@ -8,7 +8,7 @@ import {
   selectClockHotKeys,
   selectionForPickedJob,
 } from './clock-actions';
-import { createActivitySelection } from './segments';
+import { createActivitySelection } from '@werkflow/domain/activity-selection';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { ClockJobInfo, LiveClockState } from '@werkflow/domain/clock-state';
 
@@ -186,6 +186,22 @@ describe('clock actions per state', () => {
       'Weitere Aktivitäten …',
     ]);
     expect(selectClockHotKeys(actions).map((action) => action.id)).toEqual(['arrive', 'arrive-other-job']);
+  });
+
+  test('the next step leaves out a job the person may not clock on any more', () => {
+    const next = (kind: 'travel' | 'work', id: string) =>
+      deriveClockActions(
+        state({
+          currentActivity: createActivitySelection(kind, 'job-1'),
+          resumeActivity: createActivitySelection(kind),
+          resumeJobInfo: null,
+        }),
+      ).find((action) => action.id === id);
+    expect(next('travel', 'arrive')).toMatchObject({
+      label: 'Arbeit starten',
+      selection: createActivitySelection('work'),
+    });
+    expect(next('work', 'travel')).toMatchObject({ selection: createActivitySelection('travel') });
   });
 
   test('an unchanged selection is recognized, a changed qualifier or job is not', () => {
