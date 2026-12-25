@@ -281,34 +281,37 @@ export function DocumentViewerDialog({ document, open, onOpenChange }: DocumentV
           isExpanded && '!h-dvh !max-h-dvh !w-screen rounded-none border-0 sm:!max-w-none',
         )}
       >
-        <DialogHeader className="border-b border-white/10 bg-black/95 px-4 py-3">
-          <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="min-w-0">
-              <DialogTitle className="truncate text-white">{document?.displayName ?? 'Dokument'}</DialogTitle>
+        {/* A long name scrolls in its half of the viewer; the actions stay in view beside or below it. */}
+        <DialogHeader className="max-h-1/2 shrink-0 overflow-y-auto border-b border-white/10 bg-black/95 px-4 pt-3 pb-0">
+          <div className="flex min-w-0 flex-col md:flex-row md:items-center md:justify-between md:gap-3">
+            <div className="min-w-0 md:pb-3">
+              <DialogTitle className="text-white">{document?.displayName ?? 'Dokument'}</DialogTitle>
               <DialogDescription className="truncate text-white/60">
                 {document
                   ? `${formatFileSize(document.sizeBytes)} · geändert ${formatDate(document.updatedAt)}`
                   : 'Vorschau für PDFs und Bilder.'}
               </DialogDescription>
             </div>
-            <DocumentViewerActions
-              isExpanded={isExpanded}
-              onToggleExpanded={() => viewer.setIsExpanded((current) => !current)}
-              newTabUrl={signedUrl && viewer.supportsPreview ? signedUrl : null}
-            >
-              <Button
-                pending={viewer.isPending}
-                type="button"
-                size="sm"
-                onClick={viewer.handleDownload}
-                disabled={viewer.isPending}
+            <div className="sticky inset-y-0 shrink-0 space-y-2 bg-black py-3 md:pt-0">
+              <DocumentViewerActions
+                isExpanded={isExpanded}
+                onToggleExpanded={() => viewer.setIsExpanded((current) => !current)}
+                newTabUrl={signedUrl && viewer.supportsPreview ? signedUrl : null}
               >
-                <Download className="size-4" />
-                Herunterladen
-              </Button>
-            </DocumentViewerActions>
+                <Button
+                  pending={viewer.isPending}
+                  type="button"
+                  size="sm"
+                  onClick={viewer.handleDownload}
+                  disabled={viewer.isPending}
+                >
+                  <Download className="size-4" />
+                  Herunterladen
+                </Button>
+              </DocumentViewerActions>
+              <ErrorText className="text-viewer-error md:text-right">{viewer.downloadError}</ErrorText>
+            </div>
           </div>
-          <ErrorText className="text-viewer-error md:text-right">{viewer.downloadError}</ErrorText>
         </DialogHeader>
 
         <div className="grid min-h-0 flex-1 bg-black xl:grid-cols-[minmax(0,1fr)_300px]">

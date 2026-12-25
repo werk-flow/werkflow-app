@@ -6,24 +6,13 @@ import 'server-only';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { Tables } from '@werkflow/database-types';
-import { getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import { readInBatches } from '@/lib/supabase/query-batches';
 import { logError } from '@/lib/logging';
 import { recordDisplayNames, workTargetHref, workTargetLabel } from './task-labels';
 import type { AttentionTask } from './types';
-import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import type { AttentionFirstSets } from './first-sets';
 
-type ParkingReviewRow = Pick<
-  Tables<'work_blockers'>,
-  | 'id'
-  | 'job_id'
-  | 'project_id'
-  | 'instruction_item_id'
-  | 'kind'
-  | 'next_review_date'
-  | 'responsible_employee_record_id'
-  | 'version'
->;
+type ParkingReviewRow = NonNullable<AttentionFirstSets['office']>['parking_reviews'][number];
 type ParkingInstructionRow = Pick<
   Tables<'job_instruction_items'>,
   'id' | 'content' | 'job_id' | 'project_id'
@@ -31,34 +20,13 @@ type ParkingInstructionRow = Pick<
 
 export async function deriveParkingReviewTasks(
   context: ActionContext,
+  { office }: Pick<AttentionFirstSets, 'office'>,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (!canDoOfficeWork(context.role)) {
-    return { tasks: [], failed: false };
-  }
-  const admin = createSupabaseAdminClient();
-  const businessToday = getBusinessTodayIso();
   // Complete and deterministically ordered: every due review surfaces.
-  const { data: contexts, error: contextError } = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('work_blockers')
-        .select(
-          'id, job_id, project_id, instruction_item_id, kind, next_review_date, responsible_employee_record_id, version',
-        )
-        .eq('organization_id', context.orgId)
-        .eq('state', 'open')
-        .lte('next_review_date', businessToday)
-        .order('next_review_date', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
-  if (contextError) {
-    logError('Failed to load parking review contexts', contextError);
-    return { tasks: [], failed: true };
-  }
+  const contexts = office?.parking_reviews ?? [];
   if (!contexts.length) return { tasks: [], failed: false };
 
+  const admin = createSupabaseAdminClient();
   const instructionIds = contexts.flatMap((row) =>
     row.instruction_item_id ? [row.instruction_item_id] : [],
   );
@@ -167,7 +135,7 @@ async function readParkingReviewReferences(
   };
 }
 
-/** The review task of one blocker, or null when it has no review date or no target the reads found. */
+/** The review task of one blocker, or null when the reads found no target. */
 function toParkingReviewTask(
   row: ParkingReviewRow,
   instructions: ReadonlyMap<string, ParkingInstructionRow>,
@@ -178,7 +146,7 @@ function toParkingReviewTask(
   const projectId = row.project_id ?? instruction?.project_id ?? null;
   const job = jobId ? jobs.get(jobId) : undefined;
   const project = projectId ? projects.get(projectId) : undefined;
-  if (!row.next_review_date || (!job && !project)) return null;
+  if (!job && !project) return null;
   return {
     sourceType: 'work_blocker_review',
     sourceId: row.id,

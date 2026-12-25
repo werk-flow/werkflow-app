@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
+import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
 import type { TimeTransitionResult } from '@/lib/time-tracking/types';
 import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import {
@@ -8,6 +8,7 @@ import {
   holdDeviceStore,
   keepLateChain,
   mountClock,
+  openStoppedChain,
   recorded,
   recordReplacedSegment,
   RUNNING_SINCE_SEVEN,
@@ -261,8 +262,7 @@ test('a late chain without an end on a session the server still holds open offer
     code: 'correction_required',
   });
   await keepLateChain(page, RUNNING_SINCE_SEVEN, [['switch', '2026-11-09T09:00:00.000Z']]);
-  await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
 
   // No captured end replaces the server's, and an addition would count the time twice once the session ends.
@@ -306,7 +306,7 @@ test('a late chain with a Pause before its end keeps the order that shows every 
     ['switch', '2026-11-09T09:00:00.000Z'],
     ['end', '2026-11-09T15:00:00.000Z'],
   ]);
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
 
   await expect(section.locator('[data-clock-open-session]')).toContainText('Notiere dir die Zeiten unten.');
@@ -324,8 +324,7 @@ test('a late chain of a session the server still holds open is settled by one gu
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
   const correct = section.getByRole('button', { name: 'Korrektur beantragen', exact: true });
   const form = page.getByRole('dialog', { name: 'Zeit korrigieren', exact: true });
@@ -411,7 +410,7 @@ test('while the guided correction ends the session, the sheet stays open, so its
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const sheet = page
     .getByRole('dialog')
     .filter({ has: page.getByRole('heading', { name: 'Laufende Zeiterfassung' }) });
@@ -470,7 +469,7 @@ test('the guided correction replays an end only after a lost answer: a request a
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
   const correct = section.getByRole('button', { name: 'Korrektur beantragen', exact: true });
   const recovery = (version: number): TimeTransitionResult & { success: true } => ({

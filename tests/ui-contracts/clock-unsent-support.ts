@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { z } from '@/lib/zod';
-import { clockStatus } from '../golden/support/steps/time-tracking';
+import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
 import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import { loadContractBundle } from './open-fixture';
 
@@ -200,6 +200,19 @@ export function unsentBadge(scope: Page | Locator): Locator {
 
 export function unsentSection(page: Page): Locator {
   return page.getByRole('region', { name: 'Noch nicht übertragen', exact: true });
+}
+
+/**
+ * Opens the clock's sheet once the server stopped the unsent chain. Until the clock read after that
+ * answer, the launcher is disabled on purpose (`actionsWait`, shown-clock-rule.ts): a click that found
+ * it enabled just before would open nothing.
+ */
+export async function openStoppedChain(
+  page: Page,
+  launcher: 'Zeiterfassung starten' | 'Laufende Zeiterfassung öffnen' = 'Zeiterfassung starten',
+): Promise<void> {
+  await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
+  await page.getByRole('button', { name: launcher, exact: true }).click();
 }
 
 /** A clock start without network, from the stopped clock's sheet. */
