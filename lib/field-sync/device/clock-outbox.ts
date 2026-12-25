@@ -13,6 +13,7 @@ import { runSync, startSyncRunner } from './sync-runner';
 import { retryFirstTimeEvent } from './time-outbox';
 import { logError } from '@/lib/logging';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { RemovalReason } from '@werkflow/domain/time-outbox';
 import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
 
 // What the clock calls on the phone's time outbox. The clock's provider loads
@@ -86,14 +87,17 @@ export async function resendRefusedTimeEvent(holder: OutboxHolder): Promise<void
 /**
  * Deletes the unsent events `operationIds` names: the ones the person confirmed deleting, or the
  * ones their filed correction covers. What stays goes on from `resume`, the server's current clock.
+ * Answers `sending` when notes stayed because a tap behind them may still be on its way to the server.
  */
 export async function deleteUnsentTimeEvents(
   holder: OutboxHolder,
   operationIds: readonly string[],
   resume: LiveClockState | null,
-): Promise<void> {
-  const { outbox } = await removeShownTimeEvents(holder, operationIds, resume);
+  reason: RemovalReason,
+): Promise<'done' | 'sending'> {
+  const { left, notesWaitFor } = await removeShownTimeEvents(holder, operationIds, resume, reason);
   await outboxChanged();
   // What stays is the person's next work to send, also a tap kept behind a stop the person just deleted.
-  if (outbox.events.length > 0 || keptActionsWait()) void sendUnsentNow();
+  if (left > 0 || keptActionsWait()) void sendUnsentNow();
+  return notesWaitFor === 'tap' ? 'sending' : 'done';
 }

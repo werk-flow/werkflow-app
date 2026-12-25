@@ -29,3 +29,11 @@ test('a version finalize refused because the document was filed deletes only its
 test("a version retry after a lost answer counts only its own upload's saved version as saved", async () => {
   await runFixture('document-version-retry-identity');
 });
+
+test('a document registration that fails with an unknown outcome keeps the upload for the retry; a settled one keeps no staged upload', async () => {
+  await runFixture('document-upload-lost-answer');
+});
+
+test('a version registration that fails with an unknown outcome keeps the upload for the retry; a settled one keeps no staged upload', async () => {
+  await runFixture('document-version-lost-answer');
+});

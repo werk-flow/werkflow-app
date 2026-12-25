@@ -304,10 +304,8 @@ async function loadSchedulableBatchRows(
       .eq('organization_id', orgId)
       .in('id', [...batch]),
   );
-  if (error) logError('Failed to load batch occurrences', error);
-  if (error || rows.length !== uniqueIds.length) {
-    return { success: false, error: 'batch_item_not_found' };
-  }
+  if (error) return batchRescheduleLoadFailed('occurrences', error);
+  if (rows.length !== uniqueIds.length) return { success: false, error: 'batch_item_not_found' };
   const now = Date.now();
   const today = getBusinessTodayIso();
   for (const row of rows ?? []) {
