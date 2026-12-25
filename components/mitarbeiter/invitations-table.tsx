@@ -56,8 +56,8 @@ function displayStatusFor(invite: Invite): Invite['status'] {
 // Plain functions, not components: a wrapper costs one more render in every row.
 const roleBadge = (invite: Invite) => <Badge variant="accent">{ROLE_LABELS[invite.invited_role]}</Badge>;
 /**
- * A long address breaks before its „@“, and inside a half only where that is wider than the line. It stays
- * one run of text: a box around each half would hide the address from the browser's page search.
+ * A long address may break before its „@“ and after a hyphen, so inside a word only where one part alone is
+ * wider than the line. It stays one run of text: a box around each half would hide it from the page search.
  */
 const mailAddress = (email: string) => {
   const at = email.lastIndexOf('@');
