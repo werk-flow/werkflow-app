@@ -362,6 +362,7 @@ describe('findings, kept apart, beside the values', () => {
       'Zahlbar ohne Abzug bis 01.04.2026.',
       'Zahlbar in 30 Tagen, kein Skonto',
       'Ohne Abzug von Skonto',
+      'Die Rechnung ist nicht skontierfähig.',
       `ohne${' '.repeat(1_000_000)}Abzug`,
     ])
       expect([text.slice(0, 40), await note(text)]).toEqual([text.slice(0, 40), []]);

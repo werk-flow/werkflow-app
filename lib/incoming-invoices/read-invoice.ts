@@ -205,10 +205,10 @@ function readServicePeriod(root: XmlElement, syntax: InvoiceSyntax) {
 
 /**
  * Whether the payment terms grant a discount for early payment. Text counts by the word alone, which
- * XRechnung's `#SKONTO#` lines hold too, unless „kein“ or „ohne“ stands right before it.
+ * XRechnung's `#SKONTO#` lines hold too, unless „kein“, „ohne“ or „nicht“ stands right before it.
  */
 const SKONTO_WORD =
-  /(?<!\b(?:keine?n?|ohne|no)\s{1,3}(?:abzug\s{1,3}von\s{1,3})?)(?:skont[oi]|\bskto\b|discount)/i;
+  /(?<!\b(?:keine?n?|ohne|nicht|no)\s{1,3}(?:abzug\s{1,3}von\s{1,3})?)(?:skont[oi]|\bskto\b|discount)/i;
 
 function statesSkonto(root: XmlElement, syntax: InvoiceSyntax): boolean {
   return (
