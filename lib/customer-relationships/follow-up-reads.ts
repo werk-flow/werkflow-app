@@ -23,12 +23,13 @@ type SourceReference = {
   href: string | null;
 };
 
+/** A stored follow-up with its owner, who is one of the `owners` while still a manager. */
 export function toClientFollowUp(
   row: FollowUpRow,
-  ownerName: string,
-  ownerIsActiveManager: boolean,
+  owners: readonly FollowUpOwner[],
   source: SourceReference | null,
 ): ClientFollowUp {
+  const owner = owners.find(({ userId }) => userId === row.owner_user_id);
   return {
     id: row.id,
     clientId: row.client_id,
@@ -39,8 +40,8 @@ export function toClientFollowUp(
     title: row.title,
     note: row.note,
     ownerUserId: row.owner_user_id,
-    ownerName,
-    ownerIsActiveManager,
+    ownerName: owner?.name ?? 'Ehemalige Zuständigkeit',
+    ownerIsActiveManager: Boolean(owner),
     dueAt: row.due_at,
     status: toFollowUpStatus(row.status),
     resolutionNote: row.resolution_note,
@@ -57,7 +58,7 @@ export function toClientFollowUp(
 
 export async function loadFollowUpOwners(
   context: ClientManagerContext,
-): Promise<ActionResult<{ owners: FollowUpOwner[]; managerUserIds: Set<string> }>> {
+): Promise<ActionResult<{ owners: FollowUpOwner[] }>> {
   const { data: memberships, error } = await context.admin
     .from('organization_members')
     .select('user_id,role')
@@ -87,7 +88,7 @@ export async function loadFollowUpOwners(
       name: profileName(profileById.get(member.user_id) ?? null),
     }))
     .sort((left, right) => left.name.localeCompare(right.name, 'de'));
-  return { success: true, owners, managerUserIds: new Set(userIds) };
+  return { success: true, owners };
 }
 
 /** One follow-up's source through the batch reader, so both share one label and link rule. */
@@ -282,7 +283,6 @@ export async function loadFollowUps(
   context: ClientManagerContext,
   clientId: string,
   owners: FollowUpOwner[],
-  managerUserIds: Set<string>,
 ): Promise<ActionResult<{ followUps: ClientFollowUp[] }>> {
   const [openResult, historyResult] = await Promise.all([
     context.admin
@@ -317,7 +317,6 @@ export async function loadFollowUps(
   }
   const rows = [...(openResult.data ?? []), ...(historyResult.data ?? [])];
 
-  const ownerNameById = new Map(owners.map((owner) => [owner.userId, owner.name]));
   const sourceIdsByType = new Map<FollowUpSourceType, string[]>();
   for (const row of rows ?? []) {
     if (!row.source_type || !row.source_id) continue;
@@ -342,12 +341,36 @@ export async function loadFollowUps(
         row.source_type && row.source_id
           ? (sourceReferences.get(`${row.source_type}:${row.source_id}`) ?? null)
           : null;
-      return toClientFollowUp(
-        row,
-        ownerNameById.get(row.owner_user_id) ?? 'Ehemalige Zuständigkeit',
-        managerUserIds.has(row.owner_user_id),
-        source,
-      );
+      return toClientFollowUp(row, owners, source);
     }),
+  };
+}
+
+/** The customer's earliest open follow-up with its owner, or null while none is open. */
+export async function loadNextFollowUp(
+  context: ClientManagerContext,
+  clientId: string,
+): Promise<ActionResult<{ followUp: ClientFollowUp | null }>> {
+  const [{ data: row, error }, ownersResult] = await Promise.all([
+    context.admin
+      .from('client_follow_ups')
+      .select('*')
+      .eq('organization_id', context.orgId)
+      .eq('client_id', clientId)
+      .eq('status', 'open')
+      .order('due_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+    loadFollowUpOwners(context),
+  ]);
+  if (error) {
+    logReadFailure('loadNextFollowUp: follow-up read failed', error);
+    return { success: false, error: 'follow_ups_load_failed' };
+  }
+  if (!ownersResult.success) return ownersResult;
+  return {
+    success: true,
+    followUp: row && toClientFollowUp(row, ownersResult.owners, null),
   };
 }

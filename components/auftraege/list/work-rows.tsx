@@ -19,7 +19,6 @@ import {
 } from '@/lib/jobs/types';
 import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
 import { memoPropsEqual, sameFields } from '@/lib/ui/memo-equality';
-import { formatBerlin, formatBerlinTime, formatGermanDate } from '@/lib/utils';
 import { TrafficLight } from '../project-detail/project-detail-status';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
@@ -31,6 +30,7 @@ import type {
 } from './unified-auftraege-row-cells';
 import { JOB_ROW_CONTENT_CHECKS, PROJECT_ROW_CONTENT_CHECKS } from './unified-auftraege-row-memo';
 import { useAuftraegeRowSettings } from './use-auftraege-row-settings';
+import { workDate } from './work-date';
 
 /** One list for every row without people, so its memo holds. */
 const NOBODY: string[] = [];
@@ -45,23 +45,6 @@ type SharedRowProps = {
 /** Finished work waits for no date and nobody, so its row does not say that they are missing. */
 function isDone(record: Job | ProjectWithDetails, isArchive: boolean) {
   return isArchive || ('jobNumber' in record && record.status === 'fertig');
-}
-
-/** When somebody comes next, else the planned date. Only `open` work may say that it has neither. */
-function workDate(record: Job | ProjectWithDetails, visit: NextJobVisit | undefined, open: boolean) {
-  if (visit)
-    return {
-      dateLabel: 'Nächster Einsatz',
-      date: formatBerlin(visit.date, 'weekdayDayMonth'),
-      ...(visit.startAt &&
-        visit.endAt && { time: `${formatBerlinTime(visit.startAt)}–${formatBerlinTime(visit.endAt)}` }),
-    };
-  const job = 'jobNumber' in record;
-  const start = job ? record.plannedDate : record.plannedStartDate;
-  const end = !job && record.plannedEndDate ? `– ${formatGermanDate(record.plannedEndDate)}` : null;
-  const time = job ? record.plannedTime : end;
-  if (!start) return { date: end ?? (open ? null : '—') };
-  return { dateLabel: 'Geplant', date: formatGermanDate(start), ...(time && { time }) };
 }
 
 /** Two people by name, the rest as a number. Unfinished work says when it has nobody. */

@@ -71,6 +71,7 @@ const migratedReaders: Record<string, readonly string[]> = {
   ],
   'components/auftraege/shared/employee-multi-select.tsx': ['getAssignmentTeamOptions'],
   'components/auftraege/shared/site-contact-fields.tsx': ['getClientRelations'],
+  'components/kunden/customer-preview.tsx': ['getCustomerPreview'],
   'components/dokumente/attach-document-dialog.tsx': ['getAttachableDocuments'],
   'components/inventar/use-job-material-dialog.ts': [
     'getInventoryPickerPage',

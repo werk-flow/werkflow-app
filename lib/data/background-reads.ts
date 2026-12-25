@@ -13,6 +13,7 @@ import { getAttentionOverview } from '@/lib/attention/actions';
 import { getAbsenceAffectedVisits } from '@/lib/calendar/actions';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 import { getClientRelations } from '@/lib/clients/actions';
+import { getCustomerPreview } from '@/lib/clients/preview-read';
 import { getDispatchOverview, getJobDispatchCards, previewDispatchReadiness } from '@/lib/dispatch/actions';
 import { attachableDocumentsInputSchema } from '@/lib/documents/action-schemas';
 import {
@@ -352,6 +353,10 @@ export const BACKGROUND_READS = {
   ),
   'client-relations': defineRead(z.object({ clientId: uuidSchema }), (input) =>
     getClientRelations(input.clientId),
+  ),
+  // The customer list's preview of the selected row; a switched organization refuses the stale read.
+  'customer-preview': defineRead(z.object({ organizationId: uuidSchema, clientId: uuidSchema }), (input) =>
+    getCustomerPreview(input.clientId),
   ),
   // The Rechnungsempfänger an Einsatzort records, the recipient forms' one-click choice.
   'site-billing-recipient': defineRead(z.object({ siteId: uuidSchema }), (input) =>

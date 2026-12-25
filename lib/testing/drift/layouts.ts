@@ -106,7 +106,11 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
       components: { ...listControls, results: ['list-row', 'dropdown-menu-trigger'] },
     },
     1280: customerDesktop,
-    1920: customerDesktop,
+    1920: {
+      ...customerDesktop,
+      detailBeside: ['tabs', 'results'],
+      components: { ...listControls, detail: ['button'] },
+    },
   },
   // The company's customer has an open follow-up, so the next step opens the middle.
   'admin-kunde': {

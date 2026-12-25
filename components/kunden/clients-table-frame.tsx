@@ -1,6 +1,6 @@
 'use client';
 
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -25,8 +25,10 @@ type Content = ComponentProps<typeof ListContentFrame<CustomerListView>>;
 export function CustomerResults({
   tabs,
   search,
+  detail,
   ...content
 }: Pick<Content, 'results' | 'resetKey'> & {
+  detail: ReactElement | undefined;
   pagination?: Content['pagination'];
   tabs: { loading: true } | { value: CustomerListView; onChange: (value: CustomerListView) => void };
   search:
@@ -43,6 +45,7 @@ export function CustomerResults({
         ...search,
       }}
       {...content}
+      {...(detail && { detail })}
     />
   );
 }

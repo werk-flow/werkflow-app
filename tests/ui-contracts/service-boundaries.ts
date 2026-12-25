@@ -52,11 +52,11 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
-      // The clock contract intercepts this GET at Playwright's network boundary.
+      // The customer list and its preview answer these GETs at Playwright's network boundary.
       if (
         window.uiContractFixture === 'customer' &&
         typeof input === 'string' &&
-        input.startsWith('/api/customer-page?') &&
+        /^\/api\/(?:customer-page|background-read)\?/.test(input) &&
         (init?.method ?? 'GET') === 'GET'
       ) {
         return browserFetch(input, init);

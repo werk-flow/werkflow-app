@@ -115,12 +115,7 @@ export async function getCustomerRelationshipBundle(
   if (!ownersResult.success) return ownersResult;
   if (!timelineResult.success) return timelineResult;
   if (!communicationResult.success) return communicationResult;
-  const followUpsResult = await loadFollowUps(
-    auth.context,
-    clientId,
-    ownersResult.owners,
-    ownersResult.managerUserIds,
-  );
+  const followUpsResult = await loadFollowUps(auth.context, clientId, ownersResult.owners);
   if (!followUpsResult.success) return followUpsResult;
   return {
     success: true,
@@ -177,16 +172,7 @@ export async function createCustomerFollowUp(
   if (!ownersResult.success || !sourceResult.success) {
     return { success: false, error: 'reload_failed' };
   }
-  const owner = ownersResult.owners.find((candidate) => candidate.userId === data.owner_user_id);
-  return {
-    success: true,
-    data: toClientFollowUp(
-      data,
-      owner?.name ?? 'Ehemalige Zuständigkeit',
-      ownersResult.managerUserIds.has(data.owner_user_id),
-      sourceResult.source,
-    ),
-  };
+  return { success: true, data: toClientFollowUp(data, ownersResult.owners, sourceResult.source) };
 }
 
 export async function updateCustomerFollowUp(

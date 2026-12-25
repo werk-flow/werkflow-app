@@ -2,7 +2,6 @@
 
 import { Check, Pencil, Plus, X } from 'lucide-react';
 import { Section } from '@/components/shared/section';
-import { Marker } from '@/components/ui/marker';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -10,6 +9,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { TextLink } from '@/components/ui/text-link';
 import { isFollowUpOverdue } from '@/lib/customer-relationships/resolution';
 import type { ClientFollowUp } from '@/lib/customer-relationships/types';
+import { FollowUpMarkers, followUpDueText } from './follow-up-parts';
 import { FOLLOW_UP_LIST_ID } from './use-follow-up-editor';
 import { cn, formatBerlinDateTime } from '@/lib/utils';
 
@@ -60,21 +60,6 @@ export function FollowUpsSection(props: FollowUpsSectionProps) {
       }}
     />
   );
-}
-
-/** The signs a follow-up carries wherever it stands: late, or without a person who can do it. */
-export function FollowUpMarkers({ followUp }: { followUp: ClientFollowUp }) {
-  return (
-    <>
-      {isFollowUpOverdue(followUp.dueAt, followUp.status) && <Marker name="overdue">Überfällig</Marker>}
-      {!followUp.ownerIsActiveManager && <Marker family="waiting">Neu zuweisen</Marker>}
-    </>
-  );
-}
-
-/** „Anna Büro · fällig 10.12.2026, 16:00“ */
-export function followUpDueText(followUp: ClientFollowUp): string {
-  return `${followUp.ownerName} · fällig ${formatBerlinDateTime(followUp.dueAt)}`;
 }
 
 function renderFollowUps({

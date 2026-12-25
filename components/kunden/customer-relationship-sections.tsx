@@ -11,7 +11,8 @@ import type { ClientContact } from '@/lib/clients/types';
 import { CommunicationPreferencesSection } from './communication-preferences-section';
 import { CustomerFollowUpDialog } from './customer-follow-up-dialog';
 import { CustomerTimelineSection } from './customer-timeline-section';
-import { FollowUpMarkers, FollowUpsSection, followUpDueText } from './follow-ups-section';
+import { FollowUpMarkers, followUpDueText } from './follow-up-parts';
+import { FollowUpsSection } from './follow-ups-section';
 import { useCustomerTimeline } from './use-customer-timeline';
 import { useFollowUpEditor } from './use-follow-up-editor';
 

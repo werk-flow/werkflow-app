@@ -227,6 +227,7 @@ mock.module('@/lib/inventory/supplier-catalog-search', () => ({
   searchSupplierCatalog: seam('supplier-catalog-search'),
 }));
 mock.module('@/lib/clients/actions', () => ({ getClientRelations: seam('client-relations') }));
+mock.module('@/lib/clients/preview-read', () => ({ getCustomerPreview: seam('customer-preview') }));
 mock.module('@/lib/documents/actions', () => ({
   getAttachableDocuments: seam('attachable-documents'),
   getMaintenanceCoverageDocuments: seam('maintenance-coverage-documents'),
@@ -522,6 +523,7 @@ const inputs: Record<string, unknown> = {
   'work-template-preview': { versionId: jobId, targetType: 'job', jobId },
   'approved-artifact-actions': { targetType: 'job', targetId: jobId },
   'client-relations': { clientId: jobId },
+  'customer-preview': { organizationId, clientId: jobId },
   'site-billing-recipient': { siteId: jobId },
   'attachable-documents': { targetType: 'job', targetId: jobId, searchQuery: 'Plan', category: 'all' },
   'inventory-picker-page': { search: '', exactItemId: jobId },
@@ -605,6 +607,7 @@ const readerArguments: Record<string, unknown> = {
   'published-work-templates': 'project',
   'assignment-team-options': undefined,
   'client-relations': jobId,
+  'customer-preview': jobId,
   'site-billing-recipient': jobId,
   'inventory-picker-page': ['', jobId],
   'job-inventory-picker-options': [jobId, 'Rohr', jobId],

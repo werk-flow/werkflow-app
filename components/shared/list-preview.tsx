@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 /**
@@ -8,7 +8,7 @@ import { useMediaQuery } from '@/hooks/use-media-query';
  * A row that leaves hands over to the one that takes its place, the last one to the row before it. A new
  * `scope` (tab, filter, search and page in one string) starts at the first row.
  */
-function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, scope: string) {
+export function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, scope: string) {
   const [selection, select] = useState<{ scope: string; id: string | undefined; index: number }>({
     scope,
     id: undefined,
@@ -21,7 +21,8 @@ function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, scope: str
   const id = current === undefined ? undefined : keyOf(current);
   if (selection.scope !== scope || selection.id !== id || selection.index !== index)
     select({ scope, id, index });
-  return { current, choose: (next: string) => select((last) => ({ ...last, id: next })) };
+  const choose = useCallback((next: string) => select((last) => ({ ...last, id: next })), []);
+  return { current, choose };
 }
 
 /** The preview beside a list, chosen by focus, click or hover; `useKeptRow` says which row it keeps. */

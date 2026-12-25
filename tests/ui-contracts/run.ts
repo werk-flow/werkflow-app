@@ -324,13 +324,18 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             });
             // The sidebar fit contract renders the real app shell outside a Next.js app. The shell only carries the
             // delegation dialog's loader, and no contract opens that dialog, so its server actions stay out.
+            // The customer list loads its preview the same way.
             builder.onResolve(
               {
                 filter:
                   /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay|@\/components\/settings\/responsibility-delegation-lazy-dialog)$/,
               },
               (args) => {
-                if (/components\/sidebar\/(app-shell|phone-tab-bar)\.tsx$/.test(args.importer))
+                if (
+                  /(sidebar\/(app-shell|phone-tab-bar)|kunden\/use-customer-preview)\.tsx$/.test(
+                    args.importer,
+                  )
+                )
                   return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
               },
             );
@@ -346,6 +351,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('parkplatz-panel.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
+                args.importer.endsWith('customer-preview.tsx') ||
                 args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
                 args.importer.endsWith('record-actions.tsx') ||
@@ -689,7 +695,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, (args) => ({
-              path: args.importer.endsWith('use-maintenance-billing.ts')
+              path: /(?:use-maintenance-billing\.ts|customer-preview\.tsx)$/.test(args.importer)
                 ? join(repository, 'lib/data/background-read-client.ts')
                 : join(import.meta.dir, 'background-read-boundaries.ts'),
             }));

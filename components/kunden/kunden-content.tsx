@@ -20,6 +20,7 @@ import { CUSTOMER_PRIMARY, CustomerResults } from './clients-table-frame';
 import { ClientsEmptyState, ClientsTable } from './clients-table';
 import { clientCreations, CreateClientDialog } from './create-client-dialog';
 import { CLIENT_PLACEMENT } from './list-placements';
+import { useCustomerPreview, type RowPreview } from './use-customer-preview';
 import type { ClientRowActions } from './client-actions-menu';
 import {
   CLIENT_RESTORE_ERROR_MESSAGES,
@@ -50,6 +51,20 @@ interface KundenContentProps {
 const getClientId = (client: CustomerListItem) => client.id;
 // The server orders by name; the optimistic row lands where the real one will.
 
+/** Keeps the editor and the last good rows on a failed refresh, never across queries or scopes. */
+function useKeptPage(key: string, snapshot: KundenContentProps['snapshot']) {
+  const initial = { key, source: snapshot, ...snapshot, refreshFailed: false };
+  const [current, setCurrent] = useState(initial);
+  if (current.key !== key || (!current.clients && snapshot.clients)) setCurrent(initial);
+  else if (!snapshot.clients && current.source !== snapshot)
+    setCurrent({ ...current, source: snapshot, refreshFailed: true });
+  return {
+    ...current,
+    commit: (page: { clients: CustomerListItem[]; total: number }) =>
+      setCurrent({ ...current, ...page, refreshFailed: false }),
+  };
+}
+
 /**
  * The tabs, the search and the pager outlive the keyed rows below. Each
  * committed view, page or search remounts the rows so live and optimistic
@@ -73,14 +88,8 @@ export function KundenContent(props: KundenContentProps) {
     navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
   };
   const key = `${scopeKey}:${view}:${page}:${searchQuery}`;
-  // Keep the editor and the last good rows on a failed refresh, never across queries or scopes.
-  const { snapshot } = props;
-  const initial = { key, source: snapshot, ...snapshot, refreshFailed: false };
-  const [current, setCurrent] = useState(initial);
-  if (current.key !== key || (!current.clients && snapshot.clients)) setCurrent(initial);
-  else if (!snapshot.clients && current.source !== snapshot)
-    setCurrent({ ...current, source: snapshot, refreshFailed: true });
-  const { clients, total } = current;
+  const { clients, total, refreshFailed, commit } = useKeptPage(key, props.snapshot);
+  const preview = useCustomerPreview(clients, key);
   return (
     <KundenFrame
       summary={
@@ -100,6 +109,7 @@ export function KundenContent(props: KundenContentProps) {
           ...(clients && { onRefresh: async () => replaceRows.current?.() }),
         }}
         resetKey={key}
+        detail={preview.detail}
         results={
           clients
             ? {
@@ -109,9 +119,10 @@ export function KundenContent(props: KundenContentProps) {
                     data={{
                       ...props,
                       clients,
-                      onCommit: (next) => setCurrent({ ...current, total: next, refreshFailed: false }),
-                      refreshFailed: current.refreshFailed,
+                      onCommit: commit,
+                      refreshFailed,
                     }}
+                    preview={preview.rows}
                     replaceRows={replaceRows}
                     onResetSearch={() => onChange('')}
                   />
@@ -137,7 +148,7 @@ export function KundenContent(props: KundenContentProps) {
 
 type LoadedProps = KundenContentProps & {
   clients: CustomerListItem[];
-  onCommit: (total: number) => void;
+  onCommit: (page: { clients: CustomerListItem[]; total: number }) => void;
   refreshFailed: boolean;
 };
 
@@ -167,7 +178,7 @@ function useKundenLivePage({
       return {
         ok: true,
         data: { clients: data.clients, settledCreations },
-        onCommit: () => onCommit(data.total),
+        onCommit: () => onCommit({ clients: data.clients, total: data.total }),
       };
     },
   });
@@ -347,10 +358,12 @@ export function KundenFrame({ children, summary }: { children: ReactNode; summar
 
 function KundenList({
   data,
+  preview,
   replaceRows,
   onResetSearch,
 }: {
   data: LoadedProps;
+  preview: RowPreview | undefined;
   /** The refresh button outlives these rows; it reads through the instance on screen. */
   replaceRows: RefObject<LiveViewState<KundenLivePage>['replace'] | null>;
   onResetSearch: () => void;
@@ -389,7 +402,14 @@ function KundenList({
         notice="Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut."
       >
         {filteredRows.length ? (
-          <ClientsTable rows={filteredRows} isBusy={isBusy} actions={rowActions.actions} />
+          <ClientsTable
+            rows={filteredRows}
+            isBusy={isBusy}
+            actions={rowActions.actions}
+            previewedId={preview?.currentId}
+            onPreview={preview?.open}
+            previewOpener={preview?.opener}
+          />
         ) : (
           <ClientsEmptyState
             isArchivedView={view === 'archiviert'}

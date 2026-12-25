@@ -32,8 +32,6 @@ function ClientContactRow({
   isCheckingContact,
   onEditContact,
 }: ClientContactRowProps) {
-  // Each press checks the contact's preference first.
-  const link = { contactId: contact.id, contactName: contact.name, onRequestContact };
   return (
     <li className="grid gap-1">
       <FactName
@@ -44,6 +42,21 @@ function ClientContactRow({
       >
         <InlinePending active={isCheckingContact(contact.id)} label="Kontaktvorgaben werden geprüft" />
       </FactName>
+      <ContactLines contact={contact} site={site} onRequestContact={onRequestContact} />
+    </li>
+  );
+}
+
+/** What a contact is to the customer and how to reach it. */
+export function ContactLines({
+  contact,
+  site,
+  onRequestContact,
+}: Pick<ClientContactRowProps, 'contact' | 'site' | 'onRequestContact'>) {
+  // Each press checks the contact's preference first.
+  const link = { contactId: contact.id, contactName: contact.name, onRequestContact };
+  return (
+    <>
       <FactWords
         words={[
           contact.isPrimary && 'Hauptkontakt',
@@ -63,7 +76,7 @@ function ClientContactRow({
         </FactLine>
       )}
       {contact.notes && <FactWords words={[contact.notes]} />}
-    </li>
+    </>
   );
 }
 

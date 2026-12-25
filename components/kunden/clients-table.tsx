@@ -1,6 +1,6 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ListPageRows } from '@/components/shared/list-page';
@@ -9,6 +9,7 @@ import { PageActionButton } from '@/components/shared/page-action';
 import { EmptyState, type EmptyStateProps } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { PendingRow } from '@/components/ui/pending-row';
+import { PlainButton } from '@/components/ui/plain-button';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
@@ -16,6 +17,7 @@ import type { OptimisticListItem } from '@/hooks/use-optimistic-list';
 import type { CustomerListItem } from '@/lib/clients/list-page';
 import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
+import { cn } from '@/lib/utils';
 import { ClientActionsMenu, type ClientRowActions } from './client-actions-menu';
 import { CLIENT_COLUMNS } from './clients-table-frame';
 import { CustomerMatchedSites } from './customer-matched-sites';
@@ -24,31 +26,73 @@ interface ClientsTableProps {
   rows: OptimisticListItem<CustomerListItem>[];
   isBusy: (clientId: string) => boolean;
   actions: ClientRowActions;
+  /** The customer beside the list. */
+  previewedId?: string | undefined;
+  /** Shows a customer beside the list; absent where the screen has no room for it. */
+  onPreview?: ((clientId: string) => void) | undefined;
+  /** The previewed row's button. */
+  previewOpener?: Ref<HTMLButtonElement> | undefined;
 }
 
 function customerIdentity(client: Client) {
   return [client.customerNumber, client.address].filter(Boolean).join(' · ');
 }
 
+/** The number and address under the name. Where the list has a preview, the line opens it. */
+function IdentityLine({
+  client,
+  previewed,
+  onPreview,
+  previewOpener,
+}: Pick<ClientsTableProps, 'onPreview' | 'previewOpener'> & {
+  client: CustomerListItem;
+  previewed: boolean;
+}) {
+  const identity = customerIdentity(client);
+  const look = 'truncate text-xs text-muted-foreground';
+  if (onPreview)
+    return (
+      <PlainButton
+        ref={previewed ? (previewOpener ?? null) : null}
+        aria-label={`Vorschau: ${[client.name, identity].filter(Boolean).join(', ')}`}
+        aria-pressed={previewed}
+        title={identity}
+        className={cn('block w-full text-left', look)}
+        onClick={(event) => {
+          event.stopPropagation();
+          onPreview(client.id);
+        }}
+      >
+        {identity || '—'}
+      </PlainButton>
+    );
+  if (!identity) return null;
+  return (
+    <div title={identity} className={look}>
+      {identity}
+    </div>
+  );
+}
+
 function ClientTableRow({
   client,
   isBusy,
   actions,
-}: {
-  client: CustomerListItem;
-  isBusy: boolean;
-  actions: ClientRowActions;
-}) {
+  previewedId,
+  onPreview,
+  previewOpener,
+}: Omit<ClientsTableProps, 'rows' | 'isBusy'> & { client: CustomerListItem; isBusy: boolean }) {
   const router = useRouter();
   const href = `/kunden/${client.id}`;
-  const identity = customerIdentity(client);
   const matched = Boolean(client.matchedSites?.length);
+  const previewed = previewedId === client.id;
   return (
     <>
       <TableRow
         interactive
+        open={previewed}
         className={matched ? 'group border-0' : 'group'}
-        onClick={() => router.push(href)}
+        onClick={() => (onPreview ? onPreview(client.id) : router.push(href))}
         {...rowIntentPrefetch(() => router.prefetch(href))}
       >
         <TableCell identity>
@@ -63,11 +107,12 @@ function ClientTableRow({
             </Link>
             {isBusy && <InlinePending active />}
           </div>
-          {identity && (
-            <div title={identity} className="truncate text-xs text-muted-foreground">
-              {identity}
-            </div>
-          )}
+          <IdentityLine
+            client={client}
+            previewed={previewed}
+            onPreview={onPreview}
+            previewOpener={previewOpener}
+          />
         </TableCell>
         <TableCell className="text-muted-foreground">{CLIENT_TYPE_LABELS[client.clientType]}</TableCell>
         <TableCell className="wrap-anywhere">
@@ -98,7 +143,12 @@ function ClientTableRow({
 }
 
 // Search keystrokes leave the rows alone until a read, a pending write or the busy ids change.
-export const ClientsTable = memo(function ClientsTable({ rows, isBusy, actions }: ClientsTableProps) {
+export const ClientsTable = memo(function ClientsTable({
+  rows,
+  isBusy,
+  actions,
+  ...preview
+}: ClientsTableProps) {
   return (
     <>
       <ListPageRows composed>
@@ -162,6 +212,7 @@ export const ClientsTable = memo(function ClientsTable({ rows, isBusy, actions }
                   client={client}
                   isBusy={isBusy(client.id)}
                   actions={actions}
+                  {...preview}
                 />
               ),
             )}
