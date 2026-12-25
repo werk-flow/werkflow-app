@@ -973,6 +973,17 @@ for (const width of [375, 1280]) {
     await duration.blur();
     await expect(duration).toHaveValue('2,5');
     await expect(duration).toHaveAttribute('data-minutes', '150');
+    const frame = duration.locator('..');
+    const frameWidth = await frame.evaluate((node) => node.clientWidth);
+    const edits = (await duration.getAttribute('data-edits')) ?? '';
+    await frame.click({ position: { x: frameWidth - 8, y: 8 } });
+    await expect(duration, 'the free end of the frame leads into the number').toBeFocused();
+    await duration.blur();
+    await expect(duration, 'leaving the field untouched is no edit').toHaveAttribute('data-edits', edits);
+    await frame.click({ position: { x: frameWidth - 8, y: 8 } });
+    await page.keyboard.type('5');
+    await expect(duration).toHaveValue('2,55');
+    await duration.fill('2,5');
 
     const note = dialog.getByRole('tab', { name: 'Notiz' });
     await note.click();
@@ -1091,6 +1102,10 @@ test.describe('form dialog examples', () => {
         await body.evaluate((node) => node.scrollTo(0, 0));
         await title.fill('Heizung prüfen');
         await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));
+        expect(
+          await dialog.evaluate((node) => node.scrollHeight - node.clientHeight),
+          'only the fields scroll, never the frame with the title',
+        ).toBe(0);
         await expect(title).toHaveCSS('width', width === 375 ? '343px' : '880px');
         await capture('fields');
         const submit = dialog.getByRole('button', { name: 'Einsatz anlegen' });

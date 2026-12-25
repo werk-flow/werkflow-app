@@ -1,15 +1,7 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -46,56 +38,42 @@ export function CommunicationPreferenceDialog({
   onOpenChange,
   onSave,
 }: CommunicationPreferenceDialogProps) {
+  const field = { preferenceDraft, onDraftChange };
+  const fields = (
+    <>
+      <CommunicationPreferenceContactField contacts={contacts} {...field} />
+      <CommunicationPreferenceChannelStateFields {...field} />
+      <FormPair>
+        <CommunicationPreferencePurposeField {...field} />
+        <Field density="form" label="Quelle der Angabe" htmlFor="preference-source">
+          <Input
+            value={preferenceDraft.sourceNote ?? ''}
+            onChange={(event) => onDraftChange({ ...preferenceDraft, sourceNote: event.target.value })}
+            placeholder="z. B. ausdrückliche Angabe im Telefonat"
+          />
+        </Field>
+      </FormPair>
+    </>
+  );
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Kontaktpräferenz festhalten</DialogTitle>
-          <DialogDescription>
-            Die Vorgabe gilt für den gewählten Zweck und Kanal. Ansprechpartner-spezifische Angaben
-            überschreiben den Kundenstandard.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSave();
-          }}
-          noValidate
-          className="space-y-4"
-        >
-          <CommunicationPreferenceContactField
-            contacts={contacts}
-            preferenceDraft={preferenceDraft}
-            onDraftChange={onDraftChange}
-          />
-          <CommunicationPreferenceChannelStateFields
-            preferenceDraft={preferenceDraft}
-            onDraftChange={onDraftChange}
-          />
-          <CommunicationPreferencePurposeField
-            preferenceDraft={preferenceDraft}
-            onDraftChange={onDraftChange}
-          />
-          <Field label="Quelle der Angabe" htmlFor="preference-source">
-            <Input
-              value={preferenceDraft.sourceNote ?? ''}
-              onChange={(event) => onDraftChange({ ...preferenceDraft, sourceNote: event.target.value })}
-              placeholder="z. B. ausdrückliche Angabe im Telefonat"
-            />
-          </Field>
-          <ErrorText>{preferenceError}</ErrorText>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              Speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Kontaktpräferenz festhalten"
+      description="Die Vorgabe gilt für den gewählten Zweck und Kanal. Ansprechpartner-spezifische Angaben überschreiben den Kundenstandard."
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: onSave,
+          submit: { label: 'Speichern', pending: isPending },
+          error: preferenceError,
+          sections: [{ fields }],
+        },
+      }}
+    />
   );
 }
 
@@ -110,7 +88,7 @@ function CommunicationPreferenceContactField({
   onDraftChange,
 }: CommunicationPreferenceFieldProps & { contacts: ClientContact[] }) {
   return (
-    <Field label="Gilt für" htmlFor="preference-contact">
+    <Field density="form" label="Gilt für" htmlFor="preference-contact">
       <SearchableSelect
         options={contacts
           .filter((contact) => contact.isActive || contact.id === preferenceDraft.contactId)
@@ -135,8 +113,8 @@ function CommunicationPreferenceChannelStateFields({
   onDraftChange,
 }: CommunicationPreferenceFieldProps) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Kanal" htmlFor="preference-channel">
+    <FormPair>
+      <Field density="form" label="Kanal" htmlFor="preference-channel">
         <Select
           value={preferenceDraft.channel}
           onValueChange={(value) => {
@@ -155,7 +133,7 @@ function CommunicationPreferenceChannelStateFields({
           </SelectContent>
         </Select>
       </Field>
-      <Field label="Status" htmlFor="preference-state">
+      <Field density="form" label="Status" htmlFor="preference-state">
         <Select
           value={preferenceDraft.state}
           onValueChange={(value) => {
@@ -174,7 +152,7 @@ function CommunicationPreferenceChannelStateFields({
           </SelectContent>
         </Select>
       </Field>
-    </div>
+    </FormPair>
   );
 }
 
@@ -183,7 +161,7 @@ function CommunicationPreferencePurposeField({
   onDraftChange,
 }: CommunicationPreferenceFieldProps) {
   return (
-    <Field label="Zweck" htmlFor="preference-purpose">
+    <Field density="form" label="Zweck" htmlFor="preference-purpose">
       <Select
         value={preferenceDraft.purpose}
         onValueChange={(value) => {

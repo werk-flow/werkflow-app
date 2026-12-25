@@ -1,14 +1,24 @@
+import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
+import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import { getLocalDayStart } from '@werkflow/domain/berlin';
 import type { TimeCorrectionFact } from './types';
 
-// The shape of a shift and where a deletion may end it: the server decides by it
-// (merge-proposal.ts), and the dialog offers by it (entry-source.ts).
+// The shape of a shift, how long its time may stay open and where a deletion may end it: the server
+// decides by it (merge-proposal.ts, timeline-validation.ts), and the dialog offers by it (entry-source.ts).
 
 type Boundary = Pick<TimeCorrectionFact, 'entryType' | 'timestamp'>;
 
 /** Whether a boundary lies at a Berlin midnight. */
 export const atMidnight = ({ timestamp }: Pick<Boundary, 'timestamp'>): boolean =>
   Date.parse(timestamp) === getLocalDayStart(new Date(timestamp)).getTime();
+
+/**
+ * Whether proposed time from `open` to `close` is too long to stay open: more than 24 hours. Time
+ * inside one Berlin day never is, also on the 25-hour day of the autumn clock change.
+ */
+export const isOpenTooLong = (open: Boundary, close: Boundary): boolean =>
+  Date.parse(close.timestamp) - Date.parse(open.timestamp) > UNUSUALLY_LONG_SESSION_MS &&
+  entryBusinessDate(open) !== entryBusinessDate(close);
 
 /** A whole session: a clock-in, breaks that start and end inside it, and its clock-out. */
 export function isSession(facts: readonly Pick<Boundary, 'entryType'>[]): boolean {
