@@ -21732,34 +21732,34 @@ export type Database = {
     Views: {
       ordinary_documents: {
         Row: {
-          category: string | null;
+          category: string;
           copied_from_document_id: string | null;
-          created_at: string | null;
-          current_version_number: number | null;
+          created_at: string;
+          current_version_number: number;
           delete_reason: string | null;
           deleted_at: string | null;
           deleted_by: string | null;
-          display_name: string | null;
-          document_date: string | null;
+          display_name: string;
+          document_date: string;
           filed_at: string | null;
           filed_by: string | null;
           folder_id: string | null;
-          id: string | null;
-          metadata: Json | null;
+          id: string;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
-          organization_id: string | null;
-          original_file_name: string | null;
+          organization_id: string;
+          original_file_name: string;
           retention_class:
             | Database["public"]["Enums"]["document_retention_class"]
             | null;
           retention_ends_on: string | null;
-          size_bytes: number | null;
+          size_bytes: number;
           source_reference: string | null;
           source_system: string | null;
-          storage_bucket: string | null;
-          storage_path: string | null;
-          updated_at: string | null;
-          uploaded_by: string | null;
+          storage_bucket: string;
+          storage_path: string;
+          updated_at: string;
+          uploaded_by: string;
         };
         ComputedFields: never;
         Insert: {
