@@ -1,58 +1,78 @@
-'use client';
-
-import { FileText } from 'lucide-react';
 import Link from 'next/link';
 
-import { OffersCards } from '@/components/angebote/offers-list';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SectionTitle } from '@/components/shared/section-title';
+import { OfferStatusBadge } from '@/components/angebote/offers-list';
+import { RecordRow } from '@/components/shared/record-rows';
+import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
 import { TextLink } from '@/components/ui/text-link';
 import type { OfferPage } from '@/lib/offers/list-page';
-
-interface ClientOffersProps {
-  clientId: string;
-  offers: OfferPage | null;
-}
+import { formatGermanDate } from '@/lib/utils';
 
 /**
  * The customer's newest offers. When it has more, the link opens the offer
  * list filtered to this customer, so none is hidden.
  */
-export function ClientOffersSection(props: ClientOffersProps) {
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <FileText className="size-4 text-muted-foreground" />
-        <SectionTitle>Angebote</SectionTitle>
-      </div>
-      {renderOffers(props)}
-    </div>
-  );
-}
-
-function renderOffers({ clientId, offers }: ClientOffersProps) {
-  if (!offers) return <RegionLoadError title="Die Angebote dieses Kunden konnten nicht geladen werden" />;
-  if (offers.entries.length === 0) {
+export function ClientOffersSection({ clientId, offers }: { clientId: string; offers: OfferPage | null }) {
+  if (!offers || offers.entries.length === 0)
     return (
-      <EmptyState
-        title="Noch keine Angebote"
-        reason="Für diesen Kunden gibt es noch kein Angebot. Beim Anlegen wählst du ihn aus."
-        action={
-          <Button variant="outline" asChild>
-            <Link href="/angebote">Zu den Angeboten</Link>
-          </Button>
+      <Section
+        title="Angebote"
+        state={
+          offers
+            ? {
+                kind: 'empty',
+                empty: {
+                  title: 'Noch keine Angebote',
+                  reason: 'Für diesen Kunden gibt es noch kein Angebot. Beim Anlegen wählst du ihn aus.',
+                  action: (
+                    <Button variant="outline" asChild>
+                      <Link href="/angebote">Zu den Angeboten</Link>
+                    </Button>
+                  ),
+                },
+              }
+            : { kind: 'failed', message: 'Die Angebote dieses Kunden konnten nicht geladen werden' }
         }
       />
     );
-  }
   return (
-    <>
-      <OffersCards entries={offers.entries} />
+    <Section
+      title="Angebote"
+      count={offers.total}
+      state={{ kind: 'ready', content: renderOffers(clientId, offers) }}
+    />
+  );
+}
+
+function renderOffers(clientId: string, offers: OfferPage) {
+  return (
+    <div className="grid justify-items-start gap-3">
+      <div className="w-full divide-y border-y">
+        {offers.entries.map((entry) => (
+          <RecordRow
+            key={entry.id}
+            kind="file"
+            icon="offer"
+            title={entry.title}
+            meta={[
+              entry.offerNumber,
+              `gültig bis ${formatGermanDate(entry.validUntil)}`,
+              entry.recipientName && `Rechnung an ${entry.recipientName}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            status={<OfferStatusBadge status={entry.status} validUntil={entry.validUntil} />}
+            link={{
+              href: `/angebote/${entry.id}`,
+              prefetch: false,
+              'aria-label': `Angebot öffnen: ${entry.offerNumber} ${entry.title}`,
+            }}
+          />
+        ))}
+      </div>
       {offers.total > offers.entries.length && (
         <TextLink href={`/angebote?kunde=${clientId}`}>Alle {offers.total} Angebote anzeigen</TextLink>
       )}
-    </>
+    </div>
   );
 }

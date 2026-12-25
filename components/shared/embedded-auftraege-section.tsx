@@ -72,7 +72,7 @@ function buildCreateControls({
 
   const label = hideProjectCreation ? 'Auftrag erstellen' : 'Erstellen';
   const createButton = isAdminOrManager ? (
-    <Button size="sm" className="gap-1.5" onClick={() => setCreateDialogOpen(true)}>
+    <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setCreateDialogOpen(true)}>
       <Plus className="size-3.5" />
       <span className="sr-only sm:not-sr-only">{label}</span>
     </Button>
