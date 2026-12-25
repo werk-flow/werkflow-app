@@ -61,7 +61,7 @@ import {
   visibleVersionBadge,
   weeklyScheduleText,
 } from '../../golden/support/steps/personnel';
-import { typeIntoDatePicker, visibleText } from '../../golden/support/steps/shared';
+import { expectGone, typeIntoDatePicker, visibleText } from '../../golden/support/steps/shared';
 import { createOwnManualTimeEntry } from '../../golden/support/steps/time-entries';
 import { showCalendarMonth } from '../../golden/support/steps/calendar';
 import {
@@ -315,7 +315,7 @@ test.describe('Wave 1 Audit A3 Personal @AUDIT-W1-A3', () => {
     await expect(visibleText(adminPage, employeeNumber)).toBeVisible();
   });
 
-  test('A3-R01: Alle Personalzeilen zeigen Beschäftigungs- und Zugangsstatus vollständig', async ({
+  test('A3-R01: Personalzeilen zeigen Beschäftigungs- und Zugangsstatus, Mitgliederzeilen nur Abweichungen', async ({
     adminPage,
     world,
   }) => {
@@ -335,9 +335,11 @@ test.describe('Wave 1 Audit A3 Personal @AUDIT-W1-A3', () => {
     await expect(plannedRow.getByText(EMPLOYMENT_STATE_LABELS.geplant, { exact: true })).toBeVisible();
     await expect(plannedRow.getByText(ACCESS_STATE_LABELS.ohne_zugang, { exact: true })).toBeVisible();
 
+    // A member's row names only an unusual employment state (member-status-visibility.test.tsx).
     const activeRow = personnelListRow(adminPage, activeName);
-    await expect(activeRow.getByText(EMPLOYMENT_STATE_LABELS.aktiv, { exact: true })).toBeVisible();
-    await expect(activeRow.getByText(ACCESS_STATE_LABELS.mit_zugang, { exact: true })).toBeVisible();
+    await expect(activeRow).toBeVisible();
+    await expectGone(activeRow.getByText(EMPLOYMENT_STATE_LABELS.aktiv, { exact: true }));
+    await expectGone(activeRow.getByText(ACCESS_STATE_LABELS.mit_zugang, { exact: true }));
 
     await adminPage.goto(`/mitarbeiter/${plannedRecordId}`);
     await sendInviteFromPersonnelRecord(adminPage, `delivered+a3-${world.runId}@resend.dev`, 'employee');

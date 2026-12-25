@@ -284,6 +284,7 @@ const EMPTY_OUTPUTS = {
   component_shards: '[]',
   selected_invoices: '',
   selected_devices: '',
+  text_only: 'false',
 };
 
 /**

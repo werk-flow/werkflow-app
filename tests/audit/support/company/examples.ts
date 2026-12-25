@@ -1,3 +1,4 @@
+import { WORK_OPENERS } from '../dialog-openers/work';
 import { customerRowActionsButton, customerRowEditItem } from '../../../golden/support/steps/customers';
 import { openMenuItem } from '../../../golden/support/steps/shared';
 import { payrollExportText } from '../../../golden/support/steps/time-periods';
@@ -7,6 +8,14 @@ import type { CompanyScreen } from './screens';
 
 // A second account or record of the same screen uses its existing layout and drift rules.
 const examples: readonly (CompanyScreen & { screenId: string })[] = [
+  {
+    id: 'dialog-auftrag-erstellen-buero',
+    screenId: 'dialog-auftrag-erstellen',
+    role: 'buero',
+    route: '/auftraege',
+    dialog: WORK_OPENERS['work.create'],
+    shows: ['Kunde und Ort', 'Auftrag anlegen'],
+  },
   {
     id: 'buero-kunden',
     screenId: 'admin-kunden',

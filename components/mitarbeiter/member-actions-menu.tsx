@@ -181,21 +181,23 @@ function MemberActionsDropdown({
           <ExternalLink className="size-4" />
           Details anzeigen
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
         {availableRoles.length > 0 && (
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <UserCog className="size-4" />
-              Rolle ändern
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {availableRoles.map((role) => (
-                <DropdownMenuItem key={role} onClick={() => onRoleSelect(role)}>
-                  {ROLE_LABELS[role]}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <UserCog className="size-4" />
+                Rolle ändern
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {availableRoles.map((role) => (
+                  <DropdownMenuItem key={role} onClick={() => onRoleSelect(role)}>
+                    {ROLE_LABELS[role]}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          </>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={onRemove}>

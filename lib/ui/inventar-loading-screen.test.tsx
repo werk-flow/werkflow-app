@@ -41,6 +41,10 @@ async function runFixture(): Promise<void> {
     );
     assert.ok(office.includes('Artikel anlegen'), `${deployment}: the office's other buttons stay`);
     const fieldWorker = loadingScreen(deployment, 'employee');
+    assert.ok(
+      fieldWorker.includes('Umlagern') && !office.includes('Umlagern'),
+      `${deployment}: only a field worker's screen waits for stock rows`,
+    );
     for (const words of [PRICES, 'Artikel anlegen', 'Lager anlegen', 'CSV importieren'])
       assert.ok(!fieldWorker.includes(words), `${deployment}: a field worker never gets „${words}“`);
   }

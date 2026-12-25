@@ -55,6 +55,9 @@ export const BOARD_DATES: Readonly<Record<string, string>> = Object.fromEntries(
   }),
 );
 
+/** The week's target of an ordinary week. */
+const WEEK_TARGET = 'Soll: 40 Std.';
+
 /** Clock-derived text and its constant stand-in, applied in this order. */
 const CLOCK_TEXT: readonly (readonly [string, string])[] = [
   [`Guten (Morgen|Tag|Abend)`, 'Guten Tag'],
@@ -75,6 +78,10 @@ const CLOCK_TEXT: readonly (readonly [string, string])[] = [
   ['\\b\\d{1,2}:\\d{2}:\\d{2}\\b', '08:00:00'],
   ['\\b\\d{1,2}:\\d{2}\\b', '08:00'],
   ['\\bKW\\s?\\d{1,2}\\b', WEEK.title],
+  // The week's target counts from the test people's entry, which is the run day.
+  ['^Soll: (\\d+ Std\\.( \\d+ Min\\.)?|\\d+ Min\\.)$', WEEK_TARGET],
+  // A year that stands alone in its text, as in „Urlaubsanspruch 2026“.
+  ['^20\\d{2}$', MONDAY.slice(0, 4)],
   [`\\bvor\\s(\\d+|einer|einem|wenigen)\\s(${UNITS})\\b`, 'vor 1 Minute'],
   [`\\bin\\s(\\d+|einer|einem)\\s(${UNITS})\\b`, 'in 1 Tag'],
   // A range of days, inside one month („12.–16.01.“) or across two („29.12.–02.01.“), once the patterns above made its end Monday.

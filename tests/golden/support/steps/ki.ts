@@ -69,8 +69,14 @@ export function kiFirstContact(page: Page): Locator {
   return page.getByText(KI_COPY.firstContact).filter({ visible: true });
 }
 
+/**
+ * The live composer. The loading page draws an inert one in its place (`KiComposerPlaceholder`), and `fill`
+ * ignores `inert`, so what a test typed there was gone before it pressed „Senden“.
+ */
 export function kiComposer(page: Page): Locator {
-  return page.getByRole('textbox', { name: KI_COPY.composer, exact: true });
+  return page
+    .getByRole('textbox', { name: KI_COPY.composer, exact: true })
+    .and(page.locator(':not([inert] *)'));
 }
 
 /**

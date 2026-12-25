@@ -10,6 +10,7 @@ import type { ActionFailure } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import { normalizeOrganizationName } from '@/lib/org/schemas';
 import type { AdminClient } from '@/lib/supabase/admin';
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { UpdateOrganizationSettingsResult } from './settings-actions';
 
 type OrganizationSettingsChange = {
@@ -46,18 +47,24 @@ export async function organizationSettingsConflict(
   admin: AdminClient,
   change: OrganizationSettingsChange,
 ): Promise<ActionFailure<'name_taken' | 'code_taken' | 'update_failed'> | null> {
-  const { data: siblingOrganizations, error: siblingOrganizationsError } = await admin
-    .from('organizations')
-    .select('id, name')
-    .eq('admin_id', change.userId)
-    .neq('id', change.organizationId);
+  const { data: siblingOrganizations, error: siblingOrganizationsError } = await readCompleteRows(
+    (from, to) =>
+      admin
+        .from('organizations')
+        .select('id, name')
+        .eq('admin_id', change.userId)
+        .neq('id', change.organizationId)
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
 
   if (siblingOrganizationsError) {
     logError('updateOrganizationSettings: duplicate name check failed', siblingOrganizationsError);
     return { success: false, error: 'update_failed' };
   }
 
-  const hasDuplicateName = (siblingOrganizations ?? []).some((sibling) =>
+  const hasDuplicateName = siblingOrganizations.some((sibling) =>
     isDuplicateName(sibling.name, change.normalizedName),
   );
 
