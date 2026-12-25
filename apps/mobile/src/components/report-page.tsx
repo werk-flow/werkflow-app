@@ -7,11 +7,11 @@ import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Heading, Text } from '@/components/ui/text';
 import { openJobOnWeb } from '@/components/web-pages';
-import { ARRIVED, CREATE_REPORT, ON_THIS_DEVICE, titleOf } from '@/report-messages';
+import { ARRIVED, CREATE_REPORT, jobLine, ON_THIS_DEVICE, titleOf } from '@/report-messages';
 import type { StoredReport } from '@/reports/report-store';
 import type { OpenReport } from '@/reports/reports';
 import { openingReport, startReport, useClock, useDay, usePack, useReports } from '@/session/phone-session';
-import { jobNumberLabel, NOT_ON_PHONE, NOT_YOURS, PACK_FAILED } from '@/visit-messages';
+import { NOT_ON_PHONE, NOT_YOURS, PACK_FAILED } from '@/visit-messages';
 import { takesWork } from '@/visit-states';
 
 /** Why no new report can start: neither the day nor a report on this phone names the job. */
@@ -50,9 +50,7 @@ export function ReportPage({ jobId, reports }: { jobId: string; reports: readonl
   const jobOf = (id: string) => day?.assignments.find((assignment) => assignment.jobId === id);
   const here = reports.filter((report) => report.jobId === jobId);
   const job = pack?.job ?? jobOf(jobId);
-  const jobLabel = job
-    ? jobNumberLabel(job.jobNumber)
-    : (here.find(({ form }) => form)?.form?.jobLabel ?? null);
+  const jobLabel = job ? jobLine(job) : (here.find(({ form }) => form)?.form?.jobLabel ?? null);
   const [written, setWritten] = useState<OpenReport | null>(() =>
     openingReport({ jobId, jobLabel, startedAt }),
   );

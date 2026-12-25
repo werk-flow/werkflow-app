@@ -28,7 +28,7 @@ name: Pictures Heute
 - tapOn: .*Pumpe getauscht.*
 - assertVisible:
     id: screen-arbeitsnachweis
-- assertVisible: Auftrag AUF-2026-1
+- assertVisible: AUF-2026-1 · Heizung warten
 - scrollUntilVisible:
     element: Löschen
     centerElement: true
@@ -55,4 +55,11 @@ name: Pictures Heute
 - scrollUntilVisible:
     element: Als Entwurf speichern
     timeout: 60000
+# The phone keeps the day with its visits again, so the next step's „Heizung warten“ is the visit.
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: .*Heizung warten, Familie .*
+    timeout: 60000
+- waitForAnimationToEnd

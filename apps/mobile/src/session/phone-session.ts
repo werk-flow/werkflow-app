@@ -149,6 +149,7 @@ export const {
   start: startReport,
   opening: openingReport,
   write: writeReport,
+  left: leftReport,
   finish: finishReport,
   open: openReport,
   resend: resendReport,

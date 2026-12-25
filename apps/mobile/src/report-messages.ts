@@ -111,6 +111,9 @@ export function deletionQuestion({ form, photos }: StoredReport): { title: strin
   };
 }
 
+/** „AUF-2026-1 · Heizung warten“, or the title alone. */
+export const jobLine = ({ jobNumber, title }: { jobNumber: string | null; title: string }): string =>
+  [jobNumber, title].filter(Boolean).join(' · ');
 export const titleOf = (title: string | undefined): string => title?.trim() || 'Ohne Titel';
 export const UNREADABLE_TITLE = 'Entwurf lässt sich nicht öffnen';
 /** Of a report that cannot be read, so nobody knows the job's name. */

@@ -55,6 +55,7 @@ import {
   addReportPhotos,
   deleteReport,
   finishReport,
+  leftReport,
   saveReportPhotos,
   writeReport,
 } from '@/session/phone-session';
@@ -169,7 +170,7 @@ export function ReportEditor({
   report: OpenReport;
   /** The same report as the phone's store holds it; null before its first change. */
   stored: StoredReport | null;
-  /** Its job, when it is one of today's. */
+  /** Its job, when it is one of today's: its instructions can be chosen. */
   job: FieldSyncTodayAssignment | null;
   close: () => void;
 }) {
@@ -184,6 +185,7 @@ export function ReportEditor({
   const [adding, setAdding] = useState(false);
   const [inputs] = useState<FieldHandles>(() => new Map());
 
+  useEffect(() => () => void leftReport(), []);
   const store = async (next: ReportForm) => setFailed(!(await writeReport({ ...report, form: next })));
   const change = (part: Partial<ReportForm>) => {
     const next = { ...latest.current, ...part };
@@ -228,7 +230,8 @@ export function ReportEditor({
     if (saved) close();
   };
   const remove = async () => {
-    if (!stored || !(await confirmDeletion(deletionQuestion(stored)))) return;
+    // The list does not have the last letters yet.
+    if (!stored || !(await confirmDeletion(deletionQuestion({ ...stored, form: latest.current })))) return;
     setBusy(true);
     const deleted = await deleteReport(report.reportId);
     setBusy(false);
@@ -241,9 +244,7 @@ export function ReportEditor({
     <View style={styles.form}>
       <View style={styles.title}>
         <Heading size="page">{CREATE_REPORT}</Heading>
-        <Text tone="quiet">
-          {job ? [job.jobNumber, job.title].filter(Boolean).join(' · ') : report.form.jobLabel}
-        </Text>
+        <Text tone="quiet">{form.jobLabel}</Text>
       </View>
       <ChoiceField
         label={KIND}

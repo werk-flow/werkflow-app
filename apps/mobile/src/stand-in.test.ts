@@ -232,7 +232,7 @@ test('a report with a photo arrives once, and the flow can count it', async () =
   const arrived = async () => (await fetch(`${supabaseOf('test').url}/stand-in/reports`)).json();
   const report = reports.start({
     jobId: 'c0000000-0000-4000-8000-000000000001',
-    jobLabel: 'Auftrag AUF-2026-1',
+    jobLabel: 'AUF-2026-1 · Heizung warten',
     startedAt: null,
   });
   if (!report) throw new Error('Nobody is signed in.');

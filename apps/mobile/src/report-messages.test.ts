@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { deletionQuestion, needsPerson, photoStopped, reportView } from './report-messages';
+import { deletionQuestion, jobLine, needsPerson, photoStopped, reportView } from './report-messages';
 import { newReportForm } from './reports/report-form';
 import { NO_ACCESS, PAST_LIMIT, REFERENCE_GONE, type StoredReport } from './reports/report-store';
 
@@ -19,6 +19,11 @@ const report = (state: string, reason: string | null = null, photos: string[] = 
     state: at,
     reason: null,
   })),
+});
+
+test('a job is its number and its title, or its title alone', () => {
+  expect(jobLine({ jobNumber: 'AUF-2026-1', title: 'Heizung warten' })).toBe('AUF-2026-1 · Heizung warten');
+  expect(jobLine({ jobNumber: null, title: 'Heizung warten' })).toBe('Heizung warten');
 });
 
 test('only a report whose person can act offers a step, and none that the store would refuse', () => {

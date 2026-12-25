@@ -130,6 +130,8 @@ export function createReports({
     }
   });
 
+  const isListed = (id: string): boolean => state.reports?.some(({ reportId }) => reportId === id) ?? false;
+
   /** The newest text of each report that is not stored yet. Letters come faster than the store takes them. */
   const unwritten = new Map<string, OpenReport>();
   let writing: Promise<boolean> | null = null;
@@ -137,13 +139,17 @@ export function createReports({
   const deleted = new Set<string>();
   async function drain(): Promise<boolean> {
     let stored = true;
+    let isNew = false;
     for (let [next] = unwritten.values(); next; [next] = unwritten.values()) {
       unwritten.delete(next.reportId);
-      await store.write(next.owner, next).catch(() => (stored = false));
+      await store.write(next.owner, next).then(
+        () => (isNew ||= !isListed(next.reportId)),
+        () => (stored = false),
+      );
     }
     writing = null;
-    // The Einsatz and „Heute“ list it from its first letter on.
-    await refresh();
+    // The Einsatz lists it from its first letter on. Its further text the lists get when the form is left.
+    if (isNew) await refresh();
     return stored;
   }
   /** Keeps what stands in the form now. Answers whether the phone's store took it. */
@@ -211,6 +217,11 @@ export function createReports({
       return held.length > 0 || jobLabel === null ? null : start({ jobId, jobLabel, startedAt });
     },
     write,
+    /** The person left a form: the lists show what was written last. */
+    async left(): Promise<void> {
+      await writing;
+      await refresh();
+    },
     /** The person saved the report: from now on it goes by itself. */
     async finish(report: OpenReport): Promise<boolean> {
       if (!(await write(report))) return false;
@@ -231,7 +242,7 @@ export function createReports({
       unwritten.delete(reportId);
       await writing;
       const removed = await change((owner) => store.remove(owner, reportId));
-      if (state.reports?.some((report) => report.reportId === reportId)) deleted.delete(reportId);
+      if (isListed(reportId)) deleted.delete(reportId);
       await photos.tidy();
       return removed;
     },

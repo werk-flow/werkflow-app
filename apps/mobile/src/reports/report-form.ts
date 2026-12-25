@@ -31,7 +31,7 @@ const lineSchema = z.object({
 /** What the form holds and the phone stores: each text as it was typed, also one that is no date yet. */
 export const reportFormSchema = z.object({
   revisionId: z.string(),
-  /** What the phone calls the job, also once it is none of today's. The server gets none of it. */
+  /** The job's number and title (`jobLine`), also once it is none of today's. The server gets none of it. */
   jobLabel: z.string(),
   kind: z.enum(WORK_ARTIFACT_KINDS),
   visibility: z.enum(['internal_only', 'customer_facing']),

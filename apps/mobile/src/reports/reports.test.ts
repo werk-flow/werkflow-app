@@ -13,7 +13,7 @@ const typed = (report: OpenReport, texts: Record<string, string>): OpenReport =>
   ...report,
   form: { ...report.form, texts: { ...report.form.texts, ...texts } },
 });
-const WORK = { jobId: JOB, jobLabel: 'Auftrag AUF-2026-1', startedAt: null };
+const WORK = { jobId: JOB, jobLabel: 'AUF-2026-1 · Heizung warten', startedAt: null };
 const GOOD = { title: 'Pumpe getauscht', performedWork: 'Umwälzpumpe ersetzt.' };
 
 /** Anna without signal, writing a report with `photos` photos. */
@@ -94,6 +94,31 @@ describe('what is typed', () => {
     ]);
   });
 
+  test('is listed from its first letter on, and the lists are read again only when the form is left', async () => {
+    const { phone, signIn, reports } = app();
+    await signIn('anna');
+    await quiet();
+    let reads = 0;
+    phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('SELECT report_id, job_id, form')) reads += 1;
+    };
+    const report = reports.start(WORK);
+    if (!report) throw new Error('Nobody is signed in.');
+    const listed = () => reports.state().reports?.map(({ form }) => form?.texts.title);
+    await reports.write(typed(report, { title: 'P' }));
+    expect(listed()).toEqual(['P']);
+    expect(reads).toBe(1);
+    await reports.write(typed(report, { title: 'Pu' }));
+    await reports.write(typed(report, { title: 'Pum' }));
+    expect(reads).toBe(1);
+    // The last letters are still on their way when the form goes.
+    void reports.write(typed(report, { title: 'Pump' }));
+    void reports.write(typed(report, { title: 'Pumpe' }));
+    await reports.left();
+    expect(listed()).toEqual(['Pumpe']);
+    expect(reads).toBe(2);
+  });
+
   test('says so when the phone cannot store it, and is stored with the next letter', async () => {
     const { phone, reports, reportStore, report } = await writing(0);
     phone.database.phone.meddle = (sql) => {
@@ -107,15 +132,14 @@ describe('what is typed', () => {
   });
 
   test('is still written after the phone could not delete the report', async () => {
-    const { phone, reports, report } = await writing(0);
-    await reports.write(report);
+    const { phone, reports, reportStore, report } = await writing(0);
     phone.database.phone.meddle = (sql) => {
       if (sql.startsWith('DELETE FROM reports')) throw new Error('database or disk is full');
     };
     expect(await reports.remove(report.reportId)).toBe(false);
     phone.database.phone.meddle = () => undefined;
     expect(await reports.write(typed(report, { title: 'Doch' }))).toBe(true);
-    expect(reports.state().reports).toMatchObject([{ form: { texts: { title: 'Doch' } } }]);
+    expect((await reportStore.read(anna))[0]?.form?.texts.title).toBe('Doch');
   });
 
   test('never comes back after its person deleted the report', async () => {
@@ -149,7 +173,7 @@ describe('the screen of a job opens with', () => {
     if (!first) return;
     expect(reports.opening(WORK)?.reportId).not.toBe(first.reportId);
     await reports.write(typed(first, GOOD));
-    // Without a refresh: the Einsatz and „Heute“ show it the moment its person goes back.
+    // Without a refresh, so the Einsatz never offers a second one.
     expect(reports.opening(WORK)).toEqual(typed(first, GOOD));
     expect(reports.opening({ ...WORK, jobId: crypto.randomUUID() })?.form.texts.title).toBeUndefined();
     await reports.finish(typed(first, GOOD));
@@ -189,7 +213,7 @@ describe('a report without signal', () => {
     await signalBack(again);
     await arrivedOnce(again, id, 2);
     // The job's name is for the phone's own lists.
-    expect(JSON.stringify(phone.server.envelopes)).not.toContain('AUF-2026-1');
+    expect(JSON.stringify(phone.server.envelopes)).not.toMatch(/AUF-2026-1|Heizung warten/);
     expect(sentKinds(again)).toEqual([
       DOCUMENT_REGISTER_KIND,
       DOCUMENT_REGISTER_KIND,
@@ -206,8 +230,6 @@ describe('a report without signal', () => {
     });
     await again.comeBack();
     await arrivedOnce(again, id, 2);
-    // The job's name is for the phone's own lists.
-    expect(JSON.stringify(phone.server.envelopes)).not.toContain('AUF-2026-1');
   });
 
   test('can still be changed: without signal it never gets into the box', async () => {
