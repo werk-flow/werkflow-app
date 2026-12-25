@@ -22,11 +22,20 @@ const pull = z
     id: z.string(),
     state: z.string(),
     isDraft: z.boolean(),
+    labels: z.array(z.object({ name: z.string() })),
     headRefOid: z.string(),
     changedFiles: z.number(),
   })
   .parse(
-    read('pr', 'view', number, '--repo', REPOSITORY, '--json', 'id,state,isDraft,headRefOid,changedFiles'),
+    read(
+      'pr',
+      'view',
+      number,
+      '--repo',
+      REPOSITORY,
+      '--json',
+      'id,state,isDraft,labels,headRefOid,changedFiles',
+    ),
   );
 const files = z
   .array(z.array(z.object({ filename: z.string(), previous_filename: z.string().optional() })))
@@ -34,10 +43,7 @@ const files = z
   .flat();
 const stylesheet = readFileSync(resolve(repositoryRoot, 'app/globals.css'), 'utf8');
 const refusal = jumpRefusal({ ...pull, files }, await tailwindScan(stylesheet, repositoryRoot));
-if (refusal !== undefined)
-  throw new Error(
-    `#${number} cannot jump the queue: ${refusal}. Queue it with: gh pr merge ${number} --squash --auto`,
-  );
+if (refusal !== undefined) throw new Error(`#${number} cannot jump the queue: ${refusal}`);
 // The head is pinned, so a push after the read above is refused.
 execFileSync(
   'gh',
