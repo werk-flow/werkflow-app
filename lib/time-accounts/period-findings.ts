@@ -206,17 +206,15 @@ function partsInPeriod(
  * `recordedTimeExplanationSchema`.
  */
 function describeRecordedTime(intervals: readonly TimeActivityInterval[]): Record<string, unknown> {
-  const entries = [...intervals]
-    .sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt))
-    .map((interval) => ({
-      date: formatBerlinLocalDate(interval.startedAt),
-      startedAt: interval.startedAt,
-      endedAt: interval.endedAt,
-      activityKind: interval.activityKind,
-      minutes: roundSecondsToMinutes(
-        Math.max(0, Date.parse(interval.endedAt) - Date.parse(interval.startedAt)) / 1000,
-      ).minutes,
-    }));
+  const entries = sortedByStart(intervals).map((interval) => ({
+    date: formatBerlinLocalDate(interval.startedAt),
+    startedAt: interval.startedAt,
+    endedAt: interval.endedAt,
+    activityKind: interval.activityKind,
+    minutes: roundSecondsToMinutes(
+      Math.max(0, Date.parse(interval.endedAt) - Date.parse(interval.startedAt)) / 1000,
+    ).minutes,
+  }));
   return {
     count: entries.length,
     minutes: entries.reduce((sum, entry) => sum + entry.minutes, 0),
