@@ -42,7 +42,7 @@ function OrganizationExports({
   header,
   exports,
 }: Pick<OrganizationExportProps, 'exports'> & { header: Header }) {
-  const builder = useExportBuilder();
+  const builder = useExportBuilder(exports);
   // A failed refresh keeps the exports, and with them what a running export has built so far.
   const { shown, stale } = useGroupRead(exports);
   if (!shown)

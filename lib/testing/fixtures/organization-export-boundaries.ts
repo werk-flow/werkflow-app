@@ -194,6 +194,9 @@ const partFile = (partId: string) =>
     ?.archive_path?.toString()
     .split('/')
     .at(-1);
+// The pages that each write's answer brings along.
+const answeredPages: string[] = [];
+mock.module('next/cache', () => ({ revalidatePath: (path: string) => answeredPages.push(path) }));
 mock.module('@/lib/storage/r2', () => ({
   readStorageObject: async ({ path: key }: { organizationId: string; path: string }) => {
     if (key === missingPath && !missingFileArrived) throw new Error('storage_object_missing');
@@ -351,6 +354,7 @@ await assertRefused(
 
 // The start plans every original of the organization once and no foreign one.
 world.rpcCalls.length = 0;
+answeredPages.length = 0;
 const started = await startOrganizationExport();
 assert.deepEqual(started, { success: true, exportId, partIds: [dataPart, firstFilePart, secondFilePart] });
 const plan = world.rpcCalls.find((call) => call.name === 'start_organization_export')?.args.p_file_parts;
@@ -370,6 +374,12 @@ assert.deepEqual(
 );
 assert.ok(!JSON.stringify(plan).includes(ORGANIZATION_B), 'the plan names a foreign file');
 
+assert.deepEqual(
+  answeredPages,
+  ['/einstellungen/datenexport'],
+  'the builder waits for the page that the start brings along',
+);
+
 // A missing original fails its part alone, and the action answers the stored
 // reason; the next part builds. Each build claims its part, which queues the
 // archive for the purge, before it stores.
@@ -383,6 +393,7 @@ assert.equal(
   'storage_object_missing',
 );
 assert.equal(storedArchives.length, 0, 'a failed part stored an archive');
+assert.equal(answeredPages.length, 2, 'a failed part brings no page with its state along');
 assert.deepEqual(await buildOrganizationExportPart(secondFilePart), { success: true });
 assert.deepEqual(
   steps,

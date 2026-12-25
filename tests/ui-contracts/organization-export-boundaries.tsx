@@ -9,6 +9,10 @@ import { CONTRACT_PART_IDS } from './organization-export-service-boundaries';
 type OrganizationExportRead = ComponentProps<typeof OrganizationExportSection>;
 declare global {
   interface Window {
+    /** Renders the page that a write's answer brings along. */
+    uiContractExportAnswered?: () => void;
+    /** Counts the answers whose page the spec renders itself; without it each one shows at once. */
+    uiContractHeldExportAnswers?: number;
     /** Renders another read of the page, as a refresh or an organization switch would. */
     uiContractOrganizationExports: ((change: Partial<OrganizationExportRead>) => void) | null;
   }
@@ -39,6 +43,10 @@ const READ: OrganizationExportRead = {
 export function OrganizationExportContractFixture(): React.JSX.Element {
   const [read, setRead] = useState(READ);
   useEffect(() => {
+    window.uiContractExportAnswered = () => {
+      if (window.uiContractHeldExportAnswers !== undefined) window.uiContractHeldExportAnswers += 1;
+      else setRead((current) => ({ ...current, exports: current.exports && [...current.exports] }));
+    };
     window.uiContractOrganizationExports = (change) => setRead((current) => ({ ...current, ...change }));
   }, []);
   return (

@@ -43,6 +43,15 @@ async function expectHeldWrites(page: Page, writes: readonly (readonly [string, 
     .toEqual({ calls: writes, open: true });
 }
 
+/** From here on the spec renders the page that a write's answer brings along. */
+const holdAnswers = (page: Page) =>
+  page.evaluate(() => {
+    window.uiContractHeldExportAnswers = 0;
+  });
+const expectAnswers = (page: Page, count: number) =>
+  expect.poll(() => page.evaluate(() => window.uiContractHeldExportAnswers)).toBe(count);
+const writeCount = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.length);
+
 test('a refused part says so on its row alone, while the next part builds', async ({ page }) => {
   const start = page.getByRole('button', { name: /Export starten/ });
   await start.click();
@@ -214,9 +223,13 @@ test("a failed read offers its retry and no start, and never another organizatio
 
 test('failed parts without a row say so beside the start', async ({ page }) => {
   await renderRead(page, []);
+  await holdAnswers(page);
   await page.getByRole('button', { name: 'Export starten' }).click();
   await expectHeldWrite(page, 'start-export');
   await answerHeldWrite(page, null);
+  // Its read failed, so the page never learns of the new export.
+  await expectAnswers(page, 1);
+  await renderRead(page, null);
   await expectHeldWrites(page, [
     ['start-export', null],
     ['build-part', 'contract-part-data'],
@@ -228,6 +241,8 @@ test('failed parts without a row say so beside the start', async ({ page }) => {
     ['build-part', 'contract-part-files'],
   ]);
   await answerHeldWrite(page, 'export_part_failed');
+  await expectAnswers(page, 3);
+  await renderRead(page, []);
   const form = page.getByRole('form', { name: 'Organisation exportieren' });
   await expect(form.getByRole('alert')).toHaveText('2 Teile konnten nicht erstellt werden.');
 
@@ -242,4 +257,83 @@ test('failed parts without a row say so beside the start', async ({ page }) => {
   ]);
   await expect(form.getByRole('alert')).toHaveCount(0);
   await expect(page.getByTestId('organization-export').getByRole('alert')).toHaveCount(2);
+});
+
+const NEW_EXPORT: OrganizationExportView = {
+  ...EXPORT,
+  parts: [{ ...PARTS.data, state: 'pending', expiresAt: null, failureReason: null }],
+};
+
+test('a new export is on the page before its first part is built, and a second tap starts none', async ({
+  page,
+}) => {
+  await renderRead(page, []);
+  await holdAnswers(page);
+  await page.getByRole('button', { name: 'Export starten' }).dblclick();
+  await expectHeldWrites(page, [['start-export', null]]);
+  await answerHeldWrite(page, null);
+  await expectAnswers(page, 1);
+  await expect(page.getByRole('button', { name: 'Export wird erstellt' })).toBeDisabled();
+
+  // A read from before the start still knows nothing of the export, so the build goes on waiting.
+  await renderRead(page, []);
+  await expect(page.getByRole('main').getByText('Noch keine Exporte.')).toBeVisible();
+  expect(await writeCount(page)).toBe(1);
+
+  await renderRead(page, [NEW_EXPORT]);
+  const row = page.getByTestId('organization-export').getByRole('listitem');
+  await expect(row).toContainText('Wird erstellt');
+  await expectHeldWrites(page, [
+    ['start-export', null],
+    ['build-part', 'contract-part-data'],
+  ]);
+
+  // The row keeps saying so until the page shows what became of the part.
+  await answerHeldWrite(page, null);
+  await expectAnswers(page, 2);
+  await expect(row).toContainText('Wird erstellt');
+  await renderRead(page, [{ ...EXPORT, parts: [{ ...PARTS.data, ...READY }] }]);
+  await expect(row).toContainText('Bereit bis');
+  await expectHeldWrites(page, [
+    ['start-export', null],
+    ['build-part', 'contract-part-data'],
+    ['build-part', 'contract-part-files'],
+  ]);
+});
+
+test('a page that never shows the new export holds the first build back for ten seconds at most', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await renderRead(page, []);
+  await holdAnswers(page);
+  await page.getByRole('button', { name: 'Export starten' }).click();
+  await expectHeldWrite(page, 'start-export');
+  await answerHeldWrite(page, null);
+  await expectAnswers(page, 1);
+  expect(await writeCount(page)).toBe(1);
+  await page.clock.fastForward(10_000);
+  await expectHeldWrites(page, [
+    ['start-export', null],
+    ['build-part', 'contract-part-data'],
+  ]);
+});
+
+test('a page that is gone does not hold back the parts still to build', async ({ page }) => {
+  await page.getByRole('button', { name: 'Export starten' }).click();
+  await expectHeldWrite(page, 'start-export');
+  await answerHeldWrite(page, null);
+  await expectHeldWrites(page, [
+    ['start-export', null],
+    ['build-part', 'contract-part-data'],
+  ]);
+  await holdAnswers(page);
+  await renderRead(page, [], '00000000-0000-4000-8000-0000000000b2');
+  await expect(page.getByRole('main').getByText('Noch keine Exporte.')).toBeVisible();
+  await answerHeldWrite(page, null);
+  await expectHeldWrites(page, [
+    ['start-export', null],
+    ['build-part', 'contract-part-data'],
+    ['build-part', 'contract-part-files'],
+  ]);
 });

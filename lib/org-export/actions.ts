@@ -1,5 +1,7 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
+
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
@@ -55,6 +57,14 @@ async function resolveAdmin(): Promise<
   return resolved;
 }
 
+/**
+ * The answer brings the page along with it. A refresh of its own could get
+ * lost, and the router then loads the page anew, which ends the building.
+ */
+function refreshExports(): void {
+  revalidatePath('/einstellungen/datenexport');
+}
+
 /** Plans the export of every record and original file of the active organization. */
 export async function startOrganizationExport(): Promise<
   ExportResult<{ exportId: string; partIds: string[] }>
@@ -66,6 +76,7 @@ export async function startOrganizationExport(): Promise<
       organizationId: auth.context.orgId,
       userId: auth.context.userId,
     });
+    refreshExports();
     return { success: true, ...started };
   } catch (error) {
     return failureOf(error, 'export_start_failed', 'startOrganizationExport failed');
@@ -87,6 +98,9 @@ export async function buildOrganizationExportPart(rawPartId: unknown): Promise<E
     return { success: true };
   } catch (error) {
     return failureOf(error, 'export_part_failed', 'buildOrganizationExportPart failed');
+  } finally {
+    // A failure changes the part's row as well.
+    refreshExports();
   }
 }
 
