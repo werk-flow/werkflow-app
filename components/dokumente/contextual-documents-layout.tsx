@@ -44,7 +44,7 @@ export function ContextualDocumentsFrame({
     >
       <div
         data-slot="contextual-documents-header"
-        className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+        className="mb-4 flex flex-wrap items-start justify-between gap-3"
       >
         <div className="min-w-0">
           {/* It takes the focus of the last file's dialog when that file is gone. */}
@@ -55,7 +55,7 @@ export function ContextualDocumentsFrame({
           <p className="mt-1 text-xs text-muted-foreground">{description}</p>
         </div>
         {actions && (
-          <div data-slot="contextual-documents-actions" className="flex shrink-0 flex-wrap gap-2">
+          <div data-slot="contextual-documents-actions" className="flex flex-wrap gap-2">
             {actions}
           </div>
         )}
