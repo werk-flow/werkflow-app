@@ -5,26 +5,29 @@ import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import type { ParsedPlanningCalendarInput } from './schemas';
-import { expandPlanningTeamsForDates } from './server';
+import { ASSESSED_RECORD_SELECT, expandPlanningTeamsForDates, type AssessedRecord } from './server';
 import type { MaterializedOccurrence, PlanningAssignmentDraft } from './types';
 
 type SourceAssignmentRow = { employee_record_id: string; team_source_id: string | null };
 
 /**
  * The direct assignments an edit selects, by employee record or by member user id, checked against
- * the organization. `assignments` is null when the edit keeps the current assignments.
+ * the organization, with the records its assessment uses. `selected` is null when the edit keeps
+ * the current assignments.
  */
 export async function resolveSelectedPlanningAssignments(
   admin: AdminClient,
   orgId: string,
   request: ParsedPlanningCalendarInput,
-): Promise<ActionResult<{ assignments: PlanningAssignmentDraft[] | null }>> {
+): Promise<
+  ActionResult<{ selected: { assignments: PlanningAssignmentDraft[]; records: AssessedRecord[] } | null }>
+> {
   if (request.selectedEmployeeRecordIds) {
     const recordIds = [...new Set(request.selectedEmployeeRecordIds)];
     const { data: records, error: recordsError } = await readInBatches(recordIds, (batch) =>
       admin
         .from('employee_records')
-        .select('id')
+        .select(ASSESSED_RECORD_SELECT)
         .eq('organization_id', orgId)
         .in('id', [...batch]),
     );
@@ -34,7 +37,10 @@ export async function resolveSelectedPlanningAssignments(
     }
     return {
       success: true as const,
-      assignments: recordIds.map((employeeRecordId) => ({ employeeRecordId, teamSourceId: null })),
+      selected: {
+        assignments: recordIds.map((employeeRecordId) => ({ employeeRecordId, teamSourceId: null })),
+        records,
+      },
     };
   }
   if (request.selectedUserIds) {
@@ -42,7 +48,7 @@ export async function resolveSelectedPlanningAssignments(
     const { data: records, error: recordsError } = await readInBatches(userIds, (batch) =>
       admin
         .from('employee_records')
-        .select('id')
+        .select(ASSESSED_RECORD_SELECT)
         .eq('organization_id', orgId)
         .in('user_id', [...batch]),
     );
@@ -52,10 +58,13 @@ export async function resolveSelectedPlanningAssignments(
     }
     return {
       success: true as const,
-      assignments: records.map((record) => ({ employeeRecordId: record.id, teamSourceId: null })),
+      selected: {
+        assignments: records.map((record) => ({ employeeRecordId: record.id, teamSourceId: null })),
+        records,
+      },
     };
   }
-  return { success: true as const, assignments: null };
+  return { success: true as const, selected: null };
 }
 
 /** The teams of an occurrence's assignment rows, and the people assigned without a team. */

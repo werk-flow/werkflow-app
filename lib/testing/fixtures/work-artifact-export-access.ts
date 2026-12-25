@@ -19,6 +19,7 @@ import {
   installActionWorld,
   signInAs,
 } from './action-boundary-world';
+import { embedWorkAccess } from './work-artifact-embeds';
 
 const projectId = '90000000-0000-4000-8000-000000000001';
 const jobId = '91000000-0000-4000-8000-000000000001';
@@ -121,6 +122,7 @@ const world = installActionWorld({
   document_links: [],
   document_audit_events: [],
 });
+embedWorkAccess(world);
 world.rpc = ({ name, args }) =>
   name === 'export_work_artifact'
     ? {
