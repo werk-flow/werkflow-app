@@ -48,6 +48,11 @@ import { openSurface } from '../surface-routes';
 const RESPONSIBILITY = 'time_approval';
 
 export const SETTINGS_OPENERS = {
+  'settings.areas': {
+    trigger: async ({ page }) => page.getByRole('button', { name: 'Einstellungsbereiche' }),
+    layer: (page) => page.getByRole('dialog', { name: 'Einstellungsbereiche' }),
+    viewport: { width: 375, height: 812 },
+  },
   'settings.avatar': {
     // The dialog opens on a chosen file. The upload button opens the native
     // file chooser, which the page answers with a small PNG, so Enter on the
