@@ -177,7 +177,10 @@ test('what the office types after a refused edit stays when the list is read aga
     window.uiContractInstructionPage = { office: true, twoSteps: true };
   });
   await openHydratedPage(page, 'instruction-hydration');
-  const field = page.getByRole('textbox', { name: 'Schritt bearbeiten' }).first();
+  const field = page
+    .getByTestId('job-instruction-item')
+    .filter({ has: page.getByRole('checkbox', { name: 'Absperrventil prüfen' }) })
+    .getByRole('textbox', { name: 'Schritt bearbeiten' });
   await field.fill('Erster Versuch');
   await field.press('Enter');
   await expectHeldWrite(page, 'updateJobInstructionItemContent');
