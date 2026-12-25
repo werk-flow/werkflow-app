@@ -22,13 +22,17 @@ const loading = (id: string, title: string, skeleton: ReactElement) => ({
 
 /** Route loading state of every handover page: the frame and the sections of `WorkHandoverReviewContent`. */
 export function WorkHandoverPageSkeleton(): ReactElement {
-  // A loading file receives no params; its path tells the job from the project.
-  const project = /\/uebergaben\/projekt\/|\/projekt\/[^/]+\/uebergabe$/.test(usePathname());
+  // A loading file receives no params; its path tells the job from the project, and the number unless it holds an id.
+  const path = usePathname();
+  const project = /\/uebergaben\/projekt\/|\/projekt\/[^/]+\/uebergabe$/.test(path);
+  const segment = /\/([^/]+)\/uebergabe$/.exec(path)?.[1];
+  const number = segment && decodeURIComponent(segment);
   return (
     <RecordPage
       variant="standard"
       back={{ label: 'Aufträge', href: '/auftraege' }}
-      number="Übergabe"
+      number={number ? `Übergabe ${number}` : 'Übergabe'}
+      phoneNumber={number}
       state={{
         kind: 'loading',
         badges: true,

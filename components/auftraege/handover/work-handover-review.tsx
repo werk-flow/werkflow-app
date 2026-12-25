@@ -49,6 +49,7 @@ export function WorkHandoverReviewContent({
       variant="standard"
       back={{ label: 'Aufträge', href: '/auftraege' }}
       number={targetSnapshot.number ? `Übergabe ${targetSnapshot.number}` : 'Übergabe'}
+      phoneNumber={targetSnapshot.number ?? undefined}
       state={{
         kind: 'ready',
         title: targetSnapshot.title,

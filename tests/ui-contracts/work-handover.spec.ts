@@ -369,6 +369,16 @@ test('on the phone the next step comes first and its buttons are as wide as the 
     },
   );
   const main = page.getByRole('main');
+  const path = main.getByRole('navigation', { name: 'Pfad' });
+  await expect(path, 'the bar has room for the number alone').toMatchAriaSnapshot(`
+    - navigation "Pfad":
+      - link "Aufträge"
+      - text: AUF-2026-163
+  `);
+  const cutOff = await path
+    .locator('.truncate')
+    .evaluateAll((labels) => labels.some((label) => label.scrollWidth > label.clientWidth));
+  expect(cutOff, 'the number stays whole').toBe(false);
   await expect(main.getByRole('heading', { level: 2 })).toHaveText([
     'Übergabe an das Büro',
     'Abschlussprüfungen',
@@ -387,6 +397,13 @@ test('on the phone the next step comes first and its buttons are as wide as the 
     .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
   // The panel's 16 px on both sides, inside the page's.
   expect(widths).toEqual([311, 311]);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(path).toMatchAriaSnapshot(`
+    - navigation "Pfad":
+      - link "Aufträge"
+      - text: Übergabe AUF-2026-163
+  `);
 });
 
 test('on the phone a long content wraps in its row, and its whole label toggles it', async ({ page }) => {
