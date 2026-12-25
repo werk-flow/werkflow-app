@@ -95,8 +95,11 @@ test('a failed unused-code gate fails check:changed', async () => {
 const LARGE = ['static:typecheck', 'static:lint', 'static:unused', 'unit'];
 const STEPS = [...LARGE, 'static:docs', 'shared stack'];
 
-/** Runs STEPS on a machine whose load watch reports this room; resolves with the most large steps that ran at once. */
-async function largeStepsAtOnce(availableGib: number, startsTogether: number) {
+/**
+ * Runs STEPS on a machine whose load watch reports this room, inside the heavy slot `outerSlot` if one is
+ * named; resolves with the most large steps that ran at once.
+ */
+async function largeStepsAtOnce(availableGib: number, startsTogether: number, outerSlot = '') {
   const repositoryRoot = temporaryDirectory('changed-check-room-');
   const watch = join(repositoryRoot, 'watch.py');
   const room = {
@@ -140,7 +143,7 @@ async function largeStepsAtOnce(availableGib: number, startsTogether: number) {
     })), repositoryRoot);`,
     {
       CI: '',
-      [HEAVY_SLOT_VARIABLE]: '',
+      [HEAVY_SLOT_VARIABLE]: outerSlot,
       WERKFLOW_HEAVY_SLOT_DIR: join(repositoryRoot, 'slots'),
       WERKFLOW_LOAD_WATCH: watch,
     },
@@ -155,6 +158,12 @@ if (hasFlock()) {
   test('without measured room the large steps take turns beside the small ones', async () => {
     // One large step starts beside the two small ones.
     expect(await largeStepsAtOnce(8, 3)).toBe(1);
+  });
+
+  // werk-flow/werkflow-app#1550: `bun scripts/heavy.ts -- <script>` held the slot, and the check inside it
+  // ran every step at once.
+  test("inside another command's heavy slot the large steps take turns", async () => {
+    expect(await largeStepsAtOnce(8, 3, '0')).toBe(1);
   });
 
   test('with measured room every step runs at once', async () => {
