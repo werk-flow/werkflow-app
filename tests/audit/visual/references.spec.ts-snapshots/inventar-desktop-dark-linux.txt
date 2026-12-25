@@ -30,30 +30,43 @@ MK
 Martin Krämer
 Admin
 Inventar
-1 Artikel · 1 Lager · 0 geplante Artikel
-CSV importieren
-Großhandel importieren
-Preise vom Großhandel holen
-Lager anlegen
-Artikel anlegen
-Artikel mit Bestand
+1 Artikel · 1 Lager
+·
+0
+geplante Artikel ·
 1
+Artikel mit Bestand
+Artikel anlegen
+0
 Geplante Artikel
+Ansehen
 0
 Unterdeckt
+Ansehen
 0
 Knapp
+Ansehen
 0
 Leer
-0
+Ansehen
+Unterdeckt: mehr geplant als verfügbar
 Alle Artikel
+1
 Lager
+1
 Geplant
+0
 Bewegungen
 Bestellungen
-Alle Typen
-Alle Bestände
-Alle Lager
+Typ
+:
+Alle
+Bestand
+:
+Alle
+Lager
+:
+Alle
 Artikel
 Typ
 Lager
@@ -72,7 +85,4 @@ Hauptlager
 0 Stück
 20 Stück
 Auf Lager
-1–1
-von
-1
 Nicht eingestempelt
