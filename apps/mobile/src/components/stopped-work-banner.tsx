@@ -4,15 +4,20 @@ import { Banner } from '@/components/ui/banner';
 import { useMaterial, useReports, useUnsentTime, useVisitOutcomes } from '@/session/phone-session';
 import { stoppedWork } from '@/stopped-work';
 
-/** Says that work of the signed-in person goes no further without them, and leads to the first of it. */
-export function StoppedWorkBanner() {
-  const router = useRouter();
+/** The first work of the signed-in person that goes no further without them, unless the open screen shows it. */
+export function useStoppedWork() {
   const path = usePathname();
   const timeStopped = useUnsentTime().view?.status === 'stopped';
   const { bookings } = useMaterial();
   const reports = useReports().reports ?? [];
   const outcomes = useVisitOutcomes().outcomes ?? [];
-  const stopped = stoppedWork({ timeStopped, reports, bookings, outcomes }, path);
+  return stoppedWork({ timeStopped, reports, bookings, outcomes }, path);
+}
+
+/** Says so, and leads there. */
+export function StoppedWorkBanner() {
+  const router = useRouter();
+  const stopped = useStoppedWork();
   if (!stopped) return null;
   const { message, label, to } = stopped;
   return (
