@@ -74,8 +74,8 @@ test('resolved and loading documents use the same responsive frame and inert row
   ]) {
     expect(slotClass(loading, slot)).toBe(slotClass(resolved, slot));
   }
-  expect(slotClass(loading, 'contextual-documents-header')).toContain('flex-col');
-  expect(slotClass(loading, 'contextual-documents-header')).toContain('sm:flex-row');
+  // The buttons go under the title wherever both do not fit, also in a record's narrow column.
+  expect(slotClass(loading, 'contextual-documents-header')).toContain('flex-wrap');
   expect(slotClass(loading, 'list-row')).not.toContain('hover:');
   expect(loading).toContain('Dokumente &amp; Bilder');
   expect(loading).toContain(description);

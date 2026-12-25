@@ -10,6 +10,7 @@ export const SKELETON_AUDIT_DEFINITIONS: readonly (readonly [string, string, rea
   ['layout:skeletons:requests-2', 'layout/skeletons-requests-2.spec.ts', ['*']],
   ['layout:skeletons:templates', 'layout/skeletons-templates.spec.ts', ['*']],
   ['layout:skeletons:customers', 'layout/skeletons-customers.spec.ts', ['*']],
+  ['layout:skeletons:customers-2', 'layout/skeletons-customers-2.spec.ts', ['*']],
   ['layout:skeletons:planning', 'layout/skeletons-planning.spec.ts', ['*']],
   ['layout:skeletons:people', 'layout/skeletons-people.spec.ts', ['*']],
   ['layout:skeletons:people-2', 'layout/skeletons-people-2.spec.ts', ['*']],

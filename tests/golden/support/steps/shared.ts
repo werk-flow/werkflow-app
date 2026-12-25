@@ -318,7 +318,8 @@ export function detailsRegion(scope: Page | Locator): Locator {
 
 /**
  * One field row of a MetadataSection card, named by its label, in display and
- * edit mode alike. Exact: a row „Geplantes Datum“ contains a date group „Datum“.
+ * edit mode alike; in the compact facts of a record, the open editor only.
+ * Exact: a row „Geplantes Datum“ contains a date group „Datum“.
  */
 export function metadataField(section: Locator, label: string): Locator {
   return section.getByRole('group', { name: label, exact: true });
@@ -329,7 +330,7 @@ const METADATA_COPY = { discardTitle: 'Ungespeicherte Änderungen verwerfen?' } 
 
 /** The pencil that opens the editor of one MetadataSection row („Name bearbeiten“). */
 export function metadataEditButton(section: Locator, label: string): Locator {
-  return metadataField(section, label).getByRole('button', { name: `${label} bearbeiten`, exact: true });
+  return section.getByRole('button', { name: `${label} bearbeiten`, exact: true });
 }
 
 /** The confirmation a MetadataSection asks before another row's editor replaces unsaved changes. */

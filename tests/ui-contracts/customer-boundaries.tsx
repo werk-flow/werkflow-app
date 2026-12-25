@@ -259,8 +259,6 @@ export function CustomerCommunicationContractFixture(): React.JSX.Element {
 }
 
 function CommunicationDialogs(): React.JSX.Element {
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [preferenceOpen, setPreferenceOpen] = useState(false);
   const { run, isPending } = usePendingTask();
   const guard = useCommunicationContactGuard({ clientId: 'contract-client' });
   return (
@@ -281,12 +279,8 @@ function CommunicationDialogs(): React.JSX.Element {
         clientId="contract-client"
         contacts={COMMUNICATION_CONTACTS}
         bundle={COMMUNICATION_BUNDLE}
-        settingsOpen={settingsOpen}
-        preferenceOpen={preferenceOpen}
         isPending={isPending}
         isSettling={false}
-        onSettingsOpenChange={setSettingsOpen}
-        onPreferenceOpenChange={setPreferenceOpen}
         onSaved={() => undefined}
         runTask={run}
       />
