@@ -351,7 +351,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('ki-panel.tsx') ||
                 args.importer.endsWith('ki-rows.tsx') ||
                 args.importer.endsWith('ki-record-list.tsx') ||
-                args.importer.endsWith('record-card-title.tsx')
+                args.importer.endsWith('record-card-title.tsx') ||
+                /\/components\/service\/equipment-[^/]+\.tsx$/.test(args.importer)
               )
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
             });
@@ -381,6 +382,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   args.importer.endsWith('service-case-detail-dialogs.tsx')
                 )
                   return { path: join(import.meta.dir, 'service-evidence-boundaries.ts') };
+              },
+            );
+            // The Anlage's page writes through held stand-ins; its documents and its edit and replace forms are outside this contract.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:@\/lib\/installed-equipment\/actions|@\/components\/(?:dokumente\/contextual-documents-section|organization\/organization-context)|\.\/equipment-(?:form-dialog|carry-over))$/,
+              },
+              (args) => {
+                if (/\/components\/service\/(?:use-)?equipment-/.test(args.importer))
+                  return { path: join(import.meta.dir, 'equipment-actions-boundaries.tsx') };
               },
             );
             builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
