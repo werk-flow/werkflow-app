@@ -19,6 +19,7 @@ import {
 import { assertRefused } from './operations-boundary-refusals';
 
 const ownFolderId = '8f000000-0000-4000-8000-000000000001';
+const childFolderId = '8f000000-0000-4000-8000-000000000013';
 const foreignFolderId = '8f000000-0000-4000-8000-000000000002';
 const foreignDocumentId = '8f000000-0000-4000-8000-000000000003';
 const foreignDeletedDocumentId = '8f000000-0000-4000-8000-000000000004';
@@ -110,8 +111,10 @@ const world = installActionWorld({
   maintenance_coverages: [{ id: foreignCoverageId, organization_id: ORGANIZATION_B }],
   organization_members: [{ user_id: foreignMemberId, organization_id: ORGANIZATION_B, role: 'employee' }],
 });
-// Storage stands in so a write that passes authorization signs no real URL; a refusal never reaches it.
+// Storage stands in so a write that passes authorization signs no real URL. A refusal reaches it only to
+// remove the caller's own staged upload.
 const storageCalls: string[] = [];
+const discardedPaths: string[] = [];
 const recordStorage =
   (name: string) =>
   async (...args: unknown[]) => {
@@ -122,9 +125,12 @@ mock.module('@/lib/storage/r2', () => ({
   copyStorageObject: recordStorage('copyStorageObject'),
   createSignedDownloadUrl: recordStorage('createSignedDownloadUrl'),
   createSignedUploadUrl: recordStorage('createSignedUploadUrl'),
-  discardStorageObjects: recordStorage('discardStorageObjects'),
-  promoteUploadedObject: recordStorage('promoteUploadedObject'),
-  uploadStagingPath: (path: string) => `staging/${path}`,
+  discardStorageObjects: async ({ paths }: { paths: string[] }) => {
+    discardedPaths.push(...paths);
+  },
+  copyStagedUpload: recordStorage('copyStagedUpload'),
+  uploadStagingPath: (organizationId: string, path: string) =>
+    `${organizationId}/staging/${path.slice(organizationId.length + 1)}`,
 }));
 const {
   getAttachableDocuments,
@@ -327,9 +333,11 @@ const documentWrites = (documentId: string) =>
 
 // Büro reads a released Admin-only personnel document about themselves, but no
 // write changes it, its links or its versions: each is refused before any
-// database function or storage call.
+// database function or storage call. Only the refused version finalize touches
+// storage: it removes the caller's own staged upload, never a stored file.
 signInAs(world, 'buero');
 storageCalls.length = 0;
+discardedPaths.length = 0;
 for (const documentId of [releasedRestrictedDocumentId, releasedHealthDocumentId]) {
   await assertRefused(
     world,
@@ -350,6 +358,14 @@ assert.deepEqual(
 );
 assert.equal(world.rpcCalls.length, 0, 'linkDocumentsToTarget reached a database function');
 assert.deepEqual(storageCalls, [], 'a refused write reached storage');
+assert.deepEqual(
+  discardedPaths,
+  [releasedRestrictedDocumentId, releasedHealthDocumentId].map(
+    (documentId) =>
+      `${ORGANIZATION_A}/staging/${documentId}/versions/8e000000-0000-4000-8000-0000000000ff/${CALLER_ID}/2-vertrag.pdf`,
+  ),
+  "a refused version finalize removed another object than the caller's staged upload",
+);
 
 // An Admin still renames, reclassifies, versions and trashes an Admin-only
 // personnel document, and Büro a standard one: each write reaches its function.
@@ -403,3 +419,27 @@ assert.deepEqual(
   [],
   'the permanent deletion removed an object before the backup window passed',
 );
+
+// A folder move or copy whose folder tree or documents cannot be read answers the load failure before
+// it changes anything. The source folder's own read, the first one, succeeds.
+world.rpcCalls.length = 0;
+storageCalls.length = 0;
+world.tables.document_folders?.push({
+  ...folder(childFolderId, ORGANIZATION_A),
+  parent_folder_id: ownFolderId,
+});
+const foldersBefore = structuredClone(world.tables.document_folders);
+const failReadsAfter = (table: string, successes: number): void => {
+  let reads = 0;
+  world.failingTables.has = (name) => name === table && ++reads > successes;
+};
+for (const [call, table, successes] of [
+  [() => moveDocumentFolder({ folderId: childFolderId, parentFolderId: null }), 'document_folders', 1],
+  [() => copyDocumentFolder({ folderId: childFolderId }), 'document_folders', 1],
+  [() => copyDocumentFolder({ folderId: childFolderId }), 'documents', 0],
+] as const) {
+  failReadsAfter(table, successes);
+  assert.deepEqual(await call(), { success: false, error: 'load_failed' }, `a failed ${table} read`);
+}
+assert.deepEqual(world.tables.document_folders, foldersBefore);
+assert.deepEqual([world.rpcCalls, storageCalls], [[], []], 'a failed read reached a write');

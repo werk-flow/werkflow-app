@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
 // An Arbeitsbericht marks the fields its submit needs. A submit with an empty
@@ -7,8 +8,8 @@ import { openContractFixture } from './open-fixture';
 // the job today finds Beginn and Ende prefilled from it, and the submitted
 // report shows them (werk-flow/werkflow-planning#67).
 
-async function openNewReport(page: Page) {
-  await openContractFixture(page, 'work-artifact-report');
+async function openNewReport(page: Page, options: Parameters<typeof openContractFixture>[2] = {}) {
+  await openContractFixture(page, 'work-artifact-report', options);
   await page.getByRole('button', { name: 'Neu', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Arbeitsnachweis erstellen', exact: true });
   await dialog.getByRole('textbox', { name: 'Titel', exact: true }).fill('Wartung Heizung');
@@ -80,4 +81,51 @@ test('an empty Aufmaß position left behind by a kind switch never blocks the Ar
   expect(saves.map((save) => [save.kind, save.content.measurementLines])).toEqual([
     ['work_report', undefined],
   ]);
+});
+
+// The line „Arbeitsnachweise werden aktualisiert…“ stood below the list during each read. It pushed every
+// later section down and up again, so a tap on „Hochladen“ below could miss. A person can also enlarge
+// the text, where a sign beside the title would push „Neu“ aside.
+test('the list reads again without moving „Neu“ or the sections below', async ({ page }) => {
+  // The page's own side padding: the section is as narrow as on the job page.
+  const extraCss = `${appFonts()} main { padding-inline: 1rem; }`;
+  await openNewReport(page, { stylesheet: true, extraCss });
+  await page.getByRole('button', { name: 'Als Entwurf speichern', exact: true }).click();
+  const report = page.getByRole('dialog', { name: 'Wartung Heizung', exact: true });
+  await expect(report).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractWorkArtifacts.holdList = true;
+  });
+  const footer = report.locator('[data-slot="dialog-footer"]');
+  await footer.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(report).toHaveCount(0);
+
+  const section = page.getByTestId('work-artifacts-section');
+  const layouts = async () => {
+    const measured = [];
+    for (const { width, text } of [
+      { width: 375, text: 16 },
+      { width: 375, text: 20 },
+      { width: 1024, text: 16 },
+    ]) {
+      await page.setViewportSize({ width, height: 768 });
+      await page.evaluate(async (size) => {
+        document.documentElement.style.fontSize = `${size}px`;
+        await document.fonts.ready;
+      }, text);
+      const height = (await section.boundingBox())?.height;
+      const create = await section.getByRole('button', { name: 'Neu', exact: true }).boundingBox();
+      measured.push({ width, text, height, create });
+    }
+    return measured;
+  };
+  const refreshing = section.getByRole('status', { name: 'Arbeitsnachweise werden aktualisiert' });
+  await page.waitForFunction(() => window.uiContractWorkArtifacts.releaseList !== undefined);
+  await expect.soft(refreshing).toBeVisible();
+  await expect(section.getByRole('heading', { name: 'Arbeitsnachweise', exact: true })).toBeVisible();
+  const during = await layouts();
+
+  await page.evaluate(() => window.uiContractWorkArtifacts.releaseList?.());
+  await expect(refreshing).toHaveCount(0);
+  expect(during, 'the layout during the read is the layout after it').toEqual(await layouts());
 });

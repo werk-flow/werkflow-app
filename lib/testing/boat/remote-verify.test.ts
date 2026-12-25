@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 
-function runInstall(command: string, timeout?: string) {
+function runInstall(command: string, exit: 90 | 91, timeout?: string) {
   const home = temporaryDirectory('boat-install-');
   if (timeout) writeFileSync(join(home, 'timeout'), `#!/usr/bin/env bash\n${timeout}\n`, { mode: 0o755 });
   writeFileSync(join(home, 'bun'), `#!/usr/bin/env bash\n${command}\n`, { mode: 0o755 });
@@ -23,8 +23,8 @@ function runInstall(command: string, timeout?: string) {
     encoding: 'utf8',
     env: { NODE_ENV: process.env.NODE_ENV, HOME: home, PATH: `${home}:${process.env.PATH}` },
   });
-  expect(result.status).toBe(90);
-  expect(result.stdout).toEndWith('[boat] done, exit 90\n');
+  expect(result.status).toBe(exit);
+  expect(result.stdout).toEndWith(`[boat] done, exit ${exit}\n`);
   return { home, output: result.stdout + result.stderr };
 }
 
@@ -34,14 +34,17 @@ const block = 'if [ "$PPID" = "$setup_pid" ]; then exit 1; fi; mkfifo blocked';
 test.each(["trap 'exit 1' TERM", "trap '' TERM"])(
   'a hung install leaves no running child when the parent runs %s',
   (trap) => {
-    const { home, output } = runInstall(`
+    const { home, output } = runInstall(
+      `
       echo "install started" >&2
       ${block}
       ${trap}
       (trap '' TERM; cat < blocked) &
       echo $! > child
       wait
-    `);
+    `,
+      91,
+    );
     expect(output).toContain('install started');
     expect(output).toContain('[boat] setup failed: bun install timed out after 1s');
     const pid = readFileSync(join(home, 'child'), 'utf8').trim();
@@ -78,7 +81,7 @@ test('new network interfaces get no address before the first container can start
 });
 
 test('a silent install timeout says that no log was available', () => {
-  const { output } = runInstall(`${block}; cat < blocked`);
+  const { output } = runInstall(`${block}; cat < blocked`, 91);
   expect(output).toContain('No log for bun install');
   expect(output).toContain('bun install timed out after 1s');
 });
@@ -93,8 +96,26 @@ test.each([
   [124, macTimeout],
   [137, macTimeout],
 ])('an early install failure with exit %i keeps the original diagnosis', (code, timeout) => {
-  const { output } = runInstall(`echo "bad lockfile"; exit ${code}`, timeout);
+  const { output } = runInstall(`echo "bad lockfile"; exit ${code}`, 90, timeout);
   expect(output).toContain('bad lockfile');
   expect(output).toContain('[boat] setup failed: bun install\n');
   expect(output).not.toContain('timed out');
+});
+
+test('a run whose results cannot be packed fails, whatever its groups did', () => {
+  const home = temporaryDirectory('boat-pack-');
+  const source = readFileSync(join(import.meta.dir, '../../../scripts/boat/remote-verify.sh'), 'utf8');
+  const pack = source.slice(source.indexOf('if ! tar --create'));
+  const packed = (list: string) => {
+    writeFileSync(join(home, 'results.list'), list);
+    return spawnSync('bash', ['-c', `code=0\n${pack}`], {
+      cwd: home,
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home },
+    });
+  };
+  expect(packed('results.list\0').status).toBe(0);
+  const { status, stdout } = packed('results.list\0gone\0');
+  expect(status).toBe(1);
+  expect(stdout).toEndWith('[boat] done, exit 1\n');
 });

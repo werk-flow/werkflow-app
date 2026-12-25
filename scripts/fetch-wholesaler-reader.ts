@@ -29,7 +29,6 @@ try {
     root: resolve(import.meta.dir, '..'),
     env: process.env,
     githubLogin: flags.includes('--github-login') ? githubLogin : undefined,
-    fetch,
   });
   console.log(
     install.kind === 'reader'
@@ -37,7 +36,7 @@ try {
       : '[wholesaler-reader] No key, so the stand-in is installed: the wholesaler import is unavailable here.',
   );
 } catch (error) {
-  // Only the installer's own messages are shown: another error may quote what GitHub sent.
+  // Only the installer's own messages are shown: another error may quote git's output.
   const unexpected = `The install failed (${error instanceof Error ? error.name : 'unknown error'}).`;
   console.error(`[wholesaler-reader] ${error instanceof ReaderInstallError ? error.message : unexpected}`);
   process.exitCode = 1;
