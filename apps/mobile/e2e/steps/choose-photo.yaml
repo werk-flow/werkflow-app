@@ -1,10 +1,15 @@
-# Puts a photo into the phone's library and chooses it in the phone's own picker. Its words are the
-# phone's, in English on both test devices. The photo is added here because Maestro refuses a flow that
-# adds one itself when it gets several flow files.
+# Chooses a picture in the phone's own library picker. Its words are the phone's, in English on both
+# test devices. A new iPhone simulator has pictures of its own and needs minutes to take another one; a
+# new Android emulator has none. The picture is added here, because Maestro refuses a flow that adds one
+# itself when it gets several flow files.
 appId: ${APP_ID}
 ---
-- addMedia:
-    - ../media/heating.jpg
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - addMedia:
+          - ../media/heating.jpg
 - tapOn: Aus der Galerie wählen
 - runFlow:
     when:
@@ -14,7 +19,9 @@ appId: ${APP_ID}
           visible: Photo, .*
           timeout: 60000
       - tapOn: Photo, .*
-      - tapOn: Add
+      # The button shows a tick, and what it is called differs between versions of iOS.
+      - tapOn:
+          id: Add
 - runFlow:
     when:
       platform: Android
