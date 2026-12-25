@@ -4,8 +4,9 @@
 // The prepared machine is saved under a trial name first, and under SNAPSHOT_NAME only once a
 // machine from that trial has started its stack. A failure before that keeps the previous snapshot.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 import { boatClient, fileDeadline } from '../../lib/testing/boat/boat-api';
 import { boatBudget } from '../../lib/testing/boat/boat-budget';
@@ -34,7 +35,14 @@ const bunVersion = '1.4.4';
 await withTestSession(async (signal) => {
   const images = await onMachine('images', undefined, signal, async (machine) => {
     await prepare(machine, 'images', signal);
-    return client.download(machine.id, '/home/user/stack-images.txt', fileDeadline(signal));
+    const folder = mkdtempSync(join(tmpdir(), 'boat-snapshot-'));
+    try {
+      const list = join(folder, 'stack-images.txt');
+      await client.download(machine.id, '/home/user/stack-images.txt', list, fileDeadline(signal));
+      return readFileSync(list);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
   await onMachine('machine', undefined, signal, async (machine) => {
     await client.upload(machine.id, '/home/user/stack-images.txt', images, fileDeadline(signal));
