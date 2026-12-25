@@ -4,7 +4,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { loggedRead, logReadFailure } from '@/lib/data/read-request-cache';
 import { readProfileReferences, type ProfileReference } from '@/lib/profile-reference';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import {
   toJobInstructionItem,
   type JobInstructionItemRow,
@@ -50,19 +50,32 @@ async function readInstructionItemMetadata(admin: AdminClient, orgId: string, ro
   const [referencesResult, evidenceResult, dependencyResult] = await Promise.all([
     readProfileReferences(admin, orgId, peopleOf(rows)),
     readInBatches(itemIds, (batch) =>
-      admin
-        .from('job_instruction_item_evidence_requirements')
-        .select('id, instruction_item_id, description, document_category')
-        .eq('organization_id', orgId)
-        .in('instruction_item_id', [...batch])
-        .order('sort_order'),
+      readCompleteRows(
+        (from, to) =>
+          admin
+            .from('job_instruction_item_evidence_requirements')
+            .select('id, instruction_item_id, description, document_category')
+            .eq('organization_id', orgId)
+            .in('instruction_item_id', [...batch])
+            .order('sort_order')
+            .order('id')
+            .range(from, to),
+        LIST_ROW_CAP,
+      ),
     ),
     readInBatches(itemIds, (batch) =>
-      admin
-        .from('job_instruction_item_dependencies')
-        .select('dependent_item_id, predecessor_item_id')
-        .eq('organization_id', orgId)
-        .in('dependent_item_id', [...batch]),
+      readCompleteRows(
+        (from, to) =>
+          admin
+            .from('job_instruction_item_dependencies')
+            .select('dependent_item_id, predecessor_item_id')
+            .eq('organization_id', orgId)
+            .in('dependent_item_id', [...batch])
+            .order('created_at')
+            .order('id')
+            .range(from, to),
+        LIST_ROW_CAP,
+      ),
     ),
   ]);
   const metadataError = referencesResult.error ?? evidenceResult.error ?? dependencyResult.error;
