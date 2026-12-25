@@ -191,6 +191,38 @@ function ContactInput({
   );
 }
 
+function ContactFields({
+  contact,
+  problems,
+  disabled,
+  onChange,
+}: {
+  contact: Contact;
+  problems: Partial<Record<ContactField, string | undefined>>;
+  disabled: boolean;
+  onChange: (changes: Partial<Contact>) => void;
+}) {
+  const field = (name: ContactField) => (
+    <ContactInput
+      name={name}
+      value={contact[name]}
+      problem={problems[name]}
+      disabled={disabled}
+      onChange={onChange}
+    />
+  );
+  return (
+    <>
+      {field('street')}
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3">
+        {field('postalCode')}
+        {field('city')}
+      </div>
+      {field('phone')}
+    </>
+  );
+}
+
 /** Leaving a field can show its sentence and push the buttons down, so the press would land beside its button. */
 const keepFocus = (event: MouseEvent): void => event.preventDefault();
 
@@ -225,26 +257,17 @@ export function ContactStep({
     setAttempted(true);
     onPress(focusFirstInvalidField(problems) ? null : contactOf(draft), false);
   };
-  const field = (name: ContactField) => (
-    <ContactInput
-      name={name}
-      value={draft[name]}
-      problem={attempted ? problems[name] : undefined}
-      disabled={isPending}
-      onChange={onChange}
-    />
-  );
   // From the press on, not only once a photo is lost: it would push „Zurück“ away under the finger.
   const incomplete =
     lines.some(({ progress }) => UPLOAD_STATES.includes(progress)) || Object.values(problems).some(Boolean);
   return (
     <form noValidate onSubmit={submit} className="space-y-4">
-      {field('street')}
-      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3">
-        {field('postalCode')}
-        {field('city')}
-      </div>
-      {field('phone')}
+      <ContactFields
+        contact={draft}
+        problems={attempted ? problems : {}}
+        disabled={isPending}
+        onChange={onChange}
+      />
       <SendProgress lines={lines} notice={notice} isPending={isPending} error={error} />
       <StepActions>
         <Button

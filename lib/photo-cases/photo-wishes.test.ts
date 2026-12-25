@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import type { ActionResult } from '@/lib/action-result';
 import type { CustomerPhotoName } from './customer-client';
 import type { UnsettledPhoto } from './customer-draft';
@@ -127,16 +127,17 @@ test('a lost photo counts as read only from the moment it failed on', async () =
   const { photos, answer } = open([], [{ ...PLATE, id: 'interrupted', wanted: true }]);
   photos.choose(DEVICE, picture);
   await flush();
-  const before = performance.now();
-  expect(photos.lostBefore('heizung', before)).toMatchObject([{ id: 'interrupted' }]);
+  const clock = spyOn(performance, 'now').mockReturnValue(5000);
   await answer(0, LOST);
-  expect(photos.lostBefore('heizung', before)).toHaveLength(1);
-  expect(photos.lostBefore('heizung', performance.now())).toHaveLength(2);
+  expect(photos.lostBefore('heizung', 4999)).toMatchObject([{ id: 'interrupted' }]);
+  expect(photos.lostBefore('heizung', 5000)).toHaveLength(2);
   // Another try starts the time anew.
   photos.reconnect();
+  clock.mockReturnValue(9000);
   await answer(1, LOST);
-  const [lost] = photos.lostBefore('heizung', performance.now()).filter(({ slot }) => slot === DEVICE.slot);
-  expect(lost?.failedAt).toBeGreaterThan(before);
+  clock.mockRestore();
+  expect(photos.lostBefore('heizung', 8999)).toHaveLength(1);
+  expect(photos.lostBefore('heizung', 9000)).toHaveLength(2);
 });
 
 test('sending is held back by a lost photo nobody left behind, and by a removal from its failure to its repeat', async () => {
