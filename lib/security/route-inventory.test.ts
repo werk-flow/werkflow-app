@@ -49,6 +49,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       'renderEInvoicePdf',
     ],
   },
+  'app/api/buchhaltung/route.ts': {
+    authorization:
+      'verified cookie identity, the active organization and the Admin or Büro role before any read; the query names only the batch, the organization comes from the membership; the database function rechecks the actor and reads the batch inside that organization; it writes nothing; private no-store responses, a refusal carries only fixed codes, field names and row numbers',
+    mustCall: ['resolveManagerContext', 'readAccountingExportFiles'],
+  },
   'app/api/eingangsrechnungen/route.ts': {
     authorization:
       "same-origin JSON guard; verified cookie identity, the active organization and the Admin or Büro role before any read; the document read inside the caller's organization, a protected personnel file by its own rule; the body names only the document and the retry key, every value comes from the stored bytes; the database function rechecks the actor, the document and its file; private no-store responses carry only fixed codes and field names",

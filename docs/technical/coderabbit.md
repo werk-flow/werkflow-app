@@ -60,6 +60,8 @@ Merge with `gh pr merge <n> --squash --auto`, after a fresh `git fetch` and a la
 
 No push, merge or full run waits for the CI minutes. Past their line, ci-alert on netcup only opens an alert.
 
+The one exception to the queue's order besides text is a repair of `main`. It may go to the front when a run proves that `main` itself is broken and the PR holds the repair and nothing else ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-25-a-repair-of-main-goes-first)). Bring the PR to the merge gate, then give the CI lead its number and the failed run. The CI lead moves it; you never do.
+
 ### The CodeRabbit queue
 
 The review broker is `ops/coderabbit-queue.py` in `werk-flow/werkflow-planning`. It runs every 10 minutes on [the netcup VM](machine-setup.md#background-jobs), so no thread has to stay alive to hand out reviews. CodeRabbit counts per PR author, and every PR has the same author, so all leads share one budget. On the Essentials plan it gave about two reviews an hour until its fair-usage limit refused at about 24 reviews in one day (2026-12-03) and throttled it for about two days (werk-flow/werkflow-planning#29; [rate limits](https://docs.coderabbit.ai/management/rate-limits)).
