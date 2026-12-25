@@ -115,13 +115,3 @@ export function refusedWorkReason(kind: string, code: string): string {
     'WerkFlow konnte die Eingabe nicht übernehmen.'
   );
 }
-
-/** The settle action, and what the reader should know before and after it. */
-export const SETTLE_REFUSAL_COPY = {
-  action: 'Als erledigt markieren',
-  before:
-    'WerkFlow kennt den Inhalt der Eingabe nicht. Frag bei der Person nach und ergänze, was fehlt. Markiere den Eintrag danach als erledigt.',
-  after: 'Auf dem Handy kann die Eingabe noch stehen. Die Person löscht sie dort selbst.',
-  failures: { not_found: 'Diesen Eintrag gibt es nicht mehr.' },
-  fallback: 'Der Eintrag konnte nicht als erledigt markiert werden. Versuche es in einem Moment erneut.',
-} as const;

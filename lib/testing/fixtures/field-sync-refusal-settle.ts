@@ -1,8 +1,9 @@
-// The office's settlement of a refused phone operation (settleFieldSyncRefusal)
-// under the caller's real action context: an employee is refused before the
-// database, another organization's record is not found and stays open, Büro
-// and Admin settle their own organization's record once under their own id,
-// and a write that did not complete is a failure, never a settled record.
+// The office's settlement of a refused phone operation, through the real
+// Server Action (settleRefusedPhoneWork): a malformed id, an employee, a
+// person whose membership ended and one whose access is suspended are refused
+// before the database, another organization's record is not found and stays
+// open, Büro and Admin settle their own organization's record once under their
+// own id, and a write that did not complete is a failure, never a settled record.
 // supabase/tests/field_sync_refusals.sql proves the database function's own refusals.
 import assert from 'node:assert/strict';
 import {
@@ -41,32 +42,47 @@ const settle: typeof world.rpc = ({ name, args }) => {
 };
 world.rpc = settle;
 
-const { settleFieldSyncRefusal } = await import('@/lib/field-sync/refusals');
-const { resolveActionContext } = await import('@/lib/org/action-context');
-
-/** The settlement as an entry point calls it: under the context the server resolved. */
-async function settleAsCaller(refusalId: string): Promise<unknown> {
-  const caller = await resolveActionContext();
-  assert.ok(caller.success);
-  return settleFieldSyncRefusal(caller.context, refusalId);
-}
+const { settleRefusedPhoneWork } = await import('@/lib/field-sync/refusal-actions');
 
 signInAs(world, 'employee');
 await assertRefused(
   world,
   [
-    ['employee, own organization', () => settleAsCaller(ownRefusal)],
-    ['employee, foreign organization', () => settleAsCaller(foreignRefusal)],
+    ['employee, own organization', () => settleRefusedPhoneWork(ownRefusal)],
+    ['employee, foreign organization', () => settleRefusedPhoneWork(foreignRefusal)],
   ],
   { success: false, error: 'not_authorized' },
   'none',
 );
 
+signInAs(world, null);
+await assertRefused(
+  world,
+  [['a former member', () => settleRefusedPhoneWork(ownRefusal)]],
+  { success: false, error: 'no_active_org' },
+  'none',
+);
+
 for (const role of ['buero', 'admin'] as const) {
+  signInAs(world, role);
+  world.memberships = [{ orgId: ORGANIZATION_A, role, accessState: 'suspended' }];
+  await assertRefused(
+    world,
+    [[`${role} without access`, () => settleRefusedPhoneWork(ownRefusal)]],
+    { success: false, error: 'no_active_org' },
+    'none',
+  );
+
   signInAs(world, role);
   await assertRefused(
     world,
-    [[`${role}, foreign organization`, () => settleAsCaller(foreignRefusal)]],
+    [[`${role}, malformed id`, () => settleRefusedPhoneWork("' or true --")]],
+    { success: false, error: 'invalid_input' },
+    'none',
+  );
+  await assertRefused(
+    world,
+    [[`${role}, foreign organization`, () => settleRefusedPhoneWork(foreignRefusal)]],
     { success: false, error: 'not_found' },
     'one-call',
   );
@@ -75,7 +91,7 @@ for (const role of ['buero', 'admin'] as const) {
 world.rpc = () => ({ data: null, error: { code: '08006', message: 'connection failure' } });
 await assertRefused(
   world,
-  [['a write that did not complete', () => settleAsCaller(ownRefusal)]],
+  [['a write that did not complete', () => settleRefusedPhoneWork(ownRefusal)]],
   { success: false, error: 'settle_failed' },
   'one-call',
 );
@@ -86,8 +102,12 @@ for (const [role, refusalId] of [
   ['admin', otherOwnRefusal],
 ] as const) {
   signInAs(world, role);
-  assert.deepEqual(await settleAsCaller(refusalId), { success: true });
-  assert.deepEqual(await settleAsCaller(refusalId), { success: true }, `${role}: a second press succeeds`);
+  assert.deepEqual(await settleRefusedPhoneWork(refusalId), { success: true });
+  assert.deepEqual(
+    await settleRefusedPhoneWork(refusalId),
+    { success: true },
+    `${role}: a second press succeeds`,
+  );
   const record = tableRows(world, 'field_sync_refusals').find((row) => row.id === refusalId);
   assert.equal(record?.settled_by, CALLER_ID, `${role}: the record names who settled it`);
 }

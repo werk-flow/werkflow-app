@@ -6,6 +6,13 @@ import {
   workArtifactField,
 } from '../../golden/support/spec-helpers/work-artifact-dialog';
 import { openPage } from '../../golden/support/streamed-content';
+import {
+  expectNoAttentionTaskGroup,
+  openAufgaben,
+  refusedPhoneWorkDialog,
+  refusedPhoneWorkEntry,
+  settleRefusedPhoneWorkButton,
+} from '../../golden/support/steps/attention';
 import { loginViaUi } from '../../golden/support/steps/organization';
 import { clockDock, clockInLauncher, clockStartSheet } from '../../golden/support/steps/time-tracking';
 import { changeTimeOnWorkPack, jobInstructionItem } from '../../golden/support/steps/work';
@@ -44,6 +51,7 @@ import {
   blockJobStart,
   closeCurrentMonth,
   expectRecordedClock,
+  expectRefusalsSettledBy,
   openUnsentSection,
   removeMember,
   reopenCurrentMonth,
@@ -55,15 +63,17 @@ import {
 // decision record 0010): the technician's phone keeps today's assignment, the
 // clock and a report with photos across signal loss and a restart, while the
 // office changes the job. With the signal back everything the server can take
-// arrives once, and what it refuses stays on the phone with its reason. The
+// arrives once, and what it refuses stays on the phone with its reason and
+// reaches Büro in Aufgaben, which settles it. The
 // office's side: a replay into a closed month and a replay after the person's
 // membership was removed both reach the real handler and fail safely.
 
 // The reload and the restart without signal read what the service worker serves.
 test.use({ serviceWorkers: 'allow' });
 
-test('E7-F01 a visit without signal survives a restart, and with signal everything arrives once while the conflict stays shown @AUDIT-SECURITY-OFFLINE-VISIT', async ({
+test('E7-F01 a visit without signal survives a restart, and with signal everything arrives once while the conflict stays shown and the office settles it @AUDIT-SECURITY-OFFLINE-VISIT', async ({
   employeePage: page,
+  bueroPage,
   world,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -178,6 +188,13 @@ test('E7-F01 a visit without signal survives a restart, and with signal everythi
     ]);
   });
 
+  await test.step("the technician's own Aufgaben never name the office's entry", async () => {
+    const own = await openPage(restarted.context());
+    await openAufgaben(own);
+    await expectNoAttentionTaskGroup(own, 'refusedPhoneWork');
+    await own.close();
+  });
+
   await test.step('a later start sends nothing again and keeps the conflict shown', async () => {
     const later = await openPage(restarted.context());
     await later.setViewportSize({ width: 375, height: 812 });
@@ -189,6 +206,30 @@ test('E7-F01 a visit without signal survives a restart, and with signal everythi
       { status: 'draft', version: 3, revisions: 1, photos: 2, operations: 1, performedWork: [performedWork] },
     ]);
     await later.close();
+  });
+
+  const technicianName = `${technician.firstName} ${technician.lastName}`;
+  await test.step('Büro finds the refused time in Aufgaben and opens the job from it', async () => {
+    await openAufgaben(bueroPage);
+    await refusedPhoneWorkEntry(bueroPage, OFFLINE_VISIT_COPY.refusedTime, technicianName).click();
+    const entry = refusedPhoneWorkDialog(bueroPage, OFFLINE_VISIT_COPY.refusedTime, technicianName);
+    await expect(entry).toContainText(OFFLINE_VISIT_COPY.officeReason);
+    await entry.getByRole('link', { name: OFFLINE_VISIT_COPY.toJob, exact: true }).click();
+    await bueroPage.waitForURL(`**/auftraege/${jobNumber}`);
+    await expect(bueroPage.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  });
+
+  await test.step('Büro settles it: it leaves Aufgaben for good', async () => {
+    await openAufgaben(bueroPage);
+    await refusedPhoneWorkEntry(bueroPage, OFFLINE_VISIT_COPY.refusedTime, technicianName).click();
+    const entry = refusedPhoneWorkDialog(bueroPage, OFFLINE_VISIT_COPY.refusedTime, technicianName);
+    await settleRefusedPhoneWorkButton(entry).click();
+    await expect(
+      refusedPhoneWorkEntry(bueroPage, OFFLINE_VISIT_COPY.refusedTime, technicianName),
+    ).toHaveCount(0);
+    await expectRefusalsSettledBy(world, technician, world.users.buero);
+    await openAufgaben(bueroPage);
+    await expectNoAttentionTaskGroup(bueroPage, 'refusedPhoneWork');
   });
 });
 

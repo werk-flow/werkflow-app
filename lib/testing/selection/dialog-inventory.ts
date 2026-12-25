@@ -621,6 +621,10 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.equipment-record' }],
     },
+  'components/aufgaben/refused-phone-task-dialog.tsx#RefusedPhoneTaskDialog|{`${task.workName} von ${task.personName}`}':
+    {
+      audits: [{ route: '/aufgaben', role: 'admin', opener: 'people.refused-phone-work' }],
+    },
   'components/kunden/site-access-review-dialog.tsx#SiteAccessReviewDialog|{title}': {
     audits: [{ route: '/aufgaben', role: 'admin', opener: 'customers.site-access-review' }],
   },

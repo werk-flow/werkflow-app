@@ -171,6 +171,16 @@ describe('the exceptions on the owner start', () => {
         personName: 'Max Mustermann',
         requestedAt: '2026-11-18T08:00:00.000Z',
       },
+      {
+        sourceType: 'field_sync_refusal',
+        sourceId: 'refusal',
+        personName: 'Max Mustermann',
+        workName: 'Stempelzeit',
+        reason: 'Der Monat ist bereits abgeschlossen.',
+        capturedAt: '2026-11-18T08:00:00.000Z',
+        jobLabel: null,
+        links: [],
+      },
     ];
     expect(exceptionIds(tasks, '2026-11-19')).toEqual([
       ['time', ['change', 'correction']],

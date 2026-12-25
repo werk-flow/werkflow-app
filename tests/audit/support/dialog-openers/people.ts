@@ -10,6 +10,7 @@ import {
 } from '../../../golden/support/db/personnel';
 import { seedTeam } from '../../../golden/support/db/qualifications';
 import { createAdminClient } from '../../../golden/support/db/shared';
+import { seedRefusedClockStart } from '../../../golden/support/db/attention';
 import { seedJob } from '../../../golden/support/db/work';
 import { seedSicknessReport } from '../../../golden/support/db/sickness';
 import { seedSchoolDay } from '../../../golden/support/db/school-days';
@@ -27,6 +28,7 @@ import {
   versionActionsButton,
   versionMenuItem,
 } from '../../../golden/support/steps/personnel';
+import { refusedPhoneWorkEntry } from '../../../golden/support/steps/attention';
 import { handoverDialog, handoverTrigger } from '../../../golden/support/steps/personnel-handover';
 import { teamDissolveButton, teamDissolveConfirmation } from '../../../golden/support/steps/qualifications';
 import { confirmed, inPageTab, openMenuItem } from '../../../golden/support/steps/shared';
@@ -461,6 +463,17 @@ export const PEOPLE_OPENERS = {
       return handoverTrigger(context.page);
     },
     layer: (page) => handoverDialog(page),
+  },
+  'people.refused-phone-work': {
+    trigger: async (context) => {
+      const { page, world } = context;
+      await surfaceFixture(world, 'people.refused-phone-work', () =>
+        seedRefusedClockStart(world, world.users.employee),
+      );
+      await reloadSurface(context);
+      return refusedPhoneWorkEntry(page, 'Stempelzeit', employeeName(world));
+    },
+    layer: (page) => page.getByRole('dialog', { name: /^Stempelzeit von / }),
   },
   'people.lifecycle-document': {
     trigger: async ({ page }) => lifecycleDialogTrigger(page, 'document'),

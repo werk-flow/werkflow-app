@@ -15,6 +15,7 @@ import {
   Palmtree,
   ParkingSquare,
   Send,
+  Smartphone,
   TriangleAlert,
   UserMinus,
   UserPlus,
@@ -31,6 +32,8 @@ import {
 } from '@/lib/attention/task-sections';
 import type { AttentionTask } from '@/lib/attention/types';
 import { TaskRow } from './aufgaben-task-row';
+import { RefusedPhoneTaskRow } from './refused-phone-task-row';
+import type { RefusedPhoneSettlement } from './use-refused-phone-settlement';
 
 /** A backlog section shows its first rows; „Alle anzeigen“ opens the rest. */
 const BACKLOG_PREVIEW_ROWS = 3;
@@ -65,6 +68,11 @@ export const SECTION_PRESENTATION: Record<
     icon: <TriangleAlert className="size-4" />,
     title: 'Besuch prüfen',
     testId: 'attention-visit-review-tasks',
+  },
+  refusedPhoneWork: {
+    icon: <Smartphone className="size-4" />,
+    title: 'Vom Handy nicht übernommen',
+    testId: 'attention-refused-phone-tasks',
   },
   overdueJob: {
     icon: <AlarmClock className="size-4" />,
@@ -155,7 +163,13 @@ export function AufgabenTaskSectionFrame({ children }: { children: React.ReactNo
   );
 }
 
-export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
+export function AufgabenTaskSection({
+  tasks,
+  settlement,
+}: {
+  tasks: AttentionTask[];
+  settlement: RefusedPhoneSettlement;
+}) {
   return (
     <AufgabenTaskSectionFrame>
       {tasks.length === 0 && (
@@ -168,7 +182,7 @@ export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
       )}
 
       {groupAttentionTasks(tasks).map((section) => (
-        <TaskGroup key={section.key} section={section} />
+        <TaskGroup key={section.key} section={section} settlement={settlement} />
       ))}
     </AufgabenTaskSectionFrame>
   );
@@ -187,7 +201,13 @@ function taskKey(task: AttentionTask): string {
   return `${task.sourceType}:${task.sourceId}`;
 }
 
-function TaskGroup({ section }: { section: AttentionTaskSection }) {
+function TaskGroup({
+  section,
+  settlement,
+}: {
+  section: AttentionTaskSection;
+  settlement: RefusedPhoneSettlement;
+}) {
   const { icon, testId, previewRows } = SECTION_PRESENTATION[section.key];
   const title = sectionTitle(section);
   const [showAll, setShowAll] = useState(false);
@@ -205,6 +225,12 @@ function TaskGroup({ section }: { section: AttentionTaskSection }) {
   // „Alle anzeigen“ renders the rest from the overview without a read; a long
   // backlog stays out of the page until then.
   const rest = section.tasks.slice(shown);
+  const row = (task: AttentionTask) =>
+    task.sourceType === 'field_sync_refusal' ? (
+      <RefusedPhoneTaskRow key={taskKey(task)} task={task} settlement={settlement} />
+    ) : (
+      <TaskRow key={taskKey(task)} task={task} />
+    );
 
   return (
     <div id={anchor} ref={groupRef} className="scroll-mt-4 space-y-2" data-testid={testId}>
@@ -214,13 +240,11 @@ function TaskGroup({ section }: { section: AttentionTaskSection }) {
         {previewRows !== undefined && <span className="tabular-nums">({total})</span>}
       </h3>
       <Card className="gap-0 divide-y py-0">
-        {preview.map((task) => (
-          <TaskRow key={taskKey(task)} task={task} />
-        ))}
+        {preview.map(row)}
         {rest.length > 0 && (
           <>
             <div id={restId} hidden={!showAll} className="divide-y">
-              {showAll && rest.map((task) => <TaskRow key={taskKey(task)} task={task} />)}
+              {showAll && rest.map(row)}
             </div>
             <div className="flex items-center justify-between gap-2 px-4 py-2">
               <p className="text-xs text-muted-foreground tabular-nums">

@@ -650,3 +650,13 @@ Decided for werk-flow/werkflow-planning#1203. It gives the comparison of `sentAt
 - **An unreadable record is settled before the notes.** It hides every tap kept behind it, and those are notes too. While one stands in front of the notes, the person sets it aside or deletes it first; the hidden taps then join the notes. The storage keeps this rule itself (`removeShownTimeEvents` in `clock-device.ts`): notes leave only while nothing else of the person waits kept, neither an unreadable record nor a tap whose online call may still answer. A deletion that names notes and a record removes only the record.
 - **Not detected.** A device that captured an event under a wrong clock and set it right before the send looks right to the server.
 - **Unchanged.** An online call carries no device time. The other kinds do not compare `sentAt`.
+
+## Amendment 2026-12-25: the office settles refused phone work
+
+Decided for werk-flow/werkflow-planning#721. It gives the office settlement of [the refusal record](#amendment-2026-12-11-the-refusal-record) its screen. What is recorded, who reads it and how long it stays are unchanged.
+
+- **Where.** `Aufgaben` of Admin and Büro, as „Vom Handy nicht übernommen“. The open records come with the office's other pending sets (`read_office_attention_sets`), so the page sends no request for them. The start pages show no entry, because an entry is personnel data.
+- **What an entry says.** Only what the record holds: person, kind, reason, captured time, job. The reason speaks to the office (`lib/field-sync/refusal-copy.ts`), not to the person who captured the work. A kind or code of a later release reads as a neutral sentence.
+- **Ways on.** An entry links only to a page the reader may use. A Zeitkorrektur is offered for a filed correction, and for a clock event that only a correction can still record (`correction_required`, `outside_recording_window`). No column joins a refusal to a correction. The entry names one only when the person filed exactly one after the refusal whose facts cover the captured minute, whatever its state; none or several lead to the list. A reader who does not decide that person's time goes to the Verlauf.
+- **Settlement.** One step without a note, because the owner's decision of 2026-12-03 allows no free text. It says that somebody took care of the work, not that the work was recorded: the office asks the person and adds what is missing through the normal paths. The entry leaves in the first frame and returns with its reason when the write fails.
+- **The phone is not told.** The operation stays on the device until the person deletes it or sends it again. A later accepted send of a settled record is recorded as before and changes nothing on the record.
