@@ -147,7 +147,7 @@ async function openWarnedJob(page: Page, warning: 'planning' | 'qualification' |
   await openContractPage(page);
   await page.evaluate((value) => {
     window.uiContractFixture = 'warning-download';
-    window.uiContractWarnings = { warning: value, downloads: 'fail', reasons: [] };
+    window.uiContractWarnings = { warning: value, downloads: 'fail', reasons: [], createdNumbers: [] };
   }, warning);
   await loadContractBundle(page);
 }
@@ -255,6 +255,15 @@ test('a confirmed crew save runs until the next warning has downloaded, and taki
   ]);
 });
 
+async function submitNewJob(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Auftrag erstellen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Neuen Auftrag erstellen' });
+  await expect(dialog.getByRole('textbox', { name: 'Auftragsnummer' })).toHaveValue('AUF-2026-156');
+  await dialog.getByRole('textbox', { name: 'Titel' }).fill('Heizung warten');
+  await dialog.getByRole('button', { name: 'Auftrag anlegen' }).click();
+  return dialog;
+}
+
 const FORMS = [
   {
     form: 'edit',
@@ -268,13 +277,7 @@ const FORMS = [
   },
   {
     form: 'create',
-    submit: async (page: Page) => {
-      await page.getByRole('button', { name: 'Auftrag erstellen' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Neuen Auftrag erstellen' });
-      await expect(dialog.getByRole('textbox', { name: 'Auftragsnummer' })).toHaveValue('AUF-2026-156');
-      await dialog.getByRole('textbox', { name: 'Titel' }).fill('Heizung warten');
-      await dialog.getByRole('button', { name: 'Auftrag anlegen' }).click();
-    },
+    submit: submitNewJob,
   },
 ] as const;
 
@@ -301,6 +304,32 @@ for (const { form, submit } of FORMS)
       'Mit dem Team abgestimmt',
     ]);
   });
+
+test('a job number taken meanwhile closes the warning and gets the focus, and the next save asks again', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openWarnedJob(page, 'qualification');
+  await page.evaluate(() => {
+    if (window.uiContractWarnings) window.uiContractWarnings.takenNumber = 'AUF-2026-156';
+  });
+  const form = await submitNewJob(page);
+  const warning = await confirmWarning(page, QUALIFICATION, 'Jonas kennt die Anlage');
+  await expect(warning).toHaveCount(0);
+  await expect(form.getByText('Diese Auftragsnummer ist bereits vergeben.')).toBeInViewport();
+  const number = form.getByRole('textbox', { name: 'Auftragsnummer' });
+  await expect(number).toBeFocused();
+  // Typed key by key: the closed warning must not take the focus back meanwhile.
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('AUF-2026-157');
+  await expect(number).toHaveValue('AUF-2026-157');
+  await expect(number).toBeFocused();
+
+  await form.getByRole('button', { name: 'Auftrag anlegen' }).click();
+  await confirmWarning(page, QUALIFICATION, 'Jonas kennt die Anlage');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractWarnings?.createdNumbers)).toEqual(['AUF-2026-157']);
+});
 
 for (const name of ['Urlaubsanträge', 'Freigaben', 'Verlauf', 'Zeitachse'])
   test(`the time area's „${name}“ loads on the retry once the signal is back, without a reload`, async ({

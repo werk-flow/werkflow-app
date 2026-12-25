@@ -31,6 +31,10 @@ declare global {
       release?: () => void;
       /** The reason of each save, null for one without. */
       reasons: (string | null)[];
+      /** A job number that someone else took meanwhile. */
+      takenNumber?: string;
+      /** The numbers of the created jobs. */
+      createdNumbers: string[];
     };
   }
 }
@@ -105,17 +109,19 @@ export async function updateJob(
   return refusal({ assignmentApproval, planningApproval }) ?? { success: true, job: { ...job, ...changes } };
 }
 
+/** As on the server, the taken number comes out only after the warnings. */
 export async function createJob({
   title,
+  jobNumber = '',
   assignmentApproval,
   planningApproval,
 }: CreateJobInput): Promise<CreateJobResult> {
-  return (
-    refusal({ assignmentApproval, planningApproval }) ?? {
-      success: true,
-      job: { ...job, title: title ?? job.title },
-    }
-  );
+  const refused = refusal({ assignmentApproval, planningApproval });
+  if (refused) return refused;
+  const { takenNumber, createdNumbers } = contract();
+  if (jobNumber === takenNumber) return { success: false, error: 'job_number_taken' };
+  createdNumbers.push(jobNumber);
+  return { success: true, job: { ...job, jobNumber, title: title ?? job.title } };
 }
 
 export async function updateJobAssignments(
