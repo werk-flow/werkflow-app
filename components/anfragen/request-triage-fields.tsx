@@ -32,58 +32,52 @@ interface RequestTriageFieldsProps {
 export function RequestTriageFields({ idPrefix, form }: RequestTriageFieldsProps) {
   const { urgency, receivedAtError, isLoading } = form;
 
-  const choices = [
-    <Field key="category" label="Kategorie" htmlFor={`${idPrefix}-category`}>
-      <Select
-        value={form.category}
-        onValueChange={(value) => {
-          const nextCategory = REQUEST_CATEGORY_ORDER.find((candidate) => candidate === value);
-          if (nextCategory) form.setCategory(nextCategory);
-        }}
-        disabled={isLoading}
-      >
-        <SelectTrigger>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {REQUEST_CATEGORY_ORDER.map((value) => (
-            <SelectItem key={value} value={value}>
-              {REQUEST_CATEGORY_LABELS[value]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>,
-    <Field key="urgency" label="Dringlichkeit" htmlFor={`${idPrefix}-urgency`}>
-      <Select
-        value={urgency}
-        onValueChange={(value) => {
-          const nextUrgency = REQUEST_URGENCY_ORDER.find((candidate) => candidate === value);
-          if (nextUrgency) form.setUrgency(nextUrgency);
-        }}
-        disabled={isLoading}
-      >
-        <SelectTrigger>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {REQUEST_URGENCY_ORDER.map((value) => (
-            <SelectItem key={value} value={value}>
-              {REQUEST_URGENCY_LABELS[value]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>,
-  ] as const;
-
   return (
     <>
-      {idPrefix === 'request' ? (
-        <FormPair>{choices}</FormPair>
-      ) : (
-        <div className="grid grid-cols-2 gap-3">{choices}</div>
-      )}
+      <FormPair>
+        <Field density="form" label="Kategorie" htmlFor={`${idPrefix}-category`}>
+          <Select
+            value={form.category}
+            onValueChange={(value) => {
+              const nextCategory = REQUEST_CATEGORY_ORDER.find((candidate) => candidate === value);
+              if (nextCategory) form.setCategory(nextCategory);
+            }}
+            disabled={isLoading}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {REQUEST_CATEGORY_ORDER.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {REQUEST_CATEGORY_LABELS[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field density="form" label="Dringlichkeit" htmlFor={`${idPrefix}-urgency`}>
+          <Select
+            value={urgency}
+            onValueChange={(value) => {
+              const nextUrgency = REQUEST_URGENCY_ORDER.find((candidate) => candidate === value);
+              if (nextUrgency) form.setUrgency(nextUrgency);
+            }}
+            disabled={isLoading}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {REQUEST_URGENCY_ORDER.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {REQUEST_URGENCY_LABELS[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </FormPair>
 
       {urgency === 'notfall' && (
         <p role="note" className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm">
@@ -91,7 +85,12 @@ export function RequestTriageFields({ idPrefix, form }: RequestTriageFieldsProps
         </p>
       )}
 
-      <Field label="Eingangszeit" htmlFor={`${idPrefix}-received-at-date`} error={receivedAtError}>
+      <Field
+        density="form"
+        label="Eingangszeit"
+        htmlFor={`${idPrefix}-received-at-date`}
+        error={receivedAtError}
+      >
         <DateTimeField
           idPrefix={`${idPrefix}-received-at`}
           value={form.receivedAt}
