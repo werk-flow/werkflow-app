@@ -122,6 +122,8 @@ export const LEISTUNG_PRICE_SQL_FILES: readonly string[] = [
 
 /** The account mapping and the fixed batches for the accountant, also with two sessions at once (`sql:accounting-exports`). */
 export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
+  'accounting_accounts.sql',
+  'accounting_accounts_concurrency.sql',
   'accounting_exports.sql',
   'accounting_exports_concurrency.sql',
 ];
