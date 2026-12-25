@@ -170,7 +170,7 @@ const RUNS: readonly DryRun[] = [
     name: 'queue batch of 4',
     event: 'integration',
     changedFiles: [...DOCS, ...CODE, ...TOOLING, ...PRODUCT, ...PHONE],
-    raises: ['queue-run-completed'],
+    raises: ['queue-run-requested', 'queue-run-completed'],
   }),
   dryRun({
     name: 'push that lands the batch',

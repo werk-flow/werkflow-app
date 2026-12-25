@@ -7,7 +7,12 @@ import type { DailyTargetInput, EmployeePeriodCalculation, TimeActivityInterval 
 const { pushEmployeeFindings } = await import('./period-findings');
 const { getDateRange } = await import('./period-sources');
 
-const EMPLOYEE = { id: 'b1f0c3a2-0000-4000-8000-000000000001', user_id: null };
+const EMPLOYEE = {
+  id: 'b1f0c3a2-0000-4000-8000-000000000001',
+  user_id: null,
+  entry_date: null,
+  exit_date: null,
+};
 const DATES = getDateRange('2026-09-01', '2026-09-30');
 
 function targets(source: DailyTargetInput['source']): Map<string, DailyTargetInput> {

@@ -113,9 +113,9 @@ mock.module('@/lib/storage/r2', () => ({
   discardStorageObjects: async ({ paths }: { paths: string[] }) => {
     storageCalls.push(`discard:${paths.join(',')}`);
   },
-  // Like the adapter, each promotion copies to a key of its own beside the ticket's path.
-  promoteUploadedObject: async ({ path }: { path: string }) => {
-    storageCalls.push(`promote:${path}`);
+  // Like the adapter, each call copies to a key of its own beside the ticket's path.
+  copyStagedUpload: async ({ path }: { path: string }) => {
+    storageCalls.push(`copy:${path}`);
     const nameStart = path.lastIndexOf('/') + 1;
     const copyPath = `${path.slice(0, nameStart)}copy-${storageCalls.length}-${path.slice(nameStart)}`;
     return { exists: true, sizeBytes: 100, contentType: 'application/pdf', path: copyPath };
@@ -339,8 +339,8 @@ assert.deepEqual(storageCalls, []);
 assert.equal(databaseSnapshot(world), initialDatabase, 'no refused call may write');
 
 // An Admin's upload: the first finalize copies the staged upload to a key of
-// its own and registers that key, and a replay of the finalized upload touches
-// no storage. A cleanup whose read was
+// its own and registers that key, and a replay of the finalized upload copies
+// nothing. A cleanup whose read was
 // taken before the finalize committed removes only the staging key, never the
 // registered copy. A cleanup of an unregistered upload removes its staging key.
 signInAs(world, 'admin');
@@ -409,13 +409,16 @@ assert.ok(
 );
 assert.deepEqual(storageCalls, [
   `upload:${registered.path}`,
-  `promote:${registered.path}`,
+  `copy:${registered.path}`,
+  // The commit, the late cleanup and the replay each remove only the staging key.
+  `discard:${stagingOf(registered.path)}`,
+  `discard:${stagingOf(registered.path)}`,
   `discard:${stagingOf(registered.path)}`,
   `upload:${abandoned.path}`,
   `discard:${stagingOf(abandoned.path)}`,
 ]);
 
-// A refused registration removes the finalize's own copy; an unknown outcome keeps it.
+// A refused registration removes the finalize's own copy and the staged upload; an unknown outcome keeps both.
 for (const [error, kept] of [
   [{ code: 'P0001', message: 'operation_id_conflict' }, false],
   [{ code: '', message: 'TypeError: fetch failed' }, true],
@@ -435,7 +438,7 @@ for (const [error, kept] of [
   const copyPath = String(world.rpcCalls.at(-1)?.args.p_storage_path);
   assert.deepEqual(
     storageCalls,
-    [`promote:${refused.path}`, ...(kept ? [] : [`discard:${copyPath}`])],
+    [`copy:${refused.path}`, ...(kept ? [] : [`discard:${copyPath},${stagingOf(refused.path)}`])],
     error.message,
   );
 }

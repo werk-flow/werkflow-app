@@ -34,7 +34,7 @@ Before writing code, decide whether it needs to exist. If so, first reuse repo c
 | Return a result | `ActionResult` or `ActionFailure` in `lib/action-result.ts`. A failure names a snake_case code; extra facts are typed fields beside it. |
 | Say a failure in German | `describeFailure` in `packages/copy/src/action-messages.ts`. A shared code has its one sentence there; a surface lists only its own codes. A failure that names facts uses a `FailureSentence`, as `lib/time-tracking/validation-messages.ts` does. |
 | "Today", zone, date arithmetic | `packages/domain/src/berlin.ts`; `getBusinessTodayIso` for a business decision. |
-| A date or time label | `formatBerlin` and its siblings in `lib/utils.ts`; `formatLocalCalendarDay` for a picker's local day. |
+| A date or time label | `formatBerlin` and its siblings in `lib/utils.ts`, in a package `formatBerlin` from `packages/copy/src/berlin-labels.ts`; `formatLocalCalendarDay` for a picker's local day. |
 | Running minutes, a render tick | `liveMinutes` and, for today's, `todayRunningSince` in `packages/domain/src/live-minutes.ts`; `useWallClockTick` in `hooks/use-wall-clock-tick.ts`. |
 | Pages and id lists | `lib/supabase/query-batches.ts`. |
 | Database shapes | `packages/database-types/database.types.ts`. |

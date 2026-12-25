@@ -24,6 +24,9 @@
   "tests/golden/support/steps/service.ts": 7,
   "tests/golden/support/steps/shared.ts": 5,
   "tests/golden/support/steps/sickness.ts": 1,
-  "tests/golden/support/steps/time-tracking.ts": 7,
+  "tests/golden/support/steps/time-clock.ts": 1,
+  "tests/golden/support/steps/time-corrections.ts": 1,
+  "tests/golden/support/steps/time-entries.ts": 3,
+  "tests/golden/support/steps/time-periods.ts": 2,
   "tests/golden/support/steps/work.ts": 2
 }
