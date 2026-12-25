@@ -10,8 +10,9 @@ import { listProductSources, parseProductSource } from './product-sources';
 
 // Tier 2 for "Direct changes of recorded time" (docs/features/time-tracking.md). A function that updates or
 // deletes time_entries calls app_private.record_time_entry_changes after its last such write, so the event
-// shows the state it leaves. App code changes no entry on its own: it calls such a function. SQL built for
-// EXECUTE and a write through a cascade are out of reach.
+// shows the state it leaves. App code changes no entry on its own: it calls such a function. Out of reach: SQL
+// built for EXECUTE, a write through a cascade, an insert that updates on conflict, and app code that keeps the
+// table reference in a variable.
 
 /** Reviewed functions, with the reason their change needs no event. Shrink only. */
 const OTHERWISE_RECORDED: Readonly<Record<string, string>> = {

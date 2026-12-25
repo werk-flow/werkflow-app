@@ -497,6 +497,7 @@ function saveTimeEntryBlock(tables: InMemoryTables, args: Row): QueryResult {
         (row) =>
           ['clock_in', 'break_end'].includes(String(row.entry_type)) &&
           !removed.includes(row.id) &&
+          !['rejected', 'pending_delete'].includes(String(row.status)) &&
           Date.parse(String(row.timestamp)) < Date.parse(String(breakEnd)),
       )
       .sort((left, right) => Date.parse(String(left.timestamp)) - Date.parse(String(right.timestamp)))

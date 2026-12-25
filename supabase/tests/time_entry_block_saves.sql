@@ -241,9 +241,25 @@ end;
 $$;
 
 -- Work on a finished job until 12:00, a break, then work on an interrupted job.
--- One save adds a break to the first and two to the second. Each new break end
--- names the job of its work, and neither job starts again.
+-- One save adds a break to the first and two to the second. Its caller read the
+-- block before the break at 12:00 was recorded, so it names only the clock-in and
+-- the clock-out. Each new break end names the job of its work, and neither job
+-- starts again. Refused work, another person's work and the work of another day
+-- give no job: they name another one here, and a block without a job stays
+-- without one.
 reset role;
+insert into public.time_entries (id, user_id, organization_id, entry_type, timestamp, is_manual, status)
+select id::uuid, user_id::uuid, '11470000-0000-4000-8000-000000000010', 'clock_in', recorded_at::timestamptz, true,
+  status::public.time_entry_status
+from (values
+  ('11470000-0000-4000-8000-000000000251', '11470000-0000-4000-8000-000000000004', '2026-07-15 13:00+02', 'rejected'),
+  ('11470000-0000-4000-8000-000000000252', '11470000-0000-4000-8000-000000000002', '2026-07-14 07:00+02', 'approved'),
+  ('11470000-0000-4000-8000-000000000253', '11470000-0000-4000-8000-000000000004', '2026-07-16 07:00+02', 'approved'),
+  ('11470000-0000-4000-8000-000000000254', '11470000-0000-4000-8000-000000000002', '2026-07-15 13:30+02', 'approved')
+) as work(id, user_id, recorded_at, status);
+update public.time_entries set job_id = '11470000-0000-4000-8000-000000000021'
+where id in ('11470000-0000-4000-8000-000000000251', '11470000-0000-4000-8000-000000000252',
+  '11470000-0000-4000-8000-000000000253', '11470000-0000-4000-8000-000000000254');
 update public.time_entries set job_id = '11470000-0000-4000-8000-000000000023'
 where id = '11470000-0000-4000-8000-000000000141';
 update public.time_entries set job_id = '11470000-0000-4000-8000-000000000024'
@@ -258,7 +274,8 @@ declare
 begin
   perform public.save_time_entry_block('11470000-0000-4000-8000-000000000001', v_org, v_person, pg_temp.revision(),
     (select jsonb_agg(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at))
-      from public.time_entries entry where entry.organization_id = v_org and entry.user_id = v_person),
+      from public.time_entries entry where entry.id in
+        ('11470000-0000-4000-8000-000000000141', '11470000-0000-4000-8000-000000000144')),
     '[]',
     '[{"entry_type": "break_start", "timestamp": "2026-07-15 09:00+02"},
       {"entry_type": "break_end", "timestamp": "2026-07-15 09:15+02"},
@@ -270,7 +287,8 @@ begin
       || coalesce(' ' || job.job_number, ''), ', ' order by entry.timestamp)
     into v_block
   from public.time_entries entry left join public.jobs job on job.id = entry.job_id
-  where entry.organization_id = v_org and entry.user_id = v_person;
+  where entry.organization_id = v_org and entry.user_id = v_person
+    and entry.status = 'approved' and entry.timestamp < '2026-07-16';
   if v_block is distinct from 'clock_in 07:00 BLOCK-3, break_start 09:00, break_end 09:15 BLOCK-3, '
     || 'break_start 12:00, break_end 12:30 BLOCK-4, break_start 14:00, break_end 14:20 BLOCK-4, '
     || 'break_start 15:00, break_end 15:10 BLOCK-4, clock_out 16:00'
@@ -282,6 +300,15 @@ begin
     ('11470000-0000-4000-8000-000000000023', '11470000-0000-4000-8000-000000000024');
   if v_jobs is distinct from 'BLOCK-3 execution_complete 0 0, BLOCK-4 interrupted 0 0'
   then raise exception 'a new break changed the state of its job: %', v_jobs; end if;
+
+  perform public.save_time_entry_block('11470000-0000-4000-8000-000000000001', v_org,
+    '11470000-0000-4000-8000-000000000002', pg_temp.revision(), pg_temp.versions(2), '[]',
+    '[{"entry_type": "break_start", "timestamp": "2026-07-15 09:00+02"},
+      {"entry_type": "break_end", "timestamp": "2026-07-15 09:15+02"}]', '{}');
+  if (select count(*) from public.time_entries entry
+    where entry.user_id = '11470000-0000-4000-8000-000000000002' and entry.job_id is null
+      and entry.entry_type = 'break_end' and entry.timestamp = '2026-07-15 09:15+02') <> 1
+  then raise exception 'a new break took the job of another day'; end if;
 end;
 $$;
 reset role;
