@@ -33,9 +33,10 @@ function RequestRows({ requests }: { requests: OpenClientRequest[] }) {
           kind="dated"
           date={formatGermanDate(request.receivedAt)}
           title={request.summary}
+          // The callback leads: a narrow row cuts the end of this line, and the promised time is what to act on.
           meta={[
-            request.requestNumber,
             request.callbackDueAt && `Rückruf bis ${formatBerlinDateTime(request.callbackDueAt)}`,
+            request.requestNumber,
           ]
             .filter(Boolean)
             .join(' · ')}
