@@ -182,6 +182,24 @@ export function findLabReference(
   );
 }
 
+/**
+ * The bundler packs the same code into one script file more or fewer, depending on which changes meet in one
+ * build: on 2026-12-25 nine merge queue runs failed on that one file, with the bytes within 0.3 %. So a step's
+ * script files leave its exact `requests` count. Their bytes are judged, and their number only beyond this many
+ * extra files (owner decision 2026-12-25, werk-flow/werkflow-planning#1274).
+ */
+const SCRIPT = 'script';
+const EXTRA_SCRIPT_FILES = 3;
+
+/** A recorded step whose `requests` counts everything but its script files. */
+export function withoutScriptFiles(observation: LabObservation): LabObservation {
+  const scripts = observation.payloads.find((payload) => payload.shape === SCRIPT)?.requests ?? 0;
+  return {
+    ...observation,
+    counts: { ...observation.counts, requests: observation.counts.requests - scripts },
+  };
+}
+
 type LabRowStatus =
   | 'within'
   | 'regressed'
@@ -254,14 +272,15 @@ function missingRow(target: string, bound: number, informational: boolean): LabR
  * failing: an extra request's bytes follow timing. With fewer requests no timing
  * explains more bytes, so growth past the ceiling still fails (2026-11-19: main's
  * field scripts made 41 requests instead of 42 and grew past their ceiling
- * unjudged). A missing measurement always fails.
+ * unjudged). Script files are judged for growth at any count, because no exact count
+ * judges them. A missing measurement always fails.
  */
 function byteRows(
   shape: string,
   observed: LabPayload,
   reference: PayloadReference,
   ungated: boolean,
-  requestCount: 'fewer' | 'same' | 'more',
+  judged: 'both bounds' | 'growth' | 'nothing',
 ): LabRow[] {
   const rows: LabRow[] = [];
   const bytes: [string, number | null, ByteReference | null, boolean][] = [
@@ -281,11 +300,11 @@ function byteRows(
     }
     const { ceiling, floor } = byteBounds(bound);
     const status: LabRowStatus =
-      informational || requestCount === 'more'
+      informational || judged === 'nothing'
         ? 'ungated'
         : now > ceiling
           ? 'grew'
-          : requestCount === 'fewer'
+          : judged === 'growth'
             ? 'ungated'
             : now < floor
               ? 'shrank'
@@ -322,29 +341,29 @@ function payloadRows(
         now: null,
         ceiling: null,
         floor: null,
-        status: ungated ? 'ungated' : 'shape-removed',
+        status: ungated || shape === SCRIPT ? 'ungated' : 'shape-removed',
       },
     ];
   if (!reference || !observed) return [];
   // The request count of one shape follows the timing of echoes and supersed reads;
   // the step's `requests` count gates the total. Encoded bytes of a streamed text
   // response follow its compression chunks; the decoded bytes are its budget.
+  const ceiling = shape === SCRIPT ? reference.requests.reference + EXTRA_SCRIPT_FILES : null;
   const rows: LabRow[] = [
     {
       target: `${shape}#requests`,
       reference: reference.requests.reference,
       now: observed.requests,
-      ceiling: null,
+      ceiling,
       floor: null,
-      status: 'ungated',
+      status: ceiling === null ? 'ungated' : observed.requests > ceiling ? 'regressed' : 'within',
     },
   ];
   // The bytes sum the shape's requests, so they follow that count's timing too: with more
   // requests than the reference's they print, and the step's `requests` count judges the change.
   const count = observed.requests - reference.requests.reference;
-  rows.push(
-    ...byteRows(shape, observed, reference, ungated, count < 0 ? 'fewer' : count > 0 ? 'more' : 'same'),
-  );
+  const judged = count === 0 ? 'both bounds' : count < 0 || shape === SCRIPT ? 'growth' : 'nothing';
+  rows.push(...byteRows(shape, observed, reference, ungated, judged));
   if (reference.rows && observed.rows === null)
     rows.push(missingRow(`${shape}#rows`, reference.rows.reference, ungated));
   else if (reference.rows && observed.rows !== null) {
@@ -646,6 +665,8 @@ export function acceptLabChange(input: {
 /**
  * The gated shapes whose request count in this observation differs from the
  * reference's, a shape on one side only included. A prefetch shape never gates.
+ * Script files stay out: `requests` does not count them and their bytes are judged
+ * at any count, so they are accepted with `--target script`.
  */
 export function staleLabShapes(reference: LabStepReference, observation: LabObservation): string[] {
   const shapes = new Set([
@@ -653,7 +674,7 @@ export function staleLabShapes(reference: LabStepReference, observation: LabObse
     ...Object.keys(reference.payloads),
   ]);
   return [...shapes]
-    .filter((shape) => !shape.startsWith('prefetch:'))
+    .filter((shape) => shape !== SCRIPT && !shape.startsWith('prefetch:'))
     .filter(
       (shape) =>
         (observation.payloads.find((payload) => payload.shape === shape)?.requests ?? 0) !==

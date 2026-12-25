@@ -250,15 +250,17 @@ describe('lab counts', () => {
   });
 
   test('accepting a requests count refreshes every gated shape whose request count the same run changed, so no shape is left ungated by its count', () => {
-    // One run: its step requests, its script requests and bytes, and its prefetch requests.
-    const run = (requests: number, scripts: number, bytes: number, prefetches: number): LabObservation => {
+    const READ = 'action:/aufgaben';
+    // One run: its step requests, the requests and bytes of one read, and its prefetch requests.
+    const run = (requests: number, reads: number, bytes: number, prefetches: number): LabObservation => {
       const plain = observation({ counts: { requests } });
       const payload = { encodedBytes: bytes, decodedBytes: null, rows: null };
       return {
         ...plain,
         payloads: [
           ...plain.payloads,
-          { ...payload, shape: 'script', requests: scripts },
+          { ...payload, shape: READ, requests: reads },
+          { ...payload, shape: 'script', requests: reads },
           { ...payload, shape: 'prefetch:/aufgaben', requests: prefetches },
         ],
       };
@@ -277,28 +279,26 @@ describe('lab counts', () => {
       observation: moved,
       target: 'requests',
       runKey: 'run-9',
-      reason: 'code moved from start-up to the page',
+      reason: 'the page reads more on its first view',
     });
     expect(accepted.counts.requests?.reference).toBe(14);
-    expect(accepted.payloads.script).toMatchObject({
+    expect(accepted.payloads[READ]).toMatchObject({
       requests: { reference: 10 },
       encodedBytes: { reference: 114_000 },
     });
     expect(accepted.history.at(-1)).toMatchObject({
       kind: 'ceiling-accept',
-      target: 'script',
+      target: READ,
       runKeys: ['run-9'],
-      reason: 'code moved from start-up to the page',
+      reason: 'the page reads more on its first view',
     });
-    // A prefetch shape never gates, and a shape at its reference count keeps its bounds.
-    expect(accepted.payloads['prefetch:/aufgaben']).toEqual(base.payloads['prefetch:/aufgaben']);
-    expect(accepted.payloads['action:/auftraege/[jobNumber]']).toEqual(
-      base.payloads['action:/auftraege/[jobNumber]'],
-    );
+    // Never gated, accepted on its own, and still at its reference count: each keeps its bounds.
+    for (const shape of ['prefetch:/aufgaben', 'script', 'action:/auftraege/[jobNumber]'])
+      expect(accepted.payloads[shape]).toEqual(base.payloads[shape]);
     expect(replayProblems(accepted)).toEqual([]);
     // The refreshed shape's bytes are judged again: a later run at the same count that grows them fails.
     const grown = compareLabStep({ step: STEP, observation: run(14, 10, 150_000, 3), reference: accepted });
-    expect(rowOf(grown, 'script#encodedBytes').status).toBe('grew');
+    expect(rowOf(grown, `${READ}#encodedBytes`).status).toBe('grew');
   });
 
   test('a reference needs five runs, and an unstable metric stays ungated', () => {

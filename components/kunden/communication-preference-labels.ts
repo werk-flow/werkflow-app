@@ -35,3 +35,6 @@ export function isCommunicationPurpose(value: string): value is CommunicationPur
 export function isCommunicationPreferenceState(value: string): value is CommunicationPreferenceState {
   return Object.hasOwn(STATE_LABELS, value);
 }
+
+/** The connection dropped: whether the server saved or checked anything is unknown. */
+export const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
