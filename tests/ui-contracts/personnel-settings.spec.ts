@@ -1,0 +1,351 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { ResponsibilityDelegation } from '@/lib/responsibilities/resolution';
+import {
+  datePickerDigits,
+  selectFromSearchable,
+  typeIntoDatePicker,
+  visibleText,
+} from '../golden/support/steps/shared';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+
+// Einstellungen → Mitarbeiter ("Personnel settings"): what each dialog sends, what stays after a refusal, and
+// which roles are offered a change. Who may approve times and absences depends on these values.
+const id = (digits: string) => `00000000-0000-4000-8000-0000000000${digits}`;
+const ADA = id('b1');
+const BERTA = id('b2');
+const EMIL = id('b3');
+
+type Change = Parameters<NonNullable<Window['uiContractPersonnelSettings']>>[0];
+const show = (page: Page, change: Change) =>
+  page.evaluate((next) => window.uiContractPersonnelSettings?.(next), change);
+const inputs = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+const rule = (page: Page, responsibility = 'time_approval') =>
+  page.getByTestId(`responsibility-${responsibility}`);
+
+const delegation = (change: Partial<ResponsibilityDelegation>): ResponsibilityDelegation => ({
+  id: id('d1'),
+  responsibility: 'time_approval',
+  delegatorEmployeeRecordId: ADA,
+  substituteEmployeeRecordId: EMIL,
+  validFrom: '2037-03-01',
+  validUntil: '2037-03-10',
+  revokedFrom: null,
+  revokedOn: null,
+  ...change,
+});
+
+test('a changed responsibility is previewed first, and only the confirmation saves it', async ({ page }) => {
+  await openContractFixture(page, 'personnel-settings');
+  const open = rule(page).getByRole('button', { name: 'Verantwortung ändern' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
+  const preview = dialog.getByRole('button', { name: 'Wirkung prüfen' });
+  const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await dialog.getByRole('combobox', { name: 'Verantwortliche Personen' }).click();
+  await page.getByRole('option', { name: 'Bestimmte Personen' }).click();
+  await expect(dialog.getByRole('checkbox', { name: /Ada Admin/ })).toBeChecked();
+  await dialog.getByRole('checkbox', { name: /Berta Büro/ }).uncheck();
+  await dialog.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
+  await expect(confirm).toHaveCount(0);
+
+  const chosen = { responsibility: 'time_approval', mode: 'selected', employeeRecordIds: [ADA, EMIL] };
+  await preview.click();
+  await expectHeldWrite(page, 'previewResponsibilityConfiguration');
+  expect(await inputs(page)).toEqual([chosen]);
+  await answerHeldWrite(page, 'responsibility_requires_active_holder');
+  await expect(visibleText(page, 'Mindestens eine aktive Person muss verantwortlich bleiben.')).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: /Emil Einsatz/ })).toBeChecked();
+
+  await preview.click();
+  await answerHeldWrite(page, null);
+  const effect = dialog.getByTestId('effective-access-preview');
+  await expect(effect).toContainText('02.03.2037');
+  await expect(effect.getByTestId('preview-gained')).toContainText('Emil Einsatz');
+  await expect(effect.getByTestId('preview-lost')).toContainText('Niemand');
+  await expect(effect.getByTestId('preview-effective')).toContainText('Ada Admin, Emil Einsatz');
+
+  // Every further change needs a new preview.
+  await dialog.getByRole('checkbox', { name: /Berta Büro/ }).check();
+  await expect(effect).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
+  await dialog.getByRole('checkbox', { name: /Berta Büro/ }).uncheck();
+  await preview.click();
+  await answerHeldWrite(page, null);
+
+  await confirm.click();
+  const saved = { ...chosen, expectedConfigurationId: id('e9') };
+  expect((await inputs(page)).at(-1)).toEqual(saved);
+  await answerHeldWrite(page, 'responsibility_configuration_changed');
+  await expect(
+    visibleText(
+      page,
+      'Die Verantwortlichkeit wurde zwischenzeitlich geändert. Bitte prüfe die aktuelle Wirkung erneut.',
+    ),
+  ).toBeVisible();
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await expect(visibleText(page, 'Zeitfreigaben wurden gespeichert.')).toBeVisible();
+});
+
+test('a dismissed change is forgotten, and focus returns to its button', async ({ page }) => {
+  await openContractFixture(page, 'personnel-settings');
+  const open = rule(page, 'leave_approval').getByRole('button', { name: 'Verantwortung ändern' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Urlaubsfreigaben ändern' });
+  const mode = dialog.getByRole('combobox', { name: 'Verantwortliche Personen' });
+  await mode.click();
+  await page.getByRole('option', { name: 'Bestimmte Personen' }).click();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.click();
+  await expect(mode).toContainText('Standardrollen: Admin und Büro');
+  expect(await inputs(page)).toEqual([]);
+});
+
+test('a substitute is entered for a holder, and an absent one only after the warning', async ({ page }) => {
+  await openContractFixture(page, 'personnel-settings');
+  await page.evaluate((employeeRecordId) => {
+    window.uiContractSubstituteAbsences.spans = [
+      { employeeRecordId, startDate: '2037-03-04', endDate: '2037-03-06' },
+    ];
+  }, EMIL);
+  expect(await page.evaluate(() => window.uiContractSubstituteAbsences.reads)).toBe(0);
+  await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
+  const substitute = dialog.getByRole('combobox', { name: 'Vertretung' });
+  const save = dialog.getByRole('button', { name: 'Vertretung speichern' });
+  await expect(dialog.getByRole('combobox', { name: 'Verantwortliche Person' })).toContainText('Ada Admin');
+  await save.click();
+  await expect(substitute).toBeFocused();
+  await expect(substitute).toHaveAccessibleDescription(/Bitte wähle eine Vertretung aus\./);
+
+  await substitute.click();
+  await expect(page.getByRole('option', { name: /Ada Admin/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await selectFromSearchable(page, substitute, 'Emil Einsatz');
+  await typeIntoDatePicker(dialog, 'Gültig ab', datePickerDigits('2037-03-05'));
+  await save.click();
+  await expect(visibleText(page, 'Das Enddatum darf nicht vor dem Startdatum liegen.')).toBeVisible();
+  expect(await inputs(page)).toEqual([]);
+
+  await typeIntoDatePicker(dialog, 'Gültig bis', datePickerDigits('2037-03-09'));
+  await expect(dialog).toContainText('Die Vertretung gilt');
+  await dialog.getByRole('textbox', { name: 'Hinweis (optional)' }).fill('Urlaub');
+  await save.click();
+  await expectHeldWrite(page, 'createResponsibilityDelegation');
+  const sent = {
+    responsibility: 'time_approval',
+    delegatorEmployeeRecordId: ADA,
+    substituteEmployeeRecordId: EMIL,
+    validFrom: '2037-03-05',
+    validUntil: '2037-03-09',
+    note: 'Urlaub',
+    acceptAbsentSubstitute: false,
+  };
+  expect(await inputs(page)).toEqual([sent]);
+  await answerHeldWrite(page, 'responsibility_delegation_overlap');
+  await expect(dialog).toContainText('besteht in diesem Zeitraum bereits eine Überschneidung');
+  await expect(dialog.getByRole('textbox', { name: 'Hinweis (optional)' })).toHaveValue('Urlaub');
+
+  // Away on every day of the window: the dialog says so and names the step.
+  await typeIntoDatePicker(dialog, 'Gültig bis', datePickerDigits('2037-03-06'));
+  await expect(dialog.getByTestId('absent-substitute-warning')).toContainText(
+    'Emil Einsatz ist im ganzen Zeitraum abwesend',
+  );
+  await dialog.getByRole('button', { name: 'Trotzdem speichern' }).click();
+  expect((await inputs(page)).at(-1)).toEqual({
+    ...sent,
+    validUntil: '2037-03-06',
+    acceptAbsentSubstitute: true,
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await expect(visibleText(page, 'Die Vertretung wurde eingetragen.')).toBeVisible();
+});
+
+test('the server finds an absent substitute the dialog could not read', async ({ page }) => {
+  await openContractFixture(page, 'personnel-settings');
+  await page.evaluate(() => {
+    window.uiContractSubstituteAbsences.spans = null;
+  });
+  await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
+  await selectFromSearchable(page, dialog.getByRole('combobox', { name: 'Vertretung' }), 'Berta Büro');
+  await dialog.getByRole('button', { name: 'Vertretung speichern' }).click();
+  await expectHeldWrite(page, 'createResponsibilityDelegation');
+  await answerHeldWrite(page, 'responsibility_substitute_absent');
+  await expect(dialog.getByTestId('absent-substitute-warning')).toContainText('Berta Büro');
+  await dialog.getByRole('button', { name: 'Trotzdem speichern' }).click();
+  expect((await inputs(page)).at(-1)).toMatchObject({
+    substituteEmployeeRecordId: BERTA,
+    acceptAbsentSubstitute: true,
+  });
+});
+
+test('a template needs its name and first point, and the next one starts with its kind', async ({ page }) => {
+  await openContractFixture(page, 'personnel-settings');
+  const open = page.getByRole('button', { name: 'Vorlage', exact: true });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Onboardingvorlage veröffentlichen' });
+  const name = dialog.getByRole('textbox', { name: 'Name' });
+  const item = dialog.getByRole('textbox', { name: 'Erster Punkt' });
+  const publish = dialog.getByRole('button', { name: 'Veröffentlichen' });
+  await expect(dialog.getByRole('checkbox', { name: 'Erforderlich' })).toBeChecked();
+  await publish.click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription(/Bitte gib einen Namen an\./);
+  await expect(item).toHaveAccessibleDescription(/Bitte gib den ersten Punkt an\./);
+  expect(await inputs(page)).toEqual([]);
+
+  await name.fill('Neu im Kundendienst');
+  await selectFromSearchable(page, dialog.getByRole('combobox', { name: 'Art des ersten Punkts' }), 'Team');
+  await dialog.getByRole('checkbox', { name: 'Blockiert die Zugangsaktivierung' }).check();
+  await item.fill('Team zuordnen');
+  await item.press('Enter');
+  await expectHeldWrite(page, 'publishPersonnelOnboardingTemplate');
+  expect(await inputs(page)).toEqual([
+    {
+      templateId: null,
+      expectedVersion: 0,
+      name: 'Neu im Kundendienst',
+      description: null,
+      items: [
+        {
+          requirementType: 'team',
+          title: 'Team zuordnen',
+          description: null,
+          isRequired: true,
+          blocksAccess: true,
+          dueOffsetDays: null,
+        },
+      ],
+      operationId: expect.any(String),
+    },
+  ]);
+  await answerHeldWrite(page, 'save_failed');
+  await expect(dialog).toContainText('Die Vorlage konnte nicht veröffentlicht werden.');
+  await expect(name).toHaveValue('Neu im Kundendienst');
+  await publish.click();
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await expect(visibleText(page, 'Onboardingvorlage wurde veröffentlicht.')).toBeVisible();
+
+  await open.click();
+  await expect(name).toHaveValue('');
+  await expect(item).toHaveValue('');
+  await expect(dialog.getByRole('combobox', { name: 'Art des ersten Punkts' })).toContainText('Team');
+  await expect(dialog.getByRole('checkbox', { name: 'Blockiert die Zugangsaktivierung' })).toBeChecked();
+});
+
+test('a planned substitution is removed, a running one ends today, a past one stays as history', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel-settings');
+  await show(page, {
+    data: {
+      delegations: [
+        delegation({ id: id('d1') }),
+        delegation({ id: id('d2'), validFrom: '2037-04-01', validUntil: '2037-04-03' }),
+        delegation({ id: id('d3'), validFrom: '2037-01-01', validUntil: '2037-01-03' }),
+        delegation({
+          id: id('d4'),
+          validFrom: '2037-04-05',
+          validUntil: '2037-04-06',
+          revokedFrom: '2037-04-05',
+          revokedOn: '2037-03-01',
+        }),
+      ],
+    },
+  });
+  const rows = rule(page).getByRole('listitem').filter({ hasText: 'Für Ada Admin' });
+  // Newest window first.
+  await expect(rows).toHaveText([/Entfernt/, /Geplant/, /Zeitlich begrenzt/, /Beendet/]);
+  await expect(rows.getByRole('button')).toHaveCount(2);
+  const end = rows.getByRole('button', { name: 'Heute beenden' });
+  const remove = rows.getByRole('button', { name: 'Entfernen' });
+  await end.click();
+  await expectHeldWrite(page, 'endResponsibilityDelegation');
+  await expect(rows).toHaveText([/Entfernt/, /Geplant/, /Wird beendet…/, /Beendet/]);
+  await expect(remove).toBeDisabled();
+  await answerHeldWrite(page, 'save_failed');
+  await expect(visibleText(page, 'Die Änderung konnte nicht gespeichert werden.')).toBeVisible();
+  await remove.click();
+  await expect(rows).toHaveText([/Entfernt/, /Wird entfernt…/, /Zeitlich begrenzt/, /Beendet/]);
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Die Vertretung wurde entfernt.')).toBeVisible();
+  expect(await inputs(page)).toEqual([{ delegationId: id('d1') }, { delegationId: id('d2') }]);
+});
+
+test('Büro reads every rule and is offered no change', async ({ page }) => {
+  await openContractFixture(page, 'personnel-settings');
+  await show(page, {
+    data: {
+      currentUserRole: 'buero',
+      currentUserId: BERTA,
+      currentEmployeeRecordId: BERTA,
+      isOwner: false,
+      delegations: [delegation({})],
+    },
+  });
+  const main = page.getByRole('main');
+  await expect(main).toContainText('Ein Admin richtet die erste für neue Mitarbeiter ein.');
+  for (const name of ['Vorlage', 'Verantwortung ändern', 'Vertretung eintragen', 'Heute beenden'])
+    await expect(main.getByRole('button', { name, exact: true })).toHaveCount(0);
+  for (const responsibility of [
+    'time_approval',
+    'leave_approval',
+    'work_artifact_approval',
+    'work_handover_review',
+  ])
+    await expect(rule(page, responsibility)).toContainText(
+      'Du kannst die Regel einsehen. Nur der Admin kann sie ändern.',
+    );
+  await expect(rule(page)).toContainText('Emil Einsatz');
+  await expect(rule(page, 'leave_approval')).toContainText('Keine Vertretung eingetragen.');
+  await expect(rule(page, 'leave_approval')).toContainText('Vertretungen trägt der Admin ein.');
+  await expect(main).toContainText('Meine Verantwortlichkeiten und Vertretungen');
+});
+
+test('an employee sees only what concerns them', async ({ page }) => {
+  await openContractFixture(page, 'personnel-settings');
+  const own = {
+    currentUserRole: 'employee',
+    currentUserId: EMIL,
+    currentEmployeeRecordId: EMIL,
+    isOwner: false,
+  } as const;
+  await show(page, { data: own });
+  const main = page.getByRole('main');
+  await expect(main).toContainText('Keine Verantwortlichkeit und keine Vertretung.');
+  await expect(main).not.toContainText('Ada Admin');
+  await expect(main).not.toContainText('Onboardingvorlagen');
+  await expect(rule(page)).toHaveCount(0);
+
+  await show(page, { data: { ...own, delegations: [delegation({})] } });
+  await expect(main).toContainText('Vertretung für Ada Admin');
+  await expect(main).toContainText('01.03.2037');
+  await expect(main).not.toContainText('Berta Büro');
+  await expect(main.getByRole('button', { name: /Vertretung|Verantwortung/ })).toHaveCount(0);
+});
+
+test('failed templates leave the responsibilities usable, and every table of the page refreshes it', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel-settings');
+  await show(page, { templates: null });
+  await expect(visibleText(page, 'Die Onboardingvorlagen konnten nicht geladen werden')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Vorlage', exact: true, disabled: false })).toHaveCount(0);
+  await expect(rule(page).getByRole('button', { name: 'Verantwortung ändern' })).toBeEnabled();
+  expect(await page.evaluate(() => window.uiContractPersonnelTables)).toEqual([
+    'employee_records',
+    'organization_members',
+    'organization_responsibility_assignments',
+    'organization_responsibility_configurations',
+    'organization_responsibility_delegations',
+    'personnel_onboarding_templates',
+  ]);
+});

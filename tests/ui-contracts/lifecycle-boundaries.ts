@@ -164,6 +164,7 @@ declare global {
       | 'maintenance-settings'
       | 'profile-settings'
       | 'time-settings'
+      | 'personnel-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
       | 'site-access-review'
