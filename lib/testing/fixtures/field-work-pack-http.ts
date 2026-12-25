@@ -46,6 +46,18 @@ const world = installActionWorld({
       sale_price_cents: 1234567,
     },
   ],
+  inventory_locations: [
+    {
+      id: 'location',
+      organization_id: ORGANIZATION_A,
+      name: 'Hauptlager',
+      location_type: 'storage',
+      parent_location_id: null,
+      description: null,
+      sort_order: 0,
+      is_active: true,
+    },
+  ],
   job_material_lines: [
     {
       id: 'line',
@@ -53,9 +65,11 @@ const world = installActionWorld({
       job_id: jobId,
       item_id: 'item',
       status: 'planned',
+      preferred_location_id: 'location',
       planned_quantity: 10,
       taken_quantity: 99,
       used_quantity: 88,
+      returned_quantity: 5,
       billable_quantity: 77,
     },
   ],
@@ -206,8 +220,18 @@ for (const field of [
   'COWORKER-DRAFT',
 ])
   assert.ok(!rawPack.includes(field), `field pack refuses ${field}`);
-assert.equal(pack.materialLines.items[0]?.takenQuantity, 3, 'taken quantities belong to the caller');
-assert.equal(pack.materialLines.items[0]?.usedQuantity, 2, 'used quantities belong to the caller');
+const ownLine = pack.materialLines.items[0];
+assert.equal(ownLine?.takenQuantity, 3, 'taken quantities belong to the caller');
+assert.equal(ownLine?.usedQuantity, 2, 'used quantities belong to the caller');
+assert.equal(ownLine?.returnedQuantity, 0, 'returned quantities belong to the caller');
+assert.equal(ownLine?.jobTakenQuantity, 99, 'the job total counts a coworker’s take');
+assert.equal(ownLine?.jobUsedQuantity, 88, 'the job total counts every use');
+assert.equal(ownLine?.jobReturnedQuantity, 5, 'the job total counts every return');
+assert.deepEqual(
+  ownLine?.preferredLocation,
+  { id: 'location', name: 'Hauptlager' },
+  'a line names the Lager to take it from',
+);
 assert.ok(!rawPack.includes('987654'), 'purchase costs never reach the phone');
 assert.equal(pack.evidence.items.length, 0, 'coworker internal draft is withheld');
 const profileRows = world.tables.profiles ?? [];
@@ -263,6 +287,7 @@ const originalUses = world.tables.job_material_use_events ?? [];
 world.tables.job_material_lines = Array.from({ length: FIELD_WORK_PACK_LIST_LIMIT + 1 }, (_, index) => ({
   ...originalLines[0],
   id: `line-${String(index).padStart(4, '0')}`,
+  preferred_location_id: index === 2 ? null : 'location',
 }));
 world.tables.inventory_movements = [0, 1, 500].flatMap((index) =>
   [-3, -4, 2].map((quantity, booking) => ({
@@ -297,6 +322,8 @@ for (const id of ['line-0000', 'line-0001', 'line-0002']) {
   assert.equal(line.returnedQuantity, booked ? 2 : 0);
   assert.equal(line.plannedQuantity, 10);
   assert.equal(line.name, 'Rohr');
+  assert.equal(line.jobTakenQuantity, 99, 'every line carries its job total, booked by the caller or not');
+  assert.deepEqual(line.preferredLocation, booked ? { id: 'location', name: 'Hauptlager' } : null);
 }
 assert.ok(!materials.items.some((item) => item.id === 'line-0500'));
 world.tables.job_material_lines = originalLines;

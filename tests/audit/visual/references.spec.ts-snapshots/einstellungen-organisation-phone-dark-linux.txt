@@ -2,6 +2,7 @@ Einstellungen
 Abonnement & Abrechnung
 Start
 Organisation
+Dokumente & Briefpapier
 Organisation
 Organisationweite Grundeinstellungen und Standardwerte.
 Gilt für Haustechnik Krämer GmbH
