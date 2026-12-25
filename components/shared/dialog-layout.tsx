@@ -15,7 +15,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
-type Action = { label: string; onClick: () => void; pending?: boolean };
+type Action = {
+  label: string;
+  onClick: () => void;
+  pending?: boolean;
+  /** The step is not possible yet, and the content says why. */
+  disabled?: boolean;
+};
 type DialogState =
   | {
       kind: 'form';
@@ -126,7 +132,7 @@ function DialogAction({
       size={form ? 'default' : 'dialog-action'}
       className={form ? BUTTON_WIDTH['form-submit'] : undefined}
       variant={variant}
-      disabled={pending}
+      disabled={pending || action.disabled}
       pending={action.pending ?? false}
       onClick={action.onClick}
     >
