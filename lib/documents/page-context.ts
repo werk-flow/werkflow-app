@@ -1,4 +1,5 @@
 import 'server-only';
+import { logReadErrors } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
@@ -26,6 +27,7 @@ export async function loadDocumentPageContext(documents: OrganizationDocument[])
       .eq('organization_id', orgId)
       .in('id', [...ids]),
   );
+  logReadErrors('loadDocumentPageContext: jobs read failed', jobs.error);
   if (jobs.error) throw new Error('Aufträge konnten nicht geladen werden.');
   const projectIds = [
     ...new Set([
@@ -49,6 +51,8 @@ export async function loadDocumentPageContext(documents: OrganizationDocument[])
         .in('id', [...ids]),
     ),
   ]);
+  logReadErrors('loadDocumentPageContext: projects read failed', projects.error);
+  logReadErrors('loadDocumentPageContext: clients read failed', clients.error);
   if (projects.error || clients.error) throw new Error('Verknüpfungen konnten nicht geladen werden.');
   const employeeIds = [...new Set(links.flatMap((link) => (link.employeeId ? [link.employeeId] : [])))];
   const employees: DocumentEmployee[] = employeeIds.map((id) => {

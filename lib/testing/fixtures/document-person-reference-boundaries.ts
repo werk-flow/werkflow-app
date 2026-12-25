@@ -283,14 +283,6 @@ world.rpc = ({ name }) =>
     : { data: { ids: [formerDocumentId], total: 1 }, error: null };
 assert.equal((await getDocumentLibrary({ view: 'folders' })).success, false, 'library without membership');
 assert.equal((await getDocumentFolderOptions()).success, false, 'folder options without membership');
-// The details throw on a failed hydration, as before; the caller shows its error state.
-assert.equal(
-  await getDocumentDetails(formerDocumentId).then(
-    (result) => result.success,
-    () => false,
-  ),
-  false,
-  'details without membership',
-);
+assert.deepEqual(await getDocumentDetails(formerDocumentId), { success: false, error: 'documents_failed' });
 signInAs(world, 'employee');
 assert.equal((await getJobDocuments(jobId)).success, false, 'job documents without membership');

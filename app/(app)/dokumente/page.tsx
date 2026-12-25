@@ -18,6 +18,7 @@ import { getDocumentLibrary } from '@/lib/documents/library-actions';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type {
+  DocumentDetailsResult,
   DocumentLibraryCategoryFilter,
   DocumentLibraryLinkFilter,
   DocumentLibrarySort,
@@ -106,6 +107,20 @@ function getDocumentLinkFilter(value?: string): DocumentLibraryLinkFilter {
   return 'all';
 }
 
+/** What the details answer for a linked document that is not there for the caller; any other failure is a failed read. */
+const DOCUMENT_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
+  'document_not_found',
+  'not_authorized',
+  'invalid_input',
+]);
+
+/** Whether the linked document could not be read. Without its versions or history the document itself is there. */
+function linkedDocumentFailed(result: DocumentDetailsResult | null): boolean {
+  return (
+    result !== null && !result.success && !result.document && !DOCUMENT_UNAVAILABLE_CODES.has(result.error)
+  );
+}
+
 async function DokumenteData({
   page,
   folderPage,
@@ -143,7 +158,7 @@ async function DokumenteData({
   ]);
 
   // The folder list feeds the move dialog; without it every folder would look empty.
-  if (!libraryResult.success || !folderOptionsResult.success) {
+  if (!libraryResult.success || !folderOptionsResult.success || linkedDocumentFailed(initialDocumentResult)) {
     return (
       <RegionLoadError title="Dokumente konnten nicht geladen werden">
         Die Dokumentenbibliothek ist gerade nicht erreichbar. Deine Dateien sind davon nicht betroffen.

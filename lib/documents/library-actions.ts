@@ -1,7 +1,7 @@
 'use server';
 
 import { randomUUID } from 'crypto';
-import { loggedRead } from '@/lib/data/read-request-cache';
+import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { entityIdPageSchema } from '@/lib/jobs/list-page';
 import { logError } from '@/lib/logging';
 import { copyStorageObject, discardStorageObjects } from '@/lib/storage/r2';
@@ -92,6 +92,8 @@ export async function getDocumentLibrary(
       : Promise.resolve({ data: [], error: null, count: 0 }),
   ]);
   const selected = entityIdPageSchema.safeParse(selection.data);
+  logReadErrors('getDocumentLibrary: page read failed', selection.error, foldersResult.error);
+  if (!selection.error && !selected.success) logError('getDocumentLibrary: unexpected page');
   if (selection.error || !selected.success || foldersResult.error)
     return { success: false, error: 'documents_failed' };
   const rows = await readOrdinaryDocumentsInOrder(
