@@ -75,10 +75,7 @@ export function IdsShopDialog({
               ) : (
                 <NoConnection isAdmin={activeOrg ? canAdminister(activeOrg.role) : false} />
               ),
-              ...(!choices.failure && {
-                secondaryActions: [{ label: 'Schließen', onClick: close }],
-                action: { label: 'Im Shop bestellen', onClick: close, disabled: true },
-              }),
+              ...(!choices.failure && { secondaryActions: [{ label: 'Schließen', onClick: close }] }),
             }
           : {
               kind: 'form',
