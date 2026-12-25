@@ -21,6 +21,8 @@ type Step = 'images' | 'machine' | 'trial';
 const repository = resolve(import.meta.dir, '../..');
 const log = (line: string) => console.log(`[boat:snapshot] ${line}`);
 
+if (process.argv.length > 2)
+  throw new Error('boat:snapshot takes no arguments: it rebuilds the saved snapshot on rented machines.');
 const reading = readBoatKey();
 if (reading.kind !== 'usable')
   throw new Error(reading.kind === 'absent' ? 'No Boat key on this workstation.' : reading.reason);

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-test('the work pack route permits its assignee, refuses foreign jobs, unassigned workers, revoked memberships and an assignment lost during the read, withholds prices, costs and coworker drafts, reports overflow, and expires at midnight or the own open session bound', async () => {
+test('the work pack route permits its assignee, refuses foreign jobs, unassigned workers, revoked memberships and an assignment lost during the read, withholds prices, costs and coworker drafts, keeps own bookings apart from the job material totals and names the Lager of each line, reports overflow, and expires at midnight or the own open session bound', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/field-work-pack-http.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },
