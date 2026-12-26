@@ -184,6 +184,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [{ module: 'lib/testing/runner/app-port.ts', test: 'lib/testing/runner/app-port.test.ts' }],
   },
   {
+    path: 'scripts/phone-artwork.ts',
+    tests: ['lib/mobile/phone-artwork.test.ts'],
+  },
+  {
     path: 'scripts/mobile-run.ts',
     coveredBy: [
       { module: 'lib/mobile/native-project.ts', test: 'lib/mobile/native-project.test.ts' },
