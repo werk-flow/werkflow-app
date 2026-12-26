@@ -102,6 +102,17 @@ export async function checkCorrectionTimeline(
     to,
   });
   if (!recorded) return { success: false, error: 'correction_timeline_unavailable' };
+  // On first send, a replaced source can still have its original version. Projecting it again
+  // would put the proposal beside its replacement and report an overlap.
+  if (expectedRevision !== undefined) {
+    const sources = candidates.flatMap((candidate) => candidate.sources);
+    for (const application of recorded.applications) {
+      for (const applied of application.sources) {
+        if (sources.some(({ kind, id }) => kind === applied.kind && id === applied.id))
+          return { success: false, error: 'time_correction_stale_source' };
+      }
+    }
+  }
   const candidateId = (index: number) => `candidate-${index}`;
   const refusal = validateCorrectionTimeline({
     organizationId,

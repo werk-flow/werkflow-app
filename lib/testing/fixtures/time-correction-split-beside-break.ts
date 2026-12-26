@@ -7,6 +7,7 @@ import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { calendarCorrectionBoundaries } from '@/lib/time-corrections/calendar-draft';
 import {
   canChooseEntryCorrectionKind,
+  entryCorrectionSource,
   entryCorrectionTarget,
   entrySplitIntervals,
   recordedTypeOf,
@@ -23,6 +24,7 @@ import {
   boundary,
   clock,
   correctListed,
+  endAt,
   factsOf,
   fileRequest,
   goTo,
@@ -34,6 +36,7 @@ import {
   otherJobId,
   recordEntry,
   rowsOf,
+  startAt,
   startCase,
   text,
   weekEntries,
@@ -601,6 +604,46 @@ async function twoCorrectionsOfOneMorning() {
   return answers;
 }
 
+async function withoutBreak(first: 'split' | 'edit' | 'overlap') {
+  startCase();
+  if (first === 'overlap') await shift('07:30', ['06:00', WORK]);
+  await shift('16:00', ['08:00', WORK]);
+  goTo('17:00');
+  const { entry, source } = await rowAt('08:00');
+  const phoneSource = entryCorrectionSource(entry);
+  assert.ok(phoneSource);
+  if (first !== 'overlap') {
+    const change =
+      first === 'split' ? await splitOf(['08:00', '12:00', '16:00']) : { ...endAt('15:45'), source };
+    assert.equal(await decide(change), 'approved');
+  }
+  const before = await counted();
+  const edit = startAt(first === 'overlap' ? '07:00' : '08:15');
+  as('employee');
+  const web = await onTheWeb({ ...edit, source });
+  const phone = await onThePhone({ ...edit, source: phoneSource });
+  const requests = rowsOf('time_correction_requests').length;
+  const minutesStay = Bun.deepEquals(await counted(), before);
+  const fresh =
+    first === 'split' ? await decide({ ...edit, source: (await rowAt('08:00')).source }) : undefined;
+  return { web, phone, requests, minutesStay, fresh };
+}
+
+async function newTimes(file: typeof onTheWeb) {
+  const send = async (endId: string) => {
+    startCase();
+    goTo('17:00');
+    as('employee');
+    const proposedFacts = [
+      boundary('clock_in', '08:00', { factId: 'start' }),
+      boundary('clock_out', '16:00', { factId: endId }),
+    ];
+    const answer = await file({ kind: 'add', source: null, proposedFacts });
+    return { answer, requests: rowsOf('time_correction_requests').length };
+  };
+  return { repeated: await send('start'), distinct: await send('end') };
+}
+
 /** What stays refused: a time outside the activity, other bounds, the break itself and time that runs. */
 async function refusals() {
   const answers: Record<string, unknown> = {};
@@ -681,6 +724,12 @@ process.stdout.write(
     madeBreaks: await madeBreaks(),
     splitOfCorrectedBreak: await splitOfCorrectedBreak(),
     twoCorrections: await twoCorrectionsOfOneMorning(),
+    withoutBreak: {
+      split: await withoutBreak('split'),
+      edit: await withoutBreak('edit'),
+      overlap: await withoutBreak('overlap'),
+    },
+    newTimes: { web: await newTimes(onTheWeb), phone: await newTimes(onThePhone) },
     refusals: await refusals(),
     otherWays: await otherWays(),
   }),
