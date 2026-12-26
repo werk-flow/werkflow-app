@@ -4,7 +4,7 @@ import { createActivitySelection } from '@werkflow/domain/activity-selection';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { CLOCKED_OUT, WORKING } from '@werkflow/domain/fixtures/clock-state';
 import { endFailed } from '../heute-messages';
-import { app, CONFIRMED, quiet, tooOld } from '../outbox/fixtures';
+import { app, BREAK, clockOf, CONFIRMED, quiet, tooOld } from '../outbox/fixtures';
 import { cardActions, cardFigure, endAfterQuestion } from './time-card';
 
 const labels = (clock: LiveClockState): string[] => cardActions(clock).map(({ label }) => label);
@@ -73,11 +73,51 @@ describe('an end the person confirmed in a dialog', () => {
     return phone;
   }
 
+  function displayed(phone: ReturnType<typeof app>): LiveClockState {
+    const clock = phone.clock.state().shown.state;
+    if (!clock?.isClockedIn) throw new Error('Expected a running clock.');
+    return clock;
+  }
+
+  test('a confirmation for an earlier shift never ends its replacement after a refresh', async () => {
+    const phone = await signedIn();
+    const asked = displayed(phone);
+    const sessionId = '40000000-0000-4000-8000-000000000002';
+    phone.server.clock = (...args) => clockOf(...args, 3, { sessionId });
+    await phone.clock.refresh();
+    expect(displayed(phone).sessionId).toBe(sessionId);
+    expect(await endAfterQuestion(phone.clock, asked)).toBe('refused');
+    expect(await phone.operationsOf()).toEqual([]);
+    expect(phone.server.sent).toEqual([]);
+  });
+
+  test('a switch to a break while the question is open needs its own confirmation', async () => {
+    const phone = await signedIn();
+    const asked = displayed(phone);
+    phone.server.clock = (...args) => clockOf(...args, 4, { status: 'on_break', currentActivity: BREAK });
+    await phone.clock.refresh();
+    expect(displayed(phone).isOnBreak).toBe(true);
+    expect(await endAfterQuestion(phone.clock, asked)).toBe('refused');
+    expect(await phone.operationsOf()).toEqual([]);
+    expect(await endAfterQuestion(phone.clock, displayed(phone))).toBe('ended');
+  });
+
+  test('an offline start that acquired a server identity needs a fresh confirmation', async () => {
+    const phone = await signedIn();
+    const current = displayed(phone);
+    const local = { ...current, sessionId: null, sessionVersion: null, currentSegmentId: null };
+    expect(await endAfterQuestion(phone.clock, local)).toBe('refused');
+    expect(await phone.operationsOf()).toEqual([]);
+    await phone.clock.refresh();
+    expect(await endAfterQuestion(phone.clock, current)).toBe('ended');
+  });
+
   test('ends what runs, and what already ended elsewhere counts as done', async () => {
     const phone = await signedIn();
-    expect(await endAfterQuestion(phone.clock)).toBe('ended');
+    const asked = displayed(phone);
+    expect(await endAfterQuestion(phone.clock, asked)).toBe('ended');
     expect(phone.clock.state().shown.state?.isClockedIn).toBe(false);
-    expect(await endAfterQuestion(phone.clock)).toBe('ended');
+    expect(await endAfterQuestion(phone.clock, asked)).toBe('ended');
     expect(await phone.operationsOf()).toHaveLength(1);
   });
 
@@ -86,14 +126,14 @@ describe('an end the person confirmed in a dialog', () => {
     phone.phone.database.phone.meddle = (sql) => {
       if (sql.includes('INSERT INTO time_events')) throw new Error('disk I/O error');
     };
-    expect(await endAfterQuestion(phone.clock)).toBe('unsaved');
+    expect(await endAfterQuestion(phone.clock, displayed(phone))).toBe('unsaved');
     // The clock waits for that tap now, so it refuses a second one.
     phone.phone.database.phone.meddle = () => undefined;
     expect(await phone.clock.saveAgain()).toBe(true);
     const refusing = { state: phone.clock.state, act: async () => false };
     expect(phone.clock.state().shown.state?.isClockedIn).toBe(false);
     await phone.clock.act(createActivitySelection('work'));
-    expect(await endAfterQuestion(refusing)).toBe('refused');
+    expect(await endAfterQuestion(refusing, displayed(phone))).toBe('refused');
     expect(endFailed(phone.session.isOutdated())).toEqual({
       title: 'Erfassung beenden',
       message: 'Die Erfassung konnte nicht beendet werden. Bitte versuche es erneut.',
@@ -102,9 +142,10 @@ describe('an end the person confirmed in a dialog', () => {
 
   test('ends nothing and stores nothing once the app is too old, and says so', async () => {
     const phone = await signedIn();
+    const asked = displayed(phone);
     phone.server.me = tooOld;
     await phone.client.checkAccess();
-    expect(await endAfterQuestion(phone.clock)).toBe('refused');
+    expect(await endAfterQuestion(phone.clock, asked)).toBe('refused');
     expect(endFailed(phone.session.isOutdated())).toEqual({
       title: 'Erfassung beenden',
       message:

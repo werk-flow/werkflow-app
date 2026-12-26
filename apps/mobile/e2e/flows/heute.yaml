@@ -45,5 +45,6 @@ tags:
     text: Erfassung beenden
     index: -1
 - assertVisible: Nicht eingestempelt
+- assertNotVisible: Wird übertragen
 - evalScript: ${output.time = json(http.get('http://localhost:4698/stand-in/time').body)}
 - assertTrue: ${output.time.recorded === 5}
