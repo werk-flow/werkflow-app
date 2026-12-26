@@ -63,7 +63,7 @@ export function PersonnelRecordDetailContent({
 
   const name = formatEmployeeRecordName(record, detail.profileName);
   const employmentState = getEmploymentState(record);
-  const accessState = getAccessState(record, hasPendingInvite);
+  const accessState = getAccessState(record, hasPendingInvite, detail.loginDeleted);
 
   const breadcrumbs = [{ label: 'Mitarbeiter', href: '/mitarbeiter' }, { label: name }];
 
@@ -84,7 +84,7 @@ export function PersonnelRecordDetailContent({
           </span>
         }
         actions={
-          canEdit && accessState === 'ohne_zugang' ? (
+          canEdit && accessState === 'ohne_zugang' && !detail.loginDeleted ? (
             <PersonnelInviteDialog recordId={record.id} personName={name} />
           ) : undefined
         }

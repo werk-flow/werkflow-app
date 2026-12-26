@@ -2,9 +2,10 @@ import 'server-only';
 
 import { isAuthSessionMissingError } from '@supabase/supabase-js';
 
+import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { logError } from '@/lib/logging';
 import { PROFILE_AVATAR_BUCKET } from '@/lib/profile-avatar';
-import type { AdminClient } from '@/lib/supabase/admin';
+import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
@@ -15,11 +16,13 @@ const tokenClaimsSchema = z.object({ sub: uuidSchema });
  * person already deleted, so a repeat after a lost answer ends as the first
  * try did. Only an answer that proves the token genuine counts: Auth checks
  * the signature before it looks for the user (`user_not_found`: the row is
- * gone) and for the session (missing: the claims name a real user).
+ * gone) and for the session (missing: the claims name a real user). Throws
+ * while Auth or the profile cannot answer: that is no sign-out.
  */
 export async function isTokenOfDeletedLogin(admin: AdminClient, token: string): Promise<boolean> {
   const { error } = await admin.auth.getUser(token);
   if (!error) return false;
+  if (!isRejectedIdentity(error)) throw new AuthUnavailableError();
   if (error.code === 'user_not_found') return true;
   if (!isAuthSessionMissingError(error)) return false;
   const claims = tokenClaimsSchema.safeParse(
@@ -33,7 +36,7 @@ export async function isTokenOfDeletedLogin(admin: AdminClient, token: string): 
     .maybeSingle();
   if (readError) {
     logError('isTokenOfDeletedLogin: profile read failed', readError);
-    return false;
+    throw new AuthUnavailableError();
   }
   return data !== null && data.login_deleted_at !== null;
 }
@@ -41,9 +44,9 @@ export async function isTokenOfDeletedLogin(admin: AdminClient, token: string): 
 /**
  * Removes every profile picture the person ever uploaded: the bucket is
  * public, and a replaced picture can still lie in their folder. Throws while
- * one may be left, so the login stays and the person can try again.
+ * one may be left.
  */
-export async function removeProfileFiles(admin: AdminClient, folder: string): Promise<void> {
+async function removeProfileFiles(admin: AdminClient, folder: string): Promise<void> {
   const bucket = admin.storage.from(PROFILE_AVATAR_BUCKET);
   // One listing holds at most 100 entries; the removed ones make room for the next.
   for (;;) {
@@ -58,4 +61,38 @@ export async function removeProfileFiles(admin: AdminClient, folder: string): Pr
     if (removeError) throw removeError;
     if (removed.length === 0) throw new Error('profile_files_not_removed');
   }
+}
+
+/**
+ * What is left once Auth has soft-deleted a login: its pictures, and the
+ * emptied login itself when no personnel record names the person. Throws while
+ * something is left, which `finishLoginDeletions` then finishes.
+ */
+export async function finishLoginDeletion(admin: AdminClient, userId: string): Promise<void> {
+  await removeProfileFiles(admin, userId);
+  const { data: rule, error } = await admin.rpc('read_login_deletion_rule', { p_user_id: userId });
+  if (error) throw error;
+  if (rule !== 'erase') return;
+  const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+  if (deleteError) throw deleteError;
+}
+
+/** The nightly run over every deletion that is not finished (app/api/storage-purge/route.ts). */
+export async function finishLoginDeletions(): Promise<{ finished: number; failed: number }> {
+  const admin = createSupabaseAdminClient();
+  const { data: userIds, error } = await admin.rpc('list_unfinished_login_deletions');
+  if (error) {
+    logError('finishLoginDeletions: list failed', error);
+    return { finished: 0, failed: 1 };
+  }
+  let finished = 0;
+  for (const userId of userIds) {
+    try {
+      await finishLoginDeletion(admin, userId);
+      finished += 1;
+    } catch (failure) {
+      logError('finishLoginDeletions: a deletion stays unfinished', failure);
+    }
+  }
+  return { finished, failed: userIds.length - finished };
 }

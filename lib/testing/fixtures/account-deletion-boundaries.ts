@@ -1,11 +1,13 @@
 // The actual account deletion action over the in-memory database, Auth and
-// Storage: what the database's rule refuses ends before anything changes, the
-// person's files go before the login, everyone is deleted softly first because
-// only that asks the rule again, a person without a personnel record then goes
-// completely, and a repeat after a lost answer succeeds. supabase/tests/account_login_deletion.sql owns the rule and what
+// Storage: what the database's rule or Auth refuses changes nothing, everyone
+// is deleted softly first because only that asks the rule again, the files go
+// next, a person without a personnel record then goes completely, what fails
+// after the soft deletion stays for the nightly run, and a repeat after a lost
+// answer succeeds. supabase/tests/account_login_deletion.sql owns the rule and what
 // the database erases.
 import assert from 'node:assert/strict';
 import { AuthApiError, AuthSessionMissingError } from '@supabase/supabase-js';
+import { AuthUnavailableError } from '@/lib/auth/identity-errors';
 import { CALLER_ID, installActionWorld, tableRows } from './action-boundary-world';
 
 const colleagueId = '30000000-0000-4000-8000-000000000002';
@@ -24,11 +26,12 @@ world.rpc = ({ name, args }) => {
   return rule;
 };
 const steps: string[] = [];
-world.deleteUser = (userId, softly) => {
+const deleteUser: typeof world.deleteUser = (userId, softly) => {
   steps.push(`${softly ? 'soft' : 'hard'} with ${ownFiles().length} files`);
   assert.equal(userId, CALLER_ID);
   return { error: null };
 };
+world.deleteUser = deleteUser;
 const ownFiles = (): string[] =>
   (world.files['profile-avatars'] ?? []).filter((path) => path.startsWith(`${CALLER_ID}/`));
 const storeFiles = (): void => {
@@ -59,38 +62,37 @@ for (const [answer, error] of [
 assert.deepEqual(world.deletedUserIds, []);
 assert.equal(ownFiles().length, 131, 'a refused deletion removed files');
 
-// Files that cannot be removed keep the login, so the person can try again.
-rule = { data: 'keep_record', error: null };
-world.storageFails = true;
-assert.deepEqual(await deleteAccount(), { success: false, error: 'delete_failed' });
-assert.deepEqual(world.deletedUserIds, []);
-world.storageFails = false;
-
-// Every file goes first, also past one listing and in subfolders; a colleague's stays.
-assert.deepEqual(await deleteAccount(), { success: true });
-assert.deepEqual(steps, ['soft with 0 files']);
-assert.deepEqual(world.files['profile-avatars'], [`${colleagueId}/picture.png`]);
-
-// Nobody's records name the person: the Auth user goes completely, after the soft deletion.
+// Auth's refusal, as when access came back at the same moment, keeps the pictures too.
 rule = { data: 'erase', error: null };
-steps.length = 0;
-assert.deepEqual(await deleteAccount(), { success: true });
-assert.deepEqual(steps, ['soft with 0 files', 'hard with 0 files']);
-
-// An emptied row that stays is logged: the person's login is gone, and they cannot try again.
-errors.length = 0;
-world.deleteUser = (_userId, softly) => ({ error: softly ? null : { message: 'unavailable' } });
-assert.deepEqual(await deleteAccount(), { success: true });
-assert.equal(errors.length, 1);
-
-// An approved join after the rule was read: the soft deletion refuses, and nothing goes completely.
-steps.length = 0;
 world.deleteUser = (_userId, softly) => {
-  steps.push(softly ? 'soft' : 'hard');
+  steps.push(softly ? 'refused soft' : 'refused hard');
   return { error: { message: 'login_deletion_refused' } };
 };
 assert.deepEqual(await deleteAccount(), { success: false, error: 'delete_failed' });
-assert.deepEqual(steps, ['soft']);
+assert.deepEqual(steps.splice(0), ['refused soft']);
+assert.equal(ownFiles().length, 131, 'a deletion Auth refused removed files');
+world.deleteUser = deleteUser;
+
+// The login goes first, then every file, also past one listing and in subfolders; a colleague's stays.
+rule = { data: 'keep_record', error: null };
+assert.deepEqual(await deleteAccount(), { success: true });
+assert.deepEqual(steps.splice(0), ['soft with 131 files']);
+assert.deepEqual(world.files['profile-avatars'], [`${colleagueId}/picture.png`]);
+
+// Nobody's records name the person: the emptied login goes completely, after its files.
+storeFiles();
+rule = { data: 'erase', error: null };
+assert.deepEqual(await deleteAccount(), { success: true });
+assert.deepEqual(steps.splice(0), ['soft with 131 files', 'hard with 0 files']);
+
+// Once the login is gone the person cannot try again: a failure is logged for the nightly run.
+storeFiles();
+errors.length = 0;
+world.storageFails = true;
+assert.deepEqual(await deleteAccount(), { success: true });
+assert.deepEqual(steps.splice(0), ['soft with 131 files']);
+assert.equal(errors.length, 1);
+world.storageFails = false;
 
 // The answer of a finished deletion was lost: Auth rejects the session, and the repeat succeeds.
 const tokenOf = (sub: string): string =>
@@ -119,6 +121,10 @@ assert.deepEqual(
   'a forged token learned that a login is deleted',
 );
 assert.deepEqual(await repeat(new AuthApiError('gone', 403, 'user_not_found')), { success: true });
+// Neither an outage of Auth nor an unreadable profile is a sign-out.
+await assert.rejects(repeat(new AuthApiError('unavailable', 503, undefined)), AuthUnavailableError);
+world.failingTables.add('profiles');
+await assert.rejects(repeat(new AuthSessionMissingError()), AuthUnavailableError);
 assert.equal(world.deletedUserIds.length, deletionsBefore, 'the repeat deleted again');
 
 console.info('Account deletion boundaries passed');

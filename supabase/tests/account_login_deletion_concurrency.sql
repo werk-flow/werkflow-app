@@ -1,9 +1,10 @@
 -- A login's deletion against what gives the same person access at that moment
 -- (werk-flow/werkflow-planning#347): an Admin's reactivation, an approved join
--- request and a new membership, the first two in both orders. The first
--- session does its step without committing, the second waits for it, and once
--- the first commits, the second is refused: a deleted login never has access,
--- and a person with access never loses their login.
+-- request and a new membership, the first two in both orders, and against the
+-- person's own edit of their profile. The first session does its step without
+-- committing, the second waits for it, and once the first commits, the second
+-- is refused: a deleted login never has access or changes its kept name, and a
+-- person with access never loses their login.
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -24,7 +25,7 @@ insert into login_race_cleanup values
   ('delete from auth.users where id::text like ''34710000-0000-4000-8000-00000000000_''');
 select dblink_exec('login_race_setup', statement) from login_race_cleanup;
 
--- 1 owns the organization; 2 and 3 are former members; 4, 5 and 6 are no members, 4 and 5 ask to join.
+-- 1 owns the organization; 2 and 3 are former members; 4 to 7 are no members, 4 and 5 ask to join.
 select dblink_exec('login_race_setup', $setup$
 do $$
 declare
@@ -38,7 +39,7 @@ begin
   select ('34710000-0000-4000-8000-00000000000' || person)::uuid, '00000000-0000-0000-0000-000000000000',
     'authenticated', 'authenticated', 'login-race-' || person || '@example.test', '', now(), '{}',
     '{"first_name":"Max","last_name":"Mustermann"}', now(), now()
-  from generate_series(1, 6) as person;
+  from generate_series(1, 7) as person;
   insert into public.organizations (id, name, admin_id, unique_code)
   values (v_org, 'Haustechnik Wettlauf', '34710000-0000-4000-8000-000000000001', 'LOGRACE');
   foreach v_member in array array[
@@ -112,6 +113,18 @@ select pg_temp.race('deletion, then a new membership', pg_temp.deletion_of(6),
   $$insert into public.organization_members (organization_id, user_id, role)
     values ('34710000-0000-4000-8000-000000000010', '34710000-0000-4000-8000-000000000006', 'employee')$$,
   'login_deleted');
+-- The edit waits for the profile's row; a policy that looked before the wait would let it through.
+select pg_temp.race('deletion, then an edit of the profile', pg_temp.deletion_of(7),
+  $$do $do$
+    declare v_rows integer;
+    begin
+      perform set_config('request.jwt.claims',
+        '{"sub":"34710000-0000-4000-8000-000000000007","role":"authenticated"}', true);
+      set local role authenticated;
+      update public.profiles set first_name = 'Spaet' where id = '34710000-0000-4000-8000-000000000007';
+      get diagnostics v_rows = row_count;
+      if v_rows = 0 then raise exception 'edit_refused'; end if;
+    end $do$ $$, 'edit_refused');
 
 do $$
 declare
@@ -124,7 +137,7 @@ begin
     from auth.users login where login.id::text like '34710000-0000-4000-8000-00000000000_'
   $read$) as logins(state text);
   if v_state is distinct from
-    '1 live access, 2 deleted none, 3 live access, 4 deleted none, 5 live access, 6 deleted none' then
+    '1 live access, 2 deleted none, 3 live access, 4 deleted none, 5 live access, 6 deleted none, 7 deleted none' then
     raise exception 'the races ended with: %', v_state;
   end if;
 end $$;

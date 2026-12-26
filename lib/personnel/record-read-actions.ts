@@ -2,10 +2,11 @@
 
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
+  getEmploymentState,
   hasPendingInviteEmbed,
   toEmployeeRecord,
   toEmploymentCondition,
@@ -22,6 +23,8 @@ import type { ActionFailure } from '@/lib/action-result';
 export type PersonnelListEntry = {
   record: EmployeeRecord;
   hasPendingInvite: boolean;
+  /** The person deleted their login; the record still names them. */
+  loginDeleted: boolean;
   currentCondition: EmploymentCondition | null;
 };
 
@@ -84,9 +87,26 @@ export async function getPersonnelRecords(): Promise<
       }
     }
 
+    // Only a person who left can delete their login, so most lists need no further read.
+    const formerUserIds = recordsResult.data.flatMap((row) => {
+      const record = toEmployeeRecord(row);
+      return record.userId && getEmploymentState(record) === 'ausgeschieden' ? [record.userId] : [];
+    });
+    const formerLogins = await readInBatches(formerUserIds, (batch) =>
+      admin.from('profiles').select('id, login_deleted_at').in('id', batch),
+    );
+    if (formerLogins.error) {
+      logReadFailure('getPersonnelRecords: logins of former employees failed', formerLogins.error);
+      return { success: false, error: 'load_failed' };
+    }
+    const deletedLoginIds = new Set(
+      formerLogins.data.flatMap((login) => (login.login_deleted_at ? [login.id] : [])),
+    );
+
     const entries: PersonnelListEntry[] = recordsResult.data.map((row) => {
       return {
         record: toEmployeeRecord(row),
+        loginDeleted: row.user_id !== null && deletedLoginIds.has(row.user_id),
         hasPendingInvite: hasPendingInviteEmbed(row.organization_invites),
         currentCondition: currentConditionByRecord.get(row.id) ?? null,
       };

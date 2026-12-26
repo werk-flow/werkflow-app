@@ -3,8 +3,8 @@
 -- "Removal and account deletion"). The company's records point at the person,
 -- so Auth soft-deletes the login: it keeps the row under its id and replaces
 -- the address with a hash. This migration adds what Auth does not do: the rule
--- who may, the erasure of the personal rows, and that the login never comes
--- back.
+-- who may, the erasure of the personal rows, that the login never comes back,
+-- and the list of deletions the nightly run still has to finish.
 --
 -- One row serializes it all: Auth's UPDATE locks the person's row in
 -- auth.users, and everything that could give the login access again asks for
@@ -22,7 +22,7 @@ alter table public.profiles add constraint profiles_deleted_login_has_no_contact
 
 -- Whether a login may be deleted, and how. `keep_record`: a personnel record
 -- points at the person, so the login is emptied and its row stays. `erase`:
--- nothing does, so the row can go.
+-- nothing does, so the row can go after it was emptied.
 create function public.read_login_deletion_rule(p_user_id uuid)
 returns text
 language sql
@@ -41,6 +41,12 @@ as $$
         and app_private.p1_24_effective_access_state(member.organization_id, p_user_id)
           = any (array_remove(array_remove(enum_range(null::public.personnel_access_state),
             'ended'), 'not_configured'))
+    ) then 'has_access'
+    -- A removed member has no membership, and the Admin can still plan their return.
+    when exists (
+      select 1 from public.employee_records record
+      join public.personnel_access_lifecycles lifecycle on lifecycle.employee_record_id = record.id
+      where record.user_id = p_user_id and lifecycle.scheduled_state = 'active'
     ) then 'has_access'
     when exists (select 1 from public.employee_records record where record.user_id = p_user_id)
       then 'keep_record'
@@ -100,13 +106,13 @@ begin
   delete from public.ai_memories where user_id = new.id;
   delete from public.ai_threads where user_id = new.id;
   update public.ai_runs set user_id = null where user_id = new.id;
+  -- Without its person a reservation takes no late subscription: billing refunds and cancels it.
+  update public.werkflow_subscriptions set reserved_by = null where reserved_by = new.id;
 
   update public.profiles set
     email = null,
     avatar_path = null,
-    login_deleted_at = new.deleted_at,
-    first_name = case when v_rule = 'keep_record' then first_name else '' end,
-    last_name = case when v_rule = 'keep_record' then last_name else '' end
+    login_deleted_at = new.deleted_at
   where id = new.id;
   return null;
 end;
@@ -190,31 +196,39 @@ create trigger personnel_access_lifecycles_refuse_deleted_login
   when (new.state in ('active', 'scheduled') or new.scheduled_state = 'active')
   execute function app_private.refuse_access_of_deleted_login();
 
--- The name stays for the company's records, and goes with the last of them.
-create function app_private.erase_name_with_last_record()
-returns trigger
-language plpgsql
-security definer
+-- What a soft deletion leaves for afterwards: the pictures, which only
+-- Storage's own API removes, and the emptied login with its name once no
+-- personnel record needs it. The action finishes both at once; the nightly run
+-- (lib/auth/account-erasure.ts) finishes what failed, an upload that landed
+-- during the deletion, and a login whose last personnel record went later.
+create function public.list_unfinished_login_deletions()
+returns setof uuid
+language sql
+stable
+security invoker
 set search_path to ''
 as $$
-begin
-  update public.profiles set first_name = '', last_name = ''
-  where id = old.user_id
-    and login_deleted_at is not null
-    and not exists (select 1 from public.employee_records record where record.user_id = old.user_id);
-  return null;
-end;
+  select profile.id from public.profiles profile
+  where profile.login_deleted_at is not null and (
+    not exists (select 1 from public.employee_records record where record.user_id = profile.id)
+    or exists (
+      select 1 from storage.objects object
+      where object.bucket_id = 'profile-avatars' and split_part(object.name, '/', 1) = profile.id::text
+    )
+  )
+  order by profile.login_deleted_at;
 $$;
-revoke all on function app_private.erase_name_with_last_record() from public, anon, authenticated, service_role;
-create trigger employee_records_erase_name_with_last_record
-  after delete on public.employee_records
-  for each row
-  when (old.user_id is not null)
-  execute function app_private.erase_name_with_last_record();
+revoke all on function public.list_unfinished_login_deletions() from public, anon, authenticated;
+grant execute on function public.list_unfinished_login_deletions() to service_role;
 
--- An access token outlives its login until it expires. PostgREST and Storage
--- check only its signature, so the two tables a person writes directly ask here
--- whether the login still exists.
+-- An access token outlives its login until it expires, and PostgREST and
+-- Storage check only its signature. The profile's own column decides for its
+-- row, so an edit that waited for the deletion sees it too.
+create policy "A deleted login changes no profile" on public.profiles
+  as restrictive for update to authenticated
+  using (login_deleted_at is null);
+
+-- An upload has no such row, so it asks whether the login still exists.
 create function app_private.caller_login_is_live()
 returns boolean
 language sql
@@ -229,9 +243,6 @@ $$;
 revoke all on function app_private.caller_login_is_live() from public, anon;
 grant execute on function app_private.caller_login_is_live() to authenticated;
 
-create policy "A deleted login changes no profile" on public.profiles
-  as restrictive for update to authenticated
-  using ((select app_private.caller_login_is_live()));
 create policy "A deleted login uploads no file" on storage.objects
   as restrictive for insert to authenticated
   with check ((select app_private.caller_login_is_live()));

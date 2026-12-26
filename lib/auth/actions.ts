@@ -7,7 +7,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getAuthenticatedUser, readSessionToken, CACHE_TAGS } from '@/lib/data/cached';
 import { logError } from '@/lib/logging';
 import type { ActionResult } from '@/lib/action-result';
-import { isTokenOfDeletedLogin, removeProfileFiles } from '@/lib/auth/account-erasure';
+import { finishLoginDeletion, isTokenOfDeletedLogin } from '@/lib/auth/account-erasure';
 import { RESET_ADDRESS_COOKIE, RESET_ADDRESS_COOKIE_OPTIONS } from '@/lib/auth/address-cookies';
 import { endReservedSubscriptions } from '@/lib/subscription/end';
 
@@ -76,14 +76,6 @@ export async function deleteAccount(): Promise<DeleteAccountResult> {
   const ended = await endReservedSubscriptions(user.id);
   if (!ended.ok) return { success: false, error: ended.code };
 
-  // Before the login: afterwards nobody could try again to remove a file that stayed.
-  try {
-    await removeProfileFiles(admin, user.id);
-  } catch (failure) {
-    logError('deleteAccount: profile files could not be removed', failure);
-    return { success: false, error: 'delete_failed' };
-  }
-
   // Pending invitations for this email stay: admins keep the full invitation
   // history of their organization, and open invites expire or are revoked.
   // Softly first for everyone: only that way asks the rule again, and it keeps new access out afterwards.
@@ -94,10 +86,11 @@ export async function deleteAccount(): Promise<DeleteAccountResult> {
     return { success: false, error: 'delete_failed' };
   }
 
-  if (rule === 'erase') {
-    // The login and everything personal is gone already; a failure leaves an empty row the person cannot retry.
-    const { error: rowError } = await admin.auth.admin.deleteUser(user.id);
-    if (rowError) logError('deleteAccount: the emptied Auth row could not be removed', rowError);
+  // The login is gone, so the person cannot try again: the nightly run finishes what fails here.
+  try {
+    await finishLoginDeletion(admin, user.id);
+  } catch (failure) {
+    logError('deleteAccount: the deletion stays unfinished until the nightly run', failure);
   }
 
   return { success: true };

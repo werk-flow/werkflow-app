@@ -26049,6 +26049,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_unfinished_login_deletions: { Args: never; Returns: string[] };
       mark_attention_notifications_read: {
         Args: {
           p_actor_id: string;

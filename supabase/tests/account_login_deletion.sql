@@ -25,7 +25,8 @@ from (values
   ('34700000-0000-4000-8000-000000000006', 'gast'),
   ('34700000-0000-4000-8000-000000000007', 'rita'),
   ('34700000-0000-4000-8000-000000000008', 'wanda'),
-  ('34700000-0000-4000-8000-000000000009', 'nina')
+  ('34700000-0000-4000-8000-000000000009', 'nina'),
+  ('34700000-0000-4000-8000-00000000000a', 'romy')
 ) as person(id, first_name);
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('34700000-0000-4000-8000-000000000010', 'Login SQL', '34700000-0000-4000-8000-000000000001', 'LOGINSQL');
@@ -35,7 +36,7 @@ from unnest(array[
   '34700000-0000-4000-8000-000000000002', '34700000-0000-4000-8000-000000000003',
   '34700000-0000-4000-8000-000000000004', '34700000-0000-4000-8000-000000000005',
   '34700000-0000-4000-8000-000000000007', '34700000-0000-4000-8000-000000000008',
-  '34700000-0000-4000-8000-000000000009'
+  '34700000-0000-4000-8000-000000000009', '34700000-0000-4000-8000-00000000000a'
 ]) as member(id);
 
 create function pg_temp.record_of(p_user_id uuid) returns uuid language sql as $$
@@ -88,6 +89,10 @@ begin
   perform pg_temp.step('34700000-0000-4000-8000-000000000008', 'cancel_scheduled', clock_timestamp());
   perform pg_temp.step('34700000-0000-4000-8000-000000000009', 'schedule_activation', clock_timestamp() + interval '30 days');
   perform pg_temp.step('34700000-0000-4000-8000-000000000009', 'cancel_scheduled', clock_timestamp());
+  -- Romy was removed, so she has no membership, and the Admin then planned her return.
+  perform public.remove_member_with_time_capture('34700000-0000-4000-8000-000000000010',
+    '34700000-0000-4000-8000-00000000000a', '34700000-0000-4000-8000-000000000001', gen_random_uuid());
+  perform pg_temp.step('34700000-0000-4000-8000-00000000000a', 'schedule_activation', clock_timestamp() + interval '30 days');
 end;
 $$;
 
@@ -229,7 +234,7 @@ begin
     'public.read_login_deletion_rule(uuid)', 'app_private.erase_deleted_login()',
     'app_private.erase_auth_log_of_login()',
     'app_private.lock_login_is_deleted(uuid)', 'app_private.refuse_membership_of_deleted_login()',
-    'app_private.refuse_access_of_deleted_login()', 'app_private.erase_name_with_last_record()']::regprocedure[]
+    'app_private.refuse_access_of_deleted_login()', 'public.list_unfinished_login_deletions()']::regprocedure[]
   loop
     if has_function_privilege('anon', v_function, 'EXECUTE')
       or has_function_privilege('authenticated', v_function, 'EXECUTE') then
@@ -255,7 +260,8 @@ begin
     ('34700000-0000-4000-8000-000000000005', 'has_access'),
     ('34700000-0000-4000-8000-000000000006', 'erase'),
     ('34700000-0000-4000-8000-000000000008', 'keep_record'),
-    ('34700000-0000-4000-8000-000000000009', 'keep_record')
+    ('34700000-0000-4000-8000-000000000009', 'keep_record'),
+    ('34700000-0000-4000-8000-00000000000a', 'has_access')
   ) as expected(user_id, rule) loop
     if public.read_login_deletion_rule(v_expected.user_id) is distinct from v_expected.rule then
       raise exception '% answers %, expected %', v_expected.user_id,
@@ -280,14 +286,15 @@ begin
 end;
 $$;
 
--- Owner, suspended, planned and active: the failing trigger takes Auth's own change back.
+-- Owner, suspended, planned with and without a membership, and active: the failing trigger takes Auth's own change back.
 do $$
 declare
   v_person uuid;
 begin
   foreach v_person in array array[
     '34700000-0000-4000-8000-000000000001', '34700000-0000-4000-8000-000000000003',
-    '34700000-0000-4000-8000-000000000004', '34700000-0000-4000-8000-000000000005']::uuid[]
+    '34700000-0000-4000-8000-000000000004', '34700000-0000-4000-8000-000000000005',
+    '34700000-0000-4000-8000-00000000000a']::uuid[]
   loop
     perform pg_temp.expect_refusal('soft deletion of ' || v_person,
       format('select pg_temp.soft_delete(%L)', v_person), 'login_deletion_refused');
@@ -348,7 +355,23 @@ select pg_temp.expect_refusal('ledger deletion of a live login',
 reset role;
 
 -- The former member's login goes: personal rows, address and picture with it; records and the name stay.
+-- A Checkout she once started for an organization of her own is still open.
+do $$
+begin
+  perform public.begin_werkflow_checkout('34700000-0000-4000-8000-000000000050',
+    '34700000-0000-4000-8000-000000000002', false, 'cus_login_deletion');
+end;
+$$;
 select pg_temp.soft_delete('34700000-0000-4000-8000-000000000002');
+do $$
+begin
+  -- `duplicate` makes billing refund and cancel it.
+  if public.record_werkflow_subscription_state('34700000-0000-4000-8000-000000000050', 'cus_login_deletion',
+    'sub_login_deletion', 'active', false, clock_timestamp()) is distinct from 'duplicate' then
+    raise exception 'a subscription that lands after the deletion keeps running';
+  end if;
+end;
+$$;
 do $$
 declare
   v_org constant uuid := '34700000-0000-4000-8000-000000000010';
@@ -500,20 +523,36 @@ begin
 end;
 $$;
 
--- The name goes with the last personnel record, here with the organization; a live login keeps its own.
-delete from public.organizations where id = '34700000-0000-4000-8000-000000000010';
+-- The nightly run finishes a deletion that left a picture, and later the login
+-- whose last personnel record went, here with the organization. The name goes
+-- with it, and a live login keeps everything.
 do $$
+declare
+  v_erna constant uuid := '34700000-0000-4000-8000-000000000002';
+  v_wanda constant uuid := '34700000-0000-4000-8000-000000000008';
+  v_sven constant uuid := '34700000-0000-4000-8000-000000000003';
+  v_due uuid[] := array(select public.list_unfinished_login_deletions());
 begin
-  if not exists (select 1 from public.profiles where id = '34700000-0000-4000-8000-000000000002'
-    and first_name = '' and last_name = '') then
-    raise exception 'the name outlived the last personnel record';
+  if v_due && array[v_erna, v_wanda, v_sven] then raise exception 'finished deletions are due: %', v_due; end if;
+  insert into storage.objects (bucket_id, name) values
+  ('profile-avatars', v_erna || '/spaet.png'), ('profile-avatars', v_sven || '/bild.png');
+  v_due := array(select public.list_unfinished_login_deletions());
+  if not v_due @> array[v_erna] or v_due && array[v_wanda, v_sven] then
+    raise exception 'with a late picture of one deleted login these are due: %', v_due;
   end if;
-  if not exists (select 1 from public.profiles where id = '34700000-0000-4000-8000-000000000003'
-    and first_name = 'sven') then
-    raise exception 'a live login lost its name with its record';
+
+  delete from public.organizations where id = '34700000-0000-4000-8000-000000000010';
+  v_due := array(select public.list_unfinished_login_deletions());
+  if not v_due @> array[v_erna, v_wanda] or v_due && array[v_sven] then
+    raise exception 'without a personnel record these are due: %', v_due;
   end if;
-  if public.read_login_deletion_rule('34700000-0000-4000-8000-000000000003') is distinct from 'erase' then
+  if public.read_login_deletion_rule(v_wanda) is distinct from 'erase'
+    or public.read_login_deletion_rule(v_sven) is distinct from 'erase' then
     raise exception 'a person without a record is not deleted completely';
+  end if;
+  delete from auth.users where id = v_wanda;
+  if exists (select 1 from public.profiles where id = v_wanda) then
+    raise exception 'the name outlived the login';
   end if;
 end;
 $$;
