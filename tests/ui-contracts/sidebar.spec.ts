@@ -782,10 +782,31 @@ test('a refused organization save answers at its field or above its button and k
   ).toHaveCount(0);
   await name.fill('Dritter Betrieb');
   await page.evaluate(() => window.failOrganizationRead?.(true));
-  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
+  await expect(page.getByRole('status').getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
   await page.evaluate(() => window.failOrganizationRead?.(false));
   await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
   await expect(name).toHaveValue('Dritter Betrieb');
+});
+
+test('after a rename, deletion waits for a fresh organization name while WerkFlow KI stays available', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin', 375, '/einstellungen/organisation', 'section', 'Allgemeine Angaben');
+  const remove = page.getByRole('button', { name: 'Organisation löschen', exact: true });
+  await page.getByRole('textbox', { name: 'Name der Organisation' }).fill('Zweiter Betrieb');
+  await page.getByRole('button', { name: 'Organisation speichern' }).click();
+  await expectHeldWrite(page, 'organization-settings');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('button', { name: 'Organisation speichern' })).toBeEnabled();
+  await page.evaluate(() => window.failOrganizationRead?.(true));
+  await expect(remove).toHaveCount(0);
+  const danger = page
+    .getByRole('alert')
+    .filter({ hasText: 'Der Organisationsname konnte nicht geladen werden' });
+  await expect(danger.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+  await expect(page.getByRole('checkbox', { name: /WerkFlow KI/ })).toBeEnabled();
+  await page.evaluate(() => window.failOrganizationRead?.(false));
+  await expect(remove).toBeEnabled();
 });
 
 test('an unsaved organization name survives a visit to another settings page and to another area', async ({

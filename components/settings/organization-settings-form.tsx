@@ -235,13 +235,19 @@ function aiGroups({ organizationId, aiSwitch, aiMemoryHref }: Around): FormGroup
 }
 
 function dangerGroup(
-  name: string,
+  name: string | null,
   deletionScope: Around['deletionScope'],
 ): FormGroupProps<typeof DANGER_GROUP.id> {
-  if (deletionScope === 'load_failed')
+  if (name === null || deletionScope === 'load_failed')
     return {
       ...DANGER_GROUP,
-      state: { kind: 'failed', message: 'Der Umfang der Löschung konnte nicht geladen werden' },
+      state: {
+        kind: 'failed',
+        message:
+          name === null
+            ? 'Der Organisationsname konnte nicht geladen werden'
+            : 'Der Umfang der Löschung konnte nicht geladen werden',
+      },
     };
   const button = <DeleteOrgDialog orgName={name} scope={deletionScope} />;
   return { ...DANGER_GROUP, state: { kind: 'read', content: <DangerZone button={button} /> } };
@@ -290,7 +296,7 @@ function EditedOrganization({ header, organization, stale, around }: LoadedProps
         detailsGroup(organization, around.role),
         { ...general, stale },
         ...aiGroups(around),
-        dangerGroup(organization.name, around.deletionScope),
+        dangerGroup(stale?.stale ? null : organization.name, around.deletionScope),
       ]}
     />
   );
