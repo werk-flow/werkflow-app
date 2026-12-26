@@ -2,6 +2,7 @@ import type { CustomerActions, CustomerPhotoName } from './customer-client';
 import type { UnsettledPhoto } from './customer-draft';
 import type { PhotoTopic } from './customer-form';
 import { photoFailure, type PhotoRemedy } from './customer-messages';
+import { flawOf, type PhotoFlaw, type PhotoVerdict } from './photo-check';
 
 // The photos of one case on the customer's page. For each motif the page keeps what the customer wants, a picture or
 // none, and runs one call at a time towards it. A new wish waits for the running call, then the latest one counts.
@@ -18,7 +19,16 @@ export type CustomerPhoto = CustomerPhotoName & {
   remedy?: PhotoRemedy | undefined;
   /** When it failed on this page, on the clock of `performance.now()`. Unset when a reload interrupted it. */
   failedAt?: number;
+  /** The first check of this motif: it runs, or what it said. Unset for a photo the page says nothing about. */
+  check?: 'running' | PhotoVerdict | undefined;
+  /** When the check answered, on the same clock. */
+  checkedAt?: number;
+  /** The customer saw the request for a better photo and went on. */
+  declined?: boolean;
 };
+
+/** Words have to stand this long before a press counts as an answer to them: a finger may be on its way already. */
+export const READ_MS = 1000;
 
 type Motif = Pick<CustomerPhotoName, 'topic' | 'slot'>;
 export type PhotoProgress = CustomerPhoto['state'] | 'removing' | 'undeleted' | 'none';
@@ -72,12 +82,14 @@ export class PhotoWishes {
   private wishes: ReadonlyMap<string, Wish>;
   private readonly listeners = new Set<() => void>();
   private readonly running = new Map<string, Promise<void>>();
+  /** The motifs that were asked for again: their next photo is taken as it is. */
+  private readonly asked = new Set<string>();
 
   constructor(
     private readonly token: string,
     stored: readonly CustomerPhotoName[],
     unsettled: readonly UnsettledPhoto[],
-    private readonly actions: Pick<CustomerActions, 'storePhoto' | 'removePhoto'>,
+    private readonly actions: Pick<CustomerActions, 'storePhoto' | 'removePhoto' | 'checkPhoto'>,
   ) {
     this.wishes = firstWishes(stored, unsettled);
   }
@@ -107,6 +119,18 @@ export class PhotoWishes {
     return [...this.wishes.values()].flatMap(({ photo }) =>
       photo?.topic === topic && photo.state !== 'stored' ? [photo] : [],
     );
+  }
+
+  /** Why a better photo of the motif is asked for, until the customer saw that and went on. */
+  openRequestOf(motif: Motif): PhotoFlaw | null {
+    const { photo } = this.wishOf(keyOf(motif));
+    return !photo?.check || photo.check === 'running' || photo.declined ? null : flawOf(photo.check);
+  }
+  /** The customer goes on from the motif's step. */
+  goOn(motif: Motif): void {
+    const { photo } = this.wishOf(keyOf(motif));
+    if (photo && this.openRequestOf(motif) && performance.now() - (photo.checkedAt ?? 0) >= READ_MS)
+      this.changePhoto(keyOf(motif), photo.id, { declined: true });
   }
 
   /** Whether nothing can be sent as things stand: a photo is lost that is not in `left`, or a removal failed. */
@@ -205,6 +229,21 @@ export class PhotoWishes {
       // The server put it in the place of the motif's last one.
       this.change(key, { held: [name], undeleted: undefined });
       show({ picture, state: 'stored', error: undefined, remedy: undefined });
+      // Nothing waits for it: not the next call, and not the sending.
+      if (wanted()) void this.check(key, name);
     } else show({ picture, ...failed(answer.error, photo.remedy === 'retry') });
+  }
+  /** Has a stored photo checked. An answer to a photo that was replaced or removed meanwhile says nothing. */
+  private async check(key: string, { id }: CustomerPhotoName): Promise<void> {
+    const isFirst = !this.asked.has(key);
+    if (isFirst) this.changePhoto(key, id, { check: 'running' });
+    const verdict = await this.actions.checkPhoto(this.token, id);
+    if (!isFirst || this.wishOf(key).photo?.id !== id) return;
+    if (flawOf(verdict)) this.asked.add(key);
+    this.changePhoto(key, id, { check: verdict, checkedAt: performance.now() });
+  }
+  private changePhoto(key: string, id: string, changes: Partial<CustomerPhoto>): void {
+    const { photo } = this.wishOf(key);
+    if (photo?.id === id) this.change(key, { photo: { ...photo, ...changes } });
   }
 }

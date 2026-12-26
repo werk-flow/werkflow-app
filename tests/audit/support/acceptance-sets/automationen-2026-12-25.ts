@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { PhotoVerdict } from '../../../../lib/photo-cases/photo-check';
 import type { PhotoCaseStage } from '../../../../lib/photo-cases/stages';
 import { releaseAutomations, seedPhotoLink } from '../../../golden/support/db/photo-cases';
 import {
@@ -15,6 +16,7 @@ import {
   sendCustomerEntry,
   takeCustomerPhoto,
 } from '../../../golden/support/steps/customer-photos';
+import { visibleText } from '../../../golden/support/steps/shared';
 import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
 import type { StandaloneCaptureSpec } from '../acceptance-rounds';
@@ -73,6 +75,22 @@ const openContact = async (page: Page, world: TestWorld): Promise<void> => {
   await openCustomerContact(page);
 };
 
+const CHECK = '**/api/fotos/foto-pruefen';
+/** Answers every check with `verdict`, once `after` holds. */
+const answerChecks = async (page: Page, verdict: PhotoVerdict, after?: Promise<void>): Promise<void> => {
+  await page.route(CHECK, async (route) => {
+    await after;
+    await route.fulfill({ json: { verdict } });
+  });
+};
+/** Takes the photo of the type plate, the second one of a heating. */
+const takePlate = async (page: Page, world: TestWorld): Promise<void> => {
+  await openPhotos(page, world);
+  await page.getByRole('button', { name: 'Ohne Foto weiter', exact: true }).click();
+  await expect(customerStep(page, 'Foto 2 von 3: Typenschild')).toBeVisible();
+  await takeCustomerPhoto(page);
+};
+
 // The page behind the link, step by step (werk-flow/werkflow-planning#1277). Every visit opens a link of its own.
 const customerSteps: readonly StandaloneCaptureSpec[] = [
   { id: 'kunde-start', ...customerPage, visit: openLink },
@@ -102,6 +120,53 @@ const customerSteps: readonly StandaloneCaptureSpec[] = [
       await openPhotos(page, world);
       await takeCustomerPhoto(page);
       await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-foto-wird-geprueft',
+    ...customerPage,
+    visit: async (page, world) => {
+      await page.route(CHECK, () => undefined);
+      await openPhotos(page, world);
+      await takeCustomerPhoto(page);
+      await expect(visibleText(page, 'Dieses Foto ist da und wird noch geprüft.')).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-foto-unscharf',
+    ...customerPage,
+    visit: async (page, world) => {
+      await answerChecks(page, 'unscharf');
+      await openPhotos(page, world);
+      await takeCustomerPhoto(page);
+      await expect(visibleText(page, 'Das Foto ist da, aber unscharf.')).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-foto-nicht-zu-sehen',
+    ...customerPage,
+    visit: async (page, world) => {
+      await answerChecks(page, 'nicht_zu_sehen');
+      await takePlate(page, world);
+      await expect(visibleText(page, 'aber das Typenschild ist nicht zu sehen.')).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-kontakt-besseres-foto',
+    ...customerPage,
+    visit: async (page, world) => {
+      // The answer comes after the customer went on, so the last step names the photo.
+      const leftTheStep = Promise.withResolvers<void>();
+      await answerChecks(page, 'nicht_zu_sehen', leftTheStep.promise);
+      await takePlate(page, world);
+      await expect(visibleText(page, 'Dieses Foto ist da und wird noch geprüft.')).toBeVisible();
+      await page.getByRole('button', { name: 'Weiter', exact: true }).click();
+      const answered = page.waitForResponse(CHECK);
+      leftTheStep.resolve();
+      await answered;
+      await page.getByRole('button', { name: 'Ohne Foto weiter', exact: true }).click();
+      await page.getByRole('button', { name: 'Trotzdem weiter', exact: true }).click();
+      await expect(visibleText(page, 'Das Typenschild ist auf dem Foto nicht zu sehen.')).toBeVisible();
     },
   },
   { id: 'kunde-fragen', ...customerPage, visit: openQuestions },

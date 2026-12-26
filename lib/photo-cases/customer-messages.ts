@@ -1,4 +1,6 @@
 import { describeFailure } from '@werkflow/copy/action-messages';
+import type { PhotoMotif } from './customer-motifs';
+import type { PhotoFlaw } from './photo-check';
 
 // Why the page behind a photo link refused or failed, in the words its customer reads.
 
@@ -91,4 +93,30 @@ export function photoFailure(code: string, again: boolean): { remedy: PhotoRemed
             : 'Das Foto ist nicht angekommen, bitte versuchen Sie es noch einmal.',
         })
   );
+}
+
+const AGAIN = 'Geht es noch einmal';
+
+/** Asks once for a better photo. A type plate that is not to be seen must not tempt anybody to open the device. */
+export function askForBetterPhoto({ slot, wanted }: PhotoMotif, flaw: PhotoFlaw): string {
+  switch (flaw) {
+    case 'unscharf':
+      return `Das Foto ist da, aber unscharf. ${AGAIN}, mit ruhiger Hand?`;
+    case 'zu_dunkel':
+      return `Das Foto ist da, aber zu dunkel. ${AGAIN}, mit mehr Licht?`;
+    case 'abgeschnitten':
+      return `Das Foto ist da, aber etwas ist abgeschnitten. ${AGAIN}, mit mehr Abstand?`;
+    case 'nicht_zu_sehen':
+      return `Das Foto ist da, aber ${wanted} ist nicht zu sehen. ${
+        slot === 'typenschild' ? 'Finden Sie es nicht, gehen Sie einfach weiter.' : `${AGAIN}?`
+      }`;
+  }
+}
+
+/** The same in the last step, for a customer who went on before the answer came. */
+export function describePhotoFlaw({ title, wanted }: PhotoMotif, flaw: PhotoFlaw): string {
+  if (flaw === 'nicht_zu_sehen')
+    return `${wanted.charAt(0).toUpperCase()}${wanted.slice(1)} ist auf dem Foto nicht zu sehen.`;
+  const words = { unscharf: 'unscharf', zu_dunkel: 'zu dunkel', abgeschnitten: 'abgeschnitten' }[flaw];
+  return `Das Foto „${title}“ ist ${words}.`;
 }

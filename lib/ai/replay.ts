@@ -2,6 +2,7 @@ import 'server-only';
 
 import { APICallError } from 'ai';
 
+import { CUSTOMER_PHOTO_ANSWERS } from '@/lib/ai/extract/customer-photo-replay';
 import { AI_EXTRACT_LIMITS } from '@/lib/ai/limits';
 import type { AiDocumentRequest, AiModel } from '@/lib/ai/model';
 import {
@@ -13,6 +14,7 @@ import {
   thinking,
 } from '@/lib/ai/replay-thinking';
 import { LIEFERSCHEIN } from '@/lib/ai/replay-lieferschein';
+import { replayStream } from '@/lib/ai/replay-stream';
 import { z } from '@/lib/zod';
 
 /**
@@ -676,9 +678,18 @@ const EXTRACTIONS: Readonly<Record<string, () => StreamPart[]>> = {
 /** The text of a document's bytes, read as Latin-1 so every byte stays one character. */
 const latin1Text = (bytes: Uint8Array): string => Buffer.from(bytes).toString('latin1');
 
-/** The extraction a file's marker names. */
-function replayExtraction(bytes: Uint8Array): { name: string; parts: StreamPart[] } {
-  const name = /werkflow-replay:([a-z-]+)/.exec(latin1Text(bytes))?.[1] ?? 'sauber';
+/** The extraction a file's marker names. The answer's schema tells a customer's photo from a Lieferschein. */
+function replayExtraction(
+  bytes: Uint8Array,
+  options: StreamOptions,
+): { name: string; parts: StreamPart[] | APICallError } {
+  const marker = /werkflow-replay:([a-z-]+)/.exec(latin1Text(bytes))?.[1];
+  if (JSON.stringify(options.responseFormat).includes('"ergebnis"')) {
+    const name = marker ?? 'foto-lesbar';
+    const recorded = CUSTOMER_PHOTO_ANSWERS[name];
+    return { name, parts: recorded ? extraction(recorded) : providerError(500, '') };
+  }
+  const name = marker ?? 'sauber';
   return { name, parts: (EXTRACTIONS[name] ?? EXTRACTIONS.sauber ?? (() => []))() };
 }
 
@@ -713,33 +724,8 @@ const PACED_PART_MS: Readonly<Record<string, number>> = {
   'sehr-langsam': 100,
   gruebeln: 100,
   'extraktion:langsam': 100,
+  'extraktion:foto-langsam': 100,
 };
-
-/** The parts as a stream; a paced one waits between parts and stops when the request is aborted. */
-function replayStream(
-  parts: StreamPart[],
-  paceMs: number,
-  signal: AbortSignal | undefined,
-): ReadableStream<StreamPart> {
-  if (paceMs === 0)
-    return new ReadableStream<StreamPart>({
-      start(controller) {
-        for (const part of parts) controller.enqueue(part);
-        controller.close();
-      },
-    });
-  let next = 0;
-  return new ReadableStream<StreamPart>({
-    async pull(controller) {
-      await new Promise((resolve) => setTimeout(resolve, next === 0 ? 0 : paceMs));
-      if (signal?.aborted) return controller.error(signal.reason);
-      const part = parts[next];
-      next += 1;
-      if (part) controller.enqueue(part);
-      else controller.close();
-    },
-  });
-}
 
 function latestUserText(options: StreamOptions): string {
   for (let index = options.prompt.length - 1; index >= 0; index -= 1) {
@@ -765,7 +751,8 @@ export function createReplayModel(modelId: string): AiModel {
       // The quarantined extractor's request carries the document; it answers from the file's marker.
       const document = requestDocument(options);
       if (document) {
-        const { name, parts } = replayExtraction(document);
+        const { name, parts } = replayExtraction(document, options);
+        if (parts instanceof APICallError) return Promise.reject(parts);
         return Promise.resolve({
           stream: replayStream(
             [{ type: 'stream-start', warnings: [] }, ...parts],

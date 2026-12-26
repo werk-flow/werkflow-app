@@ -86,6 +86,7 @@ const handlers = {
   'foto-ticket': (await import('@/app/api/fotos/foto-ticket/route')).POST,
   'foto-fertig': (await import('@/app/api/fotos/foto-fertig/route')).POST,
   'foto-entfernen': (await import('@/app/api/fotos/foto-entfernen/route')).POST,
+  'foto-pruefen': (await import('@/app/api/fotos/foto-pruefen/route')).POST,
 };
 type Step = keyof typeof handlers;
 
@@ -116,8 +117,16 @@ const BODIES = {
   'foto-ticket': { token: TOKENS.valid, id: PHOTO.id, sizeBytes: 1000 },
   'foto-fertig': { token: TOKENS.valid, ...PHOTO },
   'foto-entfernen': { token: TOKENS.valid, id: PHOTO.id },
+  'foto-pruefen': { token: TOKENS.valid, id: PHOTO.id },
 } as const;
-const LINK_STEPS = ['oeffnen', 'senden', 'foto-ticket', 'foto-fertig', 'foto-entfernen'] as const;
+const LINK_STEPS = [
+  'oeffnen',
+  'senden',
+  'foto-ticket',
+  'foto-fertig',
+  'foto-entfernen',
+  'foto-pruefen',
+] as const;
 const STEPS = ['code', ...LINK_STEPS] as const;
 const withToken = (step: (typeof LINK_STEPS)[number], token: string) =>
   call(step, { ...BODIES[step], token });
@@ -145,7 +154,7 @@ for (const refused of ['', 'photo_page_per_organization'])
     }
 limits.refused = '';
 // The database decides again under its lock: a link that closed since the read is refused alike.
-for (const step of ['oeffnen', 'senden', 'foto-ticket', 'foto-entfernen'] as const)
+for (const step of ['oeffnen', 'senden', 'foto-ticket', 'foto-entfernen', 'foto-pruefen'] as const)
   assert.deepEqual(await withToken(step, TOKENS.closing), REFUSED, `${step}: closed in between`);
 
 // Refused before the database: a page of another origin, a form, and a body that is no entry.

@@ -2,6 +2,7 @@ import { expect, spyOn, test } from 'bun:test';
 import type { ActionResult } from '@/lib/action-result';
 import type { CustomerPhotoName } from './customer-client';
 import type { UnsettledPhoto } from './customer-draft';
+import type { PhotoVerdict } from './photo-check';
 import { PhotoWishes, unsettledOf } from './photo-wishes';
 
 // What the page keeps for each photo it asks for: a reload forgets no removal, and sending waits for every call.
@@ -20,9 +21,11 @@ function open(listed: readonly CustomerPhotoName[] = [], unsettled: readonly Uns
   const calls: { kind: 'store' | 'remove'; id: string; answer: (result: ActionResult) => void }[] = [];
   const hold = (kind: 'store' | 'remove', id: string) =>
     new Promise<ActionResult>((answer) => calls.push({ kind, id, answer }));
+  const checks = new Map<string, (verdict: PhotoVerdict) => void>();
   const photos = new PhotoWishes('token', listed, unsettled, {
     storePhoto: (_token, { id }) => hold('store', id),
     removePhoto: (_token, id) => hold('remove', id),
+    checkPhoto: (_token, id) => new Promise((resolve) => checks.set(id, resolve)),
   });
   return {
     photos,
@@ -30,6 +33,11 @@ function open(listed: readonly CustomerPhotoName[] = [], unsettled: readonly Uns
     /** Answers a call and lets everything that waited for it go on. */
     answer: async (call: number, result: ActionResult) => {
       calls[call]?.answer(result);
+      await flush();
+    },
+    /** Answers the check of the photo with this id. */
+    checked: async (id: string, verdict: PhotoVerdict) => {
+      checks.get(id)?.(verdict);
       await flush();
     },
     unsettled: () => unsettledOf(photos.read()),
@@ -161,4 +169,59 @@ test('sending is held back by a lost photo nobody left behind, and by a removal 
   expect(photos.progressOf(DEVICE)).toBe('removing');
   // The photo step goes on saying that it is not removed yet.
   expect(photos.undeletedOf(DEVICE)).toBe(true);
+});
+
+/** Chooses a photo of the plate, stores it as the call at `index`, and gives back its id. */
+async function storePlate({ photos, answer }: ReturnType<typeof open>, index: number): Promise<string> {
+  photos.choose(PLATE, picture);
+  await flush();
+  await answer(index, { success: true });
+  return photos.photoOf(PLATE)?.id ?? '';
+}
+
+test('sending waits for no check, and a check that is missing says nothing', async () => {
+  const page = open();
+  const id = await storePlate(page, 0);
+  expect(page.photos.photoOf(PLATE)).toMatchObject({ state: 'stored', check: 'running' });
+  expect(await page.photos.settle('heizung')).toBeNull();
+  await page.checked(id, null);
+  expect(page.photos.photoOf(PLATE)).toMatchObject({ state: 'stored', check: null });
+  expect(page.photos.openRequestOf(PLATE)).toBeNull();
+});
+
+test('a better photo is asked for once: the next one is taken as it is', async () => {
+  const page = open();
+  await page.checked(await storePlate(page, 0), 'unscharf');
+  expect(page.photos.openRequestOf(PLATE)).toBe('unscharf');
+  const second = await storePlate(page, 1);
+  expect(page.photos.photoOf(PLATE)?.check).toBeUndefined();
+  await page.checked(second, 'unscharf');
+  expect(page.photos.photoOf(PLATE)?.check).toBeUndefined();
+  expect(page.photos.openRequestOf(PLATE)).toBeNull();
+});
+
+test('the late answer to a replaced or removed photo changes nothing', async () => {
+  const page = open();
+  const first = await storePlate(page, 0);
+  const second = await storePlate(page, 1);
+  await page.checked(first, 'unscharf');
+  expect(page.photos.photoOf(PLATE)).toMatchObject({ id: second, check: 'running' });
+  expect(page.photos.openRequestOf(PLATE)).toBeNull();
+  page.photos.remove(PLATE);
+  await page.checked(second, 'zu_dunkel');
+  expect(page.photos.photoOf(PLATE)).toBeUndefined();
+  expect(page.photos.openRequestOf(PLATE)).toBeNull();
+});
+
+test('a request counts as seen only after it stood for a second', async () => {
+  const now = spyOn(performance, 'now').mockReturnValue(5000);
+  const page = open();
+  await page.checked(await storePlate(page, 0), 'abgeschnitten');
+  now.mockReturnValue(5999);
+  page.photos.goOn(PLATE);
+  expect(page.photos.openRequestOf(PLATE)).toBe('abgeschnitten');
+  now.mockReturnValue(6000);
+  page.photos.goOn(PLATE);
+  expect(page.photos.openRequestOf(PLATE)).toBeNull();
+  now.mockRestore();
 });

@@ -73,13 +73,15 @@ export async function takeCustomerPhoto(page: Page): Promise<void> {
     });
 }
 
-export const arrivedPhoto = (page: Page): Locator => visibleText(page, 'Dieses Foto ist da.');
+/** The photo is stored and its check has answered: a drawn picture is readable (lib/ai/extract/customer-photo-replay.ts). */
+export const arrivedPhoto = (page: Page): Locator =>
+  visibleText(page, 'Dieses Foto ist da und gut zu erkennen.');
 
 /** Goes on from the first photo to the questions; every photo may be left out. */
 export async function passCustomerPhotos(page: Page, topic: string, count: number): Promise<void> {
   for (let photo = 1; photo <= count; photo += 1) {
     await expect(customerPhoto(page, photo)).toBeVisible();
-    await page.getByRole('button', { name: /^(Trotzdem weiter|Weiter)$/ }).click();
+    await page.getByRole('button', { name: /^(Ohne Foto weiter|Weiter)$/ }).click();
   }
   await expect(customerStep(page, topic)).toBeVisible();
 }

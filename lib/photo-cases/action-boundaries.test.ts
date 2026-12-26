@@ -23,3 +23,6 @@ test("the customer's page gives one answer to every link that opens nothing, and
 
 test("only a clean photo is stored, under a key of the link's own case, and a broken upload registers nothing", () =>
   expectFixturePasses('../testing/fixtures/photo-upload-boundaries.ts'));
+
+test('a photo stays whatever its check does, only an answer of the schema sets a result, and the provider gets nothing of the case', () =>
+  expectFixturePasses('../testing/fixtures/photo-check-boundaries.ts'));

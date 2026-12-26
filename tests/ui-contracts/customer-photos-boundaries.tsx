@@ -1,5 +1,6 @@
 import { PhotoLinkPage } from '@/components/fotos/photo-link-page';
 import type { CustomerActions } from '@/lib/photo-cases/customer-client';
+import type { PhotoVerdict } from '@/lib/photo-cases/photo-check';
 import { holdWrite } from './held-write-boundary';
 
 const BUSINESS = { name: 'Musterbetrieb Haustechnik GmbH', phone: '0221 5550100' };
@@ -13,6 +14,21 @@ const answeredByName = (id: string) =>
       resolve(event.detail.error);
     };
     window.addEventListener('contract-photo-answered', answer);
+  });
+
+/**
+ * A check answers at once that it is missing. While the document carries `data-held-checks`, it waits until
+ * `contract-photo-checked` names its photo's id and the verdict.
+ */
+const photoVerdict = (id: string) =>
+  new Promise<PhotoVerdict>((resolve) => {
+    if (document.documentElement.dataset.heldChecks === undefined) return resolve(null);
+    const answer = (event: Event) => {
+      if (!(event instanceof CustomEvent) || event.detail.id !== id) return;
+      window.removeEventListener('contract-photo-checked', answer);
+      resolve(event.detail.verdict);
+    };
+    window.addEventListener('contract-photo-checked', answer);
   });
 
 /** The calls of the page, each held until the spec answers it; `sent` answers for a case that had already arrived. */
@@ -49,6 +65,7 @@ const actions: CustomerActions = {
     const error = await holdWrite('removePhoto', { id });
     return error ? { success: false, error } : { success: true };
   },
+  checkPhoto: (_token, id) => photoVerdict(id),
 };
 
 export const CustomerPhotosContractFixture = () => <PhotoLinkPage actions={actions} />;

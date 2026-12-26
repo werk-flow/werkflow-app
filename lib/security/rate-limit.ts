@@ -40,7 +40,9 @@ type RateLimit = { maxAttempts: number; windowSeconds: number };
  *   customers. A code to read out is typed once or twice, so guessing one of
  *   its 8 signs stays hopeless;
  * - a photo of that customer is a file somebody has to store: a case needs two
- *   or three, a few more after a second try.
+ *   or three, a few more after a second try;
+ * - the check of such a photo costs money, at most a fifth of a cent: 300 a day
+ *   are a hundred customers, and leave most of the month's budget to the chat.
  */
 const RATE_LIMITS = {
   invite_send_per_organization: { maxAttempts: 100, windowSeconds: HOUR_SECONDS },
@@ -66,6 +68,7 @@ const RATE_LIMITS = {
   photo_upload_per_link: { maxAttempts: 30, windowSeconds: HOUR_SECONDS },
   photo_upload_per_case: { maxAttempts: 60, windowSeconds: DAY_SECONDS },
   photo_upload_per_organization: { maxAttempts: 2000, windowSeconds: DAY_SECONDS },
+  photo_check_per_organization: { maxAttempts: 300, windowSeconds: DAY_SECONDS },
 } as const satisfies Record<string, RateLimit>;
 
 type RateLimitAction = keyof typeof RATE_LIMITS;

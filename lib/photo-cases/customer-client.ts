@@ -1,6 +1,7 @@
 import type { ActionResult } from '@/lib/action-result';
 import { z } from '@/lib/zod';
 import { PHOTO_TOPICS, type CustomerEntry } from './customer-form';
+import { PHOTO_READABILITIES, type PhotoVerdict } from './photo-check';
 
 // The page behind a photo link talks to the server through these calls. The token travels only in the body, and a
 // photo goes straight to the storage.
@@ -27,6 +28,8 @@ export type CustomerActions = {
   /** Stores a photo the page already shrank. A repeat under the same id stores nothing twice. */
   storePhoto: (token: string, photo: CustomerPhotoName, picture: Blob) => Promise<ActionResult>;
   removePhoto: (token: string, id: string) => Promise<ActionResult>;
+  /** Has a stored photo checked. A check that failed answers like one with nothing to say. */
+  checkPhoto: (token: string, id: string) => Promise<PhotoVerdict>;
 };
 
 /** A call that stalls becomes a failure with its retry, so nothing that waits for it waits for ever. */
@@ -35,7 +38,7 @@ const CALL_TIMEOUT_MS = 30_000;
 const failureSchema = z.object({ error: z.string() });
 
 async function post<Answer extends z.ZodType>(
-  step: 'oeffnen' | 'code' | 'senden' | 'foto-ticket' | 'foto-fertig' | 'foto-entfernen',
+  step: 'oeffnen' | 'code' | 'senden' | 'foto-ticket' | 'foto-fertig' | 'foto-entfernen' | 'foto-pruefen',
   body: unknown,
   answer: Answer,
   signal: AbortSignal = AbortSignal.timeout(CALL_TIMEOUT_MS),
@@ -109,5 +112,13 @@ export const customerActions: CustomerActions = {
   removePhoto: async (token, id) => {
     const removed = await post('foto-entfernen', { token, id }, z.object({ removed: z.literal(true) }));
     return removed.success ? { success: true } : removed;
+  },
+  checkPhoto: async (token, id) => {
+    const checked = await post(
+      'foto-pruefen',
+      { token, id },
+      z.object({ verdict: z.enum(PHOTO_READABILITIES).nullable() }),
+    );
+    return checked.success ? checked.data.verdict : null;
   },
 };

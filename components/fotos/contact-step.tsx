@@ -1,6 +1,6 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { Check, CircleAlert, TriangleAlert } from 'lucide-react';
 import { useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -77,6 +77,8 @@ const contactOf = (contact: Contact): Contact => ({
   phone: contactValue('phone', contact.phone).value,
 });
 
+/** A photo the customer may take again before sending. */
+export type PhotoRequest = { title: string; text: string; onShow: () => void };
 export type PhotoLine = { title: string; progress: PhotoProgress; onShow: () => void };
 
 const PHOTO_WORDS: Readonly<Record<PhotoProgress, string>> = {
@@ -102,13 +104,51 @@ function RoomFor({ texts, children }: { texts: ReactNode; children: ReactNode })
   );
 }
 
+/** The sentences of an upload share one text edge: the place of the icon stays while it still runs. */
 function PhotoSentence({ title, progress }: { title: string; progress: PhotoProgress }) {
   return (
-    <p className={cn('flex items-center gap-2', progress === 'failed' && 'text-destructive')}>
-      {progress === 'stored' && <Check aria-hidden="true" className="size-4 shrink-0 text-success" />}
+    <p className={cn('flex gap-2', progress === 'failed' && 'text-destructive')}>
+      {UPLOAD_STATES.includes(progress) && (
+        <span aria-hidden="true" className="mt-0.5 size-4 shrink-0">
+          {progress === 'stored' && <Check className="size-4 text-success" />}
+          {progress === 'failed' && <CircleAlert className="size-4" />}
+        </span>
+      )}
       {`Das Foto „${title}“ ${PHOTO_WORDS[progress]}`}
     </p>
   );
+}
+
+function ShowPhoto({
+  title,
+  disabled,
+  onShow,
+}: Pick<PhotoRequest, 'title' | 'onShow'> & { disabled: boolean }) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-label={`Zum Foto ${title}`}
+      disabled={disabled}
+      onClick={onShow}
+    >
+      Zum Foto
+    </Button>
+  );
+}
+
+/** Photos whose check asked for a better one after the customer had gone on. */
+function PhotoRequests({ requests, disabled }: { requests: readonly PhotoRequest[]; disabled: boolean }) {
+  return requests.map(({ title, text, onShow }) => (
+    <div key={title} className="flex flex-wrap items-center gap-2">
+      <p className="flex gap-2 text-sm">
+        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-text" />
+        {text}
+      </p>
+      <ShowPhoto title={title} disabled={disabled} onShow={onShow} />
+    </div>
+  ));
 }
 
 /** Where one photo stands, with the way back to it. */
@@ -124,9 +164,7 @@ function PhotoLineNotice({ line, disabled }: { line: PhotoLine; disabled: boolea
       >
         <PhotoSentence title={title} progress={progress} />
       </RoomFor>
-      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onShow}>
-        Zum Foto
-      </Button>
+      <ShowPhoto title={title} disabled={disabled} onShow={onShow} />
     </div>
   );
 }
@@ -229,6 +267,7 @@ const keepFocus = (event: MouseEvent): void => event.preventDefault();
 /** Address and phone. A press names each gap, also a photo that did not arrive; „Trotzdem senden“ then sends the rest. */
 export function ContactStep({
   draft,
+  requests,
   lines,
   notice,
   isPending,
@@ -238,6 +277,7 @@ export function ContactStep({
   onBack,
 }: {
   draft: CustomerDraft;
+  requests: readonly PhotoRequest[];
   /** The photos that were not settled at the last press. */
   lines: readonly PhotoLine[];
   /** What becomes of the entry. Null when nothing needs the place, '' when only the place is kept. */
@@ -262,6 +302,7 @@ export function ContactStep({
     lines.some(({ progress }) => UPLOAD_STATES.includes(progress)) || Object.values(problems).some(Boolean);
   return (
     <form noValidate onSubmit={submit} className="space-y-4">
+      <PhotoRequests requests={requests} disabled={isPending} />
       <ContactFields
         contact={draft}
         problems={attempted ? problems : {}}
