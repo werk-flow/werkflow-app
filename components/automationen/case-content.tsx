@@ -4,7 +4,7 @@ import { Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { RequestStatusBadge } from '@/components/anfragen/request-badges';
-import { phoneHref } from '@/components/on-call/on-call-labels';
+import { requestOutcome } from '@/components/anfragen/request-outcome-notices';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { RecordGroups } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
@@ -21,12 +21,19 @@ import { openCaseWords, type PhotoCaseDetail, type SentPhotoCase } from '@/lib/p
 import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS } from '@/lib/photo-cases/messages';
 import { PHOTO_CASE_STAGE_DATE_WORDS } from '@/lib/photo-cases/stages';
 import { requestDetailHref } from '@/lib/requests/types';
+import { phoneHref, routeHref } from '@/lib/ui/contact-links';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { CALL_CUSTOMER, caseBack, CLOSE_CASE, CONVERT_CASE, PHOTO_CHECK_NOTE } from './case-frame';
+import {
+  CALL_CUSTOMER,
+  caseBack,
+  CLOSE_CASE,
+  CONVERT_CASE,
+  PHOTO_CHECK_NOTE,
+  ROUTE_TO_CUSTOMER,
+} from './case-frame';
 import { CaseFailed } from './case-failed';
-import { caseOutcome } from './case-outcome';
 import { CasePhotos } from './case-photos';
 import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
 import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
@@ -262,7 +269,13 @@ function caseNextStep(
   disabled: boolean,
   onOpen: (dialog: CaseDialog) => void,
 ): Extract<RecordGroups, { kind: 'ready' }>['next'] {
-  if (sent.request.status !== 'offen' && sent.request.status !== 'in_klaerung') return caseOutcome(sent);
+  const { request, work } = sent;
+  if (request.status !== 'offen' && request.status !== 'in_klaerung')
+    return requestOutcome({
+      request,
+      attachedLink: request.status === 'hinzugefuegt' ? work : null,
+      convertedLink: request.status === 'umgewandelt' ? work : null,
+    });
   return {
     title: 'Nächster Schritt: Arbeit planen',
     action: {
@@ -316,16 +329,28 @@ function LoadedCase({
           customer: `${sent ? 'Abgeschickt am' : PHOTO_CASE_STAGE_DATE_WORDS[data.stage]} ${formatGermanDate(data.stageDate)}`,
           address,
           feedback: <CaseFeedback settling={settling} refreshFailed={refreshFailed} />,
-          quick: call
-            ? [
-                {
-                  ...CALL_CUSTOMER,
-                  id: 'anrufen',
-                  href: call,
-                  accessibleName: `${data.customerName} anrufen`,
-                },
-              ]
-            : [],
+          quick: [
+            ...(call
+              ? [
+                  {
+                    ...CALL_CUSTOMER,
+                    id: 'anrufen',
+                    href: call,
+                    accessibleName: `${data.customerName} anrufen`,
+                  },
+                ]
+              : []),
+            ...(address
+              ? [
+                  {
+                    ...ROUTE_TO_CUSTOMER,
+                    id: 'route',
+                    href: routeHref(address),
+                    accessibleName: `Route zu ${address} öffnen`,
+                  },
+                ]
+              : []),
+          ],
           menu: data.deletable
             ? [
                 {
