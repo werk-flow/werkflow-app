@@ -9,7 +9,7 @@ export function phoneHref(phone: string): string {
     // Notes can start with digits, as in „17 bis 19 Uhr“, „24h“ or „2. OG“.
     .replace(/(?<!\d\p{Pd})\b\d{1,2}(?:\s*(?:[\p{Pd}:.]|bis)\s*\d{1,2}){0,3}\s*(?=Uhr\b|h\b)/iu, '')
     .replace(/\b\d{1,2}\.\s*(?=OG\b|Stock\b|Etage\b)/i, '')
-    .replace(/(?:\([^()]*)?\p{L}.*/su, '');
+    .replace(/(?:\([^()]*)?\p{L}[\s\S]*/u, '');
 
   let number = text.startsWith('+') ? '+' : '';
   for (const part of text.split(/[/,;|&\r\n]|\s\p{Pd}\s/u)) {
