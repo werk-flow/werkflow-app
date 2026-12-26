@@ -41,8 +41,8 @@ create table public.employee_earlier_employments (
   constraint employee_earlier_employments_last_day_unique unique (employee_record_id, last_day),
   constraint employee_earlier_employments_days_in_order check (first_day <= last_day)
 );
-create index employee_earlier_employments_organization_idx
-  on public.employee_earlier_employments (organization_id);
+create index employee_earlier_employments_org_employee_record_idx
+  on public.employee_earlier_employments (organization_id, employee_record_id);
 
 -- Only the server reads it, and only the step function below writes it.
 alter table public.employee_earlier_employments enable row level security;

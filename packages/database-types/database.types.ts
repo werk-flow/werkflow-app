@@ -3601,6 +3601,7 @@ export type Database = {
           last_day: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           employee_record_id: string;
