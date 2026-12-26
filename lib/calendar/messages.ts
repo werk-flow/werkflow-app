@@ -250,8 +250,7 @@ const CALENDAR_MESSAGES = {
   work_dependency_approval_action_invalid:
     'Diese Freigabe passt nicht zu der Voraussetzung. Prüfe sie auf der Auftragsseite.',
   work_dependency_approval_target_mismatch: 'Diese Freigabe gehört zu einem anderen Auftrag.',
-  instruction_predecessor_incomplete:
-    'Ein vorheriger Schritt der Checkliste ist noch offen. Erledige ihn zuerst.',
+  instruction_predecessor_incomplete: 'Ein vorheriger Arbeitsschritt ist noch offen. Erledige ihn zuerst.',
   work_with_history_cannot_be_deleted: 'Der Auftrag hat eine Arbeitshistorie und kann nicht gelöscht werden.',
   // Dialogs own these; nothing is rendered as text
   planning_warning: null,

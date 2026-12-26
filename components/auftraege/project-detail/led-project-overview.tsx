@@ -139,7 +139,7 @@ function LedJobItem({
       </div>
       {job.requestedOutcome && <p className="text-sm whitespace-pre-line">{job.requestedOutcome}</p>}
       {job.instructions.length > 0 && (
-        <ul className="space-y-1 text-sm" aria-label={`Anweisungen zu ${job.title}`}>
+        <ul className="space-y-1 text-sm" aria-label={`Arbeitsschritte zu ${job.title}`}>
           {job.instructions.map((instruction) => (
             <li key={instruction.id} className="flex items-start gap-2">
               {instruction.completed ? (

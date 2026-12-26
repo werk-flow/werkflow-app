@@ -14,7 +14,7 @@ import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entry';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
 import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
-import { AiSettingsCard } from '@/components/settings/ai-settings-card';
+import { AiSettings } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
 import {
@@ -59,7 +59,7 @@ import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { materialContractItem, materialContractLocation } from './material-boundaries';
-import { OnCallDialogsHost } from './on-call-boundaries';
+import { OnCallDialogsHost, OnCallWeekHost } from './on-call-boundaries';
 import { readServiceEvidenceContract, serviceEvidenceOptions } from './service-evidence-boundaries';
 import { calendarWorkBlock, type RecordedWorkBlock } from './time-approval-boundaries';
 import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundaries';
@@ -80,6 +80,7 @@ const FEEDBACK_FIXTURES = [
   'own-qualifications-columns',
   'service-evidence-link',
   'on-call-dialogs',
+  'on-call-week',
   'equipment-actions',
   'time-account-list',
   'time-account-list-buero',
@@ -128,7 +129,7 @@ function AiSettingsHost(): React.JSX.Element {
   const state = useRouteProps(readAiSwitch);
   return (
     <BannerProvider>
-      <AiSettingsCard organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
+      <AiSettings organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
     </BannerProvider>
   );
 }
@@ -656,6 +657,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       );
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
+    case 'on-call-week':
+      return <OnCallWeekHost />;
     case 'on-call-dialogs':
       return <OnCallDialogsHost />;
     case 'equipment-actions':

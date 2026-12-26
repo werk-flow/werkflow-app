@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -83,7 +84,14 @@ export async function convertRequestToOffer(
         p_contact_id: input.contactId || null,
       }),
     );
-    return offerConversionResult(outcome, 'create_failed', 'convertRequestToOffer: conversion failed');
+    const result = offerConversionResult(
+      outcome,
+      'create_failed',
+      'convertRequestToOffer: conversion failed',
+    );
+    // The page stays open and waits for this render, after a retry as after the first press.
+    if (result.success) revalidatePath(`/anfragen/${requestId}`);
+    return result;
   } catch (error) {
     logError('convertRequestToOffer: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

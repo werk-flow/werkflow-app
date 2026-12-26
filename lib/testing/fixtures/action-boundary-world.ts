@@ -70,6 +70,8 @@ export type ActionWorld = {
   adminClientRequests: number;
   /** Table rows every read returned, summed: what a measured flow cost the database. */
   rowsRead: number;
+  /** The paths and tags the actions revalidated; each renders the open page again with the action's answer. */
+  revalidations: string[];
   /** Tables whose every read answers with a connection error instead of rows. */
   failingTables: Set<string>;
   /** What a table's reads answer in place of its rows; a function that throws rejects the read. */
@@ -404,6 +406,7 @@ export function installActionWorld(
     storageFails: false,
     adminClientRequests: 0,
     rowsRead: 0,
+    revalidations: [],
     failingTables: new Set(),
     readAnswers: new Map(),
     beforeNextWrite: null,
@@ -436,8 +439,8 @@ export function installActionWorld(
     headers: async () => ({ get: () => null }),
   }));
   mock.module('next/cache', () => ({
-    updateTag: () => {},
-    revalidatePath: () => {},
+    updateTag: (tag: string) => void world.revalidations.push(tag),
+    revalidatePath: (path: string) => void world.revalidations.push(path),
     revalidateTag: () => {},
     cacheTag: () => {},
     cacheLife: () => {},
