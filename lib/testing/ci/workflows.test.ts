@@ -49,7 +49,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
     jobs: ['cleanup'],
   },
   'merge-queue-notice.yml': { on: completed('CI', 'gh-readonly-queue/**'), jobs: ['notice'] },
-  'mobile.yml': { on: { workflow_call: ANY }, jobs: ['android', 'ios'] },
+  'mobile.yml': { on: { workflow_call: ANY }, jobs: ['android', 'ios', 'ios-device'] },
   'mustang-cache.yml': { on: { push: { branches: ['main'] }, workflow_dispatch: ANY }, jobs: ['seed'] },
   'native-change-label.yml': { on: completed('Native fingerprint'), jobs: ['label'] },
   'native-fingerprint.yml': {
