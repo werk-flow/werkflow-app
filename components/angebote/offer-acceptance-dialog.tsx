@@ -3,19 +3,11 @@
 import { CheckCircle2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
@@ -194,8 +186,7 @@ function useAcceptOffer(
   const settle = useSettleOnChange(offer.version);
   const { acceptedOn, channel } = form;
   const errors = acceptanceErrors(form, { revision, skontoTiers }, today);
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (focusFirstInvalidField(errors) || !channel) return;
     void run(async () => {
@@ -262,67 +253,59 @@ function AcceptOfferDialog({
   const { form, update, errors, error, isPending, submit } = useAcceptOffer(offer, opened, onClose);
   const options = offerOptions(opened.content);
   const totals = acceptedScopeTotals(opened.content, form.chosen);
+  const fields = (
+    <>
+      {offer.status === 'entwurf' && (
+        <OfferDraftClosingNote>
+          {`Revision ${opened.revision.revision + 1} ist noch ein Entwurf. Mit der Annahme von Revision ${opened.revision.revision} wird er geschlossen, und seine Änderungen werden nicht gesendet.`}
+        </OfferDraftClosingNote>
+      )}
+      <AcceptanceFacts form={form} update={update} errors={errors} disabled={isPending} />
+      {form.acceptedOn > opened.revision.validUntil && (
+        <p className="text-sm text-muted-foreground">
+          {`Revision ${opened.revision.revision} war nur bis ${formatGermanDate(opened.revision.validUntil)} gültig. Die Annahme wird trotzdem erfasst und als verspätet vermerkt.`}
+        </p>
+      )}
+      {options.length > 0 && (
+        <AcceptanceOptions
+          options={options}
+          chosen={form.chosen}
+          disabled={isPending}
+          onChange={(chosen) => update({ chosen })}
+        />
+      )}
+      {opened.skontoTiers.length > 0 && (
+        <AcceptanceSkontoTier
+          tiers={opened.skontoTiers}
+          choice={form}
+          error={errors[FIELD.skontoTier]}
+          disabled={isPending}
+          onChange={update}
+        />
+      )}
+      {totals && <ScopeTotalsLine totals={totals} />}
+      <AcceptanceEvidence form={form} update={update} disabled={isPending} />
+    </>
+  );
   return (
-    <Dialog
+    <DialogLayout
       open
-      onOpenChange={(next) => {
-        if (!next) onClose();
+      onOpenChange={(open) => !open && onClose()}
+      title={`Annahme von Revision ${opened.revision.revision} erfassen`}
+      description={`Halte fest, wer ${offer.offerNumber} wann und wie angenommen hat. Der angenommene Umfang wird danach nicht mehr geändert. WerkFlow prüft keine Unterschrift.`}
+      size="form"
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: 'Annahme erfassen', pending: isPending },
+          error,
+          sections: [{ fields }],
+        },
       }}
-      pending={isPending}
-    >
-      <DialogContent size="lg">
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>Annahme von Revision {opened.revision.revision} erfassen</DialogTitle>
-            <DialogDescription>
-              Halte fest, wer {offer.offerNumber} wann und wie angenommen hat. Der angenommene Umfang wird
-              danach nicht mehr geändert. WerkFlow prüft keine Unterschrift.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            {offer.status === 'entwurf' && (
-              <OfferDraftClosingNote>
-                {`Revision ${opened.revision.revision + 1} ist noch ein Entwurf. Mit der Annahme von Revision ${opened.revision.revision} wird er geschlossen, und seine Änderungen werden nicht gesendet.`}
-              </OfferDraftClosingNote>
-            )}
-            <AcceptanceFacts form={form} update={update} errors={errors} disabled={isPending} />
-            {form.acceptedOn > opened.revision.validUntil && (
-              <p className="text-sm text-muted-foreground">
-                {`Revision ${opened.revision.revision} war nur bis ${formatGermanDate(opened.revision.validUntil)} gültig. Die Annahme wird trotzdem erfasst und als verspätet vermerkt.`}
-              </p>
-            )}
-            {options.length > 0 && (
-              <AcceptanceOptions
-                options={options}
-                chosen={form.chosen}
-                disabled={isPending}
-                onChange={(chosen) => update({ chosen })}
-              />
-            )}
-            {opened.skontoTiers.length > 0 && (
-              <AcceptanceSkontoTier
-                tiers={opened.skontoTiers}
-                choice={form}
-                error={errors[FIELD.skontoTier]}
-                disabled={isPending}
-                onChange={update}
-              />
-            )}
-            {totals && <ScopeTotalsLine totals={totals} />}
-            <AcceptanceEvidence form={form} update={update} disabled={isPending} />
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={isPending} disabled={isPending}>
-              Annahme erfassen
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    />
   );
 }
 
@@ -341,7 +324,7 @@ function AcceptanceFacts({
 }) {
   return (
     <>
-      <Field label="Angenommen von" htmlFor={FIELD.name} required error={errors[FIELD.name]}>
+      <Field density="form" label="Angenommen von" htmlFor={FIELD.name} required error={errors[FIELD.name]}>
         <Input
           id={FIELD.name}
           value={form.name}
@@ -350,8 +333,8 @@ function AcceptanceFacts({
           onChange={(event) => update({ name: event.target.value })}
         />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Angenommen am" htmlFor={FIELD.date} required error={errors[FIELD.date]}>
+      <FormPair>
+        <Field density="form" label="Angenommen am" htmlFor={FIELD.date} required error={errors[FIELD.date]}>
           <DatePicker
             id={FIELD.date}
             ariaLabel="Angenommen am"
@@ -360,7 +343,13 @@ function AcceptanceFacts({
             onChange={(date) => update({ acceptedOn: date ? toLocalDateString(date) : '' })}
           />
         </Field>
-        <Field label="Angenommen per" htmlFor={FIELD.channel} required error={errors[FIELD.channel]}>
+        <Field
+          density="form"
+          label="Angenommen per"
+          htmlFor={FIELD.channel}
+          required
+          error={errors[FIELD.channel]}
+        >
           <Select
             value={form.channel ?? ''}
             disabled={disabled}
@@ -380,7 +369,7 @@ function AcceptanceFacts({
             </SelectContent>
           </Select>
         </Field>
-      </div>
+      </FormPair>
     </>
   );
 }
@@ -408,6 +397,7 @@ function AcceptanceEvidence({
   return (
     <>
       <Field
+        density="form"
         label="Unterschriebenes Angebot oder E-Mail"
         htmlFor={FIELD.document}
         description="Optional. Die Datei liegt danach bei den Dokumenten, nur mit dem Angebot und dem Kunden verknüpft."
@@ -432,7 +422,7 @@ function AcceptanceEvidence({
           )}
         </div>
       </Field>
-      <Field label="Notiz" htmlFor={FIELD.note}>
+      <Field density="form" label="Notiz" htmlFor={FIELD.note}>
         <Textarea
           id={FIELD.note}
           value={form.note}

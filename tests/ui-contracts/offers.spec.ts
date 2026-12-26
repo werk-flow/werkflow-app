@@ -3,6 +3,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { saveOfferContentSchema } from '@/lib/offers/action-schemas';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { expectRow } from './form-row';
 import { expectDockedActions } from './dialog-actions';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -66,6 +67,59 @@ test('a header save without title sends nothing, and a refused save keeps the in
 });
 
 for (const width of [375, 1280]) {
+  test(`at ${width} px the offer header pairs related fields and keeps the remaining tier after a lost save`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.addInitScript(() => {
+      window.uiContractSavedRelations = true;
+    });
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Angebotskopf bearbeiten' });
+    const layout = width === 375 ? 'stacked' : 'side by side';
+    await expect(dialog.getByRole('textbox', { name: 'Titel' })).toBeFocused();
+    await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
+    await expectRow(
+      [
+        dialog.getByRole('combobox', { name: 'Einsatzort' }),
+        dialog.getByRole('combobox', { name: 'Ansprechperson' }),
+      ],
+      layout,
+    );
+    await expectRow(
+      [
+        dialog.getByRole('group', { name: 'Gültig bis' }),
+        dialog.getByRole('combobox', { name: 'Verantwortlich' }),
+      ],
+      layout,
+    );
+    const add = dialog.getByRole('button', { name: 'Stufe hinzufügen' });
+    await add.click();
+    await add.click();
+    await dialog.getByRole('button', { name: 'Stufe 1 entfernen' }).click();
+    const share = dialog.getByRole('textbox', { name: 'Anzahlung in %' });
+    const rate = dialog.getByRole('textbox', { name: 'Skonto in %' });
+    await expectRow([share, rate], layout);
+    const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+    await save.click();
+    await expect(share).toBeFocused();
+    await share.fill('20');
+    await rate.fill('2,5');
+    await save.click();
+    await expectHeldWrite(page, 'update-offer');
+    await page.keyboard.press('Escape');
+    await expect(add).toBeDisabled();
+    expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+      skontoTiers: [{ prepaymentShareBasisPoints: 2000, skontoBasisPoints: 250 }],
+    });
+    await answerHeldWrite(page, 'answer_lost');
+    await expect(dialog.getByRole('alert')).toBeInViewport();
+    await expect(share).toHaveValue('20');
+    await expect(rate).toHaveValue('2,5');
+    await expect(save).toBeEnabled();
+  });
+
   test(`at ${width} px the offer keeps the customer and the submit action on a failed save`, async ({
     page,
   }) => {
@@ -739,6 +793,32 @@ const releaseDigests = (page: Page) =>
     for (const release of window.uiContractPdfUrls.held.splice(0)) release();
   });
 
+test('a blocked phone preview scrolls by keyboard and offers only the saved PDF after a retry', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  let failed = true;
+  await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+    route.fulfill(failed ? { status: 500 } : { contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+  );
+  await openContractFixture(page, 'offers', { stylesheet: true });
+  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  const region = dialog.getByRole('region', { name: 'Vorschau ANG-2026-001' });
+  const link = dialog.getByRole('link', { name: 'In neuem Tab öffnen' });
+  await expect(region.getByRole('alert')).toBeVisible();
+  await expect(link).toHaveCount(0);
+  failed = false;
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(link).toHaveAttribute('href', /^blob:/);
+  await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
+  await region.focus();
+  await page.keyboard.press('End');
+  await expect.poll(() => region.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Als gesendet festhalten' })).toHaveCount(0);
+});
+
 // The preview reads the PDF as bytes and shows it through a blob: URL. Closed
 // while the bytes' digest is still computed, it allocates no URL that stays;
 // closed after the PDF showed, it revokes the one it made.
@@ -798,6 +878,38 @@ test('starting revision 2 of a sent offer confirms first and keeps the dialog on
   await expect(dialog.getByText('Jemand hat das Angebot gerade geändert. Lade die Seite neu.')).toBeVisible();
   await expect(confirm).toBeEnabled();
 });
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the acceptance of a previous revision keeps the draft warning and the proof reachable`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.addInitScript(() => {
+      window.uiContractOfferSent = true;
+      window.uiContractOfferRevised = true;
+      window.uiContractOfferSkontoTiers = true;
+    });
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+    await expect(dialog.getByText(/Revision 2 ist noch ein Entwurf/)).toBeInViewport();
+    await expectRow(
+      [
+        dialog.getByRole('group', { name: 'Angenommen am' }),
+        dialog.getByRole('combobox', { name: 'Angenommen per' }),
+      ],
+      width === 375 ? 'stacked' : 'side by side',
+    );
+    await dialog.getByRole('checkbox', { name: /Neutralisationsbox/ }).check();
+    await expect(dialog.getByText(/6.039,25/)).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Notiz' }).fill('Telefonisch bestätigt');
+    await expect(dialog.getByText('Datei auswählen')).toBeInViewport();
+    await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
+    await dialog.getByRole('button', { name: 'Annahme erfassen' }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Angenommen von' })).toBeFocused();
+    await expect(dialog.getByRole('textbox', { name: 'Notiz' })).toHaveValue('Telefonisch bestätigt');
+  });
+}
 
 // „Annahme erfassen“: it records against the version it opened on, its fields wait while it is sent
 // and keep their values after a failure. A
@@ -1043,6 +1155,79 @@ test('an Annahme reuses one upload and attempt through an unknown outcome and a 
 // The conversion is sent against the version the dialog opened on. When the page then shows the
 // work, the trigger goes, but the dialog stays until the conversion has settled, and its banner
 // names the article Position it planned as no material.
+for (const [trigger, title, outcome] of [
+  ['Ablehnung erfassen', 'Ablehnung erfassen', 'abgelehnt'],
+  ['Zurückziehen', 'Angebot zurückziehen', 'zurueckgezogen'],
+  ['Annahme zurücknehmen', 'Annahme zurücknehmen', null],
+] as const) {
+  test(`${title} keeps its reason through a lost answer and a refusal`, async ({ page }) => {
+    await page.addInitScript((accepted) => {
+      window.uiContractOfferSent = !accepted;
+      window.uiContractOfferRevised = !accepted;
+      window.uiContractOfferAccepted = accepted;
+    }, outcome === null);
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await page.getByRole('button', { name: trigger, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    const reason = dialog.getByRole('textbox', { name: 'Grund' });
+    const submit = dialog.getByRole('button', { name: title, exact: true });
+    if (outcome) await expect(dialog.getByText(/Der Entwurf der nächsten Revision/)).toBeVisible();
+    else await expect(dialog.getByText(/Sie bleibt im Verlauf/)).toBeVisible();
+    await submit.click();
+    await expect(reason).toBeFocused();
+    await reason.fill('Leistungsumfang geändert');
+    const kind = outcome ? 'close-offer' : 'withdraw-acceptance';
+    await submit.click();
+    await expectHeldWrite(page, kind);
+    await page.keyboard.press('Escape');
+    await expect(reason).toBeDisabled();
+    await answerHeldWrite(page, 'answer_lost');
+    await expect(reason).toHaveValue('Leistungsumfang geändert');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await submit.click();
+    await expectHeldWrite(page, kind, kind);
+    const [first, retry] = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+    expect(first).toMatchObject({
+      expectedVersion: 1,
+      reason: 'Leistungsumfang geändert',
+      ...(outcome && { outcome }),
+    });
+    expect(retry).toEqual(first);
+    await answerHeldWrite(page, 'offer_changed');
+    await expect(dialog.getByRole('alert')).toContainText('Jemand hat das Angebot gerade geändert.');
+    await expect(reason).toHaveValue('Leistungsumfang geändert');
+  });
+}
+
+for (const work of ['job', 'project'] as const) {
+  test(`an offer for an existing ${work} asks for a title only for new work and retains it on refusal`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript((kind) => {
+      window.uiContractOfferAccepted = true;
+      window.uiContractOfferWork = kind;
+    }, work);
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await page.getByRole('button', { name: 'In Arbeit übernehmen' }).click();
+    const dialog = page.getByRole('dialog', { name: 'In Arbeit übernehmen' });
+    const target = dialog.getByRole('combobox', { name: 'Übernehmen als' });
+    const title = dialog.getByRole('textbox', { name: 'Titel' });
+    await expect(target).toHaveText(work === 'job' ? 'Auftrag Heizung Hofweg' : 'Projekt Heizung Hofweg');
+    await expect(title).toHaveCount(0);
+    await target.click();
+    await page.getByRole('option', { name: 'Neues Projekt' }).click();
+    await title.fill('Sanierung Hofweg');
+    await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+    await expectHeldWrite(page, 'convert-offer');
+    await expect(target).toBeDisabled();
+    await answerHeldWrite(page, 'offer_changed');
+    await expect(dialog.getByRole('alert')).toBeInViewport();
+    await expect(target).toHaveText('Neues Projekt');
+    await expect(title).toHaveValue('Sanierung Hofweg');
+  });
+}
+
 test('a conversion keeps its dialog until the page shows the work, then names the material it did not plan', async ({
   page,
 }) => {
@@ -1154,6 +1339,20 @@ const OFFER_CHANGES: Record<string, OfferChange> = {
 test.describe('an offer change confirms only on its page', () => {
   const STALE =
     'Die Änderung wurde gespeichert, die Ansicht aber noch nicht aktualisiert. Bitte aktualisiere die Seite.';
+
+  test('a refused preview keeps its channel and shows the reason above the actions', async ({ page }) => {
+    const change = OFFER_CHANGES['„Als gesendet festhalten“'];
+    if (!change) throw new Error('Missing send step');
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await change.hold(page);
+    const dialog = change.dialog(page);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await answerHeldWrite(page, 'preview_outdated');
+    await expect(dialog.getByRole('alert')).toBeInViewport();
+    await expect(dialog.getByRole('combobox', { name: 'Gesendet per' })).toHaveText('Heruntergeladen');
+    await expect(dialog.getByRole('link', { name: 'In neuem Tab öffnen' })).toBeVisible();
+  });
 
   test.beforeEach(async ({ page }) => {
     // Before the draft's „Gültig bis“; the settle wait runs on this clock.

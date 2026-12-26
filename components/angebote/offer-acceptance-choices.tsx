@@ -1,8 +1,8 @@
 'use client';
 
-import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatAlternativeMark, formatEuroCents } from '@/lib/document-rendering/format';
 import type { OfferOption } from '@/lib/offers/accepted-scope';
@@ -52,11 +52,11 @@ export function AcceptanceOptions({
   onChange: (chosen: string[]) => void;
 }) {
   return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Gewählte Optionen</legend>
+    <fieldset className="min-w-0 space-y-3">
+      <legend className="text-action font-medium">Gewählte Optionen</legend>
       {options.map((option) => (
         <div key={option.number} className="flex items-start gap-2">
-          <Checkbox
+          <ListCheckbox
             id={`offer-accept-option-${option.number}`}
             checked={chosen.includes(option.number)}
             disabled={disabled}
@@ -64,7 +64,7 @@ export function AcceptanceOptions({
           />
           <Label
             htmlFor={`offer-accept-option-${option.number}`}
-            className="text-sm font-normal wrap-anywhere"
+            className="min-w-0 text-sm leading-normal font-normal wrap-anywhere tabular-nums"
           >
             {optionLabel(option)}
           </Label>
@@ -96,7 +96,13 @@ export function AcceptanceSkontoTier({
 }) {
   const chosen = choice.skontoTier ? tiers.indexOf(choice.skontoTier) : -1;
   return (
-    <Field label="Skonto für Anzahlung" htmlFor={ACCEPTANCE_SKONTO_TIER_FIELD} required error={error}>
+    <Field
+      density="form"
+      label="Skonto für Anzahlung"
+      htmlFor={ACCEPTANCE_SKONTO_TIER_FIELD}
+      required
+      error={error}
+    >
       <Select
         value={choice.skontoNoneTicked ? NONE_TICKED : chosen < 0 ? '' : String(chosen)}
         disabled={disabled}

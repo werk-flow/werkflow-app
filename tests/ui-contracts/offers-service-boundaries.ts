@@ -1,5 +1,5 @@
 import type { OfferCatalogLine } from '@/lib/invoices/line-sources';
-import { holdWrite, unexpectedWrite } from './held-write-boundary';
+import { holdWrite } from './held-write-boundary';
 
 // The offer actions and router in the contract fixture: every create the
 // dialog sends is counted, so a contract can prove a press sent none; a
@@ -227,9 +227,14 @@ export async function convertOfferToWork(input: unknown): Promise<
       };
 }
 
-/** A rejection, a withdrawal or the withdrawal of an Annahme are not part of these contracts. */
-export const closeOffer = unexpectedWrite;
-export const withdrawOfferAcceptance = unexpectedWrite;
+async function answerDecision(kind: string, input: unknown) {
+  const refusal = await holdWrite(kind, input);
+  if (refusal === 'answer_lost') throw new Error('The answer of the decision was lost.');
+  return refusal ? { success: false, error: refusal } : { success: true };
+}
+
+export const closeOffer = (input: unknown) => answerDecision('close-offer', input);
+export const withdrawOfferAcceptance = (input: unknown) => answerDecision('withdraw-acceptance', input);
 
 /** „Als gesendet festhalten“ of the draft: revision 1, sent as the spec answers. */
 export async function sendOffer(
