@@ -136,6 +136,18 @@ function wordsOf(html: string, marker: string): string | null {
   return html.includes(marker) ? elementHtml(html, marker).replace(/<[^>]*>/g, '') : null;
 }
 
+/** Since when the person is clocked in, as the phone and as every wider screen says it. */
+function sinceLines(html: string): { phone: string[]; wider: string[] } {
+  const lines = [...html.matchAll(/<span class="([^"]*)">(Eingestempelt seit .*?)<\/span><\/span>/g)].map(
+    ([, classes = '', words = '']) => ({ classes: classes.split(' '), words: words.replace(/<[^>]*>/g, '') }),
+  );
+  const shownWithout = (hidden: string) =>
+    lines.filter(({ classes }) => !classes.includes(hidden)).map(({ words }) => words);
+  return { phone: shownWithout('max-md:hidden'), wider: shownWithout('md:hidden') };
+}
+/** Exactly one line at every width, both with the same words. */
+const oneLine = (words: string) => ({ phone: [words], wider: [words] });
+
 describe('the words beside the ring', () => {
   const automatic = {
     ...breakPolicy,
@@ -201,36 +213,44 @@ describe('the words beside the ring', () => {
   test('a running clock says since when the person is clocked in, also during a break', () => {
     const since = 'Eingestempelt seit 07:41 Uhr';
     const running = { ...idle, isClockedIn: true, clockInTime: '2026-11-25T06:41:00.000Z' };
-    expect(renderHero(false, todayTarget, { ...running, status: 'working' })).toContain(since);
+    expect(sinceLines(renderHero(false, todayTarget, { ...running, status: 'working' }))).toEqual(
+      oneLine(since),
+    );
     expect(
-      renderHero(false, todayTarget, {
-        ...running,
-        status: 'on_break',
-        isOnBreak: true,
-        breakStartTime: '2026-11-25T07:30:00.000Z',
-      }),
-    ).toContain(since);
+      sinceLines(
+        renderHero(false, todayTarget, {
+          ...running,
+          status: 'on_break',
+          isOnBreak: true,
+          breakStartTime: '2026-11-25T07:30:00.000Z',
+        }),
+      ),
+    ).toEqual(oneLine(since));
     expect(renderHero(false, todayTarget)).not.toContain('Eingestempelt seit');
   });
 
   test('a clock from an earlier Berlin day names that day, from midnight on', () => {
     const sinceAt = (clockInTime: string, now: string) =>
-      renderHero(
-        false,
-        todayTarget,
-        { ...idle, isClockedIn: true, status: 'working', clockInTime, statusStartedAt: clockInTime },
-        new Date(now),
+      sinceLines(
+        renderHero(
+          false,
+          todayTarget,
+          { ...idle, isClockedIn: true, status: 'working', clockInTime, statusStartedAt: clockInTime },
+          new Date(now),
+        ),
       );
     // 17:35 in Berlin; its midnight is 23:00 UTC.
     const evening = '2026-11-24T16:35:00.000Z';
-    expect(sinceAt(evening, '2026-11-24T22:59:59.000Z')).toContain('Eingestempelt seit 17:35 Uhr');
-    expect(sinceAt(evening, '2026-11-24T23:00:00.000Z')).toContain('Eingestempelt seit gestern, 17:35 Uhr');
-    // 00:10 in Berlin is today, though UTC still counts the day before.
-    expect(sinceAt('2026-11-24T23:10:00.000Z', '2026-11-25T08:00:00.000Z')).toContain(
-      'Eingestempelt seit 00:10 Uhr',
+    expect(sinceAt(evening, '2026-11-24T22:59:59.000Z')).toEqual(oneLine('Eingestempelt seit 17:35 Uhr'));
+    expect(sinceAt(evening, '2026-11-24T23:00:00.000Z')).toEqual(
+      oneLine('Eingestempelt seit gestern, 17:35 Uhr'),
     );
-    expect(sinceAt('2026-11-12T08:30:00.000Z', '2026-11-25T08:00:00.000Z')).toContain(
-      'Eingestempelt seit 12.11., 09:30 Uhr',
+    // 00:10 in Berlin is today, though UTC still counts the day before.
+    expect(sinceAt('2026-11-24T23:10:00.000Z', '2026-11-25T08:00:00.000Z')).toEqual(
+      oneLine('Eingestempelt seit 00:10 Uhr'),
+    );
+    expect(sinceAt('2026-11-12T08:30:00.000Z', '2026-11-25T08:00:00.000Z')).toEqual(
+      oneLine('Eingestempelt seit 12.11., 09:30 Uhr'),
     );
   });
 });

@@ -12,7 +12,7 @@ import type { LiveClockState } from '@/lib/time-tracking/types';
 import type { ZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
 import { figureClass } from '@/components/ui/figure';
 import { recentTimeLabel } from '@/lib/ui/recent-time-label';
-import { formatBerlinTime } from '@/lib/utils';
+import { cn, formatBerlinTime } from '@/lib/utils';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { DayColumns } from './zeiterfassung-dashboard-layout';
 
@@ -21,29 +21,44 @@ function Unbroken({ children }: { children: ReactNode }) {
   return <span className="whitespace-nowrap">{children}</span>;
 }
 
-/** Since when, naming the day once it is an earlier one: a forgotten clock-out never reads as today's start. */
-function clockedInSince(clockInTime: string, now: Date): string {
-  return formatBerlinLocalDate(clockInTime) < formatBerlinLocalDate(now)
-    ? recentTimeLabel(clockInTime, now)
-    : formatBerlinTime(clockInTime);
-}
-
-/** What runs now and, while the clock runs, since when the person is clocked in. */
-function ActivityLine({ state, nowMs }: { state: LiveClockState; nowMs: number | null }) {
-  const activity = describeClockActivity(state);
+/**
+ * Since when, while the clock runs, naming the day once it is an earlier one: a forgotten clock-out never
+ * reads as today's start.
+ */
+function ClockedInSince({
+  state,
+  nowMs,
+  className,
+}: {
+  state: LiveClockState;
+  nowMs: number | null;
+  className: string;
+}) {
+  if (!state.isClockedIn || !state.clockInTime) return null;
   // Until the client knows the time, the state's own instant stands in, the same on both sides of hydration.
   const now = new Date(nowMs ?? state.fetchedAt);
+  const since =
+    formatBerlinLocalDate(state.clockInTime) < formatBerlinLocalDate(now)
+      ? recentTimeLabel(state.clockInTime, now)
+      : formatBerlinTime(state.clockInTime);
+  return (
+    <span className={cn('text-muted-foreground', className)}>
+      Eingestempelt seit <Unbroken>{since} Uhr</Unbroken>
+    </span>
+  );
+}
+
+/** What runs now. From the tablet on, since when stands beside it; the phone shows it in the ring. */
+function ActivityLine({ state, nowMs }: { state: LiveClockState; nowMs: number | null }) {
+  const activity = describeClockActivity(state);
   return (
     <p className="text-base font-semibold">
-      <span className={statusMarkColor('clockActivitySentence', activity.tone)}>{activity.sentence}</span>
-      {state.isClockedIn && state.clockInTime ? (
-        <>
-          {' '}
-          <span className="text-sm font-normal whitespace-nowrap text-muted-foreground">
-            Eingestempelt seit {clockedInSince(state.clockInTime, now)} Uhr
-          </span>
-        </>
-      ) : null}
+      <span className={statusMarkColor('clockActivitySentence', activity.tone)}>{activity.sentence}</span>{' '}
+      <ClockedInSince
+        state={state}
+        nowMs={nowMs}
+        className="text-sm font-normal whitespace-nowrap max-md:hidden"
+      />
     </p>
   );
 }
@@ -70,7 +85,7 @@ function TodayTarget({
                 ? 'Halber Tag Krankmeldung – '
                 : 'Halber Urlaubstag – '
               : null}
-            Tagesziel: <Unbroken>{formatDuration(target.targetMinutes)}</Unbroken> Arbeitszeit
+            Tagesziel: <Unbroken>{formatDuration(target.targetMinutes)}</Unbroken>
             {!halfDay && workPercentage !== null ? (
               <>
                 {' '}
@@ -225,7 +240,18 @@ export function ZeiterfassungDashboardHero({
             targetMinutes={todayTarget?.targetMinutes ?? Number.POSITIVE_INFINITY}
           >
             <span className={figureClass('running')}>{liveTime}</span>
-            <span className="mt-1 text-sm text-muted-foreground">Gesamtzeit</span>
+            <span className="relative mt-1 text-sm text-muted-foreground">
+              <span>Gesamtzeit</span>{' '}
+              {/*
+               * On the phone the day's lines under the ring then end above the clock dock. The line hangs
+               * below, so the total stays in the ring's wide middle, and it wraps before the ring's edge.
+               */}
+              <ClockedInSince
+                state={effectiveState}
+                nowMs={nowMs}
+                className="absolute top-full left-1/2 mt-1 w-44 -translate-x-1/2 text-center text-xs md:hidden"
+              />
+            </span>
           </TimeRing>
         }
       >
