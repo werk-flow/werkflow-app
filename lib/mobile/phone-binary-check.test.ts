@@ -23,6 +23,7 @@ test.each([
   ['application id', '.staging', '.dev'],
   ['build number', '1042', '1041'],
   ['target API', '36', '35'],
+  ['INTERNET has a maximum SDK', 'INTERNET"', 'INTERNET" android:maxSdkVersion="35"'],
   ['debuggable', '<application', '<application android:debuggable="true"'],
   ['usesCleartextTraffic', '<application', '<application android:usesCleartextTraffic="true"'],
   ['networkSecurityConfig', '<application', '<application android:networkSecurityConfig="@xml/http"'],
@@ -33,7 +34,7 @@ test.each([
     '<uses-permission-sdk-23 android:name="android.permission.CAMERA"/><application',
   ],
   ['INTERNET is on the list', '<uses-permission android:name="android.permission.INTERNET" />', ''],
-])('the compiled manifest rejects a wrong %s', (failure, from, to) => {
+])('the compiled manifest rejects a violation involving %s', (failure, from, to) => {
   expect(() => checkManifest(manifest.replace(from, to), staging)).toThrow(failure);
 });
 

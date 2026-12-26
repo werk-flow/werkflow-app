@@ -17,6 +17,7 @@ function permissionNames(manifest: Record<string, unknown>, pattern: RegExp): st
     return (Array.isArray(nodes) ? nodes : [nodes]).map((node: unknown) => {
       const name = at(node, '@android:name');
       if (typeof name !== 'string') throw new Error(`Unnamed ${tag}`);
+      if (at(node, '@android:maxSdkVersion') !== undefined) throw new Error(`${name} has a maximum SDK`);
       return name;
     });
   });
