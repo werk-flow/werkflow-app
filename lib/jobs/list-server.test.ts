@@ -157,6 +157,15 @@ async function runFixture(): Promise<void> {
         [3, 0, 2, 1],
       ],
     );
+    // The browser gets the counts with the project alone, not once more with every entry of the page.
+    assert.deepEqual(
+      Object.values(page.pagination.pages).flatMap((shown) => shown.entries),
+      [
+        ...Object.values(jobs).map((jobId) => ({ id: jobId, type: 'standalone-job', assignedUserIds: [] })),
+        { id: projects.named, type: 'project', assignedUserIds: [] },
+        { id: projects.foreignCustomer, type: 'project', assignedUserIds: [] },
+      ],
+    );
     assert.deepEqual(page.clientMap, { [customers.own]: 'Kunde 1', [customers.projectOwn]: 'Kunde 2' });
     assert.deepEqual(page.jobAssignmentMap, { [jobs.named]: [callerId] });
     // The name travels once, in `clientMap`: neither the jobs nor the projects carry the embedded row.
