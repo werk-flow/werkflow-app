@@ -1,6 +1,7 @@
 'use client';
 
 import { Clock, BarChart3 } from 'lucide-react';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { Progress } from '@/components/ui/progress';
@@ -9,6 +10,7 @@ import { StatusBadge } from './status-badge';
 import { WeekChart } from '@/components/shared/week-chart';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import { getNoTargetReason } from '@/lib/personnel/targets';
+import { recentTimeLabel } from '@/lib/ui/recent-time-label';
 import { cn, formatBerlinTime } from '@/lib/utils';
 import type { MitarbeiterDetailLiveTime } from './use-mitarbeiter-detail-live-time';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -57,7 +59,10 @@ export function MitarbeiterDetailTimeCards({ liveTime }: MitarbeiterDetailTimeCa
               <p className="text-xs text-muted-foreground">
                 Eingestempelt seit{' '}
                 <span className="font-medium text-foreground">
-                  {formatBerlinTime(status.clockInTime)} Uhr
+                  {formatBerlinLocalDate(status.clockInTime) < formatBerlinLocalDate(liveTime.now)
+                    ? recentTimeLabel(status.clockInTime, liveTime.now)
+                    : formatBerlinTime(status.clockInTime)}{' '}
+                  Uhr
                 </span>
               </p>
             )}
