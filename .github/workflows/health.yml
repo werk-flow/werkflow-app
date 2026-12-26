@@ -8,10 +8,11 @@ name: Health
 # surfaces (docs/technical/testing.md#ci). The `vercel-build-step` check compares the
 # Vercel project's Ignored Build Step with .github/vercel/ignored-build-step.sh
 # (docs/technical/environments.md#vercel); `pr-asset-branches` fails while a branch holds
-# PR images (the file-pr skill). A failure or expiry warning opens or updates one
-# issue. The next run without either closes it. A prod failure or expiry warning
-# assigns the owner. GitHub and Vercel tell a token its own expiry date: those checks
-# also fail when it differs from credential-expiry.tsv.
+# PR images (the file-pr skill); `staging-door` fails when the phone app's staging address shows
+# the web app or refuses the phone (docs/technical/phone-setup.md). A failure or expiry
+# warning opens or updates one issue. The next run without either closes it. A prod
+# failure or expiry warning assigns the owner. GitHub and Vercel tell a token its own
+# expiry date: those checks also fail when it differs from credential-expiry.tsv.
 on:
   schedule:
     # Monday 05:00 UTC: 06:00 in Berlin in winter, 07:00 in summer.
@@ -40,6 +41,7 @@ on:
           - ci-queue
           - vercel-build-step
           - pr-asset-branches
+          - staging-door
 
 permissions:
   contents: read
@@ -107,6 +109,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/pr-asset-branches.sh
+      - name: The phone app's staging address denies the web app and answers the phone
+        id: staging-door
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/staging-door.sh https://werkflow-staging-app.vercel.app
       - name: SIBLING_REPOSITORIES_TOKEN reads werkflow-business and expires on its recorded date
         id: sibling-repositories-token
         if: ${{ !cancelled() }}
@@ -265,8 +271,8 @@ jobs:
           if test -n "$failed"; then
             mapfile -t names <<< "$failed"
             list="$(printf -- '- %s\n' "${names[@]}")"
-            body+="$(printf '\n\nThe weekly health check failed. Failed checks:\n\n%s\n\nThe step of each credential check in the run names its credential. [Credentials](https://github.com/%s/blob/main/docs/technical/environments.md#credentials) says how to rotate it. When the step says the key works but its recorded expiry date is wrong, correct its row in `.github/scripts/credential-expiry.tsv` instead. `ci-queue` means CI jobs waited longer for a runner this week, or the job Fast or a browser shard outgrew its ceiling; the summary of its job has the numbers, and [CI](https://github.com/%s/blob/main/docs/technical/testing.md#ci) says what to look at. Without a summary, GitHub did not answer, and the log of the step has the error. `vercel-build-step` means the Ignored Build Step of the Vercel project differs from `.github/vercel/ignored-build-step.sh`; [Vercel](https://github.com/%s/blob/main/docs/technical/environments.md#vercel) says how to change both. `pr-asset-branches` names branches that hold PR images, for the thread of each such PR to delete.' \
-              "$list" "$GH_REPO" "$GH_REPO" "$GH_REPO")"
+            body+="$(printf '\n\nThe weekly health check failed. Failed checks:\n\n%s\n\nThe step of each credential check in the run names its credential. [Credentials](https://github.com/%s/blob/main/docs/technical/environments.md#credentials) says how to rotate it. When the step says the key works but its recorded expiry date is wrong, correct its row in `.github/scripts/credential-expiry.tsv` instead. `ci-queue` means CI jobs waited longer for a runner this week, or the job Fast or a browser shard outgrew its ceiling; the summary of its job has the numbers, and [CI](https://github.com/%s/blob/main/docs/technical/testing.md#ci) says what to look at. Without a summary, GitHub did not answer, and the log of the step has the error. `vercel-build-step` means the Ignored Build Step of the Vercel project differs from `.github/vercel/ignored-build-step.sh`; [Vercel](https://github.com/%s/blob/main/docs/technical/environments.md#vercel) says how to change both. `pr-asset-branches` names branches that hold PR images, for the thread of each such PR to delete. `staging-door` means the staging address of the phone app shows the web app to anyone, or refuses the phone; [The staging address](https://github.com/%s/blob/main/docs/technical/phone-setup.md#the-staging-address-for-the-app) says what guards it.' \
+              "$list" "$GH_REPO" "$GH_REPO" "$GH_REPO" "$GH_REPO")"
           fi
           bash .github/scripts/alert-issue.sh open "$title" "$body"
           test -n "$failed" || exit 0
