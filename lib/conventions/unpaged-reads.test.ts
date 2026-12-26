@@ -45,6 +45,7 @@ const SMALL_ORGANIZATION_TABLES = new Set([
   'organization_members',
   'organization_invites',
   'organization_join_requests',
+  'account_deletion_requests',
   'organization_capabilities',
   'organization_closure_days',
   'organization_qualification_settings',

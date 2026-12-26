@@ -28,7 +28,7 @@ Postgres holds metadata: folders, documents, links, categories, trash state, ver
 - Of two finalizes at once, one registers; the other answers `already_finalized`, even with the staging object gone.
 - `DOCUMENT_MAX_FILE_SIZE_BYTES` applies at the ticket and again to the copy.
 - A phone's job photo shares that core (`job-photo-upload.ts`, [0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-05-a-job-photos-upload-ticket-and-registration)): one key per device-made id and person (`…/{documentId}/{personId}/~foto`, a name the sanitizer never makes). Its claim (`{organization}/upload-claims/{documentId}/`: `owner`, `request`, `registered`, each written once) outlives the document. It keeps staging until a final answer.
-- Protected personnel uploads (`createPersonnelDocumentUploadTicket`, `finalizePersonnelDocumentUpload`) follow the same steps, but their staging object goes right after the copy (`promoteUploadedObject`). A signed cleanup capability binds actor, organization, owner, document, file name, class and operation. The cleanup removes only the staging object, so it never removes a registered copy. A replay of a registered upload touches no storage.
+- Protected personnel uploads (`createPersonnelDocumentUploadTicket`, `finalizePersonnelDocumentUpload`) follow these steps. The browser repeats an unsettled finalize once. A signed cleanup capability binds actor, organization, owner, document, file name, class and operation. The cleanup removes only the staging object. A replay discards its copy once version 1 shows another.
 - An `Arbeitsnachweis` export stores each attempt's HTML under a key of its own. An export the database refused, or answered as a duplicate of a committed export, deletes only its own object; after an unknown outcome the object stays.
 - A handover release renders deterministic customer-safe HTML on the server and stores each attempt under a key of its own; a guarded RPC registers it. A release the database refused, or answered as a replay of a committed release, deletes only its own object; after an unknown outcome the object stays. A replay answers with the registered package.
 
@@ -49,14 +49,14 @@ Postgres holds metadata: folders, documents, links, categories, trash state, ver
 
 A document exists once. A `document_links` row points to exactly one target. A link never moves an object or changes the folder.
 
-- A request upload links to the request; conversion adds a link to the created job or project. Request-linked documents are manager-only.
+- A request upload links to the request, for managers only. Once the request becomes or joins a job or project, a second link gives the file that work's access rules; an offer passes nothing on. An Anlage link never opens a file with a request link.
 - Applying a work template creates no file, folder, link, approval or signature.
 - A document becomes evidence for an artifact revision only through an explicit relation to that revision. Removing a fulfilment needs a reason.
 - A handover release freezes each source's document id, version number and storage path.
 - A link to a service case or a coverage grants an employee nothing.
 - While equipment history or a service-case event depends on a link, unlink and permanent deletion are rejected. Organization teardown is the guarded exception.
 - A protected personnel file is a `documents` row plus `personnel_documents` metadata keyed to the personnel record. No ordinary link, no folder; the library excludes it.
-- Creating a job, project, customer or employee creates no folder. Entity names change and automatic folders go stale. Before automatic folders or AI extraction arrive, update the feature spec with the decided UX.
+- Creating a job, project, customer or employee creates no folder. Entity names change and automatic folders go stale.
 
 ## Access
 

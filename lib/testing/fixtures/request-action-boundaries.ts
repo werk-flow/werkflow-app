@@ -115,6 +115,7 @@ const world = installActionWorld(
   },
 );
 const actions = await import('@/lib/requests/actions');
+const { getOpenRequestsForClient } = await import('@/lib/requests/open-client-requests');
 
 // find_client_request_caller_matches as supabase/tests/request_caller_matches.sql
 // proves it, reduced to the name: a request outside the passed organization is
@@ -154,6 +155,7 @@ const everyAction = (requestId: string): Array<Promise<{ success: boolean; error
   actions.convertRequestToJob(requestId, { title: 'Auftrag', clientId }),
   actions.convertRequestToProject(requestId, { name: 'Projekt', clientId, projectNumber: 'P-1' }),
   actions.getNextRequestNumber(),
+  getOpenRequestsForClient(clientId),
 ];
 world.callerId = null;
 for (const result of await Promise.all(everyAction(openRequestId)))
@@ -177,6 +179,38 @@ const foreignResults = await Promise.all([
   actions.convertRequestToProject(foreignRequestId, { name: 'Projekt', clientId, projectNumber: 'P-1' }),
 ]);
 for (const result of foreignResults) assert.deepEqual(result, { success: false, error: 'request_not_found' });
+
+// The customer page lists only its own customer's open requests, and none through another organization's customer.
+for (const [id, client_id] of [
+  [openRequestId, clientId],
+  [closedRequestId, clientId],
+  [anonymousRequestId, secondClientId],
+  [foreignRequestId, foreignClientId],
+] as const)
+  Object.assign(requestById(id), { client_id });
+assert.deepEqual(await getOpenRequestsForClient(clientId), {
+  success: true,
+  requests: [
+    {
+      id: openRequestId,
+      requestNumber: 'AN-0001',
+      summary: 'Heizung fällt aus',
+      status: 'offen',
+      receivedAt: now,
+      callbackDueAt: null,
+      callbackOverdue: false,
+    },
+  ],
+});
+assert.deepEqual(await getOpenRequestsForClient(foreignClientId), {
+  success: false,
+  error: 'client_not_found',
+});
+world.failingTables.add('client_requests');
+assert.deepEqual(await getOpenRequestsForClient(clientId), { success: false, error: 'load_failed' });
+world.failingTables.clear();
+for (const id of [openRequestId, closedRequestId, anonymousRequestId, foreignRequestId])
+  Object.assign(requestById(id), { client_id: null });
 
 // The caller match lookup lists only customers of the caller's organization,
 // never the other organization's customer with the same name, and asks the

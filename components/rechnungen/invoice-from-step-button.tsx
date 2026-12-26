@@ -68,6 +68,8 @@ export function InvoiceFromStepButton({ stepId, disabled }: { stepId: string; di
         setError(result ? describeFailure(result.error, FAILURE_MESSAGES, CREATE_FAILED) : CREATE_FAILED);
         return;
       }
+      // The draft opened: a press on the page Back shows is a new one.
+      setAttempt(null);
       router.push(`/rechnungen/${result.invoiceId}`);
       return untilPageLeaves();
     });
@@ -93,7 +95,7 @@ export function InvoiceFromStepButton({ stepId, disabled }: { stepId: string; di
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {CHOICES.map((choice) => (
-            <DropdownMenuItem key={choice.kind} onSelect={() => create(choice.kind)}>
+            <DropdownMenuItem key={choice.kind} disabled={disabled} onSelect={() => create(choice.kind)}>
               {choice.label}
             </DropdownMenuItem>
           ))}

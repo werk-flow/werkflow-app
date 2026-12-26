@@ -73,7 +73,7 @@ Wrong turn: consecutive writes with a compensating delete on failure. The delete
 
 ### Show every failure
 
-A failed read shows a retry (`SectionError`, `RegionLoadError`), never empty data. After mount, a failed refresh keeps the region, its retry and open editors mounted (`lib/conventions/read-error-visibility.test.ts`). A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only. A page redirects or picks another view only on a code that names an absence or a refusal (`isWorkAbsent`); any other code is its failed state. A `catch` that only logs names its best-effort reason. A tooling catch that returns success or only logs fails `tooling/no-fail-open-catch` in `eslint-rules/tooling-catch-rules.mjs`. Rethrow, return failure or exit nonzero; a safe fallback carries a `-- reason` comment inside its handler.
+A failed read shows a retry (`SectionError`, `RegionLoadError`), never empty data. After mount, a failed refresh keeps the region, its retry and open editors mounted (`lib/conventions/read-error-visibility.test.ts`). A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only; the same test refuses a branch on a read's error that answers absence. No read uses `head: true`: its answer has no body, so a failed count reads as none. Read one row with the count and refuse a missing count. A page redirects or picks another view only on a code that names an absence or a refusal (`isWorkAbsent`); any other code is its failed state. A `catch` that only logs names its best-effort reason. A tooling catch that returns success or only logs fails `tooling/no-fail-open-catch` in `eslint-rules/tooling-catch-rules.mjs`. Rethrow, return failure or exit nonzero; a safe fallback carries a `-- reason` comment inside its handler.
 
 ### Finish the change
 
@@ -104,7 +104,7 @@ Wrong turn: code kept for possible future scope. Every later agent reads, mainta
 
 ## Verify your work
 
-Run `bun run check:changed`: every static gate, where a lint warning fails like an error, and the unit tests the change selects. Then do the deletion pass and the review below.
+Run `bun run check:changed`: every static gate (the dependency audit only when its inputs changed), where a lint warning fails like an error, and the unit tests the change selects. Then do the deletion pass and the review below.
 
 ## Deletion pass and review
 

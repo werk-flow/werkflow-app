@@ -40,6 +40,36 @@ export type Database = {
   };
   public: {
     Tables: {
+      account_deletion_requests: {
+        Row: {
+          id: string;
+          organization_id: string;
+          requested_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          organization_id: string;
+          requested_at?: string;
+          user_id: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          requested_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "account_deletion_requests_member_fkey";
+            columns: ["user_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organization_members";
+            referencedColumns: ["user_id", "organization_id"];
+          },
+        ];
+      };
       accounting_export_events: {
         Row: {
           actor_id: string;
@@ -15645,6 +15675,75 @@ export type Database = {
         };
         Relationships: [];
       };
+      supplier_credit_set_offs: {
+        Row: {
+          amount_cents: number;
+          attempt_key: string;
+          credit_note_id: string;
+          id: string;
+          organization_id: string;
+          reason: string | null;
+          recorded_at: string;
+          recorded_by: string;
+          reverses_id: string | null;
+          supplier_invoice_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          attempt_key: string;
+          credit_note_id: string;
+          id?: string;
+          organization_id: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by: string;
+          reverses_id?: string | null;
+          supplier_invoice_id: string;
+        };
+        Update: {
+          amount_cents?: number;
+          attempt_key?: string;
+          credit_note_id?: string;
+          id?: string;
+          organization_id?: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by?: string;
+          reverses_id?: string | null;
+          supplier_invoice_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_credit_set_offs_credit_note_id_organization_id_fkey";
+            columns: ["credit_note_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_credit_set_offs_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_credit_set_offs_reverses_id_organization_id_fkey";
+            columns: ["reverses_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_credit_set_offs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_credit_set_offs_supplier_invoice_id_organization__fkey";
+            columns: ["supplier_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       supplier_expected_credit_entries: {
         Row: {
           amount_cents: number;
@@ -15775,6 +15874,7 @@ export type Database = {
           event_type: string;
           id: string;
           organization_id: string;
+          reading: Json | null;
           reason: string | null;
           state: string;
           supplier_invoice_id: string;
@@ -15789,6 +15889,7 @@ export type Database = {
           event_type: string;
           id?: string;
           organization_id: string;
+          reading?: Json | null;
           reason?: string | null;
           state: string;
           supplier_invoice_id: string;
@@ -15802,6 +15903,7 @@ export type Database = {
           event_type?: string;
           id?: string;
           organization_id?: string;
+          reading?: Json | null;
           reason?: string | null;
           state?: string;
           supplier_invoice_id?: string;
@@ -17465,39 +17567,65 @@ export type Database = {
       time_entry_audit_events: {
         Row: {
           action: string;
+          actor_employee_record_id: string | null;
           actor_id: string;
           after_entry: Json | null;
           before_entry: NonNullable<Json>;
           created_at: string;
+          employee_record_id: string | null;
           entry_id: string;
           entry_timestamp: string;
           id: string;
+          is_own_change: boolean;
           organization_id: string;
+          user_id: string | null;
         };
         ComputedFields: never;
         Insert: {
           action: string;
+          actor_employee_record_id?: string | null;
           actor_id: string;
           after_entry?: Json | null;
           before_entry: NonNullable<Json>;
           created_at?: string;
+          employee_record_id?: string | null;
           entry_id: string;
           entry_timestamp: string;
           id?: string;
+          is_own_change?: never;
           organization_id: string;
+          user_id?: string | null;
         };
         Update: {
           action?: string;
+          actor_employee_record_id?: string | null;
           actor_id?: string;
           after_entry?: Json | null;
           before_entry?: NonNullable<Json>;
           created_at?: string;
+          employee_record_id?: string | null;
           entry_id?: string;
           entry_timestamp?: string;
           id?: string;
+          is_own_change?: never;
           organization_id?: string;
+          user_id?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "time_entry_audit_events_actor_employee_record_fkey";
+            columns: ["actor_employee_record_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "employee_records";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "time_entry_audit_events_employee_record_fkey";
+            columns: ["employee_record_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "employee_records";
+            referencedColumns: ["id", "organization_id"];
+          },
           {
             foreignKeyName: "time_entry_audit_events_organization_id_fkey";
             columns: ["organization_id"];
@@ -27095,6 +27223,7 @@ export type Database = {
           p_duplicate_of_ids?: string[];
           p_duplicate_reason?: string;
           p_organization_id: string;
+          p_reading?: Json;
           p_storage_path: string;
           p_value_source?: string;
           p_values?: Json;
@@ -31058,7 +31187,9 @@ export type Database = {
         | "rest_duration"
         | "night_work"
         | "sunday_work"
-        | "public_holiday_work";
+        | "public_holiday_work"
+        | "time_outside_employment"
+        | "left_since_close";
       time_period_state: "prepared" | "closed" | "reopened";
       time_policy_warning_kind:
         | "break_duration"
@@ -31800,6 +31931,8 @@ export const Constants = {
         "night_work",
         "sunday_work",
         "public_holiday_work",
+        "time_outside_employment",
+        "left_since_close",
       ],
       time_period_state: ["prepared", "closed", "reopened"],
       time_policy_warning_kind: [

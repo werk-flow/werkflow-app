@@ -96,7 +96,7 @@ export function brokenDayRule(
     removesWholeBreaks(recorded, edit.removedIds);
   for (const day of days) {
     const onDay = (entry: TimeEntry) => formatBerlinLocalDate(entry.timestamp) === day;
-    const rule = validateDayEntrySequence(saved.filter(onDay));
+    const rule = validateDayEntrySequence(saved.filter(onDay), recorded.filter(onDay));
     if (!rule.valid && (!keepsOrder || validateDayEntrySequence(recorded.filter(onDay)).valid))
       return rule.failure;
   }
