@@ -264,8 +264,9 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
 
     // On remount each draft still knows its own customer, even if neither lookup answers.
     await adminPage.route(options, (route) => route.abort());
+    // A read whose connection breaks is sent once more by itself (lib/data/fetch-read.ts), so both break.
     await adminPage.route('**/api/background-read?kind=client-relations*', (route) => route.abort(), {
-      times: 1,
+      times: 2,
     });
     await workCreateTab(createJobDialog, 'job').click();
     await expect(site).toHaveText(WORK_CREATE_COPY.relationUnavailable);
