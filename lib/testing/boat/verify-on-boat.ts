@@ -83,7 +83,7 @@ const SECRET_NAME =
 const REPORT_FILES = ['report.json', 'diagnoses.json'];
 /**
  * The top-level files of a browser run that planning reads: its manifest and its latency and lab
- * archives. A run's world state, traces and screenshots stay home; a cloud run's world holds DEV
+ * archives. A run's world state, traces and screenshots stay home; a cloud run's world holds staging
  * passwords.
  */
 const RUN_FILE = /^(?:manifest\.json|latency-summary\.json|[\w.-]+\.ndjson)$/;
@@ -123,8 +123,7 @@ export function localReason(args: readonly string[], env: Environment): string |
   if (env.WERKFLOW_BOAT_MACHINE === '1' || env.CI === 'true') return '';
   if (env.WERKFLOW_VERIFY_LOCAL === '1') return 'WERKFLOW_VERIFY_LOCAL=1 asks for a local run.';
   const value = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-  if (value('--target') === 'cloud')
-    return 'the cloud canary reaches DEV, whose secrets stay on this workstation.';
+  if (value('--target') === 'cloud') return 'staging credentials stay on this workstation.';
   if (value('--mode') === 'release')
     return "release mode measures wall-clock groups against this machine's references.";
   // `--untimed` judges no timing, so a wall-clock group's steps run on Boat like any browser group.

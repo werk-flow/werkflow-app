@@ -10,7 +10,7 @@ import { z } from 'zod';
  * an outage merely exposed (P1-08, 2026-09-30), still needs the trace and a classification.
  */
 
-/** Each probe gets one attempt; a healthy local or DEV backend answers far below this. */
+/** Each probe gets one attempt; a healthy local or staging backend answers far below this. */
 const BACKEND_PROBE_TIMEOUT_MS = 5_000;
 
 export const backendHealthSchema = z.object({

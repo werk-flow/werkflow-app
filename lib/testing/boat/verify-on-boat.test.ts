@@ -57,9 +57,9 @@ test('change plans and ordinary groups may run on Boat', () => {
   expect(localReason(['--group', 'audit:performance:calendar', '--untimed'], {})).toBeUndefined();
 });
 
-test('runs that measure this machine, reach DEV or are asked local stay local', () => {
+test('workstation measurements, staging runs and explicit local runs stay local', () => {
   expect(localReason(['--mode', 'release'], {})).toContain('release mode');
-  expect(localReason(['--target', 'cloud'], {})).toContain('DEV');
+  expect(localReason(['--target', 'cloud'], {})).toContain('staging');
   expect(localReason(['--group', 'sql:security,audit:performance:calendar'], {})).toContain('wall clock');
   expect(localReason([], { WERKFLOW_VERIFY_LOCAL: '1' })).toContain('WERKFLOW_VERIFY_LOCAL');
   // CI and the Boat machine itself run locally without a line.
