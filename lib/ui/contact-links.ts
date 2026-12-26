@@ -12,7 +12,7 @@ export function phoneHref(phone: string): string {
     .replace(/(?:\([^()]*)?\p{L}.*/su, '');
 
   let number = text.startsWith('+') ? '+' : '';
-  for (const part of text.split(/[/,;|\r\n]/)) {
+  for (const part of text.split(/[/,;|&\r\n]|\s\p{Pd}\s/u)) {
     // A German area code alone can have six digits in national notation.
     const national = number.replace(/^(?:\+|00)49/, '0');
     if (national.length >= 7 && /^\s*(?:\(\s*)?[0+]/.test(part)) break;
