@@ -2,7 +2,7 @@ import { tabStorage } from '@/lib/time-tracking/manual-entry-bridge-storage';
 import { z } from '@/lib/zod';
 import { photoNameSchema } from './customer-client';
 import { PHOTO_TOPICS } from './customer-form';
-import { PHOTO_MOTIFS } from './customer-motifs';
+import { slotsOf } from './customer-motifs';
 
 // What a customer entered so far, in this tab's sessionStorage: a phone may drop the page while its camera or
 // another app is open. One draft per link, so a second link in the same tab shows nothing of the first.
@@ -29,9 +29,7 @@ const draftSchema = z.object({
     .catch([])
     // A photo the page no longer asks for could never be sent or chosen again. One to remove still is.
     .transform((photos) =>
-      photos.filter(
-        ({ wanted, topic, slot }) => !wanted || PHOTO_MOTIFS[topic].some((motif) => motif.slot === slot),
-      ),
+      photos.filter(({ wanted, topic, slot }) => !wanted || slotsOf(topic).includes(slot)),
     ),
 });
 export type CustomerDraft = z.output<typeof draftSchema>;

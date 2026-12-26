@@ -1,5 +1,5 @@
 import { PHOTO_TOPICS } from '@/lib/photo-cases/customer-form';
-import { PHOTO_SLOTS } from '@/lib/photo-cases/customer-motifs';
+import { FURTHER_SLOTS, PHOTO_SLOTS } from '@/lib/photo-cases/customer-motifs';
 import {
   answerCustomer,
   handleLinkRequest,
@@ -8,30 +8,36 @@ import {
 } from '@/lib/photo-cases/customer-route';
 import { readPhotoLinkSender } from '@/lib/photo-cases/sender';
 
-/** Opens the page behind a photo link: the business it belongs to, and whether everything was already sent. */
+/**
+ * Opens the page behind a photo link: the business it belongs to, and what is still to be sent. A link for something
+ * the office asked for later gets that request alone: nothing of what was sent before, not even that there were photos.
+ */
 export async function POST(request: Request): Promise<Response> {
   return handleLinkRequest(request, photoLinkSchema, async (admin, link) => {
-    const { data: received, error } = await admin.rpc('open_photo_case', { p_link_hash: link.hash });
+    const { data: opened, error } = await admin.rpc('open_photo_case', { p_link_hash: link.hash }).single();
     if (error) return refuseCall(error, 'photoOpenRoute: open_photo_case failed');
     // The customer gets the two lines the office's message already named, never the rest of the profile.
     const business = await readPhotoLinkSender(admin, { orgId: link.organizationId, isManagerOrAbove: true });
     if (!business)
       return refuseCall({ message: 'sender_unavailable' }, 'photoOpenRoute: business read failed');
-    if (received) return answerCustomer({ state: 'received', business });
+    const { state } = opened;
+    if (state === 'received' || state === 'withdrawn') return answerCustomer({ state, business });
     // After a reload the page ticks these off. It never gets a photo back.
     const { data: photos, error: photosError } = await admin
       .from('photo_case_files')
       .select('id, topic, slot')
       .eq('organization_id', link.organizationId)
       .eq('case_id', link.caseId)
-      // The table holds one photo per case, topic and slot, so the limit never cuts one off.
-      .in('slot', PHOTO_SLOTS)
+      .is('document_id', null)
+      // Until it is sent a case holds one photo per topic and slot, so the limit never cuts one off.
+      .in('slot', state === 'asked' ? FURTHER_SLOTS : PHOTO_SLOTS)
       .limit(PHOTO_TOPICS.length * PHOTO_SLOTS.length);
     if (photosError) return refuseCall(photosError, 'photoOpenRoute: photo read failed');
     return answerCustomer({
-      state: 'ready',
+      state,
       business,
       photos: photos.map(({ id, topic, slot }) => ({ id, topic, slot })),
+      ...(state === 'asked' && { request: { id: opened.round_id, text: opened.wanted } }),
     });
   });
 }

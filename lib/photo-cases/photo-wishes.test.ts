@@ -225,3 +225,23 @@ test('a request counts as seen only after it stood for a second', async () => {
   expect(page.photos.openRequestOf(PLATE)).toBeNull();
   now.mockRestore();
 });
+
+test('what the office asked for later is checked by nobody, and a photo the server lost is sent again as the same one', async () => {
+  const further = { topic: 'nachgereicht', slot: 'eins' } as const;
+  const kept: CustomerPhotoName = { topic: 'nachgereicht', slot: 'zwei', id: 'kept' };
+  const { photos, calls, answer } = open([kept]);
+  photos.choose(further, picture);
+  await flush();
+  await answer(0, { success: true });
+  const id = photos.photoOf(further)?.id;
+  expect(photos.photoOf(further)?.state).toBe('stored');
+  expect(photos.photoOf(further)?.check).toBeUndefined();
+
+  photos.lose('nachgereicht');
+  expect(photos.photoOf(further)).toMatchObject({ id, state: 'failed', remedy: 'retry' });
+  // A reload took the picture of this one along.
+  expect(photos.photoOf(kept)).toMatchObject({ id: 'kept', state: 'failed', remedy: 'another' });
+  photos.reconnect();
+  await flush();
+  expect(calls()).toEqual(Array.from({ length: 2 }, () => ['store', String(id)]));
+});

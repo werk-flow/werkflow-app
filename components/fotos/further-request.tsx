@@ -1,0 +1,296 @@
+'use client';
+
+import { Check, RotateCw } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+
+import { Section } from '@/components/shared/section';
+import { Button } from '@/components/ui/button';
+import { ErrorText } from '@/components/ui/error-text';
+import { Field } from '@/components/ui/field';
+import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
+import { useServerAction } from '@/hooks/use-server-action';
+import type { CustomerActions, CustomerBusiness, CustomerPhotoName } from '@/lib/photo-cases/customer-client';
+import { readCustomerDraft, writeCustomerDraft } from '@/lib/photo-cases/customer-draft';
+import { CUSTOMER_TEXT_LIMITS } from '@/lib/photo-cases/customer-form';
+import { describeSendFailure } from '@/lib/photo-cases/customer-messages';
+import { FURTHER_SLOTS, FURTHER_TOPIC } from '@/lib/photo-cases/customer-motifs';
+import type { CustomerPhoto, PhotoWishes } from '@/lib/photo-cases/photo-wishes';
+import { shrinkPhoto } from '@/lib/photo-cases/shrink-photo';
+import { RoomFor } from './contact-step';
+import { GasWarning, GuestFrame } from './guest-frame';
+import { NothingMissing, Received } from './link-outcome';
+import { PhotoInput, TakenPhoto } from './photo-step';
+import { useCustomerPhotos } from './use-customer-photos';
+import { useFocusOnMain } from './use-focus-on-main';
+
+const NOTHING_ENTERED = 'Bitte fügen Sie ein Foto hinzu oder schreiben Sie etwas.';
+const KEEP_OPEN = 'Bitte lassen Sie die Seite offen.';
+
+const motifOf = (slot: string): Omit<CustomerPhotoName, 'id'> => ({ topic: FURTHER_TOPIC, slot });
+const photosOf = (photos: PhotoWishes): CustomerPhoto[] =>
+  FURTHER_SLOTS.flatMap((slot) => photos.photoOf(motifOf(slot)) ?? []);
+
+/** Where one photo stands, with what helps and the way to take it back. */
+function PhotoRow({
+  title,
+  photo,
+  disabled,
+  onRetry,
+  onReplace,
+  onRemove,
+}: {
+  title: string;
+  photo: CustomerPhoto;
+  disabled: boolean;
+  onRetry: () => void;
+  onReplace: () => void;
+  onRemove: () => void;
+}) {
+  const { picture, state, remedy } = photo;
+  const locked = disabled || state === 'uploading';
+  const failed = state === 'failed';
+  return (
+    <li className="flex gap-3 py-3 first:pt-0">
+      <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+        {picture ? (
+          <TakenPhoto picture={picture} title={title} className="object-cover" />
+        ) : (
+          // After a reload the picture is gone from the phone, and the page never gets it back.
+          state === 'stored' && <Check aria-hidden="true" className="size-6 text-success" />
+        )}
+      </div>
+      <div className="grid min-w-0 flex-1 gap-2 text-sm">
+        {failed ? (
+          <ErrorText>
+            {title}: {photo.error}
+          </ErrorText>
+        ) : (
+          <p role="status" className="flex min-h-5 items-center gap-2">
+            {state === 'uploading' && <Spinner />}
+            {title} {state === 'uploading' ? 'wird übertragen.' : 'ist da.'}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {remedy === 'retry' && (
+            <Button type="button" size="sm" variant="outline" disabled={locked} onClick={onRetry}>
+              <RotateCw aria-hidden="true" />
+              Noch einmal übertragen
+            </Button>
+          )}
+          {remedy === 'another' && (
+            <Button type="button" size="sm" variant="outline" disabled={locked} onClick={onReplace}>
+              Anderes Foto
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-label={`${title} entfernen`}
+            disabled={locked}
+            onClick={onRemove}
+          >
+            Entfernen
+          </Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** Any photos the customer likes, one after the other, without a motif to follow. */
+function FreePhotos({ photos, disabled }: { photos: PhotoWishes; disabled: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  /** The photo that another one replaces; without it the next free place is filled. */
+  const replaced = useRef<string | null>(null);
+  const shown = photosOf(photos);
+  const free = FURTHER_SLOTS.find((slot) => !photos.photoOf(motifOf(slot))) ?? null;
+  const main = useFocusOnMain(shown.map(({ id, state }) => `${id}:${state}`).join());
+  const pick = (slot: string | null) => {
+    replaced.current = slot;
+    input.current?.click();
+  };
+  return (
+    <>
+      {shown.length > 0 && (
+        <ul className="mb-3 divide-y">
+          {shown.map((photo, index) => (
+            <PhotoRow
+              key={photo.slot}
+              title={`Foto ${index + 1}`}
+              photo={photo}
+              disabled={disabled}
+              onRetry={() => photos.retry(photo)}
+              onReplace={() => pick(photo.slot)}
+              onRemove={() => photos.remove(photo)}
+            />
+          ))}
+        </ul>
+      )}
+      <PhotoInput
+        input={input}
+        onChoose={(file) => {
+          const slot = replaced.current ?? free;
+          if (slot) photos.choose(motifOf(slot), () => shrinkPhoto(file));
+        }}
+      />
+      <Button
+        ref={main}
+        type="button"
+        size="form-submit"
+        variant="outline"
+        className="w-full"
+        disabled={disabled || !free}
+        onClick={() => pick(null)}
+      >
+        Foto aufnehmen oder auswählen
+      </Button>
+    </>
+  );
+}
+
+type Outcome = { kind: 'sent'; repeated: boolean } | { kind: 'withdrawn' };
+
+/** Sends the text with every photo the page shows, once all of them arrived. */
+function useAnswer(
+  token: string,
+  requestId: string,
+  photos: PhotoWishes,
+  answer: CustomerActions['answer'],
+  onEnd: (outcome: Outcome) => void,
+) {
+  const [error, setError] = useState<string | null>(null);
+  const { run, isPending } = useServerAction(async (text: string) => {
+    const undeleted = await photos.settle(FURTHER_TOPIC);
+    const missing = photos.missingOf(FURTHER_TOPIC);
+    const code =
+      undeleted ??
+      (missing.some(({ remedy }) => remedy === 'unwanted') ? 'photo_case_withdrawn' : null) ??
+      (missing.length > 0 ? 'photo_missing' : null);
+    if (code) return { success: false as const, error: code };
+    const sent = await answer(token, { requestId, text, photoIds: photosOf(photos).map(({ id }) => id) });
+    if (!sent.success && sent.error === 'photo_missing') photos.lose(FURTHER_TOPIC);
+    return sent;
+  });
+  return {
+    error,
+    isPending,
+    send: async (typed: string) => {
+      const text = typed.trim();
+      if (!text && photosOf(photos).length === 0) return setError(NOTHING_ENTERED);
+      setError(null);
+      const sent = await run(text);
+      if (sent.success) onEnd({ kind: 'sent', repeated: sent.repeated });
+      else if (sent.error === 'photo_case_withdrawn') onEnd({ kind: 'withdrawn' });
+      else setError(describeSendFailure(sent.error));
+    },
+  };
+}
+
+/**
+ * What the last press started or why it sent nothing. From the first press on it keeps its place: without it the button
+ * would move between two taps.
+ */
+function SendNotice({
+  isPending,
+  uploading,
+  error,
+}: {
+  isPending: boolean;
+  uploading: boolean;
+  error: string | null;
+}) {
+  return (
+    <RoomFor texts={<p>{describeSendFailure('unavailable')}</p>}>
+      {isPending ? (
+        <p>
+          {uploading ? 'Sobald die Fotos da sind, wird alles abgesendet.' : 'Ihre Angaben werden gesendet.'}{' '}
+          {KEEP_OPEN}
+        </p>
+      ) : (
+        <ErrorText>{error}</ErrorText>
+      )}
+    </RoomFor>
+  );
+}
+
+type FurtherRequestProps = {
+  token: string;
+  business: CustomerBusiness;
+  /** What is missing, in the office's words: plain text, whatever it holds. */
+  request: { id: string; text: string };
+  stored: readonly CustomerPhotoName[];
+  actions: CustomerActions;
+};
+
+/** What the office asked for after the first sending. The page shows nothing of what was sent before. */
+export function FurtherRequest({ token, business, request, stored, actions }: FurtherRequestProps) {
+  const [draft] = useState(() => readCustomerDraft(token));
+  const [text, setText] = useState(draft.text);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [attempted, setAttempted] = useState(false);
+  const { photos, unsettled } = useCustomerPhotos(token, stored, draft.unsettled, actions);
+  const { error, isPending, send } = useAnswer(token, request.id, photos, actions.answer, setOutcome);
+  const submit = useFocusOnMain(isPending);
+  const isSent = outcome?.kind === 'sent';
+  useEffect(
+    () => writeCustomerDraft(token, isSent ? null : { ...draft, text, unsettled }),
+    [token, draft, text, unsettled, isSent],
+  );
+  if (outcome?.kind === 'sent') return <Received business={business} moved repeated={outcome.repeated} />;
+  if (outcome) return <NothingMissing business={business} unsent={text} moved />;
+  return (
+    <GuestFrame title="Es fehlt noch etwas" above={<GasWarning />} business={business}>
+      <div className="space-y-2 text-sm">
+        <p>{business.name} braucht noch etwas von Ihnen:</p>
+        <p className="rounded-lg bg-panel p-4 whitespace-pre-wrap">{request.text}</p>
+      </div>
+      <form
+        noValidate
+        className="space-y-6"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          setAttempted(true);
+          void send(text);
+        }}
+      >
+        <Section
+          title="Fotos"
+          note={`Bitte ohne Personen. Bis zu ${FURTHER_SLOTS.length} Fotos.`}
+          state={{ kind: 'ready', content: <FreePhotos photos={photos} disabled={isPending} /> }}
+        />
+        <Field
+          density="form"
+          label="Möchten Sie etwas dazu schreiben?"
+          description="Ein Satz genügt. Mit dem Mikrofon auf Ihrer Tastatur können Sie ihn auch sprechen."
+        >
+          <Textarea
+            value={text}
+            maxLength={CUSTOMER_TEXT_LIMITS.text}
+            disabled={isPending}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </Field>
+        <div aria-live="polite" className="empty:hidden">
+          {attempted && (
+            <SendNotice
+              isPending={isPending}
+              uploading={photosOf(photos).some(({ state }) => state === 'uploading')}
+              error={error}
+            />
+          )}
+        </div>
+        <Button
+          ref={submit}
+          type="submit"
+          size="form-submit"
+          className="w-full md:w-auto md:min-w-32"
+          pending={isPending}
+        >
+          Absenden
+        </Button>
+      </form>
+    </GuestFrame>
+  );
+}

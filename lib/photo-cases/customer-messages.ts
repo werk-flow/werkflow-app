@@ -18,6 +18,8 @@ const REFUSALS: Readonly<Record<string, string>> = {
   too_many_for_business:
     'Bei Ihrem Betrieb kamen in 24 Stunden zu viele Aufrufe an. Bitte rufen Sie dort an oder versuchen Sie es morgen.',
   photo_case_received: ALREADY_SENT,
+  photo_missing:
+    'Es wurde noch nichts gesendet, denn ein Foto ist nicht angekommen. Versuchen Sie es noch einmal oder entfernen Sie es.',
   invalid_input: 'Etwas an den Angaben passt nicht. Bitte sehen Sie sie noch einmal durch.',
 };
 
@@ -44,9 +46,9 @@ export const describeCodeFailure = (code: string): string =>
 
 /**
  * What gets the customer on after a photo failed: the same photo again, another one, or none. `limit` is `none` with
- * the offer to call.
+ * the offer to call, `unwanted` that the office took back what it had asked for.
  */
-export type PhotoRemedy = 'retry' | 'another' | 'none' | 'limit';
+export type PhotoRemedy = 'retry' | 'another' | 'none' | 'limit' | 'unwanted';
 
 const ANOTHER_PHOTO = 'bitte wählen Sie ein anderes.';
 const WITHOUT_PHOTO = 'deshalb geht es jetzt nur ohne dieses Foto weiter.';
@@ -65,6 +67,7 @@ const PHOTO_REFUSALS: Readonly<Record<string, { remedy: PhotoRemedy; error: stri
     error: `Dieses Foto ist nicht vollständig angekommen, ${ANOTHER_PHOTO}`,
   },
   photo_too_large: { remedy: 'another', error: `Dieses Foto ist größer als 6 MB, ${ANOTHER_PHOTO}` },
+  photo_case_withdrawn: { remedy: 'unwanted', error: 'Dieses Foto wird nicht mehr gebraucht.' },
   too_many_photos_for_link: {
     remedy: 'limit',
     error: `Über diesen Link gab es in einer Stunde 30 Versuche, ${WITHOUT_PHOTO}`,

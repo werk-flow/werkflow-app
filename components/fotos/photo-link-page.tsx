@@ -1,6 +1,5 @@
 'use client';
 
-import { Check } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -19,10 +18,12 @@ import {
   PHOTO_TOPICS,
   type PhotoTopic,
 } from '@/lib/photo-cases/customer-form';
-import { ALREADY_SENT, describeOpenFailure } from '@/lib/photo-cases/customer-messages';
+import { describeOpenFailure } from '@/lib/photo-cases/customer-messages';
 import { PHOTO_MOTIFS } from '@/lib/photo-cases/customer-motifs';
 import { CodeForm } from './code-form';
+import { FurtherRequest } from './further-request';
 import { GasWarning, GuestFrame, StepActions, ThreeLinesSkeleton } from './guest-frame';
+import { NothingMissing, Received } from './link-outcome';
 import { GuidedPhoto } from './photo-step';
 import { SendStep } from './send-step';
 import { useCustomerPhotos } from './use-customer-photos';
@@ -49,31 +50,6 @@ export function PhotoLinkLoading() {
     <GuestFrame title={START_TITLE} above={<GasWarning />} loading>
       <ThreeLinesSkeleton />
       <ButtonSkeleton size="form-submit">{BEGIN}</ButtonSkeleton>
-    </GuestFrame>
-  );
-}
-
-function Received({
-  business,
-  moved = false,
-  repeated = false,
-}: {
-  business: CustomerBusiness;
-  moved?: boolean;
-  /** An earlier sending had arrived already, so what was changed since did not. */
-  repeated?: boolean;
-}) {
-  return (
-    <GuestFrame title="Alles ist angekommen" business={business} moved={moved}>
-      <p role="status" className="flex gap-3 text-sm">
-        <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
-        <span>{business.name} hat Ihre Angaben. Sie können diese Seite jetzt schließen.</span>
-      </p>
-      {repeated && (
-        <p role="status" className="text-sm">
-          {ALREADY_SENT}
-        </p>
-      )}
     </GuestFrame>
   );
 }
@@ -250,7 +226,8 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
   });
   const link = data?.link;
   // Everything was sent, perhaps from another tab: what this one still holds goes too, and the page says so.
-  const [held] = useState(() => readCustomerDraft(token).step !== 'start');
+  const [draft] = useState(() => readCustomerDraft(token));
+  const held = draft.step !== 'start' || draft.text !== '' || draft.unsettled.length > 0;
   const received = link?.state === 'received';
   useEffect(() => {
     if (received) writeCustomerDraft(token, null);
@@ -272,8 +249,16 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
         <CodeForm redeem={actions.redeem} />
       </GuestFrame>
     );
-  return link.state === 'received' ? (
-    <Received business={link.business} repeated={held} />
+  if (link.state === 'received') return <Received business={link.business} repeated={held} />;
+  if (link.state === 'withdrawn') return <NothingMissing business={link.business} unsent={draft.text} />;
+  return link.state === 'asked' ? (
+    <FurtherRequest
+      token={token}
+      business={link.business}
+      request={link.request}
+      stored={link.photos}
+      actions={actions}
+    />
   ) : (
     <CustomerSteps token={token} business={link.business} stored={link.photos} actions={actions} />
   );

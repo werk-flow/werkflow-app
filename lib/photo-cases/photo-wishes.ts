@@ -1,7 +1,7 @@
 import type { CustomerActions, CustomerPhotoName } from './customer-client';
 import type { UnsettledPhoto } from './customer-draft';
-import type { PhotoTopic } from './customer-form';
 import { photoFailure, type PhotoRemedy } from './customer-messages';
+import { FURTHER_TOPIC, type PhotoFileTopic } from './customer-motifs';
 import { flawOf, type PhotoFlaw, type PhotoVerdict } from './photo-check';
 
 // The photos of one case on the customer's page. For each motif the page keeps what the customer wants, a picture or
@@ -115,7 +115,7 @@ export class PhotoWishes {
     return undeleted === undefined || removing ? 'removing' : 'undeleted';
   }
   /** The photos of the topic the customer wants and the server has not confirmed. */
-  missingOf(topic: PhotoTopic): CustomerPhoto[] {
+  missingOf(topic: PhotoFileTopic): CustomerPhoto[] {
     return [...this.wishes.values()].flatMap(({ photo }) =>
       photo?.topic === topic && photo.state !== 'stored' ? [photo] : [],
     );
@@ -134,7 +134,7 @@ export class PhotoWishes {
   }
 
   /** Whether nothing can be sent as things stand: a photo is lost that is not in `left`, or a removal failed. */
-  isHeldBack(topic: PhotoTopic, left: readonly string[]): boolean {
+  isHeldBack(topic: PhotoFileTopic, left: readonly string[]): boolean {
     return [...this.wishes].some(([key, { photo, undeleted, removing }]) => {
       if (!key.startsWith(`${topic}/`) || photo?.state === 'uploading') return false;
       return (
@@ -153,6 +153,14 @@ export class PhotoWishes {
     if (photo.state === 'failed' && photo.remedy === 'retry')
       this.want(photo, { ...photo, state: 'uploading' });
   }
+  /** The server misses a photo it had: each one of the topic is sent again, or chosen again where its picture is gone. */
+  lose(topic: PhotoFileTopic): void {
+    for (const [key, { photo }] of this.wishes) {
+      if (photo?.topic !== topic || photo.state !== 'stored') continue;
+      const failure = photoFailure(photo.picture ? 'unavailable' : 'photo_interrupted', false);
+      this.changePhoto(key, photo.id, { state: 'failed', failedAt: performance.now(), ...failure });
+    }
+  }
   /** Repeats what the lost connection stopped: an upload, or a removal. */
   readonly reconnect = (): void => {
     for (const [key, { photo, undeleted }] of this.wishes) {
@@ -164,7 +172,7 @@ export class PhotoWishes {
    * Repeats the removals that failed and waits until no call of the topic runs, also one that starts meanwhile. The
    * reason when the server may still hold a photo nobody wants.
    */
-  async settle(topic: PhotoTopic): Promise<string | null> {
+  async settle(topic: PhotoFileTopic): Promise<string | null> {
     const keys = [...this.wishes.keys()].filter((key) => key.startsWith(`${topic}/`));
     keys.forEach((key) => this.start(key));
     await this.quiet(keys);
@@ -229,8 +237,8 @@ export class PhotoWishes {
       // The server put it in the place of the motif's last one.
       this.change(key, { held: [name], undeleted: undefined });
       show({ picture, state: 'stored', error: undefined, remedy: undefined });
-      // Nothing waits for it: not the next call, and not the sending.
-      if (wanted()) void this.check(key, name);
+      // Nothing waits for it: not the next call, and not the sending. What the office asked for later nobody checks.
+      if (wanted() && name.topic !== FURTHER_TOPIC) void this.check(key, name);
     } else show({ picture, ...failed(answer.error, photo.remedy === 'retry') });
   }
   /** Has a stored photo checked. An answer to a photo that was replaced or removed meanwhile says nothing. */

@@ -23,6 +23,7 @@ const STATUS = {
   invalid_input: 400,
   photo_link_invalid: 404,
   photo_case_received: 409,
+  photo_case_withdrawn: 409,
   photo_missing: 409,
   photo_too_large: 413,
   photo_refused: 422,
@@ -42,10 +43,18 @@ export const refuseCustomer = (error: Refusal): Response =>
 export const answerCustomer = (body: Record<string, unknown>): Response =>
   Response.json(body, { headers: privateHeaders });
 
-/** The answer to a failed database call: the one for every token that opens nothing, a sent case, or a retryable failure. */
+/** The refusals of the database functions a customer's call reaches. */
+const callRefusalSchema = z.enum([
+  'photo_link_invalid',
+  'photo_case_received',
+  'photo_case_withdrawn',
+  'photo_missing',
+]);
+
+/** The answer to a failed database call: its refusal, one for every token that opens nothing, or a retryable failure. */
 export function refuseCall(error: { message: string }, label: string): Response {
-  if (error.message === 'photo_link_invalid' || error.message === 'photo_case_received')
-    return refuseCustomer(error.message);
+  const refusal = callRefusalSchema.safeParse(error.message);
+  if (refusal.success) return refuseCustomer(refusal.data);
   logError(label, error);
   return refuseCustomer('unavailable');
 }
@@ -88,8 +97,11 @@ export async function handleCustomerRequest<Input>(
   }
 }
 
-/** What a link's row says: the token's hash, and the one organization and case it opens. */
-export type CustomerLink = { hash: string; organizationId: string; caseId: string };
+/**
+ * What a link's row says: the token's hash, the one organization and case it opens, and whether it was given for
+ * something the office asked for later. Such a link shows nothing of the first round, and no other one shows a later one.
+ */
+export type CustomerLink = { hash: string; organizationId: string; caseId: string; further: boolean };
 
 /** Counts one photo against its link, its case and its organization, before anything of it is stored. */
 export async function overPhotoLimit({
@@ -115,13 +127,20 @@ export async function openedLink(
   // tenant-scope: cross-organization-by-design — the token's hash names its one organization; the caller names none
   const { data, error } = await admin
     .from('photo_case_tokens')
-    .select('organization_id, case_id')
+    .select('organization_id, case_id, round_id')
     .eq('token_hash', hash)
     .gt('expires_at', new Date().toISOString())
     .maybeSingle();
   if (error) return { error };
   if (!data || !(await isAutomationReleasedFor(data.organization_id))) return { link: null };
-  return { link: { hash, organizationId: data.organization_id, caseId: data.case_id } };
+  return {
+    link: {
+      hash,
+      organizationId: data.organization_id,
+      caseId: data.case_id,
+      further: data.round_id !== null,
+    },
+  };
 }
 
 /** What every request behind a link carries. A token of any shape is looked up: a malformed one is a dead link. */

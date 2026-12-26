@@ -106,7 +106,7 @@ export const CUSTOMER_TEXT_LIMITS = {
  * half an emoji.
  */
 const CONTROL_SIGNS = /[\p{Cc}\p{Cf}]/gu;
-const typedText = (limit: number) =>
+export const typedText = (limit: number): z.ZodType<string, string> =>
   z
     .string()
     .max(limit)

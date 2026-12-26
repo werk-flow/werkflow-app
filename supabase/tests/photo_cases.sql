@@ -76,7 +76,7 @@ begin
     foreach v_function in array array[
       'public.create_photo_case(uuid,uuid,uuid,text,text,text,text)',
       'public.issue_photo_case_link(uuid,uuid,uuid,text,text)',
-      'public.delete_photo_case(uuid,uuid,uuid,boolean)',
+      'public.delete_photo_case(uuid,uuid,uuid,boolean,integer)',
       'public.photo_case_deletion_blocker(uuid,uuid)',
       'public.open_photo_case(text)',
       'public.redeem_photo_case_code(text,text)',
@@ -274,9 +274,9 @@ $$;
 -- The first opening is noted, a later one leaves it.
 do $$
 declare
-  v_sent boolean := public.open_photo_case(pg_temp.hash('kunde'));
+  v_state text := (select opened.state from public.open_photo_case(pg_temp.hash('kunde')) opened);
 begin
-  if v_sent or (pg_temp.customer_case()).link_opened_at is distinct from now() then
+  if v_state is distinct from 'ready' or (pg_temp.customer_case()).link_opened_at is distinct from now() then
     raise exception 'the first opening is not noted, or an unsent case counts as sent';
   end if;
   update public.photo_cases photo_case set link_opened_at = now() - interval '1 hour'
@@ -579,7 +579,7 @@ begin
       is distinct from jsonb_build_array(jsonb_build_array('sent_by_customer', jsonb_build_object('photoCaseId', v_case.id))) then
     raise exception 'the Anfrage does not say once that its customer sent it';
   end if;
-  if not public.open_photo_case(pg_temp.hash('kunde')) then
+  if (select opened.state from public.open_photo_case(pg_temp.hash('kunde')) opened) is distinct from 'received' then
     raise exception 'the link of a sent case does not say so';
   end if;
 end;

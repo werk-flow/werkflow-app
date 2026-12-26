@@ -1,6 +1,8 @@
 import type { ActionResult } from '@/lib/action-result';
 import { z } from '@/lib/zod';
-import { PHOTO_TOPICS, type CustomerEntry } from './customer-form';
+import type { CustomerEntry } from './customer-form';
+import { PHOTO_FILE_TOPICS } from './customer-motifs';
+import type { FurtherAnswer } from './further-request';
 import { PHOTO_READABILITIES, type PhotoVerdict } from './photo-check';
 
 // The page behind a photo link talks to the server through these calls. The token travels only in the body, and a
@@ -9,13 +11,24 @@ import { PHOTO_READABILITIES, type PhotoVerdict } from './photo-check';
 const businessSchema = z.object({ name: z.string(), phone: z.string().nullable() });
 export type CustomerBusiness = z.output<typeof businessSchema>;
 
-export const photoNameSchema = z.object({ id: z.string(), topic: z.enum(PHOTO_TOPICS), slot: z.string() });
+export const photoNameSchema = z.object({
+  id: z.string(),
+  topic: z.enum(PHOTO_FILE_TOPICS),
+  slot: z.string(),
+});
 /** A photo by the id the page gave it, and what it was asked for. */
 export type CustomerPhotoName = z.output<typeof photoNameSchema>;
 
 const openedSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('ready'), business: businessSchema, photos: z.array(photoNameSchema) }),
   z.object({ state: z.literal('received'), business: businessSchema }),
+  z.object({
+    state: z.literal('asked'),
+    business: businessSchema,
+    request: z.object({ id: z.string(), text: z.string() }),
+    photos: z.array(photoNameSchema),
+  }),
+  z.object({ state: z.literal('withdrawn'), business: businessSchema }),
 ]);
 /** What a link opens. `invalid` is one answer for every link that opens nothing, whatever the reason. */
 type OpenedLink = z.output<typeof openedSchema> | { state: 'invalid' };
@@ -25,6 +38,8 @@ export type CustomerActions = {
   redeem: (code: string, attemptKey: string) => Promise<ActionResult<{ token: string }>>;
   /** `repeated`: an earlier sending had already arrived, and this one changed nothing. */
   send: (token: string, entry: CustomerEntry) => Promise<ActionResult<{ repeated: boolean }>>;
+  /** The answer to what the office asked for later; `repeated` as for `send`. */
+  answer: (token: string, answer: FurtherAnswer) => Promise<ActionResult<{ repeated: boolean }>>;
   /** Stores a photo the page already shrank. A repeat under the same id stores nothing twice. */
   storePhoto: (token: string, photo: CustomerPhotoName, picture: Blob) => Promise<ActionResult>;
   removePhoto: (token: string, id: string) => Promise<ActionResult>;
@@ -82,6 +97,15 @@ async function putPhoto(uploadUrl: string, picture: Blob): Promise<boolean> {
   }
 }
 
+/** Both sendings: the server tells them apart by what they carry. */
+async function send(
+  token: string,
+  sent: CustomerEntry | FurtherAnswer,
+): Promise<ActionResult<{ repeated: boolean }>> {
+  const answer = await post('senden', { token, ...sent }, z.object({ repeated: z.boolean() }));
+  return answer.success ? { success: true, repeated: answer.data.repeated } : answer;
+}
+
 export const customerActions: CustomerActions = {
   open: async (token, signal) => {
     const answer = await post('oeffnen', { token }, openedSchema, signal);
@@ -92,10 +116,8 @@ export const customerActions: CustomerActions = {
     const answer = await post('code', { code, attemptKey }, z.object({ token: z.string().min(1) }));
     return answer.success ? { success: true, token: answer.data.token } : answer;
   },
-  send: async (token, entry) => {
-    const answer = await post('senden', { token, ...entry }, z.object({ repeated: z.boolean() }));
-    return answer.success ? { success: true, repeated: answer.data.repeated } : answer;
-  },
+  send,
+  answer: send,
   storePhoto: async (token, photo, picture) => {
     const ticket = await post(
       'foto-ticket',

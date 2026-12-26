@@ -308,6 +308,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   personnel_onboarding_template_versions: 'Personal_Einarbeitungsvorlagen_Fassungen',
   personnel_onboarding_templates: 'Personal_Einarbeitungsvorlagen',
   personnel_requirement_references: 'Personal_Anforderungen_Verweise',
+  photo_case_rounds: 'Fotos_vor_der_Fahrt_Nachgereicht',
   photo_cases: 'Fotos_vor_der_Fahrt',
   planning_customer_commitment_events: 'Planung_Kundenzusagen_Ereignisse',
   planning_customer_commitments: 'Planung_Kundenzusagen',

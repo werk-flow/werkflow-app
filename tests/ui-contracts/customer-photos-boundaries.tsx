@@ -3,6 +3,8 @@ import type { CustomerActions } from '@/lib/photo-cases/customer-client';
 import type { PhotoVerdict } from '@/lib/photo-cases/photo-check';
 import { holdWrite } from './held-write-boundary';
 
+/** The office's words, which no page turns into a link or a tag. */
+const WANTED = 'Ein Foto vom <b>Typenschild</b>:\nhttps://boese.example.test/klick';
 const BUSINESS = { name: 'Musterbetrieb Haustechnik GmbH', phone: '0221 5550100' };
 
 /** Two photos upload at once, and the gate answers only the newest call: `contract-photo-answered` answers one by its id. */
@@ -37,6 +39,18 @@ const actions: CustomerActions = {
     const error = await holdWrite('open', { token });
     if (error === 'photo_link_invalid') return { success: true, link: { state: 'invalid' } };
     if (error === 'sent') return { success: true, link: { state: 'received', business: BUSINESS } };
+    if (error === 'withdrawn') return { success: true, link: { state: 'withdrawn', business: BUSINESS } };
+    // What the office asked for later; `asked_photo` for a customer who had already added a photo.
+    if (error === 'asked' || error === 'asked_photo')
+      return {
+        success: true,
+        link: {
+          state: 'asked',
+          business: BUSINESS,
+          request: { id: 'request', text: WANTED },
+          photos: error === 'asked' ? [] : [{ id: 'kept', topic: 'nachgereicht', slot: 'zwei' }],
+        },
+      };
     // `photo` opens a link whose customer already added the first photo of a heating, `without_phone` one of a business
     // whose number the page does not know.
     if (error && error !== 'photo' && error !== 'without_phone') return { success: false, error };
@@ -50,6 +64,11 @@ const actions: CustomerActions = {
   },
   send: async (token, entry) => {
     const error = await holdWrite('send', { token, ...entry });
+    if (error === 'sent') return { success: true, repeated: true };
+    return error ? { success: false, error } : { success: true, repeated: false };
+  },
+  answer: async (token, answer) => {
+    const error = await holdWrite('answer', { token, ...answer });
     if (error === 'sent') return { success: true, repeated: true };
     return error ? { success: false, error } : { success: true, repeated: false };
   },

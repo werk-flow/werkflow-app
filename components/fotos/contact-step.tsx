@@ -93,7 +93,7 @@ const UPLOAD_STATES: readonly PhotoProgress[] = ['uploading', 'stored', 'failed'
 const REMOVAL_STATES: readonly PhotoProgress[] = ['removing', 'undeleted', 'none'];
 
 /** Keeps the room of every text its place can hold, so another text moves nothing. */
-function RoomFor({ texts, children }: { texts: ReactNode; children: ReactNode }) {
+export function RoomFor({ texts, children }: { texts: ReactNode; children: ReactNode }) {
   return (
     <div className="grid text-sm *:col-start-1 *:row-start-1">
       <div aria-hidden="true" className="invisible grid *:col-start-1 *:row-start-1">
