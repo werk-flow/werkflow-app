@@ -224,7 +224,7 @@ declare
   credit uuid := pg_temp.expect_credit(invoice, 5950);
   note uuid := pg_temp.registered('credit_note', 5000, 2);
 begin
-  perform app_private.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'payment', 10000, pg_temp.today());
+  perform public.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'payment', 10000, pg_temp.today());
   perform pg_temp.assign_as_announced(note, credit);
   perform pg_temp.expect('an invoice paid in part', pg_temp.standing(invoice), 'approved 0 0 1900 1');
   perform pg_temp.expect('the rest beyond the open amount', pg_temp.standing(note), 'approved 0 4050 1900 0');
@@ -232,7 +232,7 @@ begin
   invoice := pg_temp.approved('invoice', 10000, 2);
   credit := pg_temp.expect_credit(invoice, 5950);
   note := pg_temp.registered('credit_note', 5000, 2);
-  perform app_private.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'payment', 11900, pg_temp.today());
+  perform public.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'payment', 11900, pg_temp.today());
   -- The card still says that 59.50 are set off, from before the payment.
   perform pg_temp.refused('a set-off nobody saw', format('select pg_temp.assign(%L, 1, %L, 5950)', note, credit),
     'open_amount_changed');
@@ -245,7 +245,7 @@ begin
   invoice := pg_temp.approved('invoice', 10000, 2);
   credit := pg_temp.expect_credit(invoice, 7000);
   note := pg_temp.approved('credit_note', 5000, 2);
-  perform app_private.record_supplier_invoice_payment(office, org, note, gen_random_uuid(), 'refund', 4000, pg_temp.today());
+  perform public.record_supplier_invoice_payment(office, org, note, gen_random_uuid(), 'refund', 4000, pg_temp.today());
   perform pg_temp.assign_as_announced(note, credit, false);
   perform pg_temp.expect('a note paid back in part', pg_temp.standing(invoice), 'approved 9950 0 1950 0');
   perform pg_temp.expect('a smaller note leaves the rest expected', (select b.received_cents || ' ' || b.open_cents
@@ -255,7 +255,7 @@ begin
   invoice := pg_temp.approved('invoice', 10000, 2);
   credit := pg_temp.expect_credit(invoice, 5950);
   note := pg_temp.approved('credit_note', 5000, 2);
-  perform app_private.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'payment', 10000, pg_temp.today());
+  perform public.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'payment', 10000, pg_temp.today());
   perform pg_temp.assign_as_announced(note, pg_temp.expect_credit(pg_temp.approved('invoice', 10000, 2), 1190), false);
   perform pg_temp.refused('a settlement nobody saw', format('select pg_temp.assign(%L, 2, %L, 5950, false, set_off => 1900)',
     note, credit), 'open_amount_changed');

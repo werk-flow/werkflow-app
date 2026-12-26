@@ -49,7 +49,7 @@ $setup$);
 do $$
 declare
   second_pid integer;
-  payment text := $pay$select app_private.record_invoice_payment('10621000-0000-4000-8000-000000000001',
+  payment text := $pay$select public.record_invoice_payment('10621000-0000-4000-8000-000000000001',
     '10621000-0000-4000-8000-000000000010','10621000-0000-4000-8000-000000000101',
     gen_random_uuid(),'payment',%s,'2037-01-15')$pay$;
   detail jsonb;
@@ -82,7 +82,7 @@ end $$;
 do $$
 declare
   second_pid integer;
-  entry text := $entry$select app_private.record_invoice_payment(%L,
+  entry text := $entry$select public.record_invoice_payment(%L,
     '10621000-0000-4000-8000-000000000010','10621000-0000-4000-8000-000000000101',
     gen_random_uuid(),%L,%s,'2037-01-15')$entry$;
   admin_id constant uuid := '10621000-0000-4000-8000-000000000001';

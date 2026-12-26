@@ -1,0 +1,174 @@
+// The real „Offene Posten“ page over the in-memory database: who reaches it, whose items it asks for, and what is
+// left when one of its two reads fails. That the database refuses an employee and a foreign organization by itself
+// is supabase/tests/open_items.sql.
+import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { field, installPageWorld, refusal, renderTree } from './page-render';
+
+const world = await installPageWorld({});
+const NO_FIGURE = { open_cents: 0, overdue_cents: 0, item_count: 0, overdue_count: 0 };
+const FIGURES = {
+  customer: { open_cents: 1286509, overdue_cents: 483735, item_count: 60, overdue_count: 3 },
+  supplier: NO_FIGURE,
+};
+const ROW = {
+  id: '40000000-0000-4000-8000-000000000001',
+  number: 'RE-2026-0131',
+  kind: 'rechnung',
+  status: 'ausgestellt',
+  customer_name: 'Gaststätte Alter Hafen',
+  recipient_name: null,
+  supplier_name: null,
+  phone: '0555 01 20 31',
+  due_date: '2026-12-04',
+  deadline: '2026-12-04',
+  days_overdue: 24,
+  owed_cents: 476000,
+  reducible_cents: 475000,
+  open_cents: 238000,
+  credit_cents: 0,
+  agreed_skonto: null,
+  expected_credit_cents: 0,
+  set_off_invoice_count: 0,
+};
+const broken = new Set<string>();
+// 60 items: the second page is the last one.
+world.rpc = ({ name, args }) => {
+  if (broken.has(name)) return { data: null, error: { code: 'P0001', message: 'not_authorized' } };
+  if (name === 'get_open_item_figures') return { data: FIGURES, error: null };
+  return { data: { total: 60, has_any: true, rows: Number(args.p_page) > 2 ? [] : [ROW] }, error: null };
+};
+
+const refreshed: string[] = [];
+mock.module('next/cache', () => ({ revalidatePath: (path: string) => refreshed.push(path) }));
+const { default: OpenItemsPage } = await import('@/app/(app)/rechnungen/offene-posten/page');
+const { OpenItemsContent } = await import('@/components/rechnungen/open-items-content');
+const { readOpenItemFigures, readOpenItemPage } = await import('@/lib/invoices/open-item-reads');
+const pageAt = (params: Record<string, string>) => () =>
+  OpenItemsPage({ searchParams: Promise.resolve(params) });
+
+async function shownAt(params: Record<string, string>) {
+  world.rpcCalls.length = 0;
+  const content = (await renderTree(pageAt(params))).find((element) => element.type === OpenItemsContent);
+  assert.ok(content, 'the page rendered no list');
+  return content;
+}
+
+// An employee, a project lead included, is one role here: no page and no read.
+for (const role of ['employee', null] as const) {
+  signInAs(world, role);
+  world.adminClientRequests = 0;
+  assert.match(await refusal(pageAt({})), role ? /^redirect:\/dashboard$/ : /^redirect:/);
+  assert.equal(world.adminClientRequests, 0, 'the refused page reached the database');
+}
+
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  // A cookie and an address that name another organization change nothing: the membership decides.
+  world.activeOrganizationCookie = ORGANIZATION_B;
+  const content = await shownAt({
+    bei: 'lieferanten',
+    frist: 'ueberfaellig',
+    q: ' GS-3 ',
+    organisation: ORGANIZATION_B,
+  });
+  assert.equal(field(content, 'props', 'page'), null, 'a customer row passed as a supplier row');
+  assert.deepEqual(world.rpcCalls.find((call) => call.name === 'list_open_item_page')?.args, {
+    p_actor_id: CALLER_ID,
+    p_organization_id: ORGANIZATION_A,
+    p_side: 'supplier',
+    p_overdue_only: true,
+    p_search: 'GS-3',
+    p_page: 1,
+    p_page_size: 50,
+  });
+  assert.deepEqual(world.rpcCalls.find((call) => call.name === 'get_open_item_figures')?.args, {
+    p_actor_id: CALLER_ID,
+    p_organization_id: ORGANIZATION_A,
+  });
+}
+
+// The page past the end shows the last one, so a paid last item leaves nobody on an empty page.
+const past = await shownAt({ page: '9' });
+assert.equal(field(past, 'props', 'page', 'page'), 2);
+assert.equal(field(past, 'props', 'page', 'items', '0', 'openCents'), 238000);
+assert.equal(field(past, 'props', 'page', 'items', '0', 'reducibleCents'), 475000);
+assert.equal(field(past, 'props', 'figures', 'customer', 'openCents'), 1286509);
+
+// Each read fails alone.
+broken.add('get_open_item_figures');
+const withoutFigures = await shownAt({});
+assert.equal(field(withoutFigures, 'props', 'figures'), null);
+assert.equal(field(withoutFigures, 'props', 'page', 'total'), 60);
+broken.clear();
+broken.add('list_open_item_page');
+const withoutList = await shownAt({});
+assert.equal(field(withoutList, 'props', 'page'), null);
+assert.equal(field(withoutList, 'props', 'figures', 'customer', 'itemCount'), 60);
+
+// A refusal of the database is a failed read, never „Keine offenen Posten“.
+broken.add('get_open_item_figures');
+const query = { side: 'customer', overdueOnly: false, search: '', page: 1 } as const;
+await assert.rejects(readOpenItemPage(CALLER_ID, ORGANIZATION_B, query), /open_item_page_read_failed/);
+await assert.rejects(readOpenItemFigures(CALLER_ID, ORGANIZATION_B), /open_item_figures_read_failed/);
+
+const { recordOpenItemPayment } = await import('@/lib/invoices/open-item-actions');
+const payment = {
+  invoiceId: ROW.id,
+  side: 'customer',
+  kind: 'payment',
+  day: '2026-12-28',
+  amountCents: 100,
+  attemptKey: ORGANIZATION_A,
+} as const;
+const writes = [
+  ['record_invoice_payment', () => recordOpenItemPayment(payment)],
+  [
+    'record_supplier_invoice_payment',
+    () => recordOpenItemPayment({ ...payment, side: 'supplier', kind: 'refund' }),
+  ],
+  [
+    'record_payment_with_rest',
+    () => recordOpenItemPayment({ ...payment, kind: 'skonto', expectedOpenCents: 102 }),
+  ],
+] as const;
+signInAs(world, 'employee');
+world.adminClientRequests = 0;
+for (const [, write] of writes) assert.deepEqual(await write(), { success: false, error: 'not_authorized' });
+assert.equal(world.adminClientRequests, 0);
+
+for (const role of ['buero', 'admin'] as const) {
+  signInAs(world, role);
+  world.rpc = ({ args }) => {
+    assert.equal(args.p_actor_id, CALLER_ID);
+    assert.equal(args.p_organization_id, ORGANIZATION_A);
+    assert.equal(args.p_invoice_id ?? args.p_supplier_invoice_id, ROW.id);
+    return {
+      data: null,
+      error: {
+        code: 'P0001',
+        message: args.p_invoice_id ? 'invoice_not_found' : 'supplier_invoice_not_found',
+      },
+    };
+  };
+  for (const [name, write] of writes) {
+    const result = await write();
+    assert.deepEqual(result, {
+      success: false,
+      error:
+        name === 'record_invoice_payment' || name === 'record_payment_with_rest'
+          ? 'invoice_not_found'
+          : 'supplier_invoice_not_found',
+    });
+    assert.equal(world.rpcCalls.at(-1)?.name, name);
+  }
+}
+
+assert.deepEqual(refreshed, []);
+world.rpc = () => ({ data: ROW.id, error: null });
+for (const [, write] of writes) {
+  refreshed.length = 0;
+  assert.deepEqual(await write(), { success: true });
+  assert.deepEqual(refreshed, ['/rechnungen/offene-posten']);
+}

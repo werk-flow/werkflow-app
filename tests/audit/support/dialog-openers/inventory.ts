@@ -501,8 +501,18 @@ async function offerDecisionButton(
   return button;
 }
 
-/** The Angebote openers; their acceptance captures run with the inventory group. */
 export const COMMERCIAL_OPENERS = {
+  'commercial.payment': {
+    trigger: async ({ page, world }) => {
+      const seed = invoiceChainSeed(world, 'issued');
+      const { originalNumber } = parseInvoiceChain(await surfaceFixture(world, seed.name, seed.create));
+      await page.goto('/rechnungen/offene-posten?q=' + encodeURIComponent(originalNumber));
+      return confirmed(page.getByRole('row'))
+        .filter({ hasText: originalNumber })
+        .getByRole('button', { name: 'Zahlung erfassen' });
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Zahlung erfassen' }),
+  },
   'commercial.offer': {
     trigger: async ({ page }) =>
       page.getByRole('main').getByRole('button', { name: 'Angebot anlegen', exact: true }),

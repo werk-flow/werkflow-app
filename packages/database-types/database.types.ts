@@ -10686,6 +10686,33 @@ export type Database = {
           },
         ];
       };
+      open_item_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "open_item_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       order_change_lines: {
         Row: {
           acceptance_id: string;
@@ -25348,6 +25375,14 @@ export type Database = {
         Args: { p_offer_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_open_item_figures: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_order_extra_rate_inputs: {
         Args: { p_extra_id: string; p_organization_id: string };
         Returns: Json;
@@ -26175,6 +26210,19 @@ export type Database = {
           p_page_size?: number;
           p_search?: string;
           p_view?: string;
+        };
+        Returns: Json;
+      };
+      list_open_item_page: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_overdue_only?: boolean;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_side: string;
+          p_today?: string;
         };
         Returns: Json;
       };
@@ -27168,6 +27216,19 @@ export type Database = {
           quantity_before: number;
         }[];
       };
+      record_invoice_payment: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_invoice_id: string;
+          p_kind: string;
+          p_note?: string;
+          p_organization_id: string;
+          p_payment_date: string;
+        };
+        Returns: string;
+      };
       record_job_material_use: {
         Args: {
           p_actor_id: string;
@@ -27270,6 +27331,21 @@ export type Database = {
         };
         Returns: Json;
       };
+      record_payment_with_rest: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_expected_open_cents: number;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_rest_kind: string;
+          p_rest_note?: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       record_problem_report_opening: {
         Args: {
           p_actor_id: string;
@@ -27309,6 +27385,19 @@ export type Database = {
           p_svix_id: string;
         };
         Returns: boolean;
+      };
+      record_supplier_invoice_payment: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_kind: string;
+          p_note?: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
       };
       record_werkflow_billing_mail_attempt: {
         Args: { p_mail_id: string; p_organization_id: string };
