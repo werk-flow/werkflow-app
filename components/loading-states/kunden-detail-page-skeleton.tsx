@@ -89,7 +89,7 @@ const HISTORY = (
 const DOCUMENTS = (
   <ContextualDocumentsSkeleton
     title="Dokumente"
-    description="Verträge, Angebote, Rechnungen und weitere Kundendokumente."
+    bare
     canUpload
     canAttach
     emphasizeUpload={false}

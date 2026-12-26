@@ -255,7 +255,7 @@ function sideGroups({ client, archivedAt, conditions, paymentTerms, documents }:
             'dokumente',
             <ContextualDocumentsSection
               title="Dokumente"
-              description="Verträge, Angebote, Rechnungen und weitere Kundendokumente."
+              bare
               documents={documents}
               documentTarget={{ kind: 'client', clientId: client.id }}
               contextLabel={client.name}
