@@ -672,3 +672,10 @@ Decided for werk-flow/werkflow-planning#1204. `GET /api/field-sync/v1/clock` rea
 - **Organization.** `X-WerkFlow-Organization` selects as for every v1 read. The answer names its `organizationId`, and a client drops one that is not the organization it asked for.
 - **Freshness.** A source that cannot be read fails the request with `retry` and `unavailable`, never as a clock that stands still. The response is private and `no-store`. Its content version is its weak ETag, and unchanged content answers `304` after authorization. `confirmedAt` does not change that version; a new Berlin day does.
 - **Device.** The read adds no exception to [device data](#device-data).
+
+## Amendment 2026-12-24: the stored formats and the send order move into the domain package
+
+Decided for werk-flow/werkflow-planning#700, so the native outbox reads the same records and sends in the same order as the web's. It replaces, for these parts, "Each client stores and reads back the records its own way" and "the send beside them" in the [clock rules' amendment](#amendment-2026-12-17-the-clocks-device-rules-move-into-packages), and the file the [stored-record invariant](#amendment-2026-11-12-stored-records-and-the-stops-they-make) names. No field, version, order, envelope or message changes.
+
+- **Shared.** `@werkflow/domain` owns the formats a record is written and read in, the envelope of a time event, and the order a chain is sent in.
+- **Per client.** Where the records lie, the transaction a rule runs in, whose session a send uses, and the request itself.

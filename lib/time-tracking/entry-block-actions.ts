@@ -12,6 +12,7 @@ import { readEditedBlock, refuseBlockEdit, type BlockRefusal } from './entry-blo
 import type { BlockEdit } from './entry-block-rules';
 import { canManageEntries } from './helpers';
 import { readOrganizationSettings } from './organization-settings-read';
+import type { BreakPolicy } from './settings';
 
 /**
  * How often a save reads and checks again after other time of the organization
@@ -24,6 +25,7 @@ async function checkAndSaveBlock(
   admin: AdminClient,
   { userId, orgId, role }: ActionContext,
   edit: BlockEdit,
+  breakPolicy: BreakPolicy,
 ): Promise<ActionResult | BlockRefusal> {
   for (let attempt = 1; attempt <= SAVE_TRIES; attempt += 1) {
     // Read before the time it stands for, so the function refuses a write that landed in between.
@@ -33,7 +35,7 @@ async function checkAndSaveBlock(
     if (!block.success) return block;
     if (await touchesClosedTimePeriod(admin, orgId, block.writtenTimes))
       return { success: false, error: 'period_closed' };
-    const refusal = await refuseBlockEdit(admin, edit, block, role);
+    const refusal = await refuseBlockEdit(admin, edit, block, { callerRole: role, breakPolicy });
     if (refusal) return refusal;
     const { error } = await admin.rpc('save_time_entry_block', {
       p_actor_id: userId,
@@ -94,10 +96,8 @@ export async function saveEntryBlock(
     if (!target.data) return { success: false, error: 'target_not_found' };
     if (!canManageEntries(role, target.data.role, edit.userId === userId))
       return { success: false, error: 'not_authorized' };
-    if (settings.breakMode === 'automatic' && edit.addedBreaks.length > 0)
-      return { success: false, error: 'break_mode_automatic' };
 
-    return await checkAndSaveBlock(admin, caller.context, edit);
+    return await checkAndSaveBlock(admin, caller.context, edit, settings);
   } catch (error) {
     logError('Unexpected error in saveEntryBlock:', error);
     return { success: false, error: 'unexpected_error' };

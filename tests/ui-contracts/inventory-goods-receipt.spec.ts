@@ -54,3 +54,26 @@ test('a refused receipt gives the focus back to the button that sent it', async 
   await expect(submit).toBeEnabled();
   await expect(submit).toBeFocused();
 });
+
+test('Escape right after the submit does not close the dialog whose request runs', async ({ page }) => {
+  await openContractFixture(page, 'inventory-goods-receipt', { stylesheet: true });
+  await page.getByRole('button', { name: 'Wareneingang öffnen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Wareneingang buchen' });
+  await dialog.getByRole('combobox', { name: 'Wohin geht die Ware?' }).click();
+  await page.getByRole('option', { name: 'Hauptlager', exact: true }).click();
+  const submit = dialog.getByRole('button', { name: 'Wareneingang buchen', exact: true });
+
+  // Both inputs in one task: between two Playwright calls the form always had the time to report.
+  const busy = await submit.evaluate(async (button) => {
+    if (!(button instanceof HTMLElement)) throw new Error('The submit is no HTML button.');
+    button.click();
+    await Promise.resolve();
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    return button.closest('[role="dialog"]')?.getAttribute('aria-busy');
+  });
+
+  expect(busy, 'The dialog is pending when Escape arrives.').toBe('true');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+});

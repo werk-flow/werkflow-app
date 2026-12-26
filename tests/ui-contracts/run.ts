@@ -398,6 +398,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/(jobs|planning|work-lifecycle)\/actions$/ }, (args) => {
               if (
                 args.importer.endsWith('planning-entry-form.tsx') ||
+                args.importer.endsWith('planning-occurrence-edit-dialog.tsx') ||
+                args.importer.endsWith('use-planning-series-extension.ts') ||
                 args.importer.endsWith('use-calendar-visit-writes.ts') ||
                 args.importer.endsWith('use-calendar-park-mutations.ts')
               )

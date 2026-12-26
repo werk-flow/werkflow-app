@@ -34,6 +34,8 @@ declare global {
       | 'interaction-registry'
       | 'list-drafts'
       | 'focus'
+      | 'return-focus'
+      | 'return-focus-month'
       | 'foundation'
       | 'drift-measures'
       | 'drift-layouts'
