@@ -92,6 +92,8 @@ export const resubmitTimeCorrection = unexpectedWrite;
 export function parkWorkTarget(input: unknown): Promise<Result> {
   return hold({ kind: 'park', id: 'park', input });
 }
+// A parked job's context edit; no contract drives it.
+export const setJobParkingContext = unexpectedWrite;
 export function unparkJobIntoSchedule(input: unknown): Promise<Result> {
   return hold({ kind: 'unpark', id: 'unpark', input });
 }

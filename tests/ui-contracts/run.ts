@@ -408,16 +408,20 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
             });
             // The calendar views' one optimistic owner writes through these actions; the contract holds each write.
-            builder.onResolve({ filter: /^@\/lib\/(jobs|planning|work-lifecycle)\/actions$/ }, (args) => {
-              if (
-                args.importer.endsWith('planning-entry-form.tsx') ||
-                args.importer.endsWith('planning-occurrence-edit-dialog.tsx') ||
-                args.importer.endsWith('use-planning-series-extension.ts') ||
-                args.importer.endsWith('use-calendar-visit-writes.ts') ||
-                args.importer.endsWith('use-calendar-park-mutations.ts')
-              )
-                return { path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx') };
-            });
+            builder.onResolve(
+              { filter: /^@\/lib\/(jobs|parking|planning|work-lifecycle)\/actions$/ },
+              (args) => {
+                if (
+                  args.importer.endsWith('parking-context-dialog.tsx') ||
+                  args.importer.endsWith('planning-entry-form.tsx') ||
+                  args.importer.endsWith('planning-occurrence-edit-dialog.tsx') ||
+                  args.importer.endsWith('use-planning-series-extension.ts') ||
+                  args.importer.endsWith('use-calendar-visit-writes.ts') ||
+                  args.importer.endsWith('use-calendar-park-mutations.ts')
+                )
+                  return { path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx') };
+              },
+            );
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (
                 args.importer.endsWith('use-list-navigation.ts') ||
@@ -783,11 +787,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'manual-entry-service-boundaries.ts') };
               },
             );
-            // Its button's download waits for the spec, and its clock only counts the reads after a save.
+            // Its button's download and that of the Parkplatz context wait for the spec, and its clock only
+            // counts the reads after a save.
             builder.onResolve(
               { filter: /^@\/components\/(?:clock-state-context|shared\/lazy-dialog)$/ },
               (args) => {
-                if (args.importer.endsWith('zeiterfassung/manual-entry-button.tsx'))
+                if (/(?:manual-entry-button\.tsx|parking-context-dialog-lazy\.ts)$/.test(args.importer))
                   return { path: join(import.meta.dir, 'manual-entry-button-boundaries.ts') };
               },
             );

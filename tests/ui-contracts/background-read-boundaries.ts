@@ -42,6 +42,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'document-link-employees') return { success: true, employees: [] };
   if (kind === 'parked-jobs') return readParkedJobsContract();
   if (kind === 'job-parking-contexts') return readParkingContextsContract();
+  if (kind === 'parking-responsible-options') return { success: true, options: [] };
   if (kind === 'client-relations' && window.uiContractSavedRelations) {
     if (window.uiContractHoldRelations)
       await new Promise<void>((resolve) => {

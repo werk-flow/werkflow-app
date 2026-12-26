@@ -50,7 +50,8 @@ type ParkingContextDialogProps = {
   existingContext: JobParkingContext | null;
   expectedExecutionVersion: number;
   isAlreadyParked: boolean;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onSaveStart?: () => () => void;
   onSaveFailed?: () => void;
   onSaved: () => void;
@@ -239,12 +240,12 @@ function ParkingReasonField({
 }
 
 export function ParkingContextDialog(props: ParkingContextDialogProps) {
-  const { jobTitle, isAlreadyParked, onClose } = props;
+  const { jobTitle, isAlreadyParked, open, onOpenChange } = props;
   const form = useParkingContextForm(props);
   const { note, setNote, responsibleId, reviewDate, error, fieldErrors, setFieldErrors, isSaving } = form;
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={isSaving}>
+    <Dialog open={open} onOpenChange={onOpenChange} pending={isSaving}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Parkplatz-Kontext</DialogTitle>
@@ -308,7 +309,7 @@ export function ParkingContextDialog(props: ParkingContextDialogProps) {
           <ErrorText>{error}</ErrorText>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>
               {isAlreadyParked ? 'Ohne Kontext lassen' : 'Abbrechen'}
             </Button>
             <Button pending={isSaving} type="submit" disabled={isSaving}>
