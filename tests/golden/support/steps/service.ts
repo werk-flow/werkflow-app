@@ -765,11 +765,7 @@ export async function linkServiceCaseEvidence(page: Page, evidenceTitle: string)
 
 /** Creates a follow-up on the open case and waits for its dialog to close. */
 export async function createServiceCaseFollowUp(page: Page, note: string): Promise<void> {
-  await page
-    .getByRole('main')
-    .getByTestId('service-case-follow-up')
-    .getByRole('button', { name: SERVICE_CASE_COPY.createFollowUp })
-    .click();
+  await serviceCaseFollowUpButton(page).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('#service-follow-up-note').fill(note);
   await dialog.getByRole('button', { name: SHARED_COPY.action.save }).click();
@@ -1148,10 +1144,7 @@ export function serviceCaseEvidenceButton(page: Page): Locator {
 }
 
 export function serviceCaseFollowUpButton(page: Page): Locator {
-  return page
-    .getByRole('main')
-    .getByTestId('service-case-follow-up')
-    .getByRole('button', { name: SERVICE_CASE_COPY.createFollowUp, exact: true });
+  return page.getByRole('main').getByRole('button', { name: SERVICE_CASE_COPY.createFollowUp, exact: true });
 }
 
 export function maintenanceCoverageCreateButton(page: Page): Locator {

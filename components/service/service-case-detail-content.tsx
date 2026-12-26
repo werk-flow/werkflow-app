@@ -1,20 +1,18 @@
 'use client';
 
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { cn } from '@/lib/utils';
-
-import Link from 'next/link';
 import { useState, type ReactElement } from 'react';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { ReceiptText } from 'lucide-react';
 
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
-import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
+import type { RecordAction } from '@/components/shared/record-actions';
+import type { RecordGroups } from '@/components/shared/record-groups';
+import { phoneHref, routeHref } from '@/lib/ui/contact-links';
 import { useOrganization } from '@/components/organization/organization-context';
 import { WorkRequestEntriesSection } from '@/components/auftraege/shared/work-request-entries-section';
-import { DetailColumns } from '@/components/shared/detail-columns';
+import { RecordPage } from '@/components/shared/record-page';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StatusPill } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { SectionError } from '@/components/ui/section-error';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -27,13 +25,25 @@ import {
   SERVICE_CASE_URGENCY_LABELS,
   type ServiceCaseDetailWorkspace,
 } from '@/lib/service-cases/types';
+import {
+  callContact,
+  routeToSite,
+  editCase,
+  planFollowUp,
+  casePath,
+  caseDocumentNote,
+  CaseFiles,
+} from './service-case-record';
 import { FollowUpDialog, RelationDialog } from './service-case-detail-dialogs';
 import {
-  ServiceCaseDetailSidebar,
-  ServiceCaseHistorySection,
-  ServiceCaseOriginSection,
+  ServiceCaseBilling,
+  ServiceCaseCustomer,
+  ServiceCaseEquipment,
+  ServiceCaseJob,
+  ServiceCaseHistory,
+  ServiceCaseOrigin,
   ServiceCaseRelationsSection,
-  ServiceCaseTriageSection,
+  ServiceCaseTriage,
 } from './service-case-detail-sections';
 import { ServiceCaseEvidenceLink } from './service-case-evidence-link';
 import { ServiceCaseFormDialog } from './service-case-form-dialog';
@@ -45,10 +55,10 @@ type ServiceCaseItem = ServiceCaseDetailWorkspace['serviceCase'];
 function useServiceCaseDetailLive(initial: ServiceCaseDetailWorkspace) {
   const { activeOrgId } = useOrganization();
   return useLiveView({
-    tables: ['service_cases'],
+    tables: ['service_cases', 'client_contacts', 'client_sites'],
     initialData: initial,
     resetKey: initial.serviceCase.id,
-    eventFilter: (event) => isEventForRow(event, initial.serviceCase.id),
+    eventFilter: (event) => event.table !== 'service_cases' || isEventForRow(event, initial.serviceCase.id),
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: false as const };
       const result = await readInBackground(
@@ -63,68 +73,24 @@ function useServiceCaseDetailLive(initial: ServiceCaseDetailWorkspace) {
   });
 }
 
-function ServiceCaseDetailHeader({
-  item,
-  busy,
-  isStale,
-  onEdit,
-}: {
-  item: ServiceCaseItem;
-  busy: boolean;
-  isStale: boolean;
-  onEdit: () => void;
-}): ReactElement {
-  return (
-    <div>
-      <Link
-        href="/service/faelle"
-        className={cn(
-          'mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground',
-          PRESS_FEEDBACK_CLASS,
-        )}
-      >
-        <ArrowLeft className="size-4" />
-        Servicefälle
-      </Link>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="tabular-nums text-sm text-muted-foreground">{item.caseNumber}</span>
-            <StatusPill domain="serviceCase" state={item.status}>
-              {SERVICE_CASE_STATUS_LABELS[item.status]}
-            </StatusPill>
-            <span className="text-sm text-muted-foreground">{SERVICE_CASE_URGENCY_LABELS[item.urgency]}</span>
-          </div>
-          <h2 className="mt-1 break-words text-xl font-semibold">{item.summary}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {item.intakeType === 'request' ? 'Aus Anfrage übernommen' : 'Direkt erfasst'} · Aktualisiert{' '}
-            {formatBerlinDateTime(item.updatedAt)}
-          </p>
-        </div>
-        <span className="flex items-center gap-2">
-          <InlinePending active={busy} label="Änderungen werden übernommen" />
-          <CreateInvoiceButton
-            size="default"
-            preset={{
-              client: { id: item.clientId, name: item.clientName },
-              work: { kind: 'service_case', id: item.id },
-            }}
-          />
-          <Button type="button" onClick={onEdit} disabled={isStale}>
-            <Pencil className="size-4" />
-            Bearbeiten
-          </Button>
-        </span>
-      </div>
-    </div>
-  );
+const invoice = lazyDialog(() =>
+  import('@/components/rechnungen/create-invoice-dialog').then((mod) => mod.PresetCreateInvoiceDialog),
+);
+
+function caseQuickActions(item: ServiceCaseItem, edit: RecordAction): RecordAction[] {
+  const links: RecordAction[] = [];
+  if (item.contactPhone) links.push({ ...callContact, href: phoneHref(item.contactPhone) });
+  if (item.routeAddress) links.push({ ...routeToSite, href: routeHref(item.routeAddress) });
+  return [...links, edit];
 }
 
 function ServiceCaseDocuments({
   item,
   documents,
   documentsLoadFailed,
+  isStale,
 }: {
+  isStale: boolean;
   item: ServiceCaseItem;
   documents: OrganizationDocument[];
   documentsLoadFailed: boolean;
@@ -132,17 +98,172 @@ function ServiceCaseDocuments({
   return documentsLoadFailed ? (
     <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
   ) : (
-    <ContextualDocumentsSection
-      title="Dokumente & Bilder"
-      description="Dokumente werden aus der zentralen Ablage verknüpft. Es entsteht keine Dateikopie."
-      documents={documents}
-      documentTarget={{ kind: 'service_case', serviceCaseId: item.id }}
-      contextLabel={item.caseNumber}
-      canUpload
-      canManage
-      keepUploadedDocumentsVisible
-    />
+    <CaseFiles>
+      <ContextualDocumentsSection
+        title={`Dokumente & Bilder (${documents.length})`}
+        emphasizeUpload={false}
+        description={caseDocumentNote}
+        documents={documents}
+        documentTarget={{ kind: 'service_case', serviceCaseId: item.id }}
+        contextLabel={item.caseNumber}
+        canUpload={!isStale}
+        canManage={!isStale}
+        keepUploadedDocumentsVisible
+      />
+    </CaseFiles>
   );
+}
+
+type CaseLive = ReturnType<typeof useServiceCaseDetailLive>;
+
+function caseFacts(item: ServiceCaseItem, isStale: boolean): NonNullable<RecordGroups['facts']> {
+  return [
+    {
+      id: 'kunde',
+      title: 'Kunde & Einsatzort',
+      state: { kind: 'ready', content: <ServiceCaseCustomer item={item} /> },
+    },
+    {
+      id: 'rechnung',
+      state: {
+        kind: 'ready',
+        content: <ServiceCaseBilling item={item} isStale={isStale} />,
+      },
+    },
+  ];
+}
+
+function caseSections(
+  workspace: ServiceCaseDetailWorkspace,
+  live: CaseLive,
+  relations: ReactElement,
+  files: ReactElement,
+): Pick<RecordGroups, 'main' | 'facts' | 'side' | 'history'> {
+  const item = workspace.serviceCase;
+  return {
+    main: [
+      {
+        id: 'aussage',
+        title: 'Ursprüngliche Kundenaussage',
+        stacked: true,
+        state: {
+          kind: 'ready',
+          content: (
+            <>
+              <ServiceCaseOrigin item={item} />
+              <WorkRequestEntriesSection kind="service_case" id={item.id} />
+            </>
+          ),
+        },
+      },
+      {
+        id: 'einschaetzung',
+        title: 'Einschätzung',
+        stacked: true,
+        state: { kind: 'ready', content: <ServiceCaseTriage item={item} /> },
+      },
+      {
+        id: 'auftrag',
+        title: 'Operativer Auftrag',
+        stacked: true,
+        state: { kind: 'ready', content: <ServiceCaseJob item={item} /> },
+      },
+      {
+        id: 'nachweise',
+        state: {
+          kind: 'ready',
+          content: (
+            <ServiceCaseEvidenceLink
+              serviceCase={item}
+              options={workspace.evidenceOptions}
+              isStale={live.isStale}
+              invalidate={live.invalidate}
+              refresh={live.refresh}
+            />
+          ),
+        },
+      },
+      { id: 'zusammenhaenge', state: { kind: 'ready', content: relations } },
+    ],
+    facts: caseFacts(item, live.isStale),
+    side: {
+      afterMain: [
+        {
+          id: 'anlagen',
+          title: 'Betroffene Anlagen',
+          state: { kind: 'ready', content: <ServiceCaseEquipment item={item} /> },
+        },
+      ],
+      afterFacts: [{ id: 'dokumente', state: { kind: 'ready', content: files } }],
+    },
+    history: [{ id: 'verlauf', state: { kind: 'ready', content: <ServiceCaseHistory item={item} /> } }],
+  };
+}
+
+function CaseFeedback({ live, item, busy }: { live: CaseLive; item: ServiceCaseItem; busy: boolean }) {
+  return (
+    <>
+      <p className="text-action text-muted-foreground">
+        {item.intakeType === 'request' ? 'Aus Anfrage übernommen' : 'Direkt erfasst'} · Aktualisiert{' '}
+        {formatBerlinDateTime(item.updatedAt)}{' '}
+        <InlinePending active={busy} label="Änderungen werden übernommen" />
+      </p>
+      {live.isStale && (
+        <SectionError title="Der Servicefall konnte nicht aktualisiert werden" onRetry={live.replace}>
+          Angezeigt wird der letzte bekannte Stand.
+        </SectionError>
+      )}
+    </>
+  );
+}
+
+type CaseDialog = 'edit' | 'relations' | 'follow-up' | 'invoice';
+
+function caseTools(
+  workspace: ServiceCaseDetailWorkspace,
+  live: CaseLive,
+  setDialog: (dialog: CaseDialog) => void,
+  busy: boolean,
+  waiting: boolean,
+) {
+  const stale = live.isStale;
+  const item = workspace.serviceCase;
+  const edit = { ...editCase, onClick: () => setDialog('edit'), disabled: stale };
+  return {
+    badges: (
+      <>
+        <StatusPill domain="serviceCase" state={item.status}>
+          {SERVICE_CASE_STATUS_LABELS[item.status]}
+        </StatusPill>
+        <span>{SERVICE_CASE_URGENCY_LABELS[item.urgency]}</span>
+      </>
+    ),
+    customer: item.clientName,
+    address: item.siteAddress,
+    feedback: <CaseFeedback live={live} item={item} busy={busy} />,
+    action: edit,
+    quick: caseQuickActions(item, edit),
+    menu: [
+      {
+        id: 'rechnung',
+        label: 'Rechnung erstellen',
+        icon: ReceiptText,
+        preload: invoice.preload,
+        pending: waiting,
+        onClick: () => setDialog('invoice'),
+        disabled: stale,
+      },
+    ],
+    next: {
+      title: 'Nächster Schritt',
+      detail: 'Plane eine Büro-, Gewährleistungs- oder Kundenrückfrage als bestehende Nachfassaktion.',
+      action: {
+        ...planFollowUp,
+        onClick: () => setDialog('follow-up'),
+        disabled: stale || !workspace.followUpOwners.length,
+      },
+    },
+  };
 }
 
 export function ServiceCaseDetailContent({
@@ -154,9 +275,8 @@ export function ServiceCaseDetailContent({
   documents: OrganizationDocument[];
   documentsLoadFailed: boolean;
 }): ReactElement {
-  const [editOpen, setEditOpen] = useState(false);
-  const [relationOpen, setRelationOpen] = useState(false);
-  const [followUpOpen, setFollowUpOpen] = useState(false);
+  const [dialog, setDialog] = useState<CaseDialog | null>(null);
+  const close = () => setDialog(null);
   const live = useServiceCaseDetailLive(initial);
   const workspace = live.data ?? initial;
   const item = workspace.serviceCase;
@@ -164,64 +284,65 @@ export function ServiceCaseDetailContent({
   // shows the indicator until the live read lands.
   const settling = useBusyIds<'case' | 'relations'>();
   const settleOn = (section: 'case' | 'relations') => () => void settling.run(section, live.refresh);
+
+  const tools = caseTools(
+    workspace,
+    live,
+    setDialog,
+    settling.isBusy('case'),
+    invoice.useWaiting(dialog === 'invoice'),
+  );
+  const relations = (
+    <ServiceCaseRelationsSection
+      item={item}
+      isStale={live.isStale}
+      busy={settling.isBusy('relations')}
+      onLinkClick={() => setDialog('relations')}
+    />
+  );
+  const files = (
+    <ServiceCaseDocuments
+      item={item}
+      documents={documents}
+      documentsLoadFailed={documentsLoadFailed}
+      isStale={live.isStale}
+    />
+  );
   return (
-    <div className="space-y-6">
-      {live.isStale && (
-        <SectionError title="Der Servicefall konnte nicht aktualisiert werden" onRetry={live.replace}>
-          Angezeigt wird der letzte bekannte Stand.
-        </SectionError>
-      )}
-      <ServiceCaseDetailHeader
-        item={item}
-        busy={settling.isBusy('case')}
-        isStale={live.isStale}
-        onEdit={() => setEditOpen(true)}
+    <>
+      <RecordPage
+        back={casePath.back}
+        crumbs={casePath.crumbs}
+        variant="standard"
+        number={item.caseNumber}
+        state={{
+          kind: 'ready',
+          title: item.summary,
+          ...tools,
+          ...caseSections(workspace, live, relations, files),
+        }}
       />
-      <DetailColumns layout="main-and-aside">
-        <div className="min-w-0 space-y-6">
-          <ServiceCaseOriginSection item={item} />
-          <WorkRequestEntriesSection kind="service_case" id={item.id} />
-          <ServiceCaseTriageSection item={item} />
-          <ServiceCaseDocuments item={item} documents={documents} documentsLoadFailed={documentsLoadFailed} />
-          <ServiceCaseEvidenceLink
-            serviceCase={item}
-            options={workspace.evidenceOptions}
-            isStale={live.isStale}
-            invalidate={live.invalidate}
-            refresh={live.refresh}
-          />
-          <ServiceCaseRelationsSection
-            workspace={workspace}
-            isStale={live.isStale}
-            busy={settling.isBusy('relations')}
-            onLinkClick={() => setRelationOpen(true)}
-          />
-          <ServiceCaseHistorySection item={item} />
-        </div>
-        <ServiceCaseDetailSidebar
-          workspace={workspace}
-          isStale={live.isStale}
-          onFollowUpClick={() => setFollowUpOpen(true)}
-        />
-      </DetailColumns>
-      {editOpen && (
+      <invoice.Dialog
+        open={dialog === 'invoice'}
+        onOpenChange={close}
+        preset={{
+          client: { id: item.clientId, name: item.clientName },
+          work: { kind: 'service_case', id: item.id },
+        }}
+      />
+      {dialog === 'edit' && (
         <ServiceCaseFormDialog
           open
-          onOpenChange={setEditOpen}
+          onOpenChange={close}
           client={workspace.client}
           initial={item}
           onSaved={settleOn('case')}
         />
       )}
-      {relationOpen && (
-        <RelationDialog
-          open
-          onOpenChange={setRelationOpen}
-          workspace={workspace}
-          onSaved={settleOn('relations')}
-        />
+      {dialog === 'relations' && (
+        <RelationDialog open onOpenChange={close} workspace={workspace} onSaved={settleOn('relations')} />
       )}
-      {followUpOpen && <FollowUpDialog open onOpenChange={setFollowUpOpen} workspace={workspace} />}
-    </div>
+      {dialog === 'follow-up' && <FollowUpDialog open onOpenChange={close} workspace={workspace} />}
+    </>
   );
 }

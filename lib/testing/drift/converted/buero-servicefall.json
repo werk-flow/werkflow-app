@@ -1,0 +1,15 @@
+{
+  "screens": ["buero-servicefall"],
+  "files": [
+    "app/(app)/service/faelle/[caseNumber]/page.tsx",
+    "app/(app)/service/faelle/[caseNumber]/loading.tsx",
+    "components/service/service-case-detail-content.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": { "rows": ["header", "quick", "main", "facts"], "inside": { "main": ["next"] } },
+    "1280": { "rows": ["header", ["facts", "main"]], "inside": { "main": ["next"] } },
+    "1920": { "rows": ["header", ["facts", "main", "side"]], "inside": { "main": ["next"] } }
+  },
+  "note": "The next step stands inside the work. At 1920 px the equipment and documents take a column of their own."
+}

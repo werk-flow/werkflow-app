@@ -66,7 +66,7 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/service/faelle/[caseNumber]',
     pages: ['components/service/service-case-detail-content.tsx'],
-    skeleton: 'components/loading-states/service-cases-page-skeleton.tsx',
+    skeleton: 'components/loading-states/service-case-detail-skeleton.tsx',
   },
   {
     route: '/service/anlagen/[equipmentNumber]',

@@ -128,3 +128,67 @@ for (const [call, error] of refusals) {
     `${call[0]}: not the caller's organization`,
   );
 }
+
+// A case can name a customer-wide contact or one at its own site.
+// The primary contact is never a substitute for that choice.
+const customer = { organization_id: ORGANIZATION_A, client_id: 'customer' };
+const site = { ...customer, id: 'site', name: 'Werk', street: 'Testweg 1', city: 'Kassel' };
+const chosen = {
+  ...customer,
+  id: 'chosen',
+  name: 'Leitung',
+  site_id: site.id,
+  phone: '01234',
+  is_active: true,
+};
+const caseRow = {
+  ...customer,
+  id: ownCaseId,
+  case_number: 'SF-0002',
+  site_id: site.id,
+  contact_id: chosen.id,
+};
+world.tables.clients = [{ organization_id: ORGANIZATION_A, id: customer.client_id, name: 'Testbetrieb' }];
+world.tables.client_sites = [site];
+world.tables.service_cases = [caseRow];
+
+async function readCaseContact(
+  overrides: Partial<Omit<typeof chosen, 'site_id'>> & { site_id?: string | null },
+) {
+  world.tables.client_contacts = [
+    { ...chosen, id: 'primary', phone: '99999', is_primary: true },
+    { ...chosen, ...overrides },
+  ];
+  const result = await getServiceCaseDetailByNumber(caseRow.case_number);
+  assert.ok(result.success, JSON.stringify(result));
+  return result.workspace.serviceCase;
+}
+
+signInAs(world, 'employee');
+assert.deepEqual(await getServiceCaseDetailByNumber(caseRow.case_number), {
+  success: false,
+  error: 'not_authorized',
+});
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  const item = await readCaseContact({});
+  assert.equal(item.contactPhone, chosen.phone, role);
+  assert.equal(item.routeAddress, 'Testweg 1, Kassel', role);
+  assert.equal((await readCaseContact({ site_id: null })).contactPhone, chosen.phone);
+  for (const mismatch of [
+    { organization_id: ORGANIZATION_B },
+    { client_id: foreignClientId },
+    { site_id: 'other' },
+    { is_active: false },
+    { phone: ' ' },
+    { id: 'other' },
+  ])
+    assert.equal((await readCaseContact(mismatch)).contactPhone, null, JSON.stringify(mismatch));
+}
+world.tables.client_sites = [{ ...site, street: ' ' }];
+assert.equal((await readCaseContact({})).routeAddress, null);
+world.tables.client_sites = [{ ...site, client_id: foreignClientId }];
+assert.deepEqual(await getServiceCaseDetailByNumber(caseRow.case_number), {
+  success: false,
+  error: 'service_case_load_failed',
+});

@@ -294,8 +294,6 @@
     "profiles"
   ],
   "components/service/service-case-detail-content.tsx::useServiceCaseDetailLive::read": [
-    "client_contacts",
-    "client_sites",
     "clients",
     "document_links",
     "documents",

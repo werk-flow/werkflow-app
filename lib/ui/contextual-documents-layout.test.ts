@@ -159,7 +159,7 @@ test('coverage and both service detail loading states compose the contextual ske
   for (const [file, owner] of [
     ['components/service/maintenance-coverage-documents-dialog.tsx', 'MaintenanceCoverageDocumentsDialog'],
     ['components/loading-states/equipment-page-skeleton.tsx', 'EquipmentDetailSkeleton'],
-    ['components/loading-states/service-cases-page-skeleton.tsx', 'ServiceCaseDetailSkeleton'],
+    ['components/loading-states/service-case-detail-skeleton.tsx', 'ServiceCaseDetailSkeleton'],
   ] as const)
     expect(componentUses(syntaxFor(file), owner, 'ContextualDocumentsSkeleton')).toBe(true);
 });

@@ -449,7 +449,7 @@ async function loadFollowUpOwnerOptions(
 function readServiceCaseDetailParts(context: ServiceManagerContext, row: ServiceCaseRow) {
   return Promise.all([
     hydrateListItems(context.admin, context.organizationId, [row]),
-    loadClientOption(context.admin, context.organizationId, row.client_id),
+    readClientOptionRows(context.admin, context.organizationId, row.client_id),
     readCompleteRows(
       (from, to) =>
         context.admin
@@ -468,7 +468,8 @@ function readServiceCaseDetailParts(context: ServiceManagerContext, row: Service
     row.contact_id
       ? context.admin
           .from('client_contacts')
-          .select('name')
+          .select('name, phone, site_id, is_active')
+          .eq('client_id', row.client_id)
           .eq('id', row.contact_id)
           .eq('organization_id', context.organizationId)
           .maybeSingle()
@@ -526,22 +527,32 @@ export async function getServiceCaseDetailByNumber(rawCaseNumber: string): Promi
   if (!row) return { success: false, error: 'service_case_not_found' };
 
   try {
-    const [listItems, client, eventsResult, relations, evidence, documents, contactResult, followUpOwners] =
+    const [listItems, options, eventsResult, relations, evidence, documents, contactResult, followUpOwners] =
       await readServiceCaseDetailParts(context, row);
-    if (!listItems[0] || eventsResult.error || contactResult.error) {
+    const site = options.sites.find((candidate) => candidate.id === row.site_id);
+    if (!site || !listItems[0] || eventsResult.error || contactResult.error) {
       logReadFailure('getServiceCaseDetailByNumber: detail read failed', {
-        hydrated: Boolean(listItems[0]),
+        hydrated: Boolean(site && listItems[0]),
         events: eventsResult.error?.code,
         contact: contactResult.error?.code,
       });
       return { success: false, error: 'service_case_load_failed' };
     }
     const events = await loadServiceCaseEvents(context.admin, eventsResult.data);
-    const contactName = contactResult.data?.name ?? null;
+    const contact = contactResult.data;
+    const phone =
+      contact?.is_active && (contact.site_id === null || contact.site_id === site.id)
+        ? contact.phone?.trim()
+        : null;
     const serviceCase: ServiceCaseDetail = {
       ...listItems[0],
       contactId: row.contact_id,
-      contactName,
+      contactName: contact?.name ?? null,
+      contactPhone: phone && /\d/.test(phone) ? phone : null,
+      routeAddress:
+        site.street?.trim() && (site.city?.trim() || site.postal_code?.trim())
+          ? formatSiteRowAddress(site)
+          : null,
       originalStatement: row.original_statement,
       originalDetails: row.original_details,
       accessInstructions: row.access_instructions,
@@ -564,7 +575,7 @@ export async function getServiceCaseDetailByNumber(rawCaseNumber: string): Promi
       workspace: {
         serviceCase,
         currentActorId: context.actorId,
-        client,
+        client: toClientOption(options),
         evidenceOptions,
         followUpOwners,
       },

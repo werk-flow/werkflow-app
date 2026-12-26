@@ -1,22 +1,22 @@
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { cn } from '@/lib/utils';
 import Link from 'next/link';
-import type { ReactElement } from 'react';
-import { CalendarClock, ExternalLink, History, LinkIcon, MapPin, Wrench } from 'lucide-react';
+import { ExternalLink, History, LinkIcon, MapPin, Phone, Wrench } from 'lucide-react';
 
+import { WorkBillingPartiesSection } from '@/components/auftraege/shared/work-billing-parties-loaders';
+import { FormPair } from '@/components/shared/form-pair';
+import { RecordRow } from '@/components/shared/record-rows';
+import { Section } from '@/components/shared/section';
+import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow } from '@/components/ui/list-row';
+import { TextLink } from '@/components/ui/text-link';
 import {
   SERVICE_CASE_CHARGE_CONTEXT_LABELS,
   SERVICE_CASE_RELATION_LABELS,
   type ServiceCaseDetail,
-  type ServiceCaseDetailWorkspace,
 } from '@/lib/service-cases/types';
+import { phoneHref, routeHref } from '@/lib/ui/contact-links';
 import { formatBerlinDateTime } from '@/lib/utils';
-import { Fact } from './fact';
-import { WorkBillingPartiesSection } from '@/components/auftraege/shared/work-billing-parties-loaders';
 
 const EVENT_LABELS: Readonly<Record<ServiceCaseDetail['events'][number]['eventType'], string>> = {
   created: 'Servicefall erfasst',
@@ -31,255 +31,211 @@ const EVENT_LABELS: Readonly<Record<ServiceCaseDetail['events'][number]['eventTy
   document_unlinked: 'Dokumentverknüpfung entfernt',
 };
 
-export function ServiceCaseOriginSection({ item }: { item: ServiceCaseDetail }): ReactElement {
+type CaseProps = { item: ServiceCaseDetail };
+
+export function ServiceCaseOrigin({ item }: CaseProps) {
   return (
-    <section className="rounded-lg border p-4">
-      <h2 className="text-base font-semibold">Ursprüngliche Kundenaussage</h2>
-      <blockquote className="mt-3 whitespace-pre-wrap border-l-2 border-input pl-3 text-sm">
-        {item.originalStatement}
-      </blockquote>
+    <>
+      <blockquote className="whitespace-pre-wrap">{item.originalStatement}</blockquote>
       {item.originalDetails && (
-        <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">{item.originalDetails}</p>
+        <p className="whitespace-pre-wrap text-muted-foreground">{item.originalDetails}</p>
       )}
       {item.sourceRequestId && (
-        <Link
-          href={`/anfragen/${item.sourceRequestId}`}
-          className={cn(
-            'mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary-text hover:underline',
-            PRESS_FEEDBACK_CLASS,
-          )}
-        >
-          Ursprüngliche Anfrage öffnen
-          <ExternalLink className="size-3" />
-        </Link>
+        <TextLink href={`/anfragen/${item.sourceRequestId}`}>
+          Ursprüngliche Anfrage öffnen <ExternalLink aria-hidden className="inline size-4" />
+        </TextLink>
       )}
-    </section>
+    </>
   );
 }
 
-export function ServiceCaseTriageSection({ item }: { item: ServiceCaseDetail }): ReactElement {
+function Assessment({ label, value }: { label: string; value: string | null }) {
   return (
-    <section className="rounded-lg border p-4">
-      <h2 className="text-base font-semibold">Einschätzung</h2>
-      <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-        <Fact
+    <dl>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="whitespace-pre-wrap">{value || 'Nicht erfasst'}</dd>
+    </dl>
+  );
+}
+
+export function ServiceCaseTriage({ item }: CaseProps) {
+  return (
+    <>
+      <FormPair>
+        <Assessment
           label="Vorläufiger Kostenkontext"
           value={SERVICE_CASE_CHARGE_CONTEXT_LABELS[item.chargeContext]}
-          keepLineBreaks
         />
-        <Fact label="Zugang und Hinweise vor Ort" value={item.accessInstructions} keepLineBreaks />
-        <Fact label="Interne Einschätzung" value={item.triageNote} className="sm:col-span-2" keepLineBreaks />
-        {item.resolutionNote && (
-          <Fact
-            label="Abschlussbegründung"
-            value={item.resolutionNote}
-            className="sm:col-span-2"
-            keepLineBreaks
-          />
-        )}
-      </dl>
-      <p className="mt-4 rounded-md bg-panel px-3 py-2 text-xs text-muted-foreground">
+        <Assessment label="Zugang und Hinweise vor Ort" value={item.accessInstructions} />
+      </FormPair>
+      <Assessment label="Interne Einschätzung" value={item.triageNote} />
+      {item.resolutionNote && <Assessment label="Abschlussbegründung" value={item.resolutionNote} />}
+      <p className="text-action text-muted-foreground">
         Diese Einordnung dient nur der Einsatzplanung. Sie ist keine rechtliche Gewährleistungs- oder
         endgültige Kostenentscheidung.
       </p>
-    </section>
+    </>
+  );
+}
+
+export function ServiceCaseJob({ item }: CaseProps) {
+  return item.jobId ? (
+    <TextLink href={`/auftraege/${encodeURIComponent(item.jobNumber ?? item.jobId)}`}>
+      {item.jobNumber ?? 'Auftrag öffnen'} <ExternalLink aria-hidden className="inline size-4" />
+    </TextLink>
+  ) : (
+    <>
+      <p className="text-muted-foreground">
+        Lege den Auftrag im bestehenden Auftragsbereich an und ordne ihn anschließend hier zu.
+      </p>
+      <Button asChild variant="outline">
+        <Link href="/auftraege/neu">Auftrag anlegen</Link>
+      </Button>
+    </>
   );
 }
 
 export function ServiceCaseRelationsSection({
-  workspace,
+  item,
   isStale,
   busy,
   onLinkClick,
-}: {
-  workspace: ServiceCaseDetailWorkspace;
+}: CaseProps & {
   isStale: boolean;
   busy: boolean;
   onLinkClick: () => void;
-}): ReactElement {
-  const item = workspace.serviceCase;
+}) {
   return (
-    <section className="rounded-lg border p-4" data-testid="service-case-relations">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">Zusammenhänge</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Duplikate und Folgefälle bleiben als eigene Vorgänge erhalten.
-          </p>
-        </div>
-        <span className="flex items-center gap-2">
-          <InlinePending active={busy} label="Änderungen werden übernommen" />
-          <Button type="button" variant="outline" size="sm" onClick={onLinkClick} disabled={isStale}>
-            <LinkIcon className="size-4" />
-            Verknüpfen
-          </Button>
-        </span>
-      </div>
-      {item.relations.length ? (
-        <div className="mt-3 space-y-2">
-          {item.relations.map((relation) => (
-            <ListRow key={relation.id} asChild interactive className="text-sm">
-              <Link href={`/service/faelle/${relation.relatedCaseNumber}`}>
-                <span className="min-w-0">
-                  <span className="block font-medium">
-                    {SERVICE_CASE_RELATION_LABELS[relation.relationType]} {relation.relatedCaseNumber}
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {relation.relatedSummary} · {relation.reason}
-                  </span>
-                </span>
-                <ExternalLink className="size-4 shrink-0" />
-              </Link>
-            </ListRow>
-          ))}
-        </div>
-      ) : (
-        <EmptyState
-          size="compact"
-          className="mt-3"
-          title="Noch keine verwandten Servicefälle."
-          reason="Dieser Fall steht für sich."
-          nextStep="Ist er ein Duplikat oder ein Folgefall, verbinde ihn über „Verknüpfen“."
-        />
-      )}
-    </section>
+    <div data-testid="service-case-relations">
+      <Section
+        title="Zusammenhänge"
+        note="Duplikate und Folgefälle bleiben als eigene Vorgänge erhalten."
+        action={{
+          label: 'Verknüpfen',
+          icon: LinkIcon,
+          outline: true,
+          onClick: onLinkClick,
+          disabled: isStale,
+          pending: busy,
+        }}
+        state={
+          item.relations.length
+            ? {
+                kind: 'ready',
+                content: (
+                  <div className="divide-y">
+                    {item.relations.map((relation) => (
+                      <ListRow key={relation.id} asChild interactive variant="record">
+                        <Link
+                          href={`/service/faelle/${encodeURIComponent(relation.relatedCaseNumber)}`}
+                          className="block"
+                        >
+                          <span className="font-semibold">
+                            {SERVICE_CASE_RELATION_LABELS[relation.relationType]} {relation.relatedCaseNumber}
+                          </span>{' '}
+                          <ExternalLink aria-hidden className="inline size-4" />
+                          <span className="block whitespace-pre-wrap text-action text-muted-foreground">
+                            {relation.relatedSummary} · {relation.reason}
+                          </span>
+                        </Link>
+                      </ListRow>
+                    ))}
+                  </div>
+                ),
+              }
+            : {
+                kind: 'empty',
+                empty: {
+                  size: 'compact',
+                  title: 'Noch keine verwandten Servicefälle.',
+                  reason: 'Dieser Fall steht für sich.',
+                  nextStep: 'Ist er ein Duplikat oder ein Folgefall, verbinde ihn über „Verknüpfen“.',
+                },
+              }
+        }
+      />
+    </div>
   );
 }
 
-export function ServiceCaseHistorySection({ item }: { item: ServiceCaseDetail }): ReactElement {
+export function ServiceCaseHistory({ item }: CaseProps) {
   return (
-    <section className="rounded-lg border p-4">
-      <div className="flex items-center gap-2">
-        <History className="size-4 text-muted-foreground" />
-        <h2 className="text-base font-semibold">Verlauf</h2>
-      </div>
-      <div className="mt-4 divide-y">
+    <>
+      <SectionTitle as="h2" icon={<History aria-hidden className="size-4" />} className="text-foreground">
+        Verlauf
+      </SectionTitle>
+      <div className="divide-y">
         {item.events.map((event) => (
-          <div key={event.id} className="py-3 first:pt-0 last:pb-0">
-            <div className="flex items-start justify-between gap-3">
-              <span className="text-sm font-medium">{EVENT_LABELS[event.eventType]}</span>
-              <time className="text-xs text-muted-foreground">{formatBerlinDateTime(event.recordedAt)}</time>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {event.actorName}
-              {event.reason ? ` · ${event.reason}` : ''}
-            </p>
-          </div>
+          <RecordRow key={event.id} kind="history" date={formatBerlinDateTime(event.recordedAt)}>
+            <span className="font-medium">{EVENT_LABELS[event.eventType]}</span> · {event.actorName}
+            {event.reason && (
+              <span className="block whitespace-pre-wrap text-muted-foreground">{event.reason}</span>
+            )}
+          </RecordRow>
         ))}
       </div>
-    </section>
+    </>
   );
 }
 
-type ServiceCaseSidebarItem = ServiceCaseDetailWorkspace['serviceCase'];
-
-function ServiceCaseEquipmentCard({ item }: { item: ServiceCaseSidebarItem }): ReactElement {
-  return (
-    <section className="rounded-lg border p-4">
-      <h2 className="text-base font-semibold">Betroffene Anlagen</h2>
-      {item.equipment.length ? (
-        <div className="mt-3 space-y-2">
-          {item.equipment.map((equipment) => (
-            <ListRow key={equipment.id} asChild interactive className="text-sm">
-              <Link href={`/service/anlagen/${equipment.equipmentNumber}`}>
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{equipment.name}</span>
-                  <span className="text-xs text-muted-foreground">{equipment.equipmentNumber}</span>
-                </span>
-                <Wrench className="size-4 shrink-0" />
-              </Link>
-            </ListRow>
-          ))}
-        </div>
-      ) : (
-        <EmptyState
-          size="compact"
-          className="mt-2"
-          title="Noch keine Anlage zugeordnet."
-          reason="Beim Erfassen wurde keine Anlage gewählt."
-          nextStep="Ordne sie über „Bearbeiten“ zu, damit der Verlauf der Anlage vollständig bleibt."
-        />
-      )}
-    </section>
-  );
-}
-
-/** The linked job, or the way to create one in the job area. */
-function ServiceCaseJobCard({ item }: { item: ServiceCaseSidebarItem }): ReactElement {
-  return (
-    <section className="rounded-lg border p-4">
-      <h2 className="text-base font-semibold">Operativer Auftrag</h2>
-      {item.jobId ? (
-        <Button asChild variant="outline" className="mt-3 w-full">
-          <Link href={`/auftraege/${encodeURIComponent(item.jobNumber ?? item.jobId)}`}>
-            {item.jobNumber ?? 'Auftrag öffnen'}
-            <ExternalLink className="size-4" />
+export function ServiceCaseEquipment({ item }: CaseProps) {
+  return item.equipment.length ? (
+    <div className="divide-y">
+      {item.equipment.map((equipment) => (
+        <ListRow key={equipment.id} asChild interactive variant="record">
+          <Link href={`/service/anlagen/${encodeURIComponent(equipment.equipmentNumber)}`} className="block">
+            <Wrench aria-hidden className="inline size-4" /> {equipment.name}
+            <span className="block text-xs text-muted-foreground">{equipment.equipmentNumber}</span>
           </Link>
-        </Button>
-      ) : (
-        <>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Lege den Auftrag im bestehenden Auftragsbereich an und ordne ihn anschließend hier zu.
-          </p>
-          <Button asChild variant="outline" className="mt-3 w-full">
-            <Link href="/auftraege/neu">Auftrag anlegen</Link>
-          </Button>
-        </>
-      )}
-    </section>
+        </ListRow>
+      ))}
+    </div>
+  ) : (
+    <EmptyState
+      size="compact"
+      title="Noch keine Anlage zugeordnet."
+      reason="Beim Erfassen wurde keine Anlage gewählt."
+      nextStep="Ordne sie über „Bearbeiten“ zu, damit der Verlauf der Anlage vollständig bleibt."
+    />
   );
 }
 
-export function ServiceCaseDetailSidebar({
-  workspace,
-  isStale,
-  onFollowUpClick,
-}: {
-  workspace: ServiceCaseDetailWorkspace;
-  isStale: boolean;
-  onFollowUpClick: () => void;
-}): ReactElement {
-  const item = workspace.serviceCase;
+export function ServiceCaseCustomer({ item }: CaseProps) {
   return (
-    <div className="min-w-0 space-y-4">
-      <section className="rounded-lg border p-4">
-        <h2 className="text-base font-semibold">Kunde & Einsatzort</h2>
-        <Link
-          href={`/kunden/${item.clientId}`}
-          className={cn('mt-3 block font-medium text-primary-text hover:underline', PRESS_FEEDBACK_CLASS)}
-        >
-          {item.clientName}
-        </Link>
-        <p className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
-          <MapPin className="mt-0.5 size-4 shrink-0" />
-          <span>
-            {item.siteName}
-            <br />
-            {item.siteAddress}
-          </span>
-        </p>
-        {item.contactName && <p className="mt-2 text-sm">Ansprechpartner: {item.contactName}</p>}
-      </section>
-      <WorkBillingPartiesSection kind="service_case" id={item.id} workClientId={item.clientId} />
-      <ServiceCaseEquipmentCard item={item} />
-      <ServiceCaseJobCard item={item} />
-      <section className="rounded-lg border p-4" data-testid="service-case-follow-up">
-        <h2 className="text-base font-semibold">Nächster Schritt</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Plane eine Büro-, Gewährleistungs- oder Kundenrückfrage als bestehende Nachfassaktion.
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          className="mt-3 w-full"
-          onClick={onFollowUpClick}
-          // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: no person can own a follow-up
-          disabled={isStale || workspace.followUpOwners.length === 0}
-        >
-          <CalendarClock className="size-4" />
-          Nachfassaktion anlegen
-        </Button>
-      </section>
+    <>
+      <TextLink className="font-semibold" href={`/kunden/${item.clientId}`}>
+        {item.clientName}
+      </TextLink>
+      <p>
+        <MapPin aria-hidden className="inline size-4" /> {item.siteName}
+        <br />
+        {item.routeAddress ? (
+          <TextLink href={routeHref(item.routeAddress)}>{item.siteAddress}</TextLink>
+        ) : (
+          item.siteAddress
+        )}
+      </p>
+      {item.contactName && <p>Ansprechpartner: {item.contactName}</p>}
+      {item.contactPhone && (
+        <TextLink href={phoneHref(item.contactPhone)}>
+          <Phone aria-hidden className="inline size-4" /> {item.contactPhone}
+        </TextLink>
+      )}
+    </>
+  );
+}
+
+// At desktop widths a case keeps the parties in the narrow facts column.
+// Keep the independent read, edit dialog and full earlier-version history.
+export function ServiceCaseBilling({ item, isStale }: CaseProps & { isStale: boolean }) {
+  return (
+    <div inert={isStale}>
+      <WorkBillingPartiesSection
+        kind="service_case"
+        id={item.id}
+        workClientId={item.clientId}
+        className="[&>section]:border-0 [&>section]:p-0 [&>section>dl]:grid-cols-1 [&>section>div]:flex-wrap"
+      />
     </div>
   );
 }
