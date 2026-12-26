@@ -20,19 +20,20 @@ const CLOCK_SKEW_TOLERANCE_MS = 5 * 60_000;
 
 const newestAcceptedTime = () => Date.now() + CLOCK_SKEW_TOLERANCE_MS;
 
+export function keepsRecordedTime(before: readonly TimeCorrectionFact[], fact: TimeCorrectionFact): boolean {
+  return before.some(
+    ({ entryType, timestamp }) =>
+      entryType === fact.entryType && Date.parse(timestamp) === Date.parse(fact.timestamp),
+  );
+}
+
 /** Whether a correction sets a time that is still to come. A recorded one that it only keeps is no such time. */
 export function setsFutureTime(
   before: readonly TimeCorrectionFact[],
   proposed: readonly TimeCorrectionFact[],
 ): boolean {
   const newest = newestAcceptedTime();
-  return proposed.some(
-    ({ entryType, timestamp }) =>
-      Date.parse(timestamp) > newest &&
-      !before.some(
-        (fact) => fact.entryType === entryType && Date.parse(fact.timestamp) === Date.parse(timestamp),
-      ),
-  );
+  return proposed.some((fact) => Date.parse(fact.timestamp) > newest && !keepsRecordedTime(before, fact));
 }
 
 type RecordedTime = {

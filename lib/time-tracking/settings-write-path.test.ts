@@ -31,6 +31,8 @@ let stored: StoredSettings;
 let organizationAdminId: string;
 let settingsReadError: { code: string; message: string } | null;
 let rpcError: { code: string; message: string } | null;
+let liveSessions: Record<string, unknown>[];
+let liveBreaks: Record<string, unknown>[];
 let todayRows: Record<string, unknown>[];
 let rpcCalls: RpcCall[];
 let invalidatedTags: string[];
@@ -75,7 +77,10 @@ const admin = {
       single: async () => result(),
       maybeSingle: async () => result(),
       then: (resolve: (value: { data: unknown[]; error: null }) => void) => {
-        if (table === 'organization_members') resolve({ data: [{ user_id: 'worker' }], error: null });
+        if (table === 'organization_members')
+          resolve({ data: [{ user_id: 'worker' }, { user_id: 'live' }], error: null });
+        else if (table === 'time_sessions') resolve({ data: liveSessions, error: null });
+        else if (table === 'time_segments') resolve({ data: liveBreaks, error: null });
         else if (table === 'time_entries') resolve({ data: todayRows, error: null });
         else resolve({ data: [], error: null });
       },
@@ -158,6 +163,8 @@ if (ISOLATED) {
     organizationAdminId = 'owner';
     settingsReadError = null;
     rpcError = null;
+    liveSessions = [];
+    liveBreaks = [];
     todayRows = [];
     rpcCalls = [];
     invalidatedTags = [];
@@ -210,7 +217,20 @@ if (ISOLATED) {
     expect(invalidatedTags).toEqual([]);
   });
 
-  test('the open break of a member ends in the same call, named by its start entry', async () => {
+  test("a rule change ends today's open legacy break and leaves another member's live break running", async () => {
+    liveSessions = [
+      { id: 'session', user_id: 'live', organization_id: 'org', status: 'open', ended_at: null },
+    ];
+    liveBreaks = [
+      {
+        id: 'segment',
+        session_id: 'session',
+        organization_id: 'org',
+        kind: 'break',
+        started_at: NOW.toISOString(),
+        ended_at: null,
+      },
+    ];
     todayRows = [
       todayEntry('entry-1', 'clock_in', 2, 'job-1'),
       todayEntry('entry-2', 'break_start', 1, null),

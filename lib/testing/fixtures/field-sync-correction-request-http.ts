@@ -15,7 +15,7 @@
 // time_correction_request_claim.sql) is modeled here: one actor and one
 // submitted request per operation id, else `attempt_changed`.
 import assert from 'node:assert/strict';
-import { mock } from 'bun:test';
+import { mock, setSystemTime } from 'bun:test';
 import { z } from '@/lib/zod';
 import { canonicalize } from '@/lib/format/canonical-json';
 import { ownTimeSchema } from '@werkflow/contracts/own-time';
@@ -216,6 +216,7 @@ const invalid = { outcome: 'rejected', code: 'invalid' };
 // server's organization and user, the envelope's operation id and the
 // submitted content, which the claim compares on a resend.
 signInAs(world, 'employee');
+setSystemTime(new Date(sentAt));
 const filedDay = operation();
 assert.deepEqual(await send(bearerRequest({ operations: [filedDay] })), {
   operationId: filedDay.operationId,
@@ -237,6 +238,8 @@ assert.ok(
   'the request carries its key',
 );
 
+// The filed operation still replays after its times have aged out of a new request.
+setSystemTime(new Date('2036-10-20T08:00:00Z'));
 // A resend after a lost answer is replayed, through either authentication and
 // whatever its send time; the same operation id with other content is no resend.
 assert.deepEqual(
@@ -253,7 +256,14 @@ assert.deepEqual(
   ),
   { operationId: filedDay.operationId, outcome: 'rejected', code: 'idempotency_conflict' },
 );
-assert.equal(filed, 1, 'a resend filed a second request');
+const tooOld = operation();
+assert.deepEqual(
+  await send(bearerRequest({ operations: [tooOld] })),
+  { operationId: tooOld.operationId, ...invalid },
+  'a new correction cannot set time more than ten years back',
+);
+assert.equal(filed, 1, 'a resend or an out-of-range correction filed a second request');
+setSystemTime(new Date(sentAt));
 
 // The web's Server Action and the kind file the same request for the same
 // input: one core, so every argument but the operation id is the same. A web
