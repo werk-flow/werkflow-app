@@ -76,8 +76,7 @@ function dayViewMinutes(segments: readonly TimeSegmentFact[], dateIso: string): 
           sum + (to === null ? Number.NaN : (Date.parse(to) - Date.parse(from)) / MINUTE_MS),
         0,
       );
-  // A block that ends the day ends at its last millisecond.
-  return { work: Math.round(minutes('work')), break: Math.round(minutes('break')) };
+  return { work: minutes('work'), break: minutes('break') };
 }
 
 function weekMinutes(segments: readonly TimeSegmentFact[], dateIso: string): Minutes {

@@ -127,6 +127,21 @@ describe('a block that ends at midnight', () => {
     ]);
   });
 
+  test('ends with a break and its clock-out there, and a break of the next day starts its own block', () => {
+    const blocks = calculateCalendarWorkBlocks([
+      entry('in', 'clock_in', '2026-09-17T18:00:00.000Z'),
+      { ...entry('pause', 'break_start', '2026-09-17T21:30:00.000Z'), activityKind: 'break' },
+      { ...entry('resume', 'break_end', MIDNIGHT), activityKind: 'break' },
+      { ...entry('out', 'clock_out', MIDNIGHT), activityKind: 'break' },
+      { ...entry('next-in', 'clock_in', MIDNIGHT), activityKind: 'break' },
+      { ...entry('next-out', 'clock_out', '2026-09-17T22:30:00.000Z'), activityKind: 'break' },
+    ]);
+    expect(blocks.map(({ sourceEntries }) => sourceEntries.map((source) => source.id))).toEqual([
+      ['in', 'pause', 'resume', 'out'],
+      ['next-in', 'next-out'],
+    ]);
+  });
+
   test('ends with a changed break that lasts until then without a clock-out', () => {
     const blocks = calculateCalendarWorkBlocks([
       { ...entry('in', 'clock_in', '2026-09-17T18:00:00.000Z'), activityKind: 'break' },
