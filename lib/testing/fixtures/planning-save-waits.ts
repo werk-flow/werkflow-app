@@ -273,7 +273,8 @@ const entry = {
 const create = (changes: Row = {}) => createPlanningEntry({ ...entry, ...changes });
 const reschedule = (changes: Parameters<typeof reschedulePlanningSeries>[2] = {}, visitId = seriesVisit) =>
   reschedulePlanningSeries(visitId, 'series', { plannedTime: '11:00', ...changes });
-const cancel = (visitId = visit) => setPlanningOccurrenceStatus(visitId, 'cancelled', 'Termin entfällt');
+const cancel = (visitId = visit, shownVersion?: number) =>
+  setPlanningOccurrenceStatus(visitId, 'cancelled', 'Termin entfällt', shownVersion);
 
 const withChanged = (table: string, changes: Row, match: (row: Row) => boolean) => () => {
   for (const row of world.tables[table] ?? []) if (match(row)) Object.assign(row, changes);
@@ -573,11 +574,75 @@ assert.deepEqual(
   [ORGANIZATION_A, CALLER_ID, 3, 'Notdienst bestätigt'],
 );
 
+// The write names the people the save read, also when it selects others: a team edit changes them without a
+// new version. A visit without people names nobody, which is not the same as leaving them out.
+const expectedPeople = async (action: () => Promise<{ success: boolean }>, change?: () => void) => {
+  const { answer, writes } = await run(action, change);
+  assert.equal(answer.success, true);
+  const args = writes[0]?.args;
+  const saved = args?.p_series ?? args?.p_occurrence;
+  assert.ok(typeof saved === 'object' && saved !== null && 'expectedEmployeeRecordIds' in saved);
+  return saved.expectedEmployeeRecordIds;
+};
+const saves: ((
+  changes?: Parameters<typeof updatePlanningCalendarEntry>[1],
+) => Promise<{ success: boolean }>)[] = [move, reschedule];
+const nobody = () => {
+  world.tables.planning_occurrence_assignments = [];
+};
+for (const save of saves) {
+  assert.deepEqual(await expectedPeople(() => save()), [erik, mehmet]);
+  assert.deepEqual(await expectedPeople(() => save({ selectedEmployeeRecordIds: [erik] })), [erik, mehmet]);
+  assert.deepEqual(await expectedPeople(() => save(), nobody), []);
+}
+
 // The write refuses a visit that changed after it was read.
-const stale = await run(
-  () => move(),
+for (const save of saves) {
+  const stale = await run(
+    () => save(),
+    () => {
+      world.rpc = () => ({ data: null, error: { message: 'stale_planning_occurrence' } });
+    },
+  );
+  assert.deepEqual(stale.answer, { success: false, error: 'stale_occurrence' });
+}
+
+// A form or a card names the visit it showed. A visit that changed after that is refused before any warning and
+// before the write; the people count too, because a team edit leaves the version.
+const shown = { version: 3, employeeRecordIds: [erik, mehmet] };
+const newerVersion = withChanged('planning_occurrences', { version: 4 }, () => true);
+const longerThanCapacity = { estimatedDurationMinutes: 600 };
+for (const save of saves) {
+  await refused(
+    'a visit moved meanwhile',
+    () => save({ ...longerThanCapacity, shown }),
+    'stale_occurrence',
+    () => newerVersion(),
+  );
+  await refused(
+    'a visit whose people changed meanwhile',
+    () => save({ ...longerThanCapacity, shown: { ...shown, employeeRecordIds: [erik] } }),
+    'stale_occurrence',
+  );
+  await refused(
+    'a visit that lost its people meanwhile',
+    () => save({ selectedEmployeeRecordIds: [erik], shown }),
+    'stale_occurrence',
+    nobody,
+  );
+}
+// A visit nobody else touched saves in one step and costs no further wait or request.
+const untouched = { shown: { version: 3, employeeRecordIds: [mehmet, erik] } };
+await savesIn('a move of the visit as shown', () => move(untouched), { waits: 6, requests: 18 });
+await savesIn('a series as shown', () => reschedule(untouched), { waits: 7, requests: 21 });
+
+// A cancellation compares the version alone: a change of the people does not stop it.
+await refused('a cancelled visit moved meanwhile', () => cancel(visit, 3), 'stale_occurrence', newerVersion);
+await savesIn('a cancellation of the visit as shown', () => cancel(visit, 3), { waits: 3, requests: 3 });
+const staleCancel = await run(
+  () => cancel(visit, 3),
   () => {
     world.rpc = () => ({ data: null, error: { message: 'stale_planning_occurrence' } });
   },
 );
-assert.deepEqual(stale.answer, { success: false, error: 'stale_occurrence' });
+assert.deepEqual(staleCancel.answer, { success: false, error: 'stale_occurrence' });

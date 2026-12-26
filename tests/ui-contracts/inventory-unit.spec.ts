@@ -38,6 +38,55 @@ test('only an article with a unit outside the list shows „Einheit prüfen“, 
   }
 });
 
+test('a failed refresh keeps the open article dialog with its entries and the last list', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  const answer = (read: Parameters<Window['uiContractAnswerInventoryRead']>[0]) =>
+    page.evaluate((next) => window.uiContractAnswerInventoryRead(next), read);
+  // The open dialog hides the page behind it from assistive technology.
+  const stale = page.getByRole('status', { includeHidden: true }).filter({ hasText: 'nicht aktualisiert' });
+  const article = page.getByRole('row', { name: new RegExp(LISTED) });
+  await page.getByRole('button', { name: 'Artikel anlegen', exact: true }).click();
+  const name = page.getByRole('dialog', { name: 'Artikel anlegen' }).getByRole('textbox', { name: /^Name/ });
+  await name.fill('Edelstahlbogen 22 mm');
+
+  await answer('failed');
+  await expect(stale).toHaveCount(1);
+  await expect(name).toHaveValue('Edelstahlbogen 22 mm');
+  await answer('loaded');
+  await expect(stale).toHaveCount(0);
+  await expect(name).toHaveValue('Edelstahlbogen 22 mm');
+  await page.keyboard.press('Escape');
+
+  // Another query's failed read shows no articles of the query before.
+  await expect(article).toBeVisible();
+  await answer('other-query-failed');
+  await expect(page.getByRole('alert')).toContainText('Das Inventar konnte nicht geladen werden');
+  await expect(article).toHaveCount(0);
+});
+
+test('the retry of a failed refresh stays busy until its read answers', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  const answer = (read: Parameters<Window['uiContractAnswerInventoryRead']>[0]) =>
+    page.evaluate((next) => window.uiContractAnswerInventoryRead(next), read);
+  const stale = page.getByRole('status').filter({ hasText: 'nicht aktualisiert' });
+  const retry = stale.getByRole('button', { name: /Erneut versuchen/ });
+  await answer('failed');
+  for (const next of ['failed', 'loaded'] as const) {
+    await retry.click();
+    // The click's own frame is busy in any case; the frames after it show whether the read is followed.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    expect(await retry.isDisabled()).toBe(true);
+    await answer(next);
+    if (next === 'failed') await expect(retry).toBeEnabled();
+    else await expect(stale).toHaveCount(0);
+  }
+});
+
 test('the chosen stock direction changes the effect and Enter saves only the corrected quantity', async ({
   page,
 }) => {

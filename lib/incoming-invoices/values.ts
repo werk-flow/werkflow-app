@@ -57,6 +57,12 @@ export function elementText(element: XmlElement | null, field: string): string |
   return statedText(element.text, field);
 }
 
+/** Whether an amount that WerkFlow does not keep says anything: neither blank nor zero, and never a refusal. */
+export function isStatedAmount(element: XmlElement): boolean {
+  if (element.hasChildren) return true;
+  return NOT_BLANK.test(element.text) && parseIdsDecimal(element.text)?.coefficient !== BigInt(0);
+}
+
 function decimalOf(element: XmlElement | null, field: string): IdsDecimal | null {
   const text = elementText(element, field);
   return text === null ? null : (parseIdsDecimal(text) ?? unreadable(field));

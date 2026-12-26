@@ -1,7 +1,7 @@
 'use client';
 
 import { useMountedWallClockTick } from '@/hooks/use-wall-clock-tick';
-import { isCallbackOverdue, type ClientRequest } from '@/lib/requests/types';
+import { isCallbackOverdue, isRequestOpen, type ClientRequest } from '@/lib/requests/types';
 
 type CallbackFacts = Pick<ClientRequest, 'status' | 'callbackDueAt'>;
 
@@ -14,10 +14,7 @@ type CallbackFacts = Pick<ClientRequest, 'status' | 'callbackDueAt'>;
 export function useCallbackOverdue(
   requests: readonly CallbackFacts[],
 ): (request: CallbackFacts, readOverdue: boolean) => boolean {
-  const hasPromise = requests.some(
-    (request) =>
-      (request.status === 'offen' || request.status === 'in_klaerung') && request.callbackDueAt !== null,
-  );
+  const hasPromise = requests.some((request) => isRequestOpen(request) && request.callbackDueAt !== null);
   const now = useMountedWallClockTick(60_000, hasPromise);
   return (request, readOverdue) => (now === null ? readOverdue : isCallbackOverdue(request, new Date(now)));
 }

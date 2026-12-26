@@ -774,21 +774,24 @@ test(
   async ({ page }) => {
     const section = page.getByRole('region', { name: 'Laufende Anfrage' });
     await section.getByRole('button', { name: 'Zuweisung öffnen' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Zuweisung', exact: true });
-    const save = dialog.getByRole('button', { name: 'Speichern' });
-    const note = dialog.getByRole('textbox', { name: 'Notiz' });
+    // The open warning hides the parent dialog from assistive technology; the listener goes on then.
+    const dialog = page.getByRole('dialog', { name: 'Zuweisung', exact: true, includeHidden: true });
+    const save = dialog.getByRole('button', { name: 'Speichern', includeHidden: true });
+    const note = dialog.getByRole('textbox', { name: 'Notiz', includeHidden: true });
     await save.focus();
+    await page.keyboard.press('Enter');
+    const warning = page.getByRole('dialog', { name: 'Zuweisung prüfen' });
+    await expect(warning).toBeVisible();
+    await expect.poll(() => warning.evaluate((root) => root.contains(document.activeElement))).toBe(true);
     // When focus returns to the save button, the next control takes it in the same task,
     // as a fast click does while the return still waits for its stable frames.
+    // Only from here on: the end of the save gives the button the focus once before the warning opens.
     await save.evaluate(
       (button, field) => {
         button.addEventListener('focus', () => queueMicrotask(() => field.focus()), { once: true });
       },
       await note.elementHandle(),
     );
-    await page.keyboard.press('Enter');
-    const warning = page.getByRole('dialog', { name: 'Zuweisung prüfen' });
-    await expect(warning).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(warning).toBeHidden();
     // The return holds its target for three frames before it ends; six frames outlast it.
@@ -996,6 +999,29 @@ test(
       await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
       await expect(dialog).toHaveCount(0);
     }
+  },
+);
+
+test(
+  'a personnel step refuses a year before 1900 at its date and sends nothing',
+  {
+    annotation: { type: 'fixture', description: 'personnel' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('main').getByTestId('personnel-lifecycle');
+    await section.getByRole('button', { name: 'Übergang erfassen', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Beschäftigungsübergang erfassen', exact: true });
+    // „Austritt vormerken“ takes effect today or earlier, so its own date rule lets the year 202 pass.
+    await expect(dialog.getByRole('combobox', { name: 'Übergang' })).toContainText('Austritt vormerken');
+    await dialog.getByLabel('Grund').fill('Kündigung liegt vor');
+    const day = dialog.getByRole('group', { name: 'Wirksam am' });
+    await day.focus();
+    await page.keyboard.type('1511202');
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(dialog.getByText('Bitte wähle ein gültiges Datum.')).toBeVisible();
+    await expect(day).toContainText('15.11.0202');
+    await expect(day).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractPersonnel.employmentSteps)).toEqual([]);
   },
 );
 

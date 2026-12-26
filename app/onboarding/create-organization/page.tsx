@@ -3,10 +3,8 @@ import { redirect } from 'next/navigation';
 
 import { getAuthenticatedUser } from '@/lib/data/cached';
 import { readOpenReservation, userHasOrganizations } from '@/lib/subscription/helpers';
-import { StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 
-import { CreateOrganizationForm } from './create-organization-form';
+import { CreateOrganizationScreen } from './create-organization-screen';
 
 export const metadata: Metadata = {
   title: 'Organisation erstellen - WerkFlow',
@@ -26,17 +24,5 @@ export default async function CreateOrganizationPage() {
     redirect((await userHasOrganizations(user.id)) ? '/dashboard' : '/upgrade');
   }
 
-  return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="text-center">
-        <StandaloneTitle>Lass uns deine Organisation erstellen</StandaloneTitle>
-        <CardDescription>
-          Gib deiner Organisation einen Namen. Du kannst ihn später jederzeit ändern.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <CreateOrganizationForm />
-      </CardContent>
-    </Card>
-  );
+  return <CreateOrganizationScreen />;
 }

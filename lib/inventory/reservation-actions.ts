@@ -29,6 +29,7 @@ const reservationRefusal = writeRefusalFor(
     'quantity_required',
     'line_not_found',
     'work_cancelled',
+    'work_state_changing',
     'item_not_found',
     'location_not_found',
     'material_line_item_changed',
