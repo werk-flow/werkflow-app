@@ -261,6 +261,7 @@ export function createFieldSyncClient({
     for (;;) {
       const visit = await opened(binding);
       if (choice !== choices) return 'replaced';
+      const memberships = session.me()?.memberships;
       const answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
       if (choice !== choices) return 'replaced';
       if (answer.kind === 'ended') return 'failed';
@@ -272,7 +273,8 @@ export function createFieldSyncClient({
         return 'failed';
       }
       if (recheck && (!(await recheck()) || choice !== choices)) return 'replaced';
-      if (session.visit() !== visit) continue;
+      // A refresh during the request or the final count may have removed the destination.
+      if (session.visit() !== visit || session.me()?.memberships !== memberships) continue;
       return session.choose(binding, answer.value, answer.refusal) ? 'chosen' : 'failed';
     }
   }

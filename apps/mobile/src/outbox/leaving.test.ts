@@ -1527,6 +1527,28 @@ describe('the change of organization', () => {
       );
     });
 
+  test('a refresh that removes the destination during the final count overrides an earlier yes', async () => {
+    const { client, server, session, store, leaving, ask, questions } = await leavingPhone('leave');
+    const count = store.count;
+    let reads = 0;
+    store.count = async (...args) => {
+      if (++reads === 2) {
+        const me = meOf(ANNA);
+        server.me = () => Response.json({ ...me, memberships: me.memberships.slice(0, 1) });
+        await client.networkReturned();
+      }
+      return count(...args);
+    };
+    const to = OTHER_ORGANIZATION;
+    const result = await client.chooseOrganization(to, (leave) =>
+      leaving({ scope: 'organization', to, ask, askUnsaved, leave }),
+    );
+    expect(result).toBe('failed');
+    expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+    expect(session.me()?.memberships).toHaveLength(1);
+    expect(questions).toHaveLength(1);
+  });
+
   for (const during of ['switch', 'count', 'question'] as const)
     test(`membership lost during the ${during} directs the person to the office, even before an update`, async () => {
       const { client, server, leaves, questions, store } = await leavingPhone(
