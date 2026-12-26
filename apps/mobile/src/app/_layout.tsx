@@ -33,6 +33,7 @@ function SignedInApp() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(app)" />
+      <Stack.Screen name="+not-found" />
       <Stack.Screen
         name="uhr"
         options={{

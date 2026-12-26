@@ -36,10 +36,12 @@ export type LeavingQuestions = {
   ask: (question: LeavingQuestion) => Promise<LeavingChoice>;
 };
 /** `person` ends the session in each of the person's organizations, `organization` only leaves the one they are in, for `to`. */
-type Leaving = { leave: () => void } & (
-  | ({ scope: 'person' } & LeavingQuestions)
-  | ({ scope: 'organization'; to: string } & Omit<LeavingQuestions, 'askRunning'>)
-);
+type Leaving =
+  | ({ scope: 'person'; leave: () => void } & LeavingQuestions)
+  | ({ scope: 'organization'; to: string; leave: (recheck: () => Promise<boolean>) => void } & Omit<
+      LeavingQuestions,
+      'askRunning'
+    >);
 
 /** How long „Jetzt senden“ keeps the person waiting. The send goes on behind the next question. */
 const SEND_WAIT_MS = 15_000;
@@ -75,7 +77,7 @@ export function createLeaving({
   /**
    * Runs `leave` once nothing waits or the person goes anyway, and answers whether it ran. The person can go
    * back during a send and tap something else: the newest tap wins, also one on the organization they are in.
-   * That covers taps that still ask. A change they have confirmed is with the server and may still land.
+   * That covers taps that still ask. The server’s answer checks again before the session moves.
    */
   return async function leaveAfterAsking(leaving: Leaving): Promise<boolean> {
     const { scope, ask, askUnsaved } = leaving;
@@ -156,74 +158,94 @@ export function createLeaving({
       if (!failed && clock.running() === 'cannot_end') await waitFor(clock.settled(), binding);
       return true;
     }
-    function leave(): true {
+    let agreed: { latest: number | 'unreadable' | null; stopped: boolean; outdated: boolean } | null = null;
+    function leave(rechecking: boolean): true {
       clock.giveUp(givenUp, leaving.scope === 'organization' ? leaving.to : null);
-      leaving.leave();
+      if (leaving.scope === 'person') leaving.leave();
+      else if (!rechecking) leaving.leave(() => check(true));
       return true;
     }
-    let tried = false;
-    for (;;) {
-      const binding = session.binding();
-      if (!binding || !isWanted()) return false;
-      if (mayStillRun()) {
-        // Asks once more: another device may have started one while this app stood open or in the background.
-        await waitFor(clock.retry(), binding);
-        continue;
-      }
-      // A change of organization can land during each wait. The other organization's clock has its own question.
-      const mustAskFirst = (): boolean => !session.isLive(binding) || holdsClock() || holdsTap();
-      if (!isThere() && (holdsClock() || holdsTap())) {
-        if (session.visit() === null) await session.opened(isWanted);
-        else if (!(await (holdsClock() ? endClock(binding) : saveTap()))) return false;
-        continue;
-      }
-      const { userId, organizationId } = binding;
-      if (isThere()) return leave();
-      const owner = { userId, organizationId: organizationId ?? '' };
-      let counts: LeavingQuestion['counts'] = null;
-      let stopped = false;
-      try {
-        const [{ here, elsewhere }, isStopped] = await inTime(
-          Promise.all([store.count(owner), store.isStopped(userId, organizationId)]),
-          STORE_WAIT_MS,
-        );
-        // Until the server has named the organization, nobody knows which of the person's time is another's.
-        if (organizationId === null) counts = { here: here + elsewhere, elsewhere: 0 };
-        else counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
-        stopped = isStopped;
-      } catch (error) {
-        // Unsent time may lie in a store nobody can read.
-        if (error instanceof StoreRefusedError && error.reason === 'unreadable') counts = 'unreadable';
-      }
-      if (!isWanted()) return false;
-      if (mustAskFirst()) continue;
-      if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0) return leave();
-      if (session.visit() === null) {
-        // Android never shows a dialog that opens in the background, and it never answers. What waits may be
-        // sent by the return, so it is counted again. One gap stays: Android knows a moment before JavaScript
-        // that the person has left. A dialog that opens in that moment is lost, and its button stays busy until
-        // the screen is left. Signing out from another screen still works.
-        await session.opened(isWanted);
-        continue;
-      }
-      void sendNow();
-      const outdated = session.isOutdated();
-      const choice = await ask({ counts, stopped, outdated, tried });
-      if (choice === 'stay' || !isWanted()) return false;
-      if (choice === 'leave') {
-        // They agreed to when the rest goes out, which the server can change behind the question: it no longer
-        // answers this version, or it refused what was on its way. A store that does not say so leaves it open.
-        const isStopped =
-          stopped ||
-          (counts !== null &&
-            counts !== 'unreadable' &&
-            (await inTime(store.isStopped(userId, organizationId), STORE_WAIT_MS).catch(() => null)));
+    return check(false);
+
+    /** After /me, ask only about a new tap or a changed answer about when the time will go out. */
+    async function check(rechecking: boolean): Promise<boolean> {
+      let tried = false;
+      for (;;) {
+        const binding = session.binding();
+        if (!binding || !isWanted()) return false;
+        if (mayStillRun()) {
+          // Asks once more: another device may have started one while this app stood open or in the background.
+          await waitFor(clock.retry(), binding);
+          continue;
+        }
+        // A change of organization can land during each wait. The other organization's clock has its own question.
+        const mustAskFirst = (): boolean => !session.isLive(binding) || holdsClock() || holdsTap();
+        if (!isThere() && (holdsClock() || holdsTap())) {
+          if (session.visit() === null) await session.opened(isWanted);
+          else if (!(await (holdsClock() ? endClock(binding) : saveTap()))) return false;
+          continue;
+        }
+        const { userId, organizationId } = binding;
+        if (isThere()) return leave(rechecking);
+        const owner = { userId, organizationId: organizationId ?? '' };
+        let counts: LeavingQuestion['counts'] = null;
+        let stopped = false;
+        let latest: number | 'unreadable' | null = null;
+        try {
+          const memberships = session.me()?.memberships.map((member) => member.organizationId);
+          const [waiting, isStopped] = await inTime(
+            Promise.all([store.count(owner, memberships), store.isStopped(userId, organizationId)]),
+            STORE_WAIT_MS,
+          );
+          const { latest: position, ...totals } = waiting;
+          latest = position;
+          const { here, elsewhere, lostAccess } = totals;
+          // Until the server has named the organization, nobody knows which of the person's time is another's.
+          if (organizationId === null) counts = { here: here + elsewhere + (lostAccess ?? 0), elsewhere: 0 };
+          else counts = scope === 'person' ? totals : { here, elsewhere: 0 };
+          stopped = isStopped;
+        } catch (error) {
+          // Unsent time may lie in a store nobody can read.
+          if (error instanceof StoreRefusedError && error.reason === 'unreadable') {
+            counts = 'unreadable';
+            latest = 'unreadable';
+          }
+        }
         if (!isWanted()) return false;
-        if (mustAskFirst() || session.isOutdated() !== outdated || isStopped !== stopped) continue;
-        return leave();
+        if (mustAskFirst()) continue;
+        if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0 && !counts.lostAccess)
+          return leave(rechecking);
+        const outdated = session.isOutdated();
+        if (agreed && agreed.latest === latest && agreed.stopped === stopped && agreed.outdated === outdated)
+          return leave(rechecking);
+        if (session.visit() === null) {
+          // Android never shows a dialog that opens in the background, and it never answers. What waits may be
+          // sent by the return, so it is counted again. One gap stays: Android knows a moment before JavaScript
+          // that the person has left. A dialog that opens in that moment is lost, and its button stays busy until
+          // the screen is left. Signing out from another screen still works.
+          await session.opened(isWanted);
+          continue;
+        }
+        void sendNow();
+        const choice = await ask({ counts, stopped, outdated, tried });
+        if (choice === 'stay' || !isWanted()) return false;
+        if (choice === 'leave') {
+          // They agreed to when the rest goes out, which the server can change behind the question: it no longer
+          // answers this version, or it refused what was on its way. A store that does not say so leaves it open.
+          const isStopped =
+            stopped ||
+            (counts !== null &&
+              counts !== 'unreadable' &&
+              (await inTime(store.isStopped(userId, organizationId), STORE_WAIT_MS).catch(() => null)));
+          if (!isWanted()) return false;
+          if (mustAskFirst() || session.isOutdated() !== outdated || isStopped !== stopped) continue;
+          agreed = { latest, stopped, outdated };
+          if (rechecking) continue;
+          return leave(rechecking);
+        }
+        await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
+        tried = true;
       }
-      await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
-      tried = true;
     }
   };
 }

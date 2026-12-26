@@ -121,6 +121,8 @@ async function migrate(database: Database, from: number, migrations: readonly st
  */
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
+  let damaged = false;
+  const listeners = new Set<() => void>();
   /** Everything runs one after the other: the connection is shared, so a transaction would take in others' writes. */
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -169,6 +171,10 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
     } catch (error) {
       const meaning = await meaningOf(error, database);
       if (meaning instanceof StoreRefusedError) {
+        if (meaning.reason === 'unreadable' && !damaged) {
+          damaged = true;
+          for (const listener of listeners) listener();
+        }
         opened = null;
         await database.close().catch(() => undefined);
       }
@@ -191,6 +197,11 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
   }
 
   return {
+    /** A day read can succeed even when a page of the outbox is damaged. */
+    damaged: () => damaged,
+    onDamage(listener: () => void): void {
+      listeners.add(listener);
+    },
     /** Runs `work` alone on the open database. Throws `StoreRefusedError` when nobody can read the store. */
     use: <T>(work: (database: Database) => Promise<T>): Promise<T> => inTurn(() => run(work)),
     /**
@@ -204,12 +215,13 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
       }),
     /** Deletes a store nobody can read and starts an empty one. A readable store stays as it is. */
     replace: (): Promise<void> =>
-      inTurn(() =>
-        runOr(checkWhole, async () => {
+      inTurn(async () => {
+        await runOr(checkWhole, async () => {
           await discard();
           opened = await open();
-        }),
-      ),
+        });
+        damaged = false;
+      }),
   };
 }
 

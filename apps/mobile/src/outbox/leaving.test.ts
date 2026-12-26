@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { deletionScope } from '@werkflow/domain/time-outbox';
+import { leavingWords } from '../messages';
 import { ANNA, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createSessionStore } from '../session/session-store';
 import { DAMAGES, failureOf } from '../store/fixtures';
 import {
   accepted,
+  anna,
   annaElsewhere,
   app,
   ben,
@@ -657,7 +659,7 @@ describe('the running clock at the sign-out', () => {
     phone.server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
     await phone.signIn('anna');
     await quiet();
-    phone.store.count = async () => ({ here: 0, elsewhere: 1 });
+    phone.store.count = async () => ({ here: 0, latest: 0, elsewhere: 1 });
     const asked: string[] = [];
     const left = phone.leaving({
       scope: 'person',
@@ -998,7 +1000,7 @@ describe('the running clock at the sign-out', () => {
 
       test('a wait that ended before the organization was named was none for its clock', async () => {
         const { leaves, asked, server, client, store, named } = await unnamed();
-        store.count = async () => ({ here: 0, elsewhere: 1 });
+        store.count = async () => ({ here: 0, latest: 0, elsewhere: 1 });
         const ask = async (): Promise<'leave'> => {
           named();
           server.clock = async (...person) => (await quiet(), clockOf(...person, 4));
@@ -1012,7 +1014,7 @@ describe('the running clock at the sign-out', () => {
 
     test('after a change that lands behind the question about unsent time', async () => {
       const { move, leaves, asked, status, store } = await clockedOut();
-      store.count = async () => ({ here: 0, elsewhere: 1 });
+      store.count = async () => ({ here: 0, latest: 0, elsewhere: 1 });
       expect(await leaves({ ask: move })).toBe(false);
       expect([asked, status()]).toEqual([['unsent', 'running'], 'signedIn']);
     });
@@ -1026,7 +1028,7 @@ describe('the running clock at the sign-out', () => {
 
     test('after a change that lands while the phone’s store is read', async () => {
       const { move, leaves, asked, status, store } = await clockedOut();
-      store.count = async () => (await move(), { here: 0, elsewhere: 0 });
+      store.count = async () => (await move(), { here: 0, latest: 0, elsewhere: 0 });
       expect(await leaves()).toBe(false);
       expect([asked, status()]).toEqual([['running'], 'signedIn']);
     });
@@ -1036,7 +1038,7 @@ describe('the running clock at the sign-out', () => {
       store.count = async () => {
         server.clock = (...person) => clockOf(...person, 4);
         await clock.refresh();
-        return { here: 0, elsewhere: 0 };
+        return { here: 0, latest: 0, elsewhere: 0 };
       };
       expect(await leaves()).toBe(false);
       expect([asked, status()]).toEqual([['running'], 'signedIn']);
@@ -1186,7 +1188,7 @@ describe('a tap the phone did not store', () => {
     const stays: Record<string, (phone: Awaited<ReturnType<typeof unsavedBreak>>) => Promise<void>> = {
       'back at the next question': async ({ leaving, session, store }) => {
         const count = store.count;
-        store.count = async () => ({ here: 1, elsewhere: 0 });
+        store.count = async () => ({ here: 1, latest: 1, elsewhere: 0 });
         const asks = { ask: async () => 'stay' as const, askUnsaved: async () => 'leave' as const };
         expect(await leaving({ scope: 'person', ...asks, askRunning, leave: session.signOutHere })).toBe(
           false,
@@ -1423,6 +1425,59 @@ describe('a tap the phone did not store', () => {
 });
 
 describe('the change of organization', () => {
+  for (const before of ['empty', 'same tap', 'different tap'] as const)
+    test(`the final count asks only about new taps while the server checks the choice (before: ${before})`, async () => {
+      const { leaving, client, server, session, outbox, press, signIn, store, operationsOf } = app();
+      server.reply = () => 'cut';
+      await signIn('anna');
+      const to = OTHER_ORGANIZATION;
+      if (before !== 'empty') await outbox.save(press('switch', BREAK));
+      const { me } = server;
+      server.me = async (...about) => {
+        if (before === 'different tap') await store.remove(anna, await operationsOf(), null);
+        if (before !== 'same tap') await outbox.save(press('switch', BREAK));
+        return me(...about);
+      };
+      const questions: LeavingQuestion[] = [];
+      const ask = async (question: LeavingQuestion): Promise<LeavingChoice> => {
+        questions.push(question);
+        return server.asked > 1 ? 'stay' : 'leave';
+      };
+      let choice: ReturnType<typeof client.chooseOrganization> | undefined;
+      await leaving({
+        scope: 'organization',
+        to,
+        ask,
+        askUnsaved,
+        leave: (recheck) => {
+          choice = client.chooseOrganization(to, recheck);
+        },
+      });
+      const unchanged = before === 'same tap';
+      expect(await choice).toBe(unchanged ? 'chosen' : 'replaced');
+      expect(session.binding()?.organizationId).toBe(unchanged ? to : ORGANIZATION);
+      expect(questions.map(({ counts }) => counts)).toEqual(
+        before === 'different tap' ? [here(1), here(1)] : [here(1)],
+      );
+    });
+
+  test('after removal the question sends the person to that company’s office, even when the app needs an update', async () => {
+    const { client, server, leaves, questions } = await leavingPhone('stay');
+    const me = meOf(ANNA, OTHER_ORGANIZATION);
+    server.me = () => Response.json({ ...me, memberships: me.memberships.slice(1) });
+    expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+    await leaves();
+    const [question] = questions;
+    if (!question) throw new Error('The unsent time was not named.');
+    for (const outdated of [false, true]) {
+      const { message, propose } = leavingWords('signOut', { ...question, outdated });
+      expect(message).toContain('keinen Zugriff mehr');
+      expect(message).toContain('Büro dieser Organisation');
+      expect(message).not.toContain('Wechsle');
+      expect(propose).toBeNull();
+    }
+  });
+
   test('asks about the organization the person is in, and about no other', async () => {
     const { leaving, ask, client, questions } = await leavingPhone('leave');
     const change = (to: string) =>

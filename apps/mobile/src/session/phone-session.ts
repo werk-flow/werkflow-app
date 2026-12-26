@@ -3,7 +3,7 @@ import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
-import { createFieldSyncClient } from '@/api/field-sync-client';
+import { createFieldSyncClient, type ChoiceResult } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
@@ -70,12 +70,26 @@ const leaving = createLeaving({
 /** Signs this phone out, after the questions about the running clock and about time that is not saved or not sent. */
 export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
   leaving({ scope: 'person', ...questions, leave: session.signOutHere });
-/** Whether the person may go to the organization `to`: no time of the one they are in waits here, or they go anyway. */
-export const mayChangeOrganization = (to: string, { ask, askUnsaved }: LeavingQuestions): Promise<boolean> =>
-  leaving({ scope: 'organization', to, ask, askUnsaved, leave: () => undefined });
+/** Ask before the request, then check for taps made while the server answered. */
+export async function chooseOrganization(
+  to: string,
+  { ask, askUnsaved }: LeavingQuestions,
+): Promise<ChoiceResult | 'stayed'> {
+  let choice: Promise<ChoiceResult> | undefined;
+  await leaving({
+    scope: 'organization',
+    to,
+    ask,
+    askUnsaved,
+    leave: (recheck) => {
+      choice = client.chooseOrganization(to, recheck);
+    },
+  });
+  return choice ?? 'stayed';
+}
 
 export const { wipe } = session;
-export const { checkAccess, chooseOrganization } = client;
+export const { checkAccess } = client;
 export const { reload: reloadDay } = day;
 /** Deletes a store nobody can read. The day and the unsent time then read the new one. */
 export const startNewStore = (): Promise<void> => day.startNewStore().then(unsentTime.refresh);
