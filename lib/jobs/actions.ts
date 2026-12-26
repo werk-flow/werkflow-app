@@ -174,14 +174,17 @@ export async function createJob(rawInput: CreateJobInput): Promise<CreateJobResu
     }
 
     const admin = createSupabaseAdminClient();
+    // The calendar's capacity check of the visit the new job plans with its people runs beside the
+    // qualification check, which speaks first: its refusal does not wait for this answer or its failure.
+    const planCheck = assessNewJobPlan({ admin, orgId, job: input });
+    planCheck.catch((error: unknown) => logError('createJob: capacity check failed:', error));
     const prepared = await prepareJobCreation(
       { admin, orgId, actorId: userId },
       input,
       input.jobNumber ?? '',
     );
     if (!prepared.success) return prepared;
-    // The calendar's capacity check of the visit the new job plans with its people.
-    const plan = await assessNewJobPlan({ admin, orgId, job: input });
+    const plan = await planCheck;
     if (!plan.success) return plan;
 
     // One transaction: the job, its assignments, its work template and its visit's assessment, or nothing.
@@ -362,17 +365,10 @@ export async function updateJobAssignments(
     if (error) return { success: false, error: 'load_failed' };
     if (!job) return { success: false, error: 'job_not_found' };
     const context = { admin, orgId, actorId: userId };
-    const assessment = await assessAssignmentSelection({
-      context,
-      jobId,
-      selectedUserIds: normalizedUserIds,
-      assessedForDate: job.planned_date,
-      approval,
-    });
-    if (!assessment.success) return assessment;
     // The capacity check of the calendar: a person added here reaches the
-    // job's unstarted visit, so a conflict there needs a confirmed reason.
-    const teamAssessment = await assessJobTeamChange({
+    // job's unstarted visit, so a conflict there needs a confirmed reason. As in
+    // createJob, it runs beside the qualification check, which speaks first.
+    const teamCheck = assessJobTeamChange({
       admin,
       orgId,
       jobId,
@@ -382,6 +378,16 @@ export async function updateJobAssignments(
         assessmentFingerprint: planningApproval?.fingerprint ?? null,
       },
     });
+    teamCheck.catch((error: unknown) => logError('updateJobAssignments: capacity check failed:', error));
+    const assessment = await assessAssignmentSelection({
+      context,
+      jobId,
+      selectedUserIds: normalizedUserIds,
+      assessedForDate: job.planned_date,
+      approval,
+    });
+    if (!assessment.success) return assessment;
+    const teamAssessment = await teamCheck;
     if (!teamAssessment.success) return teamAssessment;
     const result = await replaceJobAssignmentsAfterAssessment({
       context,
