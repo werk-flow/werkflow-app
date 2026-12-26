@@ -61,10 +61,10 @@ export function createFieldSyncClient({
     token: string,
     binding: Binding,
     organizationId: string | null,
-    { path, method = 'GET', body }: FieldSyncRequest,
+    { path, method = 'GET', body, onlyOpen = false }: FieldSyncRequest,
   ) {
-    // The session may have ended since its token was handed out.
-    if (!session.isLive(binding)) return null;
+    // The session may have ended, or the app been left, since the token was handed out.
+    if (!session.isLive(binding) || (onlyOpen && session.visit() === null)) return null;
     const stopped = new AbortController();
     const stop = () => stopped.abort();
     const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
@@ -92,14 +92,6 @@ export function createFieldSyncClient({
     }
   }
 
-  /** The token for `asked`, a new one where the server refused `refused`. */
-  async function tokenFor(binding: Binding, { onlyOpen = false }: FieldSyncRequest, refused?: string) {
-    const access = await session.accessToken(binding, refused);
-    return onlyOpen && access.kind === 'token' && session.visit() === null
-      ? ({ kind: 'failed' } as const)
-      : access;
-  }
-
   /** `organizationId` is the one of `binding`, except where a choice asks for another. */
   async function ask<T>(
     binding: Binding,
@@ -107,11 +99,11 @@ export function createFieldSyncClient({
     asked: FieldSyncRequest,
     schema: z.ZodType<T>,
   ): Promise<Answer<T>> {
-    let access = await tokenFor(binding, asked);
+    let access = await session.accessToken(binding);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
-      access = await tokenFor(binding, asked, access.token);
+      access = await session.accessToken(binding, access.token);
       if (access.kind !== 'token') return access;
       answer = await call(access.token, binding, organizationId, asked);
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');

@@ -252,6 +252,30 @@ describe('the send', () => {
     }
   });
 
+  test('no send starts between a new token and the lock right behind it', async () => {
+    const { session, server, answers, outbox } = await twoWaiting();
+    const asked = Promise.withResolvers<void>();
+    answers.refresh = async () => {
+      asked.resolve();
+      return { kind: 'session', tokens: tokensOf(ANNA, 'anna-renewed') };
+    };
+    const visits: (number | null)[] = [];
+    server.reply = () => {
+      visits.push(session.visit());
+      return whole(401, 'retry', 'unauthenticated');
+    };
+    const pass = outbox.send();
+    await asked.promise;
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    // Waits for the renewal of the outbox, so the lock falls right behind its answer.
+    await session.accessToken(binding, 'access-anna');
+    session.setForeground(false);
+    await pass;
+    expect(visits).not.toContain(null);
+    expect(visits).not.toEqual([]);
+  });
+
   test('a call during a request that then breaks off sends once more', async () => {
     const { server, outbox, ids } = await twoWaiting();
     const hanging = Promise.withResolvers<Reply>();
