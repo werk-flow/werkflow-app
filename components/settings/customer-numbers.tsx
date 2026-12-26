@@ -13,6 +13,7 @@ import { useClientRead } from '@/hooks/use-client-read';
 import { useOptimisticList, type OptimisticList } from '@/hooks/use-optimistic-list';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useServerAction } from '@/hooks/use-server-action';
+import type { ActionFailure } from '@/lib/action-result';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { saveCustomerNumber } from '@/lib/settings/customer-number-actions';
 import type { AccountingCustomer } from '@/lib/settings/customer-number-read';
@@ -104,7 +105,7 @@ type Row = AccountingCustomer & { submitted?: string };
 type Request = Parameters<typeof saveCustomerNumber>[0];
 type Refused = (message: string, field?: string) => void;
 
-function saveFailure(result: Extract<Awaited<ReturnType<typeof saveCustomerNumber>>, { success: false }>) {
+function saveFailure(result: Extract<Awaited<ReturnType<typeof saveCustomerNumber>>, ActionFailure>) {
   const owner = 'owner' in result ? result.owner : null;
   const message = describeFailure(
     result.error,
