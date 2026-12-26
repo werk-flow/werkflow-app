@@ -131,17 +131,13 @@ function startedPrograms(words: ShellWord[]): Started[] {
   }
 }
 
-/** The value of `-p`/`--project`/`-b`/`--build` (the `--build` default is the folder's tsconfig). */
+/** The value of `-p`/`--project`. */
 function tscProject(args: readonly string[]): string | undefined {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index] ?? '';
     const inline = /^--project=(.+)$/.exec(arg);
     if (inline?.[1]) return inline[1];
     if (arg === '-p' || arg === '--project') return args[index + 1] ?? '.';
-    if (arg === '-b' || arg === '--build') {
-      const next = args[index + 1];
-      return next && !next.startsWith('-') ? next : '.';
-    }
   }
   return undefined;
 }
@@ -283,6 +279,15 @@ export type StartedProgram = { name: string; args: string[]; folder: string; ass
 /** Whether a started program is a tsc that checks the whole repository. */
 function isRepositoryTypeCheck({ name, args, folder }: StartedProgram): boolean {
   if (name !== 'tsc' && name !== 'tsgo') return false;
+  // Build mode names projects as operands, and its `-v` means verbose.
+  if (args[0] === '-b' || args[0] === '--build') {
+    const flags = args.slice(1);
+    if (flags.some((arg) => arg !== '-v' && TSC_INFO.has(arg))) return false;
+    const projects = operands(flags, TSC_VALUE_FLAGS).filter((word) => word !== 'true' && word !== 'false');
+    return projects.length
+      ? projects.some((project) => checksCheckout(project, folder))
+      : checksCheckout(undefined, folder);
+  }
   if (args.some((arg) => TSC_INFO.has(arg))) return false;
   const project = tscProject(args);
   // Files named on the command line replace the project; `--incremental false` names no file.

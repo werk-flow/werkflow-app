@@ -33,6 +33,9 @@ test('a whole-repository type check is refused through every launcher, prefix an
     `tsc -p ${repositoryRoot}/tsconfig.json`,
     `tsc --project=${repositoryRoot}`,
     'tsc --build',
+    // In build mode `-v` means verbose, and every operand is a project.
+    'tsc -b -v --force',
+    'tsc -b apps/mobile .',
     'tsc --explainFiles --noEmit',
     'tsgo --noEmit',
     'bunx tsc --noEmit',
@@ -213,6 +216,8 @@ test('scripts/heavy.ts knows the type check of the whole repository among its co
   expect(checks('node', 'node_modules/typescript7/bin/tsc', '--noEmit', '--incremental', 'false')).toBe(true);
   expect(checks('sh', '-c', 'cd lib && bunx tsc --noEmit')).toBe(true);
   expect(checks('tsc', '--version')).toBe(false);
+  expect(checks('tsc', '-b', '--help')).toBe(false);
+  expect(checks('tsc', '-b', 'apps/mobile', '--force', 'false')).toBe(false);
   expect(checks('tsc', '--noEmit', 'lib/utils.ts')).toBe(false);
   expect(checks('next', 'build')).toBe(false);
 });

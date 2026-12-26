@@ -513,6 +513,8 @@ async function main(): Promise<void> {
   if (boatUnavailable !== undefined)
     for (const line of unavailableNotice(boatUnavailable, [...heldBack], process.argv.slice(3)))
       console.log(`[verify] ${line}`);
+  if (typeCheckRefused && planning.some(({ group, reusable }) => group.id === TYPE_CHECK_GROUP && !reusable))
+    console.log(`[verify] ${TYPE_CHECK_GROUP} is recorded as blocked. ${typeCheckRefused}`);
   // The breaker and the archive guard refuse in run mode and only warn in plan mode, so the plan still lists what a focused run must prove.
   const refusals = [
     options.mode === 'release'
