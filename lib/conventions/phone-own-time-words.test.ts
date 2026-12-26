@@ -32,6 +32,7 @@ const PHONES_OWN = [
   'Sobald du die Zeiterfassung startest, stehen deine Zeiten hier.',
   'Du bist offline. Deine Zeiten und dein Zeitkonto stehen hier, sobald du wieder Empfang hast.',
   'Zum Einreichen brauchst du Empfang.',
+  'Eingaben verwerfen und Zeiten neu laden',
   'Diese Zeit ist schon so erfasst. Gib die richtige Zeit an.',
   'Gerade kein Netz. Deine Angaben bleiben hier stehen. Reiche sie ein, sobald du wieder Empfang hast.',
   'Der Eintrag hat sich geändert, oder die neue Zeit passt nicht zu deinen anderen Zeiten. Prüfe deine Zeiteinträge und korrigiere dann erneut.',

@@ -80,6 +80,33 @@ export function getEffectiveTimeEntries<Entry extends RecordedTimeEntry>(
   );
 }
 
+/** Whether a boundary lies at a Berlin midnight. */
+export const atMidnight = ({ timestamp }: Pick<RecordedTimeEntry, 'timestamp'>): boolean =>
+  Date.parse(timestamp) === getLocalDayStart(new Date(timestamp)).getTime();
+
+type BreakFact = Pick<RecordedTimeEntry, 'userId' | 'entryType' | 'timestamp'> & {
+  activityKind?: RecordedTimeEntry['activityKind'] | null;
+};
+
+const opensBreak = (fact: BreakFact | undefined) =>
+  fact?.entryType === 'break_start' || (fact?.entryType !== 'clock_out' && fact?.activityKind === 'break');
+
+/**
+ * A break in one correction can span midnight. Its clock-in and break start at 00:00 only continue it
+ * when the last fact strictly before midnight opened a break. The clock-out at midnight can name either activity.
+ */
+export function continuesBreakAtMidnight(facts: readonly BreakFact[], index: number): boolean {
+  const fact = facts[index];
+  if (!fact || (fact.entryType !== 'clock_in' && fact.entryType !== 'break_start')) return false;
+  const next = facts[index + 1];
+  const at = Date.parse(fact.timestamp);
+  return (
+    (opensBreak(fact) || (next !== undefined && at === Date.parse(next.timestamp) && opensBreak(next))) &&
+    atMidnight(fact) &&
+    opensBreak(facts.findLast((other) => other.userId === fact.userId && Date.parse(other.timestamp) < at))
+  );
+}
+
 /**
  * Whether the time an entry starts or continues is a break: a clock-in or break end that carries the
  * activity "break". Corrections store such time without a break start.

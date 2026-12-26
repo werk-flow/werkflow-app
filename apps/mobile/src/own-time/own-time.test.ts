@@ -153,6 +153,46 @@ test('when the shift ends on break, the visible break end can move with the cloc
   expect((await correctable({ entries })).at(-1)).toEqual(['pause', 'end']);
 });
 
+// One approved correction with a break from 23:30 to 00:30 in Berlin. Every fact has its own id.
+function overnightBreak() {
+  const fact = (id: string, type: string, time: string) =>
+    entryOf(id, type, `2026-11-30T${time}:00Z`, {
+      activityKind: id === 'work' ? 'work' : 'break',
+      correctionSource: { kind: 'correction_application', id: 'night', factId: id, version: '1' },
+    });
+  return [
+    fact('work', 'clock_in', '19:00'),
+    fact('pause', 'break_start', '22:30'),
+    fact('cut', 'break_end', '23:00'),
+    fact('out', 'clock_out', '23:00'),
+    fact('in', 'clock_in', '23:00'),
+    fact('continuation', 'break_start', '23:00'),
+    fact('end', 'break_end', '23:30'),
+    fact('close', 'clock_out', '23:30'),
+  ];
+}
+
+test('a closed day blocks all facts of the approved correction, even on the next day', async () => {
+  const entries = overnightBreak().map((entry, index) => ({ ...entry, inClosedPeriod: index < 4 }));
+  expect((await correctable({ entries })).flat()).toEqual([]);
+});
+
+test('a request on one fact puts the whole approved correction in review', async () => {
+  const time = await timeOf({ entries: overnightBreak() });
+  const first = time.days[1]?.intervals[0];
+  const end = time.days[0]?.intervals[0]?.end?.correctionSource;
+  if (!first || !end) throw new Error('Missing overnight shift.');
+  expect(reviewOf(first, [end])).toBe('in_review');
+  expect(correctionTarget(time, first.id, 'start', [end])).toBeNull();
+});
+
+test('only a real break start at midnight can move, never the continuation of an earlier break', async () => {
+  const entries = overnightBreak();
+  expect((await correctable({ entries }))[0]).toEqual(['end']);
+  const startsAtMidnight = entries.filter(({ id }) => id !== 'pause' && id !== 'cut');
+  expect((await correctable({ entries: startsAtMidnight }))[0]).toEqual(['continuation', 'end']);
+});
+
 test('time that begins exactly where the range does may have begun before it, so only its end can move', async () => {
   const from = (timestamp: string) => [
     entryOf('a', 'clock_in', timestamp, segment),

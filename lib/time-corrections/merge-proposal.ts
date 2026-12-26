@@ -1,4 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
+import { continuesBreakAtMidnight } from '@werkflow/domain/time-entries';
 import { getLocalDayStart } from '@werkflow/domain/berlin';
 import { isSameActivitySelection } from '@/lib/time-tracking/clock-actions';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
@@ -313,34 +314,17 @@ function moveStartWithBreak(
   });
 }
 
-/** Whether the time after a fact is break. Stored facts may name no activity, but a break start is one. */
-const opensBreak = (fact: TimeCorrectionFact | undefined) =>
-  fact?.entryType === 'break_start' || (fact?.entryType !== 'clock_out' && fact?.activityKind === 'break');
-
-/**
- * Whether an edit moves the start of a break at 00:00 that began on the day before. There the
- * clock-in and the break start, when there is one, only continue it, so they are no start to move.
- * What ran up to 00:00 tells it from a break that really starts there: the last fact before it
- * opened that time, while a clock-out at 00:00 may name either activity.
- */
+/** Whether the edit moves a midnight continuation of a break that already ran the day before. */
 export function movesStartOfRunningBreak(
   before: readonly TimeCorrectionFact[],
   moved: readonly TimeCorrectionFact[],
 ): boolean {
   return before.some((fact, index) => {
     const start = moved[index];
-    const next = before[index + 1];
     return (
-      (fact.entryType === 'clock_in' || fact.entryType === 'break_start') &&
       start?.entryType === fact.entryType &&
       !atOneInstant(fact, start) &&
-      atMidnight(fact) &&
-      (opensBreak(fact) || (atOneInstant(fact, next) && opensBreak(next))) &&
-      opensBreak(
-        before.findLast(
-          (other) => other.userId === fact.userId && Date.parse(other.timestamp) < Date.parse(fact.timestamp),
-        ),
-      )
+      continuesBreakAtMidnight(before, index)
     );
   });
 }

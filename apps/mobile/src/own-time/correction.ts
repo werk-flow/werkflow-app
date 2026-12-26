@@ -37,7 +37,7 @@ function clockTime(typed: string): string | null {
 }
 
 type CheckedInput =
-  | { correction: Correction; problems: null }
+  | { correction: Omit<Correction, 'factId'>; problems: null }
   | { correction: null; problems: { time?: 'missing' | 'unchanged'; reason?: 'missing' } };
 
 /** The correction that `input` asks for, or what is wrong with its fields. */

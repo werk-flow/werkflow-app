@@ -4,7 +4,7 @@ import type { OwnTime } from '@werkflow/contracts/own-time';
 // can hold it against the server's schema.
 
 /** The new time of an entry, and why. */
-export type Correction = { timestamp: string; reason: string };
+export type Correction = { factId: string; timestamp: string; reason: string };
 type CorrectedEntry = Pick<OwnTime['entries'][number], 'correctionSource' | 'entryType' | 'jobId'> & {
   activityKind?: string | undefined;
 };
@@ -13,11 +13,11 @@ type CorrectedEntry = Pick<OwnTime['entries'][number], 'correctionSource' | 'ent
 export const correctionPayload = (
   { correctionSource, entryType, jobId, activityKind = 'work' }: CorrectedEntry,
   employeeRecordId: string,
-  { timestamp, reason }: Correction,
+  { factId, timestamp, reason }: Correction,
 ) => ({
   subjectEmployeeRecordId: employeeRecordId,
   kind: 'edit',
   reason,
   source: correctionSource,
-  proposedFacts: [{ factId: 'changed', employeeRecordId, entryType, timestamp, jobId, activityKind }],
+  proposedFacts: [{ factId, employeeRecordId, entryType, timestamp, jobId, activityKind }],
 });

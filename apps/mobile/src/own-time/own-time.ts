@@ -3,7 +3,11 @@ import { z } from '@werkflow/contracts/zod';
 import { activityDays, type RecordedDay } from '@werkflow/domain/activity-days';
 import { intervalActionEntry, type RecordedInterval } from '@werkflow/domain/activity-intervals';
 import { addLocalDays, formatBerlinLocalDate, getLocalDayStart } from '@werkflow/domain/berlin';
-import { sortTimeEntries, type RecordedTimeEntry } from '@werkflow/domain/time-entries';
+import {
+  continuesBreakAtMidnight,
+  sortTimeEntries,
+  type RecordedTimeEntry,
+} from '@werkflow/domain/time-entries';
 import type { Answer, createFieldSyncClient } from '@/api/field-sync-client';
 import type { Binding } from '@/session/session';
 
@@ -50,7 +54,7 @@ type OwnTimeAnswer = z.infer<typeof answerSchema>;
 
 export type OwnEntry = RecordedTimeEntry &
   OwnTimeAnswer['entries'][number] & {
-    /** An outer boundary of a source with no known closed day. */
+    /** A boundary that a correction can move, with no known closed day in its source. */
     movable: boolean;
   };
 export type CorrectionSource = NonNullable<OwnEntry['correctionSource']>;
@@ -73,8 +77,8 @@ export const ownTimeRange = (today: string): OwnTimeRange => ({
   to: addLocalDays(today, 14),
 });
 
-// A segment, a legacy entry, or one fact of an approved correction.
-const sourceKey = ({ kind, id, factId }: CorrectionSource): string => JSON.stringify([kind, id, factId]);
+// The whole source shares its closed periods and pending review, even when a fact moves on its own.
+const sourceKey = ({ kind, id }: CorrectionSource): string => JSON.stringify([kind, id]);
 
 /** The own time of the person of `binding`. */
 export async function readOwnTime(
@@ -93,28 +97,32 @@ export async function readOwnTime(
   if (userId !== binding.userId || organizationId !== binding.organizationId) return { kind: 'failed' };
   const sorted = sortTimeEntries(entries.map((recorded) => ({ ...recorded, userId })));
   const rangeStart = getLocalDayStart(new Date(`${from}T12:00:00Z`)).getTime();
-  // The server checks every fact of a source, even when only its other day is closed.
-  const bounds = new Map<string, { first: number; end: number | null; closed: boolean }>();
-  for (const { correctionSource, timestamp, entryType, inClosedPeriod } of sorted) {
-    if (!correctionSource) continue;
-    const key = sourceKey(correctionSource);
-    const previous = bounds.get(key);
-    const at = Date.parse(timestamp);
-    bounds.set(key, {
-      first: previous?.first ?? at,
-      // A new slice at midnight leaves the source open until an actual end arrives.
-      end: entryType === 'clock_out' || entryType === 'break_end' ? at : null,
-      closed: inClosedPeriod || previous?.closed === true,
-    });
+  const sources = new Map<string, typeof sorted>();
+  for (const entry of sorted) {
+    if (!entry.correctionSource) continue;
+    const key = sourceKey(entry.correctionSource);
+    const group = sources.get(key);
+    if (group) group.push(entry);
+    else sources.set(key, [entry]);
   }
-  const own = sorted.map((recorded): OwnEntry => {
-    const source = recorded.correctionSource && bounds.get(sourceKey(recorded.correctionSource));
-    const at = Date.parse(recorded.timestamp);
-    // A break can share an instant with the clock-in or clock-out. The range itself may cut the start.
-    const movable =
-      !!source && !source.closed && at !== rangeStart && (at === source.first || at === source.end);
-    return { ...recorded, movable };
-  });
+  const movable = new Set<(typeof sorted)[number]>();
+  for (const facts of sources.values()) {
+    if (facts.some((fact) => fact.inClosedPeriod)) continue;
+    const first = facts[0];
+    const last = facts.at(-1);
+    if (!first || !last) continue;
+    // A break can share an instant with the clock-in or clock-out. A slice that runs on has no end.
+    const end =
+      last.entryType === 'clock_out' || last.entryType === 'break_end' ? Date.parse(last.timestamp) : null;
+    for (const [index, fact] of facts.entries()) {
+      const at = Date.parse(fact.timestamp);
+      if (at === rangeStart) continue;
+      if (fact.correctionSource?.factId) {
+        if (!continuesBreakAtMidnight(facts, index)) movable.add(fact);
+      } else if (at === Date.parse(first.timestamp) || at === end) movable.add(fact);
+    }
+  }
+  const own = sorted.map((entry): OwnEntry => ({ ...entry, movable: movable.has(entry) }));
   // What runs today is the server's to say: this phone's clock may be wrong.
   return {
     kind: 'ok',

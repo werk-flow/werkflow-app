@@ -62,3 +62,23 @@ tags:
 - assertVisible: Der Monat ist bereits abgeschlossen\. .*
 - tapOn: Zurück
 - assertVisible: Korrigieren, Fahrt 07:00–07:24
+# The office replaces the travel time after the person opens it. Only an explicit discard leaves the form.
+- tapOn: Korrigieren, Fahrt 07:00–07:24
+- tapOn: Neue Zeit, Pflichtfeld
+- waitForAnimationToEnd
+- eraseText: 5
+- inputText: "0645"
+- tapOn: Grund, Pflichtfeld.*
+- waitForAnimationToEnd
+- inputText: Fahrt 0645
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&changeTravel=true')}
+- swipe:
+    start: 50%,45%
+    end: 50%,15%
+- tapOn: Zur Prüfung einreichen
+- assertVisible: Der Eintrag hat sich geändert.*
+- assertVisible: .*Fahrt 0645.*
+- scrollUntilVisible:
+    element: Eingaben verwerfen und Zeiten neu laden
+- tapOn: Eingaben verwerfen und Zeiten neu laden
+- assertVisible: Korrigieren, Fahrt 07:10–07:24

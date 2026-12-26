@@ -96,6 +96,7 @@ export const CORRECTION_NEEDS_SIGNAL = 'Zum Einreichen brauchst du Empfang.';
 export const CORRECTION_DAY = 'Datum';
 export const CORRECTION_TIME = 'Neue Zeit';
 export const CORRECTION_REASON = 'Grund';
+export const CORRECTION_RELOAD = 'Eingaben verwerfen und Zeiten neu laden';
 /** The web's „Speichern“ would leave open where: on this phone, or with the office (docs/technical/phone-design.md). */
 export const CORRECTION_SEND = 'Zur Prüfung einreichen';
 export const CORRECTION_FILED = 'Die Korrektur wurde zur Prüfung eingereicht.';

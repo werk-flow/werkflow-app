@@ -50,7 +50,8 @@ function activity(
   });
 }
 
-const entriesOf = (today: string, jobs: readonly string[]): Entry[] => {
+const originalDeparture = '07:00';
+const entriesOf = (today: string, jobs: readonly string[], departure: string): Entry[] => {
   const [first = null, second = null] = jobs;
   const day = (back: number): string => addLocalDays(today, -back);
   const lastOfClosedMonth = month(today, 1).endDate;
@@ -61,7 +62,7 @@ const entriesOf = (today: string, jobs: readonly string[]): Entry[] => {
     ...activity(day(3), ['07:05']),
     ...activity(day(2), ['08:00', '12:00'], { status: 'pending', isManual: true }),
     ...activity(day(2), ['13:00', '14:00'], { status: 'rejected', isManual: true }),
-    ...activity(day(1), ['07:00', '07:24'], { activityKind: 'travel' }),
+    ...activity(day(1), [departure, '07:24'], { activityKind: 'travel' }),
     ...activity(day(1), ['07:24', '11:45'], { jobId: first }),
     ...activity(day(1), ['11:45', '12:15'], {}, 'break'),
     ...activity(day(1), ['12:15', '16:05'], {
@@ -148,6 +149,7 @@ const correctionSchema = fieldSyncEnvelopeSchema.extend({
 
 /** The corrections of one session of the stand-in server. The rules are the server's in short. */
 export function createStandInCorrections() {
+  let departure = originalDeparture;
   /** What each operation filed: the source it names, and all it says. */
   const filed = new Map<string, { source: string; content: string }>();
 
@@ -161,7 +163,10 @@ export function createStandInCorrections() {
     if (before) return { outcome: 'rejected', code: 'idempotency_conflict' };
     if (refuses) return { outcome: 'rejected', code: 'closed_period' };
     const source = payload.source.id;
-    if ([...filed.values()].some((other) => other.source === source))
+    if (
+      (departure !== originalDeparture && source.endsWith(`-${originalDeparture}`)) ||
+      [...filed.values()].some((other) => other.source === source)
+    )
       return { outcome: 'conflict', code: 'version_conflict' };
     filed.set(operationId, { source, content });
     return { outcome: 'accepted', code: 'accepted' };
@@ -177,9 +182,12 @@ export function createStandInCorrections() {
       const content = JSON.stringify(fieldSyncEnvelopeSchema.parse(operation).payload);
       return { results: [{ operationId, ...verdictOf(correction, content, refuses) }] };
     },
-    /** `entries` with the corrections that wait for the office. */
-    shownIn: (entries: Entry[]): Entry[] =>
-      entries.map((entry) => {
+    changeTravel() {
+      departure = '07:10';
+    },
+    /** The latest entries with the corrections that wait for the office. */
+    entries: (today: string, jobs: readonly string[]): Entry[] =>
+      entriesOf(today, jobs, departure).map((entry) => {
         const [requestId] = [...filed].find(([, { source }]) => source === entry.correctionSource?.id) ?? [];
         return requestId ? { ...entry, pendingCorrection: { requestId, kind: 'edit' } } : entry;
       }),
@@ -191,7 +199,7 @@ export function standInOwnTime(
   person: Pick<OwnTime, 'userId' | 'organizationId'>,
   query: URLSearchParams,
   jobs: OwnTime['jobs'] | null,
-  corrections: Pick<ReturnType<typeof createStandInCorrections>, 'shownIn'>,
+  corrections: Pick<ReturnType<typeof createStandInCorrections>, 'entries'>,
 ): OwnTime {
   const today = getBusinessTodayIso();
   // A changed contract stops the stand-in here, not a flow later.
@@ -202,11 +210,9 @@ export function standInOwnTime(
     ...ownTimeRangeSchema.parse(Object.fromEntries(query)),
     employeeRecordId: jobs && EMPLOYEE_RECORD,
     entries: jobs
-      ? corrections.shownIn(
-          entriesOf(
-            today,
-            jobs.map(({ id }) => id),
-          ),
+      ? corrections.entries(
+          today,
+          jobs.map(({ id }) => id),
         )
       : [],
     jobs: jobs ?? [],

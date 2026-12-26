@@ -51,7 +51,7 @@ async function send(reply: Reply) {
     return { kind: 'ok', value: schema.parse({ results: [{ operationId: OPERATION, later: 1, ...reply }] }) };
   };
   const checkAccess = async () => void (server.checks += 1);
-  const correction = { timestamp: '2026-12-22T06:30:00.000Z', reason: REASON };
+  const correction = { factId: 'new-end', timestamp: '2026-12-22T06:30:00.000Z', reason: REASON };
   const payload = correctionPayload(entry, EMPLOYEE_RECORD, correction);
   const result = await sendCorrection({ request, checkAccess }, binding, OPERATION, payload);
   return { ...server, result };

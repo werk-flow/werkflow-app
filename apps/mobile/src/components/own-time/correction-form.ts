@@ -5,6 +5,7 @@ import { CORRECTION_FAILURES, CORRECTION_FILED, REASON_PROBLEMS, TIME_PROBLEMS }
 import {
   checkedInput,
   recordedInput,
+  type CorrectionFailure,
   type CorrectionInput,
   type CorrectionResult,
 } from '@/own-time/correction';
@@ -28,11 +29,13 @@ export function useCorrectionForm({
 }) {
   // One operation for every try of this form: a try whose answer got lost is not filed twice.
   const [operationId] = useState(createId);
+  // One proposed fact per form. An edit replaces it. An unchanged retry repeats it under the same operation.
+  const factId = useRef<string | null>(null);
   const [recorded] = useState(() => recordedInput(entry));
   const [input, setInput] = useState(recorded);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<CorrectionFailure | null>(null);
   const time = useRef<TextFieldHandle>(null);
   const reason = useRef<TextFieldHandle>(null);
   /** What the fields last told and whether a request runs, ahead of the drawing (components/sign-in-form.ts). */
@@ -40,7 +43,11 @@ export function useCorrectionForm({
   const running = useRef(false);
 
   const change = (changed: Partial<CorrectionInput>): void => {
-    newest.current = { ...newest.current, ...changed };
+    const previous = newest.current;
+    const next = { ...previous, ...changed };
+    if (previous.day === next.day && previous.time === next.time && previous.reason === next.reason) return;
+    factId.current = null;
+    newest.current = next;
     setInput(newest.current);
   };
   const { problems } = checkedInput(entry, input);
@@ -56,13 +63,14 @@ export function useCorrectionForm({
     }
     running.current = true;
     setBusy(true);
-    const result = await send(operationId, checked.correction);
+    factId.current ??= createId();
+    const result = await send(operationId, { ...checked.correction, factId: factId.current });
     running.current = false;
     setBusy(false);
     if (result === 'ended') return;
     announce(result === 'filed' ? CORRECTION_FILED : CORRECTION_FAILURES[result]);
     if (result === 'filed') leave();
-    else setFailure(CORRECTION_FAILURES[result]);
+    else setFailure(result);
   }
 
   return {

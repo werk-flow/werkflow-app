@@ -16,8 +16,12 @@ import { correctionPayload } from '../../apps/mobile/src/own-time/correction-pay
 test('the server takes what the phone sends for each kind of entry', () => {
   const payloadSchema = submitTimeCorrectionSchema.omit({ organizationId: true, operationId: true }).strict();
   const EMPLOYEE_RECORD = 'e1000000-0000-4000-8000-000000000001';
-  const correction = { timestamp: '2026-12-22T06:30:00.000Z', reason: 'Früher los.' };
   for (const entryType of ['clock_in', 'clock_out', 'break_start', 'break_end'] as const) {
+    const correction = {
+      factId: `new-${entryType}`,
+      timestamp: '2026-12-22T06:30:00.000Z',
+      reason: 'Früher los.',
+    };
     const entry = {
       entryType,
       jobId: 'c0000000-0000-4000-8000-000000000001',
@@ -34,7 +38,7 @@ test('the server takes what the phone sends for each kind of entry', () => {
     expect<unknown>(payload).toEqual(sent);
     expect(payload.proposedFacts).toEqual([
       {
-        factId: 'changed',
+        factId: correction.factId,
         employeeRecordId: EMPLOYEE_RECORD,
         entryType,
         timestamp: correction.timestamp,

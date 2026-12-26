@@ -200,7 +200,7 @@ test('an app that is too old asks for nothing, keeps what it showed and says nei
 });
 
 const OPERATION = 'e0000000-0000-4000-8000-000000000001';
-const CORRECTION = { timestamp: '2026-12-22T10:00:00.000Z', reason: 'Früher los.' };
+const CORRECTION = { factId: 'first', timestamp: '2026-12-22T10:00:00.000Z', reason: 'Früher los.' };
 const verdict = (outcome: string, code: string, operationId = OPERATION) => ({
   results: [{ operationId, outcome, code }],
 });
@@ -243,7 +243,11 @@ test('two requests stay in review together when history could not refresh betwee
   const next = 'e0000000-0000-4000-8000-000000000002';
   server.reply = () => verdict('accepted', 'accepted', next);
   expect(
-    await ownTime.correct(next, second.start, { ...CORRECTION, timestamp: '2026-12-23T06:30:00Z' }),
+    await ownTime.correct(next, second.start, {
+      ...CORRECTION,
+      factId: 'second',
+      timestamp: '2026-12-23T06:30:00Z',
+    }),
   ).toBe('filed');
   const reviews = () => [first, second].map((activity) => reviewOf(activity, ownTime.state().filed));
   expect(reviews()).toEqual(['in_review', 'in_review']);

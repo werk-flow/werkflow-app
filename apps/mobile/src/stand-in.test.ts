@@ -175,7 +175,11 @@ test('a correction is filed once, shows as open from then on, and is refused whi
       client,
       binding,
       operationId,
-      correctionPayload(entry, employeeRecordId, { timestamp: entry.timestamp, reason }),
+      correctionPayload(entry, employeeRecordId, {
+        factId: `end-${operationId}`,
+        timestamp: entry.timestamp,
+        reason,
+      }),
     );
   const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
   expect(review).toBeNull();
@@ -196,6 +200,32 @@ test('a correction is filed once, shows as open from then on, and is refused whi
   expect(await send(first, 'Später los.')).toBe('earlier_stands');
   expect(await send(second, 'Früher los.')).toBe('changed');
   expect((await endOf('Heizung warten')).review).toBe('in_review');
+});
+
+test('an office edit refuses the old travel time and the next read shows the new start', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('zeiten');
+  const binding = session.binding();
+  if (!binding) throw new Error('Nobody is signed in.');
+  const travel = async () => {
+    const answer = await readOwnTime(client.request, binding, ownTimeRange('2026-12-23'));
+    if (answer.kind !== 'ok') throw new Error(answer.kind);
+    const { days, employeeRecordId } = answer.value;
+    const entry = days
+      .flatMap(({ intervals }) => intervals)
+      .find(({ start }) => start?.activityKind === 'travel')?.start;
+    if (!entry || !employeeRecordId) throw new Error('Missing travel time.');
+    return { entry, employeeRecordId };
+  };
+  const { entry, employeeRecordId } = await travel();
+  const payload = correctionPayload(entry, employeeRecordId, {
+    factId: crypto.randomUUID(),
+    timestamp: new Date(Date.parse(entry.timestamp) - 15 * 60000).toISOString(),
+    reason: 'Früher los.',
+  });
+  await network(true, '&changeTravel=true');
+  expect(await sendCorrection(client, binding, crypto.randomUUID(), payload)).toBe('changed');
+  expect(Date.parse((await travel()).entry.timestamp) - Date.parse(entry.timestamp)).toBe(10 * 60000);
 });
 
 test('the clock starts clocked out, records each tap once, and refuses while the flow says so', async () => {

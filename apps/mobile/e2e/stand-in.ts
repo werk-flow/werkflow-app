@@ -285,6 +285,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {
         connected = searchParams.get('connected') === 'true';
+        if (searchParams.get('changeTravel') === 'true') latest?.corrections.changeTravel();
         refuses = searchParams.get('refuses') === 'true';
         outdated = searchParams.get('outdated') === 'true';
         return json(response, 200, {});
