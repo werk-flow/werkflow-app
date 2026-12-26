@@ -31,7 +31,8 @@ import { isTextField } from '@/lib/ui/interaction-hold';
  *
  * A dialog can take the place of another one: a form replaces the window that
  * showed while it downloaded. When the focused control went with that window,
- * the form takes over the window's own way back.
+ * the form takes over the window's own way back. A press after the window closed
+ * ends that: the next dialog opens from somewhere else.
  *
  * What the dialog deleted or moved out of view has no control left. Then the
  * next control on the same page takes the focus, else the one before it. In a
@@ -52,8 +53,8 @@ type Origin = { controls: HTMLElement[]; keys: string[] };
 
 const EMPTY_ORIGIN: Origin = { controls: [], keys: [] };
 
-/** A closing layer's way back: its opening chain, and the controls around the chain, nearest first. */
-type ReturnPath = Origin & { neighbours: HTMLElement[]; pathname: string };
+/** A layer's way back: its opening chain, the controls around the chain, nearest first, and when the layer closed. */
+type ReturnPath = Origin & { neighbours: HTMLElement[]; pathname: string; closedAt: number | null };
 
 /** What a control opens and what closes again, told by its role: a dialog or popover, a menu, an option list. */
 const CLOSING_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
@@ -130,7 +131,9 @@ const pathOfLayer = new WeakMap<Element, ReturnPath>();
 /** The way back of the layer that left the page together with the focused control. */
 function pathOfReplacedLayer({ controls }: Origin): ReturnPath | undefined {
   const layer = controls[0]?.closest('[role="dialog"], [role="alertdialog"]');
-  return layer && !layer.isConnected ? pathOfLayer.get(layer) : undefined;
+  const path = layer && !layer.isConnected ? pathOfLayer.get(layer) : undefined;
+  if (!path || (path.closedAt !== null && lastPressAt > path.closedAt)) return undefined;
+  return { ...path, closedAt: null };
 }
 
 /** The shown controls that carry a remembered focus key now. */
@@ -263,11 +266,13 @@ export function useReturnFocus(handlers: {
         ...origin,
         neighbours: neighboursOfChain(origin),
         pathname: window.location.pathname,
+        closedAt: null,
       };
       if (event.currentTarget instanceof Element) pathOfLayer.set(event.currentTarget, path.current);
       onOpenAutoFocus?.(event);
     },
     onCloseAutoFocus: (event) => {
+      if (path.current) path.current.closedAt = performance.now();
       onCloseAutoFocus?.(event);
       if (event.defaultPrevented) return;
       const remembered = path.current;
