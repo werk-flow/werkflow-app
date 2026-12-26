@@ -22,7 +22,7 @@ export type EntryDetailsCommandContext = {
   onRefresh: () => void;
 };
 
-/** Deletes the block as the dialog opened it: one that changed since is refused. */
+/** Deletes the block as the dialog opened or last restarted it: one that changed since is refused. */
 export function deleteEntryDetailsBlock(
   { runAction, showBanner, onOpenChange, onRefresh }: EntryDetailsCommandContext,
   { entryOrganizationId, entryUserId }: EntryDetailsSnapshot,

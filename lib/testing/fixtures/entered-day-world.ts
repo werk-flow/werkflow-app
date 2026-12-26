@@ -144,8 +144,17 @@ export function storeForBlock(
   approveRequest({ p_request_id: requestId });
 }
 
+type WorkAndBreak = { work: number; break: number };
+
+/** What the week and the Zeitkonto count in minutes, and the billing of each job in thousandths of an hour. */
+type CountedTime = {
+  week: WorkAndBreak;
+  zeitkonto: WorkAndBreak;
+  billed: Record<string, { work: number; travel: number }>;
+};
+
 /** What the week, the Zeitkonto and each job's billing count of the entered time, the next evening. */
-export async function countedNow() {
+export async function countedNow(): Promise<CountedTime> {
   goTo('42:00');
   const { week, zeitkonto } = await minutes();
   const read = await readCorrectedJobTime(createSupabaseAdminClient(), {
