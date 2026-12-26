@@ -44,6 +44,11 @@ export function windowReadEnd(toMs: number): number {
   return endsADay ? toMs + 1 : toMs;
 }
 
+/** Whether the entry ends the day before its own date: an end at midnight (`entryBusinessDate`). */
+export function closesDayBefore(entry: Pick<TimeEntry, 'entryType' | 'timestamp'>): boolean {
+  return entryBusinessDate(entry) !== formatBerlinLocalDate(entry.timestamp);
+}
+
 /**
  * Whether an entry belongs to a window, its ends included. An event that
  * closes a day at the next midnight (`entryBusinessDate`) counts at the
@@ -55,8 +60,7 @@ export function isInEntryWindow(
   window: { fromMs: number; toMs: number },
 ): boolean {
   const instant = Date.parse(entry.timestamp);
-  const closesDayBefore = entryBusinessDate(entry) !== formatBerlinLocalDate(new Date(instant));
-  const countedAt = closesDayBefore ? instant - 1 : instant;
+  const countedAt = closesDayBefore(entry) ? instant - 1 : instant;
   return countedAt >= window.fromMs && countedAt <= window.toMs;
 }
 
@@ -251,8 +255,11 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
   return sessions;
 }
 
-/** Since when the work or break that runs has gone on without a gap; null when none of `entries` runs. */
-export function runsWithoutGapSince(entries: TimeEntry[]): string | null {
+/**
+ * Since when the work or break that runs has gone on without a gap. `startedAt` is its own start, for
+ * a read in the instant of a switch: what runs has no length yet, and `entries` leave it out.
+ */
+export function runsWithoutGapSince(entries: TimeEntry[], startedAt: string): string {
   const intervals = [
     ...calculateWorkSessions(entries).map(({ clockIn, clockOut }) => ({ start: clockIn, end: clockOut })),
     ...calculateBreakSessions(entries).map(({ breakStart, breakEnd }) => ({
@@ -262,10 +269,8 @@ export function runsWithoutGapSince(entries: TimeEntry[]): string | null {
   ]
     .flatMap(({ start, end }) => (start ? [{ from: start.timestamp, until: end?.timestamp ?? null }] : []))
     .sort((left, right) => Date.parse(right.from) - Date.parse(left.from));
-  const running = intervals.find(({ until }) => until === null);
-  if (!running) return null;
   return intervals.reduce(
     (since, { from, until }) => (until && Date.parse(until) === Date.parse(since) ? from : since),
-    running.from,
+    intervals.find(({ until }) => until === null)?.from ?? startedAt,
   );
 }

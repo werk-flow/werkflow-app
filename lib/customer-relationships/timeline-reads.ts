@@ -189,7 +189,9 @@ async function readTimelineRequestSources(
     )
     .eq('organization_id', orgId)
     .eq('client_requests.client_id', clientId)
+    // The received entry stands for both ways an Anfrage begins.
     .neq('event_type', 'created')
+    .neq('event_type', 'sent_by_customer')
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(sourceLimit);

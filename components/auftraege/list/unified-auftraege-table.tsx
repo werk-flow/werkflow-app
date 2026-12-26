@@ -2,10 +2,10 @@
 
 import { useCallback, useState, useMemo, type ReactElement } from 'react';
 
-import { Table, TableBody, TableHeader } from '@/components/ui/table';
+import { Table, TableBody } from '@/components/ui/table';
 import { type Job, type Project } from '@/lib/jobs/types';
 import { type UnifiedListEntry, type SortColumn } from '@/lib/jobs/unified-list';
-import { sameRecords } from '@/lib/ui/memo-equality';
+import { sameItems, sameRecords } from '@/lib/ui/memo-equality';
 import { resolveVisibleAuftraegeColumns, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
@@ -15,7 +15,7 @@ import { buildMemberLookup } from './unified-auftraege-display';
 import { UnifiedAuftraegeEmptyState } from './unified-auftraege-empty-state';
 import type { AuftraegeRowFeedback, UnifiedAuftraegeEntryListProps } from './unified-auftraege-entry-list';
 import { UnifiedAuftraegeMobileCards } from './unified-auftraege-mobile-cards';
-import { AuftraegeTableHeaderRow, type AuftraegeSortState } from './unified-auftraege-table-header';
+import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 
 const NO_ROW_FEEDBACK: AuftraegeRowFeedback = {
   pendingIds: new Set(),
@@ -60,6 +60,7 @@ type UnifiedAuftraegeTableStateInput = {
   entries: UnifiedListEntry[];
   visibleColumns: AuftraegeColumnId[];
   hideClientColumn: boolean;
+  isArchive: boolean;
   isAdminOrManager: boolean;
 };
 
@@ -69,6 +70,7 @@ function useUnifiedAuftraegeTableState({
   entries,
   visibleColumns,
   hideClientColumn,
+  isArchive,
   isAdminOrManager,
 }: UnifiedAuftraegeTableStateInput) {
   const { activeJobIds } = useActiveJobs();
@@ -81,12 +83,14 @@ function useUnifiedAuftraegeTableState({
     () => entries.flatMap((item) => (item.type === 'standalone-job' ? [item.job] : item.childJobs)),
     [entries],
   );
+  const [shownColumns, setShownColumns] = useState(visibleColumns);
+  if (!sameItems(shownColumns, visibleColumns)) setShownColumns(visibleColumns);
   const effectiveVisibleColumns = useMemo(
     () =>
-      resolveVisibleAuftraegeColumns(visibleColumns, {
+      resolveVisibleAuftraegeColumns(shownColumns, {
         hideClientColumn,
       }),
-    [hideClientColumn, visibleColumns],
+    [hideClientColumn, shownColumns],
   );
 
   const toggleProject = useCallback((projectId: string) => {
@@ -99,8 +103,8 @@ function useUnifiedAuftraegeTableState({
   }, []);
 
   const columns = useMemo(
-    () => auftraegeColumns(effectiveVisibleColumns, isAdminOrManager),
-    [effectiveVisibleColumns, isAdminOrManager],
+    () => auftraegeColumns(effectiveVisibleColumns, isAdminOrManager, isArchive),
+    [effectiveVisibleColumns, isAdminOrManager, isArchive],
   );
   return {
     activeJobIds,
@@ -116,7 +120,7 @@ function useUnifiedAuftraegeTableState({
 
 type UnifiedAuftraegeDesktopTableProps = {
   listProps: UnifiedAuftraegeEntryListProps;
-  sort: AuftraegeSortState;
+  sort: { currentColumn: SortColumn; currentDirection: 'asc' | 'desc'; onSort: (column: SortColumn) => void };
   table: ReturnType<typeof useUnifiedAuftraegeTableState>;
 };
 
@@ -124,10 +128,8 @@ type UnifiedAuftraegeDesktopTableProps = {
 function UnifiedAuftraegeDesktopTable({ listProps, sort, table }: UnifiedAuftraegeDesktopTableProps) {
   return (
     <div className="hidden md:block">
-      <Table>
-        <TableHeader>
-          <AuftraegeTableHeaderRow columns={table.columns} sort={sort} />
-        </TableHeader>
+      <Table list>
+        <ColumnsTableHeader columns={table.columns} sort={sort} />
         <TableBody>
           <UnifiedAuftraegeDesktopRows
             {...listProps}
@@ -171,9 +173,10 @@ export function UnifiedAuftraegeTable({
     entries,
     visibleColumns,
     hideClientColumn,
+    isArchive,
     isAdminOrManager,
   });
-  const sort: AuftraegeSortState = { column: sortColumn, direction: sortDirection, onSort, isArchive };
+  const sort = { currentColumn: sortColumn, currentDirection: sortDirection, onSort };
 
   // No loading prop on purpose: the table never turns into a skeleton over
   // data it already has (feedback canon); `AuftraegeTableSkeleton` serves the

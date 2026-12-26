@@ -9,6 +9,7 @@ import {
   refusalOf,
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
+import { recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { z } from '@/lib/zod';
 import { breakThatEnds } from './shift-end';
 
@@ -381,6 +382,19 @@ function splitMorning() {
   if (!split) throw new Error('The split was refused.');
   return { time: approved(day, split), split };
 }
+
+test('a refused entry between the work and its break does not hide where the work ends', () => {
+  const day = liveShift('day', berlin(8), [
+    { kind: 'work', until: berlin(12) },
+    { kind: 'break', until: berlin(12.5) },
+    { kind: 'work', until: berlin(16) },
+  ]);
+  const refused = recordedEntry('refused', 'clock_out', berlin(11), { status: 'rejected' });
+  const time = { ...day, entries: [...day.entries, refused] };
+  const split = splitOf(time, 'day-0', [8, 10, 12]);
+  expect(split).not.toBeNull();
+  if (split) expect(refusalOf(time, split)).toBeNull();
+});
 
 test('a split morning takes an added break that leaves both pieces their time, and none seconds beside the split', () => {
   const { time } = splitMorning();

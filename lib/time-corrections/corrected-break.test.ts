@@ -57,21 +57,21 @@ describe('A recorded break that a correction made work', () => {
   test('counts as work in the week, the Zeitkonto and the clock, and no minute is lost or counted twice', () => {
     const minutes = Object.entries(output.results).map(([name, result]) => {
       expect(result, name).toMatchObject({ answer: 'approved', zeitkonto: result.week, blockedBy: [] });
-      return [name, result.week.work, result.week.break, result.clock.presence];
+      return [name, result.week.work, result.week.break, result.clock.presence, result.clock.break];
     });
     expect(minutes).toEqual([
-      ['in the middle', 360, 0, 360],
-      ['in the middle, as a call-out', 360, 0, 360],
-      ['between two parts of the job', 360, 0, 360],
-      ['at the end', 300, 0, 300],
-      ['at the start', 300, 0, 300],
-      ['one of two', 330, 30, 360],
-      ['both of two', 360, 0, 360],
+      ['in the middle', 360, 0, 360, 0],
+      ['in the middle, as a call-out', 360, 0, 360, 0],
+      ['between two parts of the job', 360, 0, 360, 0],
+      ['at the end', 300, 0, 300, 0],
+      ['at the start', 300, 0, 300, 0],
+      ['one of two', 330, 30, 360, 30],
+      ['both of two', 360, 0, 360, 0],
       // The clock counts the day it is read on.
-      ['over midnight', 360, 0, 120],
-      ['while it ran, then work', 360, 0, 360],
-      ['while it ran, then the end', 300, 0, 300],
-      ['while it ran, then a real break', 330, 30, 360],
+      ['over midnight', 360, 0, 120, 0],
+      ['while it ran, then work', 360, 0, 360, 0],
+      ['while it ran, then the end', 300, 0, 300, 0],
+      ['while it ran, then a real break', 330, 30, 360, 30],
     ]);
   });
 

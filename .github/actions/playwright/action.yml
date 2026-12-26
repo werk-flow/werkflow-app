@@ -3,7 +3,7 @@ description: >-
   The host Chromium at the locked Playwright version, with its system packages. The runner image
   holds every library Chromium links; the few fonts it lacks come from the Actions cache, so the
   Ubuntu package mirror is reached only when that cache misses (system-packages.sh). The steps are
-  scripts/ci/prepare.ts playwright and playwright-packages, which every other runner takes too.
+  scripts/ci/prepare.ts playwright and playwright-packages.
 runs:
   using: composite
   steps:

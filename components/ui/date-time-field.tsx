@@ -2,7 +2,7 @@
 
 import { DatePicker } from '@/components/ui/date-picker';
 import { TimeInput } from '@/components/ui/time-input';
-import { toLocalDateString } from '@/lib/utils';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 
 /**
  * The registry's date-plus-time pair (DatePicker + TimeInput) over one
@@ -32,9 +32,7 @@ export function DateTimeField({
   const datePart = value.length >= 10 ? value.slice(0, 10) : '';
   const timePart = value.length >= 16 ? value.slice(11, 16) : '';
 
-  const dateValue = datePart
-    ? new Date(Number(datePart.slice(0, 4)), Number(datePart.slice(5, 7)) - 1, Number(datePart.slice(8, 10)))
-    : undefined;
+  const dateValue = parseIsoLocalDate(datePart);
 
   function handleDateChange(nextDate: Date | undefined) {
     if (!nextDate) {

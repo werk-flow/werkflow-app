@@ -55,6 +55,7 @@ const world = installActionWorld({
     },
   ],
   projects: [],
+  invoices: [],
   billing_steps: [
     {
       id: earlierStep,
@@ -376,6 +377,7 @@ for (const [index, role] of (['admin', 'buero'] as const).entries()) {
     invoiceNumber: null,
     kind: 'rechnung',
     status: 'entwurf',
+    submitted: false,
   }));
   world.rpcCalls.length = 0;
   const [backStepKey, backDraftKey] = [
