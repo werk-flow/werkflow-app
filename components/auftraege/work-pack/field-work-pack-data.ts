@@ -6,14 +6,13 @@ import {
   sanitizeFieldInstructionItems,
 } from '@/lib/jobs/field-work-pack';
 import type { JobInstructionActor, JobWithDetails } from '@/lib/jobs/types';
-import type { TimeEntry } from '@/lib/time-tracking/types';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
 import { getWorkHandoverFieldStatus } from '@/lib/work-handover/actions';
 import { getAssignedEquipmentForJob } from '@/lib/installed-equipment/actions';
 import { getAssignedServiceContextForJob } from '@/lib/service-cases/actions';
 import { getAssignedMaintenanceContextForJob } from '@/lib/maintenance/actions';
 import { readJobSiteAccessProposal } from '@/lib/site-access-proposals/field-read';
-import { formatBerlinDateTime } from '@/lib/utils';
+import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { readFieldWorkPackSources } from '@/lib/jobs/field-work-pack-read';
 
@@ -42,17 +41,6 @@ function fieldWorkPackActor(
     email: null,
     avatarPath: null,
   };
-}
-
-/** The clock-ins on this job that evidence can name as its time source. */
-function fieldTimeEntryOptions(timeEntries: TimeEntry[], jobId: string) {
-  return timeEntries
-    .filter((entry) => entry.entryType === 'clock_in' && entry.jobId === jobId)
-    .map((entry) => ({
-      id: entry.canonicalSegmentId ?? entry.id,
-      sourceType: entry.canonicalSegmentId ? ('time_segment' as const) : ('time_entry' as const),
-      label: formatBerlinDateTime(entry.timestamp),
-    }));
 }
 
 /** Every source of the field work pack, read in parallel, with the values the page derives from them. */
@@ -102,7 +90,7 @@ export async function loadFieldWorkPackData(
     : true;
   const dispatchCards = dispatchResult.success ? dispatchResult.cards : undefined;
   const evidenceRequirements = instructionItems.flatMap((item) => item.evidenceRequirements);
-  const timeEntryOptions = fieldTimeEntryOptions(timeEntries, job.id);
+  const timeEntryOptions = workArtifactTimeOptions(timeEntries, { jobId: job.id });
   const recordedVisit = recordedVisitWindow(timeEntries, {
     jobId: job.id,
     userId: currentUserId,
