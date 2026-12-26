@@ -46,13 +46,15 @@ begin
   -- Two saves may start at different visits or segments of the same lineage.
   -- Take the segments in one order before either save holds a visit. An
   -- extension also locks its segment before its source visit.
+  -- NO KEY UPDATE serializes these saves but lets a single-visit edit
+  -- take KEY SHARE for its event's foreign key while it holds the visit.
   select series_lineage_id into v_lineage_id
   from public.planning_occurrences
   where id = p_occurrence_id and organization_id = p_organization_id;
 
   perform 1 from public.planning_series
   where organization_id = p_organization_id and lineage_id = v_lineage_id
-  order by id for update;
+  order by id for no key update;
   if not found then raise exception 'planning_series_not_found'; end if;
 
   select * into v_selected
