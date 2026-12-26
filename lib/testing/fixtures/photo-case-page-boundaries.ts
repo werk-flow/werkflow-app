@@ -1,5 +1,6 @@
 // The real reader of `/automationen/[caseId]` over the in-memory database: an unsent case gives its stage and the
-// number of photos and nothing of its content; a sent one gives the photos through the document access, what the
+// number of photos and nothing of its content; a sent one gives the photos through the document access, but none the
+// office moved to the trash or replaced, what the
 // Anfrage became, and why it cannot be deleted. Another organization's case is none.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
@@ -13,6 +14,8 @@ const FOREIGN_CASE = id('09');
 const REQUEST = id('10');
 const JOB = id('20');
 const AT = '2026-12-02T08:00:00.000Z';
+/** The office uploaded a new version of this photo. */
+const REPLACED = id('60');
 
 const file = (
   caseId: string,
@@ -29,7 +32,13 @@ const file = (
   title,
   readability,
   document_id: caseId === SENT_CASE ? documentId : null,
-  documents: caseId === SENT_CASE ? { deleted_at: documentId === id('32') ? AT : null } : null,
+  documents:
+    caseId === SENT_CASE
+      ? {
+          deleted_at: documentId === id('32') ? AT : null,
+          current_version_number: documentId === REPLACED ? 2 : 1,
+        }
+      : null,
 });
 const document = (documentId: string, deletedAt: string | null) => ({
   id: documentId,
@@ -128,17 +137,24 @@ assert.deepEqual(sent.photos.slice(0, 2), [
     documentId: id('31'),
     title: 'Ganzes Gerät',
     check: 'Nicht geprüft',
-    inTrash: false,
+    gone: null,
     url: `https://storage.example.test/${ORGANIZATION_A}/${id('31')}.jpg`,
   },
   {
     documentId: id('32'),
     title: 'Typenschild',
     check: 'Das Typenschild ist nicht zu sehen',
-    inTrash: true,
+    gone: 'trash',
     url: null,
   },
 ]);
+assert.deepEqual(
+  sent.photos.slice(2, 4).map(({ gone, url }) => [gone, url !== null]),
+  [
+    ['replaced', false],
+    [null, true],
+  ],
+);
 assert.deepEqual(sent.missingMotifs, ['Anzeige oder nasse Stelle']);
 assert.deepEqual(sent.work, { label: 'Auftrag A-2026-0031', href: '/auftraege/A-2026-0031' });
 assert.equal(sent.deletionBlocker, 'photo_case_has_work');

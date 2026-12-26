@@ -41,12 +41,12 @@ begin
         and not exists (select 1 from public.photo_case_files file
           where file.organization_id = p_organization_id and file.case_id = p_case_id
             and file.document_id = link.document_id))
-    -- A photo that also belongs elsewhere, or that the business has to keep.
+    -- A photo that also belongs elsewhere, that the office replaced, or that the business has to keep.
     or exists (select 1 from public.photo_case_files file
       join public.documents document
         on document.id = file.document_id and document.organization_id = file.organization_id
       where file.organization_id = p_organization_id and file.case_id = p_case_id
-        and (document.filed_at is not null
+        and (document.filed_at is not null or document.current_version_number > 1
           or document.retention_ends_on >= (clock_timestamp() at time zone 'Europe/Berlin')::date
           or exists (select 1 from public.document_links link
             where link.organization_id = p_organization_id and link.document_id = document.id
@@ -81,7 +81,7 @@ begin
   where photo_case.organization_id = p_organization_id and photo_case.id = p_case_id
   for update;
   if not found then raise exception 'photo_case_not_found'; end if;
-  if v_request_id is not null and not p_with_request then raise exception 'photo_case_has_request'; end if;
+  if v_request_id is not null and p_with_request is not true then raise exception 'photo_case_has_request'; end if;
 
   -- The Anfrage, then its photos: whoever makes work of them or links them elsewhere waits here or came first.
   perform 1 from public.client_requests request

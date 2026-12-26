@@ -74,15 +74,18 @@ $$;
 create function pg_temp.expect_first_wins(p_label text, p_first text, p_second text, p_refusal text) returns void
 language plpgsql as $$
 declare
-  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
+  v_second_pid integer := (select pid from case_race_second_pid);
   v_error text;
 begin
   perform dblink_exec('case_race_first', 'begin');
   perform * from dblink('case_race_first', p_first) as answer(value text);
   perform dblink_send_query('case_race_second', p_second);
-  while cardinality(pg_blocking_pids((select pid from case_race_second_pid))) = 0 loop
-    if clock_timestamp() > v_deadline then raise exception '%: the second call never waited', p_label; end if;
+  -- The second call waits, or ends without waiting; the runner bounds the file.
+  while cardinality(pg_blocking_pids(v_second_pid)) = 0 and dblink_is_busy('case_race_second') = 1 loop
   end loop;
+  if cardinality(pg_blocking_pids(v_second_pid)) = 0 then
+    raise exception '%: the second call never waited', p_label;
+  end if;
   perform dblink_exec('case_race_first', 'commit');
   perform * from dblink_get_result('case_race_second', false) as answer(value text);
   v_error := dblink_error_message('case_race_second');

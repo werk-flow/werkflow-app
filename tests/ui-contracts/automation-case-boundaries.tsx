@@ -23,12 +23,12 @@ const open: PhotoCaseDetail = {
 const sent: SentPhotoCase = {
   topic: 'Heizung',
   photos: [
-    { documentId: 'geraet', title: 'Ganzes Gerät', check: 'Gut zu erkennen', inTrash: false, url: PHOTO },
+    { documentId: 'geraet', title: 'Ganzes Gerät', check: 'Gut zu erkennen', gone: null, url: PHOTO },
     {
       documentId: 'schild',
       title: 'Typenschild',
       check: 'Unscharf',
-      inTrash: false,
+      gone: null,
       url: 'data:image/gif,x',
     },
   ],

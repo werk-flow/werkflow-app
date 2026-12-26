@@ -38,13 +38,24 @@ function usePhotoAddress(organizationId: string, { documentId, url }: CasePhoto)
   };
 }
 
-/** The original as a square; a press opens it full screen. */
-function Picture({ title, address, onFailed }: { title: string; address: string; onFailed: () => void }) {
+/** The original as a square; a press opens it full screen. A failure in either place ends both. */
+function Picture({
+  title,
+  address,
+  focusKey,
+  onFailed,
+}: {
+  title: string;
+  address: string;
+  focusKey: string;
+  onFailed: () => void;
+}) {
   const [viewing, setViewing] = useState(false);
   return (
     <>
       <PlainButton
         aria-label={`${title} groß ansehen`}
+        data-focus-key={focusKey}
         className={PICTURE_CLASS}
         focusAppearance="surface"
         onPointerEnter={lazyPhotoViewer.preload}
@@ -70,30 +81,45 @@ function Picture({ title, address, onFailed }: { title: string; address: string;
         src={address}
         alt={title}
         title={title}
+        onError={onFailed}
       />
     </>
   );
 }
 
+const GONE_WORDS: Readonly<Record<NonNullable<CasePhoto['gone']>, string>> = {
+  trash: 'Dieses Foto liegt im Papierkorb.',
+  replaced: 'Dieses Foto wurde ersetzt. Die neue Version liegt bei der Anfrage.',
+};
+
 function CasePhotoTile({ organizationId, photo }: { organizationId: string; photo: CasePhoto }) {
   const { address, failed, retry, retrying } = usePhotoAddress(organizationId, photo);
+  // The full screen of a photo that failed gives the focus back to its tile, which holds the retry by then.
+  const focusKey = `fall-foto:${photo.documentId}`;
   return (
     <li className="min-w-0 text-sm">
-      {photo.inTrash || !address ? (
+      {photo.gone || !address ? (
         <div className={`${PICTURE_CLASS} flex-col items-start justify-center gap-2 p-3 text-action`}>
-          {photo.inTrash ? (
-            <p>Dieses Foto liegt im Papierkorb.</p>
+          {photo.gone ? (
+            <p>{GONE_WORDS[photo.gone]}</p>
           ) : (
             <>
               <ErrorText>Das Foto konnte nicht geladen werden.</ErrorText>
-              <Button type="button" size="sm" variant="outline" pending={retrying} onClick={retry}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-focus-key={focusKey}
+                pending={retrying}
+                onClick={retry}
+              >
                 Erneut versuchen
               </Button>
             </>
           )}
         </div>
       ) : (
-        <Picture key={address} title={photo.title} address={address} onFailed={failed} />
+        <Picture key={address} title={photo.title} address={address} focusKey={focusKey} onFailed={failed} />
       )}
       <p className="mt-2 font-semibold">{photo.title}</p>
       <p className="mt-0.5 text-action text-muted-foreground">{photo.check}</p>
@@ -112,7 +138,7 @@ export function CasePhotos({
   missing: readonly string[];
 }) {
   if (photos.length === 0)
-    return <p className="text-sm text-muted-foreground">Der Kunde hat kein Foto geschickt.</p>;
+    return <p className="text-sm text-muted-foreground">Zu diesem Fall gibt es kein Foto.</p>;
   return (
     <>
       <ul className={GRID_CLASS}>

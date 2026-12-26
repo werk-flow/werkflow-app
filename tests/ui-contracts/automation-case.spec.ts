@@ -73,6 +73,27 @@ test('a photo that failed says so in its place, and the next try shows it', asyn
   await expect(textInDom(page, 'Das Foto konnte nicht geladen werden.')).toHaveCount(0);
 });
 
+test('a photo that fails full screen closes the viewer, and its tile holds the focus and the next try', async ({
+  page,
+}) => {
+  await open(page, 'sent');
+  // The other photo fails at once; its own next try leaves one retry on the page.
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Typenschild groß ansehen', exact: true })).toBeVisible();
+
+  const photo = page.getByRole('button', { name: 'Ganzes Gerät groß ansehen', exact: true });
+  await photo.click();
+  const viewer = page.getByRole('dialog', { name: 'Ganzes Gerät', exact: true });
+  // What the browser reports when it no longer holds the picture and the signed address has ended.
+  await viewer.getByRole('img', { name: 'Ganzes Gerät' }).dispatchEvent('error');
+  await expect(viewer).toHaveCount(0);
+  const retry = page.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(retry).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(photo.getByRole('img', { name: 'Ganzes Gerät' })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
+
 test('a case that became work names it, says why it stays, and links no number nobody can be reached at', async ({
   page,
 }) => {
@@ -93,6 +114,9 @@ test('a case that was sent while the office confirms stays, and the page then sh
   await open(page, 'open');
   await openDeletion(page);
   const confirmation = page.getByRole('alertdialog', { name: 'Link für „Erika Beispiel“ löschen?' });
+  // A refresh that was under way brings what the customer sent; the confirmation still deletes only the link.
+  await show(page, 'sent');
+  await expect(textInDom(page, 'Ohne Foto: Anzeige oder nasse Stelle.')).toHaveCount(1);
   await expect(confirmation).toContainText('und die Fotos werden mitgelöscht');
   await confirmation.getByRole('button', { name: 'Endgültig löschen', exact: true }).click();
   await expectHeldWrite(page, 'delete');
@@ -102,7 +126,6 @@ test('a case that was sent while the office confirms stays, and the page then sh
   await answerHeldWrite(page, 'photo_case_has_request');
   await expect(confirmation.getByRole('alert')).toContainText('inzwischen alles abgeschickt');
   await confirmation.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-  await show(page, 'sent');
   await openDeletion(page);
   await expect(
     page.getByRole('alertdialog', { name: 'Anfrage von „Erika Beispiel“ löschen?' }),

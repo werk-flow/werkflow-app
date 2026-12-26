@@ -769,6 +769,8 @@ update sent_ids set request_id = (select photo_case.request_id from public.photo
   where photo_case.organization_id = '12760000-0000-4000-8000-000000000010' and photo_case.id = sent_ids.case_id);
 select pg_temp.expect_refusal('the deletion of an Anfrage the office never saw',
   $sql$select pg_temp.delete_sent_case(false)$sql$, 'photo_case_has_request');
+select pg_temp.expect_refusal('the deletion by a caller who does not say what it saw',
+  $sql$select pg_temp.delete_sent_case(null)$sql$, 'photo_case_has_request');
 
 -- Each tie keeps the case, its Anfrage and its photos. The setup is undone after its check.
 reset role;
@@ -826,6 +828,8 @@ select pg_temp.expect_kept('a photo that also belongs to a customer', $sql$inser
   '12760000-0000-4000-8000-000000000002')$sql$, 'photo_case_in_use');
 select pg_temp.expect_kept('a filed photo', $sql$update public.documents set filed_at = now(),
   filed_by = '12760000-0000-4000-8000-000000000002' where id = pg_temp.sent_photo()$sql$, 'photo_case_in_use');
+select pg_temp.expect_kept('a photo the office replaced', $sql$update public.documents set category = 'report',
+  current_version_number = 2 where id = pg_temp.sent_photo()$sql$, 'photo_case_in_use');
 select pg_temp.expect_kept('a photo the business has to keep', $sql$update public.documents
   set retention_class = 'ten_years' where id = pg_temp.sent_photo()$sql$, 'photo_case_in_use');
 

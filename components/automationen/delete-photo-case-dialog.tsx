@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { useServerAction } from '@/hooks/use-server-action';
 import { deletePhotoCase } from '@/lib/photo-cases/actions';
@@ -19,13 +21,15 @@ function deletionEffect({ unsentPhotos }: DeletedCase, sent: Pick<SentPhotoCase,
   return `Die Angaben und Fotos werden mitgelöscht.${sent.client ? ' Der Kunde bleibt in WerkFlow.' : ''}`;
 }
 
-/** Deletes a case as the page shows it: `sent` takes the Anfrage and its photos along. */
+/**
+ * Deletes a case as the office saw it when it opened the confirmation: `sent` takes the Anfrage and its photos along.
+ * A refresh that ends while it is open changes neither its words nor what it deletes.
+ */
 export function DeletePhotoCaseDialog({
   organizationId,
-  photoCase,
-  sent,
   onClose,
   onDeleted,
+  ...current
 }: {
   organizationId: string;
   photoCase: DeletedCase;
@@ -33,6 +37,7 @@ export function DeletePhotoCaseDialog({
   onClose: () => void;
   onDeleted: () => void | Promise<never>;
 }) {
+  const [{ photoCase, sent }] = useState(current);
   const { run } = useServerAction(deletePhotoCase);
   return (
     <ConfirmActionDialog

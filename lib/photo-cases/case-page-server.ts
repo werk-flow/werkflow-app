@@ -54,7 +54,7 @@ const readFiles = (admin: AdminClient, row: CaseRow) =>
     (from, to) =>
       admin
         .from('photo_case_files')
-        .select('slot, title, readability, document_id, documents(deleted_at)')
+        .select('slot, title, readability, document_id, documents(deleted_at, current_version_number)')
         .eq('organization_id', row.organization_id)
         .eq('case_id', row.id)
         .order('id')
@@ -64,6 +64,12 @@ const readFiles = (admin: AdminClient, row: CaseRow) =>
 type CaseFile = NonNullable<Awaited<ReturnType<typeof readFiles>>['data']>[number];
 
 const storedTopic = (row: CaseRow) => z.enum(PHOTO_TOPICS).parse(row.topic);
+
+/** Why the customer's photo has no picture here: a new version is not what the check looked at. */
+function goneFrom(document: CaseFile['documents']): CasePhoto['gone'] {
+  if (document?.deleted_at != null) return 'trash';
+  return document && document.current_version_number > 1 ? 'replaced' : null;
+}
 
 /** The photos in the order the customer was asked for them, each with its address from the document access. */
 async function readPhotos(row: CaseRow, files: readonly CaseFile[]): Promise<CasePhoto[]> {
@@ -77,8 +83,8 @@ async function readPhotos(row: CaseRow, files: readonly CaseFile[]): Promise<Cas
       .toSorted((one, other) => position(one) - position(other))
       .flatMap(({ document_id: documentId, ...file }) => (documentId ? [{ ...file, documentId }] : []))
       .map(async ({ documentId, slot, title, readability, documents }) => {
-        const inTrash = documents?.deleted_at != null;
-        const access = inTrash ? null : await getDocumentViewSignedUrl(documentId);
+        const gone = goneFrom(documents);
+        const access = gone ? null : await getDocumentViewSignedUrl(documentId);
         return {
           documentId,
           title,
@@ -86,7 +92,7 @@ async function readPhotos(row: CaseRow, files: readonly CaseFile[]): Promise<Cas
             z.enum(PHOTO_READABILITIES).nullable().parse(readability),
             motifs.find((motif) => motif.slot === slot)?.wanted,
           ),
-          inTrash,
+          gone,
           url: access?.success ? access.signedUrl : null,
         };
       }),

@@ -215,10 +215,12 @@ export function ZoomableImage({
   src,
   alt,
   onSwipeDown,
+  onError,
 }: {
   src: string;
   alt: string;
   onSwipeDown: () => void;
+  onError?: (() => void) | undefined;
 }) {
   const { frameRef, view, swipeY, moving, handlers } = useZoomGestures(onSwipeDown);
   return (
@@ -234,6 +236,7 @@ export function ZoomableImage({
         src={src}
         alt={alt}
         draggable={false}
+        onError={onError}
         className={cn('size-full object-contain', !moving && 'transition-transform')}
         style={{
           transform: `translate(${view.x}px, ${view.y + swipeY}px) scale(${view.scale})`,
@@ -250,13 +253,15 @@ type PhotoViewerProps = {
   src: string;
   alt: string;
   title: string;
+  /** The picture did not load: the opener closes the viewer and offers the next try. */
+  onError?: () => void;
 };
 
 /**
  * A photo full screen over everything else; Escape, the close button and a swipe down close it.
  * Load it with `lazyDialog` on the opener's intent, so a page that shows photos carries none of it.
  */
-export function PhotoViewer({ open, onOpenChange, src, alt, title }: PhotoViewerProps) {
+export function PhotoViewer({ open, onOpenChange, src, alt, title, onError }: PhotoViewerProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex !h-dvh !max-h-dvh !w-screen flex-col gap-0 overflow-hidden rounded-none border-0 bg-black p-0 text-white sm:!max-w-none sm:rounded-none sm:border-0">
@@ -267,7 +272,7 @@ export function PhotoViewer({ open, onOpenChange, src, alt, title }: PhotoViewer
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1">
-          <ZoomableImage src={src} alt={alt} onSwipeDown={() => onOpenChange(false)} />
+          <ZoomableImage src={src} alt={alt} onSwipeDown={() => onOpenChange(false)} onError={onError} />
         </div>
       </DialogContent>
     </Dialog>

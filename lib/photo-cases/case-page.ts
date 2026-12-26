@@ -11,8 +11,8 @@ export type CasePhoto = {
   title: string;
   /** What the check says about the photo, in the words the office reads. */
   check: string;
-  /** Someone moved the document to the trash, so it has no address. */
-  inTrash: boolean;
+  /** The office moved the photo to the trash or replaced it, so the page shows no picture. */
+  gone: 'trash' | 'replaced' | null;
   /** Where the browser loads the original for a short time; null when that address could not be made. */
   url: string | null;
 };
