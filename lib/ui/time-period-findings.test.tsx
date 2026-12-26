@@ -173,7 +173,7 @@ describe('period findings', () => {
         />
       </BannerProvider>,
     );
-    const waiting = card(markup, 'Zeit wartet auf Freigabe');
+    const waiting = card(markup, 'Nachgetragene Zeit wartet auf Freigabe');
     expect(waiting).toContain(PEOPLE[0]?.name ?? 'missing');
     expect(waiting).toContain('07.09.2026, 08.09.2026');
     expect(waiting).toContain('href="/zeiterfassung?tab=approvals"');

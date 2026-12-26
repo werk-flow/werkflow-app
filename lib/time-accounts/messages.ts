@@ -292,7 +292,7 @@ const MESSAGES: ActionMessages = {
       period_pending_corrections:
         'Für diesen Monat ist noch eine Zeitkorrektur offen. Entscheide sie zuerst und bereite den Monat dann neu vor.',
       period_pending_time:
-        'In diesem Monat wartet noch Zeit auf Freigabe. Gib sie frei oder lehne sie ab und bereite den Monat dann neu vor.',
+        'In diesem Monat wartet noch nachgetragene Zeit auf Freigabe. Genehmige sie oder lehne sie ab und bereite den Monat dann neu vor.',
       period_not_ended: 'Ein Monat kann erst nach seinem letzten Tag abgeschlossen werden.',
       period_not_prepared: 'Bereite die Periode zuerst vor.',
       stale_calculation:

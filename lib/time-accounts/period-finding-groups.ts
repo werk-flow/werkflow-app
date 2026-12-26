@@ -158,7 +158,7 @@ export const PERIOD_FINDING_FIXES: Partial<Record<TimeFindingKind, PeriodFinding
   },
   pending_time: {
     instruction:
-      'Offene Zeiten freigeben oder ablehnen. Siehst du sie dort nicht, bitte einen Admin, sie zu klären.',
+      'Nachgetragene Zeit genehmigen oder ablehnen. Siehst du sie unter „Anträge“ nicht, bitte einen Admin darum.',
     fixedBy: 'manager',
     target: { href: '/zeiterfassung?tab=approvals', label: 'Zu den Freigaben' },
   },
