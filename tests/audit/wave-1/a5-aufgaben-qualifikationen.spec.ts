@@ -15,6 +15,8 @@ import { getVacationRequestIdsByStartDate } from '../../golden/support/db/vacati
 import { getJobAssignmentUserIds } from '../../golden/support/db/work';
 import {
   attentionNotificationRow,
+  showOwnRequests,
+  showNotifications,
   decisionReason,
   markAllAttentionNotificationsReadViaButton,
   markAttentionNotificationReadViaButton,
@@ -308,6 +310,7 @@ test.describe('A5 Aufgaben und Qualifikationen @AUDIT-W1-A5', () => {
     const firstRequest = pendingRequests.get(firstDayIso);
     expect(firstRequest?.status).toBe('pending');
     await openAufgaben(employeePage);
+    await showOwnRequests(employeePage);
     const firstOwnRow = ownRequestRow(employeePage, expectDefined(firstRequest, 'the first A5 request').id);
     await expect(firstOwnRow).toHaveCount(1);
     await expect(firstOwnRow.getByText(formatGermanDate(firstDayIso))).toBeVisible();
@@ -332,6 +335,7 @@ test.describe('A5 Aufgaben und Qualifikationen @AUDIT-W1-A5', () => {
 
     // With two unread decision notifications the bulk action is deterministically available.
     await openAufgaben(employeePage);
+    await showNotifications(employeePage);
     const approvedRow = attentionNotificationRow(employeePage, approvedRequest.id);
     const rejectedRow = attentionNotificationRow(employeePage, rejectedRequest.id);
     await expect(approvedRow).toHaveAttribute('data-unread', 'true');
@@ -360,6 +364,7 @@ test.describe('A5 Aufgaben und Qualifikationen @AUDIT-W1-A5', () => {
     }
 
     // Meine Anträge carries status AND the decision reason (P1-07-F01).
+    await showOwnRequests(employeePage);
     const approvedOwnRow = ownRequestRow(employeePage, approvedRequest.id);
     const rejectedOwnRow = ownRequestRow(employeePage, rejectedRequest.id);
     await expect(approvedOwnRow.getByText(VACATION_STATUS_LABELS.approved)).toBeVisible();
@@ -377,10 +382,12 @@ test.describe('A5 Aufgaben und Qualifikationen @AUDIT-W1-A5', () => {
       cancellationReason,
     );
     await openAufgaben(employeePage);
+    await showOwnRequests(employeePage);
     await expect(approvedOwnRow.getByText(VACATION_STATUS_LABELS.cancelled)).toBeVisible();
     await expect(decisionReason(approvedOwnRow, cancellationReason)).toBeVisible();
     // The re-surfaced unread notification is read again so A5 leaves no
     // unread employee state behind.
+    await showNotifications(employeePage);
     await markAttentionNotificationReadViaButton(employeePage, approvedRequest.id);
 
     // Approving Büro's entry returns the Zeiterfassung badge exactly to its baseline.

@@ -1,0 +1,33 @@
+{
+  "screens": ["admin-aufgaben", "buero-aufgaben"],
+  "files": [
+    "app/(app)/aufgaben/page.tsx",
+    "app/(app)/aufgaben/loading.tsx",
+    "components/aufgaben/aufgaben-content.tsx",
+    "components/aufgaben/aufgaben-tabs.tsx",
+    "components/loading-states/aufgaben-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tabs", "filters", "results"],
+      "components": { "tabs": ["tabs-list", "tabs-trigger"], "filters": ["button"], "results": ["list-row"] }
+    },
+    "1280": {
+      "rows": ["header", "tabs", ["results", "detail"]],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "results": ["tabs-trigger", "list-row"],
+        "detail": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "tabs", ["results", "detail"]],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "results": ["tabs-trigger", "list-row"],
+        "detail": ["button"]
+      }
+    }
+  }
+}

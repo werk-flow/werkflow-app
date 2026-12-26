@@ -4,7 +4,7 @@ import type {
   ProtectedPersonnelDocument,
 } from '@/lib/personnel/lifecycle-rows';
 import { settleTransitions } from '../../lib/testing/scheme';
-import { openContractFixture } from './open-fixture';
+import { openContractFixture, expectHeldWrite, answerHeldWrite } from './open-fixture';
 
 /** One open acknowledgement of the person, as their own read answers it. */
 function ownRequirement(id: string, title: string): PersonnelLifecycleRequirement {
@@ -90,6 +90,174 @@ test('the own personnel actions keep their section and their one read while the 
   expect(await page.evaluate(() => window.uiContractAufgaben.ownActionReads)).toBe(1);
 });
 
+async function refreshInbox(page: Page) {
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+}
+
+const leave = {
+  sourceType: 'vacation_request_approval',
+  sourceId: 'leave',
+  personName: 'Erika Musterfrau',
+  startDate: '2026-10-12',
+  endDate: '2026-10-13',
+  dayPortion: 'full',
+  totalDays: 2,
+  openSinceDays: 1,
+} as const;
+const handover = {
+  sourceType: 'work_handover_review',
+  sourceId: 'handover',
+  targetType: 'job',
+  stateVersion: '1',
+  completedOn: null,
+  targetLabel: 'Heizung warten',
+  targetHref: '/auftraege/A-01',
+  packageState: 'draft',
+} as const;
+const note = {
+  sourceType: 'vacation_decision',
+  sourceId: 'first',
+  startDate: leave.startDate,
+  endDate: leave.endDate,
+  dayPortion: leave.dayPortion,
+  occurredAt: '2026-10-10T09:00:00Z',
+  stateVersion: '1',
+  status: 'approved',
+  comment: null,
+  unread: true,
+} as const;
+
+async function openInbox(page: Page, width: number, query = '') {
+  await page.setViewportSize({ width, height: 812 });
+  await page.addInitScript(
+    ({ leave, handover, note, query }) => {
+      history.replaceState(null, '', location.pathname + query);
+      window.uiContractOwnPersonnel = { rejectRead: false, data: { documents: [] } };
+      window.uiContractAttentionRead = {
+        rejectRead: false,
+        tasks: [leave, handover],
+        notifications: [note, { ...note, sourceId: 'second', unread: false }],
+      };
+    },
+    { leave, handover, note, query },
+  );
+  await openContractFixture(page, 'aufgaben', { stylesheet: true });
+  await expect(page.getByTestId('aufgaben-content')).toBeVisible();
+}
+
+test('Aufgaben defaults an unknown tab to tasks, follows history and resets a missed area', async ({
+  page,
+}) => {
+  await openInbox(page, 1280, '?tab=unknown');
+  const tasks = page.getByRole('tab', { name: /Zu erledigen/ });
+  await expect(tasks).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Team' }).click();
+  await expect(page.getByTestId('attention-vacation-tasks')).toBeVisible();
+  await expect(page.getByTestId('attention-work-handover-tasks')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Betrieb' }).click();
+  await expect(page.getByRole('main').getByText('Keine Aufgaben gefunden')).toBeVisible();
+  await page.getByRole('button', { name: /zurücksetzen/ }).click();
+  await expect(page.getByRole('tab', { name: 'Alle' })).toHaveAttribute('aria-selected', 'true');
+  const notes = page.getByRole('tab', { name: /Benachrichtigungen/ });
+  await notes.click();
+  await expect(page).toHaveURL(/tab=notes/);
+  await page.goBack();
+  await expect(tasks).toHaveAttribute('aria-selected', 'true');
+  await page.goForward();
+  await expect(notes).toHaveAttribute('aria-selected', 'true');
+});
+for (const width of [1280, 1920]) {
+  test(`Aufgaben at ${width} previews the first task, hover and focus, and forgets a removed task`, async ({
+    page,
+  }) => {
+    await openInbox(page, width);
+    const detail = page.getByRole('main').locator('[data-pattern-region="detail"]');
+    await expect(page.getByRole('tab', { name: /Zu erledigen/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(detail).toContainText(leave.personName);
+    await expect(detail.getByRole('link', { name: 'Im Kalender ansehen' })).toHaveAttribute(
+      'href',
+      '/kalender?date=' + leave.startDate,
+    );
+    await page.getByTestId('attention-work-handover-tasks').getByRole('link').hover();
+    await expect(detail).toContainText(handover.targetLabel);
+    await page.keyboard.press('Tab');
+    await page.getByTestId('attention-vacation-tasks').getByRole('link').focus();
+    await expect(detail).toContainText(leave.personName);
+    await page.evaluate(() => {
+      const answer = window.uiContractAttentionRead;
+      if (answer) answer.tasks = answer.tasks.slice(1);
+    });
+    await refreshInbox(page);
+    await expect(detail).not.toContainText(leave.personName);
+    await expect(detail).toContainText(handover.targetLabel);
+  });
+}
+
+test('Aufgaben opens a notification URL with one read and one unread notice', async ({ page }) => {
+  await openInbox(page, 375, '?tab=notes');
+  await expect(page.getByRole('tab', { name: /Mitteilungen/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('main').locator('[data-unread=true]')).toHaveCount(1);
+  await expect(page.getByRole('main').locator('[data-unread=false]')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Benachrichtigung vom/ })).toHaveCount(1);
+});
+
+test('bulk reading stays in the content width at 375, including during the write', async ({ page }) => {
+  await openInbox(page, 375);
+  await page.evaluate(() => {
+    for (const n of window.uiContractAttentionRead?.notifications ?? []) n.unread = true;
+  });
+  await refreshInbox(page);
+  const button = page.getByRole('button', { name: 'Alle als gelesen markieren' });
+  await expect(button).toHaveCount(0);
+  await page.getByRole('tab', { name: /Mitteilungen/ }).click();
+  async function inside() {
+    await expect(button).toBeVisible();
+    expect(
+      await button.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.left >= 16 && box.right <= innerWidth - 16;
+      }),
+    ).toBe(true);
+  }
+  await inside();
+  await button.click();
+  await expectHeldWrite(page, 'read-all');
+  await expect(button).toHaveAttribute('data-pending', 'true');
+  await inside();
+  await answerHeldWrite(page, null);
+  await expect(button).toHaveCount(0);
+  await expect(page.getByRole('main').locator('[data-unread=false]')).toHaveCount(2);
+});
+test('a failed live refresh keeps Aufgaben inert until retry', async ({ page }) => {
+  await openInbox(page, 1280);
+  await page.evaluate(() => {
+    if (window.uiContractAttentionRead) window.uiContractAttentionRead.rejectRead = true;
+  });
+  await refreshInbox(page);
+  const stale = page.getByRole('main').locator('[data-slot=stale-content]');
+  await expect(stale).toHaveAttribute('inert', '');
+  await expect(stale).toContainText(leave.personName);
+  await page.evaluate(() => {
+    if (window.uiContractAttentionRead) window.uiContractAttentionRead.rejectRead = false;
+  });
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(stale).toHaveCount(0);
+  await expect(page.getByTestId('attention-vacation-tasks')).toContainText(leave.personName);
+});
+
+test('a company switch clears the open task preview before the new overview arrives', async ({ page }) => {
+  await openInbox(page, 1280);
+  const main = page.getByRole('main');
+  await expect(main.locator('[data-pattern-region="detail"]')).toContainText(leave.personName);
+  await page.evaluate(() => {
+    delete window.uiContractAttentionRead;
+    window.uiContractAufgaben.switchOrg?.('org-b');
+  });
+  await expect.poll(() => page.evaluate(() => !!window.uiContractAufgaben.releaseOverview)).toBe(true);
+  await expect(page.getByRole('main').getByText(leave.personName)).toHaveCount(0);
+  await page.evaluate(() => window.uiContractAufgaben.releaseOverview?.());
+  await expect(page.getByRole('main').getByText('Alles erledigt.')).toBeVisible();
+});
 test('a failed first read of the own personnel actions shows in its place and retries only itself', async ({
   page,
 }) => {

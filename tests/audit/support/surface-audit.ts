@@ -104,7 +104,11 @@ async function auditPageTab(context: SurfaceContext, value: string): Promise<voi
     await softly(at, () =>
       viewport.width === PHONE.width ? expectPhoneMeasures(page, at) : expectNoSidewaysOverflow(page, at),
     );
-    if (narrowOnly && viewport.width >= NARROW_ONLY_HIDDEN_FROM)
+    if (route === '/aufgaben' && !['tasks', 'notes'].includes(value) && viewport.width < 1280) {
+      await expect(trigger).toBeHidden();
+      if (value === 'own') await expect(page.getByRole('region', { name: 'Meine Anträge' })).toBeVisible();
+      else await expect(page.getByRole('button', { name: `Bereich: ${value}` })).toBeVisible();
+    } else if (narrowOnly && viewport.width >= NARROW_ONLY_HIDDEN_FROM)
       await softly(`${at}: the pane switch gives way to both panes`, () => expect(trigger).toBeHidden());
     else
       await softly(`${at}: the active tab stays in its strip's view`, () =>

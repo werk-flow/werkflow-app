@@ -21,7 +21,13 @@ export function skeletonGeometryCases(group: SurfaceGroup): CaptureSpec[] {
       return [
         { ...base, id, view: { kind: 'page' } },
         ...target.tabs.map(
-          (value): CaptureSpec => ({ ...base, id: `${id}-${value}`, view: { kind: 'tab', value } }),
+          (value): CaptureSpec => ({
+            ...base,
+            ...(target.route === '/aufgaben' &&
+              !['tasks', 'notes'].includes(value) && { widths: [1280] as const }),
+            id: `${id}-${value}`,
+            view: { kind: 'tab', value },
+          }),
         ),
       ] satisfies CaptureSpec[];
     });

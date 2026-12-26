@@ -1,12 +1,9 @@
-import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { cn } from '@/lib/utils';
+import { Clock } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Section } from '@/components/shared/section';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-
-import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Skeleton } from '@/components/ui/skeleton';
+
 import type { AttentionOverview } from '@/lib/attention/types';
 import { VACATION_STATUS_LABELS } from '@/lib/vacation/types';
 import { formatVacationDays } from '@/lib/vacation/balance';
@@ -17,8 +14,8 @@ export function AufgabenOwnRequestsSection({
 }: {
   ownRequests: AttentionOverview['ownRequests'];
 }) {
-  return (
-    <AufgabenOwnRequestsFrame>
+  const content = (
+    <>
       {ownRequests.length === 0 ? (
         <EmptyState
           size="compact"
@@ -27,11 +24,11 @@ export function AufgabenOwnRequestsSection({
           nextStep="Das machst du in der Zeiterfassung."
         />
       ) : (
-        <Card className="gap-0 divide-y py-0" data-testid="attention-own-requests">
+        <div className="divide-y" data-testid="attention-own-requests">
           {ownRequests.map((request) => (
             <div
               key={request.sourceId}
-              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-2 py-3"
               data-own-request-source={request.sourceId}
             >
               <div className="min-w-0">
@@ -47,35 +44,21 @@ export function AufgabenOwnRequestsSection({
               <p className="text-sm text-muted-foreground">{VACATION_STATUS_LABELS[request.status]}</p>
             </div>
           ))}
-        </Card>
+        </div>
       )}
-    </AufgabenOwnRequestsFrame>
+      <TimeLink />
+    </>
   );
+  return <Section title="Meine Anträge" state={{ kind: 'ready', content }} />;
 }
 
-/** „Meine Anträge“ and its way to the time tracking above the requests; `loading` holds the link's place. */
-export function AufgabenOwnRequestsFrame({ loading, children }: { loading?: boolean; children: ReactNode }) {
-  const target = cn(FIELD_WORKER_TARGET_CLASS, 'field-worker-link');
+export function TimeLink() {
   return (
-    <section className="space-y-4" aria-labelledby="meine-antraege-heading">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="meine-antraege-heading" className="text-sm font-semibold">
-          Meine Anträge
-        </h2>
-        {loading ? (
-          <Skeleton className={cn('text-sm', target)}>
-            <span className="invisible">Zur Zeiterfassung</span>
-          </Skeleton>
-        ) : (
-          <Link
-            href="/zeiterfassung"
-            className={cn('text-sm text-primary-text hover:underline', PRESS_FEEDBACK_CLASS, target)}
-          >
-            Zur Zeiterfassung
-          </Link>
-        )}
-      </div>
-      {children}
-    </section>
+    <Button variant="outline" asChild>
+      <Link href="/zeiterfassung">
+        <Clock />
+        Zur Zeiterfassung
+      </Link>
+    </Button>
   );
 }

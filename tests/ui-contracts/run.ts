@@ -442,8 +442,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('client-sites-card.tsx') ||
                 args.importer.endsWith('login-form.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
-                args.importer.endsWith('aufgaben-task-row.tsx') ||
-                args.importer.endsWith('account-deletion-task-row.tsx') ||
+                args.importer.endsWith('task-link.tsx') ||
+                args.importer.endsWith('aufgaben-preview.tsx') ||
                 args.importer.endsWith('refused-phone-task-dialog.tsx') ||
                 args.importer.endsWith('account-deletion-card.tsx') ||
                 args.importer.endsWith('aufgaben-notifications-section.tsx') ||

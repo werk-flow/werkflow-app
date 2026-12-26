@@ -1,3 +1,6 @@
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { useState, useEffect } from 'react';
+import { CalendarOrganizationContext } from './calendar-service-boundaries';
 import { AufgabenContent } from '@/components/aufgaben/aufgaben-content';
 import { BannerProvider } from '@/components/ui/banner';
 import type { AttentionOverview, AttentionTask } from '@/lib/attention/types';
@@ -8,11 +11,17 @@ declare global {
     uiContractAufgaben: {
       /** Reads of the own personnel actions, one per mounted section. */
       ownActionReads: number;
+      switchOrg?: (org: string) => void;
       /** Answers the held overview read; null until the page asked for it. */
       releaseOverview: (() => void) | null;
     };
     /** What the overview read answers at once. Without it, the read waits for `releaseOverview` and is empty. */
-    uiContractAttentionRead?: { rejectRead: boolean; tasks: AttentionTask[] };
+    uiContractAttentionRead?: {
+      rejectRead: boolean;
+      tasks: AttentionTask[];
+      notifications?: AttentionOverview['notifications'];
+      ownRequests?: AttentionOverview['ownRequests'];
+    };
   }
 }
 
@@ -31,7 +40,7 @@ export async function readAttentionOverviewContract(): Promise<
 > {
   const answer = window.uiContractAttentionRead;
   if (answer?.rejectRead) return { success: false, error: 'fetch_failed' };
-  if (answer) return { success: true, overview: { ...EMPTY_OVERVIEW, tasks: answer.tasks } };
+  if (answer) return { success: true, overview: { ...EMPTY_OVERVIEW, ...answer } };
   await new Promise<void>((resolve) => {
     window.uiContractAufgaben.releaseOverview = resolve;
   });
@@ -41,11 +50,14 @@ export async function readAttentionOverviewContract(): Promise<
 /** Stand-in for the badge provider; Aufgaben hands it its counts, which this contract does not judge. */
 export function useAttentionCountsFromOverview(): void {}
 
-/** Stand-ins for marking notifications read; the overview here holds no notification. */
+/** Stand-ins for marking notifications read; the overview holds the bulk write. */
 export async function markAttentionNotificationRead(): Promise<{ success: true }> {
   return { success: true };
 }
-export async function markAllAttentionNotificationsRead(): Promise<{ success: true }> {
+export async function markAllAttentionNotificationsRead() {
+  const error = await holdWrite('read-all', null);
+  if (error) return { success: false, error };
+  for (const n of window.uiContractAttentionRead?.notifications ?? []) n.unread = false;
   return { success: true };
 }
 
@@ -61,12 +73,23 @@ export async function settleRefusedPhoneWork(
 }
 
 export function AufgabenContractFixture() {
+  const [org, setOrg] = useState('org-a');
+  useEffect(() => {
+    window.uiContractAufgaben.switchOrg = setOrg;
+    return () => {
+      delete window.uiContractAufgaben.switchOrg;
+    };
+  }, []);
   return (
-    <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <AufgabenContent />
-      </main>
-    </BannerProvider>
+    <CalendarOrganizationContext value={org}>
+      <RealtimeProvider>
+        <BannerProvider>
+          <main>
+            <h1>Komponentenverträge</h1>
+            <AufgabenContent key={org} />
+          </main>
+        </BannerProvider>
+      </RealtimeProvider>
+    </CalendarOrganizationContext>
   );
 }
