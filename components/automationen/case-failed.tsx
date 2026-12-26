@@ -9,7 +9,7 @@ export function CaseFailed() {
     <RecordPage
       variant="standard"
       back={caseBack}
-      fallback="Kunde"
+      fallback="Fotos und Angaben"
       state={{ kind: 'failed', message: 'Die Fotos und Angaben konnten nicht geladen werden' }}
     />
   );

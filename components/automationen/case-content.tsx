@@ -22,9 +22,9 @@ import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS } from '@/lib/photo-cases
 import { PHOTO_CASE_STAGE_DATE_WORDS } from '@/lib/photo-cases/stages';
 import { requestDetailHref } from '@/lib/requests/types';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
-import { formatGermanDate } from '@/lib/utils';
+import { cn, formatGermanDate } from '@/lib/utils';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { CALL_CUSTOMER, caseBack, CLOSE_CASE, CONVERT_CASE } from './case-frame';
+import { CALL_CUSTOMER, caseBack, CLOSE_CASE, CONVERT_CASE, PHOTO_CHECK_NOTE } from './case-frame';
 import { CaseFailed } from './case-failed';
 import { caseOutcome } from './case-outcome';
 import { CasePhotos } from './case-photos';
@@ -78,30 +78,24 @@ function callHref(phone: string | null): string | null {
   return value && !invalid ? phoneHref(value) : null;
 }
 
-/** Hidden while empty: neither the office nor the customer gave a number or an address. */
-function contactSections(phone: string | null, address: string | null): Section[] {
-  if (!phone && !address) return [];
+/** Hidden while neither the office nor the customer gave a number. The address stands in the header. */
+function contactSections(phone: string | null): Section[] {
+  if (!phone) return [];
   const href = callHref(phone);
   return [
     section(
       'kontakt',
       'Kontakt',
-      <div className="grid gap-1 text-sm">
-        {phone && <p>{href ? <TextLink href={href}>{phone}</TextLink> : phone}</p>}
-        {address && <p>{address}</p>}
-      </div>,
+      <p className="text-sm">{href ? <TextLink href={href}>{phone}</TextLink> : phone}</p>,
     ),
   ];
 }
 
 /** Everything a customer wrote stands here as plain text. */
-function sentSections(
-  { request, deletionBlocker, ...sent }: SentPhotoCase,
-  address: string | null,
-): CaseSections {
+function sentSections({ request, deletionBlocker, ...sent }: SentPhotoCase): CaseSections {
   return {
     facts: [
-      ...contactSections(request.callerPhone, address),
+      ...contactSections(request.callerPhone),
       section(
         'anfrage',
         'Anfrage',
@@ -142,7 +136,7 @@ function sentSections(
         />,
         {
           count: sent.photos.length,
-          ...(sent.checked && { note: 'Die Hinweise unter den Fotos kommen von der KI.' }),
+          ...(sent.checked && { note: PHOTO_CHECK_NOTE }),
         },
       ),
     ],
@@ -153,7 +147,7 @@ function sentSections(
 function openSections(data: PhotoCaseDetail, disabled: boolean, onFurtherLink: () => void): CaseSections {
   const remind = data.reminderDue && !data.linkExpired;
   return {
-    facts: contactSections(data.customerPhone, null),
+    facts: contactSections(data.customerPhone),
     main: [
       section(
         'stand',
@@ -163,6 +157,7 @@ function openSections(data: PhotoCaseDetail, disabled: boolean, onFurtherLink: (
           <Button
             type="button"
             variant={remind ? 'default' : 'outline'}
+            className={cn(remind && 'w-full md:w-auto')}
             disabled={disabled}
             onClick={onFurtherLink}
           >
@@ -344,9 +339,7 @@ function LoadedCase({
               ]
             : [],
           ...(next && { next }),
-          ...(sent
-            ? sentSections(sent, address)
-            : openSections(data, disabled, () => void link.issueFurther(data))),
+          ...(sent ? sentSections(sent) : openSections(data, disabled, () => void link.issueFurther(data))),
         }}
       />
       <CaseDialogs

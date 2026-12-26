@@ -44,6 +44,7 @@ for (const width of [375, 1280])
     await expect(visibleText(page, 'Bitte <b>schnell</b>: https://boese.example.test/klick')).toBeVisible();
     await expect(page.getByRole('link', { name: /boese/ })).toHaveCount(0);
     await expect(visibleText(page, 'Ohne Foto: Anzeige oder nasse Stelle.')).toBeVisible();
+    await expect(textInDom(page, 'Musterweg 5, 12345 Musterstadt').filter({ visible: true })).toHaveCount(1);
     await expect(page.getByRole('link', { name: 'ANF-2026-0007' })).toHaveAttribute(
       'href',
       '/anfragen/12790000-0000-4000-8000-000000000010',
@@ -121,6 +122,9 @@ test('a failed refresh keeps the case and holds its actions; a failed first read
   await expect(page.getByRole('button', { name: 'Umwandeln', exact: true })).toBeEnabled();
 
   await show(page, 'failed-first');
+  await expect(
+    page.getByRole('heading', { name: 'Fotos und Angaben', level: 1 }).filter({ visible: true }),
+  ).toBeVisible();
   await expect(visibleText(page, 'Die Fotos und Angaben konnten nicht geladen werden')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Umwandeln', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();

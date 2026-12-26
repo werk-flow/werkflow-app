@@ -98,6 +98,18 @@ export const CASE_PAGE_CAPTURES: readonly SetCapture[] = [
     act: async (page) => expect(page.getByRole('img')).toHaveCount(3),
   },
   {
+    // The names and the check results under the photos, which the first screen height cuts off.
+    id: 'fall-viele-fotos-unten',
+    ...screen,
+    destination: manyPhotos,
+    act: async (page) => {
+      await expect(page.getByRole('img')).toHaveCount(3);
+      const lastCheck = page.getByText('Zu dunkel', { exact: true });
+      await lastCheck.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+      await expect(lastCheck).toBeInViewport();
+    },
+  },
+  {
     id: 'fall-foto-fehlt',
     ...screen,
     destination: async (world) => ({
