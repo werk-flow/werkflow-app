@@ -83,11 +83,55 @@ test('a failed refresh keeps the request, its open dialog and the typed text', a
   await page.evaluate(() => {
     window.uiContractRequestRead = 'caller';
   });
-  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await page.getByRole('button', { name: 'Erneut versuchen' }).first().click();
   await expect(page.getByRole('main').getByText('Die Anfrage konnte nicht aktualisiert werden')).toHaveCount(
     0,
   );
   await expect(page.getByRole('button', { name: 'Umwandeln' })).toBeEnabled();
+});
+
+test('an outdated request locks who pays and the documents until its retry; an open dialog stays', async ({
+  page,
+}) => {
+  await openRequest(page, { read: 'customer' });
+  const parties = page.getByRole('button', { name: 'Auftraggeber und Rechnungsempfänger ändern' });
+  const lockedDocuments = page.locator('[inert]').getByRole('button', { name: 'Hochladen' });
+  await expect(page.getByRole('button', { name: 'Hochladen' })).toBeVisible();
+  await expect(lockedDocuments).toHaveCount(0);
+  await parties.click();
+  const dialog = page.getByRole('dialog', { name: 'Auftraggeber und Rechnungsempfänger' });
+  await expect(dialog).toBeVisible();
+
+  await refreshRequest(page, 'failed');
+  await expect(page.getByText('Die Anfrage konnte nicht aktualisiert werden')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(parties).toBeDisabled();
+  await expect(lockedDocuments).toBeVisible();
+
+  await refreshRequest(page, 'customer');
+  await expect(parties).toBeEnabled();
+  await expect(lockedDocuments).toHaveCount(0);
+});
+
+test('the matches of a former caller never stand under the new one, and the failed search retries', async ({
+  page,
+}) => {
+  await openRequest(page, { read: 'known-caller' });
+  const assign = page.getByRole('button', { name: 'Familie Imhof zuordnen' });
+  await expect(assign).toBeVisible();
+
+  await refreshRequest(page, 'changed-caller');
+  await expect(page.getByText('Bernd Beispiel').first()).toBeVisible();
+  await expect(page.getByText('Prüfung auf vorhandene Kunden fehlgeschlagen')).toBeVisible();
+  await expect(page.getByText('Familie Imhof')).toHaveCount(0);
+  await expect(assign).toHaveCount(0);
+
+  await page.evaluate(() => {
+    window.uiContractRequestRead = 'known-caller';
+  });
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(assign).toBeVisible();
 });
 
 test('a region that fails to refresh keeps its last answer and says so', async ({ page }) => {
@@ -100,6 +144,7 @@ test('a region that fails to refresh keeps its last answer and says so', async (
     page.getByRole('main').getByText('Der Verlauf der Anfrage konnte nicht geladen werden'),
   ).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Verlauf' })).toContainText('Erika Musterfrau');
+  await expect(page.locator('[inert]').getByRole('button', { name: 'Hochladen' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Umwandeln' })).toBeEnabled();
 });
 

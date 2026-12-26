@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { RequestDetailContent, type RequestDetailRead } from '@/components/anfragen/request-detail-content';
 import { BannerProvider } from '@/components/ui/banner';
 import type {
+  CallerMatchList,
   ClientRequestResult,
   ConvertRequestResult,
   ConvertRequestToOfferResult,
@@ -16,7 +17,13 @@ import { contractRequest } from './feedback-boundaries';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
-type RequestReadAnswer = 'caller' | 'customer' | 'failed' | 'regions-failed';
+type RequestReadAnswer =
+  | 'caller'
+  | 'known-caller'
+  | 'changed-caller'
+  | 'customer'
+  | 'failed'
+  | 'regions-failed';
 
 declare global {
   interface Window {
@@ -25,10 +32,16 @@ declare global {
   }
 }
 
-window.uiContractRequestRead = 'caller';
-
 const REQUEST_ID = 'contract-request';
 const ADDRESS = 'Lindenweg 4, 34260 Kaufungen';
+
+const KNOWN_CALLER: CallerMatchList = {
+  matches: [{ clientId: 'contract-client', clientName: 'Familie Imhof', matchedOn: ['phone'] }],
+  moreMatches: false,
+};
+
+/** Another caller stands on the request now, and the search for matching customers failed. */
+const CHANGED_CALLER = { callerName: 'Bernd Beispiel', callerPhone: '030 555 0199' };
 
 function readRequest(): RequestDetailRead {
   const answer = window.uiContractRequestRead;
@@ -36,6 +49,7 @@ function readRequest(): RequestDetailRead {
   const { request } = contractRequest(REQUEST_ID, 'Heizung fällt aus', 'offen');
   const matched = answer === 'customer';
   const regionsFailed = answer === 'regions-failed';
+  const changed = answer === 'changed-caller';
   return {
     requestId: REQUEST_ID,
     data: {
@@ -44,6 +58,7 @@ function readRequest(): RequestDetailRead {
         requestNumber: 'ANF-2026-0007',
         callerPhone: '0561 555 0134',
         callerAddress: ADDRESS,
+        ...(changed && CHANGED_CALLER),
         details: 'Seit heute früh kein warmes Wasser.',
         clientId: matched ? 'contract-client' : null,
         siteId: matched ? 'contract-site' : null,
@@ -59,7 +74,12 @@ function readRequest(): RequestDetailRead {
       convertedLink: null,
       attachedLink: null,
       documents: regionsFailed ? null : [],
-      callerMatches: regionsFailed ? null : { matches: [], moreMatches: false },
+      callerMatches:
+        regionsFailed || changed
+          ? null
+          : answer === 'known-caller'
+            ? KNOWN_CALLER
+            : { matches: [], moreMatches: false },
       billingParties: { hasClient: matched, versions: [], site: null, accessContacts: [] },
       events: regionsFailed
         ? null
@@ -167,9 +187,14 @@ export function useRouter(): { push: (path: string) => void; refresh: () => void
 /** The spec decides when the page reads again. */
 export function useRealtimeRouterRefresh(): void {}
 
-/** The documents region has its own contracts. */
+/** The documents region has its own contracts; this one asks only whether its actions are in reach. */
 export function ContextualDocumentsSection(): React.JSX.Element {
-  return <p>Noch keine Dokumente oder Bilder</p>;
+  return (
+    <>
+      <p>Noch keine Dokumente oder Bilder</p>
+      <button type="button">Hochladen</button>
+    </>
+  );
 }
 
 export function RequestRecordContractFixture(): React.JSX.Element {

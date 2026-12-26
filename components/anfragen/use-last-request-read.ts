@@ -6,25 +6,33 @@ import type { RequestDetailData, RequestDetailRead } from './request-detail-cont
 
 /** What a refresh failed to renew: the request itself, or only regions that can fail alone. */
 export type FailedRefresh = 'request' | 'region' | null;
-type LastRead = { data: RequestDetailData | null; failedRefresh: FailedRefresh };
+type LastRead = {
+  data: RequestDetailData | null;
+  failedRefresh: FailedRefresh;
+  /** The documents on screen come from an earlier read. */
+  documentsOutdated: boolean;
+};
 
-const REGIONS = ['documents', 'events', 'callerMatches', 'billingParties'] as const;
-
-/** The read's own data, with the last answer in every region whose read failed this time. */
+/**
+ * The read's own data, with the last documents and history where that read
+ * failed. The matching customers are never kept: they belong to the caller of
+ * their own read, and the caller may have changed since.
+ */
 function withLastAnswers({ requestId, data }: RequestDetailRead, last: RequestDetailData | null): LastRead {
   // Another request is a new page: it never shows the previous one.
   const known = last?.request.id === requestId ? last : null;
-  if (!data) return { data: known, failedRefresh: known && 'request' };
-  if (!known) return { data, failedRefresh: null };
+  if (!data) return { data: known, failedRefresh: known && 'request', documentsOutdated: known !== null };
+  if (!known) return { data, failedRefresh: null, documentsOutdated: false };
+  const documentsOutdated = !data.documents && known.documents !== null;
+  const eventsOutdated = !data.events && known.events !== null;
   return {
     data: {
       ...data,
       documents: data.documents ?? known.documents,
       events: data.events ?? known.events,
-      callerMatches: data.callerMatches ?? known.callerMatches,
-      billingParties: data.billingParties ?? known.billingParties,
     },
-    failedRefresh: REGIONS.some((region) => !data[region] && known[region]) ? 'region' : null,
+    failedRefresh: documentsOutdated || eventsOutdated ? 'region' : null,
+    documentsOutdated,
   };
 }
 

@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 
-import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import type { RecordGroups } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -14,9 +13,10 @@ import type { CallerMatchList, ClientRequest } from '@/lib/requests/types';
 import { RequestHeaderBadges } from './request-badges';
 import { requestCustomerFacts } from './request-customer-card';
 import { RequestDialogs } from './request-dialogs';
+import { RequestDocuments } from './request-documents';
 import { RequestDescription, RequestFactsCard } from './request-facts-card';
 import { RequestFeedback } from './request-feedback';
-import { REQUEST_DOCUMENTS_DESCRIPTION, requestBack } from './request-frame';
+import { requestBack } from './request-frame';
 import { requestActions, type RequestDialog } from './request-header-actions';
 import { RequestHistoryCard } from './request-history-card';
 import { RequestLoadFailure } from './request-load-failure';
@@ -65,7 +65,14 @@ export type RequestDetailRead =
   | { requestId: string; data?: never; failure: { number: string | null; detail?: string } };
 
 /** The page's two reads that can fail alone show it in their own region. */
-function requestSections(data: RequestDetailData, isEditable: boolean): Omit<RecordGroups, 'kind' | 'next'> {
+function requestSections(
+  data: RequestDetailData,
+  {
+    isEditable,
+    isOutdated,
+    documentsOutdated,
+  }: { isEditable: boolean; isOutdated: boolean; documentsOutdated: boolean },
+): Omit<RecordGroups, 'kind' | 'next'> {
   const { request, documents, events } = data;
   return {
     main: [
@@ -82,6 +89,7 @@ function requestSections(data: RequestDetailData, isEditable: boolean): Omit<Rec
               equipment={data.equipment}
               billingParties={data.billingParties}
               isEditable={isEditable}
+              isOutdated={isOutdated}
             />
           ),
         },
@@ -107,14 +115,11 @@ function requestSections(data: RequestDetailData, isEditable: boolean): Omit<Rec
             ? {
                 kind: 'ready',
                 content: (
-                  <ContextualDocumentsSection
-                    title="Dokumente & Bilder"
-                    description={REQUEST_DOCUMENTS_DESCRIPTION}
+                  <RequestDocuments
+                    requestId={request.id}
                     documents={documents}
-                    documentTarget={{ kind: 'request', requestId: request.id }}
                     canUpload={isEditable}
-                    emphasizeUpload={false}
-                    canManage
+                    isOutdated={documentsOutdated}
                   />
                 ),
               }
@@ -152,17 +157,26 @@ function useRequestLiveUpdates(callerUnmatched: boolean, namesEquipment: boolean
  * screen with its open dialog and what was typed there, and says so.
  */
 export function RequestDetailContent({ read }: { read: RequestDetailRead }) {
-  const { data, failedRefresh } = useLastRequestRead(read);
-  if (data) return <RequestRecord data={data} failedRefresh={failedRefresh} />;
+  const { data, ...refresh } = useLastRequestRead(read);
+  if (data) return <RequestRecord data={data} {...refresh} />;
   return <RequestLoadFailure number={read.failure?.number} detail={read.failure?.detail} />;
 }
 
-function RequestRecord({ data, failedRefresh }: { data: RequestDetailData; failedRefresh: FailedRefresh }) {
+function RequestRecord({
+  data,
+  failedRefresh,
+  documentsOutdated,
+}: {
+  data: RequestDetailData;
+  failedRefresh: FailedRefresh;
+  documentsOutdated: boolean;
+}) {
   const { request } = data;
   const actions = useRequestDetailActions(request, (data.callerMatches?.matches.length ?? 0) > 0);
   const { shownStatus, isPending } = actions;
   // An outdated request offers no new change until it is read again; an open dialog keeps working.
-  const disabled = isPending || failedRefresh === 'request';
+  const isOutdated = failedRefresh === 'request';
+  const disabled = isPending || isOutdated;
   const [openDialog, setOpenDialog] = useState<RequestDialog | null>(null);
   const isEditable = request.status === 'offen' || request.status === 'in_klaerung';
   useRequestLiveUpdates(isEditable && !request.clientId, request.equipmentId !== null);
@@ -205,7 +219,7 @@ function RequestRecord({ data, failedRefresh }: { data: RequestDetailData; faile
             onAssignMatch: actions.handleAssignMatch,
             onPromote: actions.handlePromote,
           }),
-          ...requestSections(data, isEditable),
+          ...requestSections(data, { isEditable, isOutdated, documentsOutdated }),
         }}
       />
       <RequestDialogs
