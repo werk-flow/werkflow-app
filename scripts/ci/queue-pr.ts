@@ -91,17 +91,28 @@ if (decision.kind === 'refuse') {
   );
   console.info(`#${number} diff may affect the build, ordinary place.`);
 } else {
-  // GitHub refuses to enqueue a PR twice. Only a jump can cost an existing place.
-  if (queuePosition !== undefined)
+  // The reason goes first, so a jump never lacks one, whatever fails after it.
+  if (decision.reason)
     write(
-      'api',
-      'graphql',
-      '-f',
-      'query=mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } }',
-      '-f',
-      `id=${pull.id}`,
+      'pr',
+      'comment',
+      number,
+      '-R',
+      REPOSITORY,
+      '--body',
+      `Moving to the front of the merge queue: ${decision.reason}`,
     );
   try {
+    // GitHub refuses to enqueue a PR twice. Only a jump can cost an existing place.
+    if (queuePosition !== undefined)
+      write(
+        'api',
+        'graphql',
+        '-f',
+        'query=mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } }',
+        '-f',
+        `id=${pull.id}`,
+      );
     write(
       'api',
       'graphql',
@@ -117,21 +128,11 @@ if (decision.kind === 'refuse') {
       `head=${pull.headRefOid}`,
     );
   } catch (cause) {
-    if (queuePosition === undefined) throw cause;
+    // A lost answer can hide a write that GitHub made, so the place is unknown until the next read.
     throw new Error(
-      `#${number} left the queue and did not get back in. Clear GitHub's reason above, then run this again.`,
+      `#${number} may be out of the queue. Clear GitHub's reason above, then run this again: it reads the place first.`,
       { cause },
     );
   }
-  if (decision.reason)
-    write(
-      'pr',
-      'comment',
-      number,
-      '-R',
-      REPOSITORY,
-      '--body',
-      `Moved to the front of the merge queue: ${decision.reason}`,
-    );
   console.info(`#${number} ${decision.reason?.replace(/\s+/g, ' ') ?? 'text only'}, front.`);
 }

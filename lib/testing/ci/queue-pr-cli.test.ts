@@ -7,12 +7,12 @@ import { temporaryDirectory } from '../temporary-directory';
 function runQueue({
   position,
   reason,
-  failEnqueue,
+  failing = 'nothing',
   filename = 'lib/example.ts',
 }: {
   position?: number;
   reason?: string;
-  failEnqueue?: boolean;
+  failing?: string;
   filename?: string;
 } = {}) {
   const stub = temporaryDirectory('queue-pr-');
@@ -34,7 +34,7 @@ case "$*" in
   *'/files?'*) echo "$FILES"  ;;
   *)
     echo "$*" >> "$WRITES"
-    case "$*" in *enqueuePullRequest*) exit "$ENQUEUE_STATUS" ;; esac
+    case "$*" in *" $FAILING "* | *" $FAILING("*) exit 1 ;; esac
     echo 'gh output'
     ;;
 esac
@@ -51,7 +51,7 @@ esac
         FILES: JSON.stringify([[{ filename }]]),
         WRITES: writes,
         PULL: JSON.stringify({ data: { repository: { pullRequest } } }),
-        ENQUEUE_STATUS: failEnqueue ? '1' : '0',
+        FAILING: failing,
       },
     },
   );
@@ -90,18 +90,26 @@ test('queued code keeps its place without any write', () => {
   expect(result.stdout).toContain('position 3');
 });
 
-test('a jump pins the head and posts the reason after re-entry', () => {
+test('a jump posts its reason, then leaves the queue and enters it with the read head', () => {
   const result = runQueue({ position: 3, reason: 'Repairs main' });
   expect(result.status).toBe(0);
   expect(result.writes).toMatch(
-    /dequeuePullRequest.*enqueuePullRequest.*expectedHeadOid: \$head, jump: true.*head=read-head.*pr comment 442.*Repairs main/s,
+    /pr comment 442.*Repairs main.*dequeuePullRequest.*enqueuePullRequest.*expectedHeadOid: \$head, jump: true.*head=read-head/s,
   );
   expect(result.stdout.trim().split('\n')).toHaveLength(1);
 });
 
-test('a failed re-entry reports the lost place and posts no reason', () => {
-  const result = runQueue({ position: 3, reason: 'Repairs main', failEnqueue: true });
+test.each(['dequeuePullRequest', 'enqueuePullRequest'])(
+  'a failed %s says that the place may be lost',
+  (failing) => {
+    const result = runQueue({ position: 3, reason: 'Repairs main', failing });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('#442 may be out of the queue');
+  },
+);
+
+test('a reason that GitHub refuses moves nothing', () => {
+  const result = runQueue({ position: 3, reason: 'Repairs main', failing: 'comment' });
   expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain('left the queue and did not get back in');
-  expect(result.writes).not.toContain('pr comment');
+  expect(result.writes).not.toContain('PullRequest');
 });
