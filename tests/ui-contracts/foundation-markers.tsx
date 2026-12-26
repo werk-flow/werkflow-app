@@ -64,7 +64,7 @@ const FILES: Readonly<Record<FileKind, string>> = {
   document: 'Dokument',
 };
 
-/** The areas of the settings navigation (lib/settings/sections.ts) whose symbol stands nowhere else on this page. */
+/** Areas of the settings navigation (lib/settings/sections.ts); the others' symbols stand elsewhere on this page. */
 const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   Profil: User,
   'Konto & Sicherheit': Shield,

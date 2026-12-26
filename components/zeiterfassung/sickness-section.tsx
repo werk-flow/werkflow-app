@@ -23,12 +23,14 @@ import { cancelSicknessReport, type OwnSicknessOverview } from '@/lib/sickness/a
 import { readInBackground } from '@/lib/data/background-read-client';
 import { formatSicknessRange, SICKNESS_ERROR_MESSAGES, type SicknessReport } from '@/lib/sickness/types';
 import { useBusyIds } from '@/hooks/use-busy-id';
+import { useClosedMonthsNote } from '@/components/zeiterfassung/use-closed-months-note';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { OwnSicknessEndDialog } from './sickness-section-end-dialog';
 import { OwnSicknessReportDialog } from './sickness-section-report-dialog';
 import { OwnSicknessReportList } from './sickness-section-report-list';
+import { OwnSicknessSaved } from './sickness-section-saved';
 
 // Settle key for a report that has no row yet; report ids are UUIDs.
 const NEW_REPORT_ID = 'new';
@@ -182,6 +184,7 @@ function SicknessCancelDialog({
 }) {
   const { run: runCancel, isPending: isSaving } = useServerAction(cancelSicknessReport);
   const [error, setError] = useState<string | null>(null);
+  const saved = useClosedMonthsNote('own', onClose);
 
   const handleConfirm = async () => {
     if (isSaving) return;
@@ -189,7 +192,7 @@ function SicknessCancelDialog({
     try {
       const result = await runCancel({ reportId: report.id });
       if (result.success) {
-        onClose(true);
+        saved.finishSave(result.closedMonths);
       } else {
         setError(
           describeFailure(
@@ -205,30 +208,37 @@ function SicknessCancelDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose(false)} pending={isSaving}>
+    <Dialog open onOpenChange={(open) => !open && saved.close()} pending={isSaving}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Krankmeldung stornieren</DialogTitle>
           <DialogDescription>
-            Die Krankmeldung vom {formatSicknessRange(report)} wird storniert und zählt nicht mehr als
-            Abwesenheit.
+            {saved.note
+              ? 'Die Krankmeldung ist storniert.'
+              : `Die Krankmeldung vom ${formatSicknessRange(report)} wird storniert und zählt nicht mehr als Abwesenheit.`}
           </DialogDescription>
         </DialogHeader>
-        <ErrorText>{error}</ErrorText>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onClose(false)} disabled={isSaving}>
-            Abbrechen
-          </Button>
-          <Button
-            pending={isSaving}
-            type="button"
-            variant="destructive"
-            onClick={() => void handleConfirm()}
-            disabled={isSaving}
-          >
-            {isSaving ? 'Wird storniert…' : 'Stornieren'}
-          </Button>
-        </DialogFooter>
+        {saved.note ? (
+          <OwnSicknessSaved notes={[saved.note]} onAcknowledge={saved.close} />
+        ) : (
+          <>
+            <ErrorText>{error}</ErrorText>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onClose(false)} disabled={isSaving}>
+                Abbrechen
+              </Button>
+              <Button
+                pending={isSaving}
+                type="button"
+                variant="destructive"
+                onClick={() => void handleConfirm()}
+                disabled={isSaving}
+              >
+                {isSaving ? 'Wird storniert…' : 'Stornieren'}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

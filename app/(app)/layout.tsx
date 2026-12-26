@@ -14,12 +14,18 @@ import { ClockFAB } from '@/components/clock-fab';
 import { ActiveJobsProvider } from '@/components/active-jobs-provider';
 import { ClockStateProvider } from '@/components/clock-state-provider';
 import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
-import { getCachedUser, getCachedMemberships, getCachedUserProfile } from '@/lib/data/cached';
+import {
+  getAutomationOrganizationIds,
+  getCachedMemberships,
+  getCachedUser,
+  getCachedUserProfile,
+} from '@/lib/data/cached';
 import type { UserProfile } from '@/lib/profile-reference';
 import { getAuthenticatedRedirectPath } from '@/lib/auth/redirects';
 import { CURRENT_ORG_COOKIE, resolveActiveOrgId } from '@/lib/org/cookies';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
+import { automationsNavEntry } from '@/components/sidebar/automations-nav-entry';
 
 // The profile reader logs its failure and caches nothing. The shell then
 // renders without the profile, and UserProfileProvider reads it once in the
@@ -39,10 +45,11 @@ async function AppProviders({ children }: { children: React.ReactNode }) {
 
   if (!user) redirect('/login');
 
-  const [memberships, activeOrgId, profile] = await Promise.all([
+  const [memberships, activeOrgId, profile, automationOrganizationIds] = await Promise.all([
     getCachedMemberships(user.id),
     resolveActiveOrgId(cookieStore, user.id),
     readShellProfile(user.id, user.email ?? ''),
+    getAutomationOrganizationIds(user.id),
   ]);
 
   if (memberships.length === 0) {
@@ -52,10 +59,14 @@ async function AppProviders({ children }: { children: React.ReactNode }) {
   const activeOrgCookieNeedsSync =
     activeOrgId !== null && cookieStore.get(CURRENT_ORG_COOKIE)?.value !== activeOrgId;
 
-  // Only a member of a released organization gets the WerkFlow KI entry; for everyone else the
-  // prop stays absent, so their start-up and route payloads carry nothing of it.
+  // Only a member of a released organization gets the entries of WerkFlow KI and „Automationen“; for
+  // everyone else the prop stays absent, so their start-up and route payloads carry nothing of them.
   const aiOrganizationIds = memberships.map((membership) => membership.orgId).filter(isAiReleasedFor);
-  const shellNavEntry = aiOrganizationIds.length > 0 ? { serverNavEntry: aiNavEntry(aiOrganizationIds) } : {};
+  const serverNavEntries = [
+    ...(aiOrganizationIds.length > 0 ? [aiNavEntry(aiOrganizationIds)] : []),
+    ...(automationOrganizationIds.length > 0 ? [automationsNavEntry(automationOrganizationIds)] : []),
+  ];
+  const shellNavEntries = serverNavEntries.length > 0 ? { serverNavEntries } : {};
 
   return (
     <BannerProvider>
@@ -72,7 +83,7 @@ async function AppProviders({ children }: { children: React.ReactNode }) {
                 {/* Optional runtime reads must not hold every route refresh. */}
                 <ActiveJobsProvider>
                   <ClockStateProvider>
-                    <AppShell initialOrganizationId={activeOrgId} {...shellNavEntry}>
+                    <AppShell initialOrganizationId={activeOrgId} {...shellNavEntries}>
                       {/* The bottom reserve: the clock dock publishes its height, and the page column ends above it.
                         The fallback is the dock's one-row height (on a phone its line, from the tablet width its
                         button, with padding and border), so the first paint already leaves it free and hydration

@@ -117,8 +117,8 @@ for (const zone of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritimati']) 
       });
     });
 
-    // The date field passes a half-typed year on after a second.
-    test('still answers a range for a half-typed year', () => {
+    // The date field passes a year of three or four digits on as typed.
+    test('still answers a range for a year before 1000', () => {
       process.env.TZ = zone;
       for (const year of [2, 20, 202]) {
         const { from, to } = historyRange(picked(year, 7, 1), picked(2026, 7, 15));

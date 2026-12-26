@@ -11,6 +11,7 @@ import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
 import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-artifacts-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
+import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entry';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
 import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
@@ -49,7 +50,10 @@ import type { ServiceCaseDetail } from '@/lib/service-cases/types';
 import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import type { StandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
+import { createSessionFromCalendarBlock } from '@/lib/time-tracking/calendar-blocks';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { monthCellItemsByDate } from '@/lib/calendar/month-cell-items';
+import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
 import { CLOCK_USER_ID } from './clock-state-fixture';
 import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
@@ -57,7 +61,7 @@ import { useSearchParams } from './list-navigation-service-boundaries';
 import { materialContractItem, materialContractLocation } from './material-boundaries';
 import { OnCallDialogsHost } from './on-call-boundaries';
 import { readServiceEvidenceContract, serviceEvidenceOptions } from './service-evidence-boundaries';
-import { workBlockSession } from './time-approval-boundaries';
+import { calendarWorkBlock, type RecordedWorkBlock } from './time-approval-boundaries';
 import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundaries';
 
 const FEEDBACK_FIXTURES = [
@@ -257,19 +261,64 @@ const orphanClockIn: WorkSession = {
   pendingState: 'none',
 };
 
+const EMPLOYEE_CALENDAR: CalendarSurfaceActions = {
+  isManager: false,
+  onOpenCard: () => {},
+  onAddEntry: () => {},
+  onPark: () => {},
+  closedPeriods: [],
+  approvalHolder: null,
+};
+
+/** The block's line in the employee's month view. */
+function MonthBlock({ recorded, onOpen }: { recorded: RecordedWorkBlock; onOpen: () => void }) {
+  const { block, settings } = calendarWorkBlock(recorded);
+  const nowTick = Date.now();
+  const { itemsByDate } = monthCellItemsByDate({
+    jobs: [],
+    blocksByUser: new Map([[block.userId, [block]]]),
+    nameByUser: new Map(),
+    nowTick,
+    range: { from: '2020-01-01', to: '2099-12-31' },
+  });
+  return [...itemsByDate.values()]
+    .flat()
+    .map((item) => (
+      <MonthCellEntry
+        key={item.key}
+        item={item}
+        full
+        draggable={false}
+        canManage={false}
+        isAdminOrManager={false}
+        nowTick={nowTick}
+        organizationSettings={settings}
+        actions={EMPLOYEE_CALENDAR}
+        startDrag={() => {}}
+        onSessionClick={onOpen}
+      />
+    ));
+}
+
+function recordedSession(recorded: RecordedWorkBlock): WorkSession {
+  const { block, settings } = calendarWorkBlock(recorded);
+  return createSessionFromCalendarBlock(block, new Date(), settings);
+}
+
 /** The calendar opens the dialog from a block; an open modal hides the page heading from the fixture check. */
 function EntryDetailsHost(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [refreshes, setRefreshes] = useState(0);
-  const block = useRouteProps(readWorkBlock);
+  const recorded = useRouteProps(readWorkBlock);
   return (
     <>
       <Button onClick={() => setOpen(true)}>Eintrag öffnen</Button>
+      {recorded && <MonthBlock recorded={recorded} onOpen={() => setOpen(true)} />}
       <output aria-label="Kalender neu gelesen">{refreshes}</output>
       <EntryDetailsDialog
         open={open}
         onOpenChange={setOpen}
-        session={block ? workBlockSession(block) : orphanClockIn}
+        session={recorded ? recordedSession(recorded) : orphanClockIn}
         currentUserRole="buero"
         currentUserId="contract-office"
         entryUserRole="employee"
@@ -347,16 +396,20 @@ export function contractRequest(
 // The first open request's promised callback had passed when the page was
 // read; the second one's passes at noon, with no database event.
 const REQUESTS = [
-  contractRequest('contract-request-open', 'Heizung fällt aus', 'offen', {
-    dueAt: '2026-10-01T10:00:00.000Z',
-    overdue: true,
-  }),
+  {
+    ...contractRequest('contract-request-open', 'Heizung fällt aus', 'offen', {
+      dueAt: '2026-10-01T10:00:00.000Z',
+      overdue: true,
+    }),
+    assigneeName: 'Erika Musterfrau',
+  },
   contractRequest('contract-request-due', 'Wartung bestätigen', 'offen', {
     dueAt: '2026-10-01T12:00:00.000Z',
     overdue: false,
   }),
   contractRequest('contract-request-closed', 'Rückruf zur Abrechnung', 'geschlossen'),
 ];
+const NEWER_REQUEST = contractRequest('contract-request-newer', 'Therme tropft', 'offen');
 const STATUSES_BY_FILTER: Record<RequestStatusFilter, readonly ClientRequest['status'][]> = {
   aktiv: ['offen', 'in_klaerung'],
   umgewandelt: ['umgewandelt'],
@@ -364,20 +417,31 @@ const STATUSES_BY_FILTER: Record<RequestStatusFilter, readonly ClientRequest['st
   alle: ['offen', 'in_klaerung', 'umgewandelt', 'geschlossen'],
 };
 
-/** The server page for the committed URL: status scope and search apply before the list renders. */
+/** The server page for the committed URL: status scope and search apply before the list renders. `neu` is a refresh after another manager's request, `ohne` one after a request left the list, `fehler` one that failed. */
 function RequestListHost(): React.JSX.Element {
   const searchParams = useSearchParams();
   const query = parseRequestListQuery(Object.fromEntries(searchParams.entries()));
   const search = query.search.toLocaleLowerCase('de');
-  const entries = REQUESTS.filter(
+  const entries = [...(searchParams.has('neu') ? [NEWER_REQUEST] : []), ...REQUESTS].filter(
     (entry) =>
+      !searchParams.getAll('ohne').includes(entry.request.id) &&
       STATUSES_BY_FILTER[query.status].includes(entry.request.status) &&
       entry.request.summary.toLocaleLowerCase('de').includes(search),
   );
   const due = REQUESTS[1];
   return (
     <>
-      <AnfragenContent entries={entries} total={entries.length} hasAnyRequest query={query} />
+      {searchParams.has('fehler') ? (
+        <AnfragenContent activeOrgId="contract-organization" query={query} failed />
+      ) : (
+        <AnfragenContent
+          activeOrgId="contract-organization"
+          query={query}
+          entries={entries}
+          total={entries.length}
+          hasAnyRequest
+        />
+      )}
       {due && (
         <section aria-label="Anfragedetails">
           <RequestFactsCard
