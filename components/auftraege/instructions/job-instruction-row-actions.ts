@@ -39,6 +39,20 @@ function optimisticallyToggled(
   };
 }
 
+/** The rows of now in the order before a refused move; a step added since stays at the end. */
+function inPreviousOrder(
+  currentItems: RenderedInstructionItem[],
+  previousItems: RenderedInstructionItem[],
+): RenderedInstructionItem[] {
+  const previousIds = new Set(previousItems.map((item) => item.id));
+  return [
+    ...previousItems.flatMap(({ id, sortOrder }) =>
+      currentItems.filter((item) => item.id === id).map((item) => ({ ...item, sortOrder })),
+    ),
+    ...currentItems.filter((item) => !previousIds.has(item.id)),
+  ];
+}
+
 function reorderInstructionItemsFor(owner: InstructionListOwner, itemIds: string[]) {
   return owner.projectId !== undefined
     ? reorderProjectInstructionItems({ projectId: owner.projectId, itemIds })
@@ -110,7 +124,6 @@ export function createJobInstructionRowActions({
     const neighbourItem = items[nextIndex];
     if (!currentItem || !neighbourItem) return;
 
-    const previousItems = items;
     const nextItems = [...items];
     nextItems[currentIndex] = neighbourItem;
     nextItems[nextIndex] = currentItem;
@@ -129,7 +142,7 @@ export function createJobInstructionRowActions({
       errorMessage = ERROR_MESSAGES.reorder_failed;
     }
 
-    setItems(previousItems);
+    setItems((currentItems) => inPreviousOrder(currentItems, items));
     showErrorBanner(errorMessage);
     await syncItemsFromServer();
   }

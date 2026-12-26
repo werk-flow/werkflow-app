@@ -174,6 +174,33 @@ test('the list read after a refusal does not take back a tick made since', async
   await expect(first).toBeChecked();
 });
 
+test('a refused move takes back the order, not a tick still being saved', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractInstructionPage = { office: true, twoSteps: true };
+  });
+  await openHydratedPage(page, 'instruction-hydration');
+  const order = () =>
+    page.getByRole('checkbox').evaluateAll((boxes) => boxes.map((box) => box.getAttribute('aria-label')));
+  await page
+    .getByTestId('job-instruction-item')
+    .filter({ has: page.getByRole('checkbox', { name: 'Absperrventil prüfen' }) })
+    .getByRole('button', { name: 'Schritt nach unten verschieben' })
+    .click();
+  await expectHeldWrite(page, 'reorderJobInstructionItems');
+  await expect.poll(order).toEqual(['Leitung entleeren', 'Absperrventil prüfen']);
+  // The tick takes the one place for a held write, so the move's answer is kept here.
+  const answerMove = await page.evaluateHandle(() => window.uiContractWrites.answer);
+  const step = page.getByRole('checkbox', { name: 'Leitung entleeren' });
+  await step.click();
+  await expectHeldWrite(page, 'reorderJobInstructionItems', 'toggleJobInstructionItemCompletion');
+  await answerMove.evaluate((answer) => answer?.('reorder_failed'));
+  await expect(page.getByRole('alert')).toContainText(
+    'Die Reihenfolge der Schritte konnte nicht gespeichert werden.',
+  );
+  await expect.poll(order).toEqual(['Absperrventil prüfen', 'Leitung entleeren']);
+  await expect(step).toBeChecked();
+});
+
 test('what the office types after a refused edit stays when the list is read again', async ({ page }) => {
   await page.addInitScript(() => {
     window.uiContractInstructionPage = { office: true, twoSteps: true };
