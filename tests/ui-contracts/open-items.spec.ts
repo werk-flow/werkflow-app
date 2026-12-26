@@ -46,6 +46,7 @@ test('a customer row names who owes what since when, and opens the invoice', asy
   await expect(page.getByRole('navigation', { name: 'Rechnungsbereiche' }).getByRole('link')).toHaveText([
     'Ausgang',
     'Offene Posten',
+    'Buchhaltung',
   ]);
   await expect(page.getByRole('link', { name: 'Offene Posten', exact: true })).toHaveAttribute(
     'aria-current',

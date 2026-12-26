@@ -1,0 +1,18 @@
+import { formatBerlin } from '@/lib/utils';
+import type { AccountingMonths } from './months-read';
+
+/** Two outstanding months fit the heading. The rows keep every handover, including replacements. */
+export function accountingSummary(result: AccountingMonths | null): string {
+  if (result?.kind !== 'months') return '';
+  const pending = new Map<string, string>();
+  for (const { month, state } of result.rows) {
+    if (pending.has(month)) continue;
+    const label = formatBerlin(month, 'monthYear');
+    if (state === 'open') pending.set(month, `${label} ist noch offen`);
+    if (state === 'handed_over') pending.set(month, `${label} wartet auf Antwort`);
+    if (state === 'draft') pending.set(month, `${label} ist bereit zur Übergabe`);
+    if (state === 'rejected') pending.set(month, `Übergabe für ${label} wurde abgelehnt`);
+    if (pending.size === 2) break;
+  }
+  return [...pending.values()].join(', ');
+}

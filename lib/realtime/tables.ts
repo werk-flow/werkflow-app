@@ -119,8 +119,8 @@ export const REALTIME_TABLES = [
   'billing_review_signals',
   // A Leistung's signal: its change or new price reaches Admin's and Büro's open Leistungen page and customer page.
   'leistung_signals',
-  // The open items' signal: a payment, a set-off, or a supplier invoice's decision or expected credit reaches
-  // Admin's and Büro's open „Offene Posten“. Those ledgers stay unpublished.
+  // Office-only signal for open items and accounting months. Payments, supplier decisions, handovers,
+  // mappings and partner accounts stay unpublished.
   'open_item_signals',
   // „Fotos vor der Fahrt“: a customer's step moves the open chart of Admin and Büro.
   'photo_cases',

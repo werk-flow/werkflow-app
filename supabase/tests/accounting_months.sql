@@ -112,7 +112,7 @@ create function pg_temp.batch(batch uuid, org integer default 10) returns jsonb 
   select public.get_accounting_export(pg_temp.id(1), pg_temp.id(org), batch);
 $$;
 create function pg_temp.months(before date default null, most integer default 24, org integer default 10) returns jsonb
-language sql as $$ select app_private.list_accounting_months(pg_temp.id(1), pg_temp.id(org), before, most); $$;
+language sql as $$ select public.list_accounting_months(pg_temp.id(1), pg_temp.id(org), before, most); $$;
 -- The rows as [month, state, documents, sum, findings, number, replaced number].
 create function pg_temp.short(answer jsonb) returns jsonb language sql as $$
   select coalesce(jsonb_agg(jsonb_build_array(entry -> 'month', entry -> 'state', entry -> 'document_count', entry -> 'sum_cents',
@@ -344,27 +344,41 @@ begin
     '[["2026-02-01","draft",1,11900,null,1,null]]');
 end $$;
 
+-- The mapping, partner accounts and handovers above reach the office through its existing signal.
+set constraints public.signal_open_item_change immediate;
+do $$
+begin
+  if not exists (select 1 from public.open_item_signals where organization_id = pg_temp.id(10)) then
+    raise exception 'accounting changes did not reach the monthly list';
+  end if;
+end $$;
+
 -- Only Admin and Büro of the organization, and only its own batches.
 do $$
 declare
   actor integer;
   call text;
 begin
+  perform pg_temp.expect('Büro sees the same months as Admin',
+    public.list_accounting_months(pg_temp.id(2), pg_temp.id(10)), pg_temp.months());
+  perform pg_temp.refused('an Admin cannot list a foreign organization',
+    format('select public.list_accounting_months(%L, %L)', pg_temp.id(1), pg_temp.id(11)), 'not_authorized');
   foreach actor in array array[3, 4] loop
-    foreach call in array array['list_accounting_months(%L, %L)', 'preview_accounting_export(%L, %L, ''2026-01-01'', ''2026-01-31'')',
-      'close_accounting_export(%L, %L, gen_random_uuid(), ''2026-01-01'', ''2026-01-31'', '''')'] loop
-      perform pg_temp.refused(format('%s by actor %s', call, actor), format('select app_private.' || call, pg_temp.id(actor),
+    foreach call in array array['public.list_accounting_months(%L, %L)', 'app_private.preview_accounting_export(%L, %L, ''2026-01-01'', ''2026-01-31'')',
+      'app_private.close_accounting_export(%L, %L, gen_random_uuid(), ''2026-01-01'', ''2026-01-31'', '''')'] loop
+      perform pg_temp.refused(format('%s by actor %s', call, actor), format('select ' || call, pg_temp.id(actor),
         pg_temp.id(10)), 'not_authorized');
     end loop;
   end loop;
   perform pg_temp.map(0, org => 11, actor => 4);
-  perform pg_temp.expect('another organization sees none of it', app_private.list_accounting_months(pg_temp.id(4), pg_temp.id(11)),
+  perform pg_temp.expect('another organization sees none of it', public.list_accounting_months(pg_temp.id(4), pg_temp.id(11)),
     '{"rows":[],"next_before":null}');
   perform pg_temp.refused('a comparison with a foreign batch', format($q$select app_private.preview_accounting_export(%L, %L,
     '2026-01-01', '2026-01-31', %L)$q$, pg_temp.id(4), pg_temp.id(11), (select id from public.accounting_exports
       where organization_id = pg_temp.id(10) and number = 2)), 'accounting_export_not_found');
   if exists (select 1 from pg_proc cross join unnest(array['anon', 'authenticated']) client
-      where pronamespace = 'app_private'::regnamespace and proname in ('list_accounting_months', 'accounting_months',
+      where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
+        and proname in ('list_accounting_months', 'accounting_months',
         'accounting_export_preview', 'accounting_export_fingerprint', 'datev_text_fault', 'datev_address_faults')
         and has_function_privilege(client, oid, 'EXECUTE')) then
     raise exception 'a browser role reaches the months';

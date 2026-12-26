@@ -42,3 +42,11 @@ test('the open items switch loads its own skeleton before the invoice list can m
   expect(items).toBeLessThan(invoices);
   expect(overlaySource.slice(items, invoices)).toContain('page(m.OpenItemsPageSkeleton)');
 });
+
+test('the accounting months switch loads its own skeleton before the invoice list can match', () => {
+  const months = overlaySource.indexOf("'/rechnungen/buchhaltung'");
+  const invoices = overlaySource.indexOf("'/rechnungen'");
+  expect(months).toBeGreaterThanOrEqual(0);
+  expect(months).toBeLessThan(invoices);
+  expect(overlaySource.slice(months, invoices)).toContain('page(m.AccountingMonthsPageSkeleton)');
+});

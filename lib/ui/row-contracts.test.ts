@@ -38,6 +38,10 @@ const PAIRS = [
     'components/shared/searchable-list-skeleton.tsx',
   ],
   ['components/rechnungen/invoices-list.tsx', 'components/rechnungen/invoices-columns.tsx'],
+  [
+    'components/rechnungen/accounting-months-list.tsx',
+    'components/rechnungen/accounting-months-skeleton.tsx',
+  ],
   ['components/rechnungen/open-items-list.tsx', 'components/rechnungen/open-items-parts.tsx'],
   ['components/anfragen/request-list-rows.tsx', 'components/anfragen/request-list-frame.tsx'],
   [

@@ -1,0 +1,147 @@
+import { expect, test, type Page } from '@playwright/test';
+import { expectNoAxeViolations } from '../audit/support/axe';
+import { appFonts } from './app-fonts';
+import { openContractFixture } from './open-fixture';
+
+const settings = '/einstellungen/buchhaltung';
+const summary = 'November 2026 ist noch offen, Oktober 2026 wartet auf Antwort';
+const results = (page: Page) => page.getByRole('main').locator('[data-pattern-region="results"]');
+
+async function open(page: Page, width: number) {
+  await page.setViewportSize({ width, height: width === 375 ? 812 : 800 });
+  await openContractFixture(page, 'accounting-months', {
+    stylesheet: true,
+    extraCss: appFonts(),
+    heading: 'Rechnungen',
+  });
+  await expect(page.getByRole('main').getByText(summary)).toBeVisible();
+}
+
+async function change(page: Page, result: Window['accountingMonths']) {
+  await page.evaluate((value) => {
+    window.accountingMonths = value;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  }, result);
+}
+
+for (const width of [375, 1280]) {
+  const phone = width === 375;
+  const rows = (page: Page) =>
+    results(page).locator(phone ? '[data-slot="list-row"]:visible' : 'tbody tr:visible');
+
+  test(`at ${width} the office sees each handover, its predecessor and what is missing without opening a row`, async ({
+    page,
+  }) => {
+    await open(page, width);
+    await expect(page.getByRole('link', { name: 'Buchhaltung' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('table')).toHaveCount(phone ? 0 : 1);
+    if (!phone)
+      await expect(page.getByRole('columnheader')).toHaveText([
+        'Monat',
+        'Status',
+        'Seit',
+        'Belege',
+        'Summe brutto',
+      ]);
+    await expect(rows(page)).toHaveCount(4);
+    await expect(rows(page)).toContainText([
+      'November 2026',
+      'Oktober 2026',
+      'Oktober 2026',
+      'September 2026',
+    ]);
+    await expect(rows(page)).toContainText(['Offen', 'Übergeben', 'Ersetzt', 'Angenommen']);
+    await expect(rows(page)).toContainText([
+      '3 Punkte zu klären',
+      'Übergabe 3, ersetzt Übergabe 2',
+      'Übergabe 2',
+      'Übergabe 1',
+    ]);
+    await expect(rows(page)).toContainText(['47.046,40 €', '39.865,00 €', '39.865,00 €', '28.512,40 €']);
+    await expect(rows(page).filter({ hasText: 'Übergeben' })).toContainText(
+      phone ? 'seit 16.12.2026' : '16.12.2026',
+    );
+    await expect(rows(page).filter({ hasText: 'November 2026' })).toContainText(phone ? '21 Belege' : '21');
+    await expect(rows(page).getByRole('link')).toHaveCount(0);
+    await expect(rows(page).filter({ hasText: 'November 2026' })).not.toHaveCSS('cursor', 'pointer');
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(results(page).getByRole('button')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveAttribute('href', settings);
+    await expectNoAxeViolations(page, 'accounting months', { include: 'main' });
+  });
+
+  test(`at ${width} a late document and a rejected or unsent handover stay distinct after a signal`, async ({
+    page,
+  }) => {
+    await open(page, width);
+    await page.evaluate(() => {
+      const row = { month: '2026-09-01', document_count: 1, sum_cents: -123456 };
+      const batch = { ...row, state_at: '2026-10-01T11:00:00Z', replaces_number: null };
+      window.accountingMonths = {
+        kind: 'months',
+        rows: [
+          { ...row, state: 'open', finding_count: 1 },
+          { ...batch, state: 'draft', number: 2, export_id: 'second' },
+          { ...batch, state: 'rejected', number: 1, export_id: 'first' },
+          { ...row, month: '2026-08-01', state: 'open', finding_count: null },
+          { ...row, month: '2026-07-01', state: 'open', finding_count: 0 },
+        ],
+      };
+      window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'open_item_signals' }));
+    });
+    await expect(rows(page)).toContainText([
+      'weitere Übergabe',
+      'Bereit zur Übergabe',
+      'Abgelehnt',
+      'August 2026',
+      'Juli 2026',
+    ]);
+    await expect(rows(page).filter({ hasText: 'weitere Übergabe' })).toContainText('1 Punkt zu klären');
+    if (phone) await expect(rows(page).filter({ hasText: 'weitere Übergabe' })).toContainText('1 Beleg');
+    await expect(rows(page).filter({ hasText: 'weitere Übergabe' })).toContainText('-1.234,56 €');
+    await expect(rows(page).filter({ hasText: 'zu klären' })).toHaveCount(1);
+    await expect(page.getByRole('main').getByText(summary)).toHaveCount(0);
+  });
+
+  test(`at ${width} only missing accounts offer setup and an ended month has a date`, async ({ page }) => {
+    await open(page, width);
+    await change(page, { kind: 'no-accounts' });
+    await expect(page.getByRole('main').getByText('Noch keine Konten eingetragen')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Konten eintragen' })).toHaveAttribute('href', settings);
+    await expect(results(page).getByRole('link')).toHaveCount(1);
+    await change(page, { kind: 'no-months', month: '2026-09-01' });
+    await expect(page.getByRole('main').getByText('Noch nichts zu übergeben')).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Ab dem 01.10.2026 steht hier der September.'),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Konten eintragen' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveAttribute('href', settings);
+  });
+
+  test(`at ${width} loading keeps the area and a failed read retries the list`, async ({ page }) => {
+    await open(page, width);
+    const filled = await page.evaluate(() => window.accountingMonths);
+    await change(page, 'loading');
+    await expect(page.getByRole('status', { name: 'Übergaben werden geladen' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Buchhaltung' })).toHaveAttribute('aria-current', 'page');
+    await expect(rows(page)).toHaveCount(phone ? 6 : 8);
+    await change(page, null);
+    await expect(page.getByRole('alert')).toContainText('Die Übergaben konnten nicht geladen werden');
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.getByRole('main').getByText(summary)).toHaveCount(0);
+    await page.evaluate((value) => {
+      window.accountingMonths = value;
+    }, filled);
+    await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+    await expect(rows(page)).toHaveCount(4);
+    await expect(page.getByRole('main').getByText(summary)).toBeVisible();
+  });
+}
+
+test('the list switches to a table at 768 pixels', async ({ page }) => {
+  await open(page, 767);
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(page.getByRole('table')).toBeVisible();
+  await expect(page.getByRole('main').locator('[data-slot="list-row"]:visible')).toHaveCount(0);
+});

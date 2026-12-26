@@ -1,0 +1,16 @@
+{
+  "screens": ["admin-buchhaltung", "buero-buchhaltung"],
+  "files": [
+    "app/(app)/rechnungen/buchhaltung/page.tsx",
+    "app/(app)/rechnungen/buchhaltung/loading.tsx",
+    "components/rechnungen/invoice-area.tsx",
+    "components/rechnungen/accounting-months-content.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": { "rows": ["header", "results"] },
+    "1280": { "rows": ["header", "results"] },
+    "1920": { "rows": ["header", "results"] }
+  },
+  "note": "The office reads the months in order. The area links sit in the header. There is no toolbar."
+}

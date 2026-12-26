@@ -265,10 +265,22 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Per Post an Familie Hartmann-Lindner.', 'USt. 19 % auf 3.468,00 €'],
   },
   {
+    id: 'admin-buchhaltung',
+    role: 'admin',
+    route: '/rechnungen/buchhaltung',
+    shows: ['Noch keine Konten eingetragen'],
+  },
+  {
     id: 'admin-offene-posten',
     role: 'admin',
     route: '/rechnungen/offene-posten',
     shows: ['Familie Hartmann-Lindner'],
+  },
+  {
+    id: 'buero-buchhaltung',
+    role: 'buero',
+    route: '/rechnungen/buchhaltung',
+    shows: ['Noch keine Konten eingetragen'],
   },
   {
     id: 'buero-offene-posten',
