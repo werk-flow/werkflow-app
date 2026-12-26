@@ -76,7 +76,7 @@ Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers
 
 - **Critical journeys** run for product, migration, dependency and shared test support changes.
 - **Lab groups** use the same triggers except shared test support, plus changes to the lab gate.
-- **Permission groups** use their scopes. Auth and dependency changes add `audit:security:account`.
+- **Permission groups** use their scopes. `CORE_SELECTION` adds the identity groups.
 - **Other groups** run nightly and at release.
 - A spec or support file selects the groups that import it. Registry rows alone (`REGISTRY_ROWS`) select only the runner pilots.
 - Captures and layout sweeps run when their tests or rendered inputs change. Wall-clock groups require full runs or `--group`.
