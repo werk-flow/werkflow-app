@@ -130,22 +130,28 @@ type Attachment = WorkArtifactDetail['documents'][number] &
 
 type AttachmentAudience = 'viewer' | 'shared-report';
 
+/** Shared reports never use the uploader's exception, even for an office caller. */
+export function mayShowAttachment(
+  context: AuthContext,
+  audience: AttachmentAudience,
+  documentId: string,
+  doc: Attachment['ordinary_documents'],
+): boolean {
+  if (audience === 'viewer' && context.isManagerOrAbove) return true;
+  if (!doc || doc.organization_id !== context.orgId || doc.deleted_at !== null) return false;
+  const { id, category, uploaded_by, retention_class, inventory_goods_receipt_originals } = doc;
+  if (id !== documentId || !category || !uploaded_by) return false;
+  return isFieldWorkDocument(
+    { id, category, uploaded_by, retention_class },
+    audience === 'viewer' ? context.userId : null,
+    inventory_goods_receipt_originals,
+  );
+}
+
 function visibleAttachments(context: AuthContext, audience: AttachmentAudience, rows: Attachment[]) {
-  // A stored report is shared with every assignee, even when the office exports it.
-  const viewerId = audience === 'viewer' ? context.userId : null;
-  return rows.flatMap(({ ordinary_documents: doc, ...relation }) => {
-    if (audience === 'viewer' && context.isManagerOrAbove) return [relation];
-    if (!doc || doc.organization_id !== context.orgId || doc.deleted_at !== null) return [];
-    const { id, category, uploaded_by, retention_class, inventory_goods_receipt_originals } = doc;
-    if (id !== relation.document_id || !category || !uploaded_by) return [];
-    return isFieldWorkDocument(
-      { id, category, uploaded_by, retention_class },
-      viewerId,
-      inventory_goods_receipt_originals,
-    )
-      ? [relation]
-      : [];
-  });
+  return rows.flatMap(({ ordinary_documents: doc, ...relation }) =>
+    mayShowAttachment(context, audience, relation.document_id, doc) ? [relation] : [],
+  );
 }
 
 /** The detail a caller may see: a field worker sees own, disclosed and customer-facing revisions. */
