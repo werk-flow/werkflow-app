@@ -325,3 +325,69 @@ for (const width of [1280, 1920]) {
     expect(await columns()).toEqual(before);
   });
 }
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the keyboard can filter invoices awaiting release without losing a pending search`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+    await openContractFixture(page, 'invoice-list', { stylesheet: true });
+    await page.evaluate(() => window.listNavigationContract.commit('/rechnungen?page=3&q=Alt'));
+    const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+    await expect(search).toHaveValue('Alt');
+    await search.fill('Sommer');
+    await page.keyboard.press('Tab'); // Clear search
+    if (width === 1280) await page.keyboard.press('Tab'); // Refresh
+    await page.keyboard.press('Tab');
+    const trigger = page.getByRole('button', {
+      name: width === 375 ? /^Filter( 1)?$/ : /^Status: (Alle|Zur Freigabe)$/,
+    });
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    const waiting = page.getByRole('radio', { name: 'Zur Freigabe (2)', exact: true });
+    await expect(waiting).toBeVisible();
+    if (width === 375) await page.keyboard.press('Tab'); // Past the sheet's close button
+    await expect(page.getByRole('radio', { name: 'Alle' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(waiting).toBeChecked();
+    const latest = () =>
+      page.evaluate(() =>
+        Object.fromEntries(
+          new URL(window.listNavigationContract.requests.at(-1) ?? '', location.origin).searchParams,
+        ),
+      );
+    await expect.poll(latest).toEqual({ page: '1', q: 'Sommer', status: 'zur_freigabe' });
+    await page.keyboard.press('Escape');
+    await page.clock.resume();
+    await expect(trigger).toBeFocused();
+    await page.getByRole('button', { name: 'Status: Zur Freigabe entfernen' }).click();
+    await expect.poll(latest).toEqual({ page: '1', q: 'Sommer' });
+  });
+}
+
+test('invoice links and history restore the status and search, and an empty result resets both', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-list', { stylesheet: true });
+  const restore = (query: string) =>
+    page.evaluate((query) => window.listNavigationContract.commit('/rechnungen?' + query, true), query);
+  const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+  const waiting = page.getByRole('button', { name: 'Status: Zur Freigabe', exact: true });
+  await restore('status=zur_freigabe');
+  await expect(waiting).toBeVisible();
+  await search.fill('Sommer');
+  await restore('status=storniert&q=Winter&page=2');
+  await expect(search).toHaveValue('Winter');
+  await expect(page.getByRole('button', { name: 'Status: Storniert', exact: true })).toBeVisible();
+  await restore('status=zur_freigabe');
+  await expect(search).toHaveValue('');
+  await expect(waiting).toBeVisible();
+  await restore('status=storniert&q=Winter&page=2');
+  await page.getByRole('button', { name: 'Filter zurücksetzen', exact: true }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Status: Alle', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.listNavigationContract.requests.at(-1))).toBe('/rechnungen?');
+});
