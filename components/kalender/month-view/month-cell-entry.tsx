@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { isStartedOccurrence } from '@/lib/calendar/board';
 import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
 import type { MonthCellItem } from '@/lib/calendar/month-cell-items';
-import { createSessionFromCalendarBlock } from '@/lib/time-tracking/calendar-blocks';
+import { createSessionFromCalendarBlock, timeBlockFocusKey } from '@/lib/time-tracking/calendar-blocks';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { InteractiveCalendarSession } from '@/lib/time-tracking/types';
@@ -92,6 +92,7 @@ function monthBlockLine(
       type="button"
       focusAppearance="surface"
       data-time-block={item.block.id}
+      data-focus-key={timeBlockFocusKey(item.block)}
       className={cn(
         'flex h-6 w-full min-w-0 items-center gap-1 rounded-sm border px-1.5 text-left text-xs',
         pending

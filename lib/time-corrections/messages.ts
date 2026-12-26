@@ -1,3 +1,7 @@
+/** The one sentence a page needs whose action refuses with this code alone, without the whole map. */
+export const CORRECTION_TIMELINE_CONFLICT =
+  'Die Änderung überschneidet sich mit einer anderen Buchung oder unterbricht eine bestehende Arbeitszeit. Bitte prüfe die Zeiten erneut.';
+
 /**
  * One German sentence per failure code that `submitTimeCorrection` returns,
  * for every surface that submits a correction. Surfaces pass this map to
@@ -7,8 +11,7 @@
 export const TIME_CORRECTION_FAILURE_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   time_correction_timeline_changed:
     'Die Zeiten wurden während der Prüfung geändert. Bitte prüfe den Vorschlag und sende ihn erneut.',
-  correction_timeline_conflict:
-    'Die Änderung überschneidet sich mit einer anderen Buchung oder unterbricht eine bestehende Arbeitszeit. Bitte prüfe die Zeiten erneut.',
+  correction_timeline_conflict: CORRECTION_TIMELINE_CONFLICT,
   correction_crosses_midnight:
     'Eine Zeit über Mitternacht braucht Beginn und Ende in derselben Korrektur. Bitte korrigiere die ganze Arbeitszeit von Beginn bis Ende.',
   correction_ends_running_time: 'Du kannst diese Änderung erst vornehmen, wenn die Buchung beendet ist.',
