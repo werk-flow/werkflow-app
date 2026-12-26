@@ -28,7 +28,8 @@ async function openItems(actorId: string, organizationId: string, searchParams: 
 }
 
 async function OpenItemsData({ data }: { data: ReturnType<typeof openItems> }) {
-  return <OpenItemsContent {...await data} />;
+  const { page, figures, query } = await data;
+  return <OpenItemsContent page={page} figures={figures} query={query} />;
 }
 
 export default async function OpenItemsPage({
@@ -43,7 +44,9 @@ export default async function OpenItemsPage({
   const data = openItems(user.id, membership.orgId, searchParams);
   return (
     <ListPage
-      {...OPEN_ITEMS_HEAD}
+      title={OPEN_ITEMS_HEAD.title}
+      nav={OPEN_ITEMS_HEAD.nav}
+      phoneRefresh={OPEN_ITEMS_HEAD.phoneRefresh}
       summary={data.then(({ figures, query }) => figures && openItemSummary(query.side, figures[query.side]))}
     >
       <Suspense fallback={<OpenItemsListSkeleton />}>

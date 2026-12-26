@@ -6,7 +6,7 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
 import { ListFigures } from '@/components/shared/list-figures';
 import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
-import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
+import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -19,7 +19,6 @@ import {
   type OpenItemListQuery,
   type OpenItemSide,
 } from '@/lib/invoices/open-items';
-import { OPEN_ITEMS_HEAD } from './invoice-area';
 
 // The frame of „Offene Posten“, which the list and its skeleton share.
 
@@ -117,8 +116,10 @@ type Content = ComponentProps<typeof ListContentFrame>;
 export function OpenItemsFrame({
   query,
   onChange,
+  figures,
   ...content
-}: Omit<Content, 'search' | 'tabs'> & {
+}: Omit<Content, 'search' | 'tabs' | 'figures'> & {
+  figures: ReactElement | null;
   /** What the controls show. */
   query: OpenItemListQuery;
   /** Missing while the page loads. */
@@ -126,6 +127,7 @@ export function OpenItemsFrame({
 }): ReactElement {
   return (
     <ListContentFrame
+      {...(figures && { figures })}
       search={{
         label: 'Offene Posten durchsuchen',
         placeholder: query.side === 'supplier' ? 'Nummer, Lieferant…' : 'Nummer, Kunde…',
@@ -184,13 +186,5 @@ export function OpenItemsListSkeleton(): ReactElement {
       figures={<OpenItemFigureCells />}
       results={{ kind: 'loading', skeleton: <OpenItemRowsSkeleton side={query.side} /> }}
     />
-  );
-}
-
-export function OpenItemsPageSkeleton(): ReactElement {
-  return (
-    <ListPageSkeleton {...OPEN_ITEMS_HEAD} summary={null}>
-      <OpenItemsListSkeleton />
-    </ListPageSkeleton>
   );
 }

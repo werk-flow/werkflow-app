@@ -160,9 +160,13 @@ export function OpenItemsContent({
       filters={<ListFilters filters={filters} />}
       chips={<ListFilterChips filters={filters} />}
       // Without either read the list's own failure says it once; its retry reads both again.
-      {...(figures && { figures: <OpenItemFigureCells figures={figures} onOpen={change} /> })}
-      {...(!figures &&
-        page && { figures: <RegionLoadError title="Die Summen konnten nicht geladen werden" /> })}
+      figures={
+        figures ? (
+          <OpenItemFigureCells figures={figures} onOpen={change} />
+        ) : (
+          page && <RegionLoadError title="Die Summen konnten nicht geladen werden" />
+        )
+      }
       resetKey={`${shown.side}:${query.overdueOnly}:${query.page}:${query.search}`}
       results={
         otherSide

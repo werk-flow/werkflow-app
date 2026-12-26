@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 
 import { OPEN_ITEMS_HEAD } from '@/components/rechnungen/invoice-area';
 import { OpenItemsContent } from '@/components/rechnungen/open-items-content';
-import { OpenItemsPageSkeleton } from '@/components/rechnungen/open-items-parts';
+import { OpenItemsPageSkeleton } from '@/components/rechnungen/open-items-page-skeleton';
 import { ListPage } from '@/components/shared/list-page';
 import { BannerProvider } from '@/components/ui/banner';
 import {
