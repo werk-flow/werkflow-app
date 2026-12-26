@@ -33,17 +33,19 @@ async function ZeiterfassungTabs() {
 // navigation and loading states. Every tab stays inside /zeiterfassung: the
 // time rules are a real subpage and the settings area only links to them
 // (owner ruling 2, 2026-09-03). A subpage portals its primary action into the
-// header's slot, so „Manuelle Eintragung“ sits beside the title on the
-// overview only (owner decision 2026-10-03). The access read streams behind
+// header's slots, so „Manuelle Eintragung“ sits beside the title on the
+// overview only (owner decision 2026-10-03), on a phone as a plus. The access read streams behind
 // the member tabs, so the header and the subpage's loading state paint at
 // once (lib/conventions/layout-loading-boundary.test.ts).
 export default function ZeiterfassungLayout({ children }: { children: ReactNode }) {
   return (
     <PageHeaderSlotProvider>
-      <PageShell>
+      <PageShell pattern="list-page">
         <PageHeader
+          pattern="list-page"
           title="Zeiterfassung"
           actions={<PageHeaderSlot />}
+          phoneAction={<PageHeaderSlot phone />}
           nav={
             <Suspense fallback={<AreaNav items={MEMBER_TABS} ariaLabel={NAV_LABEL} />}>
               <ZeiterfassungTabs />

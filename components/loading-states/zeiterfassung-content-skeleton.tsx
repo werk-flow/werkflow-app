@@ -1,24 +1,83 @@
-import { Skeleton } from '@/components/ui/skeleton';
-import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
+'use client';
+
+import { Plus } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+
+import { useManualEntryCopy } from '@/components/manual-entry-copy';
+import { useOrganization } from '@/components/organization/organization-context';
 import { PageHeaderActions } from '@/components/shared/page-action';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { Skeleton } from '@/components/ui/skeleton';
+import { SkeletonList } from '@/components/ui/skeleton-table';
+import { TimeCorrectionRequestsSkeleton } from '@/components/zeiterfassung/time-correction-requests-skeleton';
+import { TimeViewTabs } from '@/components/zeiterfassung/time-view-tabs';
+import { TimeViews } from '@/components/zeiterfassung/zeiterfassung-dashboard-layout';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { timeViewOf } from '@/lib/time-tracking/time-view';
 import { ZeiterfassungDashboardSkeleton } from './zeiterfassung-dashboard-skeleton';
 
-/** Suspense fallback inside the overview: the state-tab strip and the dashboard. */
-export function ZeiterfassungContentSkeleton() {
+function ApprovalsSkeleton() {
   return (
     <div className="space-y-6">
-      <TabStripSkeleton count={3} viewSwitch />
-      <ZeiterfassungDashboardSkeleton />
+      <Skeleton className="h-24 w-full" />
+      <TimeCorrectionRequestsSkeleton />
     </div>
   );
 }
 
-/** The overview route's content while loading: the toolbar button slot above the content. */
+function HistorySkeleton({ office }: { office: boolean }) {
+  return (
+    <div className="space-y-8">
+      <TimeCorrectionRequestsSkeleton />
+      <div className="space-y-4">
+        <Skeleton className="h-6 w-28" />
+        <div className="flex flex-col gap-3 sm:flex-row">
+          {/* From, to, the office's person, and the state: a label over a field. */}
+          {Array.from({ length: office ? 4 : 3 }, (_, index) => (
+            <Skeleton key={index} className="h-16 w-full" />
+          ))}
+        </div>
+        <SkeletonList count={5} />
+      </div>
+    </div>
+  );
+}
+
+/** The views while their data loads: the tabs the role gets, and the view the address opens. */
+export function ZeiterfassungContentSkeleton() {
+  const { activeOrg } = useOrganization();
+  const tab = useSearchParams().get('tab');
+  const office = activeOrg !== null && canDoOfficeWork(activeOrg.role);
+  // The office approves. Whether another person does is read with the page; a link to „Anträge“ says so.
+  const approves = office || tab === 'approvals';
+  const view = timeViewOf(tab, approves);
+  return (
+    <TimeViews>
+      <TimeViewTabs loading approves={approves} />
+      {view === 'overview' ? (
+        <ZeiterfassungDashboardSkeleton />
+      ) : view === 'approvals' ? (
+        <ApprovalsSkeleton />
+      ) : (
+        <HistorySkeleton office={office} />
+      )}
+    </TimeViews>
+  );
+}
+
+/** The route's content while loading: the page's action in the area header above the views. */
 export function ZeiterfassungOverviewSkeleton() {
+  const { title } = useManualEntryCopy();
   return (
     <>
       <PageHeaderActions>
-        <Skeleton className="h-9 w-40" />
+        <ButtonSkeleton variant="outline">
+          <Plus />
+          {title}
+        </ButtonSkeleton>
+      </PageHeaderActions>
+      <PageHeaderActions phone>
+        <IconButtonSkeleton />
       </PageHeaderActions>
       <ZeiterfassungContentSkeleton />
     </>

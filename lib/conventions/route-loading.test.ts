@@ -7,6 +7,7 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { RequestedOrganizationScope } from '@/components/organization/organization-context';
+import { AttentionCountProvider } from '@/components/realtime/attention-count-provider';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
@@ -102,9 +103,13 @@ test('a loading file renders a skeleton instead of re-exporting another route', 
 // an animation class.
 const SKELETON_SLOT = 'data-slot="skeleton"';
 // A loading file may import a module that also serves the page, and the
-// settings skeleton picks its section from the path.
+// settings skeleton picks its section from the path, the time page's its view from the search.
 const navigation = await import('next/navigation');
-mock.module('next/navigation', () => ({ ...navigation, usePathname: () => '/einstellungen/profil' }));
+mock.module('next/navigation', () => ({
+  ...navigation,
+  usePathname: () => '/einstellungen/profil',
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 /** Pulsing elements outside the Skeleton primitive; empty when every placeholder is Skeleton. */
 function rawPulses(markup: string): string[] {
@@ -123,11 +128,13 @@ async function renderDefault(path: string): Promise<string> {
   const component =
     typeof loaded === 'object' && loaded !== null && 'default' in loaded ? loaded.default : undefined;
   if (!isPropLessComponent(component)) throw new Error(`${path} has no default component`);
-  // A loading file renders inside the app's providers, which tell it the organization and the account.
+  // A loading file renders inside the app's providers, which tell it the organization, the account and the open counts.
   const inProviders = (): ReactElement =>
     RequestedOrganizationScope({
       organizationId: '00000000-0000-4000-8000-000000000001',
-      children: UserProfileProvider({ children: createElement(component) }),
+      children: UserProfileProvider({
+        children: createElement(AttentionCountProvider, null, createElement(component)),
+      }),
     });
   return renderToStaticMarkup(createElement(inProviders));
 }
