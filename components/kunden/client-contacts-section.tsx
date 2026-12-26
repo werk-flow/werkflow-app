@@ -2,6 +2,7 @@
 
 import { ArchiveRestore, Mail, Phone, Plus } from 'lucide-react';
 
+import { FactLine } from '@/components/shared/fact-line';
 import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -12,7 +13,7 @@ import { SITE_CONTACT_ROLE_LABELS } from '@/lib/clients/site-roles';
 
 import { ContactLink, type ContactRequestHandler } from './contact-link';
 import { DoNotContactNotice } from './do-not-contact-notice';
-import { ArchivedFacts, FactLine, FactName, FactWords } from './fact-parts';
+import { ArchivedFacts, FactName, FactWords } from './fact-parts';
 
 interface ClientContactRowProps {
   contact: ClientContact;
@@ -53,12 +54,12 @@ function ClientContactRow({
         ]}
       />
       {contact.phone && (
-        <FactLine icon={Phone}>
+        <FactLine icon={Phone} name="Telefon">
           <ContactLink {...link} channel="phone" value={contact.phone} />
         </FactLine>
       )}
       {contact.email && (
-        <FactLine icon={Mail}>
+        <FactLine icon={Mail} name="E-Mail">
           <ContactLink {...link} channel="email" value={contact.email} />
         </FactLine>
       )}

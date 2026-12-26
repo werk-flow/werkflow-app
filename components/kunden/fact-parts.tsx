@@ -1,4 +1,4 @@
-import { Pencil, type LucideIcon } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -6,16 +6,6 @@ import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { InlinePending } from '@/components/ui/inline-pending';
 
 // The lines of the customer's facts column: a contact, a site, and what hangs on them.
-
-/** One fact behind its sign. The words wrap beside the sign, never under it. */
-export function FactLine({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
-  return (
-    <div className="flex items-start gap-2">
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1 wrap-anywhere">{children}</div>
-    </div>
-  );
-}
 
 /** The name of a contact or a site, with its one-press edit at the end of the line. */
 export function FactName({

@@ -3,6 +3,7 @@
 import { ArchiveRestore, Hash, KeyRound, MapPin, Plus, UserRound, UsersRound, Wrench } from 'lucide-react';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { FactLine } from '@/components/shared/fact-line';
 import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -23,7 +24,7 @@ import { EQUIPMENT_STATE_LABELS, type EquipmentListItem } from '@/lib/installed-
 import { formatGermanDate } from '@/lib/utils';
 
 import { ContactLink, type ContactRequestHandler } from './contact-link';
-import { ArchivedFacts, FactLine, FactName, FactWords } from './fact-parts';
+import { ArchivedFacts, FactName, FactWords } from './fact-parts';
 
 interface ClientSiteRowProps {
   clientId: string;
@@ -96,7 +97,7 @@ function ClientSiteContact({
   onRequestContact: ContactRequestHandler;
 }) {
   return (
-    <FactLine icon={UserRound}>
+    <FactLine icon={UserRound} {...(!contact.siteRole && { name: 'Ansprechpartner' })}>
       {contact.siteRole ? `${SITE_CONTACT_ROLE_LABELS[contact.siteRole]}: ` : ''}
       {contact.name}
       {contact.phone && (
@@ -136,15 +137,27 @@ function ClientSiteRow({
         onEdit={() => onEditSite(site)}
       />
       {site.isPrimary && <FactWords words={['Hauptstandort']} />}
-      {address && <FactLine icon={MapPin}>{address}</FactLine>}
-      {site.accessNotes && <FactLine icon={KeyRound}>{site.accessNotes}</FactLine>}
-      {primaryContactName && <FactLine icon={UserRound}>{primaryContactName}</FactLine>}
+      {address && (
+        <FactLine icon={MapPin} name="Adresse">
+          {address}
+        </FactLine>
+      )}
+      {site.accessNotes && (
+        <FactLine icon={KeyRound} name="Zugang">
+          {site.accessNotes}
+        </FactLine>
+      )}
+      {primaryContactName && (
+        <FactLine icon={UserRound} name="Ansprechpartner">
+          {primaryContactName}
+        </FactLine>
+      )}
       {siteContacts.map((contact) => (
         <ClientSiteContact key={contact.id} contact={contact} onRequestContact={onRequestContact} />
       ))}
       {site.sourceNumber && <FactLine icon={Hash}>Objektnr. {site.sourceNumber}</FactLine>}
       {equipment.map((item) => (
-        <FactLine key={item.id} icon={Wrench}>
+        <FactLine key={item.id} icon={Wrench} name="Anlage">
           <TextLink href={`/service/anlagen/${encodeURIComponent(item.equipmentNumber)}`}>
             {item.name}
           </TextLink>

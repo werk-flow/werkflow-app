@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { Mail, MapPin, Phone, UserPlus, UserRound, type LucideIcon } from 'lucide-react';
+import { Mail, MapPin, Phone, UserPlus, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { FactLine } from '@/components/shared/fact-line';
 import type { RecordGroups } from '@/components/shared/record-groups';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -33,22 +34,9 @@ interface CustomerActions {
 
 type MatchActions = Pick<CustomerActions, 'isEditable' | 'disabled' | 'onAssignMatch'>;
 
-/** One fact behind its sign. `name` says for a screen reader what the sign shows. */
-function FactLine({ icon: Icon, name, children }: { icon: LucideIcon; name: string; children: ReactNode }) {
-  return (
-    <p className="mt-1 flex items-start gap-2 text-action">
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 wrap-anywhere">
-        <span className="sr-only">{name}: </span>
-        {children}
-      </span>
-    </p>
-  );
-}
-
 function PhoneLine({ phone }: { phone: string }) {
   return (
-    <FactLine icon={Phone} name="Telefon">
+    <FactLine className="mt-1" icon={Phone} name="Telefon">
       <a
         href={phoneHref(phone)}
         className={cn(
@@ -68,12 +56,12 @@ function CallerLines({ request }: { request: ClientRequest }) {
     <>
       {request.callerPhone && <PhoneLine phone={request.callerPhone} />}
       {request.callerEmail && (
-        <FactLine icon={Mail} name="E-Mail">
+        <FactLine className="mt-1" icon={Mail} name="E-Mail">
           {request.callerEmail}
         </FactLine>
       )}
       {request.callerAddress && (
-        <FactLine icon={MapPin} name="Adresse">
+        <FactLine className="mt-1" icon={MapPin} name="Adresse">
           {request.callerAddress}
         </FactLine>
       )}
@@ -94,7 +82,7 @@ function MatchedCustomer({ data }: { data: RequestDetailData }) {
         {data.clientName}
       </Link>
       {data.contactLabel && (
-        <FactLine icon={UserRound} name="Ansprechpartner">
+        <FactLine className="mt-1" icon={UserRound} name="Ansprechpartner">
           {data.contactLabel}
         </FactLine>
       )}
@@ -235,7 +223,7 @@ export function requestCustomerFacts(
           fact(
             'einsatzort',
             'Einsatzort',
-            <FactLine icon={MapPin} name="Adresse">
+            <FactLine className="mt-1" icon={MapPin} name="Adresse">
               {data.siteLabel}
             </FactLine>,
           ),
