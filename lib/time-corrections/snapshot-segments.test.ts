@@ -61,6 +61,26 @@ test('a reviewer reads each activity of a proposal with its job, the break inclu
   ]);
 });
 
+test('a break that the proposal makes a call-out reads as the call-out, not as the break it was', () => {
+  const [start, end] = ['2026-10-26T10:00:00.000Z', '2026-10-26T10:30:00.000Z'];
+  const callout = {
+    activityKind: 'callout',
+    jobId: JOB,
+    activity: { kind: 'callout', allocationKind: 'job', jobId: JOB },
+  } as const;
+  expect(
+    snapshotSegments([
+      fact('break_start', start, callout),
+      fact('break_end', end, callout),
+      fact('clock_out', end, callout),
+    ]),
+  ).toEqual([{ startedAt: start, endedAt: end, activityKind: 'callout', jobId: JOB }]);
+  // A break from before live capture may carry the kind „work“, and is a break all the same.
+  expect(snapshotSegments([fact('break_start', start, { activityKind: 'work' })])).toEqual([
+    { startedAt: start, endedAt: null, activityKind: 'break', jobId: null },
+  ]);
+});
+
 test('the midnight split of an overnight proposal reads as one activity; an open one has no end', () => {
   expect(
     snapshotSegments([
