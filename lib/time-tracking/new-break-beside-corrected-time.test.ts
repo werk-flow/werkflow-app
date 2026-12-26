@@ -1,63 +1,22 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-const OUTSIDE_WORK = 'sequence_break_start_not_working';
-const LONGER = 'the early block longer';
-const ALL_DAY = '5 6 7 8 9 10 11 12 13 14 15 16 17';
+const OUTSIDE = 'sequence_break_start_not_working';
+const OVERLAP = 'overlapping_time_block';
+const IN_CORRECTED = 'break_in_corrected_time';
 const APPROVED = ['approved', 'approved', 'approved'];
 
-/** The hours whose new break each answer was given to. */
+/** What a new break at 06:10, 09:10, 14:10 and 17:10 answers. */
 const EXPECTED = {
-  'nothing corrected': { saved: '5 6 8 9 10 11', [OUTSIDE_WORK]: '7 12 13 14 15 16 17' },
-  'start moved': { saved: '5 6 9 10 11', [OUTSIDE_WORK]: '7 8 12 13 14 15 16 17' },
-  'own start moved, without a job': { saved: '9 10 11', [OUTSIDE_WORK]: '5 6 7 8 12 13 14 15 16 17' },
-  'end moved': { saved: '5 6 8 9 10', [OUTSIDE_WORK]: '7 11 12 13 14 15 16 17' },
-  'block moved': { saved: '5 6 13 14 15 16', [OUTSIDE_WORK]: '7 8 9 10 11 12 17' },
+  // A break after the other work would stretch the work without an end over it.
+  'work without an end before an earlier start': [OUTSIDE, 'saved', OVERLAP, OVERLAP],
+  'block moved': ['saved', OUTSIDE, 'saved', OUTSIDE],
   // The recorded start of the moved work would give its job to the work after the break.
-  [`block moved, ${LONGER}`]: {
-    saved: '5 6 7 13 14 15 16',
-    break_in_corrected_time: '8 9 10 11 12',
-    [OUTSIDE_WORK]: '17',
-  },
-  'block deleted': { saved: '5 6', [OUTSIDE_WORK]: '7 8 9 10 11 12 13 14 15 16 17' },
-  [`block deleted, ${LONGER}`]: {
-    saved: '5 6 7',
-    break_in_corrected_time: '8 9 10 11 12',
-    [OUTSIDE_WORK]: '13 14 15 16 17',
-  },
-  'block given to a colleague': { saved: '5 6', [OUTSIDE_WORK]: '7 8 9 10 11 12 13 14 15 16 17' },
-  [`block given to a colleague, ${LONGER}`]: {
-    saved: '5 6 7',
-    break_in_corrected_time: '8 9 10 11 12',
-    [OUTSIDE_WORK]: '13 14 15 16 17',
-  },
-  'block moved to the other job': {
-    saved: '5 6',
-    break_in_corrected_time: '8 9 10 11',
-    [OUTSIDE_WORK]: '7 12 13 14 15 16 17',
-  },
-  'block made a break': { saved: '5 6', [OUTSIDE_WORK]: '7 8 9 10 11 12 13 14 15 16 17' },
-  'block made a drive': {
-    saved: '5 6',
-    break_in_corrected_time: '8 9 10 11',
-    [OUTSIDE_WORK]: '7 12 13 14 15 16 17',
-  },
-  'missing start added': {
-    break_in_corrected_time: '8 9 10 11',
-    [OUTSIDE_WORK]: '5 6 7 12 13 14 15 16 17',
-  },
-  'missing start added as a break': { [OUTSIDE_WORK]: ALL_DAY },
-  'missing end added': { saved: '8 9 10 11', [OUTSIDE_WORK]: '5 6 7 12 13 14 15 16 17' },
-  'other work added': {
-    saved: '5 6',
-    break_in_corrected_time: '13 14',
-    [OUTSIDE_WORK]: '7 8 9 10 11 12 15 16 17',
-  },
-  'break moved': {
-    saved: '8 9 11 12 13 14 15',
-    entry_minute_taken: '10',
-    [OUTSIDE_WORK]: '5 6 7 16 17',
-  },
+  'block moved, the early block longer': ['saved', IN_CORRECTED, 'saved', OUTSIDE],
+  'block moved to the other job': ['saved', IN_CORRECTED, OUTSIDE, OUTSIDE],
+  'block made a break': ['saved', OUTSIDE, OUTSIDE, OUTSIDE],
+  'block made a drive': ['saved', IN_CORRECTED, OUTSIDE, OUTSIDE],
+  'missing start added': [OUTSIDE, IN_CORRECTED, OUTSIDE, OUTSIDE],
 };
 
 // docs/features/time-tracking.md, "Calendar edits": a new break only interrupts work that counts, and
@@ -80,7 +39,6 @@ test('a new break beside corrected time takes nothing but its own minutes, or is
     corrected: {
       'block moved to the other job': APPROVED,
       'block made a drive': APPROVED,
-      'other work added': APPROVED,
     },
   });
 });

@@ -422,12 +422,14 @@ function editPiece(
   if (edit === 'new break' || edit === 'move and new break') {
     const from = (stored[0]?.minute ?? 0) + draw(fc.integer, { min: 1, max: 12 }) * 15;
     stored.push(
-      { id: 'new-start', entryType: 'break_start', minute: from, countsAt: from },
+      { id: NEW_BREAK_START, entryType: 'break_start', minute: from, countsAt: from },
       { id: 'new-end', entryType: 'break_end', minute: from + 10, countsAt: from + 10 },
     );
   }
   return pieceOf(stored, added, piece.corrections, piece);
 }
+
+const NEW_BREAK_START = 'new-start';
 
 /** The ends of the three places of a day. */
 const cutsArbitrary = (max: number) =>
@@ -541,8 +543,9 @@ export function drawDays(draw: fc.GeneratorValue) {
 
 /**
  * Whether the edited block can stand so: none of its times lies ahead, its own times are in order, and
- * so are those of the day, as recorded or as they count. A save against a corrected time of the same
- * block is werk-flow/werkflow-planning#1182.
+ * so are those of the day, as recorded or as they count. A new break belongs to the work it lies in by
+ * the times that count, so with one they decide alone. A save against a corrected time of the same block
+ * is werk-flow/werkflow-planning#1182.
  */
 function followsDayRules(piece: WorkPiece, entered: readonly WorkPiece[], isToday: boolean): boolean {
   const pieces = [piece, ...entered];
@@ -563,7 +566,8 @@ function followsDayRules(piece: WorkPiece, entered: readonly WorkPiece[], isToda
       stored.every(({ minute }) => minute >= 0 && (!isToday || minute <= TODAY_NOW)),
     ) &&
     isInOrder(piece.marks) &&
-    (standsApart(({ stored }) => stored) || standsApart(({ marks }) => marks))
+    (standsApart(({ marks }) => marks) ||
+      (!piece.stored.some(({ id }) => id === NEW_BREAK_START) && standsApart(({ stored }) => stored)))
   );
 }
 

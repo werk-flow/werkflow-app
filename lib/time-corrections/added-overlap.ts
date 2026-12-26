@@ -89,8 +89,8 @@ function enteredBlocks(
   const asCounted = blocksOf(counted);
   if (withoutStart(asCounted) > withoutStart(asRecorded)) return asRecorded;
   const replaced = recorded.filter(({ id }) => !countedIds.has(id));
-  const standsFor = (fact: TimeEntry, { id, entryType }: TimeEntry) =>
-    fact.entryType === entryType && rootsOf.get(fact.correctionApplicationId ?? '')?.has(id);
+  const standsFor = (fact: TimeEntry, { id }: TimeEntry) =>
+    rootsOf.get(fact.correctionApplicationId ?? '')?.has(id);
   const blocks = asCounted.map((block) => [
     ...block.filter(({ id }) => recordedIds.has(id)),
     ...replaced.filter((entry) => block.some((fact) => standsFor(fact, entry))),
@@ -177,7 +177,6 @@ function piecesOf(
  * entry, and the one a new entry lies in. Time without a clock-in belongs to the block it lies in.
  */
 function editedPieces(pieces: readonly Piece[], after: readonly TimeEntry[], read: ReadPiece): Piece[] {
-  const startOf = (piece: Piece) => Date.parse(read(piece)[0]?.timestamp ?? '');
   const placeOf = (entry: TimeEntry) => `${entry.entryType} ${Date.parse(entry.timestamp)}`;
   const placesAfter = new Map(after.map((entry) => [entry.id, placeOf(entry)]));
   const others = pieces.filter(
@@ -188,10 +187,8 @@ function editedPieces(pieces: readonly Piece[], after: readonly TimeEntry[], rea
   for (;;) {
     const otherIds = new Set(others.flatMap(({ recorded }) => recorded.map((entry) => entry.id)));
     const edited = blocksOf(after.filter((entry) => !otherIds.has(entry.id)));
-    // The block that starts last, since one block may lie inside another's break.
-    const [joined] = others
-      .filter((piece) => edited.some(([first]) => holds(read(piece), first)))
-      .toSorted((left, right) => startOf(right) - startOf(left));
+    // The later block, since one block may lie inside another's break.
+    const joined = others.findLast((piece) => edited.some(([first]) => holds(read(piece), first)));
     if (!joined) return pieces.filter((piece) => !others.includes(piece));
     others.splice(others.indexOf(joined), 1);
   }

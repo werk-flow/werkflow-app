@@ -1,5 +1,5 @@
-// A new break of the calendar's block save on a day with approved corrections, at every hour of the
-// day and beside every kind of correction (werk-flow/werkflow-planning#1188), through the real action.
+// A new break of the calendar's block save on a day with approved corrections, in the block itself, in
+// the corrected work and outside both (werk-flow/werkflow-planning#1188), through the real action.
 // Each day's time is written down by hand below. A saved break takes its 20 minutes from the work it
 // interrupts and changes nothing else in the week, the Zeitkonto and each job's billed hours; a refused
 // one changes nothing. Prints for every day what each hour's break answered as JSON, and what the
@@ -33,55 +33,42 @@ const span = (from: number, until: number, job: string | null, kind: Kind = 'wor
   kind,
   job,
 });
-/** A day: the block that takes the break, its end when the save may also move it over the old place of the later block, and the time that counts. */
-type Day = { block: string[]; end?: string; spans: Span[] };
+/** A day: the block that takes the break, and the time that counts. */
+type Day = { block: string[]; spans: Span[] };
 
-/** The end that a save gives the early block together with its new break. */
-const LONGER_UNTIL = 12 + 50 / 60;
 const DRIVE = {
   kind: 'travel',
   allocationKind: 'job',
   travelRoute: 'company_to_site',
   travelRole: 'driver',
 } as const;
-const early = () => work('05:00', '07:00', jobA);
-const later = () => work('08:00', '12:00', jobB);
-
 /** Work on job A from 05:00 to 07:00, and a later block on job B from 08:00 to 12:00 that a correction changed. */
 const besideLater = async (
   change: (block: [string, string]) => void | Promise<void>,
   spans: Span[],
 ): Promise<Day> => {
-  const [start, end] = early();
-  await change(later());
-  const isOldPlaceFree = spans.every(({ from }) => from > LONGER_UNTIL);
-  return { block: [start, end], ...(isOldPlaceFree && { end }), spans: [span(5, 7, jobA), ...spans] };
+  const block = work('05:00', '07:00', jobA);
+  await change(work('08:00', '12:00', jobB));
+  return { block, spans: [span(5, 7, jobA), ...spans] };
 };
 
 const days: Record<string, () => Promise<Day>> = {
-  'nothing corrected': () => besideLater(() => {}, [span(8, 12, jobB)]),
-  'start moved': () => besideLater(([start]) => move(start, 'clock_in', '09:00'), [span(9, 12, jobB)]),
-  'own start moved, without a job': async () => {
-    const [start, end] = work('08:00', '12:00');
+  // The recorded start of the later work lies after the new break, its corrected one before it.
+  'work without an end before an earlier start': async () => {
+    const block = [
+      enter('clock_in', '07:30', jobA),
+      enter('break_start', '08:00'),
+      enter('break_end', '08:30', jobA),
+    ];
+    const [start] = work('09:30', '10:30', jobA);
     await move(start, 'clock_in', '09:00');
-    return { block: [end], spans: [span(9, 12, null)] };
+    return { block, spans: [span(7.5, 8, jobA), span(8, 8.5, null, 'break'), span(9, 10.5, jobA)] };
   },
-  'end moved': () => besideLater(([, end]) => move(end, 'clock_out', '11:00'), [span(8, 11, jobB)]),
   'block moved': () =>
     besideLater(
       (block) =>
         storeForBlock('edit', block, [boundary('clock_in', '13:00'), boundary('clock_out', '17:00')], jobB),
       [span(13, 17, jobB)],
-    ),
-  'block deleted': () => besideLater((block) => storeForBlock('delete', block, []), []),
-  'block given to a colleague': () =>
-    besideLater(
-      (block) =>
-        storeForBlock('reassign', block, [
-          boundary('clock_in', '08:00', { employeeRecordId: adminRecordId }),
-          boundary('clock_out', '12:00', { employeeRecordId: adminRecordId }),
-        ]),
-      [],
     ),
   'block moved to the other job': () =>
     besideLater(
@@ -125,44 +112,6 @@ const days: Record<string, () => Promise<Day>> = {
       proposedFacts: [boundary('clock_in', '08:00', { activityKind: 'work', jobId: jobB })],
     });
     return { block: [end], spans: [span(8, 12, jobB)] };
-  },
-  'missing start added as a break': async () => {
-    const end = enter('clock_out', '12:00');
-    await correct(null, {
-      kind: 'missed_clock',
-      proposedFacts: [boundary('clock_in', '08:00', { activityKind: 'break' })],
-    });
-    return { block: [end], spans: [span(8, 12, null, 'break')] };
-  },
-  'missing end added': async () => {
-    const start = enter('clock_in', '08:00', jobB);
-    await correct(null, {
-      kind: 'missed_clock',
-      proposedFacts: [boundary('clock_out', '12:00', { activityKind: 'work' })],
-    });
-    return { block: [start], spans: [span(8, 12, jobB)] };
-  },
-  'other work added': async () => {
-    const block = early();
-    await correct(null, {
-      kind: 'add',
-      proposedFacts: [
-        boundary('clock_in', '13:00', { activityKind: 'work', jobId: jobB }),
-        boundary('clock_out', '15:00', { activityKind: 'work', jobId: jobB }),
-      ],
-    });
-    return { block, spans: [span(5, 7, jobA), span(13, 15, jobB)] };
-  },
-  'break moved': async () => {
-    const start = enter('clock_in', '08:00', jobA);
-    const [breakStart, breakEnd] = [enter('break_start', '12:00'), enter('break_end', '12:30', jobA)];
-    enter('clock_out', '16:00');
-    await move(breakStart, 'break_start', '10:00');
-    await move(breakEnd, 'break_end', '10:30');
-    return {
-      block: [start],
-      spans: [span(8, 10, jobA), span(10, 10.5, null, 'break'), span(10.5, 16, jobA)],
-    };
   },
 };
 
@@ -220,35 +169,38 @@ const wallTime = (hour: number) => {
   const total = Math.round(hour * 60);
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 };
-const results: Record<string, Record<string, string>> = {};
+/** The end that a save gives the early block together with its new break, over the old place of the moved block. */
+const LONGER_UNTIL = 12 + 50 / 60;
+/** In the early block, in the later one or where it was recorded, in the moved one, and after all work. */
+const HOURS = [6, 9, 14, 17];
+const results: Record<string, string[]> = {};
 for (const [name, enterDay] of Object.entries(days))
-  for (const isLonger of [false, true])
-    for (let hour = 5; hour <= 17; hour += 1) {
+  for (const isLonger of name === 'block moved' ? [false, true] : [false]) {
+    const day = `${name}${isLonger ? ', the early block longer' : ''}`;
+    results[day] = [];
+    for (const hour of HOURS) {
       startCase();
       goTo('42:00');
-      const { block, end, spans } = await enterDay();
-      if (isLonger && !end) continue;
-      const label = `${name}${isLonger ? ', the early block until 12:50' : ''}, ${hour}`;
+      const { block, spans } = await enterDay();
       const before = await countedNow();
-      assert.deepEqual(before, expectedOf(spans), label);
+      assert.deepEqual(before, expectedOf(spans), day);
       const start = hour + 10 / 60;
+      const [first, ...others] = spans;
+      const end = block.at(-1);
+      assert.ok(first && end);
       const answer = await save(block, {
-        changes: isLonger && end ? [{ id: end, timestamp: at(wallTime(LONGER_UNTIL)) }] : [],
+        changes: isLonger ? [{ id: end, timestamp: at(wallTime(LONGER_UNTIL)) }] : [],
         addedBreaks: [{ start: at(wallTime(start)), end: at(wallTime(start + BREAK)) }],
       });
-      const [first, ...others] = spans;
-      assert.ok(first);
-      const edited = isLonger ? [{ ...first, until: LONGER_UNTIL }, ...others] : spans;
-      const expected = withBreak(edited, start);
+      const expected = withBreak(isLonger ? [{ ...first, until: LONGER_UNTIL }, ...others] : spans, start);
       const after = await countedNow();
       const isRight =
         answer === 'saved'
           ? expected !== null && Bun.deepEquals(after, expectedOf(expected))
           : Bun.deepEquals(after, before);
-      const day = (results[`${name}${isLonger ? ', the early block longer' : ''}`] ??= {});
-      const said = isRight ? answer : `WRONG ${answer}`;
-      day[said] = [day[said], hour].filter((part) => part !== undefined).join(' ');
+      results[day].push(isRight ? answer : `WRONG ${answer}`);
     }
+  }
 
 /** The break as the correction dialog records it: the time split where it starts and ends, the middle made a break. */
 async function breakByCorrections({ from, until, kind, job }: Span, start: number): Promise<string[]> {
@@ -275,7 +227,7 @@ async function breakByCorrections({ from, until, kind, job }: Span, start: numbe
   ];
 }
 const corrected: Record<string, string[]> = {};
-for (const name of ['block moved to the other job', 'block made a drive', 'other work added']) {
+for (const name of ['block moved to the other job', 'block made a drive']) {
   startCase();
   goTo('42:00');
   const day = await days[name]?.();

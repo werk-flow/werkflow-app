@@ -185,3 +185,28 @@ describe('A new break on days without a correction', () => {
     );
   });
 });
+
+test('a new break after a start that a correction added is refused when the last recorded start is of another day', () => {
+  const at = (day: number, hour: number) => FIRST_DAY + (day * 24 + hour) * 60 * MINUTE_MS;
+  const stored = [
+    recordedEntry('first-start', 'clock_in', at(0, 8), { jobId: 'job-a' }),
+    recordedEntry('first-end', 'clock_out', at(0, 12)),
+    recordedEntry('end', 'clock_out', at(2, 12)),
+  ];
+  const added = recordedEntry('added', 'clock_in', at(2, 8), {
+    jobId: 'job-a',
+    correctionApplicationId: 'correction',
+  });
+  const newBreak = [
+    recordedEntry('new-start', 'break_start', at(2, 9)),
+    recordedEntry('new-end', 'break_end', at(2, 10)),
+  ];
+  // The database takes the job of the last start of all days, and the day between was not read.
+  const rule = brokenDayRule({ changes: [], removedIds: [] }, new Set(['2026-07-15', '2026-07-17']), {
+    recorded: [...stored, added],
+    kept: [...stored, added],
+    stored,
+    newBreaks: [newBreak],
+  });
+  expect(rule?.error).toBe('break_in_corrected_time');
+});
