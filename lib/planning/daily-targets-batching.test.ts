@@ -256,8 +256,7 @@ function scheduleAdmin(versions: readonly WorkScheduleRow[], onPage: (offset: nu
 test('daily targets follow the version in force on each day, however many versions 100 people have', async () => {
   const employees = Array.from({ length: 100 }, (_, index) => ({
     id: `record-${String(index).padStart(3, '0')}`,
-    entry_date: null,
-    exit_date: null,
+    employment: { entryDate: null, exitDate: null, earlier: [] },
   }));
   const versions = employees.flatMap(({ id: recordId }, person) =>
     // The first person has only a version that starts after both windows, so no version applies to them.
@@ -291,7 +290,7 @@ test('daily targets follow the version in force on each day, however many versio
           schedules: versions.filter((row) => row.employee_record_id === employee.id).map(toWorkSchedule),
           conditions: [],
           calendar: { holidayRegion: null, holidayRegionHistory: [], closureDays: [] },
-          employment: { entryDate: null, exitDate: null },
+          employment: { entryDate: null, exitDate: null, earlier: [] },
           absences: [],
         }),
       ]),

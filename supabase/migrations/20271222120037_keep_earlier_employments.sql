@@ -20,9 +20,9 @@
 --    release's would. The rest is
 --    20260901132000_finalize_p1_23_release_invariants.sql and
 --    20260901129000_harden_p1_23_period_integrity.sql.
--- 4. compute_p1_23_source_fingerprint covers the rows of a month, so an approval
---    notices one that was added, corrected or removed since. A month without a row
---    keeps its fingerprint. The rest is
+-- 4. compute_p1_23_source_fingerprint covers the rows of a month, so a close refuses
+--    when one was added, corrected or removed since the preparation. A month without a
+--    row keeps its fingerprint. The rest is
 --    20271222120016_count_corrections_that_take_time_out_of_a_month.sql.
 --
 -- The table has no closed-period guard: entry and exit dates are facts the office may
