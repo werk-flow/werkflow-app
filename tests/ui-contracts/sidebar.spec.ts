@@ -583,6 +583,9 @@ test('a settings page keeps its scroll position on every return, and another pag
   }
   await visit(JOBS, JOBS, 120);
   await visit('Mitarbeiter', 'Einstellungen', 0);
+  // Mitarbeiter and Profil take turns using the same body.
+  await visit(JOBS, JOBS, 120);
+  await visit('Profil', 'Einstellungen', 200);
 });
 
 for (const hidden of [false, true]) {
