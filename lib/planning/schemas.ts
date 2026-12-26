@@ -146,6 +146,14 @@ export const updatePlanningCalendarSchema = z
     selectedEmployeeRecordIds: z.array(uuidSchema).max(100).optional(),
     overrideReason: z.string().trim().min(8).max(1000).nullable().optional(),
     assessmentFingerprint: z.string().length(64).nullable().optional(),
+    /** The visit as the form or the card showed it. A page of an older build sends nothing and is not checked. */
+    shown: z
+      .object({
+        version: z.number().int().nonnegative(),
+        employeeRecordIds: z.array(uuidSchema).max(1_000),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .superRefine((value, context) => {

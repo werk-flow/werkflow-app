@@ -393,6 +393,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/(jobs|planning|work-lifecycle)\/actions$/ }, (args) => {
               if (
                 args.importer.endsWith('planning-entry-form.tsx') ||
+                args.importer.endsWith('planning-occurrence-edit-dialog.tsx') ||
+                args.importer.endsWith('use-planning-series-extension.ts') ||
                 args.importer.endsWith('use-calendar-visit-writes.ts') ||
                 args.importer.endsWith('use-calendar-park-mutations.ts')
               )
@@ -402,6 +404,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('use-list-navigation.ts') ||
                 args.importer.endsWith('use-document-library-navigation.ts') ||
+                args.importer.endsWith('job-event-popover.tsx') ||
                 args.importer.endsWith('support-filing-form.tsx')
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };

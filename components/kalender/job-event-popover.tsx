@@ -288,12 +288,7 @@ function CardPopover({
           />
         )}
         {job.occurrenceId && (
-          <PlanningOccurrenceEditDialog
-            job={job}
-            open={editOpen}
-            onOpenChange={setEditOpen}
-            onSuccess={close}
-          />
+          <PlanningOccurrenceEditDialog job={job} open={editOpen} onOpenChange={setEditOpen} onDone={close} />
         )}
       </PopoverContent>
     </Popover>

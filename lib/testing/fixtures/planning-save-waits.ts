@@ -605,3 +605,32 @@ for (const save of saves) {
   );
   assert.deepEqual(stale.answer, { success: false, error: 'stale_occurrence' });
 }
+
+// A form or a card names the visit it showed. A visit that changed after that is refused before any warning and
+// before the write; the people count too, because a team edit leaves the version.
+const shown = { version: 3, employeeRecordIds: [erik, mehmet] };
+const newerVersion = withChanged('planning_occurrences', { version: 4 }, () => true);
+const longerThanCapacity = { estimatedDurationMinutes: 600 };
+for (const save of saves) {
+  await refused(
+    'a visit moved meanwhile',
+    () => save({ ...longerThanCapacity, shown }),
+    'stale_occurrence',
+    () => newerVersion(),
+  );
+  await refused(
+    'a visit whose people changed meanwhile',
+    () => save({ ...longerThanCapacity, shown: { ...shown, employeeRecordIds: [erik] } }),
+    'stale_occurrence',
+  );
+  await refused(
+    'a visit that lost its people meanwhile',
+    () => save({ selectedEmployeeRecordIds: [erik], shown }),
+    'stale_occurrence',
+    nobody,
+  );
+}
+// A visit nobody else touched saves in one step and costs no further wait or request.
+const untouched = { shown: { version: 3, employeeRecordIds: [mehmet, erik] } };
+await savesIn('a move of the visit as shown', () => move(untouched), { waits: 6, requests: 18 });
+await savesIn('a series as shown', () => reschedule(untouched), { waits: 7, requests: 21 });
