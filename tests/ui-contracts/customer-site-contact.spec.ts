@@ -86,6 +86,42 @@ for (const width of [375, 1280]) {
   });
 }
 
+test('a repeated exception keeps its key until the contact opens, another one takes a new key', async ({
+  page,
+}) => {
+  await openCommunication(page);
+  const guard = page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' });
+  const reason = guard.getByRole('textbox', { name: /Begründung für die Ausnahme/ });
+  const open = () => page.getByRole('button', { name: 'Anna anrufen', exact: true }).click();
+  const send = async (text: string, answer: string | null) => {
+    await reason.fill(text);
+    await guard.getByRole('button', { name: 'Begründet fortfahren', exact: true }).click();
+    await answerHeldWrite(page, answer);
+    if (answer === null) await expect(guard).toHaveCount(0);
+    else await expect(guard.getByRole('alert')).toHaveText(ANSWER_LOST);
+  };
+  await open();
+  await send('Heizung ausgefallen', 'transport');
+  await send('Heizung ausgefallen ', 'transport');
+  // The guard opened again after a lost answer still repeats the exception nobody was contacted for.
+  await guard.getByRole('button', { name: SHARED_COPY.action.close, exact: true }).click();
+  await open();
+  await send('Heizung ausgefallen', 'transport');
+  await send('Rohrbruch', 'transport');
+  await send('Rohrbruch', null);
+  // The contact opened, so the same reason is a new exception.
+  await open();
+  await send('Rohrbruch', null);
+  const keys = await page.evaluate(() =>
+    window.uiContractWrites.calls.map(
+      ({ input }) => /"attemptKey":"([^"]+)"/.exec(JSON.stringify(input))?.[1],
+    ),
+  );
+  const [first, , , changed, , later] = keys;
+  expect(keys).toEqual([first, first, first, changed, changed, later]);
+  expect(new Set([first, changed, later, undefined]).size).toBe(4);
+});
+
 test("the customer's own number goes through the same check", async ({ page }) => {
   await openCommunication(page);
   await page.getByRole('link', { name: '030 555 0199', exact: true }).click();
