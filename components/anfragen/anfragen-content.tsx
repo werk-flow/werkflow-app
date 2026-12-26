@@ -11,7 +11,7 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RequestListEntry, RequestListQuery, RequestPage } from '@/lib/requests/list-page';
 import { REQUEST_LIST } from './request-list-copy';
 import { RequestResults } from './request-list-frame';
-import { RequestPreview, RequestListRows } from './request-list-rows';
+import { NARROW_REQUEST_LIST, RequestPreview, RequestListRows } from './request-list-rows';
 import { useCallbackOverdue } from './use-callback-overdue';
 
 type AnfragenContentProps = { activeOrgId: string; query: RequestListQuery } & (
@@ -21,7 +21,7 @@ type AnfragenContentProps = { activeOrgId: string; query: RequestListQuery } & (
 
 function useRequestPreview(entries: RequestListEntry[], activeOrgId: string, queryKey: string) {
   // `ListContentFrame` shows its detail from the 2xl breakpoint; the server draws it for CSS to hide.
-  const narrow = useMediaQuery('(width < 96rem)');
+  const narrow = useMediaQuery(NARROW_REQUEST_LIST);
   const opener = useRef<HTMLButtonElement>(null);
   const scope = JSON.stringify([activeOrgId, queryKey, narrow]);
   const { current, choose } = useKeptRow(entries, (entry) => entry.request.id, scope);

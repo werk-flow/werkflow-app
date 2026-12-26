@@ -6,6 +6,7 @@ import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { EMPLOYMENT_COLUMNS, employmentOf } from '@/lib/personnel/employment';
 import { toEmploymentCondition } from '@/lib/personnel/types';
 import { getBusinessWeekDates, toWorkSchedule } from '@/lib/personnel/schedule';
 import { resolveDailyTargets, type ApprovedAbsenceSpan, type DailyTarget } from '@/lib/personnel/targets';
@@ -76,7 +77,7 @@ export async function getWeeklyTargets(rawInput: { userId: string }): Promise<We
 
     const { data: record, error: recordError } = await admin
       .from('employee_records')
-      .select('id, entry_date, exit_date')
+      .select(`id, ${EMPLOYMENT_COLUMNS}`)
       .eq('organization_id', orgId)
       .eq('user_id', input.userId)
       .maybeSingle();
@@ -101,7 +102,7 @@ export async function getWeeklyTargets(rawInput: { userId: string }): Promise<We
           schedules: [],
           conditions: [],
           calendar,
-          employment: { entryDate: null, exitDate: null },
+          employment: { entryDate: null, exitDate: null, earlier: [] },
         }),
       };
     }
@@ -136,7 +137,7 @@ export async function getWeeklyTargets(rawInput: { userId: string }): Promise<We
         schedules: (schedulesResult.data ?? []).map(toWorkSchedule),
         conditions: (conditionsResult.data ?? []).map(toEmploymentCondition),
         calendar,
-        employment: { entryDate: record.entry_date, exitDate: record.exit_date },
+        employment: employmentOf(record),
         absences: absencesOf(record.id),
       }),
     };
@@ -172,7 +173,7 @@ export async function getTodayTargetsForMembers(): Promise<MemberTodayTargetsRes
         (from, to) =>
           admin
             .from('employee_records')
-            .select('id, user_id, entry_date, exit_date')
+            .select(`id, user_id, ${EMPLOYMENT_COLUMNS}`)
             .eq('organization_id', orgId)
             .not('user_id', 'is', null)
             .order('id')
@@ -223,7 +224,7 @@ export async function getTodayTargetsForMembers(): Promise<MemberTodayTargetsRes
         schedules: schedulesByRecord.get(record.id) ?? [],
         conditions: conditionsByRecord.get(record.id) ?? [],
         calendar,
-        employment: { entryDate: record.entry_date, exitDate: record.exit_date },
+        employment: employmentOf(record),
         absences: absencesOf(record.id),
       });
       if (!target) continue;
