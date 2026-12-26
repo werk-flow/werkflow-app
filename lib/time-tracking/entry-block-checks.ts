@@ -8,29 +8,42 @@ import { addsWorkOnStampedTime } from '@/lib/time-corrections/added-overlap';
 import type { StampedDay } from '@/lib/time-corrections/added-overlap-read';
 import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
 import { isSameSourceVersion } from '@/lib/time-corrections/types';
-import { brokenDayRule, keptEntries, newBreakEntries, type BlockEdit } from './entry-block-rules';
+import type { z } from '@/lib/zod';
+import type { deleteEntryBlockInputSchema } from './action-schemas';
+import { splitIntoBlocks } from './calendar-blocks';
+import {
+  blockDeletion,
+  brokenClock,
+  brokenDayRule,
+  keepsOtherWork,
+  keptEntries,
+  newBreakEntries,
+  removesOnlyWholeBreaks,
+  type BlockEdit,
+} from './entry-block-rules';
+import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
 import { readTouchedDays, refuseForeignJob, type WrittenEntry } from './entry-edit-checks';
 import { hasOpenSession } from './helpers';
 import type { BreakPolicy } from './settings';
 import { toTimeEntries, type TimeEntry, type TimeValidationActionFailure } from './types';
 import { dayBreakPolicy } from './weekly';
 
-// The checks of saveEntryBlock (entry-block-actions.ts) on the time recorded
-// now; entry-block-rules.ts holds the day rules. The action authorizes the
-// caller first.
+// The checks of saveEntryBlock and deleteEntry (entry-block-actions.ts) on
+// the time recorded now; entry-block-rules.ts holds the rules. The action
+// authorizes the caller first.
 
 export type BlockRefusal = ActionFailure | TimeValidationActionFailure;
 
 const blockRefusal = (error: string): ActionFailure => ({ success: false, error });
 
-/** What a save changes in the block recorded now: its new breaks, and every entry it writes, before and after. */
-type EditedBlock = { success: true; newBreaks: TimeEntry[][]; written: WrittenEntry[] };
+/** A recorded block as the person saw it. */
+type NamedBlock = z.infer<typeof deleteEntryBlockInputSchema>;
 
 /** Reads the named entries of the person, and refuses a foreign, missing or since changed one. */
-export async function readEditedBlock(
+async function readNamedEntries(
   admin: AdminClient,
-  edit: BlockEdit,
-): Promise<EditedBlock | ActionFailure> {
+  edit: NamedBlock,
+): Promise<{ success: true; entries: TimeEntry[] } | ActionFailure> {
   const block = await readInBatches(
     edit.entries.map((entry) => entry.id),
     (batch) =>
@@ -43,17 +56,30 @@ export async function readEditedBlock(
   );
   if (block.error) return blockRefusal('load_failed');
   const blockRows = new Map(block.data.map((row) => [row.id, row]));
-  const blockEntries = toTimeEntries(block.data);
-  const [blockEntry] = blockEntries;
-  if (!blockEntry || edit.entries.some((entry) => !blockRows.has(entry.id)))
-    return blockRefusal('entry_not_found');
+  if (edit.entries.some((entry) => !blockRows.has(entry.id))) return blockRefusal('entry_not_found');
   const isStale = edit.entries.some(
     (entry) => !isSameSourceVersion(entry.version, blockRows.get(entry.id)?.updated_at ?? ''),
   );
-  if (isStale) return blockRefusal('stale_version');
+  return isStale ? blockRefusal('stale_version') : { success: true, entries: toTimeEntries(block.data) };
+}
 
+/** What a save changes in the block recorded now: its new breaks, and every entry it writes, before and after. */
+type EditedBlock = { success: true; newBreaks: TimeEntry[][]; written: WrittenEntry[] };
+
+/** The block a save changes, as it is recorded now. */
+export async function readEditedBlock(
+  admin: AdminClient,
+  edit: BlockEdit,
+): Promise<EditedBlock | ActionFailure> {
+  const block = await readNamedEntries(admin, edit);
+  if (!block.success) return block;
+  const { entries: blockEntries } = block;
+  const [blockEntry] = blockEntries;
+  if (!blockEntry) return blockRefusal('entry_not_found');
+
+  const blockIds = new Set(blockEntries.map(({ id }) => id));
   const writtenIds = [...edit.changes.map((change) => change.id), ...edit.removedIds];
-  if (writtenIds.some((id) => !blockRows.has(id))) return blockRefusal('invalid_input');
+  if (writtenIds.some((id) => !blockIds.has(id))) return blockRefusal('invalid_input');
   const newBreaks = newBreakEntries(edit, blockEntry);
   const writtenEntries = blockEntries.filter(({ id }) => writtenIds.includes(id));
   return {
@@ -63,27 +89,32 @@ export async function readEditedBlock(
   };
 }
 
+/** What counts of the person on a day, as the week reads it: the entries, the stamped time and the corrections. */
+const timeOnDay = (
+  { organizationId, userId }: Pick<NamedBlock, 'organizationId' | 'userId'>,
+  { window, stamped, applications }: StampedDay,
+  entries: readonly TimeEntry[],
+) =>
+  correctedEntriesInWindow([...entries, ...stamped], applications, organizationId, window).filter(
+    (entry) => entry.userId === userId,
+  );
+
 /**
  * Whether a new break lands on a day that counts by the automatic break rule, where a break by hand
  * is no break. The day is read as the week reads it, with the edit in it.
  */
 function addsBreakToAutomaticDay(
-  { organizationId, userId }: BlockEdit,
+  person: BlockEdit,
   days: readonly StampedDay[],
   after: { saved: readonly TimeEntry[]; newBreaks: readonly TimeEntry[][] },
   policy: BreakPolicy,
 ): boolean {
-  return days.some(({ window, stamped, applications }) => {
-    const { fromMs, toMs } = window;
+  return days.some((day) => {
+    const { fromMs, toMs } = day.window;
     const isOnDay = ({ timestamp }: TimeEntry) =>
       Date.parse(timestamp) >= fromMs && Date.parse(timestamp) <= toMs;
     if (!after.newBreaks.flat().some(isOnDay)) return false;
-    const entries = correctedEntriesInWindow(
-      [...after.saved, ...stamped],
-      applications,
-      organizationId,
-      window,
-    ).filter((entry) => entry.userId === userId);
+    const entries = timeOnDay(person, day, after.saved);
     return dayBreakPolicy(policy, entries, hasOpenSession(entries)).breakMode === 'automatic';
   });
 }
@@ -104,6 +135,7 @@ export async function refuseBlockEdit(
   const newlyTimed = edit.changes.flatMap(({ id, timestamp }) => (timestamp ? [id] : []));
   if ([...newlyTimed, ...edit.removedIds].some((id) => shared.has(id)))
     return blockRefusal('break_in_corrected_time');
+  if (!removesOnlyWholeBreaks(entered.counted(recorded), edit)) return blockRefusal('invalid_input');
   const kept = keptEntries(recorded, edit);
   const saved = [...kept, ...newBreaks.flat()];
   if (addsBreakToAutomaticDay(edit, stampedDays, { saved, newBreaks }, breakPolicy))
@@ -119,10 +151,81 @@ export async function refuseBlockEdit(
     canAdminister(callerRole),
   );
   if (rule) return { success: false, ...rule };
+  // A removed break can stop the work that starts at its end. The sentences of a refused clock are
+  // about a deletion, so a save says only that it cannot be.
+  if (edit.removedIds.length > 0) {
+    const ownIds = new Set([...edit.entries, ...newBreaks.flat()].map(({ id }) => id));
+    const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
+    if (brokenClock(ownIds, { recorded, kept: saved, shown })) return blockRefusal('invalid_input');
+  }
 
   for (const jobId of new Set(edit.changes.flatMap((entry) => entry.jobId ?? []))) {
     const jobRefusal = await refuseForeignJob(admin, organizationId, jobId);
     if (jobRefusal) return jobRefusal;
   }
   return null;
+}
+
+/** The start of the block that the calendar shows with exactly the named entries now, if it still shows one. */
+function startOfShownBlock(
+  named: NamedBlock,
+  recorded: readonly TimeEntry[],
+  days: readonly StampedDay[],
+): string | undefined {
+  const namedIds = new Set(named.entries.map(({ id }) => id));
+  return days
+    .flatMap((day) => {
+      const counting = getEffectiveTimeEntries(timeOnDay(named, day, recorded));
+      const ids = new Set(counting.map(({ id }) => id));
+      return splitIntoBlocks(counting).map(({ startEntry, sourceEntries }) => ({
+        startId: startEntry.id,
+        ids: new Set(sourceEntries.flatMap(({ id }) => (ids.has(id) ? [id] : []))),
+      }));
+    })
+    .find(({ ids }) => ids.symmetricDifference(namedIds).size === 0)?.startId;
+}
+
+/** The change that deletes a block, and every entry it writes, before and after. */
+type PlannedDeletion = {
+  success: true;
+  edit: Pick<BlockEdit, 'entries' | 'changes' | 'removedIds'>;
+  written: WrittenEntry[];
+};
+
+/** Finds the named block in the time that counts now and works out what deletes it alone. */
+export async function planBlockDeletion(
+  admin: AdminClient,
+  named: NamedBlock,
+): Promise<PlannedDeletion | BlockRefusal> {
+  const block = await readNamedEntries(admin, named);
+  if (!block.success) return block;
+  const days = await readTouchedDays(admin, named, block.entries);
+  if (!days) return blockRefusal('fetch_failed');
+  const { recorded, stampedDays, entered } = days;
+  const startId = startOfShownBlock(named, recorded, stampedDays);
+  if (!startId) return blockRefusal('stale_version');
+  const counted = entered.counted(recorded);
+  const deletion = blockDeletion(startId, counted);
+  if ('error' in deletion) return blockRefusal(deletion.error);
+  // An end that the calendar did not show yet, such as one in the future, was never the person's to delete.
+  const namedIds = new Set(named.entries.map(({ id }) => id));
+  if (deletion.removedIds.some((id) => !namedIds.has(id))) return blockRefusal('stale_version');
+  const kept = keptEntries(recorded, deletion);
+  if (!keepsOtherWork(deletion, startId, { recorded: counted, kept: entered.counted(kept) }))
+    return blockRefusal('stale_version');
+  const shown = stampedDays.map((day) => timeOnDay(named, day, recorded));
+  const clock = brokenClock(namedIds, { recorded, kept, shown });
+  if (clock) return { success: false, ...clock };
+
+  const writtenIds = new Set([...deletion.changes.map(({ id }) => id), ...deletion.removedIds]);
+  const written = recorded.filter(({ id }) => writtenIds.has(id));
+  const versions = new Map([
+    ...written.map(({ id, updatedAt }) => [id, updatedAt] as const),
+    ...named.entries.map(({ id, version }) => [id, version] as const),
+  ]);
+  return {
+    success: true,
+    edit: { entries: [...versions].map(([id, version]) => ({ id, version })), ...deletion },
+    written: [...written, ...keptEntries(written, deletion)],
+  };
 }

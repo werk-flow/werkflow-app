@@ -212,6 +212,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('kalender-page-skeleton.tsx'))
                 return { path: join(import.meta.dir, 'office-start-boundaries.tsx') };
             });
+            // The count of vacation days reads the active organization from the own vacation contract.
+            builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
+              if (args.importer.endsWith('use-vacation-section-days-preview.ts'))
+                return { path: join(import.meta.dir, 'own-vacation-service-boundaries.ts') };
+            });
             // The search dialog reads the active organization from the search contract.
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
               if (args.importer.endsWith('global-search-dialog.tsx'))
@@ -246,11 +251,6 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/invoices\/customer-payment-terms-actions$/ }, (args) => {
               if (args.importer.endsWith('client-payment-terms-section.tsx'))
                 return { path: join(import.meta.dir, 'customer-payment-terms-service-boundaries.ts') };
-            });
-            // The employee's vacation request waits at the write gate.
-            builder.onResolve({ filter: /^@\/lib\/vacation\/actions$/ }, (args) => {
-              if (args.importer.endsWith('vacation-section-request-dialog.tsx'))
-                return { path: join(import.meta.dir, 'vacation-request-boundaries.tsx') };
             });
             // The billing review's save waits at the write gate.
             builder.onResolve({ filter: /^@\/lib\/orders\/billing-actions$/ }, () => ({
@@ -419,6 +419,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^next\/link$/ }, (args) => {
               if (
                 args.importer.endsWith('parkplatz-panel.tsx') ||
+                args.importer.endsWith('on-call-week-switch.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
                 args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
                 args.importer.endsWith('billing-row.tsx') ||
@@ -451,6 +452,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('office-start-sections.tsx') ||
                 args.importer.endsWith('owner-start.tsx') ||
                 args.importer.endsWith('text-link.tsx') ||
+                args.importer.endsWith('delete-org-dialog.tsx') ||
                 args.importer.endsWith('shared/section.tsx') ||
                 args.importer.endsWith('client-duplicate-matches.tsx') ||
                 args.importer.endsWith('standalone-screen.tsx') ||
@@ -511,7 +513,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             );
             // The Bereitschaft dialogs save through these actions.
             builder.onResolve({ filter: /^@\/lib\/on-call\/actions$/ }, (args) => {
-              if (/on-call-(?:shift|handover)-dialog\.tsx$/.test(args.importer))
+              if (/on-call-(?:(?:shift|handover)-dialog|week-content)\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'on-call-service-boundaries.ts') };
             });
             // The Anlage's page writes through held stand-ins; its documents and its replace form are outside this contract.
@@ -667,6 +669,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/jobs\/auftraege-column-preferences-actions$/ }, (args) => {
               if (args.importer.endsWith('auftraege-column-settings-form.tsx'))
                 return { path: join(import.meta.dir, 'maintenance-settings-boundaries.tsx') };
+            });
+            // Einstellungen → Organisation saves through a held stand-in; no contract deletes.
+            builder.onResolve({ filter: /^@\/lib\/org\/(settings|delete)-actions?$/ }, (args) => {
+              if (
+                /components\/(settings\/organization-settings-form|org\/delete-org-dialog)\.tsx$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'organization-settings-service-boundaries.ts') };
             });
             // A Servicebericht's „Versand“ sends and records through held stand-ins.
             builder.onResolve({ filter: /^@\/lib\/service-reports\/delivery-actions$/ }, (args) => {

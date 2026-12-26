@@ -291,6 +291,6 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
       run: `bun apps/mobile/e2e/run.ts ${platform}`,
     });
   expect(readFileSync(join(repositoryRoot, 'scripts/ci/job.ts'), 'utf8')).toContain(
-    "[[process.execPath, ['apps/mobile/e2e/run.ts', job]]]",
+    "[[process.execPath, ['apps/mobile/e2e/run.ts', 'android']]]",
   );
 });

@@ -323,3 +323,11 @@ Decided for werk-flow/werkflow-planning#700, with the phone's time outbox. It re
 - **A network that returns.** The app sends at its start, at each return, after a confirmed check and when the phone reports a network again. `expo-network` reports it. It brings two Android permissions that ask the person nothing: the app holds `ACCESS_NETWORK_STATE` and blocks `ACCESS_WIFI_STATE`, which only the package's manifest names.
 - **A wrong clock over a sleep.** `performance.now()` stands still on both platforms while the phone sleeps. So a `device_clock_wrong` counts as a slow connection once the person left the app during the send, and the event is sent again.
 - **Not detected.** A phone whose clock was wrong at the tap and right at the send stays undetected, as in decision 0010. Comparing the clock with `performance.now()` cannot tell a clock set forward from a phone that slept, and the clock that runs through a sleep needs a native module.
+
+## Amendment 2026-12-26: test the iPhone nightly
+
+The owner moved the iPhone job out of the merge queue. It runs every night on `main`. Android stays in the queue (werk-flow/werkflow-planning#1274).
+
+From 24 to 26 December, the iPhone job ran in 47 of 435 completed queue runs and failed 7 times. The simulator or its driver caused 4 failures. Two remain unexplained. The nightly also caught the one app fault, already on `main`. We know of no case where the job blocked a fault introduced by the PR.
+
+An iPhone-only fault can now stay on `main` for up to a day. Revisit this decision before the first release to customers.

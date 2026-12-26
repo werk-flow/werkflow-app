@@ -4,7 +4,7 @@ import type { RunningActivity } from '@/lib/time-tracking/segments';
 import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import { applyCorrectionFacts, openFactOf, replacedSegmentIds } from './projection';
-import { isOpenTooLong } from './shift-end';
+import { atMidnight, canSplitAt, isOpenTooLong } from './shift-end';
 import {
   correctionFactIdOf,
   type TimeCorrectionApplicationProjection,
@@ -330,6 +330,49 @@ function stopsRunningActivity(
 }
 
 /**
+ * Whether a split loses its activity or a piece that a job counts: it stands between its own opening and the
+ * next boundary, with room on both sides (`canSplitAt`). A switch inside a correction is a split when that
+ * correction adds its clock-out, or when a break ends the corrected time.
+ */
+function breaksSplit(input: {
+  entries: readonly TimeEntry[];
+  applications: readonly TimeCorrectionApplicationProjection[];
+  candidates: readonly TimeCorrectionApplicationProjection[];
+}): boolean {
+  const applicationById = new Map(
+    [...input.applications, ...input.candidates].map((entry) => [entry.applicationId, entry]),
+  );
+  const isCandidate = ({ correctionApplicationId: id }: TimeEntry) =>
+    input.candidates.some(({ applicationId }) => applicationId === id);
+  const counted = input.entries.filter(({ status }) => status !== 'rejected' && status !== 'pending_delete');
+  return counted.some((close) => {
+    const application = applicationById.get(close.correctionApplicationId ?? '');
+    if (!application || close.entryType !== 'clock_out' || atMidnight(close)) return false;
+    const isOwn = (entry: TimeEntry) => entry.correctionApplicationId === application.applicationId;
+    const isAdded = (entry: TimeEntry) =>
+      !isOwn(entry) && onlyAddsTime(entry.correctionApplicationId, applicationById);
+    const isAt = (entry: TimeEntry) => Date.parse(entry.timestamp) === Date.parse(close.timestamp);
+    const timeline = counted.filter(
+      (entry) => entry.userId === close.userId && !(isAdded(entry) && isAt(entry)),
+    );
+    const place = timeline.indexOf(close);
+    const [previous, reopening, next] = [place - 1, place + 1, place + 2].map((index) => timeline[index]);
+    const opening = timeline.slice(0, place).findLast((entry) => !isAdded(entry));
+    if (!opening || !previous || !reopening || !next || !isOwn(reopening) || !isAt(reopening)) return false;
+    const known = application.before?.facts.map(({ factId }) => factId) ?? [];
+    const addsIt = known.length > 0 && !known.includes(correctionFactIdOf(close) ?? '');
+    const keepsPieces =
+      isOwn(opening) &&
+      canSplitAt(new Date(previous.timestamp), new Date(close.timestamp), new Date(next.timestamp));
+    return (
+      !keepsPieces &&
+      (addsIt || timeline.findLast(isOwn)?.entryType !== 'clock_out') &&
+      [opening, previous, close, next].some(isCandidate)
+    );
+  });
+}
+
+/**
  * Whether a kept entry is the recorded start of running time that a candidate corrected. At a Berlin
  * midnight it looks like time that goes on (`recordedAfterOpenFact`), but the candidate replaced it.
  */
@@ -343,7 +386,8 @@ function isReplacedStart(
 
 /**
  * Validate the composed result, including both employees of a reassignment. Null when every affected
- * day keeps a valid sequence, no shift loses its end and running time runs on, else the rule it breaks.
+ * day keeps a valid sequence, no shift loses its end, a split stays in its activity and running time
+ * runs on, else the rule it breaks.
  */
 export function validateCorrectionTimeline(input: {
   entries: readonly TimeEntry[];
@@ -372,7 +416,8 @@ export function validateCorrectionTimeline(input: {
   const affected = [...entriesByDay(entries)].filter(([key]) => input.affectedDays.has(key));
   const daysAfter = affected.map(([, day]) => day);
   if (affected.every(([key, day]) => validateDayEntrySequence(day, daysBefore.get(key)).valid)) {
-    return reopensEndedShift({ before, applications, daysAfter, candidates, organizationId })
+    return reopensEndedShift({ before, applications, daysAfter, candidates, organizationId }) ||
+      breaksSplit({ entries, applications, candidates })
       ? 'correction_timeline_conflict'
       : null;
   }

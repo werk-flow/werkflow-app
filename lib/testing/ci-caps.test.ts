@@ -41,6 +41,21 @@ test('scheduled=true on a branch leaves the nightly on the manual path', () => {
   );
 });
 
+test('release and nightly read Actions runs and jobs, while main still reads check runs', () => {
+  expect(readWorkflow('release.yml').at('jobs', 'candidate', 'permissions')).toEqual({
+    contents: 'read',
+    actions: 'read',
+    issues: 'read',
+  });
+  expect(readWorkflow('nightly.yml').at('jobs', 'decide', 'permissions')).toEqual({
+    contents: 'read',
+    actions: 'read',
+  });
+  const fullRun = readWorkflow('main-full-run.yml');
+  expect(fullRun.at('jobs', 'decide', 'permissions')).toMatchObject({ checks: 'read' });
+  expect(fullRun.at('jobs', 'alert', 'permissions')).toMatchObject({ checks: 'read', actions: 'read' });
+});
+
 test('a scheduled nightly skips only on a successful decision that found a green full run', () => {
   const nightly = readWorkflow('nightly.yml');
   expect(nightly.at('jobs', 'decide', 'outputs')).toEqual({

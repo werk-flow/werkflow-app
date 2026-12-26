@@ -72,7 +72,7 @@ export function ZeiterfassungContent({
         <EntryHistory
           organizationId={organizationId}
           members={members}
-          showOwnEntryChanges={canDoOfficeWork(currentUserRole)}
+          showDirectEntryChanges={canDoOfficeWork(currentUserRole)}
         />
       </div>
     ),
