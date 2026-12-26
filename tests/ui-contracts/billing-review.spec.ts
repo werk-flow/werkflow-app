@@ -639,6 +639,47 @@ test('a lost answer leaves no failure beside its Schlussrechnung while another s
   await expect(visibleText(page, failure)).toBeVisible();
 });
 
+test('a lost answer leaves no failure beside its Rechnung while an Abschlagsrechnung keeps the button', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  const load = (label: string) => page.getByRole('button', { name: label, exact: true }).click();
+  const invoices = page.getByRole('link', { name: 'Rechnung ohne Nummer', exact: true });
+  const failure = 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.';
+  // The steps stand newest first.
+  const firstStep = createInvoice(page).last();
+  const press = async () => {
+    await firstStep.click();
+    await page.getByRole('menuitem', { name: 'Rechnung aus diesem Schritt', exact: true }).click();
+  };
+  await load('Fremden Schritt laden');
+  await load('Drei Positionen laden');
+  await load('Eine Position offen lassen');
+  await press();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep');
+  await answerHeldWrite(page, 'lost');
+  // Neither the step's invoice from before the press nor another step's says anything about the press.
+  await expect(invoices).toHaveCount(1);
+  await expect(visibleText(page, failure)).toBeVisible();
+  await load('Rechnung an Schritt 2 laden');
+  await expect(invoices).toHaveCount(2);
+  await expect(visibleText(page, failure)).toBeVisible();
+
+  await load('Letzte Position laden');
+  await expect(invoices).toHaveCount(3);
+  await expect(firstStep).toBeEnabled();
+  await expect(textInDom(page, failure)).toHaveCount(0);
+
+  // The invoice was deleted: the first press drafts a new one instead of opening the deleted one.
+  await load('Eine Position offen lassen');
+  await press();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep', 'createInvoiceDraftFromStep');
+  const [first, second] = (await writes(page)).map(({ input }) =>
+    z.object({ attemptKey: z.string() }).parse(input),
+  );
+  expect(second?.attemptKey).not.toBe(first?.attemptKey);
+});
+
 test('after its draft was deleted, Back offers the Schlussrechnung again as a new press', async ({
   page,
 }) => {

@@ -23,6 +23,7 @@ export function WorkInvoiceFromRemainingContractFixture(): React.JSX.Element {
           <InvoiceFromStepButton
             stepId="95600000-0000-4000-8000-000000000402"
             kinds={['rechnung']}
+            invoices={[]}
             disabled={false}
           />
         </div>

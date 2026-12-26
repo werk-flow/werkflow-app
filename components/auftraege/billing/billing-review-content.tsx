@@ -228,25 +228,17 @@ function nextInvoice(steps: readonly InvoicedBillingStep[]) {
 
 /** The one Schlussrechnung of the work, while a draft still takes a position. */
 function useFinalInvoice({ finalInvoiceStepId: stepId, steps }: InvoicedBillingReview, disabled: boolean) {
-  const { create, forget, attempted, hydrated, isPending, error } = useInvoiceFromStep();
-  const drafted = steps.flatMap(({ invoices }) =>
-    invoices.filter(({ kind }) => kind === 'schlussrechnung').map(({ invoiceId }) => invoiceId),
+  const { create, hydrated, isPending, error } = useInvoiceFromStep(
+    stepId ? ['schlussrechnung'] : [],
+    steps.flatMap(({ invoices }) => invoices),
   );
-  const [draftedAtPress, setDraftedAtPress] = useState(drafted);
-  // A lost answer's draft arrived with a refresh: the next press starts anew. Another step's new
-  // positions may keep the button there meanwhile.
-  const arrived = !stepId || drafted.some((id) => !draftedAtPress.includes(id));
-  if (arrived && attempted && !isPending) forget();
   const action = stepId && {
     label: 'Schlussrechnung über alle Schritte',
     icon: ReceiptText,
     outline: true as const,
     pending: isPending,
     disabled: disabled || !hydrated,
-    onClick: () => {
-      setDraftedAtPress(drafted);
-      create(stepId, 'schlussrechnung');
-    },
+    onClick: () => create(stepId, 'schlussrechnung'),
   };
   return { action, error };
 }

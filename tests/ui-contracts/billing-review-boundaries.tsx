@@ -149,18 +149,38 @@ const abschlag: HeldBillingPosition = {
   kind: 'abschlagsrechnung',
   status: 'ausgestellt',
 };
+const schlussDraft: HeldBillingPosition = {
+  ...abschlag,
+  invoiceId: '95500000-0000-4000-8000-000000001002',
+  invoiceNumber: null,
+  kind: 'schlussrechnung',
+  status: 'entwurf',
+};
+/** A plain Rechnung's draft that holds one position. */
+const plainDraft = (positionId: string, invoiceId: string): HeldBillingPosition => ({
+  ...schlussDraft,
+  positionId,
+  invoiceId,
+  kind: 'rechnung',
+});
+/** Of the first step's three positions the Schlussrechnung holds one, which an Abschlagsrechnung may still take. */
+const partlyInvoiced = [
+  schlussDraft,
+  plainDraft('95500000-0000-4000-8000-000000000502', '95500000-0000-4000-8000-000000001003'),
+];
+const secondStepInvoiced = [
+  ...partlyInvoiced,
+  plainDraft('95500000-0000-4000-8000-000000000511', '95500000-0000-4000-8000-000000001004'),
+];
 const invoiceRefreshes: Record<string, HeldBillingPosition[]> = {
   'Rechnungen entfernen': [],
   'Abschlag laden': [abschlag],
-  'Schluss laden': [
-    {
-      ...abschlag,
-      invoiceId: '95500000-0000-4000-8000-000000001002',
-      invoiceNumber: null,
-      kind: 'schlussrechnung',
-      status: 'entwurf',
-    },
-    abschlag,
+  'Schluss laden': [schlussDraft, abschlag],
+  'Eine Position offen lassen': partlyInvoiced,
+  'Rechnung an Schritt 2 laden': secondStepInvoiced,
+  'Letzte Position laden': [
+    ...secondStepInvoiced,
+    plainDraft('95500000-0000-4000-8000-000000000503', '95500000-0000-4000-8000-000000001005'),
   ],
 };
 
@@ -243,6 +263,28 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
     ...review,
     orders: [{ ...order, sources: [handedOnOne] }],
     steps: [...review.steps, step('95500000-0000-4000-8000-000000000411', 2, 'Erika Musterfrau')],
+  }),
+  'Drei Positionen laden': (review) => ({
+    ...review,
+    steps: review.steps.map((saved) =>
+      saved.id === firstStep.id
+        ? {
+            ...saved,
+            positions: [
+              ...saved.positions,
+              ...[pipe, fitting].flatMap((source, index) =>
+                firstStep.positions.map((position) => ({
+                  ...position,
+                  id: `95500000-0000-4000-8000-00000000050${index + 2}`,
+                  sourceKind: source.kind,
+                  sourceId: source.id,
+                  name: source.name,
+                })),
+              ),
+            ],
+          }
+        : saved,
+    ),
   }),
   'Alles zurücknehmen': (review) => ({ ...review, steps: [...review.steps, correction('-1.000', -6800)] }),
   'Hälfte zurücknehmen': (review) => ({

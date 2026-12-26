@@ -16,7 +16,7 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { createInvoiceDraftFromStep } from '@/lib/invoices/billing-step-actions';
-import type { OwnStepInvoiceKind, StepInvoiceKind } from '@/lib/invoices/billing-step-lines';
+import type { OwnStepInvoiceKind, StepInvoice, StepInvoiceKind } from '@/lib/invoices/billing-step-lines';
 
 const CREATE_FAILED = 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.';
 
@@ -45,22 +45,42 @@ const CHOICES: ReadonlyArray<{ kind: OwnStepInvoiceKind; label: string }> = [
 /**
  * Drafts an invoice from a saved billing step and opens it on its own page. A
  * press repeated after a lost answer sends the same key and opens the first draft.
+ * Once that draft shows among `invoices`, or no draft of its kind is offered any
+ * more (`kinds`), neither the failure nor the key still holds.
  */
-export function useInvoiceFromStep() {
+export function useInvoiceFromStep(kinds: readonly StepInvoiceKind[], invoices: readonly StepInvoice[]) {
   // A press before hydration would run nothing.
   const hydrated = useHydrated();
   const router = useRouter();
-  const [attempt, setAttempt] = useState<{ kind: StepInvoiceKind; key: string } | null>(null);
+  const [attempt, setAttempt] = useState<{
+    kind: StepInvoiceKind;
+    key: string;
+    /** The invoices from before the press. */
+    earlier: readonly string[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
+  const settled =
+    attempt &&
+    (!kinds.includes(attempt.kind) ||
+      invoices.some(({ kind, invoiceId }) => kind === attempt.kind && !attempt.earlier.includes(invoiceId)));
+  if (settled && !isPending) {
+    setAttempt(null);
+    setError(null);
+  }
 
   const create = (stepId: string, kind: StepInvoiceKind) => {
     // Another kind is another press; the same kind again repeats the last one.
-    const attemptKey = attempt?.kind === kind ? attempt.key : crypto.randomUUID();
-    setAttempt({ kind, key: attemptKey });
+    const press =
+      attempt?.kind === kind
+        ? attempt
+        : { kind, key: crypto.randomUUID(), earlier: invoices.map(({ invoiceId }) => invoiceId) };
+    setAttempt(press);
     void run(async () => {
       setError(null);
-      const result = await createInvoiceDraftFromStep({ stepId, kind, attemptKey }).catch(() => null);
+      const result = await createInvoiceDraftFromStep({ stepId, kind, attemptKey: press.key }).catch(
+        () => null,
+      );
       if (!result?.success) {
         setError(result ? describeFailure(result.error, FAILURE_MESSAGES, CREATE_FAILED) : CREATE_FAILED);
         return;
@@ -71,12 +91,7 @@ export function useInvoiceFromStep() {
       return untilPageLeaves();
     });
   };
-  /** For a button that stays mounted: once its invoice exists, neither the failure nor the key still holds. */
-  const forget = () => {
-    setAttempt(null);
-    setError(null);
-  };
-  return { create, forget, hydrated, isPending, error, attempted: attempt !== null };
+  return { create, hydrated, isPending, error };
 }
 
 /**
@@ -88,13 +103,16 @@ export function useInvoiceFromStep() {
 export function InvoiceFromStepButton({
   stepId,
   kinds,
+  invoices,
   disabled,
 }: {
   stepId: string;
   kinds: readonly OwnStepInvoiceKind[];
+  /** The invoices the step stands on. */
+  invoices: readonly StepInvoice[];
   disabled: boolean;
 }) {
-  const { create, hydrated, isPending, error } = useInvoiceFromStep();
+  const { create, hydrated, isPending, error } = useInvoiceFromStep(kinds, invoices);
   return (
     // Beside a step's other actions, at the end of its header row.
     <div className="ml-auto flex flex-col items-end gap-1">

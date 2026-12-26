@@ -90,7 +90,12 @@ export function StepHistory({
               status={
                 <BillingStepActions>
                   {step.draftKinds.length > 0 && (
-                    <InvoiceFromStepButton stepId={step.id} kinds={step.draftKinds} disabled={disabled} />
+                    <InvoiceFromStepButton
+                      stepId={step.id}
+                      kinds={step.draftKinds}
+                      invoices={step.invoices}
+                      disabled={disabled}
+                    />
                   )}
                   {/* Only an original step takes a correction. */}
                   {!step.correctsStepId && (
