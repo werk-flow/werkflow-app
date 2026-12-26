@@ -52,9 +52,8 @@ import { repository, run, step, verify } from './run';
 //   CI_MIDNIGHT_PROOF  `true`: every browser shard acts as if it started inside the midnight start
 //                   window (lib/testing/ci/midnight-clock.ts). Plan refuses it on a branch that ships.
 // Measurement inputs (lib/testing/ci/measurement.ts). An unreadable input warns and never fails a job:
-//   CI_PRS          The pull requests the run serves: numbers separated by commas, or
-//                   GitHub's merge-queue ref. An unexplained expensive plan uses this to verify its
-//                   PRs, and check to read the body of a PR that converts a screen.
+//   CI_PRS          The pull requests the run serves: numbers separated by commas, or GitHub's
+//                   merge-queue ref. check uses this to read the body of a PR that converts a screen.
 //   CI_RUN_ATTEMPT  The run's attempt, 1 for the first (also when unset); a rerun counts up.
 // On GitHub Actions (GITHUB_ACTIONS=true and GH_TOKEN), the plan of a push asks the Actions API for a
 // green merge-queue run of the commit. plan writes its outputs to $GITHUB_OUTPUT.
@@ -194,13 +193,6 @@ async function plan(): Promise<boolean> {
   // Refuses a proof on a branch that ships before anything is planned.
   isMidnightProof(environment);
   const selection = await plannerOutputs();
-  if (selection.ci_cost_denial) {
-    const reason: unknown = JSON.parse(selection.ci_cost_denial);
-    if (typeof reason !== 'string' || !reason) throw new Error('Plan returned an unreadable CI cost denial.');
-    result.costDenial = reason;
-    console.error(reason);
-    return false;
-  }
   // A push reuses a passed run only from a clean checkout whose base is known.
   const reusedTree =
     ci.event === 'main' && clean && commitOf(result.base ?? undefined) ? passedTreeOnActions() : undefined;
@@ -437,7 +429,6 @@ function check(): boolean {
     plan,
     results,
     scheduler: parseScheduler(environment.CI_NEEDS),
-    attempt: measured.attempt,
   });
   for (const line of verdict.lines) console.info(line);
   if (!('unreadable' in plan)) {

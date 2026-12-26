@@ -81,7 +81,6 @@ const ciResultSchema = z.object({
   startedAt: z.string().datetime(),
   completedAt: z.string().datetime().nullable(),
   plan: runPlanSchema.optional(),
-  costDenial: z.string().min(1).optional(),
   /**
    * Every job's but Plan's and Check's: the Plan it ran under. Check passes a planned job only by a
    * result that names the run's current Plan, so an attempt that planned again never stands on an
