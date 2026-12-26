@@ -2,7 +2,12 @@ import { memo, type ComponentProps, type CSSProperties, type ReactElement, type 
 
 import { CALENDAR_LAYER_CLASS } from '@/components/kalender/surface/layers';
 import { Skeleton } from '@/components/ui/skeleton';
-import { WEEKDAY_SHORT, type BoardColumn } from '@/lib/calendar/board-layout';
+import {
+  WEEKDAY_SHORT,
+  type BoardColumn,
+  type BoardLaneItem,
+  type BoardSpanItem,
+} from '@/lib/calendar/board-layout';
 import { cn, dayMonth } from '@/lib/utils';
 
 // The calendar's week grid: people against days. The board and its loading
@@ -18,12 +23,11 @@ type GridStyle = CSSProperties &
 const NAME_WIDTH = 184;
 /** One week fits a page of 1280 px; several weeks keep wider days and scroll sideways. */
 const DAY_MIN_WIDTH = { week: 104, weeks: 140 } as const;
-const LANE_HEIGHT = { comfortable: 46, compact: 26 } as const;
+// Minimum occupied lane in both the skeleton and the board. Longer titles and chips can grow it.
+const CARD_HEIGHT = { comfortable: 93, compact: 26 } as const;
 const LINE = 1;
-/** The line under a row's cards that holds the day's hours. */
-const HOURS_LINE = 18;
 
-export type CalendarDensity = keyof typeof LANE_HEIGHT;
+export type CalendarDensity = keyof typeof CARD_HEIGHT;
 
 /**
  * The columns of every row, set once for the grid. The name column takes
@@ -57,6 +61,16 @@ export function CalendarGrid({
       </div>
     </div>
   );
+}
+
+// A stable mount ref runs before paint. Changing a filter or the data in a
+// mounted week must never take the user back to today after a manual scroll.
+function revealWeekDay(column: HTMLDivElement | null): void {
+  const viewport = column?.closest<HTMLElement>('[data-calendar-scroll-container], [data-loading-week]');
+  if (!column || !viewport || viewport.scrollLeft) return;
+  const overflow =
+    column.getBoundingClientRect().right - viewport.getBoundingClientRect().left - viewport.clientWidth;
+  if (overflow > 0) viewport.scrollLeft = Math.ceil(overflow);
 }
 
 // Today's frame is one rounded box over the head and the rows. The head
@@ -106,28 +120,37 @@ export const CalendarGridHead = memo(function CalendarGridHead({
         return (
           <div
             key={column.date}
+            ref={today && columns.length <= 7 ? revealWeekDay : undefined}
             role="columnheader"
             {...(loading ? {} : { 'data-board-column': column.date })}
             className={cn(
-              'relative flex min-w-0 flex-wrap items-center gap-1.5 border-b border-calendar-grid p-2',
+              'relative flex min-w-0 flex-col gap-1.5 border-b border-calendar-grid py-2',
               (column.isWeekend || label) && 'bg-calendar-cell-off',
-              today && 'text-foreground',
+              today ? 'text-foreground' : 'px-2',
             )}
+            style={today ? { paddingInline: 'clamp(2px, 50% - 52px, 8px)' } : undefined}
             title={label}
           >
-            <span className="whitespace-nowrap">
-              {WEEKDAY_SHORT[column.weekday]}{' '}
-              {loading === 'dates' ? (
-                <Skeleton className="inline-block">
-                  <span className="invisible">{date}</span>
-                </Skeleton>
-              ) : (
-                date
+            <div
+              className="flex items-center whitespace-nowrap"
+              style={{ gap: 'clamp(2px, 100% - 99px, 6px)' }}
+            >
+              <span>
+                {WEEKDAY_SHORT[column.weekday]}{' '}
+                {loading === 'dates' ? (
+                  <Skeleton className="inline-block">
+                    <span className="invisible">{date}</span>
+                  </Skeleton>
+                ) : (
+                  date
+                )}
+              </span>
+              {today && (
+                <span className="rounded-sm bg-primary-text px-1.5 py-0.5 text-2xs text-background">
+                  Heute
+                </span>
               )}
-            </span>
-            {today && (
-              <span className="rounded-sm bg-primary-text px-1.5 py-0.5 text-2xs text-background">Heute</span>
-            )}
+            </div>
             {label && <span className="w-full truncate font-normal">{label}</span>}
             {today && <span aria-hidden="true" className={TODAY_FRAME_CLASS} style={TODAY_FRAME_HEAD} />}
           </div>
@@ -190,14 +213,11 @@ export function CalendarTeamRow({ children }: { children: ReactNode }): ReactEle
 export function CalendarRow({
   lanes,
   density,
-  hoursLine,
   children,
   ...props
 }: PartProps & {
   lanes: number;
   density: CalendarDensity;
-  /** A day of the row shows its hours under the cards. */
-  hoursLine: boolean;
   children: ReactNode;
 }): ReactElement {
   return (
@@ -207,7 +227,7 @@ export function CalendarRow({
       className="grid"
       style={{
         ...COLUMNS_STYLE,
-        gridTemplateRows: `${LINE}px repeat(${Math.max(1, lanes)}, minmax(${LANE_HEIGHT[density]}px, auto)) minmax(${hoursLine ? HOURS_LINE : LINE}px, 1fr)`,
+        gridTemplateRows: `${LINE}px repeat(${Math.max(1, lanes)}, minmax(${lanes ? CARD_HEIGHT[density] : 26}px, auto)) 1fr`,
         rowGap: 'var(--calendar-gap)',
       }}
     >
@@ -264,7 +284,7 @@ export function CalendarHoursBar({
   description: string;
 }): ReactElement {
   return (
-    <div className="flex items-center gap-2 text-muted-foreground" title={description}>
+    <div className="flex items-center gap-2 text-2xs text-muted-foreground" title={description}>
       <div
         aria-hidden="true"
         className="h-1 flex-1 overflow-hidden rounded-xs bg-muted"
@@ -307,12 +327,12 @@ export function CalendarDayCell({
     <div
       {...props}
       className={cn(
-        'focus-surface group/cell relative min-w-0 border-b border-l border-calendar-grid outline-none',
+        'focus-surface group/cell relative grid min-w-0 border-b border-l border-calendar-grid outline-none',
         CELL_TONE_CLASS[tone],
         blocked &&
           'bg-[repeating-linear-gradient(-45deg,transparent,transparent_6px,var(--calendar-grid)_6px,var(--calendar-grid)_7px)]',
       )}
-      style={{ gridColumn: index + 2, gridRow: '1 / -1' }}
+      style={{ gridColumn: index + 2, gridRow: '1 / -1', gridTemplateRows: 'subgrid' }}
     >
       {children}
     </div>
@@ -320,7 +340,7 @@ export function CalendarDayCell({
 }
 
 /** Where a card or bar lies: its first day, how many days it covers and its lane, each from 0. */
-export type CalendarLanePlacement = { column: number; span: number; lane: number };
+export type CalendarLanePlacement = Omit<BoardLaneItem<BoardSpanItem>, 'item'>;
 
 export function CalendarLane({
   column,

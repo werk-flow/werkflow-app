@@ -20,7 +20,7 @@ import { WEEKDAY_SHORT } from '@/lib/calendar/board-layout';
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import type { CalendarSurfaceActions } from './types';
 
-export type BoardCellProps = {
+type BoardCellProps = {
   column: BoardColumn;
   columnIndex: number;
   rowIndex: number;
@@ -47,7 +47,7 @@ function capacityCorner(
     <span
       aria-hidden="true"
       className={cn(
-        'pointer-events-none absolute bottom-0.5 right-1 rounded-sm px-1 text-xs tabular-nums leading-4',
+        'ml-auto mb-0.5 rounded-sm px-1 text-xs tabular-nums leading-4',
         statusMarkColor('capacity', state),
       )}
     >
@@ -100,24 +100,29 @@ export const BoardCell = memo(function BoardCell({
       aria-label={`${row ? `${row.displayName}, ` : ''}${dateLabel}${description ? `: ${description}` : ''}`}
       title={description || undefined}
     >
-      {row &&
-        day &&
-        showsDayHours(day, state, compact) &&
-        capacityCorner(state, plannedMinutes, day.targetMinutes, compact)}
-      {actual && actual.minutes > 0 && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            'pointer-events-none absolute bottom-0.5 left-1 rounded-sm px-1 text-xs tabular-nums leading-4',
-            actual.pending
-              ? 'bg-calendar-actual-pending text-calendar-actual-pending-foreground'
-              : 'bg-calendar-actual text-calendar-actual-foreground',
-          )}
-          title={actual.pending ? 'Ist-Zeit, Korrektur ausstehend' : 'Ist-Zeit'}
-        >
-          Ist {formatShortHours(actual.minutes)}
-        </span>
-      )}
+      <div
+        className="pointer-events-none flex min-w-0 flex-wrap items-end gap-x-1 self-end px-1"
+        style={{ gridRow: -2 }}
+      >
+        {actual && actual.minutes > 0 && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              'mb-0.5 rounded-sm px-1 text-xs tabular-nums leading-4',
+              actual.pending
+                ? 'bg-calendar-actual-pending text-calendar-actual-pending-foreground'
+                : 'bg-calendar-actual text-calendar-actual-foreground',
+            )}
+            title={actual.pending ? 'Ist-Zeit, Korrektur ausstehend' : 'Ist-Zeit'}
+          >
+            Ist {formatShortHours(actual.minutes)}
+          </span>
+        )}
+        {row &&
+          day &&
+          showsDayHours(day, state, compact) &&
+          capacityCorner(state, plannedMinutes, day.targetMinutes, compact)}
+      </div>
       {canAdd && (
         <PlainButton
           type="button"

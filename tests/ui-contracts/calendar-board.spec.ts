@@ -322,8 +322,22 @@ test('capacity and recorded time stay below occupied lanes in both densities', a
   }
 });
 
+test('a narrow day wraps enlarged hours below the cards without covering either figure', async ({ page }) => {
+  await page.getByRole('button', { name: 'Volle Zeile', exact: true }).click();
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '125%';
+  });
+  const cell = boardCell(page, 'r1', '2026-09-08');
+  const actual = await cell.getByText('Ist 1 h', { exact: true }).boundingBox();
+  const planned = await cell.getByText('9 h / 8 h', { exact: true }).boundingBox();
+  const last = await card(page, 'Zweiter Auftrag').boundingBox();
+  if (!actual || !planned || !last) throw new Error('Missing narrow day geometry');
+  expect(actual.y).toBeGreaterThanOrEqual(last.y + last.height);
+  expect(planned.y).toBeGreaterThanOrEqual(actual.y + actual.height);
+});
+
 test('the loading week has the head, the columns and the row heights of the board', async ({ page }) => {
-  await page.getByRole('button', { name: 'Kompakte Zeilen', exact: true }).click();
   await page.getByRole('button', { name: 'Ladeansicht', exact: true }).click();
   const loading = page.getByRole('status', { name: 'Kalender wird geladen' });
   await expect(loading).toBeVisible();
@@ -341,7 +355,37 @@ test('the loading week has the head, the columns and the row heights of the boar
   expect(await boxes(loading)).toEqual(head);
   const height = async (row: Locator) => (await row.boundingBox())?.height;
   const oneCard = board.locator('[data-board-row="r1"]');
-  expect(await height(loadingRow(loading, 1))).toBe(await height(oneCard));
+  // Give the title room for one line. Extra lines and warnings can grow a ready card.
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await boardScroller(page).evaluate((element) => {
+    element.style.width = '100%';
+  });
+  for (const compact of [false, true]) {
+    if (compact) await page.getByRole('button', { name: 'Kompakte Zeilen', exact: true }).click();
+    expect(await height(loadingRow(loading, 1))).toBe(await height(oneCard));
+  }
+});
+
+test('a narrow week opens on today and leaves a manual scroll alone', async ({ page }) => {
+  const toggle = page.getByRole('button', { name: 'Telefonansicht' });
+  await toggle.click();
+  // Remount the desktop grid in a pane too narrow even for the first two days.
+  const scroller = boardScroller(page);
+  await scroller.evaluate((element) => {
+    element.style.width = '360px';
+  });
+  await toggle.click();
+  const head = boardHead(page, '2026-09-08');
+  await expect(head).toBeInViewport({ ratio: 1 });
+  const date = await head.getByText('Di 08.09.', { exact: true }).boundingBox();
+  const badge = await head.getByText('Heute').boundingBox();
+  if (!date || !badge) throw new Error('Missing date or today marker');
+  expect(badge.y).toBe(date.y);
+  await scroller.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
+  await page.getByRole('button', { name: 'Kompakte Zeilen' }).click();
+  await expect(scroller).toHaveJSProperty('scrollLeft', 0);
 });
 
 test('a name says the planned hours of the week', async ({ page }) => {

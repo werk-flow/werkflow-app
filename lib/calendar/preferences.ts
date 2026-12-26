@@ -1,3 +1,4 @@
+import { DEFAULT_BOARD_DENSITY } from './board-layout';
 import { z } from '@/lib/zod';
 import type { Json } from '@werkflow/database-types';
 import { isJsonRecord } from '@/lib/supabase/json';
@@ -41,7 +42,7 @@ export type CalendarPreferences = z.infer<typeof calendarPreferencesSchema>;
 export const DEFAULT_CALENDAR_PREFERENCES: CalendarPreferences = {
   view: null,
   horizonWeeks: 1,
-  density: 'comfortable',
+  density: DEFAULT_BOARD_DENSITY,
   hideWeekends: false,
   showActualTime: null,
   showJobs: true,

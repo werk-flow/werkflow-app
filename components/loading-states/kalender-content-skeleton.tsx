@@ -21,7 +21,7 @@ import {
   type CalendarDensity,
 } from '@/components/shared/calendar-grid';
 import { Skeleton } from '@/components/ui/skeleton';
-import { boardColumns, type BoardColumn } from '@/lib/calendar/board-layout';
+import { boardColumns, DEFAULT_BOARD_DENSITY, type BoardColumn } from '@/lib/calendar/board-layout';
 import { DAY_LANE_HEIGHT, DAY_NAME_COLUMN_PX, FITTED_DAY_CSS } from '@/lib/calendar/day-layout';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { cn } from '@/lib/utils';
@@ -55,7 +55,7 @@ export function KalenderContentSkeleton({
   view,
   isAdminOrManager,
   columns,
-  density = 'comfortable',
+  density = DEFAULT_BOARD_DENSITY,
 }: {
   view: CalendarNavigationView;
   isAdminOrManager: boolean;
@@ -67,6 +67,7 @@ export function KalenderContentSkeleton({
   return (
     <div
       className="flex flex-col min-h-full overflow-hidden"
+      data-loading-week={view === 'week' ? '' : undefined}
       role="status"
       aria-label="Kalender wird geladen"
     >
@@ -135,7 +136,7 @@ function LoadingPerson({
     <Skeleton className={comfortable ? 'mt-1.5 h-3' : 'my-0.5 h-3'} style={{ width: row.detail }} />
   );
   return (
-    <CalendarRow lanes={Math.max(...row.cards)} density={density} hoursLine={comfortable}>
+    <CalendarRow lanes={Math.max(...row.cards)} density={density}>
       <CalendarNameCell
         avatar={<Skeleton className="size-6.5 shrink-0 rounded-full" />}
         name={<Skeleton className="h-3.5" style={{ width: row.name }} />}
@@ -143,7 +144,9 @@ function LoadingPerson({
         {...(comfortable ? { detail: secondLine } : { hours: secondLine })}
       />
       {columns.map((column, index) => (
-        <CalendarDayCell key={column.date} index={index} tone={column.isWeekend ? 'off' : 'open'} />
+        <CalendarDayCell key={column.date} index={index} tone={column.isWeekend ? 'off' : 'open'}>
+          {comfortable && <span className="mb-0.5 h-4" style={{ gridRow: -2 }} />}
+        </CalendarDayCell>
       ))}
       {columns.flatMap((column, index) =>
         Array.from({ length: row.cards[column.weekday] ?? 0 }, (_, lane) => (

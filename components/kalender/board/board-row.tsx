@@ -10,13 +10,11 @@ import {
 } from '@/components/shared/calendar-grid';
 import { memo, useMemo } from 'react';
 import {
-  boardCellCapacity,
   boardDayKey,
   describePlannedHours,
   dispatchStateFor,
   isStartedOccurrence,
   plannedHoursTotal,
-  showsDayHours,
   type CalendarBoardDay,
   type CalendarBoardRow,
 } from '@/lib/calendar/board';
@@ -145,10 +143,10 @@ function boardRowHeader(props: BoardRowProps, row: CalendarBoardRow | null): Rea
         </span>
       }
       name={
-        actions.isManager ? (
+        actions.isManager && row.userId ? (
           <PlainButton
             type="button"
-            className="min-w-0 truncate text-left hover:underline focus-control rounded-sm"
+            className="min-w-0 truncate text-left hover:underline rounded-sm"
             title="Nur diese Zeile anzeigen"
             onClick={() => isolate(row.employeeRecordId)}
           >
@@ -166,25 +164,6 @@ function boardRowHeader(props: BoardRowProps, row: CalendarBoardRow | null): Rea
 
 function recordedOn({ actual }: BoardRowProps, row: CalendarBoardRow | null, date: string) {
   return row?.userId && actual ? actual.get(`${row.userId}:${date}`) : undefined;
-}
-
-/** „Komfortabel“ keeps the line on every person's row; „Kompakt“ opens it for an overbooked day or recorded time. */
-function showsHoursLine(props: BoardRowProps, row: CalendarBoardRow): boolean {
-  const { columns, days, planned, workDays, compact } = props;
-  if (!compact) return true;
-  return columns.some(({ date, isWeekend }) => {
-    if ((recordedOn(props, row, date)?.minutes ?? 0) > 0) return true;
-    const key = boardDayKey(row.employeeRecordId, date);
-    const day = days.get(key);
-    const { state } = boardCellCapacity({
-      day,
-      plannedMinutes: planned.get(key) ?? 0,
-      hasPlannedWork: workDays.has(key),
-      unavailability: unavailabilityOn(row, date),
-      isWeekend,
-    });
-    return showsDayHours(day, state, compact);
-  });
 }
 
 /** One day column of the row, with the day's capacity, planned and actual minutes. */
@@ -277,7 +256,6 @@ export const BoardRow = memo(function BoardRow(props: BoardRowProps) {
       aria-label={rowLabel}
       lanes={laneCount}
       density={compact ? 'compact' : 'comfortable'}
-      hoursLine={row !== null && showsHoursLine(props, row)}
     >
       {boardRowHeader(props, row)}
       {columns.map((column, columnIndex) => boardRowCell(props, row, column, columnIndex))}

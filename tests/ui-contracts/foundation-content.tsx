@@ -152,7 +152,7 @@ export function ListBlock() {
     >
       <Group
         title="Wochenraster"
-        note="Menschen gegen Tage. Kopf und Namen bleiben stehen, heute hat einen Rahmen."
+        note="Beim Scrollen bleiben die Namen und die Wochentage sichtbar. Ein Rahmen markiert den heutigen Tag."
       >
         <WeekGridExample />
       </Group>
@@ -218,7 +218,7 @@ function WeekGridExample() {
             <span className="self-center">Team Nord</span>
           </CalendarTeamRow>
           {GRID_PEOPLE.map(({ name, initials, ...hours }, person) => (
-            <CalendarRow key={name} lanes={1} density="comfortable" hoursLine={false}>
+            <CalendarRow key={name} lanes={1} density="comfortable">
               <CalendarNameCell
                 avatar={<InitialsStack people={[{ name, initials }]} />}
                 name={name}

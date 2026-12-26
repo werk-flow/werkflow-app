@@ -248,15 +248,6 @@ function describeCapacity(day: CalendarBoardDay, plannedMinutes: number): string
   return `${CAPACITY_STATE_LABELS[state]}: ${planned} von ${target} geplant${suffix}`;
 }
 
-type BoardCellInput = {
-  day: CalendarBoardDay | undefined;
-  plannedMinutes: number;
-  /** One of the row's visits covers the day. */
-  hasPlannedWork: boolean;
-  unavailability: Unavailability | null;
-  isWeekend: boolean;
-};
-
 /** Whether the board prints a day's planned hours: every working day in „Komfortabel“, else only a day over its target. */
 export function showsDayHours(
   day: CalendarBoardDay | undefined,
@@ -267,7 +258,7 @@ export function showsDayHours(
 }
 
 /** A person's planned and target hours over the days shown. */
-export type PlannedHoursTotal = { plannedMinutes: number; targetMinutes: number; overbooked: boolean };
+type PlannedHoursTotal = { plannedMinutes: number; targetMinutes: number; overbooked: boolean };
 
 /** The total of the days shown; null when no target is known for any of them. */
 export function plannedHoursTotal(
@@ -304,7 +295,7 @@ export function describePlannedHours({ plannedMinutes, targetMinutes, overbooked
 }
 
 /** What one person-day of the board says: its capacity, whether it is off, and the sentence behind it. */
-export type BoardCellCapacity = { state: CapacityState; off: boolean; description: string };
+type BoardCellCapacity = { state: CapacityState; off: boolean; description: string };
 
 /**
  * A person-day of the board. A day the person cannot be planned (before
@@ -313,7 +304,14 @@ export type BoardCellCapacity = { state: CapacityState; off: boolean; descriptio
  * minutes (the day's target is zero), so the row's visits say whether work
  * is planned.
  */
-export function boardCellCapacity(input: BoardCellInput): BoardCellCapacity {
+export function boardCellCapacity(input: {
+  day: CalendarBoardDay | undefined;
+  plannedMinutes: number;
+  /** One of the row's visits covers the day. */
+  hasPlannedWork: boolean;
+  unavailability: Unavailability | null;
+  isWeekend: boolean;
+}): BoardCellCapacity {
   const { day, plannedMinutes, unavailability, isWeekend } = input;
   if (unavailability) {
     const reason = unavailability === 'access_ended' ? 'App-Zugang beendet' : 'Nicht beschäftigt';
