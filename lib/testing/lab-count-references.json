@@ -1161,9 +1161,23 @@
               },
               "runKeys": ["2026-12-25T190737040Z-8f1c1f"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 495,
+                "tolerance": 10
+              },
+              "to": {
+                "reference": 481,
+                "tolerance": 10
+              },
+              "runKeys": ["2026-12-26T214442493Z-f4aabc"],
+              "reason": null
             }
           ],
-          "reference": 495,
+          "reference": 481,
           "tolerance": 10
         }
       },
@@ -4301,9 +4315,23 @@
               },
               "runKeys": ["2026-12-26T062759880Z-97c1cf"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 1323,
+                "tolerance": 31
+              },
+              "to": {
+                "reference": 1288,
+                "tolerance": 31
+              },
+              "runKeys": ["2026-12-26T214442494Z-ce5b23"],
+              "reason": null
             }
           ],
-          "reference": 1323,
+          "reference": 1288,
           "tolerance": 31
         }
       },
@@ -4786,9 +4814,23 @@
               },
               "runKeys": ["2026-12-25T173147091Z-92e229"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 668,
+                "tolerance": 15
+              },
+              "to": {
+                "reference": 651,
+                "tolerance": 15
+              },
+              "runKeys": ["2026-12-26T214442494Z-ce5b23"],
+              "reason": null
             }
           ],
-          "reference": 668,
+          "reference": 651,
           "tolerance": 15
         }
       },

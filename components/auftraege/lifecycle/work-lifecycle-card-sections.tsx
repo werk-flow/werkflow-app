@@ -105,7 +105,7 @@ export function WorkLifecycleCardSections({
         />
       )}
       <WorkLifecycleReadinessSection snapshot={snapshot} onRetry={view.replace} />
-      <div id="offene-punkte" className="grid scroll-mt-28 gap-4 lg:grid-cols-2">
+      <div id="offene-punkte" className="grid scroll-mt-28 gap-6 lg:grid-cols-2">
         <WorkLifecycleBlockersSection
           snapshot={snapshot}
           isManager={isManager}
@@ -128,7 +128,7 @@ export function WorkLifecycleCardSections({
       <WorkLifecycleGatesAndHistory snapshot={snapshot} />
       {unmetDependencies > 0 && (
         <p className="flex items-center gap-2 text-sm text-warning-text">
-          <LockKeyhole className="size-4" />
+          <LockKeyhole className="size-4 shrink-0" />
           {unmetDependencies} offene Voraussetzung(en) beeinflussen die nächste Änderung.
         </p>
       )}

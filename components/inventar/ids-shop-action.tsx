@@ -6,7 +6,6 @@ import { ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { PurchaseOrderTarget } from '@/lib/inventory/order-schemas';
-import { cn } from '@/lib/utils';
 
 // Only Admin and Büro open it, so its module downloads on the first intent.
 const IdsShopDialog = lazyDialog(() => import('./ids-shop-dialog').then((mod) => mod.IdsShopDialog));
@@ -31,13 +30,13 @@ export function IdsShopAction({
         type="button"
         variant={compact ? 'ghost' : 'outline'}
         size={compact ? 'sm' : 'default'}
-        className={cn('gap-1', compact ? 'text-xs' : 'gap-2')}
+        flushStart={compact}
         onPointerEnter={IdsShopDialog.preload}
         onFocus={IdsShopDialog.preload}
         onClick={() => setOpen(true)}
         pending={waiting}
       >
-        <ShoppingCart className={compact ? 'size-3.5' : 'size-4'} aria-hidden="true" />
+        <ShoppingCart />
         Im Shop bestellen
       </Button>
       <IdsShopDialog.Dialog open={open} onOpenChange={setOpen} target={target} locations={locations} />
