@@ -130,6 +130,7 @@ export function saveEntryDetailsEdit({
     displayedBreaks,
     clockInDate: snapshot.clockInDate,
     clockOutDate: snapshot.clockOutDate,
+    isClockedOut: snapshot.isClockedOut,
   });
   if (validationError) {
     setError(validationError);

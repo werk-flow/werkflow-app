@@ -3,10 +3,12 @@
 // validation of an edited work block.
 
 import {
+  formatBerlinLocalDate,
   formatBerlinLocalDateTime,
   isSameLocalDay,
   resolveWallTimeAtOffsetOf,
 } from '@werkflow/domain/berlin';
+import { entryBusinessDate } from '@werkflow/domain/time-entries';
 import { buildDateFromSegments } from '@/lib/ui/date-segments';
 import { toLocalDateString } from '@/lib/utils';
 import { sortTimeEntries } from '@/lib/time-tracking/effective-entries';
@@ -60,21 +62,15 @@ export function buildEditableBreaks(breaks: WorkSessionBreak[]): EditableBreak[]
   }));
 }
 
-export function getBreakDurationMinutes(workBreak: { breakStart: Date; breakEnd: Date | null }): number {
-  const breakEnd = workBreak.breakEnd ?? new Date();
-  return Math.max(0, (breakEnd.getTime() - workBreak.breakStart.getTime()) / 60000);
-}
-
 /** The part of a break that lies in its block; a break without an end runs until the block's. */
 export function getBreakMinutesInBlock(
   { breakStart, breakEnd }: { breakStart: Date; breakEnd: Date | null },
   blockStart: Date | null,
   blockEnd: Date,
 ): number {
-  return getBreakDurationMinutes({
-    breakStart: blockStart && blockStart > breakStart ? blockStart : breakStart,
-    breakEnd: breakEnd && breakEnd < blockEnd ? breakEnd : blockEnd,
-  });
+  const start = blockStart && blockStart > breakStart ? blockStart : breakStart;
+  const end = breakEnd && breakEnd < blockEnd ? breakEnd : blockEnd;
+  return Math.max(0, (end.getTime() - start.getTime()) / 60_000);
 }
 
 /** The working minutes the month view and „Eintrag Details“ name for a block: its span without the breaks in it. */
@@ -195,15 +191,20 @@ type EntryTimelineDraft = {
   displayedBreaks: EditableBreak[];
   clockInDate: Date | null;
   clockOutDate: Date | null;
+  isClockedOut: boolean;
 };
 
-/** Returns the German message of the first violated rule, or null when valid. */
+/**
+ * Returns the German message of the first violated rule, or null when valid. A break that the person
+ * clocked out of ends with the work, at the clock-out as edited.
+ */
 export function validateEntryDetailsTimeline({
   editedClockIn,
   editedClockOut,
   displayedBreaks,
   clockInDate,
   clockOutDate,
+  isClockedOut,
 }: EntryTimelineDraft): string | null {
   const referenceDay =
     editedClockIn ?? editedClockOut ?? displayedBreaks[0]?.breakStart ?? clockInDate ?? clockOutDate;
@@ -239,15 +240,18 @@ export function validateEntryDetailsTimeline({
       return 'Pausenzeiten müssen innerhalb desselben Tages liegen.';
     }
 
-    if (!workBreak.breakEnd) {
+    const breakEnd = workBreak.breakEnd ?? (isClockedOut ? editedClockOut : null);
+    if (!breakEnd) {
       return 'Bitte gib für die Pause auch ein Pausenende an.';
     }
 
-    if (workBreak.breakEnd.getTime() > now) {
+    if (breakEnd.getTime() > now) {
       return 'Pausenende kann nicht in der Zukunft liegen.';
     }
 
-    if (!isSameLocalDay(workBreak.breakEnd, referenceDay)) {
+    // An end at midnight still closes the day before.
+    const endDay = entryBusinessDate({ entryType: 'break_end', timestamp: breakEnd.toISOString() });
+    if (endDay !== formatBerlinLocalDate(referenceDay)) {
       return 'Pausenzeiten müssen innerhalb desselben Tages liegen.';
     }
 
@@ -255,19 +259,23 @@ export function validateEntryDetailsTimeline({
       return 'Der Pausenbeginn muss nach dem Arbeitsbeginn liegen.';
     }
 
-    if (workBreak.breakEnd <= workBreak.breakStart) {
+    if (!workBreak.breakEnd && workBreak.breakStart >= breakEnd) {
+      return 'Der Pausenbeginn muss vor dem Arbeitsende liegen.';
+    }
+
+    if (breakEnd <= workBreak.breakStart) {
       return 'Das Pausenende muss nach dem Pausenbeginn liegen.';
     }
 
-    if (editedClockOut && workBreak.breakEnd >= editedClockOut) {
-      return 'Die Pause muss vor dem Arbeitsende abgeschlossen sein.';
+    if (editedClockOut && breakEnd > editedClockOut) {
+      return 'Die Pause darf nicht nach dem Arbeitsende enden.';
     }
 
     if (previousBreakEnd && workBreak.breakStart <= previousBreakEnd) {
       return `Pausen dürfen sich nicht überschneiden (Pause ${index + 1}).`;
     }
 
-    previousBreakEnd = workBreak.breakEnd;
+    previousBreakEnd = breakEnd;
   }
 
   return null;

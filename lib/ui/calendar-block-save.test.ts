@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
+import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntryRow, TimeEntryType } from '@/lib/time-tracking/types';
 
@@ -41,14 +42,19 @@ const BLOCK = [
   entry(breakEndId, 'break_end', '2026-07-15T10:30:00.000Z'),
   entry(clockOutId, 'clock_out', '2026-07-15T14:00:00.000Z'),
 ];
+/** The break lasts until the clock-out, as the clock writes it for a day ended from a break. */
+const BREAK_UNTIL_CLOCK_OUT = BLOCK.map((row) =>
+  row.id === breakEndId ? entry(breakEndId, 'break_end', '2026-07-15T14:00:00.000Z') : row,
+);
+const CLOCKED_OUT_IN_BREAK = BLOCK.filter((row) => row.id !== breakEndId);
 const times = (rows: readonly { timestamp?: unknown }[]) => rows.map((row) => row.timestamp);
-const movedByDays = (days: number) =>
-  BLOCK.map((row) => new Date(Date.parse(row.timestamp) + days * 86_400_000).toISOString());
+const movedByDays = (days: number, rows: readonly TimeEntryRow[] = BLOCK) =>
+  rows.map((row) => new Date(Date.parse(row.timestamp) + days * 86_400_000).toISOString());
 
 /** Saves an edited block through the dialog's save, two days after it was recorded; `lostCall` is the action call whose request is lost. */
 async function setUp(
   rows: readonly TimeEntryRow[],
-  options: { lostCall?: number; breakMode?: 'automatic' } = {},
+  options: { lostCall?: number; breakMode?: 'automatic'; closedPeriods?: readonly ClosedTimePeriod[] } = {},
 ) {
   setSystemTime(new Date('2026-07-17T12:00:00.000Z'));
   const { getDefaultTimeTrackingSettings } = await import('@/lib/time-tracking/settings');
@@ -179,7 +185,7 @@ async function setUp(
       snapshot,
       draft,
       displayedBreaks: draft.editedBreaks,
-      closedPeriods: [],
+      closedPeriods: options.closedPeriods ?? [],
     });
     await done;
     return error ?? banner;
@@ -196,7 +202,90 @@ async function setUp(
 
 const SAVED = 'Arbeitszeit wurde gespeichert.';
 
+/** Saves the edit of a recorded block and proves that nothing changed; answers the refusal. */
+async function refused(
+  rows: readonly TimeEntryRow[],
+  edit: (dialog: Awaited<ReturnType<typeof setUp>>) => Parameters<typeof dialog.save>[0],
+  options?: Parameters<typeof setUp>[1],
+): Promise<string> {
+  const dialog = await setUp(rows, options);
+  const message = await dialog.save(edit(dialog));
+  assert.deepEqual(times(dialog.recorded()), times(rows));
+  return message;
+}
+
+const NEXT_DAY = new Date(2026, 6, 16);
+
 const CASES: Record<string, () => Promise<void>> = {
+  'a block whose break lasts until the clock-out moves to another day': async () => {
+    const { save, moveTo, recorded } = await setUp(BREAK_UNTIL_CLOCK_OUT);
+    assert.equal(await save(moveTo(NEXT_DAY)), SAVED);
+    assert.deepEqual(times(recorded()), movedByDays(1, BREAK_UNTIL_CLOCK_OUT));
+  },
+  'a block the person clocked out of during a break moves to another day, the break still without an end':
+    async () => {
+      const { save, moveTo, recorded } = await setUp(CLOCKED_OUT_IN_BREAK);
+      assert.equal(await save(moveTo(NEXT_DAY)), SAVED);
+      assert.deepEqual(times(recorded()), movedByDays(1, CLOCKED_OUT_IN_BREAK));
+      assert.deepEqual(
+        recorded().map((row) => row.entry_type),
+        ['clock_in', 'break_start', 'clock_out'],
+      );
+    },
+  'a recorded and a new break may be drawn out to the clock-out': async () => {
+    const clockOut = new Date('2026-07-15T14:00:00.000Z');
+    const recordedBreak = await setUp(BLOCK);
+    const drawnOut = recordedBreak.recordedBreaks.map((shown) => ({ ...shown, breakEnd: clockOut }));
+    assert.equal(await recordedBreak.save({ editedBreaks: drawnOut }), SAVED);
+    assert.deepEqual(times(recordedBreak.recorded()), times(BREAK_UNTIL_CLOCK_OUT));
+
+    const withoutBreak = await setUp(BLOCK.filter((row) => ![breakStartId, breakEndId].includes(row.id)));
+    const { buildNewEditableBreak } = await import('@/components/kalender/entry-details-timeline');
+    const added = {
+      ...buildNewEditableBreak(new Date('2026-07-15T05:00:00.000Z'), clockOut),
+      breakEnd: clockOut,
+    };
+    assert.equal(await withoutBreak.save({ editedBreaks: [added] }), SAVED);
+    assert.equal(withoutBreak.recorded().length, 4);
+  },
+  'an overlap, a wrong order and a closed period still refuse both blocks': async () => {
+    const other = [
+      entry('40000000-0000-4000-8000-000000000006', 'clock_in', '2026-07-16T08:00:00.000Z'),
+      entry('40000000-0000-4000-8000-000000000007', 'clock_out', '2026-07-16T09:00:00.000Z'),
+    ];
+    const july = { startDate: '2026-07-16', endDate: '2026-07-31' };
+    for (const rows of [BREAK_UNTIL_CLOCK_OUT, CLOCKED_OUT_IN_BREAK]) {
+      const { formatActionError } = await import('@/components/kalender/entry-details-labels');
+      assert.equal(
+        await refused([...rows, ...other], ({ moveTo }) => moveTo(NEXT_DAY)),
+        formatActionError('overlapping_time_block'),
+      );
+      assert.equal(
+        await refused(rows, ({ moveTo }) => moveTo(NEXT_DAY), { closedPeriods: [july] }),
+        formatActionError('period_closed'),
+      );
+      const beforeTheBreak = { editedClockOut: new Date('2026-07-15T09:00:00.000Z') };
+      assert.equal(
+        await refused(rows, () => beforeTheBreak),
+        rows === CLOCKED_OUT_IN_BREAK
+          ? 'Der Pausenbeginn muss vor dem Arbeitsende liegen.'
+          : 'Die Pause darf nicht nach dem Arbeitsende enden.',
+      );
+    }
+  },
+  'a break on a day nobody clocked out of keeps asking for its end': async () => {
+    // The next day's work follows: the calendar closes the block at midnight.
+    const forgotten = [
+      ...BLOCK.slice(0, 2),
+      entry(breakEndId, 'clock_in', '2026-07-16T05:00:00.000Z'),
+      entry(clockOutId, 'clock_out', '2026-07-16T14:00:00.000Z'),
+    ];
+    const editedClockIn = new Date('2026-07-15T05:30:00.000Z');
+    assert.equal(
+      await refused(forgotten, () => ({ editedClockIn })),
+      'Bitte gib für die Pause auch ein Pausenende an.',
+    );
+  },
   'a block with a break moves one day later': async () => {
     const { save, moveTo, recorded } = await setUp(BLOCK);
     assert.equal(await save(moveTo(new Date(2026, 6, 16))), SAVED);

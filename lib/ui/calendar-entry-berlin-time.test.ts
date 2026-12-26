@@ -23,6 +23,67 @@ afterEach(() => {
   process.env.TZ = zoneBefore;
 });
 
+describe('a break up to the clock-out', () => {
+  const at = (time: string) => new Date(`2026-07-15T${time}:00.000Z`);
+  /** Work from 07:00 to 16:00 in Berlin, with these breaks. */
+  const messageFor = (
+    breaks: ReadonlyArray<readonly [start: string, end: string | null]>,
+    clockOut: Date | null = at('14:00'),
+    isClockedOut = clockOut !== null,
+  ) =>
+    validateEntryDetailsTimeline({
+      editedClockIn: at('05:00'),
+      editedClockOut: clockOut,
+      displayedBreaks: breaks.map(([start, end]) => ({
+        key: start,
+        breakStartEntry: null,
+        breakEndEntry: null,
+        breakStart: at(start),
+        breakEnd: end === null ? null : at(end),
+      })),
+      clockInDate: at('05:00'),
+      clockOutDate: clockOut,
+      isClockedOut,
+    });
+  const overlap = 'Pausen dürfen sich nicht überschneiden (Pause 2).';
+
+  test('ends with the work at the latest', () => {
+    expect(messageFor([['13:00', '14:00']])).toBeNull();
+    expect(messageFor([['13:00', '14:01']])).toBe('Die Pause darf nicht nach dem Arbeitsende enden.');
+  });
+
+  test('without an end of its own ends at the clock-out as edited, and keeps every other rule', () => {
+    expect(messageFor([['13:00', null]])).toBeNull();
+    for (const start of ['14:00', '14:30'])
+      expect(messageFor([[start, null]])).toBe('Der Pausenbeginn muss vor dem Arbeitsende liegen.');
+    expect(messageFor([['05:00', null]])).toBe('Der Pausenbeginn muss nach dem Arbeitsbeginn liegen.');
+    expect(
+      messageFor([
+        ['10:00', null],
+        ['11:00', '11:30'],
+      ]),
+    ).toBe(overlap);
+    expect(
+      messageFor([
+        ['10:00', '11:30'],
+        ['11:00', null],
+      ]),
+    ).toBe(overlap);
+  });
+
+  test('may last until midnight, which closes its day', () => {
+    const midnight = at('22:00');
+    expect(messageFor([['20:00', null]], midnight)).toBeNull();
+    expect(messageFor([['20:00', '22:00']], midnight)).toBeNull();
+  });
+
+  test('asks for its end while nobody clocked out, also where the calendar closed the day itself', () => {
+    const missingEnd = 'Bitte gib für die Pause auch ein Pausenende an.';
+    expect(messageFor([['13:00', null]], null)).toBe(missingEnd);
+    expect(messageFor([['13:00', null]], new Date('2026-07-15T21:59:59.999Z'), false)).toBe(missingEnd);
+  });
+});
+
 for (const zone of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritimati']) {
   describe(`the calendar's entry details on a device in ${zone}`, () => {
     const inZone = (name: string, body: () => void) =>
@@ -86,6 +147,7 @@ for (const zone of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritimati']) 
           ],
           clockInDate: null,
           clockOutDate: null,
+          isClockedOut: true,
         });
       const otherDay = 'Pausenzeiten müssen innerhalb desselben Tages liegen.';
       expect(

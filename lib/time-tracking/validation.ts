@@ -20,6 +20,12 @@ function checkMinuteOverlap(existingTs: Date, newTs: Date): boolean {
   return Math.floor(existingTs.getTime() / 60_000) === Math.floor(newTs.getTime() / 60_000);
 }
 
+/** Whether one entry ends a break where the other goes on with work or clocks out; the day's order is checked apart. */
+function endsBreakAtClockEntry(left: TimeEntry, right: TimeEntry): boolean {
+  const other = left.entryType === 'break_end' ? right : right.entryType === 'break_end' ? left : null;
+  return other?.entryType === 'clock_in' || other?.entryType === 'clock_out';
+}
+
 /**
  * Check if a single new entry overlaps (same minute) with any existing entry
  *
@@ -44,14 +50,7 @@ function validateSingleEntryNoOverlap(
     if (entryBeingUpdated && entry.correctionApplicationId) continue;
     const existingTs = new Date(entry.timestamp);
     if (checkMinuteOverlap(existingTs, newTimestamp)) {
-      const isBreakResumeBoundaryPair =
-        !!entryBeingUpdated &&
-        ((entry.entryType === 'break_end' && entryBeingUpdated.entryType === 'clock_in') ||
-          (entry.entryType === 'clock_in' && entryBeingUpdated.entryType === 'break_end'));
-
-      if (isBreakResumeBoundaryPair) {
-        continue;
-      }
+      if (entryBeingUpdated && endsBreakAtClockEntry(entry, entryBeingUpdated)) continue;
 
       return { valid: false, failure: { error: 'entry_minute_taken', at: entry.timestamp } };
     }
@@ -463,7 +462,9 @@ function validateManualBreakPair(
     return breakStartOverlap;
   }
 
-  const breakEndOverlap = validateSingleEntryNoOverlap(existingEntries, breakEndTimestamp);
+  // A break may last until the clock-out; one that ends after it breaks the day's order below.
+  const besideClockOuts = existingEntries.filter((entry) => entry.entryType !== 'clock_out');
+  const breakEndOverlap = validateSingleEntryNoOverlap(besideClockOuts, breakEndTimestamp);
   if (!breakEndOverlap.valid) {
     return breakEndOverlap;
   }
