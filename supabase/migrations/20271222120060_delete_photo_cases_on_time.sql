@@ -105,11 +105,6 @@ begin
 end;
 $$;
 
--- 20271210110000_refuse_registering_a_permanently_deleted_document.sql gave this to no role, because only definer
--- functions called it. erase_photo_case deletes documents too and runs as its caller, the server's role. The function
--- only takes a lock, and no request reaches app_private.
-grant execute on function app_private.lock_document_id(uuid) to service_role;
-
 -- Deletes a case with its links, codes and photos, and with p_request_id, its Anfrage. Answers what keeps it, by
 -- photo_case_deletion_blocker, and then deletes nothing. Without an actor the history of the photos names nobody: their
 -- period had passed. A photo has no earlier version here, because a replaced one keeps the case. The caller holds the
@@ -132,8 +127,10 @@ begin
     where file.organization_id = p_organization_id and file.case_id = p_case_id and file.document_id is not null
     order by file.document_id
   );
-  -- An id first, then its row, as in permanently_delete_document.
-  perform app_private.lock_document_id(document_id) from unnest(v_document_ids) as document_id;
+  -- An id first, then its row, as in permanently_delete_document. This is the lock of app_private.lock_document_id, which
+  -- no role may execute, because definer functions reach it (security_boundaries.sql).
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('document_id:' || document_id::text, 0))
+  from unnest(v_document_ids) as document_id;
   perform 1 from public.documents document
   where document.organization_id = p_organization_id and document.id = any (v_document_ids)
   order by document.id
