@@ -72,13 +72,13 @@ export const PAGE_TAB_SETS = [
     tabs: ['due', 'plans', 'coverages', 'billing'],
   },
   {
-    component: 'components/zeiterfassung/zeiterfassung-content.tsx',
+    component: 'components/zeiterfassung/time-view-tabs.tsx',
     route: '/zeiterfassung',
     role: 'admin',
     tabs: ['overview', 'approvals', 'history'],
   },
   {
-    component: 'components/zeiterfassung/zeiterfassung-content.tsx',
+    component: 'components/zeiterfassung/time-view-tabs.tsx',
     route: '/zeiterfassung',
     role: 'employee',
     tabs: ['overview', 'history'],
