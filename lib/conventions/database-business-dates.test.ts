@@ -93,8 +93,6 @@ const LEGACY_BUSINESS_DATES: Readonly<Record<string, string>> = {
     'Eligibility and personnel decisions use a transaction-start day; level 2 access and personnel migration pending.',
   'public.replace_job_assignments_with_visit_assessment':
     'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
-  'public.reschedule_planning_series':
-    'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
   'public.reserve_ai_run':
     'Budget month uses the transaction start; level 2 AI budget month migration pending.',
   'public.save_billing_step':

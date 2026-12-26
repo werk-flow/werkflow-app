@@ -116,10 +116,7 @@ const REVIEWED_UNPAGED_READS: Readonly<Record<string, string>> = {
   'lib/personnel/lifecycle-actions.ts::getOwnPersonnelActions::personnel_documents': ONE_EMPLOYEE,
   'lib/personnel/target-actions.ts::getWeeklyTargets::work_schedules': ONE_EMPLOYEE,
   'lib/personnel/target-actions.ts::getWeeklyTargets::employment_conditions': ONE_EMPLOYEE,
-  'lib/planning/actions.ts::extendPlanningSeriesHorizon::planning_occurrence_assignments': ONE_OCCURRENCE,
   'lib/planning/actions.ts::updatePlanningCalendarEntry::planning_occurrence_assignments': ONE_OCCURRENCE,
-  'lib/planning/actions.ts::resolveSeriesRescheduleAssignments::planning_occurrence_assignments':
-    ONE_OCCURRENCE,
   'lib/sickness/server.ts::loadSicknessReportsForRecord::sickness_reports': ONE_EMPLOYEE,
   'lib/time-corrections/actions.ts::resubmitTimeCorrection::time_correction_request_sources':
     'the sources of one revision of one correction request',

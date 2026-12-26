@@ -92,9 +92,9 @@ const SYNCHRONOUS_TABLES = [
   'components/mitarbeiter/personnel-records-section.tsx',
   // Renders from the members page payload; its unused skeleton was removed on 2026-09-14.
   'components/mitarbeiter/invitations-table.tsx',
-  // Per-person forms of the time rules page, rendered from its page payload;
-  // the route's loading.tsx owns the skeleton of the whole page.
-  'components/zeiterfassung/time-account-person-table.tsx',
+  // A table of input fields, rendered from its page's payload; the route's
+  // loading.tsx owns the skeleton of the whole page.
+  'components/shared/field-table.tsx',
   // Direct changes, rendered from the Verlauf's read in
   // entry-history.tsx, whose skeleton and failure cover the section.
   'components/zeiterfassung/direct-entry-changes.tsx',

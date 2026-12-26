@@ -11,6 +11,7 @@ export const FINDING_LABELS: Readonly<Record<TimeFindingKind, string>> = {
   overlap: 'Überlappende Zeiten',
   time_outside_employment: 'Zeit außerhalb der Beschäftigung',
   pending_correction: 'Offene Zeitkorrektur',
+  pending_time: 'Nachgetragene Zeit wartet auf Freigabe',
   left_since_close: 'Nicht mehr in diesem Monat',
   absence_conflict: 'Abwesenheitskonflikt',
   unallocated_time: 'Zeit ohne Zuordnung',
