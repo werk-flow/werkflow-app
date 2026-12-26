@@ -78,6 +78,8 @@ export const mayChangeOrganization = (to: string, { ask, askUnsaved }: LeavingQu
 export const { wipe, isOutdated } = session;
 export const { checkAccess, chooseOrganization } = client;
 export const { reload: reloadDay } = day;
+/** Asks the server for the person, the day and the clock again. Ends once the day's answer is there. */
+export const refreshToday = (): Promise<void> => client.checkAccess().then(day.answered);
 /** Deletes a store nobody can read. The day and the unsent time then read the new one. */
 export const startNewStore = (): Promise<void> => day.startNewStore().then(unsentTime.refresh);
 export const { send: sendUnsentTime } = outbox;

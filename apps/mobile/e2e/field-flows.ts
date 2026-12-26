@@ -54,7 +54,7 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     flows: ['update-required.yaml'],
   },
   'E16-F04': {
-    does: 'Sees the running time and the number of visits today and taps their clock, also without signal and after a restart',
+    does: 'Sees the running time and the visits of today and taps their clock, also without signal and after a restart',
     platforms: BOTH,
     screens: { '(app)/(heute)/index.tsx': 'screen-heute' },
     flows: ['heute.yaml', 'today-offline.yaml'],

@@ -3,6 +3,7 @@ import { useRoleColor } from '@/role-color';
 
 /** Lucide's code points, from the `lucide.css` of the font's release. */
 const SYMBOLS = {
+  activity: '\ue038',
   'arrow-left': '\ue048',
   'arrow-left-right': '\ue24a',
   'briefcase-business': '\ue5d5',
@@ -17,7 +18,10 @@ const SYMBOLS = {
   house: '\ue0f5',
   info: '\ue0f9',
   'log-out': '\ue10e',
+  'map-pin': '\ue111',
   menu: '\ue115',
+  navigation: '\ue123',
+  phone: '\ue133',
   play: '\ue13c',
   route: '\ue53e',
   square: '\ue167',

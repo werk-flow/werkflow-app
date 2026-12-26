@@ -53,10 +53,6 @@ export const NO_DAY: Record<NoAnswer, string> = {
   offline: 'Du bist offline, und dein Gerät hat den heutigen Tag noch nicht gespeichert.',
   failed: 'Deine Einsätze von heute konnten noch nicht auf dein Gerät geladen werden.',
 };
-export function dayCount(visits: number): string {
-  if (visits === 0) return 'Heute ist nichts für dich geplant.';
-  return visits === 1 ? '1 Einsatz' : `${visits} Einsätze`;
-}
 /** New words (werk-flow/werkflow-planning#700): the web has no store that a person starts anew. */
 const NOT_READABLE = 'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.';
 /** New words, for the notice and for the question before a sign-out (werk-flow/werkflow-planning#700). */
