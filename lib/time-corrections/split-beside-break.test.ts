@@ -74,6 +74,8 @@ const outputSchema = z.object({
   madeBreaks: z.record(z.string(), z.unknown()),
   splitOfCorrectedBreak: z.array(z.unknown()),
   twoCorrections: z.object({ split: secondCorrection, job: secondCorrection }),
+  withoutBreak: z.record(z.string(), z.unknown()),
+  newTimes: z.record(z.string(), z.unknown()),
   refusals: z.record(z.string(), z.string()),
   otherWays: z.object({ unread: z.string(), phone: z.string(), stored: z.array(z.string()) }),
 });
@@ -311,7 +313,7 @@ describe('A split of live-recorded work beside a break', () => {
       split: {
         whileItWaits: 'time_correction_already_open',
         secondApproval: 'correction_timeline_conflict',
-        afterTheApproval: 'correction_timeline_conflict',
+        afterTheApproval: 'time_correction_stale_source',
         minutesStay: true,
         otherJob: both(0),
       },
@@ -343,6 +345,33 @@ describe('A split of live-recorded work beside a break', () => {
       phone: 'accepted',
       stored: ['08:00 clock_in', '10:00 clock_out', '10:00 clock_in'],
     });
+  });
+});
+
+test('without a break an approved split or edit makes the original stale, but a fresh piece stays editable', () => {
+  const stale = {
+    web: 'time_correction_stale_source',
+    phone: 'version_conflict',
+    requests: 1,
+    minutesStay: true,
+  };
+  expect(output.withoutBreak).toEqual({
+    split: { ...stale, fresh: 'approved' },
+    edit: stale,
+    overlap: {
+      web: 'correction_timeline_conflict',
+      phone: 'version_conflict',
+      requests: 0,
+      minutesStay: true,
+    },
+  });
+});
+
+test('two new times of one request need two ids', () => {
+  const distinct = { answer: 'accepted', requests: 1 };
+  expect(output.newTimes).toEqual({
+    web: { repeated: { answer: 'invalid_input', requests: 0 }, distinct },
+    phone: { repeated: { answer: 'invalid', requests: 0 }, distinct },
   });
 });
 
