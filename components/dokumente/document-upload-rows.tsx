@@ -129,6 +129,7 @@ export function DocumentUploadRowList({ rows }: { rows: DocumentUploadRow[] }): 
                   <StatusIcon
                     className={cn(
                       'size-4 shrink-0',
+                      row.status === 'decision' && 'mt-0.5 self-start',
                       statusMarkColor('upload', row.status === 'decision' ? 'queued' : row.status),
                     )}
                   />

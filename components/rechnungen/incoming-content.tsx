@@ -113,7 +113,9 @@ export function IncomingContent({ page, query }: { page: IncomingPage | null; qu
   const choose = () => fileInputRef.current?.click();
   const summary = page
     ? page.has_any
-      ? page.to_check_count + ' zu prüfen, ' + page.disputed_count + ' strittig'
+      ? page.to_check_count +
+        ' zu prüfen' +
+        (page.disputed_count ? ', ' + page.disputed_count + ' strittig' : '')
       : '0 Rechnungen'
     : '';
   return (

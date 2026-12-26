@@ -98,7 +98,8 @@ export function DocumentUploadDialog({
   onCancel,
   onClose,
 }: DocumentUploadDialogProps): ReactElement {
-  const unfinished = isRunning ? 'upload' : rows.some((row) => row.status === 'decision') ? 'decision' : null;
+  const needsDecision = rows.some((row) => row.status === 'decision');
+  const unfinished = isRunning ? (needsDecision ? 'mixed' : 'upload') : needsDecision ? 'decision' : null;
   const [confirming, setConfirming] = useState<typeof unfinished>(null);
   // An answer to the upload warning must never also discard a newly arrived decision.
   if (confirming && confirming !== unfinished) setConfirming(null);
@@ -133,9 +134,9 @@ export function DocumentUploadDialog({
           <DocumentUploadRowList rows={rows} />
           {confirming && (
             <ErrorText className="rounded-md border border-destructive-line bg-destructive-soft px-3 py-2">
-              {confirming === 'upload'
-                ? 'Dateien, die noch nicht hochgeladen sind, gehen verloren.'
-                : 'Wenn du jetzt schließt, musst du die noch nicht aufgenommenen Rechnungen erneut hochladen.'}
+              {isRunning && 'Dateien, die noch nicht hochgeladen sind, gehen verloren. '}
+              {needsDecision &&
+                'Rechnungen, über die du noch nicht entschieden hast, musst du erneut hochladen.'}
             </ErrorText>
           )}
         </div>

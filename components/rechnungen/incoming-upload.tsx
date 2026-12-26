@@ -74,7 +74,7 @@ function DuplicateDialog({
 
 function question(row: InvoiceUpload, busy: boolean, choose: () => void) {
   return (
-    <div className="grid gap-2">
+    <div className="mt-1 grid gap-2">
       {row.known?.map((invoice, _, matches) => (
         <Marker key={invoice.id} name="review" secondary wrap>
           Diese Rechnung gibt es schon:{' '}

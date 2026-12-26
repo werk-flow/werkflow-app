@@ -34,8 +34,13 @@ for (const width of [375, 1280]) {
     await open(page, width);
     await show(page, 'empty', 'Erste Rechnung hochladen');
     await show(page, 'done', 'Alles geprüft');
+    const nav = page.getByRole('navigation', { name: 'Rechnungsbereiche' });
+    const ready = await nav.boundingBox();
+    await expect(page.getByRole('main').getByText('0 zu prüfen', { exact: true })).toBeVisible();
     await expect(page.getByRole('main').getByText('Strittige anzeigen')).toHaveCount(0);
     await show(page, 'disputed', '1 Rechnung ist strittig.');
+    await expect(page.getByRole('main').getByText('0 zu prüfen, 1 strittig', { exact: true })).toBeVisible();
+    expect(await nav.boundingBox()).toEqual(ready);
     await expect(page.getByRole('main').getByText('Strittige anzeigen')).toBeVisible();
     await show(page, 'failed', 'Du kannst weiterhin Rechnungen hochladen.');
     await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
@@ -46,6 +51,7 @@ for (const width of [375, 1280]) {
       window.dispatchEvent(new Event('ui-contract:route-refresh'));
     });
     await expect(page.getByRole('status', { name: 'Eingangsrechnungen werden geladen' })).toBeVisible();
+    expect(await nav.boundingBox()).toEqual(ready);
   });
   test(
     'two unfinished duplicates stay first, retry skips both and the reason reuses the PUT at ' + width,
@@ -113,20 +119,7 @@ for (const width of [375, 1280]) {
     const putCount = await prepareUpload(page, width);
     let calls = 0;
     await page.route('**/api/eingangsrechnungen', (route) =>
-      route.fulfill({
-        status: 409,
-        json: {
-          error: 'supplier_invoice_duplicate',
-          knownInvoices: Array.from({ length: ++calls === 1 ? 1 : 101 }, () => ({
-            id: crypto.randomUUID(),
-            invoiceNumber: null,
-            supplierName: null,
-            grossCents: null,
-            state: 'to_check',
-            registeredAt: '2026-12-03T10:00:00Z',
-          })),
-        },
-      }),
+      route.fulfill(duplicateResponse(++calls === 1 ? 1 : 101)),
     );
     const dialog = await pickFiles(page, ['Scan.pdf', 'Zu viele.pdf']);
     await expect(dialog).toContainText('Zu viele Rechnungen stimmen überein.');
@@ -144,6 +137,45 @@ for (const width of [375, 1280]) {
     expect(putCount()).toBe(2);
     expect(calls).toBe(2);
   });
+  test('a new decision invalidates a running cancellation at ' + width, async ({ page }) => {
+    await prepareUpload(page, width);
+    const first = Promise.withResolvers<void>();
+    await page.route('**/api/eingangsrechnungen', async (route) => {
+      await first.promise;
+      await route.fulfill(duplicateResponse(1));
+    });
+    await page.route('**/storage/**/Weiter.pdf', () => new Promise<void>(() => undefined));
+    const dialog = await pickFiles(page, ['Scan.pdf', 'Weiter.pdf']);
+    const cancel = dialog.getByRole('button', { name: 'Abbrechen', exact: true });
+    await cancel.click();
+    await expect(dialog).toContainText('Dateien, die noch nicht hochgeladen sind, gehen verloren.');
+    first.resolve();
+    await expect(dialog.getByRole('button', { name: 'Trotzdem aufnehmen' })).toBeDisabled();
+    await expect(cancel).toBeVisible();
+    await cancel.click();
+    await expect(dialog).toContainText('Dateien, die noch nicht hochgeladen sind, gehen verloren.');
+    await expect(dialog).toContainText(
+      'Rechnungen, über die du noch nicht entschieden hast, musst du erneut hochladen.',
+    );
+    await dialog.getByRole('button', { name: 'Trotzdem abbrechen' }).click();
+    await expect(dialog).toBeHidden();
+  });
+}
+function duplicateResponse(count: number) {
+  return {
+    status: 409,
+    json: {
+      error: 'supplier_invoice_duplicate',
+      knownInvoices: Array.from({ length: count }, () => ({
+        id: crypto.randomUUID(),
+        invoiceNumber: null,
+        supplierName: null,
+        grossCents: null,
+        state: 'to_check',
+        registeredAt: '2026-12-03T10:00:00Z',
+      })),
+    },
+  };
 }
 async function prepareUpload(page: Page, width: number) {
   await open(page, width);
