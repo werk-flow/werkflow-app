@@ -130,7 +130,7 @@ Releases and dependency changes audit their commit for advisories; other changes
 
 ## Verify your work
 
-1. Run `bun run check:changed`.
+1. `Check` is green.
 2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the table's or function's SQL group. Then `bun run migrations:check` and `bun run types:check -- --local`.
 3. For a dependency change: `bun run security:dependencies`. A network failure proves nothing.
 4. `staging.yml` checks DEV's live grants, publication and deletion triggers per merge; failure opens `CI alert: staging`. Before releases, the [cloud canary](testing.md#commands) adds mail authorization and Realtime delivery to foreign or removed receivers.
