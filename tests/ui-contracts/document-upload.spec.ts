@@ -456,6 +456,31 @@ test('closing the viewer of a photo another person deleted focuses the next phot
   }
 });
 
+test('a failed record refresh keeps the document selection and blocks linking until retry', async ({
+  page,
+}) => {
+  await openUploadDialog(page, { fixture: 'office-files' });
+  await page.getByRole('button', { name: 'Verknüpfen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vorhandenes Dokument verknüpfen' });
+  await dialog.getByRole('button', { name: /^Plan.pdf/ }).click();
+  const selected = dialog.getByText('1 ausgewählt');
+  await expect(selected).toBeVisible();
+  await page.evaluate(() => window.uiContractFailFileContext());
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  await expect(selected).toBeVisible();
+  const attach = dialog.getByRole('button', { name: 'Verknüpfen', exact: true });
+  await attach.click();
+  await expect(retry).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractAttached)).toEqual([]);
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(selected).toBeVisible();
+  await attach.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractAttached)).toEqual(['plan']);
+});
+
 test('a record counts a fresh upload while the server list is still empty', async ({ page }) => {
   await openUploadDialog(page, { fixture: 'office-files' });
   const files = page.getByRole('region', { name: 'Dokumente & Bilder' });

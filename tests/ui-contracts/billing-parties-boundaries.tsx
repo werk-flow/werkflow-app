@@ -72,7 +72,7 @@ export function BillingPartiesContractFixture(): React.JSX.Element {
         {caseStale !== null && (
           <ServiceCaseBilling
             item={{ id: 'case', clientId: initialParties.auftraggeber.id }}
-            live={{ isStale: caseStale, replace: async () => setCaseStale(false) }}
+            retryStale={caseStale ? async () => setCaseStale(false) : undefined}
           />
         )}
         <WorkBillingPartiesDialog

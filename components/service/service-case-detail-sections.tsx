@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { TextLink } from '@/components/ui/text-link';
-import type { LiveViewState } from '@/hooks/use-live-view';
 import {
   SERVICE_CASE_CHARGE_CONTEXT_LABELS,
   SERVICE_CASE_RELATION_LABELS,
@@ -231,17 +230,17 @@ export const CASE_REFRESH_FAILED = 'Der Servicefall konnte nicht aktualisiert we
 // Keep the independent read, edit dialog and full earlier-version history.
 export function ServiceCaseBilling({
   item,
-  live,
+  retryStale,
 }: {
   item: Pick<ServiceCaseDetail, 'id' | 'clientId'>;
-  live: Pick<LiveViewState<unknown>, 'isStale' | 'replace'>;
+  retryStale: (() => Promise<void>) | undefined;
 }) {
   return (
     <WorkBillingPartiesSection
       kind="service_case"
       id={item.id}
       workClientId={item.clientId}
-      workStale={live.isStale ? { title: CASE_REFRESH_FAILED, onRetry: live.replace } : undefined}
+      workStale={retryStale ? { title: CASE_REFRESH_FAILED, onRetry: retryStale } : undefined}
       className="[&>section]:border-0 [&>section]:p-0 [&>section>dl]:grid-cols-1 [&>section>div]:flex-wrap"
     />
   );

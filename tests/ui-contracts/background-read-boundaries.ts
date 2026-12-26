@@ -29,6 +29,7 @@ import {
   readBreakRuleWeekPolicy,
   readBreakRuleWeekTargetsLive,
 } from './break-rule-week-boundaries';
+import { contractDocument } from './document-upload-boundaries';
 import { readGlobalSearchContract } from './global-search-boundaries';
 import { readOnCallOverviewContract } from './worker-start-service-boundaries';
 import { readKiThreadWindowContract, readKiToolDetailContract } from './ki-chat-boundaries';
@@ -149,6 +150,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
   if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
+  if (kind === 'attachable-documents' && window.uiContractFixture === 'office-files')
+    return { success: true, documents: [contractDocument('plan', 'Plan.pdf')], hasMore: false };
   if (kind === 'work-billing-parties' && window.uiContractFixture === 'billing-parties')
     return readCaseBillingContract();
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();

@@ -2,7 +2,7 @@
 
 import { PlainButton } from '@/components/ui/plain-button';
 import { formatFileSize } from '@/lib/documents/format';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, FileText, LinkIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -38,6 +38,7 @@ type AttachDocumentDialogProps = {
     | 'maintenance_coverage';
   targetId: string;
   targetLabel?: string | undefined;
+  retryStale?: (() => Promise<void>) | undefined;
   onAttached: (variant: 'success' | 'error', message: string) => void;
 };
 
@@ -253,17 +254,36 @@ function NoAttachableDocuments({
   );
 }
 
+function useAttachGuard(retryStale: AttachDocumentDialogProps['retryStale'], onAttach: () => void) {
+  const retryRef = useRef<HTMLButtonElement>(null);
+  if (!retryStale) return { onAttach, feedback: null };
+  return {
+    onAttach: () => retryRef.current?.focus(),
+    feedback: (
+      <SectionError
+        title="Die Angaben konnten nicht aktualisiert werden"
+        onRetry={retryStale}
+        retryRef={retryRef}
+      >
+        Deine Auswahl bleibt erhalten.
+      </SectionError>
+    ),
+  };
+}
+
 export function AttachDocumentDialog({
   open,
   onOpenChange,
   targetType,
   targetId,
   targetLabel,
+  retryStale,
   onAttached,
 }: AttachDocumentDialogProps) {
   const dialog = useAttachDocumentDialogState({ open, onOpenChange, targetType, targetId, onAttached });
 
   const targetTypeLabel = TARGET_TYPE_LABELS[targetType];
+  const guard = useAttachGuard(retryStale, dialog.handleAttach);
 
   return (
     <Dialog open={open} onOpenChange={dialog.handleDialogOpenChange} pending={dialog.isPending}>
@@ -307,6 +327,7 @@ export function AttachDocumentDialog({
             </p>
           )}
 
+          {guard.feedback}
           <ErrorText>{dialog.attachError}</ErrorText>
         </div>
 
@@ -325,7 +346,7 @@ export function AttachDocumentDialog({
           <Button
             pending={dialog.isPending}
             type="button"
-            onClick={dialog.handleAttach}
+            onClick={guard.onAttach}
             disabled={dialog.isPending}
           >
             <LinkIcon className="size-4" />

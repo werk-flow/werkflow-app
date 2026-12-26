@@ -82,9 +82,9 @@ function ServiceCaseDocuments({
   item,
   documents,
   documentsLoadFailed,
-  isStale,
+  retryStale,
 }: {
-  isStale: boolean;
+  retryStale: CaseLive['replace'] | undefined;
   item: ServiceCaseItem;
   documents: OrganizationDocument[];
   documentsLoadFailed: boolean;
@@ -101,8 +101,9 @@ function ServiceCaseDocuments({
         documents={documents}
         documentTarget={{ kind: 'service_case', serviceCaseId: item.id }}
         contextLabel={item.caseNumber}
-        canUpload={!isStale}
-        canManage={!isStale}
+        canUpload
+        canManage
+        retryStale={retryStale}
         keepUploadedDocumentsVisible
       />
     </CaseFiles>
@@ -122,7 +123,7 @@ function caseFacts(item: ServiceCaseItem, live: CaseLive): NonNullable<RecordGro
       id: 'rechnung',
       state: {
         kind: 'ready',
-        content: <ServiceCaseBilling item={item} live={live} />,
+        content: <ServiceCaseBilling item={item} retryStale={live.isStale ? live.replace : undefined} />,
       },
     },
   ];
@@ -304,7 +305,7 @@ export function ServiceCaseDetailContent({
       item={item}
       documents={documents}
       documentsLoadFailed={documentsLoadFailed}
-      isStale={live.isStale}
+      retryStale={live.isStale ? live.replace : undefined}
     />
   );
   return (
