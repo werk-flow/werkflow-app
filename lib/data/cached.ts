@@ -368,8 +368,9 @@ export const getCachedMemberCount = cache(async (orgId: string): Promise<number>
 
       const { count, error } = await admin
         .from('organization_members')
-        .select('*', { count: 'exact', head: true })
-        .eq('organization_id', oid);
+        .select('user_id', { count: 'exact' })
+        .eq('organization_id', oid)
+        .limit(1);
 
       if (error || count === null) failCachedRead('member_count_read_failed', error);
 

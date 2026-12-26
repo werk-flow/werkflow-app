@@ -8,7 +8,9 @@ import {
   clockReadBytes,
   duplicateReads,
   jsonRows,
+  namesScriptFiles,
   payloadShape,
+  scriptNameBytes,
 } from '../../../lib/testing/lab-shapes';
 import { classifyRouteRequest, rendersRoute } from '../../../lib/testing/route-render-count';
 
@@ -35,6 +37,8 @@ type Tracked = {
   routeRender: boolean;
   encodedBytes: number;
   decodedBytes: number;
+  /** The body of an answer that names script files, as it arrived. */
+  text: Buffer[];
   json: boolean;
   rows: number | null;
   /** Why the row count of a JSON body is missing: the body could not be read or parsed. */
@@ -52,6 +56,7 @@ type LabNetworkRead = {
     requests: number;
     encodedBytes: number;
     decodedBytes: number | null;
+    scriptNameBytes: number;
     rows: number | null;
   }[];
   routeRenderRequests: string[];
@@ -93,6 +98,12 @@ function rowsOf(text: string): { rows: number | null; missing: string | null } {
   return { rows: jsonRows(body), missing: null };
 }
 
+/** The bytes of an answer that name script files; none when its body is missing here, so its full size is judged. */
+function nameBytesOf(entry: Tracked): number {
+  const body = Buffer.concat(entry.text);
+  return body.length === entry.decodedBytes ? scriptNameBytes(body.toString('utf8')) : 0;
+}
+
 export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promise<LabNetwork> {
   let tracked = new Map<string, Tracked>();
   let lastActivity = Date.now();
@@ -103,6 +114,29 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
     lastActivity = Date.now();
   };
   const pending = new Set<Promise<void>>();
+  const track = (work: Promise<void>): void => {
+    const tracking: Promise<void> = work.finally(() => {
+      touch();
+      pending.delete(tracking);
+    });
+    pending.add(tracking);
+  };
+
+  // Next stops reading most page answers once it has what it needs, and the browser drops the body of a
+  // stopped request. So the body is collected as it arrives, asked for when the request starts. An answer
+  // that ended before the browser took the question is complete and can still be read whole.
+  async function collectText(requestId: string, entry: Tracked): Promise<void> {
+    try {
+      const { bufferedData } = await cdp.send('Network.streamResourceContent', { requestId });
+      entry.text.unshift(Buffer.from(bufferedData, 'base64'));
+    } catch {
+      // best-effort: the answer had already ended; the whole body is read instead.
+      await cdp.send('Network.getResponseBody', { requestId }).then(
+        ({ body, base64Encoded }) => entry.text.push(Buffer.from(body, base64Encoded ? 'base64' : 'utf8')),
+        () => undefined,
+      );
+    }
+  }
 
   cdp.on('Network.requestWillBeSent', (event) => {
     if (!/^https?:/.test(event.request.url) || tracked.has(event.requestId)) return;
@@ -115,7 +149,7 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
       appOrigin,
     });
     touch();
-    tracked.set(event.requestId, {
+    const entry: Tracked = {
       shape,
       startedAt: lastActivity,
       method: event.request.method,
@@ -128,10 +162,13 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
       routeRender: shape.startsWith('route:') || shape.startsWith('document:'),
       encodedBytes: 0,
       decodedBytes: 0,
+      text: [],
       json: false,
       rows: null,
       rowsMissing: null,
-    });
+    };
+    tracked.set(event.requestId, entry);
+    if (namesScriptFiles(shape)) track(collectText(event.requestId, entry));
   });
   cdp.on('Network.responseReceived', (event) => {
     const entry = tracked.get(event.requestId);
@@ -149,6 +186,7 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
     touch();
     entry.decodedBytes += event.dataLength;
     entry.encodedBytes += event.encodedDataLength;
+    if (event.data !== undefined) entry.text.push(Buffer.from(event.data, 'base64'));
   });
   cdp.on('Network.loadingFinished', (event) => {
     const entry = tracked.get(event.requestId);
@@ -159,7 +197,7 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
       entry.finished = true;
       return;
     }
-    const body: Promise<void> = cdp
+    const body = cdp
       .send('Network.getResponseBody', { requestId: event.requestId })
       .then((response) => {
         const text = response.base64Encoded
@@ -177,10 +215,8 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
       })
       .finally(() => {
         entry.finished = true;
-        touch();
-        pending.delete(body);
       });
-    pending.add(body);
+    track(body);
   });
   cdp.on('Network.loadingFailed', (event) => {
     const entry = tracked.get(event.requestId);
@@ -204,7 +240,8 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
       const entries = [...tracked.values()];
       const payloads = new Map<string, LabNetworkRead['payloads'][number]>();
       for (const entry of entries) {
-        const decoded = BINARY_SHAPES.has(entry.shape) ? null : entry.decodedBytes;
+        const names = nameBytesOf(entry);
+        const decoded = BINARY_SHAPES.has(entry.shape) ? null : entry.decodedBytes - names;
         const current = payloads.get(entry.shape);
         if (!current) {
           payloads.set(entry.shape, {
@@ -212,12 +249,14 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
             requests: 1,
             encodedBytes: entry.encodedBytes,
             decodedBytes: decoded,
+            scriptNameBytes: names,
             rows: null,
           });
           continue;
         }
         current.requests += 1;
         current.encodedBytes += entry.encodedBytes;
+        current.scriptNameBytes += names;
         current.decodedBytes =
           current.decodedBytes === null || decoded === null ? null : current.decodedBytes + decoded;
       }

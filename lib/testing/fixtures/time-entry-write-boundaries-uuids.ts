@@ -303,6 +303,19 @@ assert.deepEqual(rpcCalls, [
   },
 ]);
 
+// An approved correction replaced the entry: no direct change or deletion of it is accepted, alone or
+// in a batch, and nothing is written.
+tables.time_correction_applied_sources = [
+  { organization_id: ownOrganization, source_kind: 'legacy_entry', source_id: colleagueIn },
+];
+const beforeCorrected = structuredClone(tables.time_entries);
+const stale = { success: false, error: 'stale_version' };
+assert.deepEqual(await updateEntry(colleagueIn, { jobId: null }), stale);
+assert.deepEqual(await deleteEntry(colleagueIn), stale);
+assert.deepEqual(await deleteEntriesBatch([ownIn, colleagueIn]), stale);
+assert.deepEqual(tables.time_entries, beforeCorrected);
+tables.time_correction_applied_sources = [];
+
 // The clock state never names a job of another organization, even when a
 // stored entry points at one.
 const clock = await getCurrentClockState(ownOrganization);

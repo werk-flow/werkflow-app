@@ -301,7 +301,7 @@ test('the product walker does not select its scanners for generated and harness 
   expect(plan.unitTests).not.toContain('./lib/conventions/duplicate-helpers.test.ts');
 });
 
-test('a change in a workspace package runs the unit tests that reach it, through an import or a fixture they spawn', () => {
+test('a change in a workspace package or a test fixture runs the unit tests that reach it, through an import or a fixture they spawn', () => {
   const root = resolve(import.meta.dir, '../../..');
   const tests = [
     'lib/field-sync/operations-http.test.ts',
@@ -335,6 +335,14 @@ test('a change in a workspace package runs the unit tests that reach it, through
   // instruction-items-actions.test.ts passes the fixture folder and file name as separate arguments.
   expect(plan(['packages/contracts/src/zod.ts'])).toContain('./lib/jobs/instruction-items-actions.test.ts');
   expect(plan(['packages/contracts/src/zod.ts'])).not.toContain('./lib/inventory/line-amount.test.ts');
+  // #1433 changed the in-memory database, which these tests reach only through the fixture they spawn.
+  const database = plan(['lib/testing/fixtures/in-memory-admin.ts']);
+  expect(database).toContain('./lib/ai/turn-route.test.ts');
+  expect(database).toContain('./lib/jobs/instruction-items-actions.test.ts');
+  expect(database).not.toContain('./lib/inventory/line-amount.test.ts');
+  // Deleted or renamed, the fixture is gone from the graph, and only its name in the test is left.
+  graph.delete('lib/testing/fixtures/ai-turn-route.ts');
+  expect(plan(['lib/testing/fixtures/ai-turn-route.ts'])).toContain('./lib/ai/turn-route.test.ts');
 });
 
 test('every source extension a package may hold is formatted and linted', () => {

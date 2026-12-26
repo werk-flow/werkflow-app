@@ -6,6 +6,7 @@ import {
   type Job,
   type ProjectWithDetails,
 } from './types';
+import { shownDays, type NextVisits } from './shown-date';
 
 // The Aufträge list model: standalone jobs and projects as one list, split
 // into active, parked and archived, searched, sorted and filtered.
@@ -207,18 +208,20 @@ export function matchesSearch(
 
 export type SortColumn = 'nr' | 'bezeichnung' | 'kunde' | 'status' | 'prioritaet' | 'datum';
 
+/** By one column; by date, a job stands where the day its row shows puts it. */
 export function sortUnifiedEntries(
   entries: UnifiedListEntry[],
   column: SortColumn,
   direction: 'asc' | 'desc',
   clientMap: Record<string, string>,
+  visits?: NextVisits,
 ): UnifiedListEntry[] {
   const sorted = [...entries];
   const dir = direction === 'asc' ? 1 : -1;
 
   sorted.sort((a, b) => {
-    const valA = getSortValue(a, column, clientMap);
-    const valB = getSortValue(b, column, clientMap);
+    const valA = getSortValue(a, column, clientMap, visits);
+    const valB = getSortValue(b, column, clientMap, visits);
 
     if (valA === valB) return 0;
     if (valA === null || valA === undefined) return 1;
@@ -256,6 +259,7 @@ function getSortValue(
   entry: UnifiedListEntry,
   column: SortColumn,
   clientMap: Record<string, string>,
+  visits: NextVisits | undefined,
 ): string | number | null {
   if (entry.type === 'standalone-job') {
     const j = entry.job;
@@ -271,7 +275,7 @@ function getSortValue(
       case 'prioritaet':
         return PRIORITY_SORT_ORDER[j.priority] ?? 0;
       case 'datum':
-        return j.plannedDate ?? null;
+        return shownDays(j, visits)?.first ?? null;
     }
   }
   const p = entry.project;

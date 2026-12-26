@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { basename, dirname, join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { labObservationSchema } from '@/lib/testing/lab-record';
@@ -224,6 +225,65 @@ test('the lab network read keeps the rows of a read that replaced an aborted one
 
   const payload = network.read().payloads.find((entry) => entry.shape === 'api:/api/calendar-board');
   expect(payload).toMatchObject({ requests: 2, rows: 90 });
+});
+
+/** Reads one page answer that names a script file, stops it when asked to, and returns its recorded sizes. */
+async function recordPageAnswer(page: Page, input: { stop: boolean; body: 'kept' | 'lost' }) {
+  const names = '3:"static/chunks/1m-bnw7kja-7t.js"\n4:I[7,["$3"],"default"]\n';
+  const sent = `${names}1:"Stand"\n`;
+  const server = createServer((request, response) => {
+    if (request.url === '/') return response.setHeader('content-type', 'text/html').end(SHELL(''));
+    response.setHeader('content-type', 'text/x-component').write(sent);
+    // A stopped answer never ends by itself.
+    if (!input.stop) response.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('The contract server has no port.');
+  const origin = `http://127.0.0.1:${address.port}`;
+  try {
+    await page.goto(origin);
+    const cdp = await page.context().newCDPSession(page);
+    const send = cdp.send.bind(cdp);
+    if (input.body === 'lost')
+      cdp.send = async (method, params) => {
+        if (method === 'Network.streamResourceContent' || method === 'Network.getResponseBody')
+          throw new Error('No data found for resource with given identifier');
+        return send(method, params);
+      };
+    const network = await trackLabNetwork(cdp, origin);
+    await page.evaluate(async (stop) => {
+      const response = await fetch('/kalender', { headers: { rsc: '1' } });
+      if (!stop) return void (await response.text());
+      const reader = response.body?.getReader();
+      await reader?.read();
+      await reader?.cancel();
+    }, input.stop);
+    await expect.poll(() => network.inFlight()).toEqual([]);
+    await expect.poll(() => network.quietForMs()).toBeGreaterThan(0);
+    const [payload] = network.read().payloads;
+    return { sent: sent.length, names: names.length - '4:I[7,[],"default"]\n'.length, payload };
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+for (const stop of [false, true])
+  test(`the lab network read counts the script names of a page answer ${stop ? 'the app stopped reading' : 'read to its end'} on their own`, async ({
+    page,
+  }) => {
+    const { sent, names, payload } = await recordPageAnswer(page, { stop, body: 'kept' });
+    expect(payload).toMatchObject({
+      shape: 'route:/kalender',
+      decodedBytes: sent - names,
+      scriptNameBytes: names,
+    });
+  });
+
+test('the lab network read judges the full size of a page answer whose body is lost', async ({ page }) => {
+  const { sent, payload } = await recordPageAnswer(page, { stop: true, body: 'lost' });
+  expect(payload).toMatchObject({ shape: 'route:/kalender', decodedBytes: sent, scriptNameBytes: 0 });
 });
 
 /** A run directory the recorder can write to: a manifest and the workload file its digest reads. */
