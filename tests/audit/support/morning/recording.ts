@@ -116,17 +116,29 @@ export async function recordJourney(input: {
     };
     page.on('requestfinished', ended);
     page.on('requestfailed', ended);
+    // Held back until the page rests, so what it reads again on the confirmation is told apart from
+    // what it reads anyway: under load the two overlap, and a person's page waits for neither.
+    let release = (): void => undefined;
+    const released = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.routeWebSocket(
+      (url) => url.pathname.includes('/realtime/'),
+      async (socket) => {
+        openedAt ??= Date.now();
+        await released;
+        socket.connectToServer();
+      },
+    );
     page.on('websocket', (socket) => {
       if (!socket.url().includes('/realtime/')) return;
-      openedAt ??= Date.now();
       socket.on('framereceived', ({ payload }) => {
         const text = payload.toString();
         if (text.includes('system') && text.includes('postgres_changes') && text.includes('Subscribed to'))
           readyAt ??= Date.now();
       });
     });
-    const quiet = async (): Promise<void> => {
-      await settleLiveShell(page);
+    const resting = async (): Promise<void> => {
       await expect
         .poll(
           () => tracked.every((entry) => entry.endedAt !== null) && Date.now() - lastActivity >= QUIET_MS,
@@ -135,13 +147,21 @@ export async function recordJourney(input: {
         )
         .toBe(true);
     };
+    const quiet = async (): Promise<void> => {
+      await settleLiveShell(page);
+      await resting();
+    };
 
     const stepStartedAt: Record<StepId, number> = { open: Date.now(), 'clock-in': 0, job: 0 };
     await page.goto('/dashboard');
     const today = confirmed(page.locator(`[data-row-id="${person.jobIds[0]}"]`)).filter({ visible: true });
+    await clockStateTarget(page, 'out').locator.waitFor();
+    await page.locator('button[title="Zeiterfassung starten"]:enabled').waitFor();
+    const buttonAt = Date.now();
     await expect(today).toBeVisible();
+    await resting();
+    release();
     await quiet();
-    const settledAt = Date.now();
 
     await openClockSheet(page, false);
     step = 'clock-in';
@@ -159,6 +179,7 @@ export async function recordJourney(input: {
 
     const journeyEndedAt = logInstant();
     if (openedAt === null) throw new Error('The page opened no live channel.');
+    if (readyAt === null) throw new Error("The page's live channel was never confirmed.");
     const requests: RecordedRequest[] = [];
     const known = [person.userId, person.recordId, organizationId, ...person.jobIds, ...person.jobNumbers];
     const unexplained: string[] = [];
@@ -186,7 +207,7 @@ export async function recordJourney(input: {
         {
           ...entry,
           action: 'next-action' in headers,
-          clockedIn: expectedClock(entry.step, own.clockedIn, true),
+          clockedIn: expectedClock(entry.step, own.clockedIn, entry.step === 'open' ? 'before' : 'after'),
         },
         answer,
         person,
@@ -200,7 +221,7 @@ export async function recordJourney(input: {
     person.cookies.clear();
     for (const cookie of cookies) person.cookies.set(cookie.name, cookie.value);
     return {
-      plan: planReplay({ requests, stepStartedAt, channel: { openedAt, readyAt: readyAt ?? settledAt } }),
+      plan: planReplay({ requests, stepStartedAt, channel: { openedAt, readyAt }, buttonAt }),
       endedAt: journeyEndedAt,
       facts,
       lostAnswers,

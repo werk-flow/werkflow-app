@@ -29,7 +29,7 @@ const app = (shape: string, path: string, step: 'open' | 'clock-in' | 'job' = 'o
   path,
   step,
   action: false,
-  clockedIn: expectedClock(step, null, true),
+  clockedIn: expectedClock(step, null, step === 'open' ? 'before' : 'after'),
 });
 
 test('Heute holds exactly the own visits of today', () => {
@@ -77,12 +77,14 @@ test('a clock-in names its success, and the clock state follows it', () => {
 });
 
 test('a clock state sent before the clock-in answered may say either, and must agree with itself', () => {
-  expect(expectedClock('open', null, true)).toBe(false);
-  expect(expectedClock('job', true, true)).toBe(true);
-  expect(expectedClock('clock-in', true, true)).toBe(true);
-  expect(expectedClock('clock-in', false, true)).toBeNull();
-  expect(expectedClock('clock-in', true, false)).toBeNull();
-  expect(expectedClock('job', true, false)).toBeNull();
+  expect(expectedClock('open', null, 'before')).toBe(false);
+  expect(expectedClock('open', false, 'during')).toBeNull();
+  expect(expectedClock('open', false, 'after')).toBe(true);
+  expect(expectedClock('job', true, 'after')).toBe(true);
+  expect(expectedClock('clock-in', true, 'after')).toBe(true);
+  expect(expectedClock('clock-in', false, 'after')).toBeNull();
+  expect(expectedClock('clock-in', true, 'during')).toBeNull();
+  expect(expectedClock('job', true, 'during')).toBeNull();
 
   const path = '/api/time-tracking-state?kind=clock';
   const request = { ...app(path, path, 'clock-in'), clockedIn: null };

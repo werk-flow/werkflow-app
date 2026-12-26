@@ -1,4 +1,5 @@
 import { PATTERNS, summarize, type Pattern, type Summary } from '../../../../lib/testing/load/replay-plan';
+import { crowdTable } from './crowd-report';
 import { DATABASE, type Limits } from './machine';
 import type { Shown } from './office-pages';
 import type { Journey, Outcome } from './replay';
@@ -38,7 +39,11 @@ const MEASURES: readonly (readonly [string, (journey: Journey) => number[]])[] =
       return pages.length ? [Math.max(...pages.map((outcome) => outcome.sinceStepMs))] : [];
     },
   ],
-  ['live channel ready', ({ channelReadyMs }) => (channelReadyMs === null ? [] : [channelReadyMs])],
+  ['clock button there', ({ buttonMs }) => [buttonMs]],
+  [
+    'read again after the live channel spoke',
+    ({ outcomes }) => outcomes.flatMap((outcome) => (outcome.catchUp ? [outcome.ms] : [])),
+  ],
   ['opening the app, to its last request', ({ stepMs }) => [stepMs.open]],
   ['clocking in, to its last request', ({ stepMs }) => [stepMs['clock-in']]],
   ['opening the job, to its last request', ({ stepMs }) => [stepMs.job]],
@@ -108,8 +113,6 @@ function failuresOf(results: readonly PatternResult[]): string {
   for (const journey of journeys) {
     for (const { shape, failure } of journey.outcomes)
       if (failure) counts.set(`${shape}: ${failure}`, (counts.get(`${shape}: ${failure}`) ?? 0) + 1);
-    if (journey.channelReadyMs === null)
-      counts.set('live channel: never ready', (counts.get('live channel: never ready') ?? 0) + 1);
   }
   return [...counts].map(([failure, count]) => `${count} x ${failure}`).join('; ') || 'none';
 }
@@ -203,6 +206,8 @@ export function reportTable(
     ...(notRun.length
       ? ['', 'Rounds that could not begin:', '', ...notRun.map((reason) => `- ${reason}`)]
       : []),
+    '',
+    ...crowdTable(results, PATTERN_NAMES),
     '',
     ...officeTable(results),
   ];

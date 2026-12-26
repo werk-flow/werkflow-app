@@ -27,6 +27,12 @@ export async function sideValue<Value>(act: () => Promise<Value>, limitMs = 20_0
 export const reasonOf = (error: unknown): string =>
   (String(error).split('\n')[0] ?? 'unknown').replaceAll('|', '/').slice(0, 200);
 
+/** The value, or its reason as an error: for a value that is made of another. */
+export function there<Value>(side: Side<Value>): Value {
+  if ('missing' in side) throw new Error(side.missing);
+  return side.value;
+}
+
 /** The values that are there, and the reasons of the others. */
 export function parted<Value>(sides: readonly Side<Value>[]): { values: Value[]; reasons: string[] } {
   return {

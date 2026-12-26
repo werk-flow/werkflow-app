@@ -8,7 +8,14 @@ import { requireEnv } from '../../../golden/support/env';
 
 // One open page that only wants its live channel (werk-flow/werkflow-planning#1286).
 
-type PageOptions = { joiner: Joiner; token: string; organizationId: string; tables: readonly string[] };
+type PageOptions = {
+  joiner: Joiner;
+  token: string;
+  organizationId: string;
+  tables: readonly string[];
+  /** The app reads its views again: on every confirmation, and once when it loses the channel. */
+  onCatchUp?: () => void;
+};
 
 export type ChannelPage = {
   openedAt: number;
@@ -38,7 +45,13 @@ function databaseMessage(payload: unknown): SystemMessage | null {
   return { status: String(payload.status), text };
 }
 
-export function openChannelPage({ joiner, token, organizationId, tables }: PageOptions): ChannelPage {
+export function openChannelPage({
+  joiner,
+  token,
+  organizationId,
+  tables,
+  onCatchUp,
+}: PageOptions): ChannelPage {
   const client = createClient(
     requireEnv('NEXT_PUBLIC_SUPABASE_URL'),
     requireEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
@@ -106,13 +119,20 @@ export function openChannelPage({ joiner, token, organizationId, tables }: PageO
   };
 
   const topicPrefix = `org-${organizationId}`;
+  const registry = createListenerRegistry();
   void client.realtime.setAuth(token);
   let stop = (): void => undefined;
   if (joiner === 'app')
     stop = startRealtimeSubscription({
       topicPrefix,
       open,
-      registry: createListenerRegistry(),
+      registry: {
+        ...registry,
+        dispatchAll: (cause) => {
+          registry.dispatchAll(cause);
+          if (!closed) onCatchUp?.();
+        },
+      },
       dataset: {},
     });
   else open(`${topicPrefix}-${crypto.randomUUID()}`).subscribe(() => undefined);

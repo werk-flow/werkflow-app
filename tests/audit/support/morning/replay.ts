@@ -2,8 +2,6 @@ import { Agent, request as send } from 'node:http';
 
 import {
   personalRequest,
-  STEPS,
-  type Cause,
   type RecordedRequest,
   type ReplayPlan,
   type StepId,
@@ -11,7 +9,8 @@ import {
 } from '../../../../lib/testing/load/replay-plan';
 import { expectedClock, NO_FACTS, ownFailure, wrongAnswer } from '../../../../lib/testing/load/own-answer';
 import { requireEnv } from '../../../golden/support/env';
-import { openLiveChannel, type LiveChannel } from './live-channel';
+import { ALL_TABLES, tablesOf } from '../../../../lib/testing/load/live-channel-plan';
+import { openChannelPage, type ChannelPage } from './channel-page';
 import { pace } from './pace';
 import type { Recording } from './recording';
 import { accessToken, type CookieJar, type Person } from './people';
@@ -21,6 +20,8 @@ import { accessToken, type CookieJar, type Person } from './people';
 
 /** The pause of a person between two steps, once the page stands still. */
 const THINK_MS = 2_000;
+/** From the clock button on the screen to "Arbeit starten": two taps, whether or not the rest is there. */
+const TAP_MS = 1_000;
 /** Longer than the app's own 30 s limit per backend request, so its answer is counted, not ours. */
 const REQUEST_LIMIT_MS = 90_000;
 
@@ -37,14 +38,28 @@ export type Outcome = {
   /** The answer came as usual and is not this person's: the replay's fault, not the load's. */
   wrong: boolean;
   bytes: number;
+  /** One of the reads that follow the live channel's confirmation or loss. */
+  catchUp: boolean;
 };
 
 export type Journey = {
   outcomes: Outcome[];
-  /** From the start of a step until its last request ended. */
+  /** From the start of a step until its last request ended, without the catch-up reads. */
   stepMs: Record<StepId, number>;
-  channelReadyMs: number | null;
+  /** From opening the app until the clock button could be tapped. */
+  buttonMs: number;
+  /** How often the page read everything again because of its live channel. */
+  catchUps: number;
   startedAt: number;
+};
+
+/** One person's journey under way; the page stays open after it, as a phone in the hand does. */
+export type Replay = {
+  /** The person has clocked in and opened the job. */
+  walked: Promise<void>;
+  channel: () => ChannelPage | null;
+  /** Closes the page, once its last answers are there. */
+  finish: () => Promise<Journey>;
 };
 
 type Answer = { status: number | null; error: string | null; body: string; bytes: number };
@@ -118,113 +133,146 @@ function failureOf(request: RecordedRequest, answer: Answer): string | null {
   return request.shape.startsWith('GET /api/') ? ownFailure(answer.body) : null;
 }
 
-export async function replayJourney(input: {
+export function startReplay(input: {
   recording: Recording;
   from: Person;
   to: Person;
   organizationId: string;
   /** Each request goes to the next one, as a hosted app spreads them. */
   nextOrigin: () => string;
-}): Promise<Journey> {
+}): Replay {
   const { recording, from, to, organizationId, nextOrigin } = input;
   const plan: ReplayPlan = recording.plan;
   const agent = new Agent({ keepAlive: true });
   const gateway = new URL(requireEnv('NEXT_PUBLIC_SUPABASE_URL')).origin;
   for (const [name, value] of recording.pageCookies) to.cookies.set(name, value);
-  const heads = plan.requests.map(signal);
-  const ends = plan.requests.map(signal);
   const steps = { open: signal(), 'clock-in': signal(), job: signal() } satisfies Record<StepId, unknown>;
-  const channelReady = signal();
-  const cause = (step: StepId, trigger: Cause): Promise<void> | undefined => {
-    if (trigger.kind === 'step') return steps[step].happened;
-    if (trigger.kind === 'ready') return channelReady.happened;
-    return (trigger.kind === 'head' ? heads : ends)[trigger.request]?.happened;
-  };
-  const whenDue = async (step: StepId, trigger: Trigger): Promise<void> => {
-    await cause(step, trigger.cause);
-    await pace(trigger.gapMs);
-  };
-
   const stepStart: Record<StepId, number> = { open: 0, 'clock-in': 0, job: 0 };
-  const stepMs: Record<StepId, number> = { open: 0, 'clock-in': 0, job: 0 };
-  const opened: { channel: LiveChannel | null } = { channel: null };
-  const joining = whenDue('open', plan.channel).then(async () => {
-    opened.channel = openLiveChannel(await accessToken(to.cookies), organizationId);
-    const ready = await opened.channel.ready;
-    channelReady.happen();
-    return ready;
-  });
+  let clockIn: 'not tapped' | 'tapped' | 'done' = 'not tapped';
 
-  let clockInDone = false;
-  const sending = plan.requests.map(async (request, index): Promise<Outcome> => {
-    await whenDue(request.step, request.trigger);
-    const own = personalRequest(request, from, to, crypto.randomUUID());
-    const app = request.target === 'app';
-    const origin = app ? nextOrigin() : gateway;
-    const headers: Record<string, string> = { ...own.headers, 'accept-encoding': 'identity' };
-    if (app) {
-      headers.cookie = [...to.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
-      if (headers.origin) headers.origin = origin;
-      if (headers.referer) headers.referer = `${origin}${new URL(headers.referer).pathname}`;
-    } else if (headers.authorization) {
-      headers.authorization = `Bearer ${await accessToken(to.cookies)}`;
-    }
-    if (own.body !== null) headers['content-length'] = String(Buffer.byteLength(own.body));
-    const action = 'next-action' in request.headers;
-    const facts = recording.facts[index] ?? NO_FACTS;
-    const clockedIn = expectedClock(request.step, facts.clockedIn, clockInDone);
-    const sentAt = Date.now();
-    const answer = await sendRequest({
-      agent,
-      origin,
-      method: request.method,
-      path: own.path,
-      headers,
-      body: own.body,
-      jar: app ? to.cookies : null,
-      onHead: () => heads[index]?.happen(),
-    });
-    const failed = failureOf(request, answer);
-    const unlike = failed
-      ? null
-      : wrongAnswer({ ...request, path: own.path, action, clockedIn }, answer.body, to, facts);
-    if (action && request.step === 'clock-in' && !failed && !unlike) clockInDone = true;
-    // A request without an answer still ends: what waited for it goes on, as the page does.
-    heads[index]?.happen();
-    ends[index]?.happen();
-    const endedAt = Date.now();
-    return {
-      shape: request.shape,
-      step: request.step,
-      ms: endedAt - sentAt,
-      sinceStepMs: endedAt - stepStart[request.step],
-      status: answer.status,
-      failure: failed ?? unlike,
-      wrong: unlike !== null && ownFailure(answer.body) === null,
-      bytes: answer.bytes,
+  /** Sends some requests of the plan, each when its cause among them has happened. */
+  const sendAll = (wanted: (request: ReplayPlan['requests'][number]) => boolean) => {
+    const heads = plan.requests.map(signal);
+    const ends = plan.requests.map(signal);
+    const whenDue = async (step: StepId, { cause, gapMs }: Trigger): Promise<void> => {
+      if (cause.kind === 'step') await steps[step].happened;
+      // The catch-up is only sent once its channel spoke.
+      else if (cause.kind !== 'ready') await (cause.kind === 'head' ? heads : ends)[cause.request]?.happened;
+      await pace(gapMs);
     };
-  });
+    const send = async (request: ReplayPlan['requests'][number], index: number): Promise<Outcome> => {
+      await whenDue(request.step, request.trigger);
+      const own = personalRequest(request, from, to, crypto.randomUUID());
+      const app = request.target === 'app';
+      const origin = app ? nextOrigin() : gateway;
+      const headers: Record<string, string> = { ...own.headers, 'accept-encoding': 'identity' };
+      if (app) {
+        headers.cookie = [...to.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+        if (headers.origin) headers.origin = origin;
+        if (headers.referer) headers.referer = `${origin}${new URL(headers.referer).pathname}`;
+      } else if (headers.authorization) {
+        headers.authorization = `Bearer ${await accessToken(to.cookies)}`;
+      }
+      if (own.body !== null) headers['content-length'] = String(Buffer.byteLength(own.body));
+      const action = 'next-action' in request.headers;
+      const facts = recording.facts[index] ?? NO_FACTS;
+      const sentAfterClockIn = clockIn === 'done';
+      const sentAt = Date.now();
+      const answer = await sendRequest({
+        agent,
+        origin,
+        method: request.method,
+        path: own.path,
+        headers,
+        body: own.body,
+        jar: app ? to.cookies : null,
+        onHead: () => heads[index]?.happen(),
+      });
+      const time = sentAfterClockIn ? 'after' : clockIn === 'not tapped' ? 'before' : 'during';
+      const clockedIn = expectedClock(request.step, facts.clockedIn, time);
+      const failed = failureOf(request, answer);
+      const unlike = failed
+        ? null
+        : wrongAnswer({ ...request, path: own.path, action, clockedIn }, answer.body, to, facts);
+      if (action && request.step === 'clock-in' && !failed && !unlike) clockIn = 'done';
+      // A request without an answer still ends: what waited for it goes on, as the page does.
+      heads[index]?.happen();
+      ends[index]?.happen();
+      const endedAt = Date.now();
+      return {
+        shape: request.shape,
+        step: request.step,
+        ms: endedAt - sentAt,
+        sinceStepMs: endedAt - stepStart[request.step],
+        status: answer.status,
+        failure: failed ?? unlike,
+        wrong: unlike !== null && ownFailure(answer.body) === null,
+        bytes: answer.bytes,
+        catchUp: request.catchUp,
+      };
+    };
+    return {
+      whenDue,
+      sent: plan.requests.flatMap((request, index) =>
+        wanted(request) ? [{ step: request.step, outcome: send(request, index) }] : [],
+      ),
+    };
+  };
 
-  // A request of a later step may fail before its step waits for it; the wait below still sees it.
-  void Promise.allSettled([joining, ...sending]);
+  const page: { channel: ChannelPage | null } = { channel: null };
+  const catchUps: Promise<Outcome>[][] = [];
+  const own = sendAll((request) => !request.catchUp);
+  const of = (step: StepId): Promise<Outcome[]> =>
+    Promise.all(own.sent.filter((entry) => entry.step === step).map((entry) => entry.outcome));
+  const opening = own.whenDue('open', plan.channel).then(async () => {
+    page.channel = openChannelPage({
+      ...{ joiner: 'app', token: await accessToken(to.cookies), organizationId },
+      tables: tablesOf(ALL_TABLES),
+      onCatchUp: () => {
+        const again = sendAll((request) => request.catchUp).sent.map((entry) => entry.outcome);
+        void Promise.allSettled(again);
+        catchUps.push(again);
+      },
+    });
+  });
+  // A request of a later step may fail before its step waits for it; `finish` still sees it.
+  void Promise.allSettled([opening, ...own.sent.map((entry) => entry.outcome)]);
 
   const startedAt = Date.now();
-  for (const step of STEPS) {
-    if (step !== 'open') await pace(THINK_MS);
+  let buttonMs = 0;
+  const begin = (step: StepId): void => {
     stepStart[step] = Date.now();
     steps[step].happen();
-    await Promise.all(sending.filter((_, index) => plan.requests[index]?.step === step));
-    if (step === 'open') await joining;
-    stepMs[step] = Math.max(
-      0,
-      ...(await Promise.all(sending.filter((_, index) => plan.requests[index]?.step === step))).map(
-        (outcome) => outcome.sinceStepMs,
-      ),
-    );
-  }
-  const channelReadyMs = await joining;
-  const outcomes = await Promise.all(sending);
-  await opened.channel?.close();
-  agent.destroy();
-  return { outcomes, stepMs, channelReadyMs, startedAt };
+  };
+  const walk = async (): Promise<void> => {
+    begin('open');
+    // Nobody waits for the live channel or for the other reads: the button is there, so it is tapped.
+    await own.whenDue('open', plan.clockButton);
+    buttonMs = Date.now() - startedAt;
+    await pace(TAP_MS);
+    clockIn = 'tapped';
+    begin('clock-in');
+    await of('clock-in');
+    await pace(THINK_MS);
+    begin('job');
+    await Promise.all([of('job'), of('open'), opening]);
+  };
+  return {
+    walked: walk(),
+    channel: () => page.channel,
+    finish: async () => {
+      await page.channel?.close();
+      const outcomes = await Promise.all([...own.sent.map((entry) => entry.outcome), ...catchUps.flat()]);
+      agent.destroy();
+      const last = (step: StepId): number =>
+        Math.max(
+          0,
+          ...outcomes.flatMap((outcome) =>
+            outcome.step === step && !outcome.catchUp ? [outcome.sinceStepMs] : [],
+          ),
+        );
+      const stepMs = { open: last('open'), 'clock-in': last('clock-in'), job: last('job') };
+      return { outcomes, stepMs, buttonMs, catchUps: catchUps.length, startedAt };
+    },
+  };
 }

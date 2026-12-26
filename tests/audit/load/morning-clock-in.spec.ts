@@ -8,14 +8,7 @@ import {
   timeSql,
   workSql,
 } from '../../../lib/testing/load/company-seed';
-import {
-  arrivals,
-  lockWaits,
-  ROUNDS,
-  shapeOf,
-  surplus,
-  type Pattern,
-} from '../../../lib/testing/load/replay-plan';
+import { arrivals, ROUNDS, shapeOf, surplus, type Pattern } from '../../../lib/testing/load/replay-plan';
 import { ALL_TABLES, BLOCKS } from '../../../lib/testing/load/live-channel-plan';
 import { berlinDateAtOffset } from '../../golden/support/date-ownership';
 import { currentRunKey, runDirectory } from '../../golden/support/run-state';
@@ -56,10 +49,11 @@ import {
 import { openOfficePages, type OfficePages } from '../support/morning/office-pages';
 import { logInstant, nowMs, pace } from '../support/morning/pace';
 import { recordJourney, type Recording } from '../support/morning/recording';
-import { replayJourney, type Journey } from '../support/morning/replay';
+import { startReplay, type Journey, type Replay } from '../support/morning/replay';
+import { playCrowd, playInTurn, type Crowd } from '../support/morning/crowd';
 import { reportTable } from '../support/morning/report';
 import { recordRound, type PatternResult, type Sessions } from '../support/morning/rounds';
-import { parted, sideValue, type Side } from '../support/morning/side-values';
+import { parted, sideValue, there } from '../support/morning/side-values';
 
 // What happens when 35 people clock in at 7:00 on a database as small as production's
 // (werk-flow/werkflow-planning#1225). A measurement on a branch that never merges: it limits the
@@ -72,12 +66,20 @@ import { parted, sideValue, type Side } from '../support/morning/side-values';
  * The seed check proves the company, the limits and one person's journey before a full run is paid for.
  * `channels` measures only how many pages get their live channel (werk-flow/werkflow-planning#1286).
  */
-const scope = (): 'seed-check' | 'full' | 'channels' => 'channels';
+const scope = (): 'seed-check' | 'full' | 'channels' => 'full';
 const APP_PROCESSES = 4;
 /** People measured one after another in the pattern "alone", so a round holds more than one value. */
 const ALONE = 3;
 /** From the start of a pattern: with what stands around it, a round stays below the 240 s of a test. */
 const JOURNEY_LIMIT_MS = 120_000;
+/**
+ * More rounds of 35 within 5 s after the nine: each one without a miss lowers the chance that is left.
+ * A round that would begin later than this is left out, so that the machine is used for an hour at most.
+ */
+const MORE_BURSTS = 5;
+const MORE_UNTIL_MS = 35 * 60_000;
+/** Realtime counts timeouts for 30 s: the next round starts without those of a failed one. */
+const FORGOTTEN_MS = 33_000;
 /** People of the warm-up whose journey may go wrong before the replay itself counts as wrong. */
 const TOLERATED = 3;
 /** Start pages of Admin and Büro that stay open all along, each in a real browser. */
@@ -96,6 +98,7 @@ const state: {
   recording: Recording | null;
   since: string;
   counts: string;
+  startedAt: number;
   results: PatternResult[];
   /** Rounds that could not begin, with the reason. */
   notRun: string[];
@@ -109,6 +112,7 @@ const state: {
   recording: null,
   since: '',
   counts: '',
+  startedAt: nowMs(),
   results: [],
   notRun: [],
 };
@@ -162,8 +166,8 @@ async function startOver(world: TestWorld, people: readonly Person[]): Promise<v
   for (const person of people) await expireSession(person.cookies);
 }
 
-function journeyOf(world: TestWorld, person: Person, nextOrigin: () => string): Promise<Journey> {
-  return replayJourney({
+function journeyOf(world: TestWorld, person: Person, nextOrigin: () => string): Replay {
+  return startReplay({
     recording: present(state.recording, 'the recording'),
     from: present(state.field[0], 'the recorded person'),
     to: person,
@@ -205,28 +209,18 @@ async function clockedInOnce(world: TestWorld, people: readonly Person[]): Promi
   return { clockedIn: clockedIn ?? 0, openSessions: openSessions ?? 0 };
 }
 
-/** Everybody's journey, or why it gave no numbers: one person's trouble never costs the others'. */
-async function play(
+/** Everybody's journey and live channel: each person after their own offset, or one after another. */
+function play(
   world: TestWorld,
   people: readonly Person[],
   offsets: readonly number[] | 'one after another',
-): Promise<Side<Journey>[]> {
+): Promise<Crowd> {
   const nextOrigin = originPicker();
-  if (offsets !== 'one after another')
-    return Promise.all(
-      people.map((person, index) =>
-        sideValue(async () => {
-          await pace(offsets[index] ?? 0);
-          return journeyOf(world, person, nextOrigin);
-        }, JOURNEY_LIMIT_MS),
-      ),
-    );
-  const journeys: Side<Journey>[] = [];
-  for (const person of people)
-    journeys.push(
-      await sideValue(() => journeyOf(world, person, nextOrigin), JOURNEY_LIMIT_MS / people.length),
-    );
-  return journeys;
+  const start = (person: number): Replay =>
+    journeyOf(world, present(people[person], 'a person of the round'), nextOrigin);
+  return offsets === 'one after another'
+    ? playInTurn({ people: people.length, start, journeyLimitMs: JOURNEY_LIMIT_MS / people.length })
+    : playCrowd({ offsets, start, journeyLimitMs: JOURNEY_LIMIT_MS });
 }
 
 async function measure(world: TestWorld, round: number, pattern: Pattern): Promise<void> {
@@ -249,23 +243,26 @@ async function measure(world: TestWorld, round: number, pattern: Pattern): Promi
   const { quiet, stop } = prepared.value;
   officePages.begin();
   const startedAt = logInstant();
-  const journeys = await play(
+  const crowd = await play(
     world,
     people,
     pattern === 'alone' ? 'one after another' : arrivals(people.length, pattern === 'burst' ? 5_000 : 60_000),
   );
   await recordRound({
-    ...{ round, pattern, journeys, officePages, stop },
+    ...{ round, pattern, crowd, officePages, stop },
     users: people.map((person) => person.userId),
     jobs: jobsToday(),
     quietBefore: quiet,
     sessions: () => clockedInOnce(world, people),
-    lockWaits: async () => lockWaits(await databaseLog(startedAt)),
+    joins: joinStatements,
+    databaseLog: () => databaseLog(startedAt),
+    realtimeLog: () => realtimeLog(startedAt),
     keep: (result) => {
       if (!state.results.includes(result)) state.results.push(result);
       save();
     },
   });
+  if (crowd.channels.some(({ facts }) => facts.reasons.length > 0)) await pace(FORGOTTEN_MS);
 }
 
 test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNING', () => {
@@ -294,6 +291,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
 
   test('the company has 40 people with their own sign-ins', async ({ world }) => {
     requireBoatMachine();
+    state.startedAt = nowMs();
     // Before the seed: a run on another stack than the one it was cleared for proves nothing.
     note(`stack ${JSON.stringify(await stackVersions())}`);
     state.users = await createPeople(world, berlinDateAtOffset(-5 * 365 - 1));
@@ -359,8 +357,13 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
     const person = present(compared, 'the compared person');
     await startOver(world, [person]);
     since = logInstant();
-    const journey = await journeyOf(world, person, () => origin);
+    const alone = await playCrowd({
+      offsets: [0],
+      start: () => journeyOf(world, person, () => origin),
+      journeyLimitMs: 60_000,
+    });
     const replayRequests = await backendRequests(since, logInstant());
+    const journey = there(present(alone.journeys[0], 'the compared journey'));
     const difference = {
       browser: browserRequests.length,
       replay: replayRequests.length,
@@ -372,13 +375,15 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
     note(`browser and replay at the gateway ${JSON.stringify(difference, null, 1)}`);
     writeFileSync(
       evidencePath('morning-replay-check.json'),
-      JSON.stringify({ difference, journey }, null, 1),
+      JSON.stringify({ difference, journey, channels: alone.channels }, null, 1),
     );
     expect(failures(journey), 'every answer is the one the browser got').toEqual([]);
-    expect(journey.channelReadyMs).not.toBeNull();
+    expect(alone.channels[0]?.facts.readyMs, 'the live channel is there').toEqual(expect.any(Number));
     const differing = Math.abs(replayRequests.length - browserRequests.length);
+    // A restart of Realtime makes a page read everything once more; that is no fault of the replay.
+    const allowed = journey.catchUps === 1 ? 0.05 : 1;
     expect(differing, 'the app asks Supabase as often for both').toBeLessThanOrEqual(
-      Math.ceil(browserRequests.length * 0.05),
+      Math.ceil(browserRequests.length * allowed),
     );
   });
 
@@ -399,10 +404,12 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
     const officePages = present(state.officePages, 'the office pages');
     await officePages.finish();
     officePages.begin();
-    const journeys = parted(await play(world, people, arrivals(people.length, people.length * 1_500)));
+    const warmUp = await play(world, people, arrivals(people.length, people.length * 1_500));
+    const journeys = parted(warmUp.journeys);
     const failed = journeys.values.flatMap(failures);
     const wrong = journeys.values.filter(({ outcomes }) => outcomes.some((outcome) => outcome.wrong)).length;
-    note(`warm-up: ${JSON.stringify({ failed, wrong, broken: journeys.reasons })}`);
+    const channels = warmUp.channels.map(({ facts }) => facts);
+    note(`warm-up: ${JSON.stringify({ failed, wrong, broken: journeys.reasons, channels })}`);
     const sessions = await sideValue(() => clockedInOnce(world, people));
     const { quiet } = await officePages.finish();
     const jobs = jobsToday();
@@ -429,6 +436,17 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
       test(`round ${round + 1}, ${pattern}`, async ({ world }) => {
         requireBoatMachine();
         await measure(world, round + 1, pattern);
+      });
+
+  if (scope() === 'full')
+    for (let more = 1; more <= MORE_BURSTS; more += 1)
+      test(`round ${ROUNDS.length + more}, burst`, async ({ world }) => {
+        requireBoatMachine();
+        if (nowMs() - state.startedAt < MORE_UNTIL_MS) await measure(world, ROUNDS.length + more, 'burst');
+        else {
+          state.notRun.push(`round ${ROUNDS.length + more}, burst: the machine's hour would not hold it`);
+          save();
+        }
       });
 
   test('the numbers stand in the run', async ({}, testInfo) => {

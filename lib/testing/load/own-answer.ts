@@ -57,13 +57,17 @@ function clockOf(body: string): { isClockedIn: boolean; sessionId: string | null
   return clock.success ? clock.data.state : null;
 }
 
+/** `before`: answered before the tap; `after`: asked after the clock-in's answer; `during`: anything else. */
+export type ClockInTime = 'before' | 'during' | 'after';
+
 /**
  * What a clock state must say; null when both are right. Between the tap and the clock-in's answer
- * a read may still find the person clocked out, and so may one after a clock-in that failed.
+ * a read may still find the person clocked out, and so may one after a clock-in that failed. The
+ * start page's own reads may come before the tap or after it: a person does not wait for them.
  */
-export function expectedClock(step: StepId, recorded: boolean | null, clockInDone: boolean): boolean | null {
-  if (step === 'open') return false;
-  return !clockInDone || (step === 'clock-in' && recorded === false) ? null : true;
+export function expectedClock(step: StepId, recorded: boolean | null, time: ClockInTime): boolean | null {
+  if (time === 'before') return false;
+  return time === 'during' || (step === 'clock-in' && recorded === false) ? null : true;
 }
 
 /** The app's own words for a read or a page it could not finish, sent with status 200. */

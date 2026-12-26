@@ -7,6 +7,7 @@ import { expect } from '@playwright/test';
 import { z } from 'zod';
 
 import { machineReading, machineSpeed } from '../../../../lib/testing/boat/machine-speed';
+import type { PoolSample } from '../../../../lib/testing/load/join-verdict';
 import { requireEnv } from '../../../golden/support/env';
 import { pace } from './pace';
 
@@ -433,6 +434,8 @@ const SAMPLE = `select json_build_object(
   'longestWaitMs', (select coalesce(max(extract(epoch from clock_timestamp() - waitstart) * 1000), 0)::int from pg_locks where not granted),
   'dataApi', count(*) filter (where usename = 'authenticator'),
   'auth', count(*) filter (where usename = 'supabase_auth_admin'),
+  'live', count(*) filter (where application_name ilike 'realtime%'),
+  'livePoolJoinMs', (coalesce(max(extract(epoch from clock_timestamp() - xact_start)) filter (where application_name = 'realtime_subscription_manager_pub' and state <> 'idle'), 0) * 1000)::int,
   'livePool', count(*) filter (where application_name = 'realtime_subscription_manager_pub'),
   'livePoolBusy', count(*) filter (where application_name = 'realtime_subscription_manager_pub' and state <> 'idle'))
 from pg_stat_activity where pid <> pg_backend_pid();
@@ -445,6 +448,9 @@ type Sample = {
   longestWaitMs: number;
   dataApi: number;
   auth: number;
+  live: number;
+  /** The age of the oldest join that holds a connection. */
+  livePoolJoinMs: number;
   livePool: number;
   livePoolBusy: number;
 };
@@ -458,6 +464,7 @@ export async function watchMachine(appPids: readonly number[]) {
   const groups = await controlGroups();
   const probe = spawn('docker', psqlArguments('supabase_admin'), { stdio: ['pipe', 'pipe', 'ignore'] });
   const samples: Sample[] = [];
+  const pool: PoolSample[] = [];
   let buffer = '';
   let asked = 0;
   let answered = 0;
@@ -469,7 +476,9 @@ export async function watchMachine(appPids: readonly number[]) {
       if (!line.startsWith('{')) continue;
       answered += 1;
       const sample: unknown = JSON.parse(line);
-      if (isSample(sample)) samples.push(sample);
+      if (!isSample(sample)) continue;
+      samples.push(sample);
+      pool.push({ at: Date.now(), connections: sample.livePool, busy: sample.livePoolBusy });
     }
   });
   await psql('select extensions.pg_stat_statements_reset();', 'supabase_admin');
@@ -570,6 +579,9 @@ export async function watchMachine(appPids: readonly number[]) {
         authConnections: Math.max(0, ...samples.map((sample) => sample.auth)),
         livePoolConnections: Math.max(0, ...samples.map((sample) => sample.livePool)),
         livePoolBusy: Math.max(0, ...samples.map((sample) => sample.livePoolBusy)),
+        livePoolJoinMs: Math.max(0, ...samples.map((sample) => sample.livePoolJoinMs)),
+        realtimeConnections: Math.max(0, ...samples.map((sample) => sample.live)),
+        livePool: pool,
         active: Math.max(0, ...samples.map((sample) => sample.active)),
         waitingForLock: Math.max(0, ...samples.map((sample) => sample.waiting)),
         longestSampledWaitMs: Math.max(0, ...samples.map((sample) => sample.longestWaitMs)),

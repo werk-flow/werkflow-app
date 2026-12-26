@@ -20,11 +20,11 @@ import { arrivals } from '../../../../lib/testing/load/replay-plan';
 import { openChannelPage, type ChannelPage } from './channel-page';
 import type { MachineReport } from './machine';
 import { logInstant, nowMs, pace } from './pace';
-import { sideValue, type Side } from './side-values';
+import { sideValue, there, type Side } from './side-values';
 
 // One group of pages that open their live channel together, from the first page to a quiet Realtime.
 
-type JoinStatements = {
+export type JoinStatements = {
   calls: number;
   meanMs: number | null;
   maxMs: number | null;
@@ -73,11 +73,6 @@ const becomesTrue = (state: () => boolean | Promise<boolean>, limitMs: number): 
 
 /** A log that could not be read must not cost the delays. */
 const logged = (side: Side<string[]>): string[] => ('value' in side ? side.value : []);
-
-function there<Value>(side: Side<Value>): Value {
-  if ('missing' in side) throw new Error(side.missing);
-  return side.value;
-}
 
 /** Makes both changes and waits until every page confirmed at the time has them, or the limit. */
 async function makeChanges(

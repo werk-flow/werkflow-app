@@ -5,8 +5,7 @@ import { createHash } from 'node:crypto';
 // how a recorded request becomes another person's, and what the durations say.
 
 /** What a field worker does: opens the app, clocks in, opens the day's first job. */
-export const STEPS = ['open', 'clock-in', 'job'] as const;
-export type StepId = (typeof STEPS)[number];
+export type StepId = 'open' | 'clock-in' | 'job';
 
 /** One request of the recorded browser journey; times are milliseconds on the recording's clock. */
 export type RecordedRequest = {
@@ -29,8 +28,11 @@ export type RecordedRequest = {
 /** The live channel of the page, which reads again once it is ready. */
 type RecordedChannel = { openedAt: number; readyAt: number };
 
+/** The reads the clock button waits for: the page itself, then the person's clock state. */
+const CLOCK_READS = new Set(['GET /dashboard', 'GET /api/time-tracking-state?kind=clock']);
+
 /** What a request waited for. */
-export type Cause =
+type Cause =
   | { kind: 'step' }
   | { kind: 'ready' }
   | { kind: 'head'; request: number }
@@ -67,27 +69,47 @@ function triggerOf(
 }
 
 export type ReplayPlan = {
-  requests: (RecordedRequest & { trigger: Trigger })[];
+  /** `catchUp`: what the page reads again each time its live channel is confirmed or lost. */
+  requests: (RecordedRequest & { trigger: Trigger; catchUp: boolean })[];
   channel: Trigger;
+  /** The clock button can be tapped. */
+  clockButton: Trigger;
 };
+
+/** Whether a request goes back to the channel's confirmation, itself or through what it waited for. */
+function isCatchUp(triggers: readonly Trigger[], index: number): boolean {
+  const cause = triggers[index]?.cause;
+  if (!cause || cause.kind === 'step') return false;
+  return cause.kind === 'ready' || isCatchUp(triggers, cause.request);
+}
 
 export function planReplay(input: {
   requests: readonly RecordedRequest[];
   stepStartedAt: Record<StepId, number>;
   channel: RecordedChannel;
+  buttonAt: number;
 }): ReplayPlan {
-  const { requests, stepStartedAt, channel } = input;
+  const { requests, stepStartedAt, channel, buttonAt } = input;
+  const triggers = requests.map((request) =>
+    triggerOf(request.startedAt, request.step, stepStartedAt[request.step], requests, channel.readyAt),
+  );
+  const button = triggerOf(
+    buttonAt,
+    'open',
+    stepStartedAt.open,
+    // Another read that ended just before the button came is no reason for it.
+    requests.map((request) =>
+      CLOCK_READS.has(request.shape) ? request : { ...request, respondedAt: null, endedAt: Infinity },
+    ),
+    null,
+  );
   return {
-    requests: requests.map((request) => ({
+    requests: requests.map((request, index) => ({
       ...request,
-      trigger: triggerOf(
-        request.startedAt,
-        request.step,
-        stepStartedAt[request.step],
-        requests,
-        channel.readyAt,
-      ),
+      trigger: triggers[index] ?? { cause: { kind: 'step' }, gapMs: 0 },
+      catchUp: isCatchUp(triggers, index),
     })),
+    clockButton: button,
     // The page opens its channel in the first step, before anything can wait for it.
     channel: triggerOf(channel.openedAt, 'open', stepStartedAt.open, requests, null),
   };

@@ -65,6 +65,7 @@ test('a request waits for the last arrival before it, and never for one that sta
     ],
     stepStartedAt: { open: 90, 'clock-in': 880, job: 2_000 },
     channel: { openedAt: 260, readyAt: 500 },
+    buttonAt: 330,
   });
   expect(plan.requests.map((entry) => entry.trigger)).toEqual([
     { cause: { kind: 'step' }, gapMs: 10 },
@@ -75,6 +76,24 @@ test('a request waits for the last arrival before it, and never for one that sta
     { cause: { kind: 'step' }, gapMs: 20 },
   ]);
   expect(plan.channel).toEqual({ cause: { kind: 'end', request: 2 }, gapMs: 10 });
+  expect(plan.clockButton).toEqual({ cause: { kind: 'end', request: 0 }, gapMs: 30 });
+});
+
+test('what follows the confirmation is the catch-up, and only a clock read brings the clock button', () => {
+  const plan = planReplay({
+    requests: [
+      request(100, 150, 200),
+      { ...request(210, 280, 290), shape: 'GET /api/other' },
+      request(505, 510, 520),
+      request(530, 540, 550),
+      request(910, 950, 990, 'clock-in'),
+    ],
+    stepStartedAt: { open: 90, 'clock-in': 900, job: 2_000 },
+    channel: { openedAt: 260, readyAt: 500 },
+    buttonAt: 300,
+  });
+  expect(plan.requests.map(({ catchUp }) => catchUp)).toEqual([false, false, true, true, false]);
+  expect(plan.clockButton).toEqual({ cause: { kind: 'end', request: 0 }, gapMs: 100 });
 });
 
 test("a person's request carries only their own ids, a new operation and the matching _rsc", () => {
