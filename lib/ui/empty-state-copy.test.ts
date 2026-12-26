@@ -98,7 +98,7 @@ const REVIEWED_SENTENCES: Readonly<Record<string, string>> = {
     'a field value placeholder',
   'components/inventar/job-material-item-picker.tsx: Noch keinem Lager zugeordnet':
     'a fact inside one picker option',
-  'components/kalender/calendar-filters.tsx: Keine auswählen': 'a button label',
+  'components/kalender/calendar-view-tabs.tsx: Keine auswählen': 'a button label',
   'components/kalender/dispatch-panel-batch.tsx: Keine Konflikte, Bestätigungen oder Zusagen betroffen.':
     'a fact inside the batch preview list',
   'components/kalender/dispatch-panel-occurrences.tsx: Keine Personen zugewiesen – zuerst im Kalender zuweisen.':

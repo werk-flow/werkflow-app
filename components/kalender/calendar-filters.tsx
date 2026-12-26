@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SearchInput } from '@/components/ui/search-input';
-import { MemberFilterLabel } from './calendar-view-tabs';
+import { MemberFilterLabel, MemberSelectionActions } from './calendar-view-tabs';
 import { memberDisplayName, type CalendarMember } from './members';
 
 export const layerClass = 'flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:min-h-0';
@@ -111,18 +111,6 @@ export function CalendarLayers({
         <Checkbox checked={showWorkingHours} onCheckedChange={(v) => onShowWorkingHoursChange(v === true)} />
         Arbeitszeiten
       </label>
-    </div>
-  );
-}
-function MemberSelectionActions({ onChange }: { onChange: MemberFilterProps['onSelectedMemberIdsChange'] }) {
-  return (
-    <div className="flex gap-2">
-      <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={() => onChange(null)}>
-        Alle auswählen
-      </Button>
-      <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={() => onChange([])}>
-        Keine auswählen
-      </Button>
     </div>
   );
 }
