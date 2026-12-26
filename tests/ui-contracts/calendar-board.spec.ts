@@ -366,6 +366,36 @@ test('the loading week has the head, the columns and the row heights of the boar
   }
 });
 
+test('a sticky name cannot receive a drop on the day hidden behind it', async ({ page }) => {
+  await boardScroller(page).evaluate((element) => {
+    element.style.width = '600px';
+    element.scrollLeft = 290;
+  });
+  const name = page.getByRole('rowheader', { name: /Bea Zwei/ });
+  await dragPointer(page, card(page, 'Zweiter Besuch'), name, {
+    beforeRelease: async () => {
+      await expect(isDragging(page)).toHaveCount(1);
+      await expect(boardHighlight(page)).toBeHidden();
+    },
+  });
+  expect(await writeCount(page)).toBe(0);
+});
+
+test('a week reveals today even when the previous view left a scroll offset', async ({ page }) => {
+  await page.getByRole('button', { name: 'Vier Wochen', exact: true }).click();
+  const scroller = boardScroller(page);
+  await scroller.evaluate((element) => {
+    element.style.width = '600px';
+    element.scrollLeft = 300;
+  });
+  await expect(scroller).toHaveJSProperty('scrollLeft', 300);
+  await page.getByRole('button', { name: 'Eine Woche', exact: true }).click();
+  const corner = await page.getByRole('columnheader', { name: 'Mitarbeiter' }).boundingBox();
+  const today = await boardHead(page, '2026-09-08').boundingBox();
+  if (!corner || !today) throw new Error('Missing week header');
+  expect(today.x).toBeGreaterThanOrEqual(corner.x + corner.width);
+});
+
 test('a narrow week opens on today and leaves a manual scroll alone', async ({ page }) => {
   const toggle = page.getByRole('button', { name: 'Telefonansicht' });
   await toggle.click();

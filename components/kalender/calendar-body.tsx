@@ -138,6 +138,12 @@ export function CalendarBody({
   );
 }
 
+/** A jump to today can reveal a hidden weekend, even before the first read finishes. */
+function boardWeekAnchor(viewState: CalendarViewState, todayIso: string) {
+  const anchorIso = toLocalDateString(viewState.currentDate);
+  return { anchorIso, revealToday: !!viewState.todayJump && anchorIso === todayIso };
+}
+
 /** The view's frame with the dates and the density it will have. */
 function LoadingSurface({
   viewState,
@@ -145,13 +151,16 @@ function LoadingSurface({
   isAdminOrManager,
 }: Pick<CalendarSurfaceProps, 'viewState' | 'todayIso' | 'isAdminOrManager'>): React.JSX.Element {
   const { horizonWeeks, hideWeekends, density } = viewState.preferences;
-  const anchorIso = toLocalDateString(viewState.currentDate);
   return (
     <KalenderContentSkeleton
       view={viewState.view}
       isAdminOrManager={isAdminOrManager}
       density={density}
-      columns={boardColumns({ anchorIso, horizonWeeks, hideWeekends, todayIso })}
+      columns={
+        viewState.view === 'week'
+          ? boardColumns({ ...boardWeekAnchor(viewState, todayIso), horizonWeeks, hideWeekends, todayIso })
+          : undefined
+      }
     />
   );
 }
@@ -205,9 +214,8 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
     return (
       <Plantafel
         {...everyView}
-        anchorIso={toLocalDateString(currentDate)}
+        {...boardWeekAnchor(viewState, props.todayIso)}
         preferences={preferences}
-        revealToday={!!viewState.todayJump && toLocalDateString(currentDate) === props.todayIso}
         showActualTime={viewScope.showActualTime}
         board={board}
         entries={entries}

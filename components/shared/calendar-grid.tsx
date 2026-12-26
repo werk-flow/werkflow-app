@@ -67,10 +67,9 @@ export function CalendarGrid({
 // mounted week must never take the user back to today after a manual scroll.
 function revealWeekDay(column: HTMLDivElement | null): void {
   const viewport = column?.closest<HTMLElement>('[data-calendar-scroll-container], [data-loading-week]');
-  if (!column || !viewport || viewport.scrollLeft) return;
-  const overflow =
-    column.getBoundingClientRect().right - viewport.getBoundingClientRect().left - viewport.clientWidth;
-  if (overflow > 0) viewport.scrollLeft = Math.ceil(overflow);
+  if (!column || !viewport) return;
+  // The day timeline shares this viewport. Start from the header's own coordinates.
+  viewport.scrollLeft = Math.max(0, column.offsetLeft + column.offsetWidth - viewport.clientWidth);
 }
 
 // Today's frame is one rounded box over the head and the rows. The head
@@ -106,6 +105,7 @@ export const CalendarGridHead = memo(function CalendarGridHead({
     >
       <div
         role="columnheader"
+        data-board-corner=""
         className={cn(
           'sticky left-0 border-b border-calendar-grid bg-background p-2 text-center',
           CALENDAR_LAYER_CLASS.sticky,

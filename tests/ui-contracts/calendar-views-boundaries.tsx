@@ -502,8 +502,8 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       <button type="button" onClick={() => setLoading(!loading)}>
         Ladeansicht
       </button>
-      <button type="button" onClick={() => setHorizonWeeks(4)}>
-        Vier Wochen
+      <button type="button" onClick={() => setHorizonWeeks(horizonWeeks === 1 ? 4 : 1)}>
+        {horizonWeeks === 1 ? 'Vier Wochen' : 'Eine Woche'}
       </button>
       <button type="button" onClick={() => setSearch('Prüfauftrag')}>
         Nach Prüfauftrag suchen
