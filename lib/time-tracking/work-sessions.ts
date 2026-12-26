@@ -1,7 +1,11 @@
 import type { BreakSession, TimeEntry, WorkSession } from './types';
 import { formatBerlinLocalDate, isSameLocalDay } from '@werkflow/domain/berlin';
 import { entryBusinessDate } from './closed-period-dates';
-import { getEffectiveTimeEntries, isBreakEndFollowedByClockIn } from '@werkflow/domain/time-entries';
+import {
+  getEffectiveTimeEntries,
+  goesOnAsBreak,
+  isBreakEndFollowedByClockIn,
+} from '@werkflow/domain/time-entries';
 
 // Work and break sessions paired from a person's entries, for the calendar,
 // the clock and the week totals; validation.ts checks new entries against them.
@@ -65,17 +69,13 @@ function closesOnStartDay(start: TimeEntry, end: TimeEntry): boolean {
   return entryBusinessDate(start) === entryBusinessDate(end);
 }
 
-/**
- * Whether the entry at `index` runs on as a break: a clock-in or break end that carries the activity
- * "break" is break up to the next entry of its day, as the Zeitkonto counts it. Corrections store
- * such time without a break start.
- */
+/** Whether the entry at `index` is break (`goesOnAsBreak`) up to the next entry of its day, as the Zeitkonto counts it. */
 function runsOnAsBreak(entries: readonly TimeEntry[], index: number): boolean {
   const [entry, next] = [entries[index], entries[index + 1]];
   return (
-    entry?.activityKind === 'break' &&
-    (entry.entryType === 'clock_in' || entry.entryType === 'break_end') &&
+    entry !== undefined &&
     next !== undefined &&
+    goesOnAsBreak(entry) &&
     Date.parse(entry.timestamp) < Date.parse(next.timestamp) &&
     closesOnStartDay(entry, next)
   );

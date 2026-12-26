@@ -60,15 +60,16 @@ export function useRemainingCharacters(value: unknown, maxLength: number | undef
   useEffect(() => () => setRemaining?.(null), [setRemaining]);
 }
 
-/** Frame shared by editable controls in the form layout. */
+/** Frame shared by editable controls in the form layout. An invalid one is red at its edge and just inside it. */
 export function formControlClass(
   disabled: boolean | undefined,
   invalid: React.AriaAttributes['aria-invalid'],
 ) {
+  const wrong = invalid === true || invalid === 'true';
   return cn(
     'bg-card px-2.5 md:text-action',
-    disabled ? 'border-border bg-muted text-muted-foreground' : 'hover:border-muted-foreground',
-    (invalid === true || invalid === 'true') && 'ring-1 ring-inset ring-destructive',
+    disabled ? 'border-border bg-muted text-muted-foreground' : !wrong && 'hover:border-muted-foreground',
+    wrong && 'border-destructive ring-1 ring-inset ring-destructive',
   );
 }
 
@@ -188,7 +189,7 @@ export function Field({
         )}
         {remaining !== null && (
           <p id={remainingId} className={cn(helpClass, 'tabular-nums')}>
-            {remaining === 1 ? 'Noch 1 Zeichen' : `Noch ${remaining} Zeichen`}
+            {remaining > 0 ? `Noch ${remaining} Zeichen` : 'Zeichenlimit erreicht'}
           </p>
         )}
         <ErrorText id={errorId} field={form}>

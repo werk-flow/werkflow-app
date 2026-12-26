@@ -13,7 +13,6 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import {
   assessJobPlan,
   assessJobTeamChange,
-  assessNewJobPlan,
   type JobVisitAssessment,
 } from '@/lib/planning/job-team-assessment';
 import {
@@ -53,7 +52,7 @@ import type { JobVisitPlan } from './visit-schedule';
 import { logError } from '@/lib/logging';
 import { CUSTOMER_REFERENCE_REFUSALS, jobPlanWriteFailure } from './write-refusals';
 import { prepareJobUpdate } from './update-preparation';
-import { JOB_CREATION_REFUSALS, prepareJobCreation } from './creation';
+import { assessNewJob, JOB_CREATION_REFUSALS } from './creation';
 import {
   createJobInputSchema,
   jobNumberLookupSchema,
@@ -174,27 +173,17 @@ export async function createJob(rawInput: CreateJobInput): Promise<CreateJobResu
     }
 
     const admin = createSupabaseAdminClient();
-    // The calendar's capacity check of the visit the new job plans with its people runs beside the
-    // qualification check, which speaks first: its refusal does not wait for this answer or its failure.
-    const planCheck = assessNewJobPlan({ admin, orgId, job: input });
-    planCheck.catch((error: unknown) => logError('createJob: capacity check failed:', error));
-    const prepared = await prepareJobCreation(
-      { admin, orgId, actorId: userId },
-      input,
-      input.jobNumber ?? '',
-    );
-    if (!prepared.success) return prepared;
-    const plan = await planCheck;
-    if (!plan.success) return plan;
+    const assessed = await assessNewJob({ admin, orgId, actorId: userId }, input);
+    if (!assessed.success) return assessed;
 
     // One transaction: the job, its assignments, its work template and its visit's assessment, or nothing.
     const { data, error } = await admin.rpc(
       'create_job_with_visit_assessment',
       rpcArgs('create_job_with_visit_assessment', {
-        ...prepared.arguments,
+        ...assessed.arguments,
         p_organization_id: orgId,
         p_actor_id: userId,
-        p_visit_assessment: plan.planAssessment,
+        p_visit_assessment: assessed.planAssessment,
       }),
     );
     if (error)
@@ -367,7 +356,7 @@ export async function updateJobAssignments(
     const context = { admin, orgId, actorId: userId };
     // The capacity check of the calendar: a person added here reaches the
     // job's unstarted visit, so a conflict there needs a confirmed reason. As in
-    // createJob, it runs beside the qualification check, which speaks first.
+    // assessNewJob, it runs beside the qualification check, which speaks first.
     const teamCheck = assessJobTeamChange({
       admin,
       orgId,

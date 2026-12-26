@@ -177,8 +177,8 @@ describe('„Vorgemerkte Zeit“', () => {
             return { start, end: cursor, minutes: draw.minutes, submission: draw.submission };
           });
           const factsOf = (time: { start: number; end: number }): PendingSubmissionFact[] => [
-            { entryType: 'clock_in', timestamp: new Date(time.start).toISOString() },
-            { entryType: 'clock_out', timestamp: new Date(time.end).toISOString() },
+            { entryType: 'clock_in', timestamp: new Date(time.start).toISOString(), activityKind: null },
+            { entryType: 'clock_out', timestamp: new Date(time.end).toISOString(), activityKind: null },
           ];
           const accepted = times.filter((time) => time.submission < 0);
           const submitted = times.filter((time) => time.submission >= 0);

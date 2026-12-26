@@ -164,7 +164,7 @@ export const auftraegeFinden = defineTool({
             nummer: recordText(project.projectNumber),
             titel: recordText(project.name),
             status: UNIFIED_STATUS_LABELS[getEntryUnifiedStatus({ type: 'project', project, childJobs: [] })],
-            auftraege: entry.jobCount,
+            auftraege: project.jobCount,
             kunde: customer(project.clientId),
             beginn: project.plannedStartDate,
             ende: project.plannedEndDate,
