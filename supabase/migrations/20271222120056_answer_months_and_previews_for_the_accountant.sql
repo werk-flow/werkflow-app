@@ -232,15 +232,16 @@ grant execute on function app_private.accounting_export_review(public.accounting
   to service_role;
 
 -- What a planned replacement changes against the batch it replaces: per document each booking that differs, before and
--- after, null where there is none; the name and address of a customer or supplier in both; and the settings that the
--- file carries. is_changed is false when the accountant would get the same file again.
+-- after; the name and address of a customer or supplier; and the settings that the file carries. A side is null where
+-- its batch has none. is_changed is false when the accountant would get the same file again.
 create function app_private.accounting_export_changes(
   p_plan public.accounting_exports, p_lines app_private.accounting_export_line[]
 )
 returns jsonb language sql stable security invoker set search_path = '' as $$
   with bookings as (
     select line.source_id, line.is_reversal, line.purpose, line.tax_category, line.tax_rate_basis_points,
-      min(line.document_number) as document_number, min(line.document_date) as document_date,
+      coalesce(min(line.document_number) filter (where line.is_new), min(line.document_number)) as document_number,
+      min(line.document_date) as document_date,
       (jsonb_agg(booked) filter (where not line.is_new)) -> 0 as before,
       (jsonb_agg(booked) filter (where line.is_new)) -> 0 as after
     from (
@@ -248,8 +249,10 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       from app_private.accounting_export_item_lines(p_plan.organization_id, p_plan.replaces_export_id) item
       union all select true, given.* from unnest(p_lines) given
     ) line
-    cross join lateral jsonb_build_object('account_number', line.account_number, 'contra_account_number',
-      line.contra_account_number, 'tax_key', line.tax_key, 'side', line.side, 'amount_cents', line.amount_cents) booked
+    -- A payment takes the number of its supplier invoice, which a correction can change.
+    cross join lateral jsonb_build_object('document_number', line.document_number, 'document_date', line.document_date,
+      'account_number', line.account_number, 'contra_account_number', line.contra_account_number, 'tax_key', line.tax_key,
+      'side', line.side, 'amount_cents', line.amount_cents) booked
     group by line.source_id, line.is_reversal, line.purpose, line.tax_category, line.tax_rate_basis_points
   ), documents as (
     select min(b.document_date) as document_date, min(b.document_number) as document_number,
@@ -290,7 +293,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
         from documents d where d.is_changed) as documents,
       (select coalesce(jsonb_agg(jsonb_build_object('holder_id', p.holder_id, 'before', p.before, 'after', p.after)
           order by p.holder_id), '[]')
-        from partners p where p.before <> p.after) as partners,
+        from partners p where p.before is distinct from p.after) as partners,
       (select coalesce(jsonb_object_agg(s.key, jsonb_build_object('before', s.before, 'after', s.after)), '{}')
         from settings s where s.before is distinct from s.after) as settings
   )
@@ -465,8 +468,8 @@ begin
     'partners', (select jsonb_agg(p order by p.account_number) from public.accounting_export_partners p
       where p.export_id = e.id and p.organization_id = p_organization_id),
     'events', (select jsonb_agg(to_jsonb(event) || jsonb_build_object('actor_name',
-        nullif(btrim(concat_ws(' ', actor.first_name, actor.last_name)), '')) order by event.created_at)
-      from public.accounting_export_events event left join public.profiles actor on actor.id = event.actor_id
+        app_private.person_name(event.actor_id)) order by event.created_at)
+      from public.accounting_export_events event
       where event.export_id = e.id and event.organization_id = p_organization_id)
   ) into v_detail
   from public.accounting_exports e where e.id = p_export_id and e.organization_id = p_organization_id;
@@ -477,7 +480,7 @@ end $$;
 -- The answer of list_accounting_months. One run of accounting_export_lines from the first day to the last ended month
 -- finds every document without a batch, so an open month is one that a close would fill, and a document of 0 € opens
 -- none. Only the newest three open months get a preview of their own, which counts what is to be cleared. A document
--- without a date belongs to no month.
+-- without a date belongs to no month and has no row, but it stands in the preview of each month and stops it.
 create function app_private.accounting_months(p_organization_id uuid, p_before date, p_limit integer)
 returns jsonb language plpgsql stable security invoker set search_path = '' as $$
 declare
@@ -545,9 +548,9 @@ grant execute on function app_private.accounting_months(uuid, date, integer) to 
 
 -- The months of the handover to the accountant, the newest first: rows of state open for an ended month with a document
 -- in no batch, and one row per batch, a replaced one too, with its state and since when. document_count and sum_cents
--- are those of the preview or of the batch. finding_count is how many causes stop an open month, null where it is not
--- counted. A page holds p_limit months whole; p_before is the next_before of the page before it, which is null at the
--- end. Refusals: not_authorized, invalid_input.
+-- are those of the batch, or of the preview without documents that have no date. finding_count is how many causes stop
+-- an open month, null where it is not counted. A page holds p_limit months whole; p_before is the next_before of the
+-- page before it, which is null at the end. Refusals: not_authorized, invalid_input.
 create function app_private.list_accounting_months(
   p_actor_id uuid, p_organization_id uuid, p_before date default null, p_limit integer default 24
 )

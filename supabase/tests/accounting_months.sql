@@ -238,8 +238,8 @@ declare
   first constant uuid := (select id from public.accounting_exports where organization_id = pg_temp.id(10));
   deposit constant jsonb := jsonb_build_object('source_id', pg_temp.id(104), 'is_reversal', false, 'document_number', 'RE-104',
     'bookings', '[{"purpose":"deposit","tax_category":"S","tax_rate_basis_points":1900,
-      "before":{"account_number":"10002","contra_account_number":"1718","tax_key":null,"side":"debit","amount_cents":11900},
-      "after":{"account_number":"10002","contra_account_number":"1719","tax_key":null,"side":"debit","amount_cents":11900}}]'::jsonb);
+      "before":{"document_number":"RE-104","document_date":"2026-01-08","account_number":"10002","contra_account_number":"1718","tax_key":null,"side":"debit","amount_cents":11900},
+      "after":{"document_number":"RE-104","document_date":"2026-01-08","account_number":"10002","contra_account_number":"1719","tax_key":null,"side":"debit","amount_cents":11900}}]'::jsonb);
 begin
   perform app_private.record_accounting_export_state(pg_temp.id(2), pg_temp.id(10), first, gen_random_uuid(), 'rejected', 'Konto falsch');
   perform pg_temp.expect('the late invoice beside the rejected batch', pg_temp.short(pg_temp.months()),

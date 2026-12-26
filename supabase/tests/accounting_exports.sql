@@ -116,6 +116,17 @@ create function pg_temp.problems(replaces uuid default null, splits jsonb defaul
   cross join jsonb_array_elements(shown -> 'findings') finding
   cross join jsonb_array_elements(finding -> 'documents') document;
 $$;
+-- What a replacement of this batch changes: "is_changed document: number to number, partners that stand on one side".
+create function pg_temp.changes(batch uuid) returns text language sql as $$
+  select concat_ws(', ', concat_ws(' ', shown #>> '{changes,is_changed}', (
+      select string_agg(format('%s: %s to %s', document ->> 'document_number', document #>> '{bookings,0,before,document_number}',
+        document #>> '{bookings,0,after,document_number}'), ' ') from jsonb_array_elements(shown #> '{changes,documents}') document)), (
+      select string_agg(side, ', ' order by side desc) from jsonb_array_elements(shown #> '{changes,partners}') partner
+      cross join lateral (select case when partner -> 'after' = 'null' then 'only before'
+        when partner -> 'before' = 'null' then 'only after' else 'both' end as side) stands))
+  from app_private.preview_accounting_export('10670000-0000-4000-8000-000000000002',
+    '10670000-0000-4000-8000-000000000010', pg_temp.month_start(), pg_temp.month_end(), batch) shown;
+$$;
 create function pg_temp.batch(batch uuid) returns jsonb language sql as $$
   select public.get_accounting_export('10670000-0000-4000-8000-000000000002', '10670000-0000-4000-8000-000000000010', batch);
 $$;
@@ -661,6 +672,18 @@ begin
   replaced := pg_temp.close();
   perform pg_temp.expect('Skonto without supplier invoices', pg_temp.bookings(replaced, 'supplier_payment'), '70010 3736 debit 238');
   perform pg_temp.expect('no supplier invoice', pg_temp.bookings(replaced, 'supplier_invoice'), null);
+
+  -- A replacement names what only the number of the invoice, or only the supplier behind an account, changed.
+  perform pg_temp.mark(replaced, 'rejected', 'Belegnummer falsch');
+  perform pg_temp.expect('nothing changed yet', pg_temp.changes(replaced), 'false');
+  perform pg_temp.correct(invoice, 207, 10000, '{"invoice_number":"R-208"}');
+  perform pg_temp.expect('another number', pg_temp.changes(replaced), 'true R-208: R-207 to R-208');
+  perform pg_temp.partner(null, pg_temp.id(30), (select version from public.accounting_partner_accounts
+    where supplier_id = pg_temp.id(30)), '{"account_number":"70099","holder_kind":"company"}');
+  perform pg_temp.partner(null, pg_temp.id(31), (select version from public.accounting_partner_accounts
+    where supplier_id = pg_temp.id(31)), '{"account_number":"70010","holder_kind":"company"}');
+  perform pg_temp.correct(invoice, 207, 10000, jsonb_build_object('supplier_id', pg_temp.id(31)));
+  perform pg_temp.expect('another supplier on the same account', pg_temp.changes(replaced), 'true, only before, only after');
 end $$;
 
 -- Another role and another organization reach nothing.
