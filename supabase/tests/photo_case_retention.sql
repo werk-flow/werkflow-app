@@ -385,6 +385,36 @@ select pg_temp.expect('how long an uploaded original waits', (
   where queued.storage_path like '12840000-0000-4000-8000-000000000010/%staging/%'
 ), 'a/staging/fotos/a.jpg 8, staging/a.jpg 8, staging/fotos/a.jpg 2, staging/fotos/b.jpg 1');
 
+-- A phone repeats its upload after the purge claimed the original and before the purge completes it: the entry stays,
+-- because the phone may store the original again. Once it is due again, the purge takes it and completes it.
+do $$
+declare
+  v_original constant text := '12840000-0000-4000-8000-000000000010/staging/fotos/b.jpg';
+  v_claimed uuid[];
+begin
+  update public.storage_purge_queue set purge_after = now() where storage_path = v_original;
+  select array_agg(claimed.id) into v_claimed from public.claim_storage_purge(100000) claimed
+  where claimed.storage_path = v_original;
+  perform pg_temp.expect('the purge claims the due original', cardinality(v_claimed), 1);
+  perform public.queue_storage_purge('12840000-0000-4000-8000-000000000010', array[v_original]);
+  perform public.complete_storage_purge(v_claimed);
+  perform pg_temp.expect('an original queued again after the claim', (
+    select queued.purge_after from public.storage_purge_queue queued where queued.storage_path = v_original
+  ), now() + interval '1 day');
+
+  update public.storage_purge_queue set purge_after = now(), last_attempt_at = now() - interval '1 day'
+  where storage_path = v_original;
+  select array_agg(claimed.id) into v_claimed from public.claim_storage_purge(100000) claimed
+  where claimed.storage_path = v_original;
+  perform pg_temp.expect('the purge claims it again a day later', cardinality(v_claimed), 1);
+  perform public.complete_storage_purge(v_claimed);
+  perform pg_temp.expect('the completed original left the queue', (
+    select count(*) from public.storage_purge_queue
+    where organization_id = '12840000-0000-4000-8000-000000000010' and storage_path = v_original
+  ), 0::bigint);
+end;
+$$;
+
 -- Deleting an organization takes its cases along, and each of their files waits for the purge.
 select public.delete_organization_with_files('12840000-0000-4000-8000-000000000011', '12840000-0000-4000-8000-000000000002',
   'Haustechnik ohne Freigabe GmbH', '{}');

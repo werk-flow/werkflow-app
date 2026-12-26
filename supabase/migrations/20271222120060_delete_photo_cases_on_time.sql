@@ -5,12 +5,13 @@
 --    no release: a case of an organization whose release ended has the same periods.
 -- 2. app_private.erase_photo_case holds what delete_photo_case did under its locks, so the office and the job delete
 --    alike and photo_case_deletion_blocker keeps a case from both.
--- 3. queue_storage_purge keeps the original a customer's phone uploaded for one day instead of eight.
+-- 3. queue_storage_purge keeps the original a customer's phone uploaded for one day instead of eight. A phone that
+--    repeats its upload a day later can so meet the purge, and complete_storage_purge keeps what was queued again.
 -- 4. A Wiedervorlage locks the Anfrage it names. No foreign key does that for it, so a deletion at the same moment
 --    could not see it and left it without its Anfrage. That closes the same gap in the office's deletion.
 --
--- Expand-only: new functions; delete_photo_case, queue_storage_purge and validate_client_follow_up_org keep their
--- signatures.
+-- Expand-only: new functions; delete_photo_case, queue_storage_purge, complete_storage_purge and
+-- validate_client_follow_up_org keep their signatures.
 --
 -- Prevention: Tier 1 (one rule, one transaction and the grants), Tier 2 supabase/tests/photo_case_retention.sql and
 -- supabase/tests/photo_case_retention_concurrency.sql.
@@ -38,6 +39,20 @@ as $$
         then least(queued.purge_after, greatest(excluded.purge_after, queued.writes_end_at))
       else greatest(queued.purge_after, excluded.purge_after)
     end;
+$$;
+
+-- As in 20261118090001_export_the_whole_organization.sql, and an entry whose date moved after the purge claimed it
+-- stays: whoever queued it again may store the object again, and nothing else would name it.
+create or replace function public.complete_storage_purge(p_ids uuid[])
+returns void
+language sql
+security invoker
+set search_path to ''
+as $$
+  delete from public.storage_purge_queue queued
+  where queued.id = any(p_ids)
+    and queued.purge_after <= now()
+    and (queued.writes_end_at is null or queued.writes_end_at <= now());
 $$;
 
 -- As in 20260830210609_integrate_p1_20_maintenance_owners.sql, and the Anfrage stays locked until the Wiedervorlage is
