@@ -13,6 +13,7 @@ import { StatusPill } from '@/components/ui/badge';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 import {
   countProjectJobs,
+  projectStatusByJobs,
   type DerivedProjectStatus,
   type Job,
   type Project,
@@ -86,8 +87,8 @@ function jobsOf({ jobs }: Case): Job[] {
   }));
 }
 
-/** The project as a list that holds its jobs shows it. */
-function shownProject(example: Case): ProjectWithDetails {
+/** The project as a list shows it: the server counted all its jobs, the list holds `listed`. */
+function shownProject(example: Case, listed = jobsOf(example)): ProjectWithDetails {
   const project: ProjectWithDetails = {
     ...shared,
     id: 'project-1',
@@ -99,15 +100,12 @@ function shownProject(example: Case): ProjectWithDetails {
     plannedStartDate: null,
     plannedEndDate: null,
     client: null,
-    jobCount: 0,
-    completedJobCount: 0,
-    inProgressJobCount: 0,
-    parkedJobCount: 0,
+    ...countProjectJobs(jobsOf(example)),
   };
   let shown: ProjectWithDetails[] = [];
   function List({ onShow }: { onShow: (projects: ProjectWithDetails[]) => void }) {
     const { projects } = useLiveAuftraegeData({
-      initialJobs: jobsOf(example),
+      initialJobs: listed,
       initialProjects: [project],
       initialJobAssignmentMap: {},
     });
@@ -131,7 +129,7 @@ function shownProject(example: Case): ProjectWithDetails {
 /** The project's status as its page shows it, in the header and in the field „Status“. */
 function pageOf(project: Project, jobs: Job[]): { header: string; field: string } {
   const liveDerivedStatus: DerivedProjectStatus = {
-    jobCounts: countProjectJobs(jobs),
+    statusByJobs: projectStatusByJobs(countProjectJobs(jobs)),
     progress: 0,
     trafficLight: 'green',
   };
@@ -168,6 +166,13 @@ describe('a project in the list of Aufträge', () => {
     const entries = buildUnifiedList(jobs, [project]);
     expect(entries.map(getEntryUnifiedStatus)).toEqual([example.listState]);
     expect(splitEntries(entries)[example.section]).toEqual(entries);
+  });
+
+  test.each(cases)('keeps its state in a list that holds one of its jobs, with $label', (example) => {
+    for (const job of jobsOf(example)) {
+      const entries = buildUnifiedList([job], [shownProject(example, [job])]);
+      expect(entries.map(getEntryUnifiedStatus)).toEqual([example.listState]);
+    }
   });
 
   test('says „Storniert“ in the tone of a cancelled job once every job is cancelled', () => {

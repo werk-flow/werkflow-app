@@ -5,7 +5,7 @@ import type { MetadataField } from '@/components/shared/metadata-section';
 import type { DerivedProjectStatus, Project } from '@/lib/jobs/types';
 import { updateProject } from '@/lib/projects/actions';
 import { formatGermanDate, formatBerlinDateTime } from '@/lib/utils';
-import { projectStatusPill } from '../job-status';
+import { projectStatusPills } from '../job-status';
 
 type ProjectDetailMetadataOptions = {
   project: Project;
@@ -26,7 +26,7 @@ export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataO
     ...projectTextFields(options),
     {
       label: 'Status',
-      value: <StatusPill {...projectStatusPill({ ...liveProject, ...liveDerivedStatus.jobCounts })} />,
+      value: <StatusPill {...projectStatusPills(liveProject, liveDerivedStatus.statusByJobs).withOrigin} />,
     },
     ...projectPlannedDateFields(options),
     {

@@ -1,9 +1,8 @@
 import { WORK_EXECUTION_LABELS, type WorkExecutionState } from '@/lib/work-lifecycle/types';
 import {
-  getEffectiveProjectStatusFromCounts,
   getJobDisplayTitle,
   getProjectDisplayTitle,
-  isCancelledByItsJobs,
+  projectStatusByJobs,
   type Job,
   type ProjectWithDetails,
 } from './types';
@@ -50,8 +49,7 @@ function getJobUnifiedStatus(job: Pick<Job, 'status' | 'executionState'>): Unifi
 function getProjectUnifiedStatus(project: ProjectWithDetails): UnifiedStatus {
   if (project.statusOverride === 'geparkt') return 'parked';
   if (project.executionStateOverride) return project.executionStateOverride;
-  if (isCancelledByItsJobs(project)) return 'cancelled';
-  const effective = project.statusOverride ?? getEffectiveProjectStatusFromCounts(project);
+  const effective = project.statusOverride ?? projectStatusByJobs(project);
   switch (effective) {
     case 'nicht_begonnen':
       return 'not_started';
@@ -61,6 +59,8 @@ function getProjectUnifiedStatus(project: ProjectWithDetails): UnifiedStatus {
       return 'execution_complete';
     case 'geparkt':
       return 'parked';
+    case 'cancelled':
+      return 'cancelled';
     default:
       throw new Error(`Unexpected project status: ${String(effective)}`);
   }
@@ -242,6 +242,7 @@ const STATUS_SORT_ORDER: Record<string, number> = {
   in_bearbeitung: 1,
   fertig: 2,
   abgeschlossen: 2,
+  cancelled: 2,
   geparkt: 3,
 };
 
@@ -282,7 +283,7 @@ function getSortValue(
     case 'kunde':
       return p.clientId ? (clientMap[p.clientId] ?? '') : '';
     case 'status': {
-      const eff = p.statusOverride ?? getEffectiveProjectStatusFromCounts(p);
+      const eff = p.statusOverride ?? projectStatusByJobs(p);
       return STATUS_SORT_ORDER[eff] ?? 0;
     }
     case 'prioritaet':

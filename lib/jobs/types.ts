@@ -186,9 +186,12 @@ export type JobInstructionItemWithDetails = JobInstructionItem & {
   predecessors: Array<{ id: string; content: string }>;
 };
 
+/** The status its jobs give a project. `ProjectStatus` has no word for a cancelled one. */
+export type ProjectStatusByJobs = ProjectStatus | 'cancelled';
+
 /** What a project's page shows of all its jobs, also to a person who gets only some of them. */
 export type DerivedProjectStatus = {
-  jobCounts: ProjectJobCounts;
+  statusByJobs: ProjectStatusByJobs;
   progress: number;
   trafficLight: 'green' | 'yellow' | 'red';
 };
@@ -487,7 +490,7 @@ export const CLIENT_TYPE_LABELS: Record<ClientType, string> = {
 // Utility Functions
 // ============================================
 
-export type ProjectJobCounts = Pick<
+type ProjectJobCounts = Pick<
   ProjectWithDetails,
   'jobCount' | 'completedJobCount' | 'inProgressJobCount' | 'parkedJobCount' | 'cancelledJobCount'
 >;
@@ -576,30 +579,15 @@ export function calculateTrafficLightFromCounts(
 }
 
 /**
- * Whether only its jobs cancel the project: all of them are cancelled, and nobody set a state or status.
- * `ProjectStatus` has no word for it, so a list asks this first.
+ * The status its jobs give a project without a state or status of its own, as
+ * `list_job_entries_page` gives it. Beside other jobs a cancelled one does not count.
  */
-export function isCancelledByItsJobs(
-  project: ProjectJobCounts & Pick<Project, 'statusOverride' | 'executionStateOverride'>,
-): boolean {
-  return (
-    !project.executionStateOverride &&
-    !project.statusOverride &&
-    project.jobCount > 0 &&
-    project.cancelledJobCount === project.jobCount
-  );
-}
-
-/**
- * Derive effective project status from aggregate counts (avoids needing the jobs array).
- * Finished and cancelled jobs together finish the project
- * (`app_private.resolve_project_execution_state`).
- */
-export function getEffectiveProjectStatusFromCounts(project: ProjectJobCounts): ProjectStatus {
-  if (project.jobCount === 0) return 'nicht_begonnen';
-  if (project.parkedJobCount === project.jobCount) return 'geparkt';
-  if (project.completedJobCount + (project.cancelledJobCount ?? 0) === project.jobCount)
-    return 'abgeschlossen';
-  if (project.completedJobCount > 0 || project.inProgressJobCount > 0) return 'in_bearbeitung';
+export function projectStatusByJobs(project: ProjectJobCounts): ProjectStatusByJobs {
+  const { jobCount, completedJobCount, inProgressJobCount, parkedJobCount, cancelledJobCount = 0 } = project;
+  if (jobCount === 0) return 'nicht_begonnen';
+  if (cancelledJobCount === jobCount) return 'cancelled';
+  if (parkedJobCount > 0 && parkedJobCount + cancelledJobCount === jobCount) return 'geparkt';
+  if (completedJobCount + cancelledJobCount === jobCount) return 'abgeschlossen';
+  if (completedJobCount > 0 || inProgressJobCount > 0) return 'in_bearbeitung';
   return 'nicht_begonnen';
 }

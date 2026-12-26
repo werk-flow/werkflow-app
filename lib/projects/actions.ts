@@ -20,6 +20,7 @@ import {
   calculateProjectProgress,
   calculateTrafficLight,
   countProjectJobs,
+  projectStatusByJobs,
 } from '@/lib/jobs/types';
 import {
   hasMaterialHistory,
@@ -277,7 +278,7 @@ async function readProjectDetails(input: {
 
   const project = toProject(projectData);
   const derivedStatus: DerivedProjectStatus = {
-    jobCounts: countProjectJobs(allJobs),
+    statusByJobs: projectStatusByJobs(countProjectJobs(allJobs)),
     progress: calculateProjectProgress(allJobs),
     trafficLight: calculateTrafficLight(project, allJobs),
   };

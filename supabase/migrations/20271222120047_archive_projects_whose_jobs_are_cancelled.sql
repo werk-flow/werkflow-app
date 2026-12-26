@@ -6,7 +6,8 @@
 -- A project without a state or status of its own now follows
 -- app_private.resolve_project_execution_state wherever a job is cancelled: only
 -- cancelled jobs make it cancelled, finished and cancelled ones make it
--- complete, and beside open jobs a cancelled one does not count.
+-- complete, and beside open jobs a cancelled one does not count. Parked and
+-- cancelled jobs keep it parked.
 --
 -- - list_job_entries_page counts the cancelled jobs in the grouping that counts
 --   the others, so it reads no more rows. Each entry gains cancelledJobCount.
@@ -111,7 +112,7 @@ begin return (
           select j.* from unnest(p.own_job_ids) own(job_id) cross join lateral (select * from visible_jobs j where j.id = own.job_id offset 0) j
         ) j
       ) work
-      cross join lateral (select coalesce(p.status_override::text, case when work.total=0 then 'nicht_begonnen' when work.parked=work.total then 'geparkt' when work.completed+work.cancelled=work.total then 'abgeschlossen' when work.completed>0 or work.in_progress>0 then 'in_bearbeitung' else 'nicht_begonnen' end) status) effective
+      cross join lateral (select coalesce(p.status_override::text, case when work.total=0 then 'nicht_begonnen' when work.parked>0 and work.parked+work.cancelled=work.total then 'geparkt' when work.completed+work.cancelled=work.total then 'abgeschlossen' when work.completed>0 or work.in_progress>0 then 'in_bearbeitung' else 'nicht_begonnen' end) status) effective
       where (p.own_section <> 'by_jobs' or case effective.status when 'geparkt' then 'parked' when 'abgeschlossen' then 'archived' else 'active' end = q.section)
         and (p_is_manager or work.total > 0)
     ), counts as (
@@ -172,9 +173,9 @@ begin return (
       'sectionTotal', counts.total,
       'statusCounts', jsonb_build_object('alle',counts.total,'not_started',counts.not_started,'in_progress',counts.in_progress,'interrupted',counts.interrupted),
       'total', case when q.filtered then (select count(*) from matching) else counts.total end,
-      -- completedJobCount holds the cancelled jobs too: the previous release knows no cancelledJobCount and draws a
-      -- project only in the section these counts give it.
-      'entries', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'type',kind,'jobCount',total,'completedJobCount',completed+cancelled,'inProgressJobCount',in_progress,'parkedJobCount',parked,'cancelledJobCount',cancelled,
+      -- completedJobCount holds the cancelled jobs too, and so does parkedJobCount where they and the parked jobs are
+      -- all: the previous release knows no cancelledJobCount and draws a project only in the section these counts give it.
+      'entries', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'type',kind,'jobCount',total,'completedJobCount',completed+cancelled,'inProgressJobCount',in_progress,'parkedJobCount',case when parked>0 and parked+cancelled=total then total else parked end,'cancelledJobCount',cancelled,
         'assignedUserIds',coalesce((select jsonb_agg(distinct a.user_id) from unnest(page.job_ids) assigned(job_id)
           cross join lateral (select a.user_id from public.job_assignments a where a.job_id = assigned.job_id and a.organization_id is not distinct from p_organization_id offset 0) a),'[]'))),'[]') from page)
     ) page from counts

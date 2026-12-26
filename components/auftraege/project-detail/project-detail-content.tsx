@@ -19,6 +19,7 @@ import {
   calculateProjectProgress,
   calculateTrafficLight,
   countProjectJobs,
+  projectStatusByJobs,
   type Project,
   type Client,
   type Job,
@@ -236,7 +237,7 @@ function useLiveDerivedStatus(
   return useMemo(
     () =>
       serverStatus ?? {
-        jobCounts: countProjectJobs(liveJobs),
+        statusByJobs: projectStatusByJobs(countProjectJobs(liveJobs)),
         progress: calculateProjectProgress(liveJobs),
         trafficLight: calculateTrafficLight(liveProject, liveJobs),
       },

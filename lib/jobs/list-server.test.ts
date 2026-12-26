@@ -66,9 +66,16 @@ async function runFixture(): Promise<void> {
     active: section([
       ...Object.values(jobs).map(entry('standalone-job')),
       { ...entry('project')(projects.named), jobCount: 3, completedJobCount: 2, cancelledJobCount: 1 },
-      entry('project')(projects.foreignCustomer),
     ]),
-    parked: section([]),
+    parked: section([
+      {
+        ...entry('project')(projects.foreignCustomer),
+        jobCount: 3,
+        completedJobCount: 1,
+        parkedJobCount: 3,
+        cancelledJobCount: 1,
+      },
+    ]),
     archived: section([]),
   };
 
@@ -137,16 +144,17 @@ async function runFixture(): Promise<void> {
       page.projects.map((project) => project.id),
       [projects.named, projects.foreignCustomer],
     );
-    // The page read counts the cancelled job among the completed ones; the list counts it once.
+    // The page read counts the cancelled job among the completed and the parked ones; the list counts it once.
     assert.deepEqual(
       page.projects.map((project) => [
         project.jobCount,
         project.completedJobCount,
+        project.parkedJobCount,
         project.cancelledJobCount,
       ]),
       [
-        [3, 1, 1],
-        [0, 0, 0],
+        [3, 1, 0, 1],
+        [3, 0, 2, 1],
       ],
     );
     assert.deepEqual(page.clientMap, { [customers.own]: 'Kunde 1', [customers.projectOwn]: 'Kunde 2' });

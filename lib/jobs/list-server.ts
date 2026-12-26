@@ -72,10 +72,14 @@ function listProjects(projectRows: ProjectRow[], entries: JobListEntry[]): Proje
       // The rows print the customer's name from `clientMap`.
       client: null,
       jobCount: entry.jobCount,
-      // The page read counts the cancelled jobs among the completed ones, for the release before this field.
+      // For the release before `cancelledJobCount`, the page read counts the cancelled jobs among the completed
+      // ones, and among the parked ones of a project whose other jobs are all parked.
       completedJobCount: entry.completedJobCount - entry.cancelledJobCount,
       inProgressJobCount: entry.inProgressJobCount,
-      parkedJobCount: entry.parkedJobCount,
+      parkedJobCount:
+        entry.parkedJobCount === entry.jobCount
+          ? entry.parkedJobCount - entry.cancelledJobCount
+          : entry.parkedJobCount,
       cancelledJobCount: entry.cancelledJobCount,
     };
   });
