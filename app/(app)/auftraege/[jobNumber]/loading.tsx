@@ -39,6 +39,8 @@ export default function JobDetailLoading() {
                 ))}
               </div>
             </div>
+            {/* Steps: one block, because every answer to a tick carries this markup */}
+            <Skeleton className="h-48 w-full rounded-lg" />
             {/* Client card */}
             <div className="rounded-lg border bg-card p-4">
               <div className="flex items-start gap-3">

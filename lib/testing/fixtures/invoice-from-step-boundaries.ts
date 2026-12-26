@@ -153,6 +153,7 @@ const held = [
     invoiceNumber: 'RE-2026-0007',
     kind: 'rechnung',
     status: 'ausgestellt',
+    submitted: false,
   },
   {
     positionId: montage,
@@ -160,6 +161,7 @@ const held = [
     invoiceNumber: null,
     kind: 'abschlagsrechnung',
     status: 'entwurf',
+    submitted: false,
   },
 ];
 world.rpc = ({ name, args }) => {

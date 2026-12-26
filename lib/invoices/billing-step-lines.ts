@@ -36,6 +36,8 @@ export type HeldBillingPosition = {
   invoiceNumber: string | null;
   kind: InvoiceKind;
   status: 'entwurf' | 'ausgestellt';
+  /** A draft submitted for the Admin's release. */
+  submitted: boolean;
 };
 
 /** Correction links keep time sources private while matching each original position exactly. */
@@ -156,9 +158,9 @@ export function withStepInvoices(
     const invoices = new Map(
       held
         .filter(({ positionId }) => own.has(positionId))
-        .map(({ invoiceId, invoiceNumber, kind, status }) => [
+        .map(({ invoiceId, invoiceNumber, kind, status, submitted }) => [
           invoiceId,
-          { invoiceId, invoiceNumber, kind, status },
+          { invoiceId, invoiceNumber, kind, status, submitted },
         ]),
     );
     return {

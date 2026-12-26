@@ -546,6 +546,20 @@ test('a step names its invoices, and the page the newest step without one', asyn
   await expect(finalInvoice(page)).toHaveCount(1);
 });
 
+test('an invoice submitted for its release reads „Zur Freigabe“ on its step', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  const steps = page.getByRole('region', { name: 'Abrechnungsschritte' });
+  await page.getByRole('button', { name: 'Schluss laden', exact: true }).click();
+  await expect(steps.getByText('Entwurf', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Schluss vorlegen', exact: true }).click();
+  await expect(steps.getByText('Zur Freigabe', { exact: true })).toBeVisible();
+  await expect(textInDom(page, 'Entwurf')).toHaveCount(0);
+  await expect(steps.getByText('Ausgestellt', { exact: true })).toBeVisible();
+  // It holds its positions as before.
+  await expect(createInvoice(page)).toHaveCount(0);
+  await expect(finalInvoice(page)).toHaveCount(0);
+});
+
 test('the Schlussrechnung stands once beside the steps, waits for a save and names its refusal there', async ({
   page,
 }) => {

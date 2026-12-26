@@ -4,8 +4,7 @@
 #        main-full-run.sh context
 #
 # A full run is ci.yml called from a job named `Full run` (nightly.yml, release.yml and
-# main-full-run.yml). Its jobs show on their commit as the check runs `Full run / …`. A runner off
-# GitHub Actions posts one check run `Full run / Check` as the CI App (scripts/ci/publish-check.ts).
+# main-full-run.yml). Its jobs show on their commit as the check runs `Full run / …`.
 #
 # `decide` finds the newest full run on main's last commits, and any older one still running, and
 # asks the repository's rule, scripts/ci/full-run.ts (lib/testing/ci/full-run.ts), which writes

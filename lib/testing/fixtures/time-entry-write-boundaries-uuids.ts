@@ -30,9 +30,9 @@ const callerPendingIn = '20000000-0000-4000-8000-000000000009';
 const callerPendingOut = '20000000-0000-4000-8000-000000000010';
 const colleaguePending = '20000000-0000-4000-8000-000000000011';
 const today = new Date(Date.now() - 1000).toISOString();
-const yesterday = (hour: number): string => {
+const yesterday = (hour: number, minute = 0): string => {
   const date = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  date.setHours(hour, 0, 0, 0);
+  date.setHours(hour, minute, 0, 0);
   return date.toISOString();
 };
 const twoDaysAgo = (hour: number): string => {
@@ -458,21 +458,24 @@ assert.deepEqual(
   colleagueEntry,
 );
 assert.deepEqual(await getCurrentClockState('own-organization'), invalid);
+// A break's end starts the work after it, and this action could not name that work's job. Both
+// people have entries around these free minutes, so only the types refuse them.
+const breakStart = { entryType: 'break_start', timestamp: yesterday(10, 15) };
+const breakEnd = { entryType: 'break_end', timestamp: yesterday(10, 45) };
+for (const targetUserId of [callerUser, employeeUser]) {
+  for (const entries of [[breakStart, breakEnd], [breakStart], [breakEnd]]) {
+    const answer: unknown = await Reflect.apply(addManualEntry, undefined, [
+      { organizationId: ownOrganization, targetUserId, entries },
+    ]);
+    assert.deepEqual(answer, invalid);
+  }
+}
 assert.deepEqual(entryIds(), unchanged);
 
-// A failed settings read fails the operation visibly; nothing is computed or
-// written with default break settings.
+// A failed settings read fails the read visibly; nothing is computed with
+// default break settings.
 settingsReadFails = true;
 assert.deepEqual(await getCurrentClockState(ownOrganization), { success: false, error: 'fetch_failed' });
-assert.deepEqual(
-  await addManualEntry({
-    organizationId: ownOrganization,
-    targetUserId: callerUser,
-    entries: [{ entryType: 'clock_in', timestamp: yesterday(9) }],
-  }),
-  { success: false, error: 'fetch_failed' },
-);
-assert.deepEqual(entryIds(), unchanged);
 
 // A failed read of the entry's person, of a named job or of the running job is
 // a load failure, never "not found" or a missing label; nothing changes.

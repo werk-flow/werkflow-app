@@ -215,15 +215,14 @@ export function selectClockHotKeys(actions: readonly ClockAction[]): ClockAction
 }
 
 /**
- * Which activity a picked job continues: the running kind when it carries a
- * job (a travel switch stays a travel), otherwise work.
+ * Which activity a picked job starts: work, also as the arrival that ends a drive, as the action says. A
+ * call-out stays one.
  */
 export function selectionForPickedJob(
   state: LiveClockState | null,
   jobId: string | null,
 ): TimeActivitySelection {
-  const kind = state?.currentActivity?.kind;
-  return createActivitySelection(kind === 'travel' || kind === 'callout' ? kind : 'work', jobId);
+  return createActivitySelection(state?.currentActivity?.kind === 'callout' ? 'callout' : 'work', jobId);
 }
 
 /**

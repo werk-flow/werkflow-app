@@ -1,85 +1,79 @@
 'use client';
 
+import { useId, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { ReportStatusBadge } from '@/components/problem-reports/report-status-badge';
-import { ListPagination } from '@/components/shared/list-pagination';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Field } from '@/components/ui/field';
+import { ListPagePager, ListPageRows } from '@/components/shared/list-page';
+import type { RegionState } from '@/components/shared/section';
 import { ListRow } from '@/components/ui/list-row';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { useListNavigation } from '@/hooks/use-list-navigation';
-import { PROBLEM_REPORT_STATUS_LABELS } from '@/lib/problem-reports/messages';
 import {
   SUPPORT_QUEUE_BUCKET_FILTERS,
-  SUPPORT_QUEUE_STATUS_FILTERS,
   type SupportQueueBucketFilter,
   type SupportQueueQuery,
-  type SupportQueueStatusFilter,
 } from '@/lib/problem-reports/schemas';
 import { PROBLEM_REPORT_BUCKET_LABELS } from '@/lib/problem-reports/support-messages';
 import { supportReportHref } from '@/lib/problem-reports/support-queue-query';
 import type { SupportQueueEntry, SupportQueuePage } from '@/lib/problem-reports/types';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatBerlinDateTime } from '@/lib/utils';
-import { BucketBadge, NOT_SORTED, ScrubbedText } from './report-labels';
-import { SUPPORT_QUEUE_COLUMNS } from './support-queue-columns';
+import { BucketBadge, NOT_SORTED, REPORT_PAGE, ScrubbedText } from './report-labels';
+import { SupportQueueFrame, SupportQueueTable } from './support-queue-columns';
 
 // Support's queue: every organization's reports, oldest first. A row shows
 // the scrubbed copy, or the report's scrub state while it has none; the
 // original opens only on the report's own page.
 
-const STATUS_FILTER_LABELS: Record<SupportQueueStatusFilter, string> = {
-  offen: 'Offen',
-  ...PROBLEM_REPORT_STATUS_LABELS,
-  alle: 'Alle',
-};
-const BUCKET_FILTER_LABELS: Record<SupportQueueBucketFilter, string> = {
-  alle: 'Alle',
-  ohne: NOT_SORTED,
-  ...PROBLEM_REPORT_BUCKET_LABELS,
-};
 const NOT_ASSIGNED = 'Niemand';
+const FILED_FOR_CALLER = 'telefonisch aufgenommen';
 
 function reportTitle(entry: SupportQueueEntry): string {
   return `Nr. ${entry.number}`;
 }
 
-function QueueCard({ entry }: { entry: SupportQueueEntry }) {
-  const router = useRouter();
-  const href = supportReportHref(entry.id);
+function QueueRow({ entry }: { entry: SupportQueueEntry }) {
+  const id = useId();
   return (
-    <ListRow interactive onClick={() => router.push(href)}>
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={href}
-            className="flex max-w-full min-w-0 rounded-sm text-sm font-medium hover:underline focus-control"
-            onClick={(event) => event.stopPropagation()}
-          >
+    <ListRow variant="result" interactive asChild>
+      <Link
+        href={supportReportHref(entry.id)}
+        className="grid grid-cols-1 gap-0.5"
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-status ${id}-details`}
+      >
+        <span className="flex items-center gap-3">
+          <span id={`${id}-title`} className="flex min-w-0 flex-1 font-semibold">
             {/* A long organization name gives way; the number always shows. */}
             <span className="min-w-0 truncate">{entry.organizationName}</span>
             <span className="shrink-0 whitespace-pre"> · {reportTitle(entry)}</span>
-          </Link>
-          <ReportStatusBadge status={entry.status} />
-          <BucketBadge bucket={entry.bucket} />
-        </div>
-        <p className="text-sm break-words">
-          <ScrubbedText entry={entry} clamp />
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {formatBerlinDateTime(entry.createdAt)} · Zuständig: {entry.assigneeName ?? NOT_ASSIGNED}
-          {entry.filedForCaller ? ' · telefonisch aufgenommen' : ''}
-        </p>
-      </div>
+          </span>
+          <span id={`${id}-status`} className="shrink-0">
+            <ReportStatusBadge status={entry.status} />
+          </span>
+        </span>
+        <span id={`${id}-details`} className="grid grid-cols-1 gap-0.5">
+          <span>
+            <BucketBadge bucket={entry.bucket} />
+          </span>
+          <span className="text-sm wrap-anywhere">
+            <ScrubbedText entry={entry} clamp />
+          </span>
+          <span className="text-xs wrap-anywhere text-muted-foreground">
+            {formatBerlinDateTime(entry.createdAt)} · {REPORT_PAGE.triage.assignee}:{' '}
+            {entry.assigneeName ?? NOT_ASSIGNED}
+            {entry.filedForCaller ? ` · ${FILED_FOR_CALLER}` : ''}
+          </span>
+        </span>
+      </Link>
     </ListRow>
   );
 }
 
-function QueueRow({ entry }: { entry: SupportQueueEntry }) {
+function QueueTableRow({ entry }: { entry: SupportQueueEntry }) {
   const router = useRouter();
   const href = supportReportHref(entry.id);
   return (
@@ -89,146 +83,150 @@ function QueueRow({ entry }: { entry: SupportQueueEntry }) {
       {...rowIntentPrefetch(() => router.prefetch(href))}
     >
       <TableCell className="tabular-nums">{formatBerlinDateTime(entry.createdAt)}</TableCell>
-      <TableCell className="whitespace-normal break-words">
+      <TableCell className="wrap-anywhere">
         <Link
           href={href}
-          className="rounded-sm font-medium hover:underline focus-control"
+          className="rounded-sm font-semibold hover:underline focus-control"
           onClick={(event) => event.stopPropagation()}
         >
           {entry.organizationName} · {reportTitle(entry)}
         </Link>
-        {entry.filedForCaller ? (
-          <span className="block text-xs text-muted-foreground">telefonisch aufgenommen</span>
-        ) : null}
+        {entry.filedForCaller && (
+          <span className="block text-xs text-muted-foreground">{FILED_FOR_CALLER}</span>
+        )}
       </TableCell>
-      <TableCell className="whitespace-normal break-words">
+      <TableCell className="wrap-anywhere">
         <ScrubbedText entry={entry} clamp />
       </TableCell>
       <TableCell>
         <ReportStatusBadge status={entry.status} />
+        {/* A tablet has no room for a sixth column beside the report's text. */}
+        <div className="mt-1 lg:hidden">
+          <BucketBadge bucket={entry.bucket} />
+        </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden lg:table-cell">
         <BucketBadge bucket={entry.bucket} />
       </TableCell>
-      <TableCell className="whitespace-normal break-words">
+      <TableCell className="wrap-anywhere">
         {entry.assigneeName ?? <span className="text-muted-foreground">{NOT_ASSIGNED}</span>}
       </TableCell>
     </TableRow>
   );
 }
 
-function QueueFilters({
-  query,
+const BUCKET_FILTER_LABELS: Record<SupportQueueBucketFilter, string> = {
+  alle: 'Alle',
+  ohne: NOT_SORTED,
+  ...PROBLEM_REPORT_BUCKET_LABELS,
+};
+
+/** One tap opens the choices: a single filter needs no sheet. */
+function BucketFilter({
+  value,
   onChange,
 }: {
-  query: SupportQueueQuery;
-  onChange: (changes: { status?: SupportQueueStatusFilter; einordnung?: SupportQueueBucketFilter }) => void;
+  value: SupportQueueBucketFilter;
+  onChange: (value: SupportQueueBucketFilter) => void;
 }) {
+  const label = REPORT_PAGE.triage.bucket;
   return (
-    <div className="flex flex-wrap gap-3">
-      <Field label="Status" className="w-full sm:w-52">
-        <Select
-          value={query.status}
-          onValueChange={(value) =>
-            onChange({ status: SUPPORT_QUEUE_STATUS_FILTERS.find((status) => status === value) ?? 'offen' })
-          }
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {SUPPORT_QUEUE_STATUS_FILTERS.map((status) => (
-              <SelectItem key={status} value={status}>
-                {STATUS_FILTER_LABELS[status]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      <Field label="Einordnung" className="w-full sm:w-60">
-        <Select
-          value={query.bucket}
-          onValueChange={(value) =>
-            onChange({
-              einordnung: SUPPORT_QUEUE_BUCKET_FILTERS.find((bucket) => bucket === value) ?? 'alle',
-            })
-          }
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {SUPPORT_QUEUE_BUCKET_FILTERS.map((bucket) => (
-              <SelectItem key={bucket} value={bucket}>
-                {BUCKET_FILTER_LABELS[bucket]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-    </div>
+    <Select
+      value={value}
+      onValueChange={(next) =>
+        onChange(SUPPORT_QUEUE_BUCKET_FILTERS.find((bucket) => bucket === next) ?? 'alle')
+      }
+    >
+      <SelectTrigger className="h-11 w-auto max-w-full md:h-9" aria-label={label}>
+        <SelectValue>
+          <span className="font-medium text-muted-foreground">
+            {label}: <span className="font-semibold text-foreground">{BUCKET_FILTER_LABELS[value]}</span>
+          </span>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {SUPPORT_QUEUE_BUCKET_FILTERS.map((bucket) => (
+          <SelectItem key={bucket} value={bucket}>
+            {BUCKET_FILTER_LABELS[bucket]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
-export function SupportQueue({ page, query }: { page: SupportQueuePage; query: SupportQueueQuery }) {
-  const navigation = useListNavigation();
-  const filtered = query.status !== 'offen' || query.bucket !== 'alle';
-  return (
-    <div className="space-y-4">
-      <QueueFilters
-        query={query}
-        onChange={(changes) =>
-          navigation.navigate({
-            ...(changes.status === undefined
-              ? {}
-              : { status: changes.status === 'offen' ? null : changes.status }),
-            ...(changes.einordnung === undefined
-              ? {}
-              : { einordnung: changes.einordnung === 'alle' ? null : changes.einordnung }),
-            seite: null,
-          })
-        }
-      />
-      {page.entries.length === 0 ? (
-        filtered ? (
-          <EmptyState
-            title="Keine Meldungen gefunden"
-            reason="Zu Status und Einordnung passt keine Meldung."
-            onReset={() => navigation.navigate({ status: null, einordnung: null, seite: null })}
-          />
-        ) : (
-          <EmptyState
-            title="Keine offenen Meldungen"
-            reason="Jede Meldung ist bearbeitet; eine neue steht hier, die älteste zuerst. Für einen Anruf nimmst du die Meldung selbst auf."
-            done
-          />
-        )
-      ) : (
+function queueResults(
+  page: SupportQueuePage | null,
+  query: SupportQueueQuery,
+  onReset: () => void,
+): RegionState {
+  if (!page) return { kind: 'failed', message: 'Die Meldungen konnten nicht geladen werden' };
+  if (page.entries.length > 0)
+    return {
+      kind: 'ready',
+      content: (
         <>
-          <div className="space-y-2 md:hidden">
+          <ListPageRows composed>
             {page.entries.map((entry) => (
-              <QueueCard key={entry.id} entry={entry} />
+              <QueueRow key={entry.id} entry={entry} />
             ))}
-          </div>
-          <div className="hidden md:block">
-            <Table>
-              <ColumnsTableHeader columns={SUPPORT_QUEUE_COLUMNS} />
-              <TableBody>
-                {page.entries.map((entry) => (
-                  <QueueRow key={entry.id} entry={entry} />
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          </ListPageRows>
+          <SupportQueueTable>
+            {page.entries.map((entry) => (
+              <QueueTableRow key={entry.id} entry={entry} />
+            ))}
+          </SupportQueueTable>
         </>
-      )}
-      <ListPagination
-        page={query.page}
-        total={page.total}
-        busy={navigation.busy}
-        label="Seiten der Meldungen"
-        onPageChange={(next) => navigation.navigate({ seite: next === 1 ? null : next })}
-      />
-    </div>
+      ),
+    };
+  return {
+    kind: 'empty',
+    empty:
+      query.status !== 'offen' || query.bucket !== 'alle'
+        ? {
+            title: 'Keine Meldungen gefunden',
+            reason: 'Zu Status und Einordnung passt keine Meldung.',
+            onReset,
+          }
+        : {
+            title: 'Keine offenen Meldungen',
+            reason:
+              'Jede Meldung ist bearbeitet; eine neue steht hier, die älteste zuerst. Für einen Anruf nimmst du die Meldung selbst auf.',
+            done: true,
+          },
+  };
+}
+
+/** The filters stay on screen when the read failed: `page` is null then. */
+export function SupportQueue({ page, query }: { page: SupportQueuePage | null; query: SupportQueueQuery }) {
+  const navigation = useListNavigation();
+  // A pressed tab and a chosen bucket show at once; the rows follow with the page.
+  const [chosen, setChosen] = useState(query);
+  const shown = navigation.busy ? chosen : query;
+  const open = (changes: Partial<SupportQueueQuery>) => {
+    const next = { ...shown, page: 1, ...changes };
+    setChosen(next);
+    navigation.navigate({
+      status: next.status === 'offen' ? null : next.status,
+      einordnung: next.bucket === 'alle' ? null : next.bucket,
+      seite: next.page === 1 ? null : next.page,
+    });
+  };
+  return (
+    <SupportQueueFrame
+      status={{ value: shown.status, onChange: (status) => open({ status }) }}
+      filter={<BucketFilter value={shown.bucket} onChange={(bucket) => open({ bucket })} />}
+      results={queueResults(page, query, () => open({ status: 'offen', bucket: 'alle' }))}
+      pagination={
+        // A failed read knows no total: the pager then names no page and only shows that a read runs.
+        <ListPagePager
+          page={page ? query.page : 1}
+          total={page?.total ?? 0}
+          busy={navigation.busy}
+          label="Seiten der Meldungen"
+          onPageChange={(next) => open({ page: next })}
+        />
+      }
+    />
   );
 }

@@ -70,7 +70,7 @@ const OFFICE_NOTE_CASES = [
   },
   {
     closedMonths: null,
-    note: 'Hinweis: Alles ist gespeichert. Nur ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.',
+    note: 'Hinweis: Alles ist gespeichert. Ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.',
   },
   { closedMonths: [], note: null },
   // The approver may not learn of closed months: the field is absent.

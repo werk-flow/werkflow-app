@@ -115,7 +115,9 @@ describe('the employment state in a member row', () => {
             currentUserRole="admin"
             onRoleChange={async () => null}
             targetsByUserId={target && { member: target }}
-            personnelByUserId={{ member: { record, hasPendingInvite: false, currentCondition: null } }}
+            personnelByUserId={{
+              member: { record, hasPendingInvite: false, loginDeleted: false, currentCondition: null },
+            }}
           />
         </BannerProvider>
       </AppRouterContext.Provider>,

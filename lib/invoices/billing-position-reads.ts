@@ -13,7 +13,7 @@ import { invoiceKindSchema } from './types';
 
 // Which invoices hold a work's reviewed positions
 // (get_work_invoiced_billing_positions in
-// supabase/migrations/20271003100000_draft_an_invoice_from_a_billing_step.sql).
+// supabase/migrations/20271222120062_name_a_waiting_invoice_on_its_billing_positions.sql).
 // „Billed“ is derived here, never stored: an issued, uncancelled invoice
 // whose line names the position. Admin and Büro only.
 
@@ -25,6 +25,7 @@ const heldSchema = z
       invoiceNumber: z.string().nullable(),
       kind: invoiceKindSchema,
       status: z.enum(['entwurf', 'ausgestellt']),
+      submitted: z.boolean(),
     }),
   )
   .max(100_000);

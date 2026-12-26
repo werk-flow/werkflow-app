@@ -1,12 +1,9 @@
 // Which jobs a run executes: the fast tier for a PR, browser shards once in the integration run,
-// nothing for a push whose tree already passed, and reuse only where a receipt stands
-// (lib/testing/ci/run-plan.ts).
+// nothing for a push whose tree already passed (lib/testing/ci/run-plan.ts).
 import { expect, test } from 'bun:test';
 import type { CiEvent } from './dag';
-import type { ReuseKey } from './reuse';
-import { jobShards, plannedGroups, plannedWork, planRun } from './run-plan';
+import { jobShards, plannedGroups, planRun } from './run-plan';
 
-const TREE = 'a'.repeat(40);
 const SHARDS = [
   { shard: 1, groups: 'audit:visual:one,audit:visual:two' },
   { shard: 2, groups: 'golden:p1-01,audit:lab:calendar' },
@@ -32,32 +29,8 @@ const OUTPUTS = {
   selected_devices: '',
   text_only: 'false',
 };
-const nothingReused = (): undefined => undefined;
-
-const plan = (
-  event: CiEvent,
-  options: {
-    outputs?: Record<string, string>;
-    passedTree?: string;
-    reused?: (key: ReuseKey) => string | undefined;
-  } = {},
-) =>
-  planRun({
-    event,
-    tree: TREE,
-    base: 'e'.repeat(40),
-    listGrowthApproved: false,
-    outputs: options.outputs ?? OUTPUTS,
-    passedTree: options.passedTree,
-    reused: options.reused ?? nothingReused,
-  });
-
-test("every reuse key names the base the run's Plan diffed against", () => {
-  const keys: ReuseKey[] = [];
-  plan('integration', { reused: (key) => (keys.push(key), undefined) });
-  expect(keys.length).toBeGreaterThan(0);
-  expect(new Set(keys.map((key) => key.base))).toEqual(new Set(['e'.repeat(40)]));
-});
+const plan = (event: CiEvent, options: { outputs?: Record<string, string>; passedTree?: string } = {}) =>
+  planRun({ event, outputs: options.outputs ?? OUTPUTS, passedTree: options.passedTree });
 
 test("a pull request's run plans no browser shard, and says why", () => {
   const pr = plan('pr');
@@ -73,14 +46,12 @@ test('a PR defers component contracts to integration without changing the select
   expect({
     prJobs: pr.jobs,
     prShards: jobShards('components', pr),
-    prWork: plannedWork('pr', OUTPUTS).filter((entry) => entry.startsWith('components:')),
     deferred: pr.skips.components?.includes('before merge'),
     integrationRunsComponents: integration.jobs.includes('components'),
     integrationShards: jobShards('components', integration),
   }).toEqual({
     prJobs: ['plan', 'lint', 'fast', 'sql', 'check'],
     prShards: [],
-    prWork: [],
     deferred: true,
     integrationRunsComponents: true,
     integrationShards: COMPONENT_SHARDS,
@@ -130,93 +101,6 @@ test('a push to main whose tree an integration run passed runs no job and cites 
   expect(plan('integration', { passedTree: 'https://ci.example/runs/7' }).jobs).toContain('browser');
 });
 
-test("a plan records its event's required work before reuse: every job's groups, each shard's included", () => {
-  const work = [
-    'browser:audit:lab:calendar',
-    'browser:audit:visual:one',
-    'browser:audit:visual:two',
-    'browser:golden:p1-01',
-    'browser:step:server',
-    'components:ui:contracts:reports',
-    'components:ui:contracts:shell',
-    'components:ui:contracts:work',
-    'lint:static:lint',
-    'fast:static:typecheck',
-    'fast:static:docs',
-    'fast:unit:all',
-    'fast:step:build',
-    'sql:sql:grants',
-    'sql:sql:history',
-    'sql:step:types',
-    'sql:step:advisors',
-    'sql:step:seed',
-  ].toSorted();
-  expect(plannedWork('integration', OUTPUTS)).toEqual(work);
-  expect(plannedWork('main', OUTPUTS)).toEqual(work);
-  // A reused shard is still required work: reuse decides who ran it, not what the run needs.
-  const reusedShard = plan('integration', {
-    reused: (key) => (key.job === 'browser' && key.shard === 1 ? 'https://ci.example/runs/3' : undefined),
-  });
-  expect(reusedShard.work).toEqual(work);
-  // A pull request's run requires no browser group (owner decision D1).
-  expect(plannedWork('pr', OUTPUTS).some((entry) => entry.startsWith('browser:'))).toBe(false);
-  // A push that reuses a passed tree records the work that run stood for.
-  expect(plan('main', { passedTree: 'https://ci.example/runs/7' }).work).toEqual(work);
-  const withoutSql = Object.fromEntries(Object.entries(OUTPUTS).filter(([key]) => key !== 'selected_sql'));
-  expect(() => plannedWork('main', withoutSql)).toThrow('selected_sql');
-});
-
-test('a reused job and a reused shard do not run; the key carries the steps and the approval', () => {
-  const keys: ReuseKey[] = [];
-  const run = plan('integration', {
-    reused: (key) => {
-      keys.push(key);
-      return key.job === 'sql' ||
-        key.groups.includes('golden:p1-01') ||
-        key.groups.includes('ui:contracts:work')
-        ? 'https://ci.example/runs/3'
-        : undefined;
-    },
-  });
-  expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'components', 'browser', 'check']);
-  expect(run.skips.sql).toContain('https://ci.example/runs/3');
-  expect(run.shards).toEqual(SHARDS.slice(0, 1));
-  expect(keys).toContainEqual({
-    job: 'sql',
-    shard: null,
-    tree: TREE,
-    base: 'e'.repeat(40),
-    groups: ['sql:grants', 'sql:history', 'step:types', 'step:advisors', 'step:seed'],
-    listGrowthApproved: false,
-  });
-  expect(run.outputs.component_shards).toBe(JSON.stringify(COMPONENT_SHARDS.slice(1)));
-  expect(keys).toContainEqual({
-    job: 'components',
-    shard: 2,
-    tree: TREE,
-    base: 'e'.repeat(40),
-    groups: ['ui:contracts:reports', 'ui:contracts:shell'],
-    listGrowthApproved: false,
-  });
-  expect(keys.some((key) => key.job === 'fast')).toBe(false);
-  // A shard's key carries its number, so a receipt of shard 2 never stands for shard 1.
-  expect(keys.filter((key) => key.job === 'browser').map((key) => key.shard)).toEqual([1, 2]);
-  // The plan names each reuse with its run, so the cost summary counts the hits (lib/testing/ci-cost/summary.ts).
-  expect(run.reused).toEqual([
-    { job: 'browser', shard: 2, runUrl: 'https://ci.example/runs/3' },
-    { job: 'components', shard: 1, runUrl: 'https://ci.example/runs/3' },
-    { job: 'sql', shard: null, runUrl: 'https://ci.example/runs/3' },
-  ]);
-});
-
-test('every shard reused skips the browser job', () => {
-  const run = plan('integration', {
-    reused: (key) => (key.job === 'browser' ? 'https://ci.example/runs/4' : undefined),
-  });
-  expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'components', 'check']);
-  expect(run.skips.browser).toContain('shard 1 by https://ci.example/runs/4');
-});
-
 test('a planner answer without a required key plans nothing, so no gate goes missing as an empty selection', () => {
   for (const key of [
     'static',
@@ -234,6 +118,10 @@ test('a planner answer without a required key plans nothing, so no gate goes mis
   ] as const) {
     const partial = Object.fromEntries(Object.entries(OUTPUTS).filter(([name]) => name !== key));
     expect(() => plan('integration', { outputs: partial })).toThrow(`The planner gave no ${key}`);
+    // A passed queue run stands for a readable plan only.
+    expect(() => plan('main', { outputs: partial, passedTree: 'https://ci.example/runs/7' })).toThrow(
+      `The planner gave no ${key}`,
+    );
   }
 });
 
@@ -273,12 +161,10 @@ test('shards that do not hold each selected group exactly once, under unique num
       { shards: JSON.stringify(SHARDS.map((entry) => ({ ...entry, shard: 2 }))) },
     ],
   ];
-  // Checked before reuse: a shard that every receipt stands for still has to hold its groups.
-  const reusedAll = (): string => 'https://ci.example/runs/6';
   for (const [name, changed] of broken) {
     let refused = false;
     try {
-      plan('pr', { outputs: { ...OUTPUTS, ...changed }, reused: reusedAll });
+      plan('pr', { outputs: { ...OUTPUTS, ...changed } });
     } catch {
       refused = true;
     }
@@ -322,11 +208,6 @@ test('Components runs one job per component shard of the plan, and an empty sele
   });
   expect(none.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'check']);
   expect(none.skips.components).toContain('selects no component area');
-  const reused = plan('integration', {
-    reused: (key) => (key.job === 'components' ? 'https://ci.example/runs/5' : undefined),
-  });
-  expect(reused.jobs).not.toContain('components');
-  expect(reused.skips.components).toContain('shard 2 by https://ci.example/runs/5');
 });
 
 test('a text-only plan runs its gates and the unit tests that read the change, with no Lint and no build', () => {
@@ -366,15 +247,6 @@ test('the e-invoice check runs as its own job when the plan selects it, and is s
   const none = plan('pr');
   expect(none.jobs).not.toContain('invoices');
   expect(none.skips.invoices).toContain('selects no e-invoice check');
-  const reused = plan('integration', {
-    outputs: selected,
-    reused: (key) =>
-      key.job === 'invoices' && key.groups.join() === 'step:e-invoices'
-        ? 'https://ci.example/runs/5'
-        : undefined,
-  });
-  expect(reused.jobs).not.toContain('invoices');
-  expect(reused.skips.invoices).toContain('https://ci.example/runs/5');
 });
 
 test('selected device jobs run once per landing: in the integration run and its push, never on a pull request or in a full run', () => {
@@ -382,7 +254,6 @@ test('selected device jobs run once per landing: in the integration run and its 
   for (const job of ['android', 'ios'] as const) {
     for (const event of ['integration', 'main'] as const) {
       expect(plan(event, { outputs: selected }).jobs).toContain(job);
-      expect(plannedWork(event, selected)).toContain(`${job}:step:${job}-app`);
       expect(plan(event).skips[job]).toContain('selects no device job');
     }
     // The release ships only after a green full run, so the phone must not hold one back.
@@ -390,7 +261,6 @@ test('selected device jobs run once per landing: in the integration run and its 
       const run = plan(event, { outputs: selected });
       expect(run.jobs).not.toContain(job);
       expect(run.skips[job]).toContain('once per landing');
-      expect(plannedWork(event, selected).filter((work) => work.startsWith(job))).toEqual([]);
     }
     expect(plannedGroups(job, selected)).toEqual([`step:${job}-app`]);
   }

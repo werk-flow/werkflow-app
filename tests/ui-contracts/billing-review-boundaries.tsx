@@ -148,6 +148,7 @@ const abschlag: HeldBillingPosition = {
   invoiceNumber: 'RE-2026-041',
   kind: 'abschlagsrechnung',
   status: 'ausgestellt',
+  submitted: false,
 };
 const schlussDraft: HeldBillingPosition = {
   ...abschlag,
@@ -176,6 +177,7 @@ const invoiceRefreshes: Record<string, HeldBillingPosition[]> = {
   'Rechnungen entfernen': [],
   'Abschlag laden': [abschlag],
   'Schluss laden': [schlussDraft, abschlag],
+  'Schluss vorlegen': [{ ...schlussDraft, submitted: true }, abschlag],
   'Eine Position offen lassen': partlyInvoiced,
   'Rechnung an Schritt 2 laden': secondStepInvoiced,
   'Letzte Position laden': [

@@ -150,6 +150,7 @@ declare global {
       | 'problem-report'
       | 'own-problem-reports'
       | 'support-triage'
+      | 'support-queue'
       | 'support-filing'
       | 'inventory-refresh'
       | 'inventory-unit'

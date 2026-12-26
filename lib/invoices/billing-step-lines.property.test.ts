@@ -87,6 +87,7 @@ describe('the positions a draft takes', () => {
       invoiceNumber: fc.constant(null),
       kind: fc.constantFrom(...INVOICE_KINDS),
       status: fc.constantFrom('entwurf' as const, 'ausgestellt' as const),
+      submitted: fc.boolean(),
     }),
     { maxLength: 8 },
   );

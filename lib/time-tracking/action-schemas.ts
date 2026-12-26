@@ -24,7 +24,11 @@ export const addManualEntryInputSchema = z.object({
   organizationId: uuidSchema,
   // Normalized once, for every check behind it.
   targetUserId: uuidSchema.toLowerCase(),
-  entries: z.array(z.object({ entryType: entryTypeSchema, timestamp: timestampSchema })).max(100),
+  entries: z
+    .array(
+      z.object({ entryType: entryTypeSchema.extract(['clock_in', 'clock_out']), timestamp: timestampSchema }),
+    )
+    .max(100),
   jobId: uuidSchema.optional(),
 });
 
