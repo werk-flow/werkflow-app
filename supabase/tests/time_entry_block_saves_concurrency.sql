@@ -1,7 +1,9 @@
--- save_time_entry_block against a second session (migration
--- 20271222120009_save_a_recorded_block_at_once.sql). Of a save and the close of
--- its month, and of two saves of one block, one wins: the other waits for it and
--- is refused, and no block is left half written. Two saves of different blocks
+-- save_time_entry_block against a second session (migrations
+-- 20271222120009_save_a_recorded_block_at_once.sql and
+-- 20271222120020_refuse_a_direct_change_of_corrected_time.sql). Of a save and the
+-- close of its month, of two saves of one block, and of a save and a Zeitkorrektur
+-- of the block, one wins: the other waits for it and is refused, and no block is
+-- left half written. Two saves of different blocks
 -- queue at the organization's revision instead of meeting in a deadlock, and the
 -- second is told to check again.
 --
@@ -36,6 +38,10 @@ begin
     execute format('delete from public.%I where organization_id = $1', v_table.table_name)
       using '11470000-0000-4000-8000-000000000030'::uuid;
   end loop;
+  -- No cascade runs with triggers off.
+  delete from app_private.time_correction_applied_sources
+  where organization_id = '11470000-0000-4000-8000-000000000030';
+  delete from app_private.write_attempts where organization_id = '11470000-0000-4000-8000-000000000030';
   delete from public.organizations where id = '11470000-0000-4000-8000-000000000030';
   perform set_config('session_replication_role', 'origin', true);
   delete from auth.users where id in
@@ -110,6 +116,38 @@ $save$, p_user,
   from public.time_entries entry
   where entry.organization_id = '11470000-0000-4000-8000-000000000030' and entry.user_id = p_user
     and entry.timestamp >= p_month and entry.timestamp < p_month + interval '1 month'
+$$;
+
+-- The Admin's Zeitkorrektur that moves the clock-in of the employee's July block
+-- half an hour later, as read now. It applies at once.
+create function pg_temp.correct_clock_in() returns text language sql as $$
+  select format($correct$
+do $body$
+begin
+  perform public.create_time_correction_request(
+    p_organization_id => '11470000-0000-4000-8000-000000000030', p_subject_employee_record_id => %L,
+    p_actor_id => '11470000-0000-4000-8000-000000000031', p_operation_id => gen_random_uuid(),
+    p_kind => 'edit', p_reason => 'Falsch gebucht', p_source_scope_key => repeat('e', 64),
+    p_source_fingerprint => repeat('f', 64), p_before_snapshot => %L, p_proposed_snapshot => %L,
+    p_sources => %L, p_responsibility_snapshot => %L);
+end $body$
+$correct$, record.id,
+    jsonb_build_object('schemaVersion', 1, 'facts', jsonb_build_array(fact.value)),
+    jsonb_build_object('schemaVersion', 1, 'facts', jsonb_build_array(
+      fact.value || jsonb_build_object('timestamp', entry.timestamp + interval '30 minutes'))),
+    jsonb_build_array(jsonb_build_object('kind', 'legacy_entry', 'id', entry.id,
+      'version', (entry.updated_at at time zone 'UTC')::text || '+00')),
+    jsonb_build_object('timelineRevision', (select revision from public.time_timeline_revisions
+      where organization_id = entry.organization_id)))
+  from public.time_entries entry
+  join public.employee_records record
+    on record.organization_id = entry.organization_id and record.user_id = entry.user_id
+  cross join lateral (select jsonb_build_object('factId', entry.id, 'employeeRecordId', record.id,
+    'userId', entry.user_id, 'entryType', entry.entry_type, 'timestamp', entry.timestamp,
+    'jobId', null, 'activityKind', null, 'isManual', true) as value) fact
+  where entry.organization_id = '11470000-0000-4000-8000-000000000030'
+    and entry.user_id = '11470000-0000-4000-8000-000000000032'
+    and entry.entry_type = 'clock_in' and entry.timestamp >= '2026-07-01'
 $$;
 
 -- Prepares June from the time recorded now, and answers the statement that closes it.
@@ -217,6 +255,27 @@ begin
   end if;
   if pg_temp.block_times(v_admin, '2026-07-01') is distinct from replace(v_moved, ' 11 ', ' 10 ') then
     raise exception 'the refused save left %', pg_temp.block_times(v_admin, '2026-07-01');
+  end if;
+
+  -- The save first: the correction waits, then meets an entry that changed since it was read.
+  v_answer := pg_temp.race(pg_temp.move_block(v_employee, '2026-07-01'), pg_temp.correct_clock_in());
+  if v_answer is null or v_answer not like '%time_correction_source_stale_or_wrong_subject%' then
+    raise exception 'a correction beside a save of its block answered %', v_answer;
+  end if;
+  if exists (select 1 from public.time_correction_applications
+    where organization_id = '11470000-0000-4000-8000-000000000030')
+  then raise exception 'the refused correction was applied'; end if;
+  if pg_temp.block_times(v_employee, '2026-07-01') is distinct from replace(v_moved, ' 11 ', ' 13 ') then
+    raise exception 'the save before the correction left %', pg_temp.block_times(v_employee, '2026-07-01');
+  end if;
+
+  -- The correction first: the save waits, then meets a replaced entry whose version still matches.
+  v_answer := pg_temp.race(pg_temp.correct_clock_in(), pg_temp.move_block(v_employee, '2026-07-01'));
+  if v_answer is null or v_answer not like '%stale_version%' then
+    raise exception 'a save beside a correction of its block answered %', v_answer;
+  end if;
+  if pg_temp.block_times(v_employee, '2026-07-01') is distinct from replace(v_moved, ' 11 ', ' 13 ') then
+    raise exception 'the save after the correction left %', pg_temp.block_times(v_employee, '2026-07-01');
   end if;
 end $$;
 

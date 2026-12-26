@@ -1,4 +1,5 @@
 'use client';
+import { useContext } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { StatusPill } from '@/components/ui/badge';
 import { LiveDot } from '@/components/ui/live-dot';
@@ -17,6 +18,7 @@ import { isAuftraegeColumnVisible, type AuftraegeColumnId } from '@/lib/jobs/auf
 import { cn, formatGermanDate } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
+import { jobDate, NextVisitsContext } from './job-date';
 import { ProjectActionsMenu } from './project-actions-menu';
 import { AvatarStack, SettlingIndicator } from './unified-auftraege-display';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
@@ -104,6 +106,7 @@ export function UnifiedAuftraegeJobRowCells({
   visibleColumns,
   ...menuProps
 }: UnifiedAuftraegeJobRowCellsProps) {
+  const visit = useContext(NextVisitsContext)?.[job.id];
   return (
     <>
       <TableCell className="w-9" />
@@ -142,9 +145,7 @@ export function UnifiedAuftraegeJobRowCells({
         </TableCell>
       )}
       {isAuftraegeColumnVisible(visibleColumns, 'datum') && (
-        <TableCell className="text-muted-foreground">
-          {formatGermanDate(job.plannedDate, { empty: '—' })}
-        </TableCell>
+        <TableCell className="text-muted-foreground">{jobDate({ job, visit, empty: '—' })}</TableCell>
       )}
       {isAdminOrManager && (
         <JobRowMenuCell

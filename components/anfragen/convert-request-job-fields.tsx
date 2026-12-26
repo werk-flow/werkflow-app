@@ -6,7 +6,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { TimeInput } from '@/components/ui/time-input';
-import { toLocalDateString } from '@/lib/utils';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import type { ConvertRequestForm } from './use-convert-request-form';
 
 /** What only a job has: its priority and the optional planned date and time. */
@@ -26,15 +26,7 @@ export function ConvertRequestJobFields({ form }: { form: ConvertRequestForm }) 
         <Field density="form" label="Geplantes Datum" htmlFor="convert-date">
           <DatePicker
             ariaLabel="Geplantes Datum"
-            value={
-              plannedDate
-                ? new Date(
-                    Number(plannedDate.slice(0, 4)),
-                    Number(plannedDate.slice(5, 7)) - 1,
-                    Number(plannedDate.slice(8, 10)),
-                  )
-                : undefined
-            }
+            value={parseIsoLocalDate(plannedDate)}
             onChange={(date) => form.setPlannedDate(date ? toLocalDateString(date) : '')}
             disabled={disabled}
           />

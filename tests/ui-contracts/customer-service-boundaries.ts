@@ -12,7 +12,7 @@ declare global {
   interface Window {
     /** The contact links the guard opened. */
     uiContractOpenedLinks?: string[];
-    uiContractGuidance?: 'lost' | 'refused' | undefined;
+    uiContractGuidance?: 'lost' | 'refused' | 'clear' | undefined;
   }
 }
 
@@ -102,12 +102,14 @@ export function loadDocument(url: string): void {
   (window.uiContractOpenedLinks ??= []).push(url);
 }
 
-/** The contact guard's check: three warnings, unless a spec has it refused or its answer lost. */
+/** The contact guard's check: three warnings, unless a spec has it clear, refused or its answer lost. */
 export async function evaluateCustomerCommunicationGuidance(): Promise<
   RelationshipActionResult<CommunicationGuidance>
 > {
   if (window.uiContractGuidance === 'lost') throw new TypeError('Failed to fetch');
   if (window.uiContractGuidance === 'refused') return { success: false, error: 'load_failed' };
+  if (window.uiContractGuidance === 'clear')
+    return { success: true, data: { state: 'allowed', source: 'contact', warnings: [] } };
   return {
     success: true,
     data: {

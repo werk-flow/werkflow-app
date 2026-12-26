@@ -6,13 +6,13 @@ import { entityIdPageSchema } from '@/lib/jobs/list-page';
 import { logError } from '@/lib/logging';
 import { copyStorageObject, discardStorageObjects } from '@/lib/storage/r2';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
+import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
 import { LIST_PAGE_SIZE, parseListPage } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';
 import {
   ensureFolder,
   getAuthorizedDocumentContext,
   getDeletedDocumentForManager,
-  getFolderById,
   getManageableDocument,
   refuseFiledDocument,
   requireManager,
@@ -31,17 +31,12 @@ import {
   type RenameDocumentInput,
   type UpdateDocumentCategoryInput,
 } from './action-schemas';
-import {
-  documentRowsFromOrdinaryView,
-  hydrateDocuments,
-  hydrateFolders,
-  hydrateWrittenDocument,
-} from './hydration';
+import { hydrateDocuments, hydrateFolders, hydrateWrittenDocument } from './hydration';
 import { getCopyDisplayName } from './names';
 import { getFolderBreadcrumbs, readOrdinaryDocumentsInOrder } from './reads';
 import { buildDocumentStoragePath } from './storage-path';
 import type { DocumentLibraryResult, DocumentMutationResult, DocumentResult } from './types';
-import { documentWriteFailure, getAvailableDisplayName, revalidateDocuments } from './write-support';
+import { documentWriteFailure, revalidateDocuments } from './write-support';
 
 export async function getDocumentLibrary(
   rawInput: DocumentLibraryInput = {},
@@ -106,7 +101,7 @@ export async function getDocumentLibrary(
     const [breadcrumbs, folders, documents] = await Promise.all([
       view === 'trash' ? [] : getFolderBreadcrumbs({ admin: context.admin, orgId: context.orgId, folderId }),
       hydrateFolders(context, foldersResult.data),
-      hydrateDocuments(context, documentRowsFromOrdinaryView(rows)),
+      hydrateDocuments(context, rows),
     ]);
     return {
       success: true,
@@ -189,14 +184,8 @@ export async function moveDocument(rawInput: MoveDocumentInput): Promise<Documen
   const existing = await getManageableDocument(auth.context, input.documentId);
   if (!existing.success) return existing;
 
-  const displayName = await getAvailableDisplayName({
-    admin: auth.context.admin,
-    orgId: auth.context.orgId,
-    folderId: input.folderId,
-    preferredName: existing.document.display_name,
-  });
-
-  // The function refuses a protected personnel document, the same folder and a missing target folder.
+  // The function refuses a protected personnel document, the same folder and a missing target folder,
+  // and numbers a name the target folder has.
   const { data, error } = await auth.context.admin.rpc(
     'move_document',
     rpcArgs('move_document', {
@@ -204,7 +193,7 @@ export async function moveDocument(rawInput: MoveDocumentInput): Promise<Documen
       p_organization_id: auth.context.orgId,
       p_document_id: existing.document.id,
       p_folder_id: input.folderId || null,
-      p_display_name: displayName,
+      p_display_name: existing.document.display_name,
     }),
   );
   if (error || !data) {
@@ -247,12 +236,6 @@ export async function copyDocument(rawInput: CopyDocumentInput): Promise<Documen
   if (!folderCheck.success) return folderCheck;
 
   const documentId = randomUUID();
-  const displayName = await getAvailableDisplayName({
-    admin: auth.context.admin,
-    orgId: auth.context.orgId,
-    folderId: input.targetFolderId,
-    preferredName: getCopyDisplayName(existing.document.display_name),
-  });
   const storagePath = buildDocumentStoragePath({
     organizationId: auth.context.orgId,
     documentId,
@@ -271,7 +254,7 @@ export async function copyDocument(rawInput: CopyDocumentInput): Promise<Documen
     return { success: false, error: 'copy_failed' };
   }
 
-  // The object exists first; a refused registration discards it.
+  // The object exists first; only a refused registration discards it.
   const { data, error } = await auth.context.admin.rpc(
     'copy_document',
     rpcArgs('copy_document', {
@@ -281,17 +264,25 @@ export async function copyDocument(rawInput: CopyDocumentInput): Promise<Documen
       p_document_id: documentId,
       p_folder_id: input.targetFolderId || null,
       p_storage_path: storagePath,
-      p_display_name: displayName,
+      p_display_name: getCopyDisplayName(existing.document.display_name),
     }),
   );
   if (error || !data) {
-    await discardStorageObjects({ organizationId: auth.context.orgId, paths: [storagePath] });
-    return documentWriteFailure(
+    const failure = documentWriteFailure(
       'Failed to create copied document metadata',
       error,
       ['document_not_found', 'protected_document_boundary', 'folder_not_found'],
       'copy_failed',
     );
+    if (isConfirmedWriteRefusal(error)) {
+      await discardStorageObjects({ organizationId: auth.context.orgId, paths: [storagePath] });
+      return failure;
+    }
+    // Only the answer may be lost: a saved copy is the result, and without proof its object stays.
+    const saved = await getManageableDocument(auth.context, documentId);
+    if (!saved.success) return failure;
+    revalidateDocuments();
+    return hydrateWrittenDocument(auth.context, saved.document);
   }
 
   revalidateDocuments();
@@ -336,26 +327,13 @@ export async function restoreDocument(rawDocumentId: string): Promise<DocumentMu
   const existing = await getDeletedDocumentForManager(auth.context, documentId);
   if (!existing.success) return existing;
 
-  let restoreFolderId = existing.document.folder_id;
-  if (restoreFolderId) {
-    // A deleted folder restores the document to the library root; a failed read restores nothing.
-    const folder = await getFolderById(auth.context.admin, auth.context.orgId, restoreFolderId);
-    if (!folder.success && folder.error !== 'folder_not_found') return folder;
-    restoreFolderId = folder.success ? restoreFolderId : null;
-  }
-
-  const displayName = await getAvailableDisplayName({
-    admin: auth.context.admin,
-    orgId: auth.context.orgId,
-    folderId: restoreFolderId,
-    preferredName: existing.document.display_name,
-  });
-
+  // The function restores into the document's folder, or without one when it is gone, and numbers
+  // a name that is taken there.
   const { error } = await auth.context.admin.rpc('restore_document', {
     p_actor_id: auth.context.userId,
     p_organization_id: auth.context.orgId,
     p_document_id: existing.document.id,
-    p_display_name: displayName,
+    p_display_name: existing.document.display_name,
   });
   if (error) {
     return documentWriteFailure(

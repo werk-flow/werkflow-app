@@ -202,6 +202,8 @@ const createAdmin = () => {
     },
     // Not async: a set-returning function's answer chains `order` and `range`.
     rpc: (name: string, args: Record<string, unknown> = {}) => {
+      // The days' approved corrections: none. A read, so neither recorded nor refused.
+      if (name === 'read_time_correction_applications') return admin.rpc(name, args);
       rpcCalls.push({ name, args });
       if (rpcRefusal)
         return Promise.resolve({ data: null, error: { code: 'P0001', message: rpcRefusal }, count: null });
@@ -281,6 +283,9 @@ assert.deepEqual(await deleteEntriesBatch([ownIn, foreignIn]), {
 });
 assert.deepEqual(entryIds(), before);
 
+// Nor does an edit reach an entry of another organization.
+assert.deepEqual(await updateEntry(foreignIn, { jobId: null }), { success: false, error: 'not_a_member' });
+
 // A job of another organization is never written to an entry.
 assert.deepEqual(await updateEntry(colleagueIn, { jobId: foreignJob }), {
   success: false,
@@ -302,6 +307,19 @@ assert.deepEqual(rpcCalls, [
     },
   },
 ]);
+
+// An approved correction replaced the entry: no direct change or deletion of it is accepted, alone or
+// in a batch, and nothing is written.
+tables.time_correction_applied_sources = [
+  { organization_id: ownOrganization, source_kind: 'legacy_entry', source_id: colleagueIn },
+];
+const beforeCorrected = structuredClone(tables.time_entries);
+const stale = { success: false, error: 'stale_version' };
+assert.deepEqual(await updateEntry(colleagueIn, { jobId: null }), stale);
+assert.deepEqual(await deleteEntry(colleagueIn), stale);
+assert.deepEqual(await deleteEntriesBatch([ownIn, colleagueIn]), stale);
+assert.deepEqual(tables.time_entries, beforeCorrected);
+tables.time_correction_applied_sources = [];
 
 // The clock state never names a job of another organization, even when a
 // stored entry points at one.
@@ -431,7 +449,14 @@ assert.deepEqual(await deleteEntry('colleague-in'), invalid);
 assert.deepEqual(await deleteEntry(colleagueIn, 'own-out'), invalid);
 assert.deepEqual(await deleteEntriesBatch([colleagueIn, 'caller-in']), invalid);
 assert.deepEqual(await updateEntry(colleagueIn, { jobId: 'job-1' }), invalid);
-assert.deepEqual(await updateEntry(colleagueIn, { timestamp: 'gestern' }), invalid);
+// A time is no field of this edit. One that is sent is refused whole, never saved without it.
+const withTime = { jobId: ownJob, timestamp: yesterday(9) };
+const colleagueEntry = structuredClone((tables.time_entries ?? []).find(({ id }) => id === colleagueIn));
+assert.deepEqual(await updateEntry(colleagueIn, withTime), invalid);
+assert.deepEqual(
+  (tables.time_entries ?? []).find(({ id }) => id === colleagueIn),
+  colleagueEntry,
+);
 assert.deepEqual(await getCurrentClockState('own-organization'), invalid);
 assert.deepEqual(entryIds(), unchanged);
 
@@ -530,7 +555,7 @@ if (callerMembership) callerMembership.role = 'buero';
 rpcCalls.length = 0;
 const ownEntriesBefore = structuredClone(tables.time_entries);
 const notAuthorized = { success: false, error: 'not_authorized' };
-assert.deepEqual(await updateEntry(callerIn, { timestamp: yesterday(7) }), notAuthorized);
+assert.deepEqual(await updateEntry(callerIn, { jobId: null }), notAuthorized);
 assert.deepEqual(await deleteEntry(callerIn), notAuthorized);
 assert.deepEqual(await deleteEntriesBatch([callerIn]), notAuthorized);
 assert.deepEqual(rpcCalls, []);
