@@ -9,7 +9,7 @@ On a workstation with a Boat key, `bun run test:verify`, each [focused browser r
 - CI, or the Boat machine itself.
 - `WERKFLOW_VERIFY_LOCAL=1`.
 - `--mode release`, or a group under `audit:performance` without `--untimed`: their medians measure the workstation's wall clock. Lab counts repeat on any machine, and layout groups check computed boxes. Visual groups render in the pinned Playwright image on `linux/amd64` ([visual references](standards-audit.md#keep-accepted-screens-as-visual-references)), so a Boat machine compares with the same references as the workstation and CI. A new machine pulls it once, in about 30 s.
-- `--target cloud`: the canary needs DEV's secrets.
+- `--target cloud`: the canary needs staging secrets.
 - The plan prints `[verify] refused:` (an unclassified failed run): the run ends at once, exit 1.
 - The plan runs no group, or only cheap groups, at most one of them not a SQL group. A Boat run's upload and setup cost more than these groups do here (`CHEAP_HERE`, `verify-on-boat.ts`). `static:lint` and `unit:all` go to Boat even alone, as do `ui:contracts` and the browser groups. `check:changed` sends a unit selection too large for the workstation there as `unit:all` (`changed-check-run.ts`). A SQL group goes to Boat while the shared stack [drifts](testing.md#recurring-traps).
 
@@ -97,7 +97,7 @@ The runner reads the key in its own process for Boat's REST API. It never writes
 
 Agents never read the key or the Boat CLI's config, which holds a key in plain text after `boat login`. `.claude/hooks/refuse-boat-key-reads.ts` refuses such a call in Claude Code and Codex, and `permissions.deny` in `.claude/settings.json` covers Claude's file tools. The expiry file stays readable.
 
-Machines get code and the local stack's synthetic data only: no customer data, no PROD or DEV secret, no Claude, Codex or GitHub credential. Each machine is created with `noEnv`, the organization's environment `base` is "Safe for third parties", and the snapshot holds no agent CLI folder. A run machine is created with snapshots and monitoring off: a stop erases it, and Boat keeps none of its command output, process list or memory samples once the run has read them.
+Machines get code and the local stack's synthetic data only: no customer data, no production or staging secret, no Claude, Codex or GitHub credential. Each machine is created with `noEnv`, the organization's environment `base` is "Safe for third parties", and the snapshot holds no agent CLI folder. A run machine is created with snapshots and monitoring off: a stop erases it, and Boat keeps none of its command output, process list or memory samples once the run has read them.
 
 ## Set up a workstation
 
