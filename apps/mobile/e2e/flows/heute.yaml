@@ -50,6 +50,7 @@ tags:
     text: Erfassung beenden
     below: Erfassung beenden\?
 - assertVisible: Nicht eingestempelt
+- assertNotVisible: Wird übertragen
 - evalScript: ${output.time = json(http.get('http://localhost:4698/stand-in/time').body)}
 - assertTrue: ${output.time.recorded === 5}
 # The ways out of a visit, and back. A simulator has no phone app, so there the app names the number.
