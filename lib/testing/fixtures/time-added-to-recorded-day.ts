@@ -218,6 +218,18 @@ async function breakBesideManualWork(): Promise<void> {
   await clock('12:00', 'switch', 'break');
 }
 
+async function closedBreakMinutes() {
+  const member = memberStatusOf(
+    await weekEntries(),
+    getDefaultTimeTrackingSettings(ORGANIZATION_A),
+    formatBerlinLocalDate(now()),
+  );
+  return {
+    memberBreak: member.trackedBreakMinutes,
+    clockBreak: (await readClock()).state.trackedBreakMinutes,
+  };
+}
+
 type Case = () => Promise<unknown>;
 const cases: Record<string, Case> = {
   'added inside running work after a break': async () => {
@@ -347,15 +359,13 @@ const cases: Record<string, Case> = {
   'a break ends at its own clock-out despite the manual shift starting inside it': async () => {
     await breakBesideManualWork();
     await clock('15:00', 'end');
-    const member = memberStatusOf(
-      await weekEntries(),
-      getDefaultTimeTrackingSettings(ORGANIZATION_A),
-      formatBerlinLocalDate(now()),
-    );
-    return {
-      memberBreak: member.trackedBreakMinutes,
-      clockBreak: (await readClock()).state.trackedBreakMinutes,
-    };
+    return closedBreakMinutes();
+  },
+  'a break ends when work resumes despite the manual shift starting inside it': async () => {
+    await breakBesideManualWork();
+    await clock('15:00', 'switch', 'work');
+    await clock('15:30', 'end');
+    return closedBreakMinutes();
   },
   'the office adds a shift after work that followed an unpaired break': async () => {
     older(['clock_in', '08:00'], ['break_start', '12:00'], ['clock_in', '12:30'], ['clock_out', '16:00']);

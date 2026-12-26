@@ -207,23 +207,25 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
     });
   };
 
+  // A manual shift can start inside a live break. A resume belongs to the next activity,
+  // while a break end at clock-out or at another break belongs to the break itself.
+  const endAfterClockIn = (start: TimeEntry, index: number): TimeEntry | null => {
+    if (!start.canonicalSegmentId) return null;
+    for (let i = index + 1; i < activeEntries.length; i += 1) {
+      const end = activeEntries[i];
+      if (!end || !closesOnStartDay(start, end)) break;
+      if (end.entryType !== 'break_end') continue;
+      if ((end.endedBreakSegmentId ?? end.canonicalSegmentId) === start.canonicalSegmentId) return end;
+    }
+    return null;
+  };
+
   for (const [index, entry] of activeEntries.entries()) {
-    if (
-      currentBreakStart &&
-      (!closesOnStartDay(currentBreakStart, entry) || (entry.entryType === 'clock_in' && !onBreak))
-    ) {
-      // A manual shift can start inside a live break. Only the break's own segment can still end it.
-      const start = currentBreakStart;
-      const end =
-        start.canonicalSegmentId &&
-        activeEntries.find(
-          (candidate, position) =>
-            position > index &&
-            candidate.entryType === 'break_end' &&
-            candidate.canonicalSegmentId === start.canonicalSegmentId &&
-            closesOnStartDay(start, candidate),
-        );
-      pushBreak(start, end || null);
+    if (currentBreakStart && !closesOnStartDay(currentBreakStart, entry)) {
+      pushBreak(currentBreakStart, null);
+      currentBreakStart = null;
+    } else if (currentBreakStart && entry.entryType === 'clock_in' && !onBreak) {
+      pushBreak(currentBreakStart, endAfterClockIn(currentBreakStart, index));
       currentBreakStart = null;
     }
 
