@@ -8,7 +8,7 @@
 -- that already holds the account or employee row the close needs goes through
 -- instead of meeting the close in a deadlock.
 --
--- The sessions need committed rows, so this file writes six synthetic
+-- The sessions need committed rows, so this file writes synthetic
 -- organizations through dblink connections and deletes them at the start (a run
 -- that broke off) and at the end. The main session only orchestrates and rolls back.
 \connect postgres supabase_admin
@@ -28,7 +28,8 @@ declare
   v_orgs constant uuid[] := array[
     '51900000-0000-4000-8000-000000000010', '51900000-0000-4000-8000-000000000011',
     '51900000-0000-4000-8000-000000000012', '51900000-0000-4000-8000-000000000013',
-    '51900000-0000-4000-8000-000000000014', '51900000-0000-4000-8000-000000000015'];
+    '51900000-0000-4000-8000-000000000014', '51900000-0000-4000-8000-000000000015',
+    '51900000-0000-4000-8000-000000000016'];
   v_table record;
 begin
   perform set_config('session_replication_role', 'replica', true);
@@ -49,8 +50,8 @@ $cleanup$);
 select dblink_exec('first_close_setup', statement) from first_close_cleanup;
 
 -- Each organization: an Admin and a Büro member, both with a Zeitkonto from
--- June on, in the last four from May on, and no period yet. Büro proposed 60
--- minutes for the own account.
+-- June or May on, and no period yet. The role change needs a clean month.
+-- In the other organizations Büro proposed 60 minutes for the own account.
 select dblink_exec('first_close_setup', $setup$
 do $$
 declare
@@ -77,9 +78,10 @@ begin
   ('51900000-0000-4000-8000-000000000012', 'Haustechnik Sonnenberg Zeiterfassung Mai', v_admin, 'FIRSTCLC'),
   ('51900000-0000-4000-8000-000000000013', 'Haustechnik Sonnenberg Zeitkonto Mai', v_admin, 'FIRSTCLD'),
   ('51900000-0000-4000-8000-000000000014', 'Haustechnik Sonnenberg Personal', v_admin, 'FIRSTCLE'),
-  ('51900000-0000-4000-8000-000000000015', 'Haustechnik Sonnenberg Antrag', v_admin, 'FIRSTCLF');
+  ('51900000-0000-4000-8000-000000000015', 'Haustechnik Sonnenberg Antrag', v_admin, 'FIRSTCLF'),
+  ('51900000-0000-4000-8000-000000000016', 'Haustechnik Sonnenberg Rolle', v_admin, 'FIRSTCLG');
   for v_org, v_month in
-    select organization.id, case when organization.unique_code in ('FIRSTCLA', 'FIRSTCLB')
+    select organization.id, case when organization.unique_code in ('FIRSTCLA', 'FIRSTCLB', 'FIRSTCLG')
       then date '2026-06-01' else date '2026-05-01' end
     from public.organizations organization where organization.admin_id = v_admin
   loop
@@ -89,6 +91,7 @@ begin
       perform public.open_time_account(v_org, v_record.id, 0, v_month, 'Test-Eröffnung',
         v_admin, gen_random_uuid(), repeat('a', 64));
     end loop;
+    if v_org = '51900000-0000-4000-8000-000000000016' then continue; end if;
     select account.* into v_account from public.time_accounts account
     join public.employee_records record on record.id = account.employee_record_id
     where account.organization_id = v_org and record.user_id = v_office;
@@ -105,9 +108,8 @@ select pid from dblink('first_close_close', 'select pg_backend_pid()') as closin
 -- once they committed, and what goes wrong without it.
 create temporary table first_close_writes (
   organization_id uuid, write text, waits boolean, answer text, loss text,
-  -- A row the write holds before it asks for its month; the write itself follows
-  -- once the close waits for that row.
-  held text
+  -- Run the write once the close waits for this lock.
+  held text, closer uuid default '51900000-0000-4000-8000-000000000001'
 ) on commit drop;
 insert into first_close_writes values
 ('51900000-0000-4000-8000-000000000010', $write$
@@ -166,8 +168,22 @@ end $$
 $write$, true, 'OK', 'a proposal for May and the close of June end in a deadlock',
 'select id from public.time_accounts where organization_id = ''51900000-0000-4000-8000-000000000015'' for update');
 
+-- Büro starts the close under the role default. The demotion takes effect
+-- while the close waits for the organization's period lock.
+insert into first_close_writes values
+('51900000-0000-4000-8000-000000000016', $write$
+  update public.organization_members set role = 'employee'
+  where organization_id = '51900000-0000-4000-8000-000000000016'
+    and user_id = '51900000-0000-4000-8000-000000000002'
+$write$, true, 'forbidden', 'a period close must check the new role after waiting', $hold$
+  select '51900000-0000-4000-8000-000000000016'::uuid from pg_advisory_xact_lock(
+    hashtextextended('51900000-0000-4000-8000-000000000016:p1-23-period-order', 0))
+$hold$, '51900000-0000-4000-8000-000000000002');
+
 do $$
 declare
+  v_writer constant integer := (select pid from dblink('first_close_write', 'select pg_backend_pid()')
+    as writer(pid integer));
   v_pid constant integer := (select pid from first_close_pid);
   v_case record;
   v_close text;
@@ -204,10 +220,10 @@ $prepare$, v_case.organization_id));
 
     -- A write in May refuses the close while it runs, and again once it committed.
     v_close := format($close$
-      select public.close_time_period('51900000-0000-4000-8000-000000000001', organization_id, id,
+      select public.close_time_period(%L, organization_id, id,
         gen_random_uuid(), repeat('d', 64))
       from public.time_periods where organization_id = %L
-$close$, v_case.organization_id);
+$close$, v_case.closer, v_case.organization_id);
     if not v_case.waits then
       perform dblink_send_query('first_close_close', v_close);
       while dblink_is_busy('first_close_close') = 1 loop
@@ -226,7 +242,7 @@ $close$, v_case.organization_id);
 
     perform dblink_send_query('first_close_close', v_close);
     if v_case.waits then
-      while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+      while not (v_writer = any(pg_blocking_pids(v_pid))) loop
         if dblink_is_busy('first_close_close') = 0 then
           raise exception 'June closed without waiting for a write that began before it: %', v_case.loss;
         end if;
@@ -252,7 +268,8 @@ $again$, v_case.organization_id,
     -- A commit releases the held row before the month. A close that waited for the row can
     -- wake in between, find May still taken and refuse, which only asks to close again. The
     -- commit is over now, so the second close decides.
-    if v_case.held is not null and v_message like '%stale_calculation%' then
+    if v_case.held is not null and v_case.answer is distinct from 'forbidden'
+      and v_message like '%stale_calculation%' then
       perform * from dblink('first_close_close', v_close, false) as result(close_id uuid);
       v_message := dblink_error_message('first_close_close');
     end if;
@@ -264,6 +281,12 @@ $again$, v_case.organization_id,
     )) as period(state text);
     if v_state is distinct from (case v_case.answer when 'OK' then 'closed' else 'prepared' end) then
       raise exception 'June is % after a close that answered %', v_state, v_message;
+    end if;
+    if v_case.answer = 'forbidden' and exists (
+      select 1 from public.time_period_events
+      where organization_id = v_case.organization_id and event_type = 'closed'
+    ) then
+      raise exception 'a refused close after a role change recorded a close event';
     end if;
     -- One person has one open session at most, so the next case starts without this one.
     perform dblink_exec('first_close_setup', format($clear$

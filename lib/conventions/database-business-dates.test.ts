@@ -21,8 +21,6 @@ const LEGACY_BUSINESS_DATES: Readonly<Record<string, string>> = {
     'Retention and deletion use a transaction-start day; level 2 retention and deletion migration pending.',
   'app_private.maintenance_attention_candidates':
     'Maintenance and on-call decisions use a transaction-start day; level 2 maintenance and on-call migration pending.',
-  'app_private.p1_23_time_approval_source':
-    'Eligibility and personnel decisions use a transaction-start day; level 2 access and personnel migration pending.',
   'app_private.record_job_visit_assessment':
     'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
   'app_private.supplier_catalog_import_price_proposals':
@@ -35,8 +33,6 @@ const LEGACY_BUSINESS_DATES: Readonly<Record<string, string>> = {
     'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
   'app_private.transition_work_execution_for_handover_p1_17_inner':
     'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
-  'app_private.work_lead_scope':
-    'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
   'public.adopt_supplier_catalog_article':
     'Dated prices use a transaction-start day; level 2 inventory prices migration pending.',
   'public.agree_order_extra_time_and_material':
@@ -47,8 +43,6 @@ const LEGACY_BUSINESS_DATES: Readonly<Record<string, string>> = {
     'Dated prices use a transaction-start day; level 2 inventory prices migration pending.',
   'public.create_offer':
     'Commercial calendar values use the transaction start; level 2 commercial records migration pending.',
-  'public.create_responsibility_delegation':
-    'Eligibility and personnel decisions use a transaction-start day; level 2 access and personnel migration pending.',
   'public.delete_organization':
     'Retention and deletion use a transaction-start day; level 2 retention and deletion migration pending.',
   'public.end_responsibility_delegation':
@@ -71,8 +65,6 @@ const LEGACY_BUSINESS_DATES: Readonly<Record<string, string>> = {
     'Commercial calendar values use the transaction start; level 2 commercial records migration pending.',
   'public.list_maintenance_workspace_page':
     'Maintenance and on-call decisions use a transaction-start day; level 2 maintenance and on-call migration pending.',
-  'public.name_work_lead':
-    'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
   'public.read_manager_attention_sets':
     'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
   'public.read_on_call_shifts':
