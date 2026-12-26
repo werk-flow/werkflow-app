@@ -378,6 +378,64 @@ for (const { name, block, span, workTime } of [
   });
 }
 
+for (const { name, before, after, rows, workTimes } of [
+  {
+    name: 'end',
+    before: DAY,
+    after: { ...DAY, clock_out: '2026-01-14T16:00:00.000Z' },
+    rows: ['Mi., 14.01.2026, 16:00', 'Mi., 14.01.2026, 17:00'],
+    workTimes: ['8 Std. 45 Min.', '9 Std. 45 Min.'],
+  },
+  {
+    name: 'recorded break',
+    before: { ...DAY, ...NOON_BREAK },
+    after: { ...DAY, ...NOON_BREAK, break_end: '2026-01-14T12:00:00.000Z' },
+    rows: ['Mi., 14.01.2026, 12:30', 'Mi., 14.01.2026, 13:00'],
+    workTimes: ['8 Std. 15 Min.', '7 Std. 45 Min.'],
+  },
+  {
+    // The shorter day stays below the rule's threshold, so its break goes.
+    name: 'end with an automatic break',
+    before: { ...DAY, automaticBreak: true },
+    after: { ...DAY, automaticBreak: true, clock_out: '2026-01-14T11:00:00.000Z' },
+    rows: ['Mi., 14.01.2026, 16:00', 'Mi., 14.01.2026, 12:00'],
+    workTimes: ['8 Std. 15 Min.', '4 Std. 45 Min.'],
+  },
+] satisfies ReadonlyArray<{
+  name: string;
+  before: RecordedWorkBlock;
+  after: RecordedWorkBlock;
+  rows: [string, string];
+  workTimes: [string, string];
+}>) {
+  test(`an open dialog that is only read follows another person's change of the ${name}`, async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-15T10:00:00Z'));
+    await openContractFixture(page, 'entry-details');
+    await readBlock(page, before);
+    await page.getByRole('button', { name: 'Eintrag öffnen', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
+    await expect(dialog.getByText(rows[0], { exact: true })).toBeVisible();
+    await expectWorkTime(dialog, workTimes[0]);
+    await readBlock(page, after);
+    await expect(dialog.getByText(rows[1], { exact: true })).toBeVisible();
+    await expect(dialog.getByText(rows[0], { exact: true })).toHaveCount(0);
+    await expectWorkTime(dialog, workTimes[1]);
+  });
+}
+
+test("a typed end and its working time stay when another person's change arrives", async ({ page }) => {
+  const dialog = await editBlock(page, { ...DAY, ...NOON_BREAK });
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['1', '7']);
+  await readBlock(page, { clock_in: DAY.clock_in, clock_out: '2026-01-14T13:00:00.000Z' });
+  await expectShown(dialog, '14.01.2026', ['07:15', '12:00', '12:30', '17:00']);
+  await expectWorkTime(dialog, '9 Std. 15 Min.');
+  // Without the edit the dialog shows the block as it is recorded now.
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expectWorkTime(dialog, '6 Std. 45 Min.');
+});
+
 test('the working time follows the times while somebody edits them', async ({ page }) => {
   const dialog = await editBlock(page, { ...DAY, ...NOON_BREAK });
   await typeInto(page, field(dialog, 'Arbeitsende'), ['1', '7']);
