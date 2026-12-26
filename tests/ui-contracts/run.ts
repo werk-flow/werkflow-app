@@ -419,6 +419,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^next\/link$/ }, (args) => {
               if (
                 args.importer.endsWith('parkplatz-panel.tsx') ||
+                args.importer.endsWith('on-call-week-switch.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
                 args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
                 args.importer.endsWith('billing-row.tsx') ||
@@ -512,7 +513,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             );
             // The Bereitschaft dialogs save through these actions.
             builder.onResolve({ filter: /^@\/lib\/on-call\/actions$/ }, (args) => {
-              if (/on-call-(?:shift|handover)-dialog\.tsx$/.test(args.importer))
+              if (/on-call-(?:(?:shift|handover)-dialog|week-content)\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'on-call-service-boundaries.ts') };
             });
             // The Anlage's page writes through held stand-ins; its documents and its replace form are outside this contract.
