@@ -2,7 +2,7 @@ import { ownTimeSchema, type OwnTimeRange } from '@werkflow/contracts/own-time';
 import { z } from '@werkflow/contracts/zod';
 import { activityDays, type RecordedDay } from '@werkflow/domain/activity-days';
 import { intervalActionEntry, type RecordedInterval } from '@werkflow/domain/activity-intervals';
-import { addLocalDays, getLocalDayStart } from '@werkflow/domain/berlin';
+import { addLocalDays, formatBerlinLocalDate, getLocalDayStart } from '@werkflow/domain/berlin';
 import { sortTimeEntries, type RecordedTimeEntry } from '@werkflow/domain/time-entries';
 import type { Answer, createFieldSyncClient } from '@/api/field-sync-client';
 import type { Binding } from '@/session/session';
@@ -58,6 +58,7 @@ export type OwnActivity = RecordedInterval<OwnEntry>;
 export type OwnTimeAccount = OwnTimeAnswer['timeAccount'];
 /** A person's own days with their activities, as the web's Verlauf shows them, and their Zeitkonto. */
 export type OwnTimeView = OwnTimeRange & {
+  today: string;
   days: RecordedDay<OwnEntry>[];
   /** The jobs the activities name. One the person may not read is missing. */
   jobs: OwnTimeAnswer['jobs'];
@@ -112,6 +113,7 @@ export async function readOwnTime(
     value: {
       from,
       to,
+      today: formatBerlinLocalDate(confirmedAt),
       days: activityDays(own, new Date(confirmedAt)),
       jobs,
       account: timeAccount,
