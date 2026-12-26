@@ -1,29 +1,19 @@
--- A planned exit date took the approval from its person before that date.
---
--- 1. work_artifact_actor_can_approve refused the person at once, and the
---    substitute of a default holder.
--- 2. Each change of an Admin or Büro membership stores the default holders of
---    every responsibility anew, and the list left out everybody with an exit
---    date. They and their substitutes lost each approval that reads the list,
---    also after the office took the exit date back.
+-- A planned exit date took approvals from its person, and from their substitute,
+-- before that date: work_artifact_actor_can_approve refused them at once, and
+-- the next change of an Admin or Büro membership stored the default holders
+-- without them.
 --
 -- An exit date after today's business date in Berlin now still counts, the exit
--- date itself does not. The stored list says who has the role
--- (append_role_default_responsibility_snapshot, apply_responsibility_configuration)
--- and each reader asks whether the person is still employed. A list still needs
--- one person without an exit date. is_time_approval_holder and
--- is_p1_23_time_holder now ask it of the actor and of the delegator, with and
--- without a stored list, as p1_23_time_approval_source and the app do.
+-- date itself does not. The stored list says who has the role. The three
+-- functions below that read it ask whether the actor and the delegator are still
+-- employed. A list still needs one person without an exit date.
 --
--- In work_artifact_actor_can_approve the substitute of a named holder loses the
--- approval with that holder's exit, as in the app. The function asks the
--- effective access of the actor and of the delegator itself. One
--- clock_timestamp() gives the day and the moment of that access: a suspension
+-- work_artifact_actor_can_approve also asks the effective access of both. One
+-- clock_timestamp() gives the day and the moment of that access, so a suspension
 -- that falls due while the caller waits for a lock counts.
 --
--- Expand-only: signatures, owners and grants stay. The previous release hides
--- the review from a person with a planned exit, as before. No backfill: the next
--- change of an Admin or Büro membership stores a complete list.
+-- Expand-only: signatures, owners and grants stay. No backfill: the next change
+-- of an Admin or Büro membership stores a complete list.
 
 create or replace function app_private.work_artifact_actor_can_approve(
   p_organization_id uuid,

@@ -223,9 +223,10 @@ begin
   exception when others then
     if sqlerrm <> 'responsibility_requires_active_holder' then raise; end if;
   end;
+  -- The field worker, whose exit is planned too, becomes Büro.
   begin
-    update public.organization_members set role = 'admin'
-    where organization_id = v_org and user_id = v_successor;
+    update public.organization_members set role = 'buero'
+    where organization_id = v_org and user_id = v_named;
     raise exception 'a membership change stored the default although everybody has an exit date';
   exception when others then
     if sqlerrm <> 'responsibility_requires_active_holder' then raise; end if;
