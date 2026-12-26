@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 
-import { Section } from '@/components/shared/section';
+import { RegionContent, Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import type { EmptyStateProps } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
@@ -28,7 +28,7 @@ import {
   type SaveBillingStepInput,
 } from '@/lib/orders/billing-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { BillingStepFrame } from './billing-row';
+import { BillingStepFrame, OmittedTimeNotice } from './billing-row';
 import { SourceRow } from './billing-source-row';
 import { FestpreisRow } from './festpreis-row';
 
@@ -82,18 +82,28 @@ type SourceSectionProps = {
   sources: readonly BillingSource[];
   row: (source: BillingSource) => React.ReactNode;
   empty: EmptyStateProps;
+  notice?: React.ReactNode;
 };
 
-function SourceSection({ title, sources, row, empty }: SourceSectionProps) {
+function SourceSection({ title, sources, row, empty, notice }: SourceSectionProps) {
+  const rows = sources.length ? (
+    <div className="divide-y">{sources.map(row)}</div>
+  ) : (
+    <RegionContent state={{ kind: 'empty', empty: { ...empty, size: 'compact' } }} />
+  );
   return (
     <Section
       title={title}
       count={sources.length}
-      state={
-        sources.length
-          ? { kind: 'ready', content: <div className="divide-y">{sources.map(row)}</div> }
-          : { kind: 'empty', empty: { ...empty, size: 'compact' } }
-      }
+      state={{
+        kind: 'ready',
+        content: (
+          <>
+            {notice}
+            {rows}
+          </>
+        ),
+      }}
     />
   );
 }
@@ -141,6 +151,7 @@ function SourceSections({ review, row }: { review: BillingReview } & Pick<Source
       <SourceSection
         title="Arbeitszeit und Fahrtzeit"
         sources={review.time}
+        notice={review.omittedTime && <OmittedTimeNotice time={review.omittedTime} />}
         row={row}
         empty={{
           title: 'Noch keine freigegebene Zeit.',

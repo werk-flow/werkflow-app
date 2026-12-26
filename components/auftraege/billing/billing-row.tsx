@@ -1,13 +1,47 @@
+import { CircleAlert } from 'lucide-react';
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { StaleRegion } from '@/components/shared/stale-region';
 import { ListRow } from '@/components/ui/list-row';
+import { Marker } from '@/components/ui/marker';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { TextLink } from '@/components/ui/text-link';
+import type { BillingReview } from '@/lib/orders/billing-types';
 import { cn } from '@/lib/utils';
 
 // The parts „Abrechnung prüfen“ draws itself. They hold its layout; the files that compose them set none
 // (docs/technical/drift-guard.md, rule 1).
+
+type OmittedTime = NonNullable<BillingReview['omittedTime']>;
+
+function omissionMessage({ withoutEnd, pending }: OmittedTime): string {
+  const count = withoutEnd + pending;
+  if (withoutEnd && pending)
+    return `${count} Zeitbuchungen sind hier nicht dabei: ${withoutEnd} ohne Ende, ${pending} noch ohne Freigabe.`;
+  if (count === 1)
+    return withoutEnd
+      ? 'Eine Zeitbuchung ist hier nicht dabei: Sie hat noch kein Ende.'
+      : 'Eine Zeitbuchung ist hier nicht dabei: Sie wartet noch auf Freigabe.';
+  return withoutEnd
+    ? `${count} Zeitbuchungen sind hier nicht dabei: Sie haben noch kein Ende.`
+    : `${count} Zeitbuchungen sind hier nicht dabei: Sie warten noch auf Freigabe.`;
+}
+
+export function OmittedTimeNotice({ time }: { time: OmittedTime }) {
+  return (
+    <p className="text-warning-text">
+      <Marker family={null} glyph={CircleAlert} wrap>
+        <span>
+          {omissionMessage(time)}{' '}
+          <TextLink href={time.href} prefetch={false}>
+            {time.targetType === 'job' ? 'Zeiten im Auftrag ansehen' : 'Projekt ansehen'}
+          </TextLink>
+        </span>
+      </Marker>
+    </p>
+  );
+}
 
 /** The page's read: stale after a refresh that failed, or while it lacks a step this page saved. */
 export type ReviewRead = Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry' | 'notice'>;

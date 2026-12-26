@@ -3,6 +3,8 @@ import { expect, type Locator } from '@playwright/test';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { chargingInputsSchema, resolveChargingPricing } from '../../../../lib/orders/charging-basis';
 import { toJson } from '../../../../lib/supabase/json';
+import { berlinDateAtOffset } from '../../../golden/support/date-ownership';
+import { seedFestpreisStep } from '../../../golden/support/db/billing-steps';
 import { createAdminClient } from '../../../golden/support/db/shared';
 import { seedJob } from '../../../golden/support/db/work';
 import type { TestWorld } from '../../../golden/support/world';
@@ -166,8 +168,57 @@ function officeCaptures(role: 'admin' | 'buero'): SetCapture[] {
   ];
 }
 
+// werk-flow/werkflow-planning#1409: time omitted from a Festpreis review, with and without approved rows.
+function timeReview(id: 'open' | 'pending' | 'both', offset: number): SetCapture {
+  return {
+    id: `time-${id}`,
+    role: id === 'pending' ? 'admin' : 'buero',
+    route: review,
+    view: { kind: 'page' },
+    ...both,
+    reveal: 'Arbeitszeit und Fahrtzeit',
+    async destination(world) {
+      const title = `Spülkasten Birkenweg ${-offset}`;
+      const jobId = await seedJob({
+        orgId: world.orgId,
+        actorId: world.users.buero.id,
+        jobNumber: `BIR-${id}-${world.runId}`,
+        title,
+      });
+      await seedFestpreisStep(world, jobId);
+      const day = berlinDateAtOffset(offset);
+      const point = (entry_type: string, hour: string, status: 'pending' | 'approved') => ({
+        organization_id: world.orgId,
+        user_id: world.users.employee.id,
+        job_id: jobId,
+        is_manual: true,
+        entry_type,
+        timestamp: `${day}T${hour}:00:00Z`,
+        status,
+      });
+      await createAdminClient()
+        .from('time_entries')
+        .insert([
+          ...(id === 'both'
+            ? [point('clock_in', '06', 'approved'), point('clock_out', '07', 'approved')]
+            : []),
+          ...(id !== 'open' ? [point('clock_in', '08', 'pending'), point('clock_out', '09', 'pending')] : []),
+          ...(id !== 'pending' ? [point('clock_in', '10', 'approved')] : []),
+        ])
+        .throwOnError();
+      return { route: `/auftraege/abrechnung/auftrag/${jobId}`, heading: title };
+    },
+  };
+}
+
 acceptanceSet({
   id: 'billing-charging-basis-2026-12-04',
-  captures: [...officeCaptures('admin'), ...officeCaptures('buero')],
+  captures: [
+    ...officeCaptures('admin'),
+    ...officeCaptures('buero'),
+    timeReview('open', -11),
+    timeReview('pending', -12),
+    timeReview('both', -13),
+  ],
   standalone: [],
 });
