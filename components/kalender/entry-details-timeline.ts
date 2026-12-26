@@ -253,6 +253,7 @@ export function validateEntryDetailsTimeline({
   }
 
   const day = formatBerlinLocalDate(referenceDay);
+  const recorded = dayEntries.filter((entry) => !entry.isProvisionalCorrection);
   const sortedBreaks = [...displayedBreaks].sort((a, b) => a.breakStart.getTime() - b.breakStart.getTime());
 
   let previousBreakEnd: Date | null = null;
@@ -297,14 +298,14 @@ export function validateEntryDetailsTimeline({
 
     const end = workBreak.breakEndEntry;
     if (end && workBreak.breakEnd && Date.parse(end.timestamp) !== breakEnd.getTime()) {
-      const clockOuts = dayEntries
+      const clockOuts = recorded
         .filter((entry) => entry.entryType === 'clock_out')
         .map((entry) =>
           entry.id === clockOutId && editedClockOut
             ? { ...entry, timestamp: editedClockOut.toISOString() }
             : entry,
         );
-      const overlap = validateSingleEntryNoOverlap(clockOuts, breakEnd, end, dayEntries);
+      const overlap = validateSingleEntryNoOverlap(clockOuts, breakEnd, end, recorded);
       if (!overlap.valid) return describeTimeValidationFailure(overlap.failure);
     }
 

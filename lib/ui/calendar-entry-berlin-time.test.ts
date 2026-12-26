@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { applyDatePart, validateEntryDetailsTimeline } from '@/components/kalender/entry-details-timeline';
+import {
+  applyDatePart,
+  buildDraftEntry,
+  validateEntryDetailsTimeline,
+} from '@/components/kalender/entry-details-timeline';
 import { historyRange } from '@/components/zeiterfassung/entry-history-range';
 
 // docs/features/time-tracking.md, "Calendar edits": the calendar's entry details show and set recorded
@@ -75,6 +79,34 @@ describe('a break up to the clock-out', () => {
     const midnight = at('22:00');
     expect(messageFor([['20:00', null]], midnight)).toBeNull();
     expect(messageFor([['20:00', '22:00']], midnight)).toBeNull();
+  });
+
+  test('proposals neither occupy a minute nor change whose clock-out ends the break, but pending entries count', () => {
+    const start = buildDraftEntry('start', 'clock_in', at('06:00'));
+    const breakStartEntry = buildDraftEntry('pause', 'break_start', at('07:00'));
+    const breakEndEntry = buildDraftEntry('end', 'break_end', at('07:30'));
+    const out = buildDraftEntry('out', 'clock_out', at('08:00'));
+    const message = (from: string, to: string, isProvisionalCorrection: boolean, end: string) => {
+      const pending = [
+        buildDraftEntry('other-start', 'clock_in', at(from)),
+        buildDraftEntry('other-out', 'clock_out', at(to)),
+      ].map((entry) => ({ ...entry, status: 'pending' as const, isProvisionalCorrection }));
+      return validateEntryDetailsTimeline({
+        editedClockIn: at('06:00'),
+        editedClockOut: at('11:00'),
+        displayedBreaks: [
+          { key: 'pause', breakStartEntry, breakEndEntry, breakStart: at('07:00'), breakEnd: at(end) },
+        ],
+        clockInDate: at('06:00'),
+        clockOutDate: at('08:00'),
+        isClockedOut: true,
+        clockOutId: out.id,
+        dayEntries: [start, breakStartEntry, breakEndEntry, out, ...pending],
+      });
+    };
+    expect(message('09:00', '10:00', true, '10:00')).toBeNull();
+    expect(message('07:40', '07:50', true, '11:00')).toBeNull();
+    expect(message('09:00', '10:00', false, '10:00')).toContain('12:00');
   });
 
   test('asks for its end while nobody clocked out, also where the calendar closed the day itself', () => {
