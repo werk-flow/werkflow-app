@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { ListContentFrame, ListPageFrame } from '@/components/shared/list-page-frame';
 import { ListPagination, ListPaginationSkeleton } from '@/components/shared/list-pagination';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -7,8 +7,12 @@ import { lastListPage } from '@/lib/ui/list-pagination';
 
 export { ListPageRows } from '@/components/shared/list-page-frame';
 
-export function ListPage(props: Omit<ComponentProps<typeof ListPageFrame>, 'icon'>) {
-  return <ListPageFrame {...props} icon={<Plus aria-hidden="true" />} />;
+/** The action creates a record unless its page names another icon. */
+export function ListPage({
+  icon = <Plus aria-hidden="true" />,
+  ...props
+}: Omit<ComponentProps<typeof ListPageFrame>, 'icon'> & { icon?: ReactElement }) {
+  return <ListPageFrame {...props} icon={icon} />;
 }
 
 type Pagination = ComponentProps<typeof ListPagination> | { loading: true; total: number; pageSize?: number };

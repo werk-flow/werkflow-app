@@ -619,3 +619,50 @@ for (const terms of [
   );
   assert.ok(!world.rpcCalls.some(({ name }) => name === 'issue_final_invoice_with_work_skonto'));
 }
+
+// The release list names the work each draft bills, from the read that holds it for the caller's own
+// organization: a foreign draft's id finds nothing there, so neither its customer nor its work shows.
+const { readReleaseQueue } = await import('@/lib/invoices/release-queue');
+const waitingIn: Record<string, Array<Record<string, unknown>>> = {
+  [ORGANIZATION_A]: [
+    waitingDraft(ids.ready, {
+      work: { kind: 'job', id: clientId, number: 'AUF-2037-014', title: 'Heizkörper tauschen' },
+    }),
+    waitingDraft(ids.late),
+  ],
+  [ORGANIZATION_B]: [
+    waitingDraft(ids.foreign, {
+      work: { kind: 'project', id: clientId, number: 'PRJ-2037-002', title: 'Fremdes Projekt' },
+    }),
+  ],
+};
+world.rpc = ({ name, args }) => {
+  if (name === 'list_submitted_invoices')
+    return {
+      data: [ids.ready, ids.foreign, ids.late].map((id) => ({
+        id,
+        version: 3,
+        submitted_at: '2037-11-19T06:00:00+00:00',
+        submitted_by_name: 'Max Mustermann',
+      })),
+      error: null,
+    };
+  const own = waitingIn[String(args.p_organization_id)] ?? [];
+  return { data: own.find((invoice) => invoice.id === args.p_invoice_id) ?? null, error: null };
+};
+world.rpcCalls.length = 0;
+assert.deepEqual(
+  (await readReleaseQueue(ORGANIZATION_A)).map((entry) => [entry.id, entry.workLabel]),
+  [
+    [ids.ready, 'Auftrag AUF-2037-014 · Heizkörper tauschen'],
+    [ids.late, null],
+  ],
+);
+assert.deepEqual(
+  world.rpcCalls.map(({ name, args }) => [name, args.p_organization_id]),
+  [
+    ['list_submitted_invoices', ORGANIZATION_A],
+    ...Array.from({ length: 3 }, () => ['get_invoice_with_billing_positions', ORGANIZATION_A]),
+  ],
+  'the list read more than the waiting drafts of its own organization',
+);

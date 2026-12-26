@@ -25,27 +25,31 @@ interface PageHeaderProps {
   breadcrumbs?: PageBreadcrumb[];
 }
 
+type PathPattern = 'list-page' | 'record-page' | 'form' | 'standard' | undefined;
+
+/** The padding takes the back link's wider hit area inside the clip; the margin keeps the row in place. */
+function pathClass(pattern: PathPattern) {
+  const base =
+    'flex min-h-11 min-w-0 items-center gap-1.5 overflow-hidden pl-4 text-action font-medium text-muted-foreground md:min-h-0 -mx-4';
+  // A list's path shares the title's line on the phone and takes its own above it on the desktop.
+  if (pattern === 'list-page') return cn(base, 'max-md:-mb-1 md:w-full');
+  return cn(
+    base,
+    'md:mb-2',
+    pattern === 'standard' && 'flex-1',
+    pattern === 'standard' || pattern === 'form'
+      ? 'max-md:mr-0'
+      : 'pr-[calc(var(--shell-actions)+--spacing(4))]',
+  );
+}
+
 /** The way to a detail page; its first crumb is the way back. */
-function PagePath({
-  breadcrumbs,
-  pattern,
-}: {
-  breadcrumbs: PageBreadcrumb[];
-  pattern: 'record-page' | 'form' | 'standard' | undefined;
-}) {
+function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pattern: PathPattern }) {
   const standard = pattern === 'standard';
+  const list = pattern === 'list-page';
   const backHref = breadcrumbs[0]?.href;
   return (
-    <nav
-      aria-label="Pfad"
-      // The padding takes the back link's wider hit area inside the clip; the margin keeps the row in place.
-      className={cn(
-        'flex min-h-11 min-w-0 items-center gap-1.5 overflow-hidden pl-4 text-action font-medium text-muted-foreground md:mb-2 md:min-h-0',
-        '-mx-4',
-        standard && 'flex-1',
-        standard || pattern === 'form' ? 'max-md:mr-0' : 'pr-[calc(var(--shell-actions)+--spacing(4))]',
-      )}
-    >
+    <nav aria-label="Pfad" className={pathClass(pattern)}>
       {backHref ? (
         <Link
           href={backHref}
@@ -54,7 +58,7 @@ function PagePath({
           className={cn(
             '-mx-4 flex shrink-0 items-center gap-1 px-4 text-primary-text transition-colors hover:text-foreground',
             pattern && 'max-md:mr-0 max-md:text-foreground',
-            (standard || pattern === 'form') && 'min-h-11 md:min-h-0',
+            (standard || list || pattern === 'form') && 'min-h-11 md:min-h-0',
             PRESS_FEEDBACK_CLASS,
             FIELD_WORKER_TARGET_CLASS,
           )}
@@ -62,7 +66,9 @@ function PagePath({
           <ArrowLeft
             className={standard ? 'size-5.5 md:hidden' : pattern ? 'size-5.5 md:size-4' : 'size-4'}
           />
-          <span className={standard || pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only'}>
+          <span
+            className={standard || list || pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only'}
+          >
             {breadcrumbs[0]?.label}
           </span>
         </Link>
@@ -132,7 +138,10 @@ export function PageHeader(props: PageHeaderProps) {
   const form = pattern === 'form';
   // A chat's desktop header is one 60 px bar, its title level with the „Chats“ column beside it.
   const chat = pattern === 'chat-page';
-  const hasPath = breadcrumbs !== undefined && breadcrumbs.length > 0;
+  // A list's path stands in the title's own block, so the rest of its header stays a list's.
+  const path = breadcrumbs !== undefined && breadcrumbs.length > 0 && breadcrumbs;
+  const listPath = pattern === 'list-page' && path;
+  const hasPath = Boolean(path) && !listPath;
   // Breadcrumb pages retain their detail layout until their move to RecordPage.
   const detail = hasPath && !form;
 
@@ -171,7 +180,7 @@ export function PageHeader(props: PageHeaderProps) {
         form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',
       )}
     >
-      {hasPath && <PagePath breadcrumbs={breadcrumbs} pattern={form ? 'form' : undefined} />}
+      {path && !listPath && <PagePath breadcrumbs={path} pattern={form ? 'form' : undefined} />}
 
       <div
         className={cn(
@@ -182,6 +191,7 @@ export function PageHeader(props: PageHeaderProps) {
           chat && 'md:min-h-15 md:items-center',
         )}
       >
+        {listPath && <PagePath breadcrumbs={listPath} pattern="list-page" />}
         {summary ? (
           // Desktop wraps actions around the whole title block. On a phone the
           // title and summary are flex items, with the summary below the controls.
