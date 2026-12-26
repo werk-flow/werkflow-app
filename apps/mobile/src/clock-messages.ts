@@ -94,13 +94,24 @@ export function chainStatus(view: ClockDeviceView): ChainStatus {
   const status = view.events[0]?.status ?? 'pending';
   return status === 'held' ? 'unreadable' : status;
 }
-export const CHAIN_LABELS: Record<ChainStatus, string> = {
+const CHAIN_LABELS: Record<ChainStatus, string> = {
   pending: 'Wartet auf Netz',
   failed: 'Nicht übertragen',
   conflict: 'Konflikt',
   correction: 'Korrektur nötig',
   unreadable: 'Nicht lesbar',
 };
+
+/** What the panel's pill says: the chain's state, and with signal that a pending one is on its way (decision 0010). */
+export function chainPill(
+  view: ClockDeviceView,
+  { marker }: ShownClock,
+): { state: ChainStatus | 'sending'; label: string } {
+  const state = chainStatus(view);
+  return state === 'pending' && marker === 'sending'
+    ? { state: marker, label: MARKER_LABELS[marker] }
+    : { state, label: CHAIN_LABELS[state] };
+}
 
 /** What happens next with the unsent time, or why it stopped. */
 export function chainReason(view: ClockDeviceView): string {

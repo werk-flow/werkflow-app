@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } fr
 import { z } from '@werkflow/contracts/zod';
 import { accepted, app, BREAK, CLOCKED_OUT, clockOf, CONFIRMED, newPhone, quiet } from '../outbox/fixtures';
 import { ANNA, BEN, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
-import { chainSteps, pillOf } from '../clock-messages';
+import { chainPill, chainSteps, pillOf } from '../clock-messages';
 import { ownClockAnswer } from './fixtures';
 import { readOwnClock } from './own-clock';
 
@@ -231,6 +231,38 @@ describe('with signal', () => {
     reads[1].resolve(clockOf(ANNA, null, 6));
     await retried;
     expect(phone.clock.state().shown.state?.sessionVersion).toBe(6);
+  });
+
+  test('a retry ends once a newer read has failed, however long the older one still takes', async () => {
+    const phone = await signedIn();
+    const failing = () => new Response('', { status: 503 });
+    phone.server.clock = failing;
+    await phone.clock.refresh();
+    phone.server.clock = () => new Promise(() => undefined);
+    let busy = true;
+    void phone.clock.retry().then(() => (busy = false));
+    await quiet();
+    expect(busy).toBe(true);
+    phone.server.clock = failing;
+    await phone.client.checkAccess();
+    await quiet();
+    expect([busy, phone.clock.state().failed]).toEqual([false, true]);
+  });
+
+  test('time on its way to the server says so in its panel, and waits for a network only without one', async () => {
+    const phone = await signedIn();
+    const pill = () => {
+      const { view } = phone.unsent.state();
+      return view && chainPill(view, phone.clock.state().shown);
+    };
+    const reply = Promise.withResolvers<'cut'>();
+    phone.server.reply = () => reply.promise;
+    expect(await phone.clock.act(BREAK)).toBe(true);
+    await quiet();
+    expect(pill()).toEqual({ state: 'sending', label: 'Wird übertragen' });
+    reply.resolve('cut');
+    await quiet();
+    expect(pill()).toEqual({ state: 'pending', label: 'Wartet auf Netz' });
   });
 
   test('a check that fails holds the taps back too: the app says so and offers a retry', async () => {
@@ -615,8 +647,8 @@ describe('a stopped chain', () => {
     expect(await phone.clock.act(null)).toBe(true);
     expect(phone.clock.state().shown.device?.events.map(({ status }) => status)).toEqual(['failed', 'held']);
     expect(phone.server.sent).toHaveLength(1);
-    // The question about the stopped time comes anyway, and an end would only wait behind it.
-    expect(phone.clock.running()).toBeNull();
+    // It runs on, and an end would only wait behind the stopped time.
+    expect(phone.clock.running()).toBe('cannot_end');
   });
 });
 

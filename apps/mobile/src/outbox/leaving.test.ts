@@ -618,6 +618,21 @@ describe('the running clock at the sign-out', () => {
     };
   }
 
+  test.each(['takes a while', 'fails'])(
+    'an end the server refuses is asked about once more without one, also while the next read %s',
+    async (read) => {
+      const { leaves, server, running, unsentTime, status } = await clockedIn('end', 'leave');
+      server.reply = () => ({ outcome: 'rejected', code: 'closed_period' });
+      server.clock = () =>
+        read === 'fails' ? new Response('', { status: 503 }) : new Promise<Response>(() => undefined);
+      expect(await leaves()).toBe(true);
+      expect(running).toEqual([first, { canEnd: false, failed: false }]);
+      expect(unsentTime).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+      expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
+      expect(status()).toBe('signedOut');
+    },
+  );
+
   test('„Erfassung beenden“ follows a newer read that starts while it waits', async () => {
     const phone = await clockedIn('end');
     const { leaves, client, clock, server, running, status } = phone;
@@ -738,9 +753,8 @@ describe('the running clock at the sign-out', () => {
 
     test('while a newer read replaces the one it waits for', async () => {
       const phone = await clockedOut();
-      const { leaves, asked, status, client, clock } = phone;
+      const { leaves, asked, status, client } = phone;
       const release = heldReads(phone);
-      void clock.refresh();
       const left = leaves();
       await quiet();
       await client.checkAccess();
@@ -775,6 +789,74 @@ describe('the running clock at the sign-out', () => {
       access.resolve();
       expect(await left).toBe(false);
       expect(asked).toEqual(['running']);
+    });
+
+    test('while the check on the return to the app is open', async () => {
+      const { leaves, asked, status, session, client, server } = await clockedOut();
+      session.setForeground(false);
+      server.clock = (...person) => clockOf(...person, 4);
+      const { me } = server;
+      const access = Promise.withResolvers<void>();
+      server.me = async (...person) => (await access.promise, me(...person));
+      session.setForeground(true);
+      void client.checkAccess();
+      await quiet();
+      const read = server.clocksRead;
+      const left = leaves();
+      await quiet();
+      access.resolve();
+      expect(await left).toBe(false);
+      expect([asked, status()]).toEqual([['running'], 'signedIn']);
+      expect(server.clocksRead).toBe(read + 1);
+    });
+
+    describe('after a sign-in whose first check failed', () => {
+      async function unnamed() {
+        const phone = await clockedOut();
+        const { server, session, client } = phone;
+        const { me } = server;
+        session.signOutHere();
+        await quiet();
+        server.me = () => new Response('', { status: 503 });
+        await session.signIn('anna@example.test', 'x');
+        await client.checkAccess();
+        expect(session.binding()?.organizationId).toBeNull();
+        return { ...phone, named: () => void (server.me = me) };
+      }
+
+      test('one wait names the organization and reads its clock, three seconds in all', async () => {
+        const { leaves, status, server, session, named } = await unnamed();
+        named();
+        server.clock = () => new Promise(() => undefined);
+        jest.useFakeTimers({ now: CONFIRMED });
+        try {
+          const left = leaves();
+          await quiet();
+          expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+          jest.advanceTimersByTime(2999);
+          await quiet();
+          expect(status()).toBe('signedIn');
+          jest.advanceTimersByTime(1);
+          await quiet();
+          expect(status()).toBe('signedOut');
+          expect(await left).toBe(true);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      test('a wait that ended before the organization was named was none for its clock', async () => {
+        const { leaves, asked, server, client, store, named } = await unnamed();
+        store.count = async () => ({ here: 0, elsewhere: 1 });
+        const ask = async (): Promise<'leave'> => {
+          named();
+          server.clock = async (...person) => (await quiet(), clockOf(...person, 4));
+          await client.checkAccess();
+          return 'leave';
+        };
+        expect(await leaves({ ask })).toBe(false);
+        expect(asked).toEqual(['unsent', 'running']);
+      });
     });
 
     test('after a change that lands behind the question about unsent time', async () => {

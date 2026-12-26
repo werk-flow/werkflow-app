@@ -115,12 +115,11 @@ export function createLeaving({
     /** Whether „no clock“ may only mean that nobody has read it yet, as right after a change of organization. */
     const mayStillRun = (): boolean =>
       leaving.scope === 'person' && clock.running() === null && !(readFor && session.isLive(readFor));
-    /** Waits for that clock. No read of it starts before the access check has ended, and none again after a failed one. */
-    async function waitForClock(binding: Binding): Promise<void> {
-      readFor = binding;
-      const now = session.state();
-      const isRead = now.status === 'signedIn' && now.check === 'confirmed' && !clock.state().failed;
-      await inTime(isRead ? clock.settled() : clock.retry(), PATIENCE_MS).catch(() => undefined);
+    async function waitFor(read: Promise<void>, binding: Binding): Promise<void> {
+      await inTime(read, PATIENCE_MS).catch(() => undefined);
+      // The server may have named the organization meanwhile. That was the wait for its clock too.
+      const now = session.binding();
+      readFor = now?.generation === binding.generation ? now : binding;
     }
     /** Offers to end that clock, and no other one. Answers whether the person still wants to leave. */
     async function endClock(binding: Binding): Promise<boolean> {
@@ -135,8 +134,11 @@ export function createLeaving({
       // A change of organization behind the question leaves the clock they wanted to end out of reach, so they
       // stay signed in.
       const isHere = (): boolean => isWanted() && session.isLive(binding);
-      // A clock takes no end before it is read.
-      if (isHere()) await waitForClock(binding);
+      // A clock takes no end before it is read. A new check that fails would refuse one the phone can store, so
+      // it is asked for only where the last one, or the read, brought no clock.
+      const now = session.state();
+      const isRead = now.status === 'signedIn' && now.check === 'confirmed' && !clock.state().failed;
+      if (isHere()) await waitFor(isRead ? clock.settled() : clock.retry(), binding);
       // An end that did not reach the phone's store waits in the clock with its time. A tap they gave up stays out.
       const saved = isHere() && holdsTap() && (await clock.saveAgain());
       if (!isHere()) return false;
@@ -155,7 +157,8 @@ export function createLeaving({
       const binding = session.binding();
       if (!binding || !isWanted()) return false;
       if (mayStillRun()) {
-        await waitForClock(binding);
+        // Asks once more: another device may have started one while this app stood open or in the background.
+        await waitFor(clock.retry(), binding);
         continue;
       }
       // A change of organization can land during each wait. The other organization's clock has its own question.

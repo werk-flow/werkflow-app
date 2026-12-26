@@ -111,6 +111,7 @@ export function createClock({
   let latest = 0;
   let lastStart = -1;
   let reading: Promise<void> = Promise.resolve();
+  let replaceReading = (): void => undefined;
   let patience: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
@@ -213,11 +214,14 @@ export function createClock({
     if (memory.settledAt !== null && online && lastStart < memory.settledAt) void read();
   }
 
+  /** Ends with its answer, or once a newer read starts: its answer counts no more then, however late it comes. */
   function read(): Promise<void> {
-    reading = ask();
+    replaceReading();
+    const replaced = new Promise<void>((resolve) => (replaceReading = resolve));
+    reading = Promise.race([ask(), replaced]);
     return reading;
   }
-  /** Ends with the newest read: once another one starts, the answer to the one before it counts no more. */
+  /** Ends with the newest read. */
   async function settled(): Promise<void> {
     for (let last; last !== reading; ) await (last = reading);
   }
@@ -326,12 +330,14 @@ export function createClock({
      */
     giveUp: (tap: ClockTap | null, to: string | null): void => void (givenUp = { tap, to }),
     /**
-     * Whether the clock runs while its person is about to leave, and whether the phone can end it. Time
-     * that stopped is asked about anyway, and an end would only wait behind it.
+     * Whether the clock runs while its person is about to leave, and whether the phone can end it. Behind
+     * time that stopped an end would only wait, and the clock the server confirmed runs on.
      */
     running(): 'can_end' | 'cannot_end' | null {
-      const { state: clock, device } = state.shown;
-      if (!clock?.isClockedIn || device?.status === 'stopped') return null;
+      if (unsent.state().view?.status === 'stopped')
+        return state.confirmed?.isClockedIn ? 'cannot_end' : null;
+      const { state: clock } = state.shown;
+      if (!clock?.isClockedIn) return null;
       return needsReview(clock) || wrongClock() === 'refused' ? 'cannot_end' : 'can_end';
     },
   };

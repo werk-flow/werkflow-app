@@ -2,7 +2,7 @@ import { deletionScope, type ClockDeviceView } from '@werkflow/domain/time-outbo
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
-  CHAIN_LABELS,
+  chainPill,
   chainReason,
   chainStatus,
   chainSteps,
@@ -32,6 +32,7 @@ import {
 
 const PILLS = {
   pending: 'waiting',
+  sending: 'sending',
   failed: 'problem',
   conflict: 'conflict',
   correction: 'waiting',
@@ -45,7 +46,8 @@ function Chain({ view }: { view: ClockDeviceView }) {
   const [running, setRunning] = useState<Action | null>(null);
   const [failed, setFailed] = useState(false);
   const status = chainStatus(view);
-  const { confirmed } = useClock();
+  const { confirmed, shown } = useClock();
+  const pill = chainPill(view, shown);
   const steps = chainSteps(view, confirmed);
 
   /** One action at a time. `task` answers whether the phone's store did it. */
@@ -68,7 +70,7 @@ function Chain({ view }: { view: ClockDeviceView }) {
     <View className="rounded-lg border border-border bg-card" style={styles.panel}>
       <View style={styles.title}>
         <Heading size="section">{UNSENT_TITLE}</Heading>
-        <StatusPill state={PILLS[status]} label={CHAIN_LABELS[status]} />
+        <StatusPill state={PILLS[pill.state]} label={pill.label} />
       </View>
       <Text tone="quiet">{chainReason(view)}</Text>
       {steps && <Text tone="quiet">{steps.intro}</Text>}
