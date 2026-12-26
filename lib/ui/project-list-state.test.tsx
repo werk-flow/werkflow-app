@@ -1,5 +1,5 @@
 // The list of Aufträge puts a project where its jobs put it. The cases are those of the SQL test,
-// so the page the database selects and the row the browser draws agree.
+// so the page the database selects and the row the browser draws agree. The project's own page reads the same.
 // check:changed scans supabase/tests/project_state_in_lists.sql
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -7,11 +7,15 @@ import { resolve } from 'node:path';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { projectStatusPill } from '@/components/auftraege/job-status';
+import { ProjectDetailHeader } from '@/components/auftraege/project-detail/project-detail-header';
+import { buildProjectDetailMetadataFields } from '@/components/auftraege/project-detail/project-detail-metadata-fields';
+import { StatusPill } from '@/components/ui/badge';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 import {
-  PROJECT_STATUS_LABELS,
-  getEffectiveProjectStatus,
+  countProjectJobs,
+  type DerivedProjectStatus,
   type Job,
+  type Project,
   type ProjectWithDetails,
 } from '@/lib/jobs/types';
 import { buildUnifiedList, getEntryUnifiedStatus, splitEntries } from '@/lib/jobs/unified-list';
@@ -124,6 +128,36 @@ function shownProject(example: Case): ProjectWithDetails {
   return only;
 }
 
+/** The project's status as its page shows it, in the header and in the field „Status“. */
+function pageOf(project: Project, jobs: Job[]): { header: string; field: string } {
+  const liveDerivedStatus: DerivedProjectStatus = {
+    jobCounts: countProjectJobs(jobs),
+    progress: 0,
+    trafficLight: 'green',
+  };
+  const fields = buildProjectDetailMetadataFields({
+    project,
+    liveProject: project,
+    liveDerivedStatus,
+    isAdminOrManager: false,
+    setLiveProject: () => {},
+  });
+  return {
+    header: renderToStaticMarkup(
+      <ProjectDetailHeader
+        liveProject={project}
+        liveDerivedStatus={liveDerivedStatus}
+        liveClient={null}
+        isAdminOrManager={false}
+        setShowCreateJob={null}
+        setShowEditDialog={() => {}}
+        setShowDeleteDialog={() => {}}
+      />,
+    ),
+    field: renderToStaticMarkup(fields.find((field) => field.label === 'Status')?.value),
+  };
+}
+
 describe('a project in the list of Aufträge', () => {
   test.each(cases)('with $label', (example) => {
     const jobs = jobsOf(example);
@@ -147,11 +181,14 @@ describe('a project in the list of Aufträge', () => {
       });
   });
 
-  test('says what its own page says while its jobs or a set status decide', () => {
-    for (const example of cases) {
-      if (example.ownState || example.listState === 'cancelled') continue;
-      const page = PROJECT_STATUS_LABELS[getEffectiveProjectStatus(shownProject(example), jobsOf(example))];
-      expect(projectStatusPill(shownProject(example)).children.split(' · ')[0]).toBe(page);
-    }
+  test.each(cases)('reads the same on its page, with $label', (example) => {
+    const project = shownProject(example);
+    const listPill = projectStatusPill(project);
+    const { header, field } = pageOf(project, jobsOf(example));
+    expect(field).toBe(renderToStaticMarkup(<StatusPill {...listPill} />));
+    // The header holds the word without the addition that says where it comes from.
+    expect(header).toContain(
+      renderToStaticMarkup(<StatusPill {...listPill}>{listPill.children.split(' · ')[0]}</StatusPill>),
+    );
   });
 });

@@ -193,12 +193,13 @@ function memberProjects(
   clientRows: ClientRow[],
 ): ProjectWithDetails[] {
   const clientLookup = new Map(clientRows.map((client) => [client.id, client]));
+  const jobsByProject = Map.groupBy(projectJobs, (job) => job.project_id);
   return projectRows.map((row) => {
     const client = row.client_id ? clientLookup.get(row.client_id) : undefined;
     return {
       ...toProject(row),
       client: client ? toClient(client) : null,
-      ...countJobRows(projectJobs.filter((job) => job.project_id === row.id)),
+      ...countJobRows(jobsByProject.get(row.id) ?? []),
     };
   });
 }

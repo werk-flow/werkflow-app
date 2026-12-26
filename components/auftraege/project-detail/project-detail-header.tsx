@@ -13,12 +13,8 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import {
-  type Client,
-  type DerivedProjectStatus,
-  type Project,
-  PROJECT_STATUS_LABELS,
-} from '@/lib/jobs/types';
+import type { Client, DerivedProjectStatus, Project } from '@/lib/jobs/types';
+import { projectStatusWordPill } from '../job-status';
 import { TrafficLight } from './project-detail-status';
 
 type ProjectDetailHeaderProps = {
@@ -51,9 +47,7 @@ export function ProjectDetailHeader({
       title={liveProject.name}
       badges={
         <>
-          <StatusPill domain="project" state={liveDerivedStatus.status}>
-            {PROJECT_STATUS_LABELS[liveDerivedStatus.status]}
-          </StatusPill>
+          <StatusPill {...projectStatusWordPill({ ...liveProject, ...liveDerivedStatus.jobCounts })} />
           <TrafficLight status={liveDerivedStatus.trafficLight} />
         </>
       }

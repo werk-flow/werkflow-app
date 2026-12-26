@@ -186,12 +186,9 @@ export type JobInstructionItemWithDetails = JobInstructionItem & {
   predecessors: Array<{ id: string; content: string }>;
 };
 
-/**
- * Derived project status based on child jobs.
- * Used when `statusOverride` is NULL.
- */
+/** What a project's page shows of all its jobs, also to a person who gets only some of them. */
 export type DerivedProjectStatus = {
-  status: ProjectStatus;
+  jobCounts: ProjectJobCounts;
   progress: number;
   trafficLight: 'green' | 'yellow' | 'red';
 };
@@ -490,7 +487,7 @@ export const CLIENT_TYPE_LABELS: Record<ClientType, string> = {
 // Utility Functions
 // ============================================
 
-type ProjectJobCounts = Pick<
+export type ProjectJobCounts = Pick<
   ProjectWithDetails,
   'jobCount' | 'completedJobCount' | 'inProgressJobCount' | 'parkedJobCount' | 'cancelledJobCount'
 >;
@@ -505,16 +502,6 @@ export function countProjectJobs(jobs: Pick<Job, 'status' | 'executionState'>[])
     parkedJobCount: open.filter((job) => job.status === 'geparkt').length,
     cancelledJobCount: jobs.length - open.length,
   };
-}
-
-/**
- * Compute the effective status of a project, respecting the manual override.
- */
-export function getEffectiveProjectStatus(
-  project: Pick<Project, 'statusOverride'>,
-  jobs: Pick<Job, 'status' | 'executionState'>[],
-): ProjectStatus {
-  return project.statusOverride ?? getEffectiveProjectStatusFromCounts(countProjectJobs(jobs));
 }
 
 /**
