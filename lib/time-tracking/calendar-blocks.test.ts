@@ -94,3 +94,17 @@ test('work shorter than a minute before a break does not name the block', () => 
   if (!block) throw new Error('The day keeps its block.');
   expect(shownActivityKind(block, getCalendarBlockDisplaySegments(block, NOW))).toBe('break');
 });
+
+test('a live shift on a job that ends in a break keeps its clock-out in its block', () => {
+  // Live capture ends the break and the shift at the same instant; both carry the break, which has no job.
+  const ofTheBreak = { jobId: null, activityKind: 'break' } as const;
+  const blocks = calculateCalendarWorkBlocks([
+    entry('in', 'clock_in', '2026-09-17T06:00:00.000Z'),
+    { ...entry('pause', 'break_start', '2026-09-17T10:00:00.000Z'), ...ofTheBreak },
+    { ...entry('pause-end', 'break_end', '2026-09-17T10:30:00.000Z'), ...ofTheBreak },
+    { ...entry('out', 'clock_out', '2026-09-17T10:30:00.000Z'), ...ofTheBreak },
+  ]);
+  expect(
+    blocks.map(({ endEntry, sourceEntries }) => [endEntry?.id, sourceEntries.map((source) => source.id)]),
+  ).toEqual([['out', ['in', 'pause', 'pause-end', 'out']]]);
+});
