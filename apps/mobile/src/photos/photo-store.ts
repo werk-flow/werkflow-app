@@ -1,5 +1,6 @@
 import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
+import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import { addOperation, type AnswerRule } from '@/operations/operation-store';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
@@ -16,13 +17,21 @@ type PhotoState = 'saved' | 'uploading' | 'uploaded' | 'registered' | 'stopped';
 
 export type NewPhoto = {
   documentId: string;
+  /** The report it belongs to (src/reports), and the id under which the report names it. */
+  reportId: string;
+  linkId: string;
   jobId: string;
   fileName: string;
   contentType: string;
   sizeBytes: number;
   takenAt: string;
 };
-export type StoredPhoto = NewPhoto & { state: string; reason: string | null };
+export type StoredPhoto = Omit<NewPhoto, 'reportId' | 'linkId'> & {
+  state: string;
+  reason: string | null;
+  /** Its report does not go now: it is still being written, or waited too long. So the photo stays on the phone. */
+  held: boolean;
+};
 
 const rowsSchema = z.array(
   z
@@ -35,6 +44,8 @@ const rowsSchema = z.array(
       taken_at: z.string(),
       state: z.string(),
       reason: z.string().nullable(),
+      report_state: z.string().nullable(),
+      report_since: z.string().nullable(),
     })
     .transform((row) => ({
       documentId: row.document_id,
@@ -45,6 +56,9 @@ const rowsSchema = z.array(
       takenAt: row.taken_at,
       state: row.state,
       reason: row.reason,
+      held:
+        row.report_state !== null &&
+        (row.report_state !== 'ready' || isPastUnsentLimit({ updatedAt: row.report_since ?? '' })),
     })),
 );
 const namesSchema = z.array(z.object({ document_id: z.string(), state: z.string() }));
@@ -83,12 +97,14 @@ export function createPhotoStore(device: DeviceStore) {
     add: ({ userId, organizationId }: Owner, photo: NewPhoto): Promise<void> =>
       device.use((database) =>
         database.run(
-          `INSERT INTO photos (document_id, user_id, organization_id, job_id, file_name, content_type, size_bytes, taken_at, state)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'saved')`,
+          `INSERT INTO photos (document_id, user_id, organization_id, report_id, link_id, job_id, file_name, content_type, size_bytes, taken_at, state)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'saved')`,
           [
             photo.documentId,
             userId,
             organizationId,
+            photo.reportId,
+            photo.linkId,
             photo.jobId,
             photo.fileName,
             photo.contentType,
@@ -102,8 +118,10 @@ export function createPhotoStore(device: DeviceStore) {
       device.use(async (database) =>
         rowsSchema.parse(
           await database.all(
-            `SELECT document_id, job_id, file_name, content_type, size_bytes, taken_at, state, reason
-             FROM photos WHERE user_id = ? AND organization_id = ? ORDER BY position`,
+            `SELECT document_id, photos.job_id, file_name, content_type, size_bytes, taken_at, photos.state,
+               photos.reason, reports.state AS report_state, reports.since AS report_since
+             FROM photos LEFT JOIN reports ON reports.report_id = photos.report_id
+             WHERE photos.user_id = ? AND photos.organization_id = ? ORDER BY photos.position`,
             [userId, organizationId],
           ),
         ),
@@ -119,6 +137,8 @@ export function createPhotoStore(device: DeviceStore) {
     uploaded: (owner: Owner, { documentId, jobId, fileName, takenAt }: StoredPhoto): Promise<void> =>
       device.use((database) =>
         inTransaction(database, async () => {
+          // Its person took it out during the transfer. Then nothing registers it.
+          if (!(await database.first('SELECT 1 FROM photos WHERE document_id = ?', [documentId]))) return;
           await move(database, owner, documentId, 'uploaded');
           await addOperation(database, owner, {
             operationId: documentId,
@@ -138,11 +158,31 @@ export function createPhotoStore(device: DeviceStore) {
               .map(({ document_id: documentId, state }) => [documentId, state]),
           ),
       ),
-    /** Forgets a photo the server has. Any other one stays, whoever asks. */
+    /** Forgets a photo the server has, unless a report still has to name it. Any other one stays, whoever asks. */
     forget: (documentId: string): Promise<void> =>
       device.use((database) =>
-        database.run("DELETE FROM photos WHERE document_id = ? AND state = 'registered'", [documentId]),
+        database.run(
+          `DELETE FROM photos WHERE document_id = ? AND state = 'registered'
+           AND NOT EXISTS (SELECT 1 FROM reports WHERE report_id = photos.report_id)`,
+          [documentId],
+        ),
       ),
+    /** Takes a photo out of its report, with its registration, unless the report lies in the box. */
+    remove: (owner: Owner, documentId: string): Promise<void> =>
+      device.use((database) =>
+        inTransaction(database, async () => {
+          const mine = [documentId, owner.userId, owner.organizationId];
+          const free = `document_id = ? AND user_id = ? AND organization_id = ?
+            AND NOT EXISTS (SELECT 1 FROM reports WHERE report_id = photos.report_id AND state = 'sent')`;
+          await database.run(
+            `DELETE FROM operations WHERE operation_id IN (SELECT document_id FROM photos WHERE ${free})`,
+            mine,
+          );
+          await database.run(`DELETE FROM photos WHERE ${free}`, mine);
+        }),
+      ),
+    /** Lets a photo that stopped go again. It asks the server first where it stands. */
+    retry: (owner: Owner, documentId: string): Promise<void> => change(owner, documentId, 'uploading'),
   };
 }
 

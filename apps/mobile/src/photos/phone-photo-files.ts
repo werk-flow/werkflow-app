@@ -1,12 +1,16 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { cleanJpeg } from '@/photos/clean-jpeg';
-import { Directory, File, Paths, UploadType } from 'expo-file-system';
+import { Directory, File, FileMode, Paths, UploadType } from 'expo-file-system';
+import { TYPE_BYTES } from '@/photos/image-type';
 import type { PhotoFiles } from '@/photos/photos';
 import { protect } from '../../modules/file-protection';
 
 /** In the app's own storage on both phones: no other app and no gallery reads it. */
 const folder = (): Directory => new Directory(Paths.document, 'photos');
 const kept = (name: string): File => new File(folder(), name);
+
+/** Where a kept photo lies, for the screen that shows it. */
+export const photoUri = (name: string): string => kept(name).uri;
 
 /** UIKit and Glide decode HEIC as well as JPEG and apply the source orientation before encoding. */
 async function render(uri: string): Promise<Uint8Array | null> {
@@ -32,6 +36,14 @@ async function render(uri: string): Promise<Uint8Array | null> {
 /** The phone's own parts: a protected folder of the app, and Expo's uploads. */
 export const phonePhotoFiles: PhotoFiles = {
   sizeOf: async (uri) => new File(uri).size,
+  startOf: async (uri) => {
+    const open = new File(uri).open(FileMode.ReadOnly);
+    try {
+      return await open.readBytes(TYPE_BYTES);
+    } finally {
+      open.close();
+    }
+  },
   keep: async (uri, name) => {
     const bytes = await render(uri).catch(() => null);
     if (!bytes) return null;

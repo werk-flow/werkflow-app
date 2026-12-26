@@ -1,0 +1,258 @@
+import { WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
+import { z } from '@werkflow/contracts/zod';
+import { noAccessTimeOver } from '@werkflow/domain/draft-limits';
+import { addOperation, type AnswerRule } from '@/operations/operation-store';
+import { reportDraft, reportFormSchema, type ReportForm } from '@/reports/report-form';
+import type { Owner } from '@/store/day-store';
+import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
+
+/**
+ * Where a report stands:
+ * - `draft`: its person writes it. It and its photos stay on the phone.
+ * - `ready`: its person saved it, so its photos go and then the report.
+ * - `sent`: it lies in the box, and the server may hold it. Nothing changes it before the answer.
+ * - `stopped`: it needs its person. `reason` says why.
+ */
+type ReportState = 'draft' | 'ready' | 'sent' | 'stopped';
+/** The reasons the phone gives itself, beside the server's codes. */
+export const PAST_LIMIT = 'past_limit';
+export const REFERENCE_GONE = 'reference_gone';
+/** The person lost the job: the report is never sent again. */
+export const NO_ACCESS = 'forbidden';
+
+export type ReportPhoto = {
+  documentId: string;
+  linkId: string;
+  fileName: string;
+  state: string;
+  reason: string | null;
+};
+export type StoredReport = {
+  reportId: string;
+  jobId: string;
+  /** Null when a newer version of the app wrote it and this one cannot read it. */
+  form: ReportForm | null;
+  state: string;
+  reason: string | null;
+  since: string;
+  changedAt: string;
+  photos: readonly ReportPhoto[];
+};
+
+const reportRows = z.array(
+  z.object({
+    report_id: z.string(),
+    job_id: z.string(),
+    form: z.string(),
+    state: z.string(),
+    reason: z.string().nullable(),
+    since: z.string(),
+    changed_at: z.string(),
+  }),
+);
+const photoRows = z.array(
+  z
+    .object({
+      report_id: z.string(),
+      document_id: z.string(),
+      link_id: z.string(),
+      file_name: z.string(),
+      state: z.string(),
+      reason: z.string().nullable(),
+    })
+    .transform((row) => ({
+      reportId: row.report_id,
+      documentId: row.document_id,
+      linkId: row.link_id,
+      fileName: row.file_name,
+      state: row.state,
+      reason: row.reason,
+    })),
+);
+const countsSchema = z.object({ here: z.number(), elsewhere: z.number(), photos: z.number() });
+const goneSchema = z.array(z.object({ report_id: z.string(), since: z.string() }));
+const draftIdSchema = z.object({ artifactId: z.string() });
+
+const MINE = 'report_id = ? AND user_id = ? AND organization_id = ?';
+const keyOf = (id: string, { userId, organizationId }: Owner): string[] => [id, userId, organizationId];
+
+async function readReports(database: Database, { userId, organizationId }: Owner): Promise<StoredReport[]> {
+  const mine = [userId, organizationId];
+  const photos = photoRows.parse(
+    await database.all(
+      `SELECT report_id, document_id, link_id, file_name, state, reason FROM photos
+       WHERE user_id = ? AND organization_id = ? AND report_id IS NOT NULL ORDER BY position`,
+      mine,
+    ),
+  );
+  const rows = reportRows.parse(
+    await database.all(
+      `SELECT report_id, job_id, form, state, reason, since, changed_at FROM reports
+       WHERE user_id = ? AND organization_id = ? ORDER BY position`,
+      mine,
+    ),
+  );
+  return rows.map((row) => {
+    const written: unknown = JSON.parse(row.form);
+    return {
+      reportId: row.report_id,
+      jobId: row.job_id,
+      form: reportFormSchema.safeParse(written).data ?? null,
+      state: row.state,
+      reason: row.reason,
+      since: row.since,
+      changedAt: row.changed_at,
+      photos: photos.filter(({ reportId }) => reportId === row.report_id),
+    };
+  });
+}
+
+/** What its person may still change: not one in the box before its answer, nor one whose job they lost. */
+const FREE = `state <> 'sent' AND reason IS NOT '${NO_ACCESS}'`;
+
+/** Moves a report that is `FREE`, or one `from` another state. */
+const move = (
+  database: Database,
+  owner: Owner,
+  id: string,
+  state: ReportState,
+  reason = '',
+  from = FREE,
+): Promise<void> =>
+  database.run(`UPDATE reports SET state = ?, reason = NULLIF(?, ''), since = ? WHERE ${MINE} AND ${from}`, [
+    state,
+    reason,
+    new Date().toISOString(),
+    ...keyOf(id, owner),
+  ]);
+
+/** Forgets a report with its photos and their registrations. The next clean-up deletes the files. */
+async function forget(database: Database, id: string): Promise<void> {
+  await database.run(
+    'DELETE FROM operations WHERE operation_id IN (SELECT document_id FROM photos WHERE report_id = ?)',
+    [id],
+  );
+  await database.run('DELETE FROM photos WHERE report_id = ?', [id]);
+  await database.run('DELETE FROM reports WHERE report_id = ?', [id]);
+}
+
+/**
+ * What the server's answer changes. A refusal says that the server holds nothing of the report, so its
+ * person may change it again. A reference the server does not hold leaves the form: no field shows it.
+ */
+export const reportAnswered: AnswerRule = async (database, owner, operation, answer) => {
+  if (answer.means === 'waiting') return 'keep';
+  const { artifactId } = draftIdSchema.parse(operation.payload);
+  if (answer.means === 'done') {
+    await forget(database, artifactId);
+    return 'drop';
+  }
+  const report = (await readReports(database, owner)).find(({ reportId }) => reportId === artifactId);
+  const dead = answer.reference;
+  if (dead && report?.form) {
+    const texts = Object.fromEntries(Object.entries(report.form.texts).filter(([key]) => key !== dead));
+    await database.run(`UPDATE reports SET form = ? WHERE ${MINE}`, [
+      JSON.stringify({ ...report.form, texts }),
+      ...keyOf(artifactId, owner),
+    ]);
+  }
+  await move(database, owner, artifactId, 'stopped', dead ? REFERENCE_GONE : answer.code, "state = 'sent'");
+  return 'drop';
+};
+
+/** The reports on the phone. They are work, not a cache: no wipe names them, and each stays its person's. */
+export function createReportStore(device: DeviceStore) {
+  const changing = (work: (database: Database) => Promise<void>): Promise<void> =>
+    device.use((database) => inTransaction(database, () => work(database)));
+
+  return {
+    read: (owner: Owner): Promise<StoredReport[]> => device.use((database) => readReports(database, owner)),
+    /** Keeps what the person wrote, as a draft. The first change of a new report makes its row. */
+    write: (owner: Owner, { reportId, jobId, form }: Pick<StoredReport, 'reportId' | 'jobId' | 'form'>) =>
+      device.use((database) => {
+        const now = new Date().toISOString();
+        return database.run(
+          `INSERT INTO reports (report_id, user_id, organization_id, job_id, form, state, since, changed_at)
+           VALUES (?, ?, ?, ?, ?, 'draft', ?, ?)
+           ON CONFLICT (report_id) DO UPDATE
+           SET form = excluded.form, state = 'draft', reason = NULL, since = excluded.since, changed_at = excluded.changed_at
+           WHERE user_id = excluded.user_id AND organization_id = excluded.organization_id AND ${FREE}`,
+          [reportId, owner.userId, owner.organizationId, jobId, JSON.stringify(form), now, now],
+        );
+      }),
+    /** Its person wants to change it: it and its photos stay until it is saved again. */
+    open: (owner: Owner, id: string): Promise<void> =>
+      device.use((database) => move(database, owner, id, 'draft')),
+    /** Its person saved it, or sends it again: it goes, and so does each photo that stopped. */
+    release: (owner: Owner, id: string): Promise<void> =>
+      changing(async (database) => {
+        await move(database, owner, id, 'ready');
+        await database.run(
+          `UPDATE photos SET state = 'uploading', reason = NULL WHERE ${MINE} AND state = 'stopped'`,
+          keyOf(id, owner),
+        );
+      }),
+    stop: (owner: Owner, id: string, reason: string): Promise<void> =>
+      device.use((database) => move(database, owner, id, 'stopped', reason)),
+    /** Deletes a report its person gives up. One that lies in the box stays: the server may hold it. */
+    remove: (owner: Owner, id: string): Promise<void> =>
+      changing(async (database) => {
+        const report = (await readReports(database, owner)).find(({ reportId }) => reportId === id);
+        if (report && report.state !== 'sent') await forget(database, id);
+      }),
+    /**
+     * Puts a saved report into the box, once the server has each of its photos. The step reads the report
+     * anew: its person may have opened it since. Answers whether it lies there.
+     */
+    async attach(owner: Owner, id: string, operationId: string): Promise<boolean> {
+      let attached = false;
+      await changing(async (database) => {
+        const report = (await readReports(database, owner)).find(({ reportId }) => reportId === id);
+        if (report?.state !== 'ready' || !report.photos.every(({ state }) => state === 'registered')) return;
+        const draft =
+          report.form &&
+          reportDraft(
+            { reportId: report.reportId, jobId: report.jobId, form: report.form },
+            owner.userId,
+            report.photos.map(({ linkId, documentId }) => ({ linkId, documentId })),
+          );
+        if (!draft) return move(database, owner, id, 'stopped', 'invalid');
+        await move(database, owner, id, 'sent');
+        await addOperation(database, owner, {
+          operationId,
+          kind: WORK_ARTIFACT_DRAFT_KIND,
+          capturedAt: report.changedAt,
+          payload: draft,
+        });
+        attached = true;
+      });
+      return attached;
+    },
+    /** How many reports `owner` has here and in other organizations, and the photos in all of them. */
+    count: ({ userId, organizationId }: Owner) =>
+      device.use(async (database) =>
+        countsSchema.parse(
+          await database.first(
+            `SELECT (SELECT count(*) FROM reports WHERE user_id = ?1 AND organization_id = ?2) AS here,
+               (SELECT count(*) FROM reports WHERE user_id = ?1 AND organization_id <> ?2) AS elsewhere,
+               (SELECT count(*) FROM photos WHERE user_id = ?1 AND state <> 'registered') AS photos`,
+            [userId, organizationId],
+          ),
+        ),
+      ),
+    /** Deletes what the server refused for lost access once its time is over, whoever uses the phone. */
+    forgetLost: (now: Date): Promise<void> =>
+      changing(async (database) => {
+        const rows = goneSchema.parse(
+          await database.all(`SELECT report_id, since FROM reports WHERE state = 'stopped' AND reason = ?`, [
+            NO_ACCESS,
+          ]),
+        );
+        for (const { report_id: id, since } of rows)
+          if (noAccessTimeOver({ refusal: { kind: 'no_access', at: since } }, now))
+            await forget(database, id);
+      }),
+  };
+}
+
+export type ReportStore = ReturnType<typeof createReportStore>;
