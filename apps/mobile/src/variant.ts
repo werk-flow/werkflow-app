@@ -3,10 +3,15 @@
 // public and ships in the app. `test` is the app of the device flows: it knows only the stand-in
 // server on its own machine (e2e/stand-in.ts).
 
+import type { AppPlatform } from '@werkflow/contracts/app-headers';
+
 const DEV_BACKEND = 'https://werkflow-app-git-main-werkflows-projects.vercel.app';
 const PRODUCTION_BACKEND = 'https://app.werk-flow.app';
 const DEV_SUPABASE = 'https://mbkkzuqjbdvzelqvuzcn.supabase.co';
 const STAND_IN = 'http://localhost:4698';
+
+/** Neither store lists the app yet (werk-flow/werkflow-planning#705), so no button may lead there. */
+const NO_STORE_PAGES = { android: null, ios: null };
 
 type Variant = {
   applicationId: string;
@@ -15,6 +20,8 @@ type Variant = {
   supabaseUrl: string | null;
   /** Public by design, but not entered yet where it is null (werk-flow/werkflow-planning#705). */
   publishableKey: string | null;
+  /** The app's own page in each phone's store, where an update is offered; null while it has none. */
+  storePages: Record<AppPlatform, string | null>;
 };
 
 export const APP_VARIANTS = {
@@ -24,6 +31,7 @@ export const APP_VARIANTS = {
     backendUrl: DEV_BACKEND,
     supabaseUrl: DEV_SUPABASE,
     publishableKey: null,
+    storePages: NO_STORE_PAGES,
   },
   staging: {
     applicationId: 'app.werkflow.mobile.staging',
@@ -31,6 +39,7 @@ export const APP_VARIANTS = {
     backendUrl: DEV_BACKEND,
     supabaseUrl: DEV_SUPABASE,
     publishableKey: null,
+    storePages: NO_STORE_PAGES,
   },
   production: {
     applicationId: 'app.werkflow.mobile',
@@ -38,6 +47,7 @@ export const APP_VARIANTS = {
     backendUrl: PRODUCTION_BACKEND,
     supabaseUrl: null,
     publishableKey: null,
+    storePages: NO_STORE_PAGES,
   },
   test: {
     applicationId: 'app.werkflow.mobile.test',
@@ -45,6 +55,8 @@ export const APP_VARIANTS = {
     backendUrl: STAND_IN,
     supabaseUrl: STAND_IN,
     publishableKey: 'sb_publishable_StandIn',
+    // As it will be first: Android has its page, the iPhone none, so the flows show both.
+    storePages: { android: `${STAND_IN}/stand-in/store`, ios: null },
   },
 } as const satisfies Record<string, Variant>;
 

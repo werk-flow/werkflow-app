@@ -46,6 +46,10 @@ const TOOLING = [
   'apps/mobile/src/store/fixtures.ts',
   // The app with a scripted server, for the tests of its outbox.
   'apps/mobile/src/outbox/fixtures.ts',
+  // The server's answer to a read of the clock, for the tests of the app's clock.
+  'apps/mobile/src/clock/fixtures.ts',
+  // The server's answer to a read of own time, for the tests of the app's own time.
+  'apps/mobile/src/own-time/fixtures.ts',
 ];
 
 const config: KnipConfig = {

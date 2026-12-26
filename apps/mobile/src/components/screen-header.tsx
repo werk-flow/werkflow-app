@@ -2,12 +2,13 @@ import type { NativeStackHeaderProps, NativeStackNavigationOptions } from 'expo-
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SessionBanner } from '@/components/session-banner';
+import { StoppedTimeBanner } from '@/components/stopped-time-banner';
 import { IconButton } from '@/components/ui/icon-button';
 import { Heading } from '@/components/ui/text';
 
 /**
  * A screen's title on the left, after the way back on an inner screen, over a line. Under it stands
- * what every screen must say about the connection.
+ * what every screen must say about the connection and about time that stopped.
  */
 function ScreenHeader({ back, navigation, options }: NativeStackHeaderProps) {
   const { top } = useSafeAreaInsets();
@@ -29,6 +30,7 @@ function ScreenHeader({ back, navigation, options }: NativeStackHeaderProps) {
         </View>
       </View>
       <SessionBanner />
+      <StoppedTimeBanner />
     </>
   );
 }

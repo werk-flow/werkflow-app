@@ -1,5 +1,6 @@
+import { APP_HEADERS, type AppPlatform } from '@werkflow/contracts/app-headers';
 import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema, type FieldSyncMe } from '@werkflow/contracts/me';
-import { FORBIDDEN, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
+import { FORBIDDEN, UPDATE_REQUIRED, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { z } from '@werkflow/contracts/zod';
 import { parsed, REQUEST_TIMEOUT_MS, type NoAnswer } from '@/session/auth';
 import type { AppSession, Binding } from '@/session/session';
@@ -10,8 +11,14 @@ export type Answer<T> =
   | { kind: 'refused'; status: number; verdict: Verdict }
   | { kind: 'ended' | 'offline' | 'failed' };
 
+/** With the refusal of this version of the app that stood when the answered request left. */
+type Asked<T> = Exclude<Answer<T>, { kind: 'ok' }> | { kind: 'ok'; value: T; refusal: symbol | null };
+
 /** `replaced`: a newer tap took the place of this choice. */
 export type ChoiceResult = 'chosen' | 'replaced' | NoAnswer;
+
+/** Each request names the app by it, so the server can ask an old version to update. */
+export type RunningApp = { platform: AppPlatform; version: string; build: string };
 
 /** The path starts with the API's own, so none can name another server, as `//other.example` would. */
 type FieldSyncRequest = {
@@ -26,10 +33,10 @@ const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
 type Verdict = z.infer<typeof verdictSchema>;
 const UNAUTHENTICATED: FieldSyncVerdict = { outcome: 'retry', code: 'unauthenticated' };
 
-/** Whether the server itself refused with this verdict: a proxy in front of it may answer 401 or 403 too. */
+/** Whether the server itself refused with this verdict: a proxy in front of it may answer with the same status. */
 const refusedWith = (
   answer: { status: number; verdict: Verdict | undefined } | null,
-  status: 401 | 403,
+  status: 401 | 403 | 426,
   { outcome, code }: FieldSyncVerdict,
 ): boolean =>
   answer?.status === status && answer.verdict?.outcome === outcome && answer.verdict.code === code;
@@ -40,37 +47,56 @@ const refusedWith = (
  */
 export function createFieldSyncClient({
   session,
+  app,
   backendUrl,
   send = fetch,
+  onAnswer,
+  onOffline,
 }: {
   session: AppSession;
+  app: RunningApp;
   backendUrl: string;
   send?: typeof fetch;
+  /** Hears the server's own time with each answer, and when the phone asked and got it. */
+  onAnswer?: (date: string | null, askedAt: number, receivedAt: number) => void;
+  /** Hears that a request of the live session reached no server. */
+  onOffline?: () => void;
 }) {
   function headers(token: string, organizationId: string | null, hasBody: boolean): Record<string, string> {
     return {
       Authorization: `Bearer ${token}`,
       ...(organizationId ? { 'X-WerkFlow-Organization': organizationId } : {}),
       ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
-      // The app's version goes here (werk-flow/werkflow-planning#701).
+      [APP_HEADERS.platform]: app.platform,
+      [APP_HEADERS.version]: app.version,
+      [APP_HEADERS.build]: app.build,
     };
   }
+
+  /**
+   * Whether a request may not go out: an app the server refused asks it only whether it answers again
+   * (decision 0013). Looked at each time one leaves, because the refusal can come during the wait for a token.
+   */
+  const isHeld = ({ path }: FieldSyncRequest): boolean => session.isOutdated() && path !== FIELD_SYNC_ME_PATH;
 
   /** The status, the body and the server's own verdict for a refusal; null without an answer. */
   async function call(
     token: string,
     binding: Binding,
     organizationId: string | null,
-    { path, method = 'GET', body, onlyOpen = false }: FieldSyncRequest,
+    asked: FieldSyncRequest,
   ) {
+    const { path, method = 'GET', body, onlyOpen = false } = asked;
     // The session may have ended, or the app been left, since the token was handed out.
-    if (!session.isLive(binding) || (onlyOpen && session.visit() === null)) return null;
+    if (!session.isLive(binding) || (onlyOpen && session.visit() === null) || isHeld(asked)) return null;
     const stopped = new AbortController();
     const stop = () => stopped.abort();
     const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
     const unsubscribe = session.subscribe(() => {
       if (!session.isLive(binding)) stop();
     });
+    const refusal = session.refusal();
+    const askedAt = Date.now();
     try {
       const response = await send(new URL(path, backendUrl).href, {
         method,
@@ -80,16 +106,26 @@ export function createFieldSyncClient({
         redirect: 'manual',
         signal: stopped.signal,
       });
+      onAnswer?.(response.headers.get('date'), askedAt, Date.now());
       const json = parsed(await response.text());
       const verdict = response.ok ? undefined : verdictSchema.safeParse(json).data;
-      return { status: response.status, ok: response.ok, json, verdict };
+      return { status: response.status, ok: response.ok, json, verdict, refusal };
     } catch {
       // No signal, no answer in time, or the session ended.
+      if (session.isLive(binding)) onOffline?.();
       return null;
     } finally {
       clearTimeout(timer);
       unsubscribe();
     }
+  }
+
+  /** The token for a request, a new one where the server refused `refused`. None without signal is no signal too. */
+  async function tokenOf(binding: Binding, asked: FieldSyncRequest, refused?: string) {
+    if (isHeld(asked)) return { kind: 'failed' } as const;
+    const access = await session.accessToken(binding, refused);
+    if (access.kind === 'offline') onOffline?.();
+    return access;
   }
 
   /** `organizationId` is the one of `binding`, except where a choice asks for another. */
@@ -98,22 +134,23 @@ export function createFieldSyncClient({
     organizationId: string | null,
     asked: FieldSyncRequest,
     schema: z.ZodType<T>,
-  ): Promise<Answer<T>> {
-    let access = await session.accessToken(binding);
+  ): Promise<Asked<T>> {
+    let access = await tokenOf(binding, asked);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
-      access = await session.accessToken(binding, access.token);
+      access = await tokenOf(binding, asked, access.token);
       if (access.kind !== 'token') return access;
       answer = await call(access.token, binding, organizationId, asked);
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
     }
     if (!session.isLive(binding)) return { kind: 'ended' };
-    if (!answer) return { kind: 'offline' };
+    if (!answer) return { kind: isHeld(asked) ? 'failed' : 'offline' };
     if (answer.ok) {
       const value = schema.safeParse(answer.json);
-      return value.success ? { kind: 'ok', value: value.data } : { kind: 'failed' };
+      return value.success ? { kind: 'ok', value: value.data, refusal: answer.refusal } : { kind: 'failed' };
     }
+    if (refusedWith(answer, 426, UPDATE_REQUIRED)) session.checked(binding, 'outdated');
     if (refusedWith(answer, 403, FORBIDDEN)) {
       // The server answers the same for one job that is not theirs. This read names no object, so its
       // refusal is about the person.
@@ -130,19 +167,7 @@ export function createFieldSyncClient({
     ask(binding, binding.organizationId, asked, schema);
 
   /** Waits until the app is open and names that stay in it; null when the session of `binding` is over. */
-  async function opened(binding: Binding): Promise<number | null> {
-    while (session.isLive(binding)) {
-      const visit = session.visit();
-      if (visit !== null) return visit;
-      await new Promise<void>((resolve) => {
-        const stop = session.subscribe(() => {
-          stop();
-          resolve();
-        });
-      });
-    }
-    return null;
-  }
+  const opened = (binding: Binding): Promise<number | null> => session.opened(() => session.isLive(binding));
 
   /**
    * An answer counts only in the stay in the app that asked for it. In the background nothing is renewed
@@ -151,7 +176,12 @@ export function createFieldSyncClient({
    */
   async function check(binding: Binding): Promise<void> {
     const visit = await opened(binding);
-    const answer = await request(binding, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
+    const answer = await ask(
+      binding,
+      binding.organizationId,
+      { path: FIELD_SYNC_ME_PATH },
+      fieldSyncMeSchema,
+    );
     if (answer.kind === 'ended') return;
     if (session.visit() !== visit) return check(binding);
     if (answer.kind !== 'ok')
@@ -162,7 +192,7 @@ export function createFieldSyncClient({
     // A membership that ended gets the person's next organization. This session was for the old one.
     if (binding.organizationId !== null && organizationId !== binding.organizationId)
       session.end(binding, 'forbidden');
-    else session.checked(binding, answer.value);
+    else session.checked(binding, answer.value, answer.refusal);
   }
 
   let running: { generation: number; done: Promise<void> } | null = null;
@@ -186,6 +216,19 @@ export function createFieldSyncClient({
     return started.done;
   }
 
+  /**
+   * For the return of the network. A check that runs may hang on the old connection and says nothing about
+   * the new one, so without its answer another follows it.
+   */
+  async function networkReturned(): Promise<void> {
+    if (running) {
+      await running.done;
+      const now = session.state();
+      if (now.status === 'signedIn' && now.check === 'confirmed') return;
+    }
+    await checkAccess();
+  }
+
   let choices = 0;
 
   /**
@@ -201,7 +244,7 @@ export function createFieldSyncClient({
     if (!binding) return 'failed';
     if (organizationId === binding.organizationId) return 'chosen';
     let visit: number | null;
-    let answer: Answer<FieldSyncMe>;
+    let answer: Asked<FieldSyncMe>;
     do {
       visit = await opened(binding);
       if (choice !== choices) return 'replaced';
@@ -210,12 +253,12 @@ export function createFieldSyncClient({
       if (answer.kind === 'ended') return 'failed';
     } while (session.visit() !== visit);
     if (answer.kind !== 'ok') return answer.kind === 'offline' ? 'offline' : 'failed';
-    const chosen = answer.value.userId === binding.userId && answer.value.organizationId === organizationId;
-    if (chosen) session.choose(binding, answer.value);
+    if (answer.value.userId === binding.userId && answer.value.organizationId === organizationId)
+      return session.choose(binding, answer.value, answer.refusal) ? 'chosen' : 'failed';
     // Without the membership the server answers with another organization, and the list is out of date.
-    else void checkAccess();
-    return chosen ? 'chosen' : 'failed';
+    void checkAccess();
+    return 'failed';
   }
 
-  return { request, checkAccess, chooseOrganization };
+  return { request, checkAccess, networkReturned, chooseOrganization };
 }

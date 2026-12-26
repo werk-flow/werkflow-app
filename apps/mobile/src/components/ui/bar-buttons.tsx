@@ -1,13 +1,7 @@
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type PressableProps,
-} from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type PressableProps } from 'react-native';
 import { Icon, type SymbolName } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { useLargeText } from '@/components/ui/use-large-text';
 
 /** The ring around the clock button, in the bar's colour. */
 const CLOCK_RING = 5;
@@ -16,9 +10,6 @@ export const CLOCK_OVERLAP = 12 + CLOCK_RING;
 
 /** iOS gives React Native's `tab` no trait, so VoiceOver would not say that an entry can be tapped. */
 const ROLE = Platform.select({ ios: 'button', default: 'tab' } as const);
-
-/** At a large text size a symbol stands beside its word, and a side of the bar stacks its entries. */
-export const useLargeText = (): boolean => useWindowDimensions().fontScale >= 1.5;
 
 type BarButtonProps = Pick<PressableProps, 'onPress' | 'onLongPress'> & { label: string; selected: boolean };
 
@@ -40,19 +31,26 @@ export function BarEntry({ label, symbol, selected, ...press }: BarButtonProps &
   );
 }
 
-/** The raised round clock in the middle of the bar. */
-export function ClockButton({ label, selected, ...press }: BarButtonProps) {
+/** The raised round clock in the middle of the bar. Its symbol says what the clock does now. */
+export function ClockButton({
+  label,
+  symbol,
+  onPress,
+}: {
+  label: string;
+  symbol: SymbolName;
+  onPress: () => void;
+}) {
   return (
     <View className="rounded-full bg-sidebar" style={styles.ring}>
       <Pressable
-        {...press}
-        accessibilityRole={ROLE}
+        accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityState={{ selected }}
+        onPress={onPress}
         className="rounded-full bg-sidebar-primary active:translate-y-0.5"
         style={styles.clock}
       >
-        <Icon symbol="timer" size={24} role="sidebar" />
+        <Icon symbol={symbol} size={24} role="sidebar" />
       </Pressable>
     </View>
   );
