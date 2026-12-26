@@ -149,20 +149,11 @@ const cases: ReviewCase[] = [
     leadsWork: true,
     refusal: 'database',
   },
-  // The database counts no holder with an exit date set, a planned one included.
+  // A planned exit takes the approval from nobody before its date (supabase/tests/work_artifact_approver_exit.sql).
   {
     name: 'Büro with a planned exit, field author',
     caller: 'buero',
     author: 'employee',
-    leaving: 'caller',
-    refusal: 'database',
-  },
-  {
-    name: 'Büro with a planned exit as Projektleitung, Regienachweis of a field author',
-    caller: 'buero',
-    author: 'employee',
-    kind: 'change_work',
-    leadsWork: true,
     leaving: 'caller',
     refusal: null,
   },
@@ -172,7 +163,7 @@ const cases: ReviewCase[] = [
     author: 'employee',
     assigned: true,
     leaving: 'delegator',
-    refusal: 'database',
+    refusal: null,
   },
   { name: 'Admin, draft', caller: 'admin', author: 'employee', status: 'draft', refusal: 'database' },
   { name: 'Admin, approved', caller: 'admin', author: 'employee', status: 'approved', refusal: 'database' },

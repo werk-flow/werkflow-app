@@ -39,8 +39,6 @@ const LEGACY_BUSINESS_DATES: Readonly<Record<string, string>> = {
     'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
   'app_private.transition_work_execution_for_handover_p1_17_inner':
     'Planning and work decisions use a transaction-start day; level 2 planning and work migration pending.',
-  'app_private.work_artifact_actor_can_approve':
-    'Eligibility and personnel decisions use a transaction-start day; level 2 access and personnel migration pending.',
   'app_private.work_handover_actor_can_review':
     'Eligibility and personnel decisions use a transaction-start day; level 2 access and personnel migration pending.',
   'app_private.work_lead_scope':
