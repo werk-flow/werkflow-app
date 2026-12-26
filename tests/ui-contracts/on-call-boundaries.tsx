@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { OnCallHandoverDialog } from '@/components/on-call/on-call-handover-dialog';
 import { OnCallHistoryDialog } from '@/components/on-call/on-call-history-dialog';
 import { OnCallShiftDialog } from '@/components/on-call/on-call-shift-dialog';
+import { OnCallWeekContent } from '@/components/on-call/on-call-week-content';
 import { Button } from '@/components/ui/button';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import type { OnCallPerson, OnCallShift } from '@/lib/on-call/types';
@@ -66,4 +67,14 @@ export function OnCallDialogsHost(): React.JSX.Element {
       {open === 'Verlauf' && shift && <OnCallHistoryDialog {...shared} shift={shift} />}
     </>
   );
+}
+
+/** The week's page with one running shift whose person has a phone number. */
+export function OnCallWeekHost(): React.JSX.Element {
+  const [week] = useState(() => {
+    const shift = runningShift('contract-mehmet', 'Mehmet Kaya', 'Heizung', 24);
+    const members = shift.members.map((member) => ({ ...member, phone: '0561 1234' }));
+    return { monday: '2026-11-09', shifts: [{ ...shift, members }], running: [], people: PEOPLE };
+  });
+  return <OnCallWeekContent organizationId="contract-organization" week={week} />;
 }
