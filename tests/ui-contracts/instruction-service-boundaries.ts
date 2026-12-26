@@ -45,7 +45,7 @@ async function saveStep(
   return { success: true, item: { ...instructionSteps.find((step) => step.id === itemId), ...change } };
 }
 
-// The instruction list's server actions. The hydration contracts only tick and edit a step,
+// The instruction list's server actions. The hydration contracts only tick, edit and move a step,
 // so any other call is a contract failure rather than a silent network stand-in.
 function unexpectedCall(name: string): never {
   throw new Error(`${name} is not part of the instruction hydration contract`);
@@ -60,6 +60,9 @@ export const updateJobInstructionItemContent = (input: { itemId: string; content
 export const deleteJobInstructionItem = (): never => unexpectedCall('deleteJobInstructionItem');
 export const toggleJobInstructionItemCompletion = (input: { itemId: string; isCompleted: boolean }) =>
   saveStep('toggleJobInstructionItemCompletion', input);
-export const reorderJobInstructionItems = (): never => unexpectedCall('reorderJobInstructionItems');
+export async function reorderJobInstructionItems(input: { jobId: string; itemIds: string[] }) {
+  const error = await holdWrite('reorderJobInstructionItems', input);
+  return error === null ? { success: true } : { success: false, error };
+}
 export const reorderProjectInstructionItems = (): never => unexpectedCall('reorderProjectInstructionItems');
 export const updateInstructionItemDetails = (): never => unexpectedCall('updateInstructionItemDetails');
