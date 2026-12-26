@@ -217,10 +217,14 @@ export async function editPersonnelExitDate(page: Page, dateIso: string): Promis
   await expect(visibleText(page, isoToGermanDate(dateIso))).toBeVisible();
 }
 
+export function personnelActionsButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Weitere Aktionen', exact: true });
+}
+
 /** The page action that opens the „Personalakte anlegen“ dialog. */
 export function createPersonnelRecordButton(page: Page): Promise<Locator> {
   return openMenuItem(
-    page.getByRole('button', { name: 'Weitere Aktionen', exact: true }),
+    personnelActionsButton(page),
     page.getByRole('menuitem', { name: PERSONNEL_COPY.createRecord }),
   );
 }

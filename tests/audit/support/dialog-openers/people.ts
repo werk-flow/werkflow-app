@@ -23,6 +23,7 @@ import {
   memberInviteButton,
   peopleConfirmation,
   peopleDialog,
+  personnelActionsButton,
   personnelInviteButton,
   versionActionsButton,
   versionMenuItem,
@@ -301,6 +302,7 @@ export const PEOPLE_OPENERS = {
   'people.create-personnel': {
     trigger: async ({ page }) => createPersonnelRecordButton(page),
     layer: (page) => peopleDialog(page, 'createRecord'),
+    returnFocus: ({ page }) => personnelActionsButton(page),
   },
   'people.invite': {
     trigger: async ({ page }) => memberInviteButton(page),

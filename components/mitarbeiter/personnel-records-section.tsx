@@ -25,8 +25,15 @@ interface PersonnelRecordsSectionProps {
 }
 
 /** Planned first, then active, then exited; by name within a state. */
-export function personnelRows(entries: PersonnelListEntry[], profileNames: Record<string, string>) {
-  return [...entries]
+export function personnelRows(
+  entries: PersonnelListEntry[],
+  profileNames: Record<string, string>,
+  memberIds: string[] | null,
+) {
+  // When membership is unknown only records without a login are certainly separate.
+  const members = memberIds && new Set(memberIds);
+  return entries
+    .filter(({ record }) => !record.userId || (members && !members.has(record.userId)))
     .sort((a, b) => {
       const stateOrder = { geplant: 0, aktiv: 1, ausgeschieden: 2 } as const;
       const stateA = getEmploymentState(a.record);

@@ -67,6 +67,25 @@ test('keyboard focus follows the tab when the invitation action leaves the heade
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Qualifikationen', selected: true })).toBeFocused();
 });
+test('a failed qualification refresh leaves the open member confirmation in place', async ({ page }) => {
+  await directory(page);
+  await chooseRole(
+    page,
+    page.getByRole('row').filter({ hasText: 'Tim Tanner' }).getByRole('button', { name: 'Aktionen öffnen' }),
+    'Büro',
+  );
+  const dialog = page.getByRole('alertdialog', { name: 'Tim Tanner zu Büro machen?' });
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => {
+    window.directoryContract.qualificationWorkspace = null;
+    window.directoryContract.failedRegions = ['Tagesziele'];
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(
+    page.getByRole('main', { includeHidden: true }).getByText('Nicht geladen: Tagesziele'),
+  ).toBeAttached();
+  await expect(dialog).toBeVisible();
+});
 test('the preview follows visible rows, closes and forgets a previous organization', async ({ page }) => {
   await directory(page);
   const pane = page.getByRole('complementary');

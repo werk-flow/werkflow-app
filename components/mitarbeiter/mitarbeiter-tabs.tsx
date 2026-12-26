@@ -27,6 +27,7 @@ import { useDirectoryFilters } from './directory-filters';
 import { usePersonnelPreview } from './personnel-preview';
 import { TeamManagementSection } from './team-management-section';
 import { QualificationManagementSection } from './qualification-management-section';
+import { STATUS_SKELETON } from './members-table-columns';
 import { MembersTable, memberRow, type OrgMember } from './members-table';
 import { InvitationsTable, displayStatusFor, type Invite } from './invitations-table';
 import { INVITE_PLACEMENT } from './list-placements';
@@ -117,12 +118,6 @@ function useMitarbeiterTabsLists(initialMembers: OrgMember[], initialInvites: In
 function useMitarbeiterPersonnelLookups(members: OrgMember[], personnelEntries: PersonnelListEntry[]) {
   const memberIds = useMemo(() => members.map((m) => m.user_id), [members]);
 
-  // Personnel records that are not active members (future starters, non-login
-  // personnel, exited people) get their own visibly distinct section.
-  const personnelWithoutMembership = useMemo(() => {
-    const memberIdSet = new Set(memberIds);
-    return personnelEntries.filter((entry) => !entry.record.userId || !memberIdSet.has(entry.record.userId));
-  }, [personnelEntries, memberIds]);
   const personnelByUserId = useMemo<Record<string, PersonnelListEntry>>(
     () =>
       Object.fromEntries(
@@ -132,7 +127,7 @@ function useMitarbeiterPersonnelLookups(members: OrgMember[], personnelEntries: 
       ),
     [personnelEntries],
   );
-  return { memberIds, personnelWithoutMembership, personnelByUserId };
+  return { memberIds, personnelByUserId };
 }
 
 type MitarbeiterMemberStatusOptions = Pick<MitarbeiterTabsProps, 'organizationId' | 'breakPolicy'> & {
@@ -210,10 +205,7 @@ function useDirectoryData(props: MitarbeiterTabsProps) {
     revertMember: memberList.revert,
   });
 
-  const { memberIds, personnelWithoutMembership, personnelByUserId } = useMitarbeiterPersonnelLookups(
-    members,
-    personnelEntries,
-  );
+  const { memberIds, personnelByUserId } = useMitarbeiterPersonnelLookups(members, personnelEntries);
   const status = useMitarbeiterMemberStatus({
     organizationId,
     memberIds,
@@ -254,7 +246,7 @@ function useDirectoryData(props: MitarbeiterTabsProps) {
     refresh();
     if (breakPolicy && members.length) await status.refetchStatus();
   };
-  return { rows, personnelWithoutMembership, inviteList, status, totals, onRefresh };
+  return { rows, memberIds, inviteList, status, totals, onRefresh };
 }
 
 function useDirectoryResults(
@@ -263,28 +255,35 @@ function useDirectoryResults(
   filters: ReturnType<typeof useDirectoryFilters>,
 ) {
   const { membersFailed, invitesFailed, qualificationWorkspace, personnelProfileNames } = props;
-  const { rows, personnelWithoutMembership, inviteList } = data;
+  const { rows, memberIds, inviteList } = data;
   const { tab, query, matches, miss } = filters;
   const visible =
     tab === 'members' && !membersFailed
       ? rows.filter((row) => matches(row.name, row.email) && (!query.value || query.value === row.status))
       : [];
   const extra =
-    tab === 'members' && !membersFailed && !query.value
-      ? personnelRows(personnelWithoutMembership, personnelProfileNames).filter((row) =>
-          matches(row.name, row.number),
+    tab === 'members' && !query.value
+      ? personnelRows(props.personnelEntries, personnelProfileNames, membersFailed ? null : memberIds).filter(
+          (row) => matches(row.name, row.number),
         )
       : [];
   const { preview, detail } = usePersonnelPreview([...visible, ...extra], JSON.stringify([tab, query]));
   function results(qualifications?: React.ReactNode) {
     switch (tab) {
       case 'members':
-        if (membersFailed) return <RegionLoadError title="Die Mitarbeiter konnten nicht geladen werden" />;
-        if (!visible.length && !extra.length && miss) return miss;
+        if (!membersFailed && !visible.length && !extra.length && miss) {
+          if (query.value && (!props.breakPolicy || data.status.statusFailed)) return null;
+          if (query.value && data.status.isStatusLoading) return STATUS_SKELETON;
+          return miss;
+        }
         return (
           <>
-            {(visible.length > 0 || !extra.length) && (
-              <MembersTable rows={visible} currentUserRole={props.currentUserRole} preview={preview} />
+            {membersFailed ? (
+              <RegionLoadError title="Die Mitarbeiter konnten nicht geladen werden" />
+            ) : (
+              (visible.length > 0 || !extra.length) && (
+                <MembersTable rows={visible} currentUserRole={props.currentUserRole} preview={preview} />
+              )
             )}
             <PersonnelRecordsSection rows={extra} preview={preview} />
           </>
@@ -331,7 +330,7 @@ function Directory({ data: props }: { data: MitarbeiterTabsProps }) {
       onRefresh={onRefresh}
     >
       <InviteDialog list={data.inviteList} />
-      {qualificationWorkspace ? (
+      {tab === 'qualifications' && qualificationWorkspace ? (
         <QualificationManagementSection
           isAdmin={qualificationWorkspace.isAdmin}
           capabilities={qualificationWorkspace.capabilities}
@@ -347,7 +346,6 @@ function Directory({ data: props }: { data: MitarbeiterTabsProps }) {
     </DirectoryPage>
   );
   function frame(qualifications?: React.ReactNode, grant?: React.ReactElement) {
-    const pane = tab === 'qualifications' ? grant : detail;
     return (
       <DirectoryContent
         tab={tab}
@@ -375,7 +373,7 @@ function Directory({ data: props }: { data: MitarbeiterTabsProps }) {
             <JoinRequestsSection requests={joinRequests} />
           </>
         }
-        detail={pane}
+        detail={grant ?? detail}
         results={{ kind: 'ready', content: results(qualifications) }}
       />
     );

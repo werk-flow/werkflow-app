@@ -4,7 +4,7 @@ import { ListFigures } from '@/components/shared/list-figures';
 
 export type DirectoryTab = 'members' | 'invitations' | 'teams' | 'qualifications';
 const TABS: { value: DirectoryTab; label: string; placeholder: string }[] = [
-  { value: 'members', label: 'Mitglieder', placeholder: 'Name, E-Mail, Personalnummer' },
+  { value: 'members', label: 'Mitglieder', placeholder: 'Name oder E-Mail' },
   { value: 'invitations', label: 'Einladungen', placeholder: 'E-Mail' },
   { value: 'teams', label: 'Teams', placeholder: 'Teamname' },
   { value: 'qualifications', label: 'Qualifikationen', placeholder: 'Qualifikation oder Mitarbeiter' },
