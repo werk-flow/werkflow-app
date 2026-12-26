@@ -114,6 +114,7 @@ declare global {
       | 'sidebar-fit'
       | 'app-shell-skeleton'
       | 'lazy-dialog'
+      | 'warning-download'
       | 'lazy-sections'
       | 'clock'
       | 'clock-overview'

@@ -253,10 +253,28 @@
               },
               "runKeys": ["2026-12-25T100538897Z-9c5766"],
               "reason": "#1467 loads the job page's dialogs only when they open, so the field start loads about 7 kB less; #1475 took its reference from a build before it"
+            },
+            {
+              "kind": "floor-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 661508, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 651738, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T062852499Z-e22bdc"],
+              "reason": "Six office dialogs and the Skonto form download on intent instead of with the job page the list prefetches (#1486); same page, same component count, all field journeys pass"
             }
           ],
           "requests": { "reference": 36, "tolerance": 1 },
-          "encodedBytes": { "reference": 661508, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 651738, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -4269,9 +4287,23 @@
               },
               "runKeys": ["2026-12-25T065412421Z-965990"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 1359,
+                "tolerance": 31
+              },
+              "to": {
+                "reference": 1323,
+                "tolerance": 31
+              },
+              "runKeys": ["2026-12-26T062759880Z-97c1cf"],
+              "reason": null
             }
           ],
-          "reference": 1359,
+          "reference": 1323,
           "tolerance": 31
         }
       },
