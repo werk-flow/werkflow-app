@@ -91,13 +91,12 @@ jobs:
     needs: candidate
     if: needs.candidate.outputs.release == 'true' && needs.candidate.outputs.verified != 'true' && !inputs.dry_run
     # A called workflow gets no permission its caller lacks, and GitHub refuses to start the run if a
-    # called job asks for more (lib/testing/workflow-call-permissions.test.ts): ci.yml's Unit job asks
-    # for pull-requests, its Plan job for issues (CI cost reads labels and alerts).
+    # called job asks for more (lib/testing/workflow-call-permissions.test.ts): ci.yml's Fast job asks
+    # for pull-requests, its Plan job for actions.
     permissions:
       contents: read
       actions: read
       pull-requests: read
-      issues: read
     uses: ./.github/workflows/ci.yml
     with:
       full: Release ${{ needs.candidate.outputs.sha }}
