@@ -1,7 +1,7 @@
 -- The daily job deletes a photo case whose period has passed while somebody works on it (werk-flow/werkflow-planning#1281).
 -- Both lock the case, then its Anfrage, and the job decides after that. So what came first counts: a new link, a further
 -- request, an answer, a reopened or converted Anfrage or one with a new Wiedervorlage is never deleted, and after the
--- deletion the other call is refused.
+-- deletion the other call is refused. The office's own deletion keeps the same order with a Wiedervorlage.
 --
 -- The sessions need committed rows, so this file writes one synthetic organization through dblink connections and
 -- deletes it at the start (a run that broke off) and at the end. The main session only orchestrates and rolls back.
@@ -21,7 +21,7 @@ insert into retention_race_cleanup values
 select dblink_exec('retention_race_setup', statement) from retention_race_cleanup;
 
 -- Cases a and b were never sent, and their link ended 100 days ago. Every other one was sent and has an open further
--- request with an unsent photo. The Anfrage of c to f, 5 and 6 was closed 180 days ago, that of 1 to 4 is open. The
+-- request with an unsent photo. The Anfrage of c to f and 5 to 8 was closed 180 days ago, that of 1 to 4 is open. The
 -- request's link still works for e and f; for the others it ended 10 days ago.
 select dblink_exec('retention_race_setup', $setup$
 do $$
@@ -42,7 +42,7 @@ begin
   insert into public.automation_releases (organization_id) values ('12850000-0000-4000-8000-000000000010');
   insert into public.clients (id, organization_id, name) values
   ('12850000-0000-4000-8000-000000000020', '12850000-0000-4000-8000-000000000010', 'Rita Sommer');
-  foreach v_race in array array['a', 'b', 'c', 'd', 'e', 'f', '1', '2', '3', '4', '5', '6'] loop
+  foreach v_race in array array['a', 'b', 'c', 'd', 'e', 'f', '1', '2', '3', '4', '5', '6', '7', '8'] loop
     v_link_end := case when v_race in ('a', 'b') then interval '-100 days' when v_race in ('e', 'f') then interval '1 day'
       else interval '-10 days' end;
     insert into public.photo_cases (id, organization_id, customer_name, attempt_key, link_issued_at) values
@@ -57,7 +57,7 @@ begin
         case when closed then 'kein_bedarf' end::public.request_close_reason,
         case when closed then '12850000-0000-4000-8000-000000000001'::uuid end,
         case when closed then now() - interval '180 days' end
-      from (select v_race in ('c', 'd', 'e', 'f', '5', '6') as closed) as anfrage;
+      from (select v_race in ('c', 'd', 'e', 'f', '5', '6', '7', '8') as closed) as anfrage;
       update public.photo_cases set received_at = now() - interval '190 days',
         request_id = ('12850000-0000-4000-8000-00000000004' || v_race)::uuid
       where id = ('12850000-0000-4000-8000-00000000005' || v_race)::uuid;
@@ -114,6 +114,10 @@ create function pg_temp.conversion(p_race text) returns text language sql as $$
     '{"title": "Heizung", "job_number": "FRIST-%1$s", "client_id": "12850000-0000-4000-8000-000000000020"}',
     '{}', current_date, '{}', '[]', '{}', 'fingerprint', null, null, false, null, false)).job_number$call$, p_race);
 $$;
+create function pg_temp.office_deletion(p_race text) returns text language sql as $$
+  select format($call$select public.delete_photo_case('12850000-0000-4000-8000-000000000001',
+    '12850000-0000-4000-8000-000000000010', '12850000-0000-4000-8000-00000000005%s', true, 0)::text$call$, p_race);
+$$;
 create function pg_temp.follow_up(p_race text) returns text language sql as $$
   select format($call$select (public.create_client_follow_up('12850000-0000-4000-8000-000000000010',
     '12850000-0000-4000-8000-000000000020', 'Noch einmal anrufen', null, '12850000-0000-4000-8000-000000000001', now(),
@@ -160,6 +164,10 @@ select pg_temp.expect_second('the job, then the Auftrag', pg_temp.job('4'), pg_t
 select pg_temp.expect_second('a Wiedervorlage, then the job', pg_temp.follow_up('5'), pg_temp.job('5'), 'photos_deleted');
 select pg_temp.expect_second('the job, then a Wiedervorlage', pg_temp.job('6'), pg_temp.follow_up('6'),
   'follow-up request source mismatch');
+select pg_temp.expect_second('a Wiedervorlage, then the office deletes', pg_temp.follow_up('7'), pg_temp.office_deletion('7'),
+  'photo_case_in_use');
+select pg_temp.expect_second('the office deletes, then a Wiedervorlage', pg_temp.office_deletion('8'), pg_temp.follow_up('8'),
+  'follow-up request source mismatch');
 
 -- What each race left: the Anfrage, how many further requests, and whether the customer's photo is sent or still waits.
 do $$
@@ -175,8 +183,8 @@ begin
     left join public.client_requests request on request.id = photo_case.request_id
     where photo_case.organization_id = '12850000-0000-4000-8000-000000000010'
   $read$) as answer(value text);
-  if v_left is distinct from '1 offen 2 offen | 2 offen 2 | 3 umgewandelt 1 | 4 umgewandelt 1 | 5 geschlossen 1 | a 0'
-    || ' | c offen 1 | e geschlossen 1 gesendet | f geschlossen 1 gesendet' then
+  if v_left is distinct from '1 offen 2 offen | 2 offen 2 | 3 umgewandelt 1 | 4 umgewandelt 1 | 5 geschlossen 1'
+    || ' | 7 geschlossen 1 offen | a 0 | c offen 1 | e geschlossen 1 gesendet | f geschlossen 1 gesendet' then
     raise exception 'the job deleted what somebody just worked on, or left what is over: %', v_left;
   end if;
 end $$;

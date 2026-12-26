@@ -7,7 +7,7 @@
 --    alike and photo_case_deletion_blocker keeps a case from both.
 -- 3. queue_storage_purge keeps the original a customer's phone uploaded for one day instead of eight.
 -- 4. A Wiedervorlage locks the Anfrage it names. No foreign key does that for it, so a deletion at the same moment
---    could not see it and left it without its Anfrage.
+--    could not see it and left it without its Anfrage. That closes the same gap in the office's deletion.
 --
 -- Expand-only: new functions; delete_photo_case, queue_storage_purge and validate_client_follow_up_org keep their
 -- signatures.
@@ -105,7 +105,9 @@ begin
 end;
 $$;
 
--- As in 20271210110000_refuse_registering_a_permanently_deleted_document.sql; erase_photo_case runs as its caller.
+-- 20271210110000_refuse_registering_a_permanently_deleted_document.sql gave this to no role, because only definer
+-- functions called it. erase_photo_case deletes documents too and runs as its caller, the server's role. The function
+-- only takes a lock, and no request reaches app_private.
 grant execute on function app_private.lock_document_id(uuid) to service_role;
 
 -- Deletes a case with its links, codes and photos, and with p_request_id, its Anfrage. Answers what keeps it, by
