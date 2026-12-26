@@ -29,6 +29,7 @@ export function JobMaterialsHeader({
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   /** A saved change is still settling and no single line carries the indicator. */
   isUpdating: boolean;
+  /** A job's lines; zero on a project, whose note counts the articles of its jobs too. */
   lineCount: number;
   /** The articles over a project and its jobs; a job has none. */
   totalCount: number;
@@ -43,14 +44,13 @@ export function JobMaterialsHeader({
     <>
       <JobSectionHeading
         title="Material"
-        // A project's note counts the articles of its jobs too, so its own lines get no second number.
-        count={totalCount > 0 ? 0 : lineCount}
+        count={lineCount}
         note={totalCount > 0 ? `${totalCount} zusammengefasste Artikel aus Projekt und Aufträgen` : null}
         action={
           readOnly
             ? undefined
             : {
-                label: 'Aus Lager entnehmen',
+                label: isPickerLoading ? 'Material wird geladen…' : 'Aus Lager entnehmen',
                 icon: PackagePlus,
                 onClick: onTake,
                 pending: isPickerLoading,

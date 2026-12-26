@@ -151,7 +151,7 @@ export function JobMaterialsSection({
         shopTarget={workCancelled ? null : shopTargetOf(jobId, projectId)}
         waitingIdsBaskets={waitingIdsBaskets}
         isUpdating={isSettling && !busyLines.anyBusy}
-        lineCount={lines.items.length}
+        lineCount={isProjectContext ? 0 : lines.items.length}
         totalCount={isProjectContext ? totals.length : 0}
         isAdminOrManager={isAdminOrManager}
         readOnly={readOnly}

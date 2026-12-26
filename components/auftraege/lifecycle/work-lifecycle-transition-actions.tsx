@@ -205,45 +205,53 @@ export function FieldTransitionActions({
     clock: clockKnown ? clock : null,
   });
 
+  const clockEndIsPrimary = clockEndCompletes && !hasPendingDispatch;
+
+  const steps = (
+    <div key="steps" className="flex flex-wrap gap-2">
+      {showOpenPointsLink && (
+        <Button asChild size="form-submit" data-testid="field-primary-next-action">
+          <a href={completionBlocked ? `#${COMPLETION_BLOCKED_REASON_ID}` : '#offene-punkte'}>
+            Offene Punkte prüfen
+          </a>
+        </Button>
+      )}
+      {transitionButtons({
+        snapshot,
+        transitions,
+        pendingState,
+        openDialog,
+        primaryTransition,
+        size: 'default',
+        blockedReasonId,
+      })}
+      {isManager && (
+        <ManagerTransitionActions snapshot={snapshot} parking={parking} openDialog={openDialog} />
+      )}
+    </div>
+  );
+  const openGates = completionBlocked && (
+    <WorkLifecycleCompletionGateList
+      key="open-gates"
+      id={COMPLETION_BLOCKED_REASON_ID}
+      gates={failingGates}
+      clockOwner={clockOwner}
+      clockEndCompletes={clockEndCompletes}
+      clockEndIsPrimary={clockEndIsPrimary}
+      completeExecution={completeExecution}
+      refreshGates={refresh}
+      onRefusal={setClockStepRefusal}
+    />
+  );
+
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        {showOpenPointsLink && (
-          <Button asChild size="form-submit" data-testid="field-primary-next-action">
-            <a href={completionBlocked ? `#${COMPLETION_BLOCKED_REASON_ID}` : '#offene-punkte'}>
-              Offene Punkte prüfen
-            </a>
-          </Button>
-        )}
-        {transitionButtons({
-          snapshot,
-          transitions,
-          pendingState,
-          openDialog,
-          primaryTransition,
-          size: 'default',
-          blockedReasonId,
-        })}
-        {isManager && (
-          <ManagerTransitionActions snapshot={snapshot} parking={parking} openDialog={openDialog} />
-        )}
-      </div>
+      {/* The next action stands first. The keys keep the running clock step while the two change places. */}
+      {clockEndIsPrimary ? [openGates, steps] : [steps, openGates]}
       {startBlocked && (
         <p id={START_BLOCKED_REASON_ID} className="text-sm text-muted-foreground">
           Kläre zuerst die angezeigten offenen Punkte.
         </p>
-      )}
-      {completionBlocked && (
-        <WorkLifecycleCompletionGateList
-          id={COMPLETION_BLOCKED_REASON_ID}
-          gates={failingGates}
-          clockOwner={clockOwner}
-          clockEndCompletes={clockEndCompletes}
-          clockEndIsPrimary={clockEndCompletes && !hasPendingDispatch}
-          completeExecution={completeExecution}
-          refreshGates={refresh}
-          onRefusal={setClockStepRefusal}
-        />
       )}
       {clockStepRefusal && <ErrorText>{clockStepRefusal}</ErrorText>}
     </>

@@ -175,6 +175,12 @@ test('own running time as the only open point ends and completes in one click', 
   const endAndComplete = page.getByTestId('field-primary-next-action');
   await expect(endAndComplete).toHaveText('Zeit beenden und abschließen');
   await expect(page.getByRole('link', { name: 'Offene Punkte prüfen' })).toHaveCount(0);
+  // The one click that completes stands before the steps that do not.
+  await expect(
+    page.getByRole('button', {
+      name: /^(Zeit beenden und abschließen|Unterbrechen|Ausführung abschließen)$/,
+    }),
+  ).toHaveText(['Zeit beenden und abschließen', 'Unterbrechen', 'Ausführung abschließen']);
   await endAndComplete.click();
   await expect(endAndComplete).toHaveAttribute('aria-busy', 'true');
   await expect

@@ -514,6 +514,10 @@ export async function createInventoryItem(
   await expect(dialog).toHaveCount(0);
 }
 
+function jobMaterialHeading(page: Page): Locator {
+  return page.getByRole('heading', { name: INVENTORY_COPY.material.section, exact: true });
+}
+
 export async function takeMaterialOnJobPage(
   page: Page,
   jobNumber: string,
@@ -521,7 +525,7 @@ export async function takeMaterialOnJobPage(
   quantity: number,
 ): Promise<void> {
   await page.goto(`/auftraege/${jobNumber}`);
-  await expect(visibleText(page, INVENTORY_COPY.material.section)).toBeVisible();
+  await expect(jobMaterialHeading(page)).toBeVisible();
   await takeFromStockButton(page).click();
   await expect(page.getByRole('heading', { name: JOB_MATERIAL_ACTIONS.take.heading })).toBeVisible();
 
@@ -542,7 +546,7 @@ export async function returnMaterialOnJobPage(
   quantity: number,
 ): Promise<void> {
   await page.goto(`/auftraege/${jobNumber}`);
-  await expect(visibleText(page, INVENTORY_COPY.material.section)).toBeVisible();
+  await expect(jobMaterialHeading(page)).toBeVisible();
   await jobMaterialLine(page, itemName)
     .locator('button:enabled')
     .filter({ hasText: JOB_MATERIAL_ACTIONS.return.trigger })
