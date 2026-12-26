@@ -169,7 +169,7 @@ for (const actions of [[], ['Bearbeiten']]) {
 test('a page whose only control leads back is a dead end where the journey ends', async ({ page }) => {
   await serve(page, {
     '/start': `<main><a href="/end">Abschließen</a></main>`,
-    '/end': `<main><nav aria-label="Pfad"><a href="/start">Aufträge</a></nav><p>Erledigt.</p><button disabled>Senden</button></main>`,
+    '/end': `<main><nav aria-label="Pfad"><a href="/start">Aufträge</a></nav><p>Erledigt.</p><button disabled>Senden</button><div data-slot="skeleton" hidden></div></main>`,
   });
   await page.goto(`${ORIGIN}/start`);
   const tally = await startJourneyTally(page);
@@ -178,20 +178,25 @@ test('a page whose only control leads back is a dead end where the journey ends'
   expect(await tally.read()).toEqual({ presses: 1, fields: 0, backs: 0, deadEnds: ['/end main'] });
 });
 
-test('a browser back while a page change shows no screen is no dead end', async ({ page }) => {
+test('a browser back that reaches the loading skeleton of the next page is no dead end', async ({ page }) => {
   await serve(page, {
-    '/list': `<main><button onclick="history.pushState({}, '', '/job')">Auftrag</button></main>`,
+    '/list': `<main>
+      <div id="loading" data-slot="skeleton" hidden></div>
+      <div id="list"><button onclick="history.pushState({}, '', '/job')">Auftrag</button></div>
+    </main>`,
   });
   await page.goto(`${ORIGIN}/list`);
   const tally = await startJourneyTally(page);
   await page.getByRole('button', { name: 'Auftrag' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/job`);
-  // No main is shown when the browser reports the back; the list shows right after.
+  // The skeleton stands in for the list when the browser reports the back, and the list follows.
   await page.evaluate(() => {
-    const main = document.querySelector('main');
-    if (!main) throw new Error('The page has no main.');
-    main.hidden = true;
-    window.addEventListener('popstate', () => (main.hidden = false));
+    const show = (loading: boolean): void => {
+      document.getElementById('loading')?.toggleAttribute('hidden', !loading);
+      document.getElementById('list')?.toggleAttribute('hidden', loading);
+    };
+    show(true);
+    window.addEventListener('popstate', () => show(false));
   });
   await page.goBack();
   await expect(page.getByRole('button', { name: 'Auftrag' })).toBeVisible();

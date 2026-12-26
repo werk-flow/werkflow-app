@@ -25,8 +25,9 @@ import references from './journey-clicks.json';
  * reads the screen each time the user leaves it by a back control or the
  * browser's back, and the usable result: the topmost open dialog, else `main`.
  * A screen without one visible, enabled control that is not a back control
- * fails the journey. The start screen is not read: the test may start before
- * it finished loading, and the user leaves it forward.
+ * fails the journey, unless it still shows a loading skeleton: a back can reach
+ * the next page's skeleton before its controls. The start screen is not read:
+ * the test may start before it finished loading, and the user leaves it forward.
  *
  * The probe only reads the DOM, keeps its tally in `sessionStorage` (so a full
  * document load keeps it) and wraps `focus` without changing it: it makes no
@@ -79,18 +80,18 @@ function installScreenRead({ key, control }: ProbeInput): void {
       .find(Boolean) ?? '';
   const leadsBack = (element: Element): boolean =>
     element.matches(BACK_CONTROL) || BACK_NAME.test(label(element));
-  /** The screen shown now as `<path> <screen>` when nothing on it leads forward, else null, also while a page change shows none. */
+  /** The screen shown now as `<path> <screen>` when it has loaded and nothing on it leads forward, else null. */
   const deadEnd = (): string | null => {
     const dialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]'))
       .filter((candidate) => candidate.getAttribute('data-state') !== 'closed' && shown(candidate))
       .at(-1);
     const scope = dialog ?? Array.from(document.querySelectorAll('main')).find(shown);
-    if (!scope) return null;
-    const forward = Array.from(scope.querySelectorAll(control)).some(
+    const forward = Array.from(scope?.querySelectorAll(control) ?? []).some(
       (candidate) =>
         !candidate.matches(':disabled, [aria-disabled="true"]') && shown(candidate) && !leadsBack(candidate),
     );
-    if (forward) return null;
+    const loading = Array.from(scope?.querySelectorAll('[data-slot="skeleton"]') ?? []).some(shown);
+    if (forward || loading) return null;
     const titleId = dialog?.getAttribute('aria-labelledby');
     const title = titleId ? document.getElementById(titleId) : null;
     return `${location.pathname} ${dialog ? `dialog „${title ? label(title) : label(dialog).slice(0, 40)}“` : 'main'}`;
