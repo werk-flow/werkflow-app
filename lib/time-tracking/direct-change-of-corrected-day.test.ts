@@ -59,6 +59,21 @@ test('a direct change is checked against the time that counts, and loses none of
     'missing end added, the start after it': [NO_START, 240, 0],
     'missing end added, the break and the start after it later': ['saved', 135, 45],
     'missing end added, only the start after the break later': ['sequence_clock_in_while_open', 150, 30],
+    'start before a break corrected and split, the break earlier': [
+      'time_correction_multiple_intervals, saved, on the job 59 and 59',
+      449,
+      30,
+    ],
+    'start before a break corrected and on another job, the break earlier': [
+      'approved, saved, on the job 0 and 0',
+      449,
+      30,
+    ],
+    'start before a break corrected and made a call-out, the break earlier': [
+      'approved, saved, on the job 59 and 59',
+      449,
+      30,
+    ],
     'the end moved to midnight': ['saved', 240, 0],
     'the end moved from midnight': ['saved', 180, 0],
     'running work deleted at its break end': ['deleted', 240, 30],

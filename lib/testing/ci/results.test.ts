@@ -38,23 +38,27 @@ function write(path: string, value: unknown): string {
   return file;
 }
 
-test('kept artifacts from before the midnight job ended are read without it, and a run of today refuses it', () => {
+test.each(['midnight', 'ios'])('measurements omit retired job %s and Check refuses it', (job) => {
   const plan = (jobs: string[], skips: Record<string, string>, startedAt = PLAN.startedAt) => ({
     ...PLAN,
     startedAt,
     plan: { jobs, skips, shards: [], outputs: {} },
   });
-  const ran = write('1/plan.json', plan(['plan', 'midnight', 'check'], { sql: 'No SQL.' }));
+  const ran = write('1/plan.json', plan(['plan', job, 'check'], { sql: 'No SQL.' }));
   const skipped = write(
     '2/plan.json',
-    plan(['plan', 'check'], { midnight: 'No shard waits.' }, '2026-12-02T02:00:00.000Z'),
+    plan(['plan', 'check'], { [job]: 'Skipped.' }, '2026-12-02T02:00:00.000Z'),
   );
-  write('1/midnight.json', { ...PLAN, job: 'midnight' });
+  const own = write(`1/${job}.json`, {
+    ...PLAN,
+    job,
+    groups: job === 'ios' ? [{ id: 'step:ios-app', outcome: 'passed', durationMs: 1 }] : [],
+  });
   expect(readResults(folder).map(({ job, plan }) => [job, plan?.jobs, plan?.skips])).toEqual([
     ['plan', ['plan', 'check'], { sql: 'No SQL.' }],
     ['plan', ['plan', 'check'], {}],
   ]);
-  for (const file of [ran, skipped]) expect(readResult(file)).toHaveProperty('unreadable');
+  for (const file of [ran, skipped, own]) expect(readResult(file)).toHaveProperty('unreadable');
   write('3/plan.json', plan(['plan', 'nonsense'], {}));
   expect(() => readResults(folder)).toThrow('is no valid result');
 });

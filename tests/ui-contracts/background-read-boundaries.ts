@@ -64,7 +64,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'time-approval-holder') return { success: true, holder: null };
   if (kind === 'parked-jobs') return readParkedJobsContract();
   if (kind === 'job-parking-contexts') return readParkingContextsContract();
-  if (window.uiContractFixture === 'request-record') return readRequestFormContract(kind);
+  if (window.uiContractFixture === 'request-record') return readRequestFormContract(kind, input);
   if (kind === 'client-relations' && window.uiContractSavedRelations) {
     if (window.uiContractHoldRelations)
       await new Promise<void>((resolve) => {
