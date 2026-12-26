@@ -1,7 +1,8 @@
 'use client';
 
+import { useRef } from 'react';
 import { HardHat } from 'lucide-react';
-import { FormPair } from '@/components/shared/form-body';
+import { FormPair, FormTextAction } from '@/components/shared/form-body';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { DatePicker } from '@/components/ui/date-picker';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
@@ -20,6 +21,7 @@ import { SiteContactFields } from '../shared/site-contact-fields';
 import { JOB_PRIORITY_OPTIONS } from './job-form-options';
 import { JobSourceNumberField } from './job-source-number-field';
 import type { CreateJobForm } from './use-create-job-form';
+import type { useCreateJobPlanning } from './use-create-job-planning';
 
 /** Number, title, description and work template. */
 export function CreateJobBasicsFields({ form }: { form: CreateJobForm }) {
@@ -178,14 +180,17 @@ export function CreateJobAssignmentFields({ form, readOnlyProject }: CreateJobAs
   );
 }
 
+type PlanningForm = ReturnType<typeof useCreateJobPlanning> &
+  Pick<CreateJobForm, 'formDisabled' | 'projectSelectionDisabled' | 'setAssignmentTeamSourceId'>;
+
 type CreateJobPlanningFieldsProps = {
-  form: CreateJobForm;
+  form: PlanningForm;
   members: OrgMemberOption[];
   onTeamExpansionPendingChange: (pending: boolean) => void;
 };
 
 /** Date, time and estimated duration of the "Planung" group. */
-function CreateJobScheduleFields({ form }: { form: CreateJobForm }) {
+function CreateJobScheduleFields({ form }: { form: PlanningForm }) {
   const {
     plannedDate,
     setPlannedDate,
@@ -224,7 +229,7 @@ function CreateJobScheduleFields({ form }: { form: CreateJobForm }) {
 }
 
 /** The planned working effort, prefilled from duration × assignees until edited. */
-function CreateJobPlannedWorkingField({ form }: { form: CreateJobForm }) {
+function CreateJobPlannedWorkingField({ form }: { form: PlanningForm }) {
   const {
     plannedWorkingHours,
     setPlannedWorkingHours,
@@ -232,6 +237,7 @@ function CreateJobPlannedWorkingField({ form }: { form: CreateJobForm }) {
     setPlannedWorkingTouched,
     formDisabled,
   } = form;
+  const effort = useRef<HTMLInputElement>(null);
 
   return (
     <Field
@@ -239,12 +245,27 @@ function CreateJobPlannedWorkingField({ form }: { form: CreateJobForm }) {
       label="Geplanter Arbeitsaufwand"
       htmlFor="job-planned-working"
       description={
-        !plannedWorkingTouched
-          ? 'Wird automatisch aus geschätzter Dauer × Mitarbeiter vorbelegt.'
-          : 'Manuell angepasst. Weitere Änderungen an Dauer oder Mitarbeitern überschreiben diesen Wert nicht.'
+        !plannedWorkingTouched ? (
+          'Wird automatisch aus geschätzter Dauer × Mitarbeiter vorbelegt.'
+        ) : (
+          <>
+            Manuell angepasst. Weitere Änderungen an Dauer oder Mitarbeitern überschreiben diesen Wert nicht.
+            <FormTextAction
+              disabled={formDisabled}
+              onClick={(event) => {
+                setPlannedWorkingTouched(false);
+                // The button leaves with its sentence. A key press keeps its place in the field; a tap opens no keyboard.
+                if (event.detail === 0) effort.current?.focus();
+              }}
+            >
+              Wieder automatisch berechnen
+            </FormTextAction>
+          </>
+        )
       }
     >
       <DurationHoursInput
+        ref={effort}
         id="job-planned-working"
         placeholder="z. B. 5"
         value={plannedWorkingHours}

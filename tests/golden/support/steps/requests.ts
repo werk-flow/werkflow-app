@@ -208,7 +208,6 @@ const REQUEST_FIELD_IDS = {
   convertDescription: 'convert-description',
   convertSite: 'convert-site',
   convertContact: 'convert-contact',
-  convertPriority: 'convert-priority',
   convertDate: 'convert-date',
   convertNumber: 'convert-number',
 } as const;

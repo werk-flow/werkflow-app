@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
 import { redirect } from 'next/navigation';
 
-import type { ActionFailure } from '@/lib/action-result';
+import type { ActionResult } from '@/lib/action-result';
+import { withStepInvoices, type HeldBillingPosition } from '@/lib/invoices/billing-step-lines';
 import type { BillingReview } from '@/lib/orders/billing-types';
 import { KeptBillingReview } from './kept-billing-review';
 
@@ -21,9 +22,14 @@ const REVIEW_ABSENT_CODES: ReadonlySet<string> = new Set([
  */
 export function BillingReviewPage({
   result,
+  invoiced,
 }: {
-  result: { success: true; review: BillingReview } | ActionFailure;
+  result: ActionResult<{ review: BillingReview }>;
+  invoiced: ActionResult<{ positions: HeldBillingPosition[] }>;
 }): ReactElement {
   if (!result.success && REVIEW_ABSENT_CODES.has(result.error)) redirect('/auftraege');
-  return <KeptBillingReview review={result.success ? result.review : null} />;
+  // Without its invoices a step would offer a draft the server refuses, so both reads count as one.
+  const review =
+    result.success && invoiced.success ? withStepInvoices(result.review, invoiced.positions) : null;
+  return <KeptBillingReview review={review} />;
 }

@@ -102,6 +102,39 @@ test('an Anlage is archived only with a reason, and a refusal keeps the reason u
   await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
+test('an Anlage refuses a year before 1900 in its closed section, opens it and sends nothing', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await openEquipmentAction(page, 'Bearbeiten');
+  const dialog = page.getByRole('dialog', { name: 'Anlagendaten bearbeiten', exact: true });
+  const section = dialog.getByRole('button', { name: 'Installation, Inbetriebnahme und Gewährleistung' });
+  const commissioned = dialog.getByRole('group', { name: 'Inbetriebnahme' });
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await dialog.getByRole('textbox', { name: 'Grund der Änderung' }).fill('Datum nachgetragen');
+  await section.click();
+  await commissioned.focus();
+  await page.keyboard.type('1511202');
+  await section.click();
+  await expect(commissioned).toHaveCount(0);
+
+  await save.click();
+  await expect(commissioned).toBeFocused();
+  await expect(commissioned).toHaveAccessibleDescription('Bitte wähle ein gültiges Datum.');
+  await expect(section).toHaveAttribute('aria-expanded', 'true');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  // The section stays open while the person corrects the year in it.
+  await page.keyboard.type('15112026');
+  await expect(commissioned).toContainText('15.11.2026');
+  await expect(commissioned).not.toHaveAccessibleDescription('Bitte wähle ein gültiges Datum.');
+  await save.click();
+  await expectHeldWrite(page, 'edit');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    commissioningDate: '2026-11-15',
+  });
+});
+
 test('a refused job stands at its field until another is chosen, and a stale Anlage warns through the choice', async ({
   page,
 }) => {
@@ -372,6 +405,121 @@ test('a running Bereitschaft keeps its start, and its handover starts from the c
   await page.getByRole('button', { name: 'Verlauf', exact: true }).click();
   const history = page.getByRole('dialog', { name: 'Verlauf der Bereitschaft', exact: true });
   await expect(history.getByRole('listitem')).toHaveText([/Geplant.*Unbekannt/, /Geändert.*Petra Lang/]);
+});
+
+const SHIFT_CHANGE = {
+  opener: 'Ändern',
+  title: 'Bereitschaft ändern',
+  confirm: 'Trotzdem speichern',
+  write: 'change-on-call-shift',
+};
+const HANDOVER = {
+  opener: 'Übergeben',
+  title: 'Bereitschaft übergeben',
+  confirm: 'Trotzdem übergeben',
+  write: 'hand-over-on-call-shift',
+};
+
+const peopleOf = (dialog: Locator) => dialog.getByRole('combobox', { name: 'Wer hat Bereitschaft?' });
+
+/** Closes the open list of people and waits for its focus, which would otherwise arrive in the next step. */
+async function closePeople(page: Page, dialog: Locator): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(peopleOf(dialog)).toBeFocused();
+}
+
+/** Opens a Bereitschaft dialog that is ready to save. */
+async function openReadyShift(page: Page, { opener, title }: typeof SHIFT_CHANGE): Promise<Locator> {
+  await openOnCallDialogs(page);
+  await page.getByRole('button', { name: opener, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: title, exact: true });
+  if (opener === HANDOVER.opener) {
+    await peopleOf(dialog).click();
+    await page.getByRole('option', { name: /^Jonas Weber/ }).click();
+    await closePeople(page, dialog);
+  }
+  return dialog;
+}
+
+for (const { shift, role, name } of [
+  { shift: SHIFT_CHANGE, role: 'button', name: 'Speichern' },
+  { shift: SHIFT_CHANGE, role: 'textbox', name: 'Bereich' },
+  { shift: SHIFT_CHANGE, role: 'group', name: 'Datum des Endes' },
+  { shift: SHIFT_CHANGE, role: 'group', name: 'Ende' },
+  { shift: HANDOVER, role: 'button', name: 'Jetzt übergeben' },
+  { shift: HANDOVER, role: 'textbox', name: 'Bereich' },
+  { shift: HANDOVER, role: 'group', name: 'Datum des Endes' },
+  { shift: HANDOVER, role: 'group', name: 'Bis' },
+] as const) {
+  test(`${shift.title}: a second Enter after „${name}“ plans no second shift, the pressed button does`, async ({
+    page,
+  }) => {
+    const dialog = await openReadyShift(page, shift);
+    await dialog.getByRole(role, { name, exact: true }).press('Enter');
+    await expectHeldWrite(page, shift.write);
+    await answerHeldWrite(page, 'on_call_shift_overlaps');
+    await expect(dialog.getByRole('status')).toContainText('Zur selben Zeit hat schon jemand Bereitschaft');
+    const confirm = dialog.getByRole('button', { name: shift.confirm, exact: true });
+    await expect(confirm).toBeEnabled();
+    await page.keyboard.press('Enter');
+    await expect(dialog).not.toHaveAttribute('aria-busy');
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toHaveLength(1);
+
+    // From the button the focus went to the people before the save, and Enter opened their list.
+    if (role === 'button') await closePeople(page, dialog);
+    else await expect(dialog).toBeFocused();
+    await confirm.press('Enter');
+    await expectHeldWrite(page, shift.write, shift.write);
+    expect(await lastSave(page)).toMatchObject({ confirmOverlap: true });
+  });
+}
+
+test('a held Enter answers no overlap question, not even in the moment its button comes back', async ({
+  page,
+}) => {
+  const dialog = await openReadyShift(page, SHIFT_CHANGE);
+  const area = dialog.getByRole('textbox', { name: 'Bereich' });
+  await area.evaluate((field) => {
+    const form = field.closest('form');
+    const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!form || !button) throw new Error('The dialog has no form to send.');
+    // The key repeats as soon as the button takes a press again, before the next frame.
+    new MutationObserver(() => {
+      if (!button.disabled && document.activeElement === field) form.requestSubmit(button);
+    }).observe(button, { attributeFilter: ['disabled'] });
+  });
+  await area.focus();
+  await page.keyboard.down('Enter');
+  await expectHeldWrite(page, SHIFT_CHANGE.write);
+  await page.keyboard.down('Enter');
+  await answerHeldWrite(page, 'on_call_shift_overlaps');
+  await expect(dialog.getByRole('button', { name: SHIFT_CHANGE.confirm, exact: true })).toBeEnabled();
+  await expect(dialog).toBeFocused();
+  await page.keyboard.down('Enter');
+  await expect(dialog).not.toHaveAttribute('aria-busy');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toHaveLength(1);
+});
+
+test('a Bereitschaft refused for another reason keeps the field, and an overlap keeps a field reached meanwhile', async ({
+  page,
+}) => {
+  const dialog = await openReadyShift(page, SHIFT_CHANGE);
+  const area = dialog.getByRole('textbox', { name: 'Bereich' });
+  await area.press('Enter');
+  await expectHeldWrite(page, SHIFT_CHANGE.write);
+  await answerHeldWrite(page, 'save_failed');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(area).toBeFocused();
+
+  await area.press('Enter');
+  await expectHeldWrite(page, SHIFT_CHANGE.write, SHIFT_CHANGE.write);
+  await page.keyboard.press('Tab');
+  const note = dialog.getByRole('textbox', { name: 'Übergabenotiz' });
+  await expect(note).toBeFocused();
+  await answerHeldWrite(page, 'on_call_shift_overlaps');
+  await expect(dialog.getByRole('button', { name: SHIFT_CHANGE.confirm, exact: true })).toBeEnabled();
+  await expect(note).toBeFocused();
 });
 
 test('an accepted evidence link closes the dialog and keeps the version after the live read', async ({

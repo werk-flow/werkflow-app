@@ -3,6 +3,7 @@
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
+import { usePayloadAttemptKey, type PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useState } from 'react';
 import { CircleAlert } from 'lucide-react';
@@ -16,7 +17,7 @@ import {
 import type { CommunicationChannel, CommunicationWarningCode } from '@/lib/customer-relationships/types';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { ANSWER_LOST } from './communication-preference-labels';
+import { ANSWER_LOST } from '@werkflow/copy/action-messages';
 
 const WARNING_TEXT: Record<CommunicationWarningCode, string> = {
   do_not_contact: 'Für diesen Kunden ist ein Nicht-kontaktieren-Hinweis hinterlegt.',
@@ -27,7 +28,8 @@ const WARNING_TEXT: Record<CommunicationWarningCode, string> = {
 const CONTACT_LINK_INVALID = 'Der Kontaktlink ist ungültig.';
 
 type PendingContact = {
-  contactId: string;
+  /** Null is the customer itself: its own number, no Ansprechpartner. */
+  contactId: string | null;
   contactName: string;
   channel: Extract<CommunicationChannel, 'phone' | 'email'>;
   href: string;
@@ -64,6 +66,7 @@ interface RecordExceptionAndContactInput {
   clientId: string;
   pendingContact: PendingContact;
   reason: string;
+  attempt: PayloadAttemptKey;
   /** Closes the guard right before the contact link opens. */
   onContacting: () => void;
 }
@@ -73,18 +76,22 @@ async function recordExceptionAndContact({
   clientId,
   pendingContact,
   reason,
+  attempt,
   onContacting,
 }: RecordExceptionAndContactInput): Promise<string | null> {
+  const { contactId, channel } = pendingContact;
   const result = await recordCustomerCommunicationException(clientId, {
-    contactId: pendingContact.contactId,
-    channel: pendingContact.channel,
+    contactId,
+    channel,
     purpose: 'appointment_service',
     reason,
+    attemptKey: attempt.keyFor(JSON.stringify([contactId, channel, reason.trim()])),
   }).catch(() => null);
   if (!result) return ANSWER_LOST;
   if (!result.success) return 'Die begründete Ausnahme konnte nicht dokumentiert werden.';
   const href = pendingContact.href;
-  if (!isAllowedContactHref(pendingContact.channel, href)) return CONTACT_LINK_INVALID;
+  if (!isAllowedContactHref(channel, href)) return CONTACT_LINK_INVALID;
+  attempt.settle();
   onContacting();
   loadDocument(href);
   return null;
@@ -141,9 +148,14 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
   const { showBanner } = useBanner();
   const [pendingContact, setPendingContact] = useState<PendingContact | null>(null);
   const [exception, setException] = useState<ExceptionDraft>(EMPTY_EXCEPTION);
+  // One key per typed exception, until a contact opens: a repeat after a lost answer adds no second
+  // history entry, also from a guard opened again. Only the last sent exception keeps its key, so one
+  // repeated after another exception, an opened contact or a reload is recorded again.
+  const attempt = usePayloadAttemptKey();
   const { run: runGuardTask, isPending } = usePendingTask();
   // The server check runs on the link click itself; the caller shows the
-  // spinner beside that contact so the click visibly did something.
+  // spinner beside that contact so the click visibly did something. The
+  // customer's own number and e-mail stand on two lines, each with its channel as id.
   const { run: runCheck, isBusy: isCheckingContact } = useBusyIds();
 
   function requestContact(input: Omit<PendingContact, 'warnings'>) {
@@ -151,13 +163,14 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
       showBanner({ variant: 'error', message: CONTACT_LINK_INVALID });
       return;
     }
-    void runCheck(input.contactId, async () => {
+    void runCheck(input.contactId ?? input.channel, async () => {
       const checked = await checkContact(clientId, input);
       if ('failure' in checked) {
         showBanner({ variant: 'error', message: checked.failure });
         return;
       }
       if (checked.warnings.length === 0) {
+        attempt.settle();
         loadDocument(input.href);
         return;
       }
@@ -177,6 +190,7 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
         clientId,
         pendingContact,
         reason,
+        attempt,
         onContacting: () => setPendingContact(null),
       });
       setException((current) => ({ ...current, failure }));
