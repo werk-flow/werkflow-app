@@ -1,6 +1,6 @@
 import { isTextOnly } from '../selection/fast-tier';
 
-/** A pull request as scripts/ci/queue-text.ts reads it from GitHub. */
+/** A pull request as scripts/ci/queue-pr.ts reads it from GitHub. */
 export type QueueCandidate = {
   state: string;
   isDraft: boolean;

@@ -1,6 +1,6 @@
 // Only a text-only pull request, or one with a stated reason, may jump the merge queue: a jump restarts every running entry.
 import { expect, test } from 'bun:test';
-import { jumpRefusal, type QueueCandidate } from './queue-text';
+import { jumpRefusal, type QueueCandidate } from './queue-pr';
 
 const scans = (file: string): boolean => file.startsWith('components/');
 const pull = (files: QueueCandidate['files'], change: Partial<QueueCandidate> = {}): QueueCandidate => ({

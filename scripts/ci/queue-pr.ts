@@ -3,13 +3,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from '../../lib/zod';
-import { jumpRefusal } from '../../lib/testing/ci/queue-text';
+import { jumpRefusal } from '../../lib/testing/ci/queue-pr';
 import { tailwindScan } from '../../lib/testing/selection/fast-tier';
 
 // Puts a text-only pull request at the front of the merge queue, or any other one with a reason, which
 // it posts on the pull request (jumpRefusal says which one may). The queue still runs its `Check`
 // before it lands.
-// Usage: bun scripts/ci/queue-text.ts <pull request number> [--reason "<why it goes first>"]
+// Usage: bun scripts/ci/queue-pr.ts <pull request number> [--reason "<why it goes first>"]
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const REPOSITORY = 'werk-flow/werkflow-app';
 const { positionals, values } = parseArgs({
@@ -19,7 +19,7 @@ const { positionals, values } = parseArgs({
 });
 const [number] = positionals;
 if (positionals.length !== 1 || !number || !/^\d+$/.test(number))
-  throw new Error('Usage: bun scripts/ci/queue-text.ts <pull request number> [--reason "<why>"]');
+  throw new Error('Usage: bun scripts/ci/queue-pr.ts <pull request number> [--reason "<why>"]');
 
 const read = (...args: string[]): unknown =>
   JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
