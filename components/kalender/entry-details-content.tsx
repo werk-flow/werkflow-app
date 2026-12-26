@@ -171,17 +171,19 @@ function EntryDetailsNotices({
 type EntryDetailsBreakCardsProps = {
   snapshot: EntryDetailsSnapshot;
   draft: EntryDetailsDraft;
-  displayedBreaks: EntryDetailsDisplayedBreaks['displayedBreaks'];
+  breaks: EntryDetailsDisplayedBreaks;
   canEdit: boolean;
 };
 
 /** One card per shown break, editable while the dialog edits. */
-function EntryDetailsBreakCards({ snapshot, draft, displayedBreaks, canEdit }: EntryDetailsBreakCardsProps) {
-  return displayedBreaks.map((workBreak, index) => (
+function EntryDetailsBreakCards({ snapshot, draft, breaks, canEdit }: EntryDetailsBreakCardsProps) {
+  return breaks.displayedBreaks.map((workBreak, index) => (
     <EntryDetailsBreakCard
       key={workBreak.key}
       workBreak={workBreak}
+      minutes={breaks.breakMinutes(workBreak)}
       index={index}
+      isClockedOut={snapshot.isClockedOut}
       isEditing={draft.isEditing}
       canEdit={canEdit}
       isAutomaticBreakMode={snapshot.isAutomaticBreakMode}
@@ -260,12 +262,7 @@ export function EntryDetailsContent({
         />
       )}
 
-      <EntryDetailsBreakCards
-        snapshot={snapshot}
-        draft={draft}
-        displayedBreaks={displayedBreaks}
-        canEdit={canEdit}
-      />
+      <EntryDetailsBreakCards snapshot={snapshot} draft={draft} breaks={breaks} canEdit={canEdit} />
 
       <EntryDetailsBreakControls snapshot={snapshot} draft={draft} breaks={breaks} canEdit={canEdit} />
 

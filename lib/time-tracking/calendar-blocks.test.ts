@@ -9,7 +9,9 @@ import {
   getCalendarBlockDisplaySegments,
   shownActivityKind,
 } from './calendar-blocks';
+import { getDefaultTimeTrackingSettings } from './settings';
 import type { TimeEntry, TimeEntryType } from './types';
+import { dayBreakPolicy } from './weekly';
 
 const NOW = new Date('2026-09-18T10:00:00.000Z');
 
@@ -203,4 +205,33 @@ test('a live shift on a job that ends in a break keeps its clock-out in its bloc
   expect(
     blocks.map(({ endEntry, sourceEntries }) => [endEntry?.id, sourceEntries.map((source) => source.id)]),
   ).toEqual([['out', ['in', 'pause', 'pause-end', 'out']]]);
+});
+
+test("a day counts by the rule at its last recorded entry, not at the calendar's own day end", () => {
+  // Work from 12:00 in Berlin; the automatic rule replaces the manual one at 20:00.
+  const steps = { autoBreakThresholdMinutes: 360, autoBreakDurationMinutes: 30, secondStep: null };
+  const settings = {
+    ...getDefaultTimeTrackingSettings('10000000-0000-4000-8000-000000000001'),
+    ...steps,
+    breakMode: 'automatic' as const,
+    breakPolicyHistory: [
+      { ...steps, breakMode: 'manual' as const, effectiveFrom: '2026-01-01T00:00:00.000Z' },
+      { ...steps, breakMode: 'automatic' as const, effectiveFrom: '2026-09-16T18:00:00.000Z' },
+    ],
+  };
+  const start = entry('in', 'clock_in', '2026-09-16T10:00:00.000Z');
+  const nextDay = [
+    entry('next-in', 'clock_in', '2026-09-17T06:00:00.000Z'),
+    entry('next-out', 'clock_out', '2026-09-17T08:00:00.000Z'),
+  ];
+  const ruleOf = (day: TimeEntry[]) => {
+    const [block] = calculateCalendarWorkBlocks([...day, ...nextDay]);
+    if (!block) throw new Error('The day keeps its block.');
+    const shown = createSessionFromCalendarBlock(block, NOW, settings).breakPolicy?.breakMode;
+    expect(shown).toBe(dayBreakPolicy(settings, day, false).breakMode);
+    return shown;
+  };
+  expect(ruleOf([start])).toBe('manual');
+  // A clock-out at midnight closes the day it ends.
+  expect(ruleOf([start, entry('out', 'clock_out', '2026-09-16T22:00:00.000Z')])).toBe('automatic');
 });

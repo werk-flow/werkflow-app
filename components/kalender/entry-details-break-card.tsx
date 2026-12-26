@@ -9,7 +9,7 @@ import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { formatDateTime, getEntryLabel, getEntryStatus, type EntryStatus } from './entry-details-labels';
 import { EntryDetailsTimeField } from './entry-details-time-field';
-import { buildDraftEntry, getBreakDurationMinutes, type EditableBreak } from './entry-details-timeline';
+import { buildDraftEntry, type EditableBreak } from './entry-details-timeline';
 import type { EntryDetailsDraft } from './use-entry-details-draft';
 
 /** The stored or drafted entries of one break and their review status. */
@@ -19,6 +19,8 @@ type EntryDetailsBreakEntries = {
   breakEndEntry: TimeEntry | null;
   breakStartStatus: EntryStatus;
   breakEndStatus: EntryStatus;
+  /** What stands for the end of a break without one. */
+  openEnd: string;
 };
 
 type EntryDetailsBreakEditFieldsProps = EntryDetailsBreakEntries & {
@@ -32,6 +34,7 @@ function EntryDetailsBreakEditFields({
   breakEndEntry,
   breakStartStatus,
   breakEndStatus,
+  openEnd,
   workBreak,
   onBreakChange,
 }: EntryDetailsBreakEditFieldsProps) {
@@ -56,7 +59,7 @@ function EntryDetailsBreakEditFields({
       ) : (
         <div className="space-y-1">
           <Label>{getEntryLabel({ ...breakStartEntry, entryType: 'break_end' }, index)}</Label>
-          <p className="text-sm text-muted-foreground">Noch in Pause</p>
+          <p className="text-sm text-muted-foreground">{openEnd}</p>
         </div>
       )}
     </div>
@@ -73,6 +76,7 @@ function EntryDetailsBreakReadView({
   breakEndEntry,
   breakStartStatus,
   breakEndStatus,
+  openEnd,
   isAutomaticBreakMode,
 }: EntryDetailsBreakReadViewProps) {
   return (
@@ -104,12 +108,14 @@ function EntryDetailsBreakReadView({
                   index,
                 )}
           </Label>
-          <StatusPill domain="timeEntry" state={breakEndStatus.state} size="sm">
-            {breakEndStatus.label}
-          </StatusPill>
+          {breakEndEntry && (
+            <StatusPill domain="timeEntry" state={breakEndStatus.state} size="sm">
+              {breakEndStatus.label}
+            </StatusPill>
+          )}
         </div>
         <p className="text-sm">
-          {breakEndEntry ? formatDateTime(new Date(breakEndEntry.timestamp)) : 'Noch in Pause'}
+          {breakEndEntry ? formatDateTime(new Date(breakEndEntry.timestamp)) : openEnd}
         </p>
         {breakEndEntry?.isManual && <p className="text-xs text-muted-foreground">Manuell eingetragen</p>}
         {isAutomaticBreakMode && (
@@ -124,7 +130,9 @@ function EntryDetailsBreakReadView({
 
 type EntryDetailsBreakCardProps = {
   workBreak: EditableBreak;
+  minutes: number;
   index: number;
+  isClockedOut: boolean;
   isEditing: boolean;
   canEdit: boolean;
   isAutomaticBreakMode: boolean;
@@ -136,7 +144,9 @@ type EntryDetailsBreakCardProps = {
 
 export function EntryDetailsBreakCard({
   workBreak,
+  minutes,
   index,
+  isClockedOut,
   isEditing,
   canEdit,
   isAutomaticBreakMode,
@@ -166,6 +176,7 @@ export function EntryDetailsBreakCard({
     breakEndEntry,
     breakStartStatus,
     breakEndStatus,
+    openEnd: isClockedOut ? 'Bis Arbeitsende' : 'Noch in Pause',
   };
 
   return (
@@ -176,7 +187,7 @@ export function EntryDetailsBreakCard({
           <span>Pause</span>
         </div>
         <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium text-foreground">
-          {formatDuration(getBreakDurationMinutes(workBreak))}
+          {formatDuration(minutes)}
         </span>
         {isEditing && canEdit && !isAutomaticBreakMode && (
           <Button
