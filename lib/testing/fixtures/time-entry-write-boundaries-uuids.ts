@@ -283,6 +283,9 @@ assert.deepEqual(await deleteEntriesBatch([ownIn, foreignIn]), {
 });
 assert.deepEqual(entryIds(), before);
 
+// Nor does an edit reach an entry of another organization.
+assert.deepEqual(await updateEntry(foreignIn, { jobId: null }), { success: false, error: 'not_a_member' });
+
 // A job of another organization is never written to an entry.
 assert.deepEqual(await updateEntry(colleagueIn, { jobId: foreignJob }), {
   success: false,
@@ -446,7 +449,14 @@ assert.deepEqual(await deleteEntry('colleague-in'), invalid);
 assert.deepEqual(await deleteEntry(colleagueIn, 'own-out'), invalid);
 assert.deepEqual(await deleteEntriesBatch([colleagueIn, 'caller-in']), invalid);
 assert.deepEqual(await updateEntry(colleagueIn, { jobId: 'job-1' }), invalid);
-assert.deepEqual(await updateEntry(colleagueIn, { timestamp: 'gestern' }), invalid);
+// A time is no field of this edit. One that is sent is refused whole, never saved without it.
+const withTime = { jobId: ownJob, timestamp: yesterday(9) };
+const colleagueEntry = structuredClone((tables.time_entries ?? []).find(({ id }) => id === colleagueIn));
+assert.deepEqual(await updateEntry(colleagueIn, withTime), invalid);
+assert.deepEqual(
+  (tables.time_entries ?? []).find(({ id }) => id === colleagueIn),
+  colleagueEntry,
+);
 assert.deepEqual(await getCurrentClockState('own-organization'), invalid);
 // A break's end starts the work after it, and this action could not name that work's job. Both
 // people have entries around these free minutes, so only the types refuse them.
@@ -548,7 +558,7 @@ if (callerMembership) callerMembership.role = 'buero';
 rpcCalls.length = 0;
 const ownEntriesBefore = structuredClone(tables.time_entries);
 const notAuthorized = { success: false, error: 'not_authorized' };
-assert.deepEqual(await updateEntry(callerIn, { timestamp: yesterday(7) }), notAuthorized);
+assert.deepEqual(await updateEntry(callerIn, { jobId: null }), notAuthorized);
 assert.deepEqual(await deleteEntry(callerIn), notAuthorized);
 assert.deepEqual(await deleteEntriesBatch([callerIn]), notAuthorized);
 assert.deepEqual(rpcCalls, []);

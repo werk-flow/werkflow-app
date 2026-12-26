@@ -31,12 +31,7 @@ import {
   type RenameDocumentInput,
   type UpdateDocumentCategoryInput,
 } from './action-schemas';
-import {
-  documentRowsFromOrdinaryView,
-  hydrateDocuments,
-  hydrateFolders,
-  hydrateWrittenDocument,
-} from './hydration';
+import { hydrateDocuments, hydrateFolders, hydrateWrittenDocument } from './hydration';
 import { getCopyDisplayName } from './names';
 import { getFolderBreadcrumbs, readOrdinaryDocumentsInOrder } from './reads';
 import { buildDocumentStoragePath } from './storage-path';
@@ -106,7 +101,7 @@ export async function getDocumentLibrary(
     const [breadcrumbs, folders, documents] = await Promise.all([
       view === 'trash' ? [] : getFolderBreadcrumbs({ admin: context.admin, orgId: context.orgId, folderId }),
       hydrateFolders(context, foldersResult.data),
-      hydrateDocuments(context, documentRowsFromOrdinaryView(rows)),
+      hydrateDocuments(context, rows),
     ]);
     return {
       success: true,

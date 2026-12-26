@@ -33,7 +33,13 @@ async function checkAndSaveBlock(
     if (!timeline.success) return { success: false, error: 'load_failed' };
     const block = await readEditedBlock(admin, edit);
     if (!block.success) return block;
-    if (await touchesClosedTimePeriod(admin, orgId, block.writtenTimes))
+    if (
+      await touchesClosedTimePeriod(
+        admin,
+        orgId,
+        block.written.map(({ timestamp }) => timestamp),
+      )
+    )
       return { success: false, error: 'period_closed' };
     const refusal = await refuseBlockEdit(admin, edit, block, { callerRole: role, breakPolicy });
     if (refusal) return refusal;

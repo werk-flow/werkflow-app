@@ -257,6 +257,9 @@ async function runFixture(): Promise<void> {
   assert.equal(calls, 0);
   assert.deepEqual(await save({ changes: [{ id: clockIn, jobId: ownJob }] }), { success: true });
 
+  // A time that is none.
+  await expectRefusal({ changes: [{ id: clockIn, timestamp: 'gestern' }] }, 'invalid_input');
+
   // A closed month, whether the block moves into it or out of it.
   reset();
   await expectRefusal({ changes: moved('2026-06-30') }, 'period_closed');

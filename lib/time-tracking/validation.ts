@@ -1,5 +1,6 @@
 import {
   compareTimeEntries,
+  entryBusinessDate,
   getEffectiveTimeEntries,
   resumesAtBreakEnd,
 } from '@werkflow/domain/time-entries';
@@ -39,6 +40,8 @@ function validateSingleEntryNoOverlap(
   );
 
   for (const entry of activeEntries) {
+    // A corrected time lies where the correction put it, and a time that ends or starts there only touches it.
+    if (entryBeingUpdated && entry.correctionApplicationId) continue;
     const existingTs = new Date(entry.timestamp);
     if (checkMinuteOverlap(existingTs, newTimestamp)) {
       const isBreakResumeBoundaryPair =
@@ -56,13 +59,12 @@ function validateSingleEntryNoOverlap(
   return { valid: true };
 }
 
-function getActiveDayEntries(entries: TimeEntry[], referenceDate: Date): TimeEntry[] {
+/** The entries that count on a Berlin date; an end at midnight counts on the day it closes. */
+function getActiveDayEntries(entries: TimeEntry[], date: string): TimeEntry[] {
   return entries
     .filter(
       (entry) =>
-        entry.status !== 'rejected' &&
-        entry.status !== 'pending_delete' &&
-        isSameLocalDay(new Date(entry.timestamp), referenceDate),
+        entry.status !== 'rejected' && entry.status !== 'pending_delete' && entryBusinessDate(entry) === date,
     )
     .sort(compareTimeEntries);
 }
@@ -165,7 +167,7 @@ function validateBreakWindowOverlap(
 type EntrySequenceState = 'clocked_out' | 'working' | 'on_break';
 
 function deriveSequenceStateAtTimestamp(entries: TimeEntry[], referenceDate: Date): EntrySequenceState {
-  const dayEntries = getActiveDayEntries(entries, referenceDate).filter(
+  const dayEntries = getActiveDayEntries(entries, formatBerlinLocalDate(referenceDate)).filter(
     (entry) => new Date(entry.timestamp).getTime() <= referenceDate.getTime(),
   );
 
@@ -286,7 +288,7 @@ function buildSimulatedManualEntry(entry: EntryDraft, index: number): TimeEntry 
 
 function validateSingleManualEntry(existingEntries: TimeEntry[], newEntry: EntryDraft): ValidationResult {
   const timestamp = new Date(newEntry.timestamp);
-  const dayEntries = getActiveDayEntries(existingEntries, timestamp);
+  const dayEntries = getActiveDayEntries(existingEntries, formatBerlinLocalDate(timestamp));
   const sortedDayEntries = getEffectiveTimeEntries(dayEntries).filter(
     (entry) => new Date(entry.timestamp).getTime() < timestamp.getTime(),
   );
@@ -432,7 +434,7 @@ function validateManualPair(
     return { valid: false, failure: { error: 'pair_start_while_working' } };
   }
 
-  const dayEntries = getActiveDayEntries(existingEntries, clockInTimestamp);
+  const dayEntries = getActiveDayEntries(existingEntries, formatBerlinLocalDate(clockInTimestamp));
   const simulatedEntries = [
     ...dayEntries,
     buildSimulatedManualEntry({ entryType: 'clock_in', timestamp: clockInTimestamp.toISOString() }, 0),
@@ -466,7 +468,7 @@ function validateManualBreakPair(
     return breakEndOverlap;
   }
 
-  const dayEntries = getActiveDayEntries(existingEntries, breakStartTimestamp);
+  const dayEntries = getActiveDayEntries(existingEntries, formatBerlinLocalDate(breakStartTimestamp));
   const simulatedEntries = [
     ...dayEntries,
     buildSimulatedManualEntry({ entryType: 'break_start', timestamp: breakStartTimestamp.toISOString() }, 0),
@@ -616,17 +618,15 @@ export function validateTimestampUpdate(
       : entry,
   );
 
-  const affectedDayKeys = new Set([
-    formatBerlinLocalDate(new Date(entryBeingUpdated.timestamp)),
-    formatBerlinLocalDate(newTimestamp),
+  const affectedDates = new Set([
+    entryBusinessDate(entryBeingUpdated),
+    entryBusinessDate({ ...entryBeingUpdated, timestamp: newTimestamp.toISOString() }),
   ]);
 
-  for (const dayKey of affectedDayKeys) {
-    const dayReference = new Date(`${dayKey}T12:00:00`);
-    const dayEntries = getActiveDayEntries(simulatedEntries, dayReference);
+  for (const date of affectedDates) {
     const sequenceResult = validateDayEntrySequence(
-      dayEntries,
-      getActiveDayEntries(existingEntries, dayReference),
+      getActiveDayEntries(simulatedEntries, date),
+      getActiveDayEntries(existingEntries, date),
     );
 
     if (!sequenceResult.valid) {

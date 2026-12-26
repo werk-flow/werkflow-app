@@ -140,7 +140,7 @@
     "reason": "baseline"
   },
   "components/arbeitsvorlagen/use-apply-work-template.ts::applyWorkTemplate": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "baseline"
   },
   "components/arbeitsvorlagen/use-work-template-editor-options.ts::upsertInventoryItem": {
@@ -446,6 +446,18 @@
   "components/auftraege/work-pack/field-site-access-dialog.tsx::proposeSiteAccess": {
     "pending": "dialog",
     "reason": "baseline"
+  },
+  "components/automationen/automations-content.tsx::deletePhotoCase": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/automationen/photo-link-dialog.tsx::createPhotoCase": {
+    "pending": "dialog",
+    "reason": "server-only-check"
+  },
+  "components/automationen/photo-link-dialog.tsx::issuePhotoCaseLink": {
+    "pending": "dialog",
+    "reason": "server-only-check"
   },
   "components/clock-state-provider.tsx::transitionTimeActivity": {
     "pending": "inline",

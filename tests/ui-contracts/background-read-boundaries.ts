@@ -9,7 +9,11 @@ import { readTimeApprovalContract } from './time-approval-boundaries';
 import { readMaterialLinesContract, readMaterialPickerContract } from './material-boundaries';
 import { readSupplierCatalogContract } from './supplier-catalog-boundaries';
 import { getOwnPersonnelActions, getPersonnelLifecycle } from './personnel-boundaries';
-import { readAffectedVisitsContract } from './absence-service-boundaries';
+import {
+  readAffectedVisitsContract,
+  readOwnSicknessContract,
+  readRecordSicknessContract,
+} from './absence-service-boundaries';
 import { readPlannedVisitsContract } from './correction-timeline-boundaries';
 import {
   readSignatureViewContract,
@@ -59,10 +63,12 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
         plannedDate: window.uiContractKiPlannedDate ?? null,
       },
     };
-  if (kind === 'job-details' && window.uiContractSavedRelations)
+  if (kind === 'job-details' && (window.uiContractSavedRelations || window.uiContractWarnings))
     return { success: true, job: { assignments: [] }, visits: { total: 0, upcomingTotal: 0, upcoming: [] } };
   if (kind === 'planning-options') return readPlanningOptionContract(input, signal);
   if (kind === 'entity-options') return readEntityOptionContract(input);
+  if (kind === 'next-job-number') return { success: true, jobNumber: 'AUF-2026-156' };
+  if (kind === 'published-work-templates') return { success: true, data: [] };
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };
   if (kind === 'request-work-targets') return readRequestWorkTargetsContract(input);
   if (kind === 'global-search') return readGlobalSearchContract(input);
@@ -86,6 +92,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'supplier-catalog-search') return readSupplierCatalogContract();
   if (kind === 'absence-affected-visits')
     return readAffectedVisitsContract(absenceAffectedVisitsInputSchema.parse(input));
+  if (kind === 'own-sickness-reports') return readOwnSicknessContract();
+  if (kind === 'sickness-reports-for-record') return readRecordSicknessContract();
   if (kind === 'time-entries') return readBreakRuleWeekEntries(input);
   // No contract waits for an own correction or submission.
   if (kind === 'provisional-time-summary')
