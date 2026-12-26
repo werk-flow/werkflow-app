@@ -176,7 +176,8 @@ test('a speech-to-text model is refused outside a heavy slot, also through wsl.e
     'import sys,time\nfrom faster_whisper import WhisperModel, BatchedInferencePipeline\n',
   );
   writeFileSync(join(folder, 'setup/cut.py'), 'import wave\n# faster_whisper reads the cut file\n');
-  const start = 'nice -n 12 venv/bin/python -I setup/tr.py dl/a.wav transcript 2>&1 | tail -5; wc transcript.txt';
+  const start =
+    'nice -n 12 venv/bin/python -I setup/tr.py dl/a.wav transcript 2>&1 | tail -5; wc transcript.txt';
   writeFileSync(join(folder, 'job.sh'), `cd ${folder}\nHF_HUB_OFFLINE=1 ${start}\n`);
   const passed = [
     `cd ${folder} && ${start}`,
@@ -184,6 +185,8 @@ test('a speech-to-text model is refused outside a heavy slot, also through wsl.e
     `wsl.exe bash -l ${folder}/job.sh`,
     `wsl -d Ubuntu -e bash ${folder}/job.sh`,
     `wsl.exe "cd ${folder} && ${start}"`,
+    `wsl.exe --cd ${folder} python3 setup/tr.py a.wav`,
+    `wsl --cd=${folder} -e bash job.sh`,
     `bash ${folder}/job.sh`,
     `python3 ${folder}/setup/tr.py a.wav`,
     'python3 -c "import whisper; whisper.load_model(\'small\')"',
@@ -198,6 +201,8 @@ test('a speech-to-text model is refused outside a heavy slot, also through wsl.e
     `bash ${folder}/missing.sh`,
     'python3 -m venv venv',
     'whisper --help',
+    'python3 -m whisper --help',
+    'command -v whisper || pip install openai-whisper',
     'grep -rn faster_whisper setup/tr.py',
   ].filter((command) => refusal(command) !== undefined);
   expect(refused).toEqual([]);
@@ -210,8 +215,23 @@ test('a type check sent through wsl.exe or a shell script file is refused like a
     `wsl.exe bash -lc 'cd ${repositoryRoot} && bunx tsc --noEmit'`,
     `wsl.exe -e bash -l ${script}`,
     `bash ${script}`,
+    `bash -euo pipefail ${script}`,
   ].filter((command) => !refusal(command)?.includes('bun run typecheck'));
   expect(passed).toEqual([]);
+  const refused = [
+    // Checks the syntax and runs nothing.
+    `bash -n ${script}`,
+    // The command replaces the script before it runs it; the file on disk is the old one.
+    `cat > ${script} <<'EOF'\nbun run typecheck\nEOF\nbash ${script}`,
+    `echo 'bun run typecheck' | tee ${script} && bash ${script}`,
+  ].filter((command) => refusal(command) !== undefined);
+  expect(refused).toEqual([]);
+  // A function definition is no subshell, so the script's cd holds.
+  writeFileSync(
+    script,
+    `log() { echo "$1"; }\ncd ${temporaryDirectory('werkflow-other-')}\nbunx tsc --noEmit\n`,
+  );
+  expect(refusal(`bash ${script}`)).toBeUndefined();
 });
 
 test('on Windows the hook in WSL judges the call, and only its refusal counts', async () => {

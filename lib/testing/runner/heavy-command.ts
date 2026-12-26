@@ -94,7 +94,34 @@ const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 const TSC_INFO = new Set(['-v', '--version', '-h', '--help', '--all', '--init', '--showConfig']);
 
 /** A program a simple command starts, or the script of a nested shell (`sh -c`, `sh file`), which keeps its own folder. */
-type Started = { name: string; args: string[] } | { script: string } | { scriptFile: string };
+type Started = ({ name: string; args: string[] } | { script: string } | { scriptFile: string }) & {
+  /** The folder `wsl --cd` starts it in. */
+  startFolder?: string;
+};
+
+/** Bash flags that take the next word as their value, beside a cluster that ends in `o` (`-euo pipefail`). */
+const SHELL_VALUE_FLAGS = new Set(['--rcfile', '--init-file']);
+
+/** The script file a shell without `-c` runs, or undefined when it runs none (`bash -n file`, `bash -s`). */
+function shellScriptFile(args: readonly string[]): string | undefined {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? '';
+    if (/^-\w*[ns]/.test(arg)) return undefined;
+    if (SHELL_VALUE_FLAGS.has(arg) || /^[-+]\w*[oO]$/.test(arg)) index++;
+    else if (!/^[-+]/.test(arg)) return arg;
+  }
+  return undefined;
+}
+
+/** The folder a `wsl` call starts its command in: `--cd <folder>`, `--cd=<folder>` or `~`. */
+function wslFolder(flags: readonly string[]): string | undefined {
+  for (const [index, flag] of flags.entries()) {
+    if (flag === '--cd') return flags[index + 1];
+    if (flag.startsWith('--cd=')) return flag.slice('--cd='.length);
+    if (flag === '~') return flag;
+  }
+  return undefined;
+}
 
 /** The programs a simple command starts, through launchers, and the scripts of nested shells. */
 function startedPrograms(words: ShellWord[]): Started[] {
@@ -102,16 +129,19 @@ function startedPrograms(words: ShellWord[]): Started[] {
   if (!call) return [];
   let name = call.name;
   let args = call.args.map((arg) => arg.text);
+  let startFolder: string | undefined;
   for (;;) {
     // A Windows session starts its Linux commands through `wsl.exe`.
     if (plainName(name) === 'wsl') name = 'wsl';
     if (SHELLS.has(name)) {
       const flag = args.findIndex((arg) => SCRIPT_FLAG.test(arg));
       const script = flag === -1 ? undefined : args[flag + 1];
-      if (script) return [{ script }];
-      const scriptFile = flag === -1 ? args.find((arg) => !arg.startsWith('-')) : undefined;
-      return scriptFile ? [{ scriptFile }] : [];
+      if (script) return [{ script, startFolder }];
+      const scriptFile = flag === -1 ? shellScriptFile(args) : undefined;
+      return scriptFile ? [{ scriptFile, startFolder }] : [];
     }
+    // `command -v tsc` looks a program up.
+    if (name === 'command' && /^-[vV]$/.test(args[0] ?? '')) return [];
     // `bun run tsc` and `bun x tsc` start the binary. `bun run typecheck` starts a package
     // script, whose wrapper takes the slot itself, so its name passes as a program.
     if (name === 'bun' && (args[0] === 'run' || args[0] === 'x' || args[0] === 'exec')) args = args.slice(1);
@@ -120,21 +150,27 @@ function startedPrograms(words: ShellWord[]): Started[] {
       (args[0] === 'exec' || args[0] === 'dlx')
     )
       args = args.slice(1);
-    else if (!LAUNCHERS.has(name) && name !== 'bun') return [{ name, args }];
+    else if (!LAUNCHERS.has(name) && name !== 'bun') return [{ name, args, startFolder }];
     const values = VALUE_FLAGS[name];
     let index = 0;
     while (index < args.length) {
       const arg = args[index] ?? '';
       // In `-0n 20` the last flag of the cluster takes the value.
       if (values?.has(arg.replace(/^-\w+(\w)$/, '-$1'))) index += 2;
-      else if (arg.startsWith('-') || ASSIGNMENT.test(arg) || (name === 'timeout' && /^\d/.test(arg)))
+      else if (
+        arg.startsWith('-') ||
+        ASSIGNMENT.test(arg) ||
+        (name === 'timeout' && /^\d/.test(arg)) ||
+        (name === 'wsl' && arg === '~')
+      )
         index += 1;
       else break;
     }
     const head = args[index];
     if (!head) return [{ name, args: [] }];
+    if (name === 'wsl') startFolder = wslFolder(args.slice(0, index));
     // `wsl "cd x && y"` hands its one word to a shell as a line.
-    if (name === 'wsl' && /\s/.test(head)) return [{ script: head }];
+    if (name === 'wsl' && /\s/.test(head)) return [{ script: head, startFolder }];
     name = basename(head).replace(/\.[cm]?js$/, '');
     args = args.slice(index + 1);
   }
@@ -318,7 +354,8 @@ const SPEECH_IMPORT = /(?:^|[\n;])\s*(?:import|from)\s+(?:faster_whisper|whisper
  * an hour (werk-flow/werkflow-app#1644).
  */
 function runsSpeechModel({ name, args, folder }: StartedProgram): boolean {
-  if (SPEECH_PROGRAMS.has(name)) return !args.some((arg) => arg === '--help' || arg === '-h');
+  if (args.some((arg) => arg === '--help' || arg === '-h' || arg === '--version')) return false;
+  if (SPEECH_PROGRAMS.has(name)) return true;
   if (!PYTHON.test(name)) return false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index] ?? '';
@@ -390,6 +427,16 @@ export function heavyCommandRefusal(command: string, cwd: string): string | unde
   return startedProgramRefusal(command, cwd, programRefusal);
 }
 
+/** The files a simple command writes: the targets of `>` and `>>`, attached or not, and the operands of `tee`. */
+function writtenFiles(words: readonly ShellWord[]): string[] {
+  const targets = words.flatMap((word, index) => {
+    const attached = /^\d*>{1,2}\|?(.*)$/.exec(word.text)?.[1];
+    return attached === undefined ? [] : [attached || (words[index + 1]?.text ?? '')];
+  });
+  const call = program([...words]);
+  return call?.name === 'tee' ? [...targets, ...call.args.map((arg) => arg.text)] : targets;
+}
+
 /** Runs a program with `input` on its stdin. */
 type RunWithInput = (
   command: string,
@@ -442,8 +489,12 @@ export function startedProgramRefusal(
   // applied: the guard keeps every folder the shell may be in and judges from each.
   const scoped = SUBSHELL.test(command);
   let folders = new Set([cwd]);
+  // A script file this command writes before it runs it: the file on disk is still the old one.
+  const written = new Set<string>();
   for (const words of reading.commands) {
     const call = program(words);
+    for (const file of writtenFiles(words))
+      for (const folder of folders) written.add(resolve(folder, expandHome(file)));
     if (call?.name === 'cd') {
       const [target] = call.args;
       if (target?.expands || target?.text === '-') continue;
@@ -460,12 +511,19 @@ export function startedProgramRefusal(
     }
     const assignments = [...inherited, ...exported, ...own];
     for (const started of startedPrograms(words))
-      for (const folder of folders) {
+      for (const base of folders) {
+        const folder = resolve(base, expandHome(started.startFolder ?? '.'));
         let reason: string | undefined;
         // A nested shell's script starts from this folder, and its own cd stays inside it.
-        if ('name' in started) reason = judge({ ...started, folder, assignments });
+        if ('name' in started)
+          reason = judge({ name: started.name, args: started.args, folder, assignments });
         else if (depth < 4) {
-          const script = 'script' in started ? started.script : scriptText(started.scriptFile, folder);
+          const script =
+            'script' in started
+              ? started.script
+              : written.has(resolve(folder, expandHome(started.scriptFile)))
+                ? undefined
+                : scriptText(started.scriptFile, folder);
           if (script) reason = startedProgramRefusal(script, folder, judge, assignments, depth + 1);
         }
         if (reason) return reason;
@@ -474,8 +532,8 @@ export function startedProgramRefusal(
   return undefined;
 }
 
-/** An opening parenthesis that is no `$(` substitution or `$((` arithmetic: a subshell, roughly. */
-const SUBSHELL = /(?:^|[^$(])\((?!\()/;
+/** An opening parenthesis that is no `$(` substitution, `$((` arithmetic or `name()` definition: a subshell, roughly. */
+const SUBSHELL = /(?:^|[^$(])\((?![()])/;
 
 const expandHome = (path: string): string =>
   path === '~' ? homedir() : path.startsWith('~/') ? join(homedir(), path.slice(2)) : path;
