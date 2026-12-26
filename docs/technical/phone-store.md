@@ -18,6 +18,7 @@ Read this before you store anything on the phone or change what is stored. The p
 
 ## Never
 
+- Reload the app to apply an update. A reload can interrupt a save or recording. Lint refuses `Updates.reloadAsync` so updates wait for the next cold start.
 - Change an entry of `MIGRATIONS` that shipped.
 - Replace a store that cannot be read without the person's tap. Only the end of a session deletes one unasked.
 - Delete an unsent time event before the server recorded it, except when its person decides so.

@@ -1,5 +1,6 @@
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
-import Constants from 'expo-constants';
+import { nativeApplicationVersion, nativeBuildVersion } from 'expo-application';
+import { isEnabled, runtimeVersion, updateId } from 'expo-updates';
 import { View } from 'react-native';
 import { Facts } from '@/components/facts';
 import { Screen } from '@/components/ui/screen';
@@ -17,8 +18,11 @@ const VARIANT_LABELS: Record<AppVariant, string> = {
 /** Which build this is and which WerkFlow server it talks to. */
 export default function UeberScreen() {
   const rows: [string, string][] = [
-    ['Version', Constants.expoConfig?.version ?? 'unbekannt'],
+    ['Version', nativeApplicationVersion ?? 'unbekannt'],
+    ['Build-Nummer', nativeBuildVersion ?? 'unbekannt'],
     ['Variante', VARIANT_LABELS[EMBEDDED_VARIANT]],
+    ['Update-ID', updateId ?? (isEnabled ? 'unbekannt' : 'Updates deaktiviert')],
+    ['Laufzeitversion', runtimeVersion || 'unbekannt'],
     ['Server', new URL(FIELD_SYNC_OPERATIONS_PATH, APP_VARIANTS[EMBEDDED_VARIANT].backendUrl).href],
   ];
   return (

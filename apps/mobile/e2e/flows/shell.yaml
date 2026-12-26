@@ -29,6 +29,7 @@ tags:
     id: screen-ueber
 # The app of the flows talks to the stand-in server, never to staging or PROD.
 - assertVisible: Test
+- takeScreenshot: ueber
 # A destination keeps its place, and a second tap on the open one goes back to its start.
 - tapOn: Heute
 - assertVisible:

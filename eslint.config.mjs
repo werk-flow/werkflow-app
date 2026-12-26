@@ -1061,6 +1061,12 @@ const phoneSymbolSelectors = [
   ]),
 ];
 const phoneSelectors = [
+  {
+    selector:
+      ':matches(MemberExpression[property.name="reloadAsync"], MemberExpression[property.value="reloadAsync"], ImportSpecifier[imported.name="reloadAsync"], ExportSpecifier[local.name="reloadAsync"], ObjectPattern > Property[key.name="reloadAsync"], ObjectPattern > Property[key.value="reloadAsync"])',
+    message:
+      'Let Expo apply updates at the next cold start. Updates.reloadAsync can interrupt a save or recording.',
+  },
   ...[
     // A whole hex value, a hex in a class, a hex inside a longer text. There, six digits without a
     // letter are a number („Auftrag #123456“) unless a length stands before them, as in a shadow.
