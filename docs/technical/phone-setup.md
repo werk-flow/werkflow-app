@@ -18,6 +18,6 @@ Expo sends updates to installed apps without a store release. The owner chose it
 - A Deployment Protection Exception takes the address out of Vercel Authentication.
 - The project's firewall rule "Staging app" denies each path on this address that does not start with `/api/field-sync/v1/`. The routes behind it check the person's session themselves.
 
-To check it, request `/login` and `/api/field-sync/v1/me` without a session. Vercel denies the first with `x-vercel-mitigated: deny`. The app answers the second with 403 and JSON.
+To check it, request `/login` and `/api/field-sync/v1/me` without a session. Vercel denies the first with `x-vercel-mitigated: deny`. The app answers the second with 403 and JSON. `health.yml` asks both every Monday (`.github/scripts/staging-door.sh`), because the exception and the rule are two switches: with the rule off alone, all of staging is public.
 
-To undo it, remove the exception first and the rule second. Without the rule, the open address shows all of staging.
+To undo it, remove the exception first and the rule second.
