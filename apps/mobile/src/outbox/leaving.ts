@@ -115,9 +115,12 @@ export function createLeaving({
     /** Whether „no clock“ may only mean that nobody has read it yet, as right after a change of organization. */
     const mayStillRun = (): boolean =>
       leaving.scope === 'person' && clock.running() === null && !(readFor && session.isLive(readFor));
-    async function waitFor(read: Promise<void>, binding: Binding): Promise<void> {
+    /** Waits for that clock. No read of it starts before the access check has ended, and none again after a failed one. */
+    async function waitForClock(binding: Binding): Promise<void> {
       readFor = binding;
-      await inTime(read, PATIENCE_MS).catch(() => undefined);
+      const now = session.state();
+      const isRead = now.status === 'signedIn' && now.check === 'confirmed' && !clock.state().failed;
+      await inTime(isRead ? clock.settled() : clock.retry(), PATIENCE_MS).catch(() => undefined);
     }
     /** Offers to end that clock, and no other one. Answers whether the person still wants to leave. */
     async function endClock(binding: Binding): Promise<boolean> {
@@ -132,8 +135,8 @@ export function createLeaving({
       // A change of organization behind the question leaves the clock they wanted to end out of reach, so they
       // stay signed in.
       const isHere = (): boolean => isWanted() && session.isLive(binding);
-      // A clock takes no end while it is read, nor after a failed read before it is read again.
-      if (isHere()) await waitFor(clock.state().failed ? clock.retry() : clock.settled(), binding);
+      // A clock takes no end before it is read.
+      if (isHere()) await waitForClock(binding);
       // An end that did not reach the phone's store waits in the clock with its time. A tap they gave up stays out.
       const saved = isHere() && holdsTap() && (await clock.saveAgain());
       if (!isHere()) return false;
@@ -152,7 +155,7 @@ export function createLeaving({
       const binding = session.binding();
       if (!binding || !isWanted()) return false;
       if (mayStillRun()) {
-        await waitFor(clock.settled(), binding);
+        await waitForClock(binding);
         continue;
       }
       // A change of organization can land during each wait. The other organization's clock has its own question.

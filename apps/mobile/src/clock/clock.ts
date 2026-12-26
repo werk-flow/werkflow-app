@@ -175,11 +175,13 @@ export function createClock({
     });
     const shown = asOfNow(memory.shown);
     const onDevice = view?.status === 'pending';
-    const failed =
-      holder !== null &&
-      (storeFailed ||
+    const now = session.state();
+    // Until a check has named the organization there is no clock to read, so the check's failure is the clock's.
+    const failed = holder
+      ? storeFailed ||
         shown.readFailed ||
-        (!onDevice && !shown.settling && (answer === 'failed' || (answer !== null && !known))));
+        (!onDevice && !shown.settling && (answer === 'failed' || (answer !== null && !known)))
+      : now.status === 'signedIn' && (now.check === 'failed' || now.check === 'offline');
     const next: ClockState = {
       shown,
       // While events wait, the kept clock takes in what the server records and no read. The newer one counts.
@@ -214,6 +216,10 @@ export function createClock({
   function read(): Promise<void> {
     reading = ask();
     return reading;
+  }
+  /** Ends with the newest read: once another one starts, the answer to the one before it counts no more. */
+  async function settled(): Promise<void> {
+    for (let last; last !== reading; ) await (last = reading);
   }
   async function ask(): Promise<void> {
     const binding = session.binding();
@@ -295,12 +301,11 @@ export function createClock({
       const now = session.state();
       return now.status === 'signedIn' && now.check === 'confirmed' ? read() : Promise.resolve();
     },
-    /** Ends with the read that runs now. */
-    settled: (): Promise<void> => reading,
+    settled,
     /** „Erneut versuchen“: asks the phone's store and the server again. */
     async retry(): Promise<void> {
       await Promise.all([unsent.refresh(), checkAccess()]);
-      await reading;
+      await settled();
     },
     /** One tap: an activity, or null for the end. Answers whether the phone holds it. */
     async act(selection: TimeActivitySelection | null): Promise<boolean> {

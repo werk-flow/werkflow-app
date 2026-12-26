@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
-import { ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
+import { ANNA, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createSessionStore } from '../session/session-store';
 import { DAMAGES, failureOf } from '../store/fixtures';
 import {
@@ -212,8 +212,11 @@ describe('the sign-out', () => {
     server.reply = () => 'cut';
     session.signOutHere();
     await quiet();
+    const { me } = server;
+    server.me = () => Promise.reject(new Error('no connection'));
     await session.signIn('anna@example.test', 'x');
     const ask = async (): Promise<LeavingChoice> => {
+      server.me = me;
       await client.checkAccess();
       return 'leave';
     };
@@ -601,6 +604,71 @@ describe('the running clock at the sign-out', () => {
     expect([running, status()]).toEqual([[first], 'signedOut']);
   });
 
+  /** The reads of the clock stay open until the test answers them, in the order they began. */
+  function heldReads({ server }: Pick<ReturnType<typeof app>, 'server'>) {
+    const reads: PromiseWithResolvers<Response>[] = [];
+    server.clock = () => {
+      const read = Promise.withResolvers<Response>();
+      reads.push(read);
+      return read.promise;
+    };
+    return async (index: number, ...answer: Parameters<typeof clockOf>) => {
+      reads[index]?.resolve(clockOf(...answer));
+      await quiet();
+    };
+  }
+
+  test('„Erfassung beenden“ follows a newer read that starts while it waits', async () => {
+    const phone = await clockedIn('end');
+    const { leaves, client, clock, server, running, status } = phone;
+    server.reply = () => accepted(4);
+    const release = heldReads(phone);
+    expect(await clock.act(BREAK)).toBe(true);
+    await quiet();
+    const left = leaves();
+    await quiet();
+    await client.checkAccess();
+    await quiet();
+    expect(running).toEqual([first]);
+    await release(0, ANNA, null, 4);
+    expect(running).toEqual([first]);
+    server.clock = (...asked) => clockOf(...asked, 4, CLOCKED_OUT);
+    await release(1, ANNA, null, 4);
+    expect(await left).toBe(true);
+    expect(server.sent.map(({ payload }) => payload.action)).toEqual(['switch', 'end']);
+    expect([running, status()]).toEqual([[first], 'signedOut']);
+  });
+
+  test('„Erfassung beenden“ waits for the first access check after a restart', async () => {
+    const before = await clockedIn();
+    const phone = app(before.phone);
+    const { server, session, clock, client } = phone;
+    server.reply = () => {
+      server.clock = (...asked) => clockOf(...asked, 4, CLOCKED_OUT);
+      return accepted(4);
+    };
+    const { me } = server;
+    const access = Promise.withResolvers<void>();
+    server.me = async (...asked) => (await access.promise, me(...asked));
+    await session.restore();
+    void client.checkAccess();
+    await quiet();
+    expect(clock.running()).toBe('can_end');
+    const running: RunningQuestion[] = [];
+    const left = phone.leaving({
+      scope: 'person',
+      ask: nothingToAsk,
+      askUnsaved,
+      askRunning: async (question) => (running.push(question), running.length === 1 ? 'end' : 'stay'),
+      leave: session.signOutHere,
+    });
+    await quiet();
+    access.resolve();
+    expect(await left).toBe(true);
+    expect(running).toEqual([first]);
+    expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
+  });
+
   test('a change of organization while „Erfassung beenden“ reads the clock again saves nothing there', async () => {
     const { leaves, phone, client, clock, server, operationsOf } = await clockedIn('end');
     const { phone: disk } = phone.database;
@@ -666,6 +734,47 @@ describe('the running clock at the sign-out', () => {
       await move();
       expect(await leaves()).toBe(false);
       expect([asked, status()]).toEqual([['running'], 'signedIn']);
+    });
+
+    test('while a newer read replaces the one it waits for', async () => {
+      const phone = await clockedOut();
+      const { leaves, asked, status, client, clock } = phone;
+      const release = heldReads(phone);
+      void clock.refresh();
+      const left = leaves();
+      await quiet();
+      await client.checkAccess();
+      await quiet();
+      await release(0, ANNA, null, 3, CLOCKED_OUT);
+      expect([asked, status()]).toEqual([[], 'signedIn']);
+      await release(1, ANNA, null, 4);
+      expect(await left).toBe(false);
+      expect([asked, status()]).toEqual([['running'], 'signedIn']);
+    });
+
+    test('while the first access check after a restart is open', async () => {
+      const before = await clockedOut();
+      const { server, session, client, clock, leaving } = app(before.phone);
+      const { me } = server;
+      const access = Promise.withResolvers<void>();
+      server.me = async (...person) => (await access.promise, me(...person));
+      await session.restore();
+      void client.checkAccess();
+      await quiet();
+      expect(clock.state().shown.state?.isClockedIn).toBe(false);
+      const asked: string[] = [];
+      const left = leaving({
+        scope: 'person',
+        ask: nothingToAsk,
+        askUnsaved,
+        askRunning: async () => (asked.push('running'), 'stay'),
+        leave: session.signOutHere,
+      });
+      await quiet();
+      expect(session.state().status).toBe('signedIn');
+      access.resolve();
+      expect(await left).toBe(false);
+      expect(asked).toEqual(['running']);
     });
 
     test('after a change that lands behind the question about unsent time', async () => {

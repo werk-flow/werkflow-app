@@ -26,6 +26,15 @@ tags:
 - assertVisible: 3 Einsätze
 - tapOn: Zeiterfassung starten
 - tapOn: Arbeit an Auftrag …
+# Android's back button leaves the job list, not the clock.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: Ohne Auftrag
+      - back
+      - assertNotVisible: Ohne Auftrag
+      - tapOn: Arbeit an Auftrag …
 - tapOn: Heizung warten · AUF-2026-1 · .*
 - assertVisible: Laufende Zeiterfassung öffnen
 - stopApp

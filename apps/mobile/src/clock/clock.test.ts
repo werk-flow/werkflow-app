@@ -216,6 +216,23 @@ describe('with signal', () => {
     expect(phone.clock.state().shown.state?.sessionVersion).toBe(6);
   });
 
+  test('a retry ends with the newest read, not with one whose answer no longer counts', async () => {
+    const phone = await signedIn();
+    const reads = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()] as const;
+    const from = phone.server.clocksRead;
+    phone.server.clock = () => (phone.server.clocksRead === from + 1 ? reads[0] : reads[1]).promise;
+    let ended = false;
+    const retried = phone.clock.retry().then(() => (ended = true));
+    await quiet();
+    void phone.clock.refresh();
+    reads[0].resolve(clockOf(ANNA, null, 5));
+    await quiet();
+    expect(ended).toBe(false);
+    reads[1].resolve(clockOf(ANNA, null, 6));
+    await retried;
+    expect(phone.clock.state().shown.state?.sessionVersion).toBe(6);
+  });
+
   test('a check that fails holds the taps back too: the app says so and offers a retry', async () => {
     const before = await signedIn();
     const phone = app(before.phone);
@@ -225,6 +242,28 @@ describe('with signal', () => {
     await quiet();
     expect(phone.clock.state()).toMatchObject({ ready: false, failed: true });
   });
+
+  test.each(['503', 'cut'])(
+    'a first check after the sign-in that fails (%s) says so, until a retry brings the clock',
+    async (answer) => {
+      const phone = app();
+      const { me } = phone.server;
+      phone.server.me = () => (answer === '503' ? new Response('', { status: 503 }) : cut());
+      await phone.session.signIn('anna@example.test', 'x');
+      // Nobody has asked yet, so the clock still loads.
+      expect(phone.clock.state().failed).toBe(false);
+      await phone.client.checkAccess();
+      await quiet();
+      expect(phone.session.binding()?.organizationId).toBeNull();
+      expect(phone.clock.state()).toMatchObject({ ready: false, failed: true, shown: { state: null } });
+      phone.server.me = me;
+      await phone.clock.retry();
+      await quiet();
+      expect(phone.clock.state()).toMatchObject({ ready: true, failed: false });
+      phone.session.signOutHere();
+      expect(phone.clock.state().failed).toBe(false);
+    },
+  );
 
   test('a new name of the person changes nothing about their clock and their unsent time', async () => {
     const phone = await signedIn();
