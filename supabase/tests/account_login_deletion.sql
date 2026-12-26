@@ -355,6 +355,25 @@ select pg_temp.expect_refusal('ledger deletion of a live login',
   'event_ledger_history_immutable');
 reset role;
 
+-- A payment recorded after the app ended the reservation refuses the deletion: nothing else would end that subscription.
+do $$
+begin
+  begin
+    perform public.begin_werkflow_checkout('34700000-0000-4000-8000-000000000052',
+      '34700000-0000-4000-8000-000000000002', false, 'cus_login_deletion_paid');
+    if public.record_werkflow_subscription_state('34700000-0000-4000-8000-000000000052', 'cus_login_deletion_paid',
+      'sub_login_deletion_paid', 'active', false, clock_timestamp()) is distinct from 'recorded' then
+      raise exception 'the reservation did not take its subscription';
+    end if;
+    perform pg_temp.expect_refusal('deletion while a reserved subscription runs',
+      $q$select pg_temp.soft_delete('34700000-0000-4000-8000-000000000002')$q$, 'login_deletion_refused');
+    raise exception 'undo';
+  exception when others then
+    if sqlerrm is distinct from 'undo' then raise; end if;
+  end;
+end;
+$$;
+
 -- The former member's login goes: personal rows, address and picture with it; records and the name stay.
 -- A Checkout she once started for an organization of her own is still open.
 do $$

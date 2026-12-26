@@ -83,6 +83,17 @@ begin
     raise exception 'login_deletion_refused' using detail = v_rule;
   end if;
 
+  -- The app ends what Stripe bills before it asks for the deletion. A payment
+  -- recorded since then refuses it, and the retry ends that one too. Without
+  -- waiting: whoever holds the row may itself wait for this login.
+  perform 1 from public.werkflow_subscriptions where reserved_by = new.id for update nowait;
+  if exists (
+    select 1 from public.werkflow_subscriptions
+    where reserved_by = new.id and linked_at is null and runs_subscription
+  ) then
+    raise exception 'login_deletion_refused' using detail = 'runs_subscription';
+  end if;
+
   delete from public.organization_user_preferences where user_id = new.id;
   delete from public.organization_join_attempts where user_id = new.id;
   delete from public.organization_join_requests where user_id = new.id;

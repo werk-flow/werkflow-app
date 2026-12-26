@@ -21,11 +21,12 @@ select dblink_connect('login_race_second', 'dbname=postgres user=postgres');
 
 create temporary table login_race_cleanup (statement text) on commit drop;
 insert into login_race_cleanup values
+  ('delete from public.werkflow_subscriptions where organization_id = ''34710000-0000-4000-8000-000000000059'''),
   ('delete from public.organizations where id = ''34710000-0000-4000-8000-000000000010'''),
   ('delete from auth.users where id::text like ''34710000-0000-4000-8000-00000000000_''');
 select dblink_exec('login_race_setup', statement) from login_race_cleanup;
 
--- 1 owns the organization; 2 and 3 are former members; 4 to 8 are no members, 4 and 5 ask to join.
+-- 1 owns the organization; 2 and 3 are former members; 4 to 9 are no members, 4 and 5 ask to join.
 select dblink_exec('login_race_setup', $setup$
 do $$
 declare
@@ -39,7 +40,7 @@ begin
   select ('34710000-0000-4000-8000-00000000000' || person)::uuid, '00000000-0000-0000-0000-000000000000',
     'authenticated', 'authenticated', 'login-race-' || person || '@example.test', '', now(), '{}',
     '{"first_name":"Max","last_name":"Mustermann"}', now(), now()
-  from generate_series(1, 8) as person;
+  from generate_series(1, 9) as person;
   insert into public.organizations (id, name, admin_id, unique_code)
   values (v_org, 'Haustechnik Wettlauf', '34710000-0000-4000-8000-000000000001', 'LOGRACE');
   foreach v_member in array array[
@@ -116,6 +117,23 @@ select pg_temp.race('deletion, then a new membership', pg_temp.deletion_of(6),
 select pg_temp.race('deletion, then a reserved subscription', pg_temp.deletion_of(8),
   $$do $do$ begin perform public.begin_werkflow_checkout('34710000-0000-4000-8000-000000000058',
     '34710000-0000-4000-8000-000000000008', false, 'cus_login_race'); end $do$ $$, 'login_deleted');
+
+-- The creation of an organization locks the reservation and then asks for the login, a deletion the other
+-- way round. So the deletion never waits for the reservation: it is refused at once, without a deadlock.
+select dblink_exec('login_race_setup', $$do $do$ begin perform public.begin_werkflow_checkout(
+  '34710000-0000-4000-8000-000000000059', '34710000-0000-4000-8000-000000000009', false, 'cus_login_race_open');
+  end $do$ $$);
+select dblink_exec('login_race_first', 'begin');
+select * from dblink('login_race_first', $$select organization_id from public.werkflow_subscriptions
+  where reserved_by = '34710000-0000-4000-8000-000000000009' for update$$) as reservation(id uuid);
+do $$
+begin
+  perform dblink_exec('login_race_second', pg_temp.deletion_of(9), false);
+  if dblink_error_message('login_race_second') not like '%could not obtain lock%' then
+    raise exception 'a deletion during a creation answered "%"', dblink_error_message('login_race_second');
+  end if;
+end $$;
+select dblink_exec('login_race_first', 'rollback');
 -- The edit waits for the profile's row; a policy that looked before the wait would let it through.
 select pg_temp.race('deletion, then an edit of the profile', pg_temp.deletion_of(7),
   $$do $do$
@@ -140,7 +158,7 @@ begin
     from auth.users login where login.id::text like '34710000-0000-4000-8000-00000000000_'
   $read$) as logins(state text);
   if v_state is distinct from
-    '1 live access, 2 deleted none, 3 live access, 4 deleted none, 5 live access, 6 deleted none, 7 deleted none, 8 deleted none' then
+    '1 live access, 2 deleted none, 3 live access, 4 deleted none, 5 live access, 6 deleted none, 7 deleted none, 8 deleted none, 9 live none' then
     raise exception 'the races ended with: %', v_state;
   end if;
 end $$;
