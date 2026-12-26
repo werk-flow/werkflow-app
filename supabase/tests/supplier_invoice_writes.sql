@@ -91,7 +91,7 @@ create function pg_temp.receive(n integer, file text, given jsonb, key uuid, kno
   select public.register_supplier_invoice(actor, org, key, ('13281000-0000-4000-8000-000000000' || n)::uuid,
     org || '/' || n || '/beleg.pdf', encode(sha256(file::bytea), 'hex'), 'structured', given, known, reason,
     '{"rule_check":"passed","findings":[]}', case when uploaded then jsonb_build_object('original_file_name',
-      'rechnung.xml', 'display_name', 'rechnung ' || n || '.xml', 'mime_type', 'text/xml', 'size_bytes', 4711) end);
+      'rechnung.xml', 'mime_type', 'text/xml', 'size_bytes', 4711) end);
 $$;
 -- What the route answers for a call that must be refused as a duplicate.
 create function pg_temp.known_to(statement text) returns jsonb language plpgsql as $$
@@ -316,7 +316,7 @@ begin
   if not exists (select 1 from public.supplier_invoices i join public.documents d on d.id = i.original_document_id
       where i.id = first and i.organization_id = org and d.id = '13281000-0000-4000-8000-000000000301'
         and d.organization_id = org and d.folder_id is null and d.category = 'invoice' and d.filed_at is not null
-        and d.retention_class = 'ten_years' and d.document_date = '2026-02-02' and d.display_name = 'rechnung 301.xml'
+        and d.retention_class = 'ten_years' and d.document_date = '2026-02-02' and d.display_name = 'rechnung.xml'
         and d.original_file_name = 'rechnung.xml' and d.mime_type = 'text/xml' and d.size_bytes = 4711) then
     raise exception 'an upload must become a filed invoice document in one call';
   end if;
@@ -354,8 +354,8 @@ begin
   if (select e.reason || ' ' || e.duplicate_of_ids::text from public.supplier_invoice_events e
       where e.supplier_invoice_id = second and e.organization_id = org) is distinct from 'Zweite Lieferung {' || first || '}'
     or not exists (select 1 from public.documents d where d.id = '13281000-0000-4000-8000-000000000302'
-      and d.filed_at is not null) then
-    raise exception 'an invoice taken anyway must keep the known one and the reason';
+      and d.filed_at is not null and d.display_name = 'rechnung (1).xml') then
+    raise exception 'an invoice taken anyway must keep the known one, the reason and a file name of its own';
   end if;
 
   -- A document that was in the library before stays there.

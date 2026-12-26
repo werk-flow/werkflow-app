@@ -313,15 +313,9 @@ assert.deepEqual(world.rpcCalls.slice(1), [
 ]);
 assert.deepEqual(world.rpcCalls[0]?.args.p_upload, {
   original_file_name: 'beleg.xml',
-  display_name: 'beleg.xml',
   mime_type: 'text/xml',
   size_bytes: Buffer.byteLength(xml),
 });
-
-// Another upload took the same free name meanwhile: the retry needs no second upload.
-world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'create_failed' } });
-assert.deepEqual(await post(upload), { status: 503, answer: { error: 'save_failed' } });
-assert.deepEqual(uploadedKeys(), ['staged']);
 
 // A call the database refused for another reason ends the upload; one without an answer keeps both files.
 world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });

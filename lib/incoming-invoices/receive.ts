@@ -8,7 +8,6 @@ import { documentUploadPath } from '@/lib/documents/upload-core';
 import {
   acceptUploadedObject,
   discardStagedUpload,
-  getAvailableDisplayName,
   isRefusedFile,
   revalidateDocuments,
 } from '@/lib/documents/write-support';
@@ -190,11 +189,6 @@ async function register(
       p_reading: toJson({ rule_check: ruleCheck, findings }),
       p_upload: upload && {
         original_file_name: upload.fileName,
-        display_name: await getAvailableDisplayName({
-          admin: context.admin,
-          orgId: context.orgId,
-          preferredName: upload.fileName,
-        }),
         mime_type: upload.contentType,
         size_bytes: upload.sizeBytes,
       },
@@ -209,8 +203,7 @@ async function register(
     // After an unknown outcome both objects stay: the registration may still commit.
     if (isConfirmedWriteRefusal(error)) {
       await discardCopy();
-      // Another upload took the free name meanwhile: a retry of this one gets the next.
-      if (error.message !== 'create_failed') await discardStaged();
+      await discardStaged();
     }
     return refusal(error, 'save_failed', 'receiveSupplierInvoice: registration failed');
   }

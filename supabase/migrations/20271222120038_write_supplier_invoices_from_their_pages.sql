@@ -268,7 +268,7 @@ begin
   -- Before the claim: a second try of a registered upload is told so, and then sends the document's own key.
   if p_upload is not null then
     perform public.finalize_document_upload(p_actor_id, p_organization_id, p_document_id, null, p_storage_path,
-      p_upload ->> 'original_file_name', p_upload ->> 'display_name', 'invoice', p_upload ->> 'mime_type',
+      p_upload ->> 'original_file_name', p_upload ->> 'original_file_name', 'invoice', p_upload ->> 'mime_type',
       (p_upload ->> 'size_bytes')::bigint, null, null);
   end if;
   v_first := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'register_supplier_invoice',
