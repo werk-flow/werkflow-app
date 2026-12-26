@@ -1,6 +1,7 @@
 'use client';
 
-import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
+import { storedClockFacts } from '@werkflow/domain/stored-clock-facts';
+import { storedHolderClockSchema, storedTimeEventSchema } from '@werkflow/domain/time-outbox-schema';
 import {
   todayHolderKey,
   type OutboxHolder,
@@ -9,8 +10,6 @@ import {
   type TimeOutbox,
 } from '@werkflow/domain/time-outbox-record';
 import { z } from '@/lib/zod';
-import { storedClockSchema, storedVersionSchema } from './stored-clock';
-import { storedClockFacts } from './stored-clock-facts';
 
 // For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
 export type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
@@ -28,35 +27,6 @@ const TIME_OUTBOX_DATABASE = 'werkflow-time-outbox';
 
 const EVENTS = 'events';
 const CLOCKS = 'clocks';
-
-// The stored form of the records packages/domain/src/time-outbox-record.ts describes.
-const expectationSchema = z.object({ sessionId: z.string().nullable(), version: z.number().nullable() });
-
-const storedTimeEventSchema = z.object({
-  version: storedVersionSchema,
-  operationId: z.string(),
-  userId: z.string(),
-  organizationId: z.string(),
-  sequence: z.number(),
-  capturedAt: z.string(),
-  action: z.enum(['start', 'switch', 'end']),
-  selection: timeActivitySelectionSchema.nullable(),
-  expected: expectationSchema.nullable(),
-  triedOnline: z.boolean(),
-  verdict: z.object({ outcome: z.enum(['rejected', 'conflict']), code: z.string() }).nullable(),
-});
-
-const storedHolderClockSchema = z.object({
-  version: storedVersionSchema,
-  holder: z.string(),
-  userId: z.string(),
-  organizationId: z.string(),
-  base: storedClockSchema.nullable(),
-  after: expectationSchema.optional(),
-  afterAt: z.string().optional(),
-  recorded: z.array(z.string()).optional(),
-  wipeGeneration: z.string(),
-});
 
 type OutboxContents = {
   clocks: StoredClock[];

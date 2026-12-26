@@ -32,8 +32,11 @@ declare global {
 
 const REFUSED = 'Die Änderung konnte nicht gespeichert werden.';
 
-/** When the dialog's own handler focuses the refused field: never, in its effect, or a frame later. */
-type FieldFocus = 'none' | 'effect' | 'frame';
+/**
+ * What follows a refusal: nothing, the dialog's own handler focuses the refused field in its effect or a
+ * frame later, or the same button now saves despite the warning until the name changes.
+ */
+type Refusal = 'none' | 'effect' | 'frame' | 'warning';
 
 function useRefusedSave() {
   const [pending, setPending] = useState(false);
@@ -50,14 +53,17 @@ function useRefusedSave() {
   return { pending, error, save: () => void save() };
 }
 
-function RefusedDialog({ fieldFocus, onClose }: { fieldFocus: FieldFocus; onClose: () => void }) {
+function RefusedDialog({ refusal, onClose }: { refusal: Refusal; onClose: () => void }) {
   const { pending, error, save } = useRefusedSave();
+  const [name, setName] = useState('');
+  const [warnedName, setWarnedName] = useState<string | null>(null);
   useEffect(() => {
-    if (!error || fieldFocus === 'none') return;
+    if (!error) return;
     const focusField = () => focusFirstInvalidField({ 'refused-name': error });
-    if (fieldFocus === 'effect') focusField();
-    else requestAnimationFrame(focusField);
-  }, [error, fieldFocus]);
+    if (refusal === 'effect') focusField();
+    if (refusal === 'frame') requestAnimationFrame(focusField);
+  }, [error, refusal]);
+  const warned = refusal === 'warning' && error !== undefined && warnedName === name;
   return (
     <Dialog open onOpenChange={onClose} pending={pending}>
       <DialogContent>
@@ -65,6 +71,7 @@ function RefusedDialog({ fieldFocus, onClose }: { fieldFocus: FieldFocus; onClos
           className="contents"
           onSubmit={(event) => {
             event.preventDefault();
+            setWarnedName(name);
             save();
           }}
         >
@@ -73,14 +80,14 @@ function RefusedDialog({ fieldFocus, onClose }: { fieldFocus: FieldFocus; onClos
             <DialogDescription>Ändere die Angaben.</DialogDescription>
           </DialogHeader>
           <Field htmlFor="refused-name" label="Bezeichnung" error={error}>
-            <Input disabled={pending} />
+            <Input value={name} onChange={(event) => setName(event.target.value)} disabled={pending} />
           </Field>
           <Field htmlFor="refused-note" label="Notiz">
             <Textarea />
           </Field>
           <DialogFooter>
             <Button type="submit" pending={pending}>
-              Speichern
+              {pending ? 'Wird gespeichert…' : warned ? 'Trotzdem speichern' : 'Speichern'}
             </Button>
           </DialogFooter>
         </form>
@@ -119,16 +126,17 @@ const LAYERS = {
   'Dialog öffnen': 'none',
   'Dialog mit Feldfehler öffnen': 'effect',
   'Dialog mit spätem Feldfehler öffnen': 'frame',
-} as const satisfies Record<string, FieldFocus>;
+  'Dialog mit Warnung öffnen': 'warning',
+} as const satisfies Record<string, Refusal>;
 
 /** A dialog and a confirmation whose save the server refuses, for where the focus stands afterwards. */
 export function RefusedSaveFixture(): React.JSX.Element {
-  const [open, setOpen] = useState<FieldFocus | 'confirmation' | null>(null);
+  const [open, setOpen] = useState<Refusal | 'confirmation' | null>(null);
   const close = () => setOpen(null);
   return (
     <section aria-label="Abgelehntes Speichern">
-      {Object.entries(LAYERS).map(([label, fieldFocus]) => (
-        <Button key={label} variant="outline" onClick={() => setOpen(fieldFocus)}>
+      {Object.entries(LAYERS).map(([label, refusal]) => (
+        <Button key={label} variant="outline" onClick={() => setOpen(refusal)}>
           {label}
         </Button>
       ))}
@@ -136,7 +144,7 @@ export function RefusedSaveFixture(): React.JSX.Element {
         Bestätigung öffnen
       </Button>
       {open === 'confirmation' && <RefusedConfirmation onClose={close} />}
-      {open !== null && open !== 'confirmation' && <RefusedDialog fieldFocus={open} onClose={close} />}
+      {open !== null && open !== 'confirmation' && <RefusedDialog refusal={open} onClose={close} />}
     </section>
   );
 }

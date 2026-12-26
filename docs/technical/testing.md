@@ -76,7 +76,7 @@ Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers
 
 - **Critical journeys** run for product, migration, dependency and shared test support changes.
 - **Lab groups** use the same triggers except shared test support, plus changes to the lab gate.
-- **Permission groups** use their scopes. Auth and dependency changes add `audit:security:account`.
+- **Permission groups** use their scopes. `CORE_SELECTION` adds the identity groups.
 - **Other groups** run nightly and at release.
 - A spec or support file selects the groups that import it. Registry rows alone (`REGISTRY_ROWS`) select only the runner pilots.
 - Captures and layout sweeps run when their tests or rendered inputs change. Wall-clock groups require full runs or `--group`.
@@ -137,7 +137,7 @@ A failed static gate or changed-spec tier, input drift, or interruption blocks l
 
 One worker keeps plan order. Multiple workers start each tier's longest groups first. SQL and measurements run alone afterward. Freshness, readiness, scenarios, and lab steps lock the stack. Groups sharing the KI organization or support queue never overlap.
 
-Browsers use the recorded production build on the checkout's [port](environments.md#work-in-a-worktree). To preserve business dates, browser starts wait from 23:40 to 00:10 Berlin. CI's `Midnight wait` holds shards a Fast and Browser timeout ahead. Late shards defer themselves. Rerun a group blocked by `midnight start window` (harness).
+Browsers use the recorded production build on the checkout's [port](environments.md#work-in-a-worktree). To preserve business dates, browser starts wait from 23:40 to 00:10 Berlin. A CI shard that could reach 23:40 moves its GitHub-hosted runner's clock to midday (`lib/testing/ci/midnight-clock.ts`). Rerun a group blocked by `midnight start window` (harness).
 
 ## Specs
 
