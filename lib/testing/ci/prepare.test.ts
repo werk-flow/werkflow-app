@@ -3,7 +3,16 @@
 // against another job's schema and never publishes a port beyond loopback.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { committedFileText, SHRINK_ONLY_LISTS, shrinkOnlyProblems } from '../publication/shrink-only-lists';
@@ -93,7 +102,8 @@ function commit(subject: string): string {
 }
 
 beforeEach(() => {
-  stub = mkdtempSync(join(tmpdir(), 'ci-prepare-'));
+  // Resolved, as the step's own working directory is: macOS links /var to /private/var.
+  stub = realpathSync(mkdtempSync(join(tmpdir(), 'ci-prepare-')));
   for (const [name, script] of Object.entries({ gh: GH_STUB, ...STACK_STUBS })) {
     writeFileSync(join(stub, name), script);
     chmodSync(join(stub, name), 0o755);
