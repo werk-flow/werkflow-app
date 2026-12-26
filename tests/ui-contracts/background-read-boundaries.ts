@@ -22,6 +22,7 @@ import {
 } from './work-artifact-boundaries';
 import { readDraftJobAccessContract } from './device-draft-boundaries';
 import { readRequestWorkTargetsContract } from './request-attach-boundaries';
+import { readRequestFormContract } from './request-record-boundaries';
 import {
   readBreakRuleWeekEntries,
   readBreakRuleWeekPolicy,
@@ -46,6 +47,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'document-link-employees') return { success: true, employees: [] };
   if (kind === 'parked-jobs') return readParkedJobsContract();
   if (kind === 'job-parking-contexts') return readParkingContextsContract();
+  if (window.uiContractFixture === 'request-record') return readRequestFormContract(kind);
   if (kind === 'client-relations' && window.uiContractSavedRelations) {
     if (window.uiContractHoldRelations)
       await new Promise<void>((resolve) => {

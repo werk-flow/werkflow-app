@@ -30,6 +30,7 @@ import {
 } from './customer-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
+import { RequestRecordContractFixture } from './request-record-boundaries';
 import { GlobalSearchContractFixture } from './global-search-boundaries';
 import { BillingPartiesContractFixture } from './billing-parties-boundaries';
 import { ChargingBasisContractFixture } from './charging-basis-boundaries';
@@ -933,6 +934,8 @@ createRoot(root).render(
     <RequestCaptureContractFixture />
   ) : window.uiContractFixture === 'request-attach' ? (
     <RequestAttachContractFixture />
+  ) : window.uiContractFixture === 'request-record' ? (
+    <RequestRecordContractFixture />
   ) : window.uiContractFixture === 'global-search' ? (
     <GlobalSearchContractFixture />
   ) : window.uiContractFixture === 'billing-parties' ? (
