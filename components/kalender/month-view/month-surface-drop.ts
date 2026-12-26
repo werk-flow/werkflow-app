@@ -49,10 +49,11 @@ export function applyMonthDrop(
   }
   if (payload.kind === 'timeBlock') {
     const { session } = payload;
-    if (!session.clockIn || target.date === payload.sourceDate) return;
+    const updates = monthBlockUpdates(payload, target.date);
+    if (!session.clockIn || updates.length === 0) return;
     void mutations.moveTimeBlock({
       sourceEntries: sessionSourceEntries(session, session.clockIn),
-      updates: monthBlockUpdates(payload, target.date),
+      updates,
     });
   }
 }

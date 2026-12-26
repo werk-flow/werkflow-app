@@ -6,6 +6,7 @@ import {
 } from '@/lib/calendar/refusal-checks';
 import { calendarRefusalMessage, formatRefusalDate } from '@/lib/calendar/messages';
 import type { EntryTimestampUpdate } from '@/lib/calendar/day-layout';
+import { daysBetween } from '@/lib/calendar/job-changes';
 import { isDateInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { sessionSourceEntries } from '../day-view/day-surface-drop';
@@ -20,20 +21,19 @@ type MonthRulesInput = Pick<
   'blocksByUserDate' | 'closedPeriods' | 'nowMs' | 'parkingContexts'
 >;
 
-function dayDelta(fromIso: string, toIso: string): number {
-  return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);
-}
-
 /**
- * A recorded block's entries on the target day. Each keeps its Berlin wall time by the rule of
- * „Eintrag Details“, and an end at 24:00 stays the midnight that closes the block's day.
+ * A recorded block's entries on the target day, a Berlin date; none when the block stays where it is.
+ * Each keeps its Berlin wall time by the rule of „Eintrag Details“, and an end at 24:00 stays the midnight
+ * that closes the block's day. On a device outside Germany the block's cell can be the day beside its
+ * Berlin date, so the distance counts from the Berlin date, and a drop back onto the cell moves nothing.
  */
 export function monthBlockUpdates(
   { session, sourceUserId, sourceDate }: TimeBlockPayload,
   targetDate: string,
 ): EntryTimestampUpdate[] {
-  if (!session.clockIn) return [];
-  const days = dayDelta(sourceDate, targetDate);
+  if (!session.clockIn || targetDate === sourceDate) return [];
+  const days = daysBetween(formatBerlinLocalDate(session.clockIn.timestamp), targetDate);
+  if (days === 0) return [];
   return sessionSourceEntries(session, session.clockIn).map(({ id, timestamp }) => {
     const day = new Date(`${addLocalDays(formatBerlinLocalDate(timestamp), days)}T00:00:00`);
     return {
@@ -64,15 +64,19 @@ function monthBlockVerdict(
     return { ok: false, message: 'Offene Arbeitszeit lässt sich nicht verschieben.' };
   if (isDateInClosedPeriod(target.date, closedPeriods))
     return { ok: false, message: calendarRefusalMessage('period_closed') ?? '' };
+  const moved = monthBlockUpdates(payload, target.date).map(({ newTimestamp }) => Date.parse(newTimestamp));
+  if (moved.length === 0) return { ok: true, label: dateLabel };
   const recorded = sessionSourceEntries(session, session.clockIn).map(({ timestamp }) =>
     Date.parse(timestamp),
   );
-  const moved = monthBlockUpdates(payload, target.date).map(({ newTimestamp }) => Date.parse(newTimestamp));
   if (losesAPart(recorded, moved))
     return { ok: false, message: calendarRefusalMessage('validation_failed') ?? '' };
-  const others = (blocksByUserDate.get(`${payload.sourceUserId}:${target.date}`) ?? []).filter(
-    (block) => block.id !== session.calendarBlockId,
-  );
+  // The cells follow the device's date, so a block of the target's Berlin date can lie in the cell beside it.
+  const others = [-1, 0, 1]
+    .flatMap(
+      (days) => blocksByUserDate.get(`${payload.sourceUserId}:${addLocalDays(target.date, days)}`) ?? [],
+    )
+    .filter((block) => block.id !== session.calendarBlockId);
   const check = checkTimeBlockTarget({
     startMs: Math.min(...moved),
     endMs: Math.max(...moved),
