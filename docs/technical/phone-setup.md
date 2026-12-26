@@ -6,7 +6,8 @@ Read this before you change how the phone app reaches staging or gets its update
 
 Expo sends updates to installed apps without a store release. The owner chose its Free plan.
 
-- **Names.** Organization `werk-flow`, shown as "WerkFlow". Project "WerkFlow App", id `bf08a3e9-a3ef-4ce4-bb22-8f9573a9cb79`.
+- **Names.** Organization `werk-flow`, shown as "WerkFlow". Project "WerkFlow App", slug `werkflow`, id `bf08a3e9-a3ef-4ce4-bb22-8f9573a9cb79`.
+- **Channels.** Each [app variant](architecture.md#phone-app) uses its own name as the Expo channel. Only `test` checks for updates, against the local stand-in. Development, staging and production builds have updates disabled.
 - **Robots.** `github-staging` has the role Developer. `github-production` has the role Release Manager. Both are under Access tokens in the organization's settings. A Developer can publish to every channel except a protected one, so protect the customer channel when you create it: `eas channel:protect <channel>`. Until then the roles separate nothing.
 - **Tokens.** GitHub environment `phone-staging` holds the staging robot's token, `production` the production robot's. Both environments accept only `main`, and both tokens are named `EXPO_TOKEN`. Expo names no expiry date.
 - **New token.** Under Access tokens, create a token for the same robot. Run `gh secret set EXPO_TOKEN --env <environment>`, then delete the old token.

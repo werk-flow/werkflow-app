@@ -28,6 +28,18 @@ describe('app variants', () => {
     expect(new URL(APP_VARIANTS.test.backendUrl).hostname).toBe('localhost');
   });
 
+  test('each variant has its own update channel and only the test app checks the stand-in at startup', () => {
+    for (const variant of Object.keys(APP_VARIANTS)) {
+      const { updates, runtimeVersion } = configWith('APP_VARIANT', variant);
+      expect(runtimeVersion, variant).toEqual({ policy: 'fingerprint' });
+      expect(updates, variant).toEqual({
+        enabled: variant === 'test',
+        ...(variant === 'test' ? { url: APP_VARIANTS.test.backendUrl } : {}),
+        requestHeaders: { 'expo-channel-name': variant },
+      });
+    }
+  });
+
   test('a build on the manifest of the test app takes its permission to talk without TLS away', () => {
     for (const variant of ['development', 'staging', 'production'] as const) {
       const application = { $: { 'android:name': '.MainApplication' } };
@@ -77,14 +89,14 @@ describe('app variants', () => {
   });
 
   test('an unset APP_BUILD_NUMBER leaves both native build numbers to Expo', () => {
-    const { android, ios } = configWithBuildNumber(undefined);
+    const { android, ios } = configWith('APP_BUILD_NUMBER', undefined);
     expect(android).not.toHaveProperty('versionCode');
     expect(ios).not.toHaveProperty('buildNumber');
   });
 
   test('APP_BUILD_NUMBER sets an Android integer and an iOS string, including both limits', () => {
     for (const number of [1, 42, 2_100_000_000]) {
-      const { android, ios } = configWithBuildNumber(String(number));
+      const { android, ios } = configWith('APP_BUILD_NUMBER', String(number));
       expect(android?.versionCode).toBe(number);
       expect(ios?.buildNumber).toBe(String(number));
     }
@@ -92,7 +104,7 @@ describe('app variants', () => {
 
   test('an invalid APP_BUILD_NUMBER stops configuration', () => {
     for (const value of ['', '0', '-1', '+1', '1.5', '1e3', '0x10', ' 5', '1a', '2100000001']) {
-      expect(() => configWithBuildNumber(value), value).toThrow('APP_BUILD_NUMBER');
+      expect(() => configWith('APP_BUILD_NUMBER', value), value).toThrow('APP_BUILD_NUMBER');
     }
   });
 });
@@ -134,14 +146,14 @@ async function buildManifest(
   }
 }
 
-function configWithBuildNumber(value: string | undefined) {
-  const before = process.env.APP_BUILD_NUMBER;
+function configWith(key: 'APP_VARIANT' | 'APP_BUILD_NUMBER', value: string | undefined) {
+  const before = process.env[key];
   try {
-    if (value === undefined) delete process.env.APP_BUILD_NUMBER;
-    else process.env.APP_BUILD_NUMBER = value;
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
     return appConfig({ config: {} });
   } finally {
-    if (before === undefined) delete process.env.APP_BUILD_NUMBER;
-    else process.env.APP_BUILD_NUMBER = before;
+    if (before === undefined) delete process.env[key];
+    else process.env[key] = before;
   }
 }

@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { z } from '@werkflow/contracts/zod';
 import { APP_VARIANTS } from '../src/variant.ts';
 import {
   androidDevice,
@@ -206,7 +207,25 @@ let device = platform === 'ios' ? iosSimulator() : undefined;
 let ownBar: ReturnType<typeof buttonBar> | undefined;
 let standIn: Awaited<ReturnType<typeof startStandIn>> | undefined;
 try {
-  if (build) await (platform === 'android' ? buildAndroid : buildIos)();
+  if (build) {
+    // Resolve before prebuild. An update is exported without the generated native project.
+    const resolved = output('env', [
+      `APP_VARIANT=${variant}`,
+      resolve(app, '../../node_modules/.bin/expo-updates'),
+      'runtimeversion:resolve',
+      '--platform',
+      platform,
+      app,
+    ]);
+    const { runtimeVersion } = z.object({ runtimeVersion: z.string().min(1) }).parse(JSON.parse(resolved));
+    await (platform === 'android' ? buildAndroid : buildIos)();
+    const embedded =
+      platform === 'android'
+        ? output('unzip', ['-p', APK, 'assets/fingerprint'])
+        : readFileSync(join(iosApp(), 'EXUpdates.bundle/fingerprint'), 'utf8');
+    console.info(`[mobile] runtime before prebuild: ${runtimeVersion}, in the app: ${embedded}`);
+    if (embedded !== runtimeVersion) throw new Error('The built app would miss its updates.');
+  }
 
   const problems =
     platform === 'android'

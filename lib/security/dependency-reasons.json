@@ -1,7 +1,9 @@
 {
   "packages": {
+    "expo-application": "The phone reads its identity, version and build number from the installed app so an update cannot change them.",
     "expo-network": "The phone sends unsent times as soon as a network returns. Expo's own module reports that and follows the Expo SDK we use.",
-    "expo-sqlite": "The phone keeps today's visits for work without signal, and only encrypted. Expo's own SQLite module builds with SQLCipher and follows the Expo SDK we use."
+    "expo-sqlite": "The phone keeps today's visits for work without signal, and only encrypted. Expo's own SQLite module builds with SQLCipher and follows the Expo SDK we use.",
+    "expo-updates": "Expo checks for compatible updates at startup and exposes the running update ID and runtime for support."
   },
   "trustedDependencies": {},
   "ageExceptions": {}

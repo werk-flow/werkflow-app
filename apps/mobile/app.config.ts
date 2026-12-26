@@ -81,6 +81,7 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
     ...config,
     name,
     slug: 'werkflow',
+    owner: 'werk-flow',
     version: '0.1.0',
     scheme: applicationId,
     orientation: 'portrait',
@@ -123,9 +124,13 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       ['expo-sqlite', { useSQLCipher: true, enableFTS: false }],
     ],
     experiments: { typedRoutes: true },
-    // Over-the-air updates arrive with the release lanes (werk-flow/werkflow-planning#705).
-    updates: { enabled: false },
-    extra: { variant },
+    runtimeVersion: { policy: 'fingerprint' },
+    updates: {
+      enabled: variant === 'test',
+      ...(variant === 'test' ? { url: APP_VARIANTS.test.backendUrl } : {}),
+      requestHeaders: { 'expo-channel-name': variant },
+    },
+    extra: { variant, eas: { projectId: 'bf08a3e9-a3ef-4ce4-bb22-8f9573a9cb79' } },
   };
   return forBuild(app, variant);
 }
