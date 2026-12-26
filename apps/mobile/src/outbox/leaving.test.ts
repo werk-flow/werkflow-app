@@ -203,6 +203,36 @@ describe('the sign-out', () => {
     }
   });
 
+  test('sign-out and handover name the return to this organization only for multiple memberships', async () => {
+    for (const multiple of [false, true]) {
+      const { server, client, leaving, session } = await leavingPhone();
+      const me = meOf(ANNA);
+      server.me = () =>
+        Response.json({ ...me, memberships: multiple ? me.memberships : me.memberships.slice(0, 1) });
+      await client.checkAccess();
+      for (const way of ['signOut', 'handOver'] as const) {
+        const messages: string[] = [];
+        await leaving({
+          scope: 'person',
+          askRunning,
+          askUnsaved,
+          leave: session.signOutHere,
+          ask: async (question, several) => {
+            messages.push(leavingWords(way, question, several).message);
+            return question.tried ? 'stay' : 'send';
+          },
+        });
+        expect(messages).toHaveLength(2);
+        for (const message of messages)
+          expect(message).toEndWith(
+            multiple
+              ? 'wenn du dich hier wieder anmeldest und diese Organisation auswählst.'
+              : 'wenn du dich hier wieder anmeldest.',
+          );
+      }
+    }
+  });
+
   test('names what waits in the person’s other organization', async () => {
     const { leaves, client, questions } = await leavingPhone('stay');
     expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
@@ -879,7 +909,7 @@ describe('the running clock at the sign-out', () => {
         const { ask = nothingToAsk, askUnsaved: save = nothingToAsk } = asks;
         return phone.leaving({
           scope: 'person',
-          ask: (question) => (asked.push('unsent'), ask(question)),
+          ask: (question, multiple) => (asked.push('unsent'), ask(question, multiple)),
           askUnsaved: (question) => (asked.push('unsaved'), save(question)),
           askRunning: async () => (asked.push('running'), 'stay'),
           leave: session.signOutHere,
@@ -1443,16 +1473,9 @@ describe('the change of organization', () => {
         questions.push(question);
         return server.asked > 1 ? 'stay' : 'leave';
       };
-      let choice: ReturnType<typeof client.chooseOrganization> | undefined;
-      await leaving({
-        scope: 'organization',
-        to,
-        ask,
-        askUnsaved,
-        leave: (recheck) => {
-          choice = client.chooseOrganization(to, recheck);
-        },
-      });
+      const choice = client.chooseOrganization(to, (leave) =>
+        leaving({ scope: 'organization', to, ask, askUnsaved, leave }),
+      );
       const unchanged = before === 'same tap';
       expect(await choice).toBe(unchanged ? 'chosen' : 'replaced');
       expect(session.binding()?.organizationId).toBe(unchanged ? to : ORGANIZATION);

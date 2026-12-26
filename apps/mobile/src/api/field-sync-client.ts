@@ -14,8 +14,10 @@ export type Answer<T> =
 /** With the refusal of this version of the app that stood when the answered request left. */
 type Asked<T> = Exclude<Answer<T>, { kind: 'ok' }> | { kind: 'ok'; value: T; refusal: symbol | null };
 
-/** `replaced`: a newer tap took the place of this choice. */
-export type ChoiceResult = 'chosen' | 'replaced' | NoAnswer;
+/** `stayed`: the person cancelled. `replaced`: a newer tap took the place of this choice. */
+export type ChoiceResult = 'chosen' | 'replaced' | 'stayed' | NoAnswer;
+
+type Recheck = () => Promise<boolean>;
 
 /** Each request names the app by it, so the server can ask an old version to update. */
 export type RunningApp = { platform: AppPlatform; version: string; build: string };
@@ -239,12 +241,22 @@ export function createFieldSyncClient({
    */
   async function chooseOrganization(
     organizationId: string,
-    recheck?: () => Promise<boolean>,
+    before?: (leave: (recheck: Recheck) => void) => Promise<boolean>,
   ): Promise<ChoiceResult> {
     choices += 1;
     const choice = choices;
     const binding = session.binding();
     if (!binding) return 'failed';
+    // A newer choice replaces this one even when the person cancels at the first question.
+    let recheck: Recheck | undefined;
+    if (before) {
+      const confirmed = await before((check) => {
+        recheck = check;
+      });
+      if (choice !== choices) return 'replaced';
+      if (!confirmed || !recheck) return 'stayed';
+      if (!session.isLive(binding)) return 'failed';
+    }
     if (organizationId === binding.organizationId) return 'chosen';
     for (;;) {
       const visit = await opened(binding);

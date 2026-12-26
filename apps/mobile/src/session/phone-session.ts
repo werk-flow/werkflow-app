@@ -71,22 +71,11 @@ const leaving = createLeaving({
 export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
   leaving({ scope: 'person', ...questions, leave: session.signOutHere });
 /** Ask before the request, then check for taps made while the server answered. */
-export async function chooseOrganization(
+export const chooseOrganization = (
   to: string,
   { ask, askUnsaved }: LeavingQuestions,
-): Promise<ChoiceResult | 'stayed'> {
-  let choice: Promise<ChoiceResult> | undefined;
-  await leaving({
-    scope: 'organization',
-    to,
-    ask,
-    askUnsaved,
-    leave: (recheck) => {
-      choice = client.chooseOrganization(to, recheck);
-    },
-  });
-  return choice ?? 'stayed';
-}
+): Promise<ChoiceResult> =>
+  client.chooseOrganization(to, (leave) => leaving({ scope: 'organization', to, ask, askUnsaved, leave }));
 
 export const { wipe } = session;
 export const { checkAccess } = client;

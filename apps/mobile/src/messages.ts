@@ -1,5 +1,5 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
-import { LOST_ACCESS, TAP_NOT_SAVED, TIME_STOPPED } from '@/clock-messages';
+import { LOST_ACCESS, RETURN_TO_ORGANIZATION, TAP_NOT_SAVED, TIME_STOPPED } from '@/clock-messages';
 import type { ClockState } from '@/clock/clock';
 import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
@@ -128,6 +128,7 @@ const SETTLE_AFTER_UPDATE =
 export function leavingWords(
   way: LeavingWay,
   { counts, stopped, outdated, tried }: LeavingQuestion,
+  multipleOrganizations = false,
 ): LeavingWords {
   const unknown = 'Vielleicht nicht alles übertragen';
   if (counts === 'unreadable')
@@ -142,10 +143,16 @@ export function leavingWords(
   if (counts.lostAccess) {
     const { here, elsewhere } = counts;
     if (!here && !elsewhere) return { title, message: LOST_ACCESS, propose: null };
-    const rest = leavingWords(way, { counts: { here, elsewhere }, stopped, outdated, tried });
+    const rest = leavingWords(
+      way,
+      { counts: { here, elsewhere }, stopped, outdated, tried },
+      multipleOrganizations,
+    );
     return { ...rest, message: `${rest.message} ${LOST_ACCESS}` };
   }
-  const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${SENT_LATER[way]}.`;
+  const whenSent =
+    multipleOrganizations && way !== 'changeOrganization' ? RETURN_TO_ORGANIZATION : SENT_LATER[way];
+  const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${whenSent}.`;
   // An app that is too old changes no organization, so the update comes first. Neither sentence promises a send:
   // the server may have refused what waits elsewhere, and only the clock there says so.
   const change = outdated ? CHANGE_AFTER_UPDATE : 'Wechsle dorthin und öffne die Uhr.';
@@ -180,7 +187,7 @@ export function leavingWords(
   return {
     title,
     message: tried
-      ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${SENT_LATER[way]}.${elsewhere}`
+      ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${whenSent}.${elsewhere}`
       : `${waiting}${elsewhere}`,
     propose: 'Jetzt senden',
   };

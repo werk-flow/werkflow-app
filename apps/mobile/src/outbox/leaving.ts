@@ -33,7 +33,7 @@ export type LeavingQuestions = {
   askRunning: (question: RunningQuestion) => Promise<RunningChoice>;
   /** Asked before the last one, when the phone's store did not take the last tap. */
   askUnsaved: (question: UnsavedQuestion) => Promise<UnsavedChoice>;
-  ask: (question: LeavingQuestion) => Promise<LeavingChoice>;
+  ask: (question: LeavingQuestion, multipleOrganizations: boolean) => Promise<LeavingChoice>;
 };
 /** `person` ends the session in each of the person's organizations, `organization` only leaves the one they are in, for `to`. */
 type Leaving =
@@ -227,7 +227,8 @@ export function createLeaving({
           continue;
         }
         void sendNow();
-        const choice = await ask({ counts, stopped, outdated, tried });
+        const multipleOrganizations = (session.me()?.memberships.length ?? 0) > 1;
+        const choice = await ask({ counts, stopped, outdated, tried }, multipleOrganizations);
         if (choice === 'stay' || !isWanted()) return false;
         if (choice === 'leave') {
           // They agreed to when the rest goes out, which the server can change behind the question: it no longer

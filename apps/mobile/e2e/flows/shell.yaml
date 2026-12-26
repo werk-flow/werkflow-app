@@ -90,3 +90,10 @@ tags:
       - tapOn: Zurück
       - assertVisible:
           id: screen-mehr
+      # An unknown link takes the person out of Mehr and back to Heute.
+      - openLink: ${APP_ID}://unbekannt
+      - assertVisible:
+          id: screen-heute
+      - assertVisible:
+          text: Heute
+          selected: true
