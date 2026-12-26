@@ -1,7 +1,8 @@
 import { Activity, useState } from 'react';
 import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
+import { InvoiceFromStepButton } from '@/components/rechnungen/invoice-from-step-button';
 
-// „Alles Offene abrechnen“ on a made-up job with an order
+// „Alles Offene abrechnen“ on a made-up job with an order, and a saved step's „Rechnung erstellen“
 // (docs/features/commercial-and-finance.md): the step and the draft answer
 // through the write gate (billing-review-service-boundaries.ts and
 // work-invoice-from-remaining-service-boundaries.ts). The page can be left and
@@ -19,6 +20,7 @@ export function WorkInvoiceFromRemainingContractFixture(): React.JSX.Element {
           <InvoiceFromWorkButton
             work={{ targetType: 'job', targetId: '95600000-0000-4000-8000-000000000201' }}
           />
+          <InvoiceFromStepButton stepId="95600000-0000-4000-8000-000000000402" disabled={false} />
         </div>
       </Activity>
     </main>

@@ -33,8 +33,8 @@ let endLeaves: Array<() => void> = [];
  * but hidden (`cacheComponents`) and Back shows it with its state; the run
  * ends then, so its control works again. A press that creates a record takes
  * a new attempt key before it leaves, or the next press opens that record
- * again. End a task with it: nothing after it runs in time, and `run` never
- * answers its caller.
+ * again. End a task with `return untilPageLeaves()`: `run` then never answers
+ * its caller. After an `await` the task goes on once the page is shown again.
  */
 export function untilPageLeaves(): Promise<never> {
   return new Promise<never>((resolve) => {
