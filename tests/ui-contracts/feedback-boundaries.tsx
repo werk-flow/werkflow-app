@@ -11,6 +11,7 @@ import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
 import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-artifacts-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
+import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entry';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
@@ -44,14 +45,17 @@ import type { ServiceCaseDetail } from '@/lib/service-cases/types';
 import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import type { StandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
+import { createSessionFromCalendarBlock } from '@/lib/time-tracking/calendar-blocks';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { monthCellItemsByDate } from '@/lib/calendar/month-cell-items';
+import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
 import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { materialContractItem, materialContractLocation } from './material-boundaries';
 import { OnCallDialogsHost } from './on-call-boundaries';
 import { readServiceEvidenceContract, serviceEvidenceOptions } from './service-evidence-boundaries';
-import { workBlockSession } from './time-approval-boundaries';
+import { calendarWorkBlock, type RecordedWorkBlock } from './time-approval-boundaries';
 import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundaries';
 
 const FEEDBACK_FIXTURES = [
@@ -227,18 +231,63 @@ const orphanClockIn: WorkSession = {
 };
 
 /** The calendar opens the dialog from a block; an open modal hides the page heading from the fixture check. */
+const EMPLOYEE_CALENDAR: CalendarSurfaceActions = {
+  isManager: false,
+  onOpenCard: () => {},
+  onAddEntry: () => {},
+  onPark: () => {},
+  closedPeriods: [],
+  approvalHolder: null,
+};
+
+/** The block's line in the employee's month view. */
+function MonthBlock({ recorded, onOpen }: { recorded: RecordedWorkBlock; onOpen: () => void }) {
+  const { block, settings } = calendarWorkBlock(recorded);
+  const nowTick = Date.now();
+  const { itemsByDate } = monthCellItemsByDate({
+    jobs: [],
+    blocksByUser: new Map([[block.userId, [block]]]),
+    nameByUser: new Map(),
+    nowTick,
+    range: { from: '2020-01-01', to: '2099-12-31' },
+  });
+  return [...itemsByDate.values()]
+    .flat()
+    .map((item) => (
+      <MonthCellEntry
+        key={item.key}
+        item={item}
+        full
+        draggable={false}
+        canManage={false}
+        isAdminOrManager={false}
+        nowTick={nowTick}
+        organizationSettings={settings}
+        actions={EMPLOYEE_CALENDAR}
+        startDrag={() => {}}
+        onSessionClick={onOpen}
+      />
+    ));
+}
+
+function recordedSession(recorded: RecordedWorkBlock): WorkSession {
+  const { block, settings } = calendarWorkBlock(recorded);
+  return createSessionFromCalendarBlock(block, new Date(), settings);
+}
+
 function EntryDetailsHost(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [refreshes, setRefreshes] = useState(0);
-  const block = useRouteProps(readWorkBlock);
+  const recorded = useRouteProps(readWorkBlock);
   return (
     <>
       <Button onClick={() => setOpen(true)}>Eintrag öffnen</Button>
+      {recorded && <MonthBlock recorded={recorded} onOpen={() => setOpen(true)} />}
       <output aria-label="Kalender neu gelesen">{refreshes}</output>
       <EntryDetailsDialog
         open={open}
         onOpenChange={setOpen}
-        session={block ? workBlockSession(block) : orphanClockIn}
+        session={recorded ? recordedSession(recorded) : orphanClockIn}
         currentUserRole="buero"
         currentUserId="contract-office"
         entryUserRole="employee"

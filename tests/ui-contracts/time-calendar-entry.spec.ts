@@ -315,3 +315,104 @@ test('a failed save keeps the dialog open with the typed times', async ({ page }
   await expect(dialog.getByRole('alert')).toContainText('Die Änderung konnte nicht gespeichert werden.');
   await expectShown(dialog, '15.07.2026', ['00:45', '05:50', '06:20', '15:45']);
 });
+
+// 07:15 to 16:00 in Berlin.
+const DAY: RecordedWorkBlock = {
+  clock_in: '2026-01-14T06:15:00.000Z',
+  clock_out: '2026-01-14T15:00:00.000Z',
+};
+const NOON_BREAK = { break_start: '2026-01-14T11:00:00.000Z', break_end: '2026-01-14T11:30:00.000Z' };
+
+/** The dialog's line under its title and „Arbeitszeit gesamt“ name this one time. */
+async function expectWorkTime(dialog: Locator, workTime: string): Promise<void> {
+  await expect(dialog).toHaveAccessibleDescription(`Arbeitszeit: ${workTime}`);
+  await expect(dialog.getByText('Arbeitszeit gesamt', { exact: true })).toBeVisible();
+  await expect(dialog.getByText(workTime, { exact: true })).toBeVisible();
+}
+
+for (const { name, block, span, workTime } of [
+  { name: 'without a break', block: DAY, span: '07:15–16:00', workTime: '8 Std. 45 Min.' },
+  {
+    name: 'with a recorded break',
+    block: { ...DAY, ...NOON_BREAK },
+    span: '07:15–16:00',
+    workTime: '8 Std. 15 Min.',
+  },
+  {
+    name: 'with an automatic break',
+    block: { ...DAY, automaticBreak: true },
+    span: '07:15–16:00',
+    workTime: '8 Std. 15 Min.',
+  },
+  {
+    name: 'that ends with a break before another job',
+    block: { ...DAY, ...NOON_BREAK, jobAfterBreak: 'contract-other-job' },
+    span: '07:15–12:30',
+    workTime: '4 Std. 45 Min.',
+  },
+  {
+    name: 'clocked out during its break',
+    block: { ...DAY, break_start: NOON_BREAK.break_start },
+    span: '07:15–16:00',
+    workTime: '4 Std. 45 Min.',
+  },
+]) {
+  test(`a block ${name} has one working time in the month view and in its details`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-15T10:00:00Z'));
+    await openContractFixture(page, 'entry-details');
+    await readBlock(page, block);
+    await page.getByRole('button', { name: `Arbeitszeit ${span}, ${workTime}`, exact: true }).click();
+    await expectWorkTime(page.getByRole('dialog', { name: 'Eintrag Details', exact: true }), workTime);
+  });
+}
+
+test('the working time follows the times while somebody edits them', async ({ page }) => {
+  const dialog = await editBlock(page, { ...DAY, ...NOON_BREAK });
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['1', '7']);
+  await expectWorkTime(dialog, '9 Std. 15 Min.');
+  await typeInto(page, field(dialog, 'Pausenende'), ['ArrowRight', '4', '5']);
+  await expectWorkTime(dialog, '9 Std.');
+  // A break after the typed end lies outside the block and takes nothing off.
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['1', '1']);
+  await expectWorkTime(dialog, '3 Std. 45 Min.');
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expectWorkTime(dialog, '8 Std. 15 Min.');
+});
+
+test('an end typed below the threshold takes the automatic break out of the working time', async ({
+  page,
+}) => {
+  const dialog = await editBlock(page, { ...DAY, automaticBreak: true });
+  await expectWorkTime(dialog, '8 Std. 15 Min.');
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['1', '2']);
+  await expectWorkTime(dialog, '4 Std. 45 Min.');
+});
+
+test('a block that ends with its break keeps its working time when the break ends later or the day changes', async ({
+  page,
+}) => {
+  const dialog = await editBlock(page, { ...DAY, ...NOON_BREAK, jobAfterBreak: 'contract-other-job' });
+  await typeInto(page, field(dialog, 'Pausenende'), ['ArrowRight', '4', '5']);
+  await expectWorkTime(dialog, '4 Std. 45 Min.');
+  await typeInto(page, field(dialog, 'Datum des Arbeitsblocks'), ['ArrowUp']);
+  await expect(field(dialog, 'Datum des Arbeitsblocks')).toHaveText('15.01.2026');
+  await expectWorkTime(dialog, '4 Std. 45 Min.');
+});
+
+for (const { name, breakStart, workTime } of [
+  { name: 'running block', breakStart: undefined, workTime: '3 Std. 45 Min.' },
+  { name: 'running break', breakStart: '2026-12-15T09:30:00.000Z', workTime: '3 Std. 15 Min.' },
+]) {
+  test(`a ${name} counts until now in the month view and in its details`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-15T10:00:00Z'));
+    await openContractFixture(page, 'entry-details');
+    await readBlock(page, {
+      clock_in: '2026-12-15T06:15:00.000Z',
+      ...(breakStart ? { break_start: breakStart } : {}),
+    });
+    await page.getByRole('button', { name: `Arbeitszeit 07:15–jetzt, ${workTime}`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
+    await expect(dialog).toHaveAccessibleDescription('Aktive Sitzung');
+    await expect(dialog.getByText(workTime, { exact: true })).toBeVisible();
+  });
+}

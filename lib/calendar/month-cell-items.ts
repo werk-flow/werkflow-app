@@ -1,7 +1,8 @@
 import { minutesIntoDay } from './day-layout';
 import { formatMinutesOfDay } from './drag-math';
 import type { CalendarJob } from '@/lib/jobs/types';
-import type { CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
+import { getCalendarBlockDisplaySegments, type CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
+import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { toLocalDateString } from '@/lib/utils';
 
 /**
@@ -30,6 +31,21 @@ export function isMultiDay(job: CalendarJob): boolean {
   return Boolean(
     job.plannedDate && job.endDateExclusive && job.endDateExclusive > addDays(job.plannedDate, 1),
   );
+}
+
+/** A block's minutes without its recorded or automatic breaks, as the day view counts them; an open block runs until `now`. */
+export function blockWorkMinutes(
+  block: CalendarWorkBlock,
+  now: Date,
+  settings: OrganizationTimeTrackingSettings,
+): number {
+  return getCalendarBlockDisplaySegments(block, now, settings)
+    .filter((segment) => segment.type === 'work')
+    .reduce(
+      (total, { start, end }) =>
+        total + ((end ? Date.parse(end) : now.getTime()) - Date.parse(start)) / 60_000,
+      0,
+    );
 }
 
 function addDays(dateIso: string, days: number): string {

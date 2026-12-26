@@ -3,10 +3,12 @@
 import { useMemo } from 'react';
 
 import { getAutomaticBreakRanges, type AutomaticBreakRange } from '@/lib/time-tracking/settings';
+import type { TimeEntry } from '@/lib/time-tracking/types';
 import {
+  applyDatePart,
   buildDraftEntry,
   buildEditableBreaks,
-  getBreakDurationMinutes,
+  getBreakMinutesInBlock,
   type EditableBreak,
 } from './entry-details-timeline';
 import type { EntryDetailsDraft } from './use-entry-details-draft';
@@ -40,8 +42,25 @@ function automaticEditableBreaks(
 }
 
 /**
+ * Where a closed block ends that no clock-out closes: with its last break, or where the next work
+ * began. A break end somebody edits and a new day of the block take the end with them.
+ */
+function endWithoutClockOut(
+  end: TimeEntry | null,
+  editedBreaks: EditableBreak[],
+  editedBlockDate: Date | null,
+): Date | null {
+  if (!end) return null;
+  const lastBreak = editedBreaks.find((workBreak) => workBreak.breakEndEntry?.id === end.id);
+  if (lastBreak?.breakEnd) return lastBreak.breakEnd;
+  const recordedEnd = new Date(end.timestamp);
+  return editedBlockDate ? applyDatePart(recordedEnd, editedBlockDate) : recordedEnd;
+}
+
+/**
  * The breaks the dialog shows (the draft, or the one derived from the
- * organization's automatic break rule) and the block totals that follow.
+ * organization's automatic break rule) and the block totals that follow. Only
+ * an open block and its open break run until now.
  */
 export function useEntryDetailsDisplayedBreaks(
   snapshot: EntryDetailsSnapshot,
@@ -55,49 +74,50 @@ export function useEntryDetailsDisplayedBreaks(
     entryUserId,
     entryOrganizationId,
   } = snapshot;
-  const { editedClockIn, editedClockOut, editedBreaks } = draft;
+  const { breakPolicy, breakDayPosition, clockOut: endEntry } = interactiveSession;
+  const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate } = draft;
 
-  const automaticDisplayBreaks = useMemo(() => {
-    if (!isAutomaticBreakMode) {
-      return [];
-    }
+  const blockStart = editedClockIn ?? clockInDate;
+  const blockEnd = useMemo(
+    () =>
+      editedClockOut ??
+      clockOutDate ??
+      endWithoutClockOut(endEntry, editedBreaks, editedBlockDate) ??
+      new Date(),
+    [editedClockOut, clockOutDate, endEntry, editedBreaks, editedBlockDate],
+  );
 
-    const blockStart = editedClockIn ?? clockInDate;
-    const blockEnd = editedClockOut ?? clockOutDate ?? (blockStart ? new Date() : null);
-    const automaticBreaks = getAutomaticBreakRanges(
+  const automaticDisplayBreaks = useMemo(
+    () =>
+      isAutomaticBreakMode
+        ? automaticEditableBreaks(
+            getAutomaticBreakRanges(blockStart, blockEnd, breakPolicy, breakDayPosition),
+            entryUserId,
+            entryOrganizationId,
+          )
+        : [],
+    [
       blockStart,
       blockEnd,
-      interactiveSession.breakPolicy,
-      interactiveSession.breakDayPosition,
-    );
-    return automaticEditableBreaks(automaticBreaks, entryUserId, entryOrganizationId);
-  }, [
-    clockInDate,
-    clockOutDate,
-    editedClockIn,
-    editedClockOut,
-    entryOrganizationId,
-    entryUserId,
-    interactiveSession.breakPolicy,
-    interactiveSession.breakDayPosition,
-    isAutomaticBreakMode,
-  ]);
+      breakPolicy,
+      breakDayPosition,
+      entryUserId,
+      entryOrganizationId,
+      isAutomaticBreakMode,
+    ],
+  );
   const displayedBreaks = isAutomaticBreakMode ? automaticDisplayBreaks : editedBreaks;
   const totalBreakMinutes = useMemo(
-    () => displayedBreaks.reduce((total, workBreak) => total + getBreakDurationMinutes(workBreak), 0),
-    [displayedBreaks],
+    () =>
+      displayedBreaks.reduce(
+        (total, workBreak) => total + getBreakMinutesInBlock(workBreak, blockStart, blockEnd),
+        0,
+      ),
+    [displayedBreaks, blockStart, blockEnd],
   );
-  const totalWorkMinutes = useMemo(() => {
-    const blockStart = editedClockIn ?? clockInDate;
-    const blockEnd = editedClockOut ?? clockOutDate ?? (blockStart ? new Date() : null);
-
-    if (!blockStart || !blockEnd) {
-      return null;
-    }
-
-    const totalMinutes = Math.max(0, (blockEnd.getTime() - blockStart.getTime()) / 60000);
-    return Math.max(0, totalMinutes - totalBreakMinutes);
-  }, [editedClockIn, editedClockOut, clockInDate, clockOutDate, totalBreakMinutes]);
+  const totalWorkMinutes = blockStart
+    ? Math.max(0, (blockEnd.getTime() - blockStart.getTime()) / 60_000 - totalBreakMinutes)
+    : null;
 
   return { displayedBreaks, totalBreakMinutes, totalWorkMinutes };
 }
