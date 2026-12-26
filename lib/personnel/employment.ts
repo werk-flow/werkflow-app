@@ -37,17 +37,25 @@ export function employmentOf(row: EmploymentRow): EmploymentInterval {
 
 type EmploymentDates = Pick<EmploymentInterval, 'entryDate' | 'exitDate'>;
 
+const coversDayBetween = ({ entryDate, exitDate }: EmploymentDates, from: string, to: string): boolean =>
+  (entryDate === null || entryDate <= to) && (exitDate === null || exitDate >= from);
+
+/** The employments a return closed that cover a day of `from` to `to`, oldest first. */
+export function earlierEmploymentsBetween(
+  employment: EmploymentInterval,
+  from: string,
+  to: string,
+): EmploymentDates[] {
+  return employment.earlier
+    .toSorted((left, right) => left.lastDay.localeCompare(right.lastDay))
+    .map(({ firstDay, lastDay }) => ({ entryDate: firstDay, exitDate: lastDay }))
+    .filter((earlier) => coversDayBetween(earlier, from, to));
+}
+
 /** The employments that cover a day of `from` to `to`, oldest first; the current one comes last. */
 function employmentsBetween(employment: EmploymentInterval, from: string, to: string): EmploymentDates[] {
-  return [
-    ...employment.earlier
-      .toSorted((left, right) => left.lastDay.localeCompare(right.lastDay))
-      .map(({ firstDay, lastDay }) => ({ entryDate: firstDay, exitDate: lastDay })),
-    employment,
-  ].filter(
-    ({ entryDate, exitDate }) =>
-      (entryDate === null || entryDate <= to) && (exitDate === null || exitDate >= from),
-  );
+  const earlier = earlierEmploymentsBetween(employment, from, to);
+  return coversDayBetween(employment, from, to) ? [...earlier, employment] : earlier;
 }
 
 /** Whether the person was employed on at least one day of `from` to `to`. */

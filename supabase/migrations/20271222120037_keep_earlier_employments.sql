@@ -11,11 +11,14 @@
 --    the exit, and a reactivation then sets the entry date to the return day, as a
 --    planned return does. A return on or before the exit date keeps the entry date and
 --    only clears the exit date. Withdrawing a planned return deletes the row again. An
---    exit and a return delete the rows that begin inside the employment they close. Each
---    step's history entry also names the entry and exit date from before it. The rest
---    of the function is 20271204110013_count_the_other_holders_after_the_wait.sql.
--- 3. prepare_time_period and its base function count a month's people with both. The
---    rest is 20260901132000_finalize_p1_23_release_invariants.sql and
+--    exit and a return delete the rows that begin inside the employment they close, or
+--    contain it. Each step's history entry also names the entry and exit date from
+--    before it. The rest of the function is
+--    20271204110013_count_the_other_holders_after_the_wait.sql.
+-- 3. prepare_time_period and its base function count a month's people with both, and
+--    the first refuses a result that missed an earlier employment, as the previous
+--    release's would. The rest is
+--    20260901132000_finalize_p1_23_release_invariants.sql and
 --    20260901129000_harden_p1_23_period_integrity.sql.
 -- 4. compute_p1_23_source_fingerprint covers the rows of a month, so an approval
 --    notices one that was added, corrected or removed since. A month without a row
@@ -270,21 +273,22 @@ begin
     when p_transition_kind = 'exit' then p_effective_on
   end;
   if closed_on is not null then
-    -- A row that begins inside the employment this step closes holds its dates from
-    -- before the office corrected them, or comes from a return recorded by mistake.
+    -- A row that begins inside the employment this step closes, or contains it, holds
+    -- its dates from before the office corrected them, or comes from a return recorded
+    -- by mistake. A row that only reaches into it stays, or its earlier days are lost.
     delete from public.employee_earlier_employments earlier
     where earlier.employee_record_id = p_employee_record_id
       and earlier.organization_id = p_organization_id
-      and coalesce(earlier.first_day, '-infinity')
-        between coalesce(restored_entry, '-infinity') and closed_on;
+      and coalesce(earlier.first_day, '-infinity') <= closed_on
+      and (coalesce(earlier.first_day, '-infinity') >= coalesce(restored_entry, '-infinity')
+        or earlier.last_day >= closed_on);
   end if;
   if returns_after_exit then
-    -- The conflict is a first day corrected to a later one: that row begins before.
     insert into public.employee_earlier_employments(
       organization_id, employee_record_id, first_day, last_day
     ) values (
       p_organization_id, p_employee_record_id, restored_entry, restored_exit
-    ) on conflict (employee_record_id, last_day) do update set first_day = excluded.first_day;
+    );
   elsif (p_transition_kind = 'cancel_scheduled' or keeps_entry) and lifecycle.scheduled_state = 'active' then
     -- The record's own dates describe the employment again that the replaced return
     -- had closed, so only that row goes. A later entry date that the office set since
@@ -606,6 +610,21 @@ begin
     from app_private.employee_records_employed_between(
       p_organization_id, p_period_start_date, p_period_end_date
     ) employed
+  ) then
+    raise exception 'incomplete_period_population';
+  end if;
+  -- The app says how many earlier employments its targets counted, and the count is
+  -- stored nowhere. A release from before this table sends none: it would give the days
+  -- of an earlier employment no target and no absence, so such a month is refused.
+  if exists (
+    select 1 from jsonb_array_elements(p_employee_results) result
+    where coalesce((result.value ->> 'earlier_employments')::integer, 0) is distinct from (
+      select count(*) from public.employee_earlier_employments earlier
+      where earlier.organization_id = p_organization_id
+        and earlier.employee_record_id = (result.value ->> 'employee_record_id')::uuid
+        and coalesce(earlier.first_day, p_period_start_date) <= p_period_end_date
+        and earlier.last_day >= p_period_start_date
+    )
   ) then
     raise exception 'incomplete_period_population';
   end if;

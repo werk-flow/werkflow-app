@@ -343,6 +343,51 @@ if (ownProcess)
       ]);
     });
 
+    // Monday the 2nd to Friday the 6th sick, exit on that Friday, back on Monday the 16th.
+    test('the sick days before an exit keep their minutes, and the result counts that employment', async () => {
+      mock.module('@/lib/sickness/server', () => ({
+        loadActiveSicknessSpansByRecord: async () =>
+          new Map([
+            [
+              LIVE_RECORD,
+              [{ type: 'sickness', startDate: '2026-11-02', endDate: '2026-11-06', dayPortion: 'full' }],
+            ],
+          ]),
+      }));
+      const month = { start: '2026-11-01', end: '2026-11-30', endExclusive: '2026-12-01' };
+      const sickMinutes = async (employment: Employment) => {
+        const { result } = await prepareLiveTime(NO_TIME, month, {
+          rows: {
+            ...rowsOf(employment),
+            work_schedules: [
+              {
+                id: 'plan',
+                organization_id: PERIOD_ORGANIZATION,
+                employee_record_id: LIVE_RECORD,
+                valid_from: '2026-10-01',
+                ...Object.fromEntries(
+                  ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'].map((day) => [
+                    `${day}_minutes`,
+                    480,
+                  ]),
+                ),
+                saturday_minutes: 0,
+                sunday_minutes: 0,
+              },
+            ],
+          },
+        });
+        return result.employeePayload.map((person) => [person.sickness_minutes, person.earlier_employments]);
+      };
+      expect(await sickMinutes({ entry: '2026-11-16', exit: null, lastDayBefore: '2026-11-06' })).toEqual([
+        [5 * 480, 1],
+      ]);
+      // An earlier employment that ended before the month does not count, nor do its sick days.
+      expect(await sickMinutes({ entry: '2026-11-16', exit: null, lastDayBefore: '2026-10-30' })).toEqual([
+        [0, 0],
+      ]);
+    });
+
     test('an open correction blocks for a person outside the employment too, a decided one or one of another month does not', async () => {
       const findings = async (status: string, day: number, lastClose: string[]) => {
         const { result } = await prepareLiveTime(NO_TIME, DAYS, {

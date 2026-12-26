@@ -6,12 +6,12 @@ Every rule here is hard, even where only review enforces it; `AGENTS.md` virtue 
 
 ### Add a table
 
-1. Copy `supabase/migrations/20261001104036_limit_organization_join_attempts.sql`: RLS enabled, a full revoke, then exactly the grants the code uses. Follow [the migration rule](environments.md#the-migration-rule).
-2. Give the table `organization_id`, or add it to the global-table list in `supabase/tests/security_boundaries.sql`.
-3. Start server-only: grant `service_role` only. A client read grant comes with the policy that limits it and omits each column the server hides from that reader. A client write joins the reviewed inventory.
-4. A table that feeds the period calculation gets the closed-period trigger. A ledger refuses UPDATE and DELETE, and `security_boundaries.sql` asserts the denial.
+1. Copy `supabase/migrations/20261001104036_limit_organization_join_attempts.sql`: RLS enabled, a full revoke, exactly the grants the code uses. Follow [the migration rule](environments.md#the-migration-rule).
+2. Give the table `organization_id`, or list it as global in `supabase/tests/security_boundaries.sql`.
+3. Start server-only: grant `service_role` only. A client read grant comes with its limiting policy and omits each column the server hides from that reader. A client write joins the reviewed inventory.
+4. A table feeding the period calculation gets the closed-period trigger unless it holds only facts [a closed month accepts](../features/time-tracking.md#current-product-baseline). A ledger refuses UPDATE and DELETE, and `security_boundaries.sql` asserts the denial.
 5. A table the UI shows live follows [add Realtime data](realtime-and-caching.md#add-realtime-data).
-6. Filter every service-role query on the table by `organization_id`, or add a reviewed `tenant-scope:` comment.
+6. Filter its service-role queries by `organization_id`, or add a reviewed `tenant-scope:` comment.
 7. Run step 2 of [Verify your work](#verify-your-work) and `bun run test:unit lib/conventions/tenant-scope.test.ts`.
 
 Wrong turn: a policy checking membership but not role lets every member read managers' rows.

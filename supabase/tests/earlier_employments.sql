@@ -137,6 +137,11 @@ begin
       ('a later exit', '2020-01-01', '2026-06-20', '2015-01-01..2017-12-31, 2020-01-01..2026-06-20'),
       ('an earlier first day', '2019-06-01', '2026-05-31', '2015-01-01..2017-12-31, 2019-06-01..2026-05-31'),
       ('a later first day', '2021-03-01', '2026-05-31', '2015-01-01..2017-12-31, 2021-03-01..2026-05-31'),
+      ('a later first day and an earlier exit', '2021-03-01', '2026-05-15',
+        '2015-01-01..2017-12-31, 2021-03-01..2026-05-15'),
+      -- The kept row only reaches into the typed days, so it stays.
+      ('a later first day and a later exit', '2021-03-01', '2026-06-20',
+        '2015-01-01..2017-12-31, 2020-01-01..2026-05-31, 2021-03-01..2026-06-20'),
       ('the same days', '2020-01-01', '2026-05-31', '2015-01-01..2017-12-31, 2020-01-01..2026-05-31'),
       ('no first day', null, '2026-05-15', '-..2026-05-15')
     ) item(name, first_day, last_day, expected)
@@ -149,20 +154,30 @@ begin
     perform pg_temp.assert_employment(v_record, '2026-07-06..- | ' || v_case.expected, 'corrected to ' || v_case.name);
   end loop;
 
+  -- A kept employment without a first day, both dates typed. No older one can stand beside it.
+  v_record := pg_temp.person('No first day kept', null, '2026-05-31');
+  perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+  perform pg_temp.repair(v_record, '2020-01-01', '2026-05-15');
+  perform pg_temp.assert_employment(v_record, '2026-07-06..- | 2020-01-01..2026-05-15',
+    'both dates typed for an employment without a first day');
+
   -- An exit corrected, or a return taken back, without another return: the record alone holds the days.
   for v_case in
-    select * from (values ('2026-05-15'::date), ('2026-05-31'), ('2026-06-20')) item(last_day)
+    select * from (values
+      ('2020-01-01'::date, '2026-05-15'::date), ('2020-01-01', '2026-05-31'), ('2020-01-01', '2026-06-20'),
+      ('2021-03-01', '2026-05-15')
+    ) item(first_day, last_day)
   loop
     v_record := pg_temp.person('No return follows', '2015-01-01', '2017-12-31');
     perform pg_temp.step(v_record, 'reactivate', '2020-01-01');
     perform pg_temp.step(v_record, 'exit', '2026-05-31');
     perform pg_temp.step(v_record, 'reactivate', today);
-    update public.employee_records set entry_date = '2020-01-01' where id = v_record;
+    update public.employee_records set entry_date = v_case.first_day where id = v_record;
     perform pg_temp.step(v_record, 'exit', v_case.last_day);
-    perform pg_temp.assert_employment(v_record, format('2020-01-01..%s | 2015-01-01..2017-12-31', v_case.last_day),
+    perform pg_temp.assert_employment(v_record, format('%s..%s | 2015-01-01..2017-12-31', v_case.first_day, v_case.last_day),
       'an exit recorded again without a return');
     perform pg_temp.step(v_record, 'reverse', today);
-    perform pg_temp.assert_employment(v_record, '2020-01-01..- | 2015-01-01..2017-12-31',
+    perform pg_temp.assert_employment(v_record, format('%s..- | 2015-01-01..2017-12-31', v_case.first_day),
       'an exit recorded again and taken back');
   end loop;
 
@@ -318,8 +333,10 @@ insert into public.organizations (id, name, admin_id, unique_code) values
 ('12490000-0000-4000-8000-000000000012', 'Earlier employments months', '12490000-0000-4000-8000-000000000001', 'EARLYMON'),
 ('12490000-0000-4000-8000-000000000013', 'Earlier employments repair', '12490000-0000-4000-8000-000000000001', 'EARLYREP');
 
+-- Each result carries the true number of earlier employments in the month. `p_counted` replaces
+-- that of the last person; an empty object leaves it out, as the release before this table does.
 create function pg_temp.prepare(p_month date, p_people uuid[],
-  p_org uuid default '12490000-0000-4000-8000-000000000012')
+  p_org uuid default '12490000-0000-4000-8000-000000000012', p_counted jsonb default null)
 returns uuid language sql as $$
   select public.prepare_time_period('12490000-0000-4000-8000-000000000001', p_org, p_month, month.last_day,
     app_private.compute_p1_23_source_fingerprint(p_org, p_month, month.last_day),
@@ -328,7 +345,12 @@ returns uuid language sql as $$
       'previous_balance_minutes', 0, 'target_minutes', 0, 'source_seconds', 0, 'source_minutes', 0,
       'credited_minutes', 0, 'vacation_minutes', 0, 'sickness_minutes', 0, 'account_event_minutes', 0,
       'period_delta_minutes', 0, 'overtime_candidate_minutes', 0, 'closing_balance_minutes', 0,
-      'authoritative_targets', true)) from unnest(p_people) person),
+      'authoritative_targets', true)
+      || coalesce(case when person = p_people[cardinality(p_people)] then p_counted end, jsonb_build_object('earlier_employments', (
+        select count(*) from public.employee_earlier_employments earlier
+        where earlier.organization_id = p_org and earlier.employee_record_id = person
+          and coalesce(earlier.first_day, p_month) <= month.last_day and earlier.last_day >= p_month
+      )))) from unnest(p_people) person),
     '[]', '[]', '[]', gen_random_uuid(), repeat('c', 64))
   from (select (p_month + interval '1 month' - interval '1 day')::date as last_day) month
 $$;
@@ -381,6 +403,30 @@ begin
     end;
     perform pg_temp.prepare(v_case.month, v_case.employed);
   end loop;
+
+  -- Exit and return in one month: the person belongs to it by the record's own dates too, so only
+  -- the number tells that a result missed the days before the exit.
+  perform pg_temp.step(v_returned, 'exit', '2026-07-31', v_org);
+  update public.employee_records set entry_date = '2020-01-01', exit_date = '2026-05-10' where id = v_returned;
+  perform pg_temp.step(v_returned, 'reactivate', '2026-05-20', v_org);
+  perform pg_temp.assert_employment(v_returned, '2026-05-20..- | 2020-01-01..2026-05-10', 'exit and return in one month');
+  for v_case in
+    select * from (values
+      ('{}'::jsonb),
+      ('{"earlier_employments": 0}'),
+      ('{"earlier_employments": 2}')
+    ) item(counted)
+  loop
+    begin
+      perform pg_temp.prepare('2026-05-01', v_both, p_counted => v_case.counted);
+      raise exception 'May was prepared with %', v_case.counted;
+    exception when others then
+      if sqlerrm not like '%incomplete_period_population%' then raise; end if;
+    end;
+  end loop;
+  perform pg_temp.prepare('2026-05-01', v_both);
+  -- A month without an earlier employment needs no number.
+  perform pg_temp.prepare('2026-06-01', v_both, p_counted => '{}');
 
   -- One result per person, also when both employments lie in the month; no person of another organization.
   if (select array_agg(employed.employee_record_id order by employed.employee_record_id)

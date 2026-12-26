@@ -195,7 +195,7 @@ export function PersonnelLifecycleEmploymentFields({
     <>
       <LifecycleStepField
         id="employment-transition-kind"
-        options={employmentStepOptions(data.steps.employment, data.steps.exitIsPast)}
+        options={employmentStepOptions(data.steps.employment)}
         value={employmentKind}
         onChange={(kind) => {
           setError(null);
