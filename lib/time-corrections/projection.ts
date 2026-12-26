@@ -185,7 +185,7 @@ const wasBreak = ({ entryType, activitySelection, correctionApplicationId }: Tim
  * starts where it ends. So the time before it gets an end of its own (`addedEnd`), and so does the corrected
  * time. Where the shift or the day starts or ends with the break, one entry stands for both boundaries.
  */
-export function withCorrectedBreaks(entries: readonly TimeEntry[]): TimeEntry[] {
+function withCorrectedBreaks(entries: readonly TimeEntry[]): TimeEntry[] {
   const result: TimeEntry[] = [];
   let open: TimeEntry | null = null;
   // The end of a corrected break where its shift or day ends too, or where a break follows.
@@ -277,14 +277,8 @@ export function applyCorrectionFacts(
   ].sort(compareTimeEntries);
 }
 
-/**
- * The entries as they count, with the corrections applied and each corrected break as what it became.
- * `asRecorded` gives the entries that a further correction applies to.
- */
-export function applyApprovedTimeCorrections(
-  ...[entries, ...corrections]: Parameters<typeof applyCorrectionFacts>
-): TimeEntry[] {
-  const applied = applyCorrectionFacts(entries, ...corrections);
+/** Entries with the corrections applied (`applyCorrectionFacts`) as they count, each corrected break as what it became. */
+export function correctedBreaksAsTheyCount(applied: TimeEntry[]): TimeEntry[] {
   if (!applied.some(wasBreak)) return applied;
   // An entry that waits for a decision or was refused is no boundary of the approved time.
   const isApproved = ({ status }: TimeEntry) => status === 'approved';
@@ -295,6 +289,14 @@ export function applyApprovedTimeCorrections(
     ),
   ].sort(compareTimeEntries);
 }
+
+/**
+ * The entries as they count, with the corrections applied and each corrected break as what it became.
+ * `asRecorded` gives the entries that a further correction applies to.
+ */
+export const applyApprovedTimeCorrections = (
+  ...applied: Parameters<typeof applyCorrectionFacts>
+): TimeEntry[] => correctedBreaksAsTheyCount(applyCorrectionFacts(...applied));
 
 /**
  * The entries with the approved corrections applied, then only those inside

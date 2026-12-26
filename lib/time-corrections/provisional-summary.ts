@@ -2,7 +2,7 @@ import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { correctionDayOwner } from './timeline-validation';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
-import { withCorrectedBreaks } from './projection';
+import { correctedBreaksAsTheyCount } from './projection';
 import {
   correctionFactToEntry,
   type TimeCorrectionFact,
@@ -60,7 +60,7 @@ const AS_APPROVED = {
  */
 function ownerMinutes(facts: readonly TimeCorrectionFact[]): number {
   const entries = facts.map((fact) => correctionFactToEntry(fact, AS_APPROVED)).sort(compareTimeEntries);
-  return buildLegacyIntervals(withCorrectedBreaks(entries), '')
+  return buildLegacyIntervals(correctedBreaksAsTheyCount(entries), '')
     .filter(({ activityKind }) => activityKind !== 'break')
     .reduce(
       (total, { startedAt, endedAt }) =>
