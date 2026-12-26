@@ -573,11 +573,35 @@ assert.deepEqual(
   [ORGANIZATION_A, CALLER_ID, 3, 'Notdienst bestätigt'],
 );
 
+// The write names the people the save read, also when it selects others: a team edit changes them without a
+// new version. A visit without people names nobody, which is not the same as leaving them out.
+const expectedPeople = async (action: () => Promise<{ success: boolean }>, change?: () => void) => {
+  const { answer, writes } = await run(action, change);
+  assert.equal(answer.success, true);
+  const args = writes[0]?.args;
+  const saved = args?.p_series ?? args?.p_occurrence;
+  assert.ok(typeof saved === 'object' && saved !== null && 'expectedEmployeeRecordIds' in saved);
+  return saved.expectedEmployeeRecordIds;
+};
+const saves: ((
+  changes?: Parameters<typeof updatePlanningCalendarEntry>[1],
+) => Promise<{ success: boolean }>)[] = [move, reschedule];
+const nobody = () => {
+  world.tables.planning_occurrence_assignments = [];
+};
+for (const save of saves) {
+  assert.deepEqual(await expectedPeople(() => save()), [erik, mehmet]);
+  assert.deepEqual(await expectedPeople(() => save({ selectedEmployeeRecordIds: [erik] })), [erik, mehmet]);
+  assert.deepEqual(await expectedPeople(() => save(), nobody), []);
+}
+
 // The write refuses a visit that changed after it was read.
-const stale = await run(
-  () => move(),
-  () => {
-    world.rpc = () => ({ data: null, error: { message: 'stale_planning_occurrence' } });
-  },
-);
-assert.deepEqual(stale.answer, { success: false, error: 'stale_occurrence' });
+for (const save of saves) {
+  const stale = await run(
+    () => save(),
+    () => {
+      world.rpc = () => ({ data: null, error: { message: 'stale_planning_occurrence' } });
+    },
+  );
+  assert.deepEqual(stale.answer, { success: false, error: 'stale_occurrence' });
+}

@@ -376,6 +376,8 @@ function ClientRelationsHost(): React.JSX.Element {
       isAdminOrManager
       equipment={[]}
       equipmentLoadFailed={false}
+      onRequestContact={() => undefined}
+      isCheckingContact={() => false}
     />
   );
 }

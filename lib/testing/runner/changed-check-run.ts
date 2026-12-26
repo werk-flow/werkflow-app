@@ -2,7 +2,7 @@ import { runSessionCommand, withTestSession } from '../local-stack/test-session'
 import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { staticGates } from '../selection/test-groups';
 import type { ChangedCheckPlan } from './changed-check';
-import { acquireHeavySlot } from './heavy-slot';
+import { acquireHeavySlot, heavySlotSkip } from './heavy-slot';
 import { withWorkspaceTestLock } from './workspace-test-lock';
 
 type Step = { name: string; command: readonly string[] };
@@ -98,10 +98,14 @@ export function runChangedCheck(steps: readonly Step[], repositoryRoot: string):
         { operation: 'check:changed', repositoryRoot },
         async () => {
           const run = (step: Step) => runStep(step, signal, repositoryRoot);
-          if (slot && !slot.measured) {
-            slot.enterUnitPhase();
+          // Inside another command's slot nothing tells this run whether that command had measured room.
+          // On the PC on 2026-12-25 it had none, and every step at once stalled the machine for 30 minutes
+          // (werk-flow/werkflow-app#1550).
+          const inTurns = slot ? !slot.measured : heavySlotSkip(process.env) === 'nested';
+          if (inTurns) {
+            slot?.enterUnitPhase();
             console.info(
-              '[check:changed] This machine has no measured room for every step at once, so the large ones run one after another.',
+              '[check:changed] No measured room for every step at once, so the large ones run one after another.',
             );
             return runInTurns(steps, run);
           }

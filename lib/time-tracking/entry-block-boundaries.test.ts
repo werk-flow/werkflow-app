@@ -95,6 +95,7 @@ async function runFixture(): Promise<void> {
       time_segments: [],
       'rpc:read_time_correction_applications': [],
       time_correction_request_sources: [],
+      time_correction_applied_sources: [],
       time_timeline_revisions: [{ organization_id: organization, revision: 7 }],
       time_periods: [
         {
@@ -254,6 +255,16 @@ async function runFixture(): Promise<void> {
   const [, , changedBreakEnd] = tables.time_entries ?? [];
   if (changedBreakEnd) changedBreakEnd.updated_at = '2026-07-15T18:00:00.123457+00:00';
   await expectRefusal({ changes: [{ id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' }] }, 'stale_version');
+
+  // An approved correction replaced the clock-in after the person opened the block. Its version still
+  // matches, and the save that names it is refused, also when it changes only the clock-out.
+  for (const changes of [moved('2026-07-16'), [{ id: clockOut, timestamp: '2026-07-15T13:00:00.000Z' }]]) {
+    reset();
+    tables.time_correction_applied_sources = [
+      { organization_id: organization, source_kind: 'legacy_entry', source_id: clockIn },
+    ];
+    await expectRefusal({ changes }, 'stale_version');
+  }
 
   // Other time written between the check and the write: the save checks again, a few times at most.
   reset();
@@ -496,6 +507,33 @@ async function runFixture(): Promise<void> {
     success: true,
   });
   setSystemTime();
+
+  // Work that started again later than its break ended lacks an end. The block stays correctable, and
+  // no save leaves another end out.
+  const resumedAt = (time: string) => {
+    reset();
+    tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_in', `2026-07-15T${time}:00.000Z`));
+  };
+  resumedAt('11:00');
+  assert.deepEqual(await save({ changes: [{ id: clockOut, timestamp: '2026-07-15T14:10:00.000Z' }] }), {
+    success: true,
+  });
+  resumedAt('10:30');
+  await expectRefusal(
+    {
+      entries: [
+        ...recordedEntries()
+          .slice(0, 4)
+          .map(({ id }) => id),
+        uuid(4, 7),
+      ].map((id) => ({
+        id,
+        version: VERSION,
+      })),
+      changes: [{ id: uuid(4, 7), timestamp: '2026-07-15T10:31:00.000Z' }],
+    },
+    'sequence_clock_in_while_open',
+  );
 
   // Stamped work that ended in a break: the break is free for the block.
   reset();

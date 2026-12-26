@@ -2,6 +2,7 @@
 import type { ActionFailure } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
+import { constrainedValue } from '@/lib/validation/constrained-value';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { getAuthenticatedUser, getCachedMemberships } from '@/lib/data/cached';
@@ -18,6 +19,7 @@ import {
   type ReviewChangeRequestResult,
   type GetChangeRequestsResult,
   toChangeRequest,
+  TIME_ENTRY_TYPES,
 } from './types';
 import { canViewChangeRequest } from './change-request-visibility';
 import { readPendingChangeRequestData } from './change-request-reader';
@@ -36,7 +38,8 @@ import {
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
 import { getCurrentOrgId, verifyCurrentMembership } from './action-access';
-import { readEntriesForReview, readReviewStamp } from './review-entry-reads';
+import { faultOfNewEntries, readDaysOfEntries } from './recorded-days';
+import { readEntriesForReview, readReviewStamp, type ReviewEntry } from './review-entry-reads';
 import { canAdminister } from '@/lib/org/can-administer';
 
 // The approval Server Actions: the pending queues, the review of pending
@@ -47,6 +50,24 @@ import { canAdminister } from '@/lib/org/can-administer';
 // ============================================
 
 const REVIEW_BATCH_LIMIT = 1000;
+
+/** Why the pending entries cannot count beside the time recorded on their days, or null when they can. */
+async function refusalOfApproval(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  organizationId: string,
+  entries: readonly ReviewEntry[],
+): Promise<'fetch_failed' | 'correction_timeline_conflict' | null> {
+  const filed = entries.map((entry) => ({
+    userId: entry.user_id,
+    entryType: constrainedValue(TIME_ENTRY_TYPES, entry.entry_type, 'time_entries.entry_type'),
+    timestamp: entry.timestamp,
+  }));
+  const days = await readDaysOfEntries(admin, organizationId, filed);
+  if (!days) return 'fetch_failed';
+  return faultOfNewEntries(days, new Set(entries.map(({ id }) => id)))
+    ? 'correction_timeline_conflict'
+    : null;
+}
 
 /**
  * Approve or reject pending entries in one round trip: one session, one
@@ -80,13 +101,16 @@ export async function reviewEntries(
     const { entries } = loaded;
 
     // Read beside the responsibility and judged last: a failure counts only once its turn comes.
-    const closedMonthCheck = touchesClosedTimePeriod(
-      admin,
-      organizationId,
-      entries.map((entry) => entry.timestamp),
-    );
+    const dayChecks = Promise.all([
+      touchesClosedTimePeriod(
+        admin,
+        organizationId,
+        entries.map((entry) => entry.timestamp),
+      ),
+      parsed.data.decision === 'approved' ? refusalOfApproval(admin, organizationId, entries) : null,
+    ]);
     // eslint-disable-next-line no-restricted-syntax -- a call refused earlier no longer needs this answer; every other call gets the failure from the await below
-    closedMonthCheck.catch(() => undefined);
+    dayChecks.catch(() => undefined);
     // Read after the entries, so a role or a responsibility that changed meanwhile already counts.
     const responsibilityState = await loadResponsibilityRuntimeState(organizationId);
     if (!responsibilityState) return { success: false, error: 'responsibility_load_failed' };
@@ -110,8 +134,11 @@ export async function reviewEntries(
     if (entries.some((entry) => entry.status !== 'pending')) {
       return { success: false, error: 'entry_not_pending' };
     }
-    // An entry of a closed month keeps its review state until a reopen.
-    if (await closedMonthCheck) return { success: false, error: 'period_closed' };
+    // An entry of a closed month keeps its review state until a reopen, and only then does it matter
+    // whether time clocked or corrected since the entries were filed covers them now.
+    const [inClosedPeriod, refusal] = await dayChecks;
+    if (inClosedPeriod) return { success: false, error: 'period_closed' };
+    if (refusal) return { success: false, error: refusal };
 
     // One transaction: the function re-checks every entry under lock and reviews all or none.
     const { data: reviewed, error: reviewError } = await admin.rpc(
@@ -175,6 +202,7 @@ export async function getPendingSessions(organizationId?: string): Promise<GetPe
       admin: createSupabaseAdminClient(),
       organizationId: orgId,
       holder: responsibilityHolder,
+      roleByUser: responsibilityState.roleByUser,
     });
   } catch (error) {
     logError('Unexpected error in getPendingSessions:', error);
