@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { useRouterRefresh } from '@/components/ui/refresh-button';
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
 import type { ClientSiteRole } from '@/lib/clients/site-roles';
 import type { EquipmentListItem } from '@/lib/installed-equipment/types';
@@ -17,11 +18,19 @@ import { useClientContacts } from './use-client-contacts';
 import { useClientSites } from './use-client-sites';
 import { useRelationRowTasks } from './use-relation-row-tasks';
 
+interface ClientRelations {
+  contacts: ClientContact[];
+  sites: ClientSite[];
+}
+
+/** What the sections hold until contacts and sites were read once. */
+const NO_RELATIONS: ClientRelations = { contacts: [], sites: [] };
+
 interface ClientRelationSectionsInput {
   clientId: string;
   clientAddress: string | null;
-  contacts: ClientContact[];
-  sites: ClientSite[];
+  /** Null for a failed read. */
+  relations: ClientRelations | null;
   /** Every role on the customer's own Einsatzorte; null when they could not be read. */
   siteRoles: ClientSiteRole[] | null;
   equipment: EquipmentListItem[];
@@ -43,12 +52,13 @@ function ClientRelationDialogs({
   onCloseRoles,
   contactState,
   siteState,
-}: Pick<ClientRelationSectionsInput, 'clientId' | 'contacts' | 'sites' | 'siteRoles'> & {
-  rolesSiteId: string | null;
-  onCloseRoles: () => void;
-  contactState: ReturnType<typeof useClientContacts>;
-  siteState: ReturnType<typeof useClientSites>;
-}) {
+}: Pick<ClientRelationSectionsInput, 'clientId' | 'siteRoles'> &
+  ClientRelations & {
+    rolesSiteId: string | null;
+    onCloseRoles: () => void;
+    contactState: ReturnType<typeof useClientContacts>;
+    siteState: ReturnType<typeof useClientSites>;
+  }) {
   return (
     <>
       <ClientContactDialog
@@ -77,12 +87,19 @@ function ClientRelationDialogs({
   );
 }
 
+/** A failed refresh keeps the last contacts and sites on the page, with an open editor and a refused archive. */
+function useLastRelations(relations: ClientRelations | null) {
+  const [known, setKnown] = useState(relations);
+  if (relations && relations !== known) setKnown(relations);
+  const { refresh, isPending } = useRouterRefresh();
+  return { lastRead: relations ?? known, refresh: { failed: !relations, retry: refresh, isPending } };
+}
+
 /** The page places the contacts and the sites; the dialogs stand once beside them. */
 export function useClientRelationSections({
   clientId,
   clientAddress,
-  contacts,
-  sites,
+  relations,
   siteRoles,
   equipment,
   equipmentLoadFailed,
@@ -90,6 +107,8 @@ export function useClientRelationSections({
   onRequestContact,
   isCheckingContact,
 }: ClientRelationSectionsInput) {
+  const { lastRead, refresh } = useLastRelations(relations);
+  const { contacts, sites } = lastRead ?? NO_RELATIONS;
   const rowTasks = useRelationRowTasks();
   const [contactError, setContactError] = useState<string | null>(null);
   const [siteError, setSiteError] = useState<string | null>(null);
@@ -105,7 +124,11 @@ export function useClientRelationSections({
   const isPendingRow = (id: string) =>
     rowTasks.isBusy(id) || contactState.isOptimistic(id) || siteState.isOptimistic(id);
 
+  const rows = { isPendingRow, onRequestContact, isCheckingContact };
+
   return {
+    /** The contacts and sites as last read; null until a read succeeded. */
+    lastRead,
     /** The active rows as the page shows them now, for the shortcuts. */
     shown: { contacts: contactState.activeContacts, sites: siteState.activeSites, isPendingRow },
     contacts: (
@@ -113,10 +136,9 @@ export function useClientRelationSections({
         activeContacts={contactState.activeContacts}
         inactiveContacts={contactState.inactiveContacts}
         doNotContact={doNotContact}
+        refresh={refresh}
         error={contactError}
-        isPendingRow={isPendingRow}
-        onRequestContact={onRequestContact}
-        isCheckingContact={isCheckingContact}
+        {...rows}
         onAddContact={contactState.openNewContact}
         onEditContact={contactState.openContactEditor}
         onRestoreContact={contactState.toggleContactActive}
@@ -134,10 +156,9 @@ export function useClientRelationSections({
         inactiveSites={siteState.inactiveSites}
         equipment={equipment}
         equipmentLoadFailed={equipmentLoadFailed}
+        stale={refresh.failed}
         error={siteError}
-        isPendingRow={isPendingRow}
-        onRequestContact={onRequestContact}
-        isCheckingContact={isCheckingContact}
+        {...rows}
         onAddSite={siteState.openNewSite}
         onAdoptAddress={siteState.adoptAddressAsSite}
         onEditSite={siteState.openSiteEditor}

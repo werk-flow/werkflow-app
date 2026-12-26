@@ -1,7 +1,7 @@
 'use client';
 
 import { ArchiveRestore } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
@@ -71,9 +71,6 @@ interface KundenDetailContentProps {
   requests: OpenClientRequest[] | null;
 }
 
-/** What the sections hold until contacts and sites were read once. */
-const NO_RELATIONS: { contacts: ClientContact[]; sites: ClientSite[] } = { contacts: [], sites: [] };
-
 /** One group of the record; its section brings its own heading, state and action. */
 const recordGroup = (id: string, content: ReactNode) => ({ id, state: { kind: 'ready', content } as const });
 const failedGroup = (id: string, title: string, message: string) =>
@@ -81,34 +78,29 @@ const failedGroup = (id: string, title: string, message: string) =>
 
 /** The customer as one record, for Admin and Büro: who it is, what runs, what comes next. */
 export function KundenDetailContent(props: KundenDetailContentProps) {
-  const { client, archivedAt, relations, siteRoles, relationshipBundle, conditions } = props;
+  const { client, archivedAt, siteRoles, relationshipBundle, conditions } = props;
   const archived = archivedAt !== null;
   const removal = useClientRemoval(client);
   const guard = useCommunicationContactGuard({ clientId: client.id });
   const related = customerRelatedRecords(siteRoles, props.linkedWork?.jobs ?? [], props.requests ?? []);
   useKundenDetailRealtime(client.id, related, conditions, removal.isLeaving, removal.isLeavingRef);
   const { tools, dialogs } = useClientRecordTools({ client, archived, removal });
-  // An open editor and the shortcuts outlive a failed refresh, so they keep the last contacts and sites read.
-  const [known, setKnown] = useState(relations ?? NO_RELATIONS);
-  if (relations && relations !== known) setKnown(relations);
-  const { contacts, sites } = relations ?? known;
-  const relationship = useCustomerRelationshipSections({
-    clientId: client.id,
-    currentUserId: props.currentUserId,
-    contacts,
-    bundle: relationshipBundle,
-  });
   const relation = useClientRelationSections({
     clientId: client.id,
     clientAddress: client.address,
-    contacts,
-    sites,
+    relations: props.relations,
     siteRoles: siteRoles?.filter((role) => role.siteClientId === client.id) ?? null,
     equipment: props.equipment,
     equipmentLoadFailed: props.equipmentLoadFailed,
     doNotContact: relationshipBundle?.communicationSettings?.doNotContactInstruction ?? null,
     onRequestContact: guard.requestContact,
     isCheckingContact: guard.isCheckingContact,
+  });
+  const relationship = useCustomerRelationshipSections({
+    clientId: client.id,
+    currentUserId: props.currentUserId,
+    contacts: relation.lastRead?.contacts ?? [],
+    bundle: relationshipBundle,
   });
 
   return (
@@ -162,14 +154,14 @@ export function KundenDetailContent(props: KundenDetailContentProps) {
 
 /** Who to talk to, where, under which rules, and the master data. */
 function factGroups(
-  { client, sourceNumber, relations, siteRoles, relationshipBundle }: KundenDetailContentProps,
+  { client, sourceNumber, siteRoles, relationshipBundle }: KundenDetailContentProps,
   relation: ReturnType<typeof useClientRelationSections>,
   relationship: ReturnType<typeof useCustomerRelationshipSections>,
   guard: ReturnType<typeof useCommunicationContactGuard>,
 ) {
   const held = siteRoles && heldSiteRoles(client.id, siteRoles);
   return [
-    ...(relations
+    ...(relation.lastRead
       ? [recordGroup('ansprechpartner', relation.contacts), recordGroup('einsatzorte', relation.sites)]
       : [
           failedGroup(

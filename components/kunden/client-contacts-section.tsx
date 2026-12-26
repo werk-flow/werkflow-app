@@ -4,6 +4,7 @@ import { ArchiveRestore, Mail, Phone, Plus } from 'lucide-react';
 
 import { FactLine } from '@/components/shared/fact-line';
 import { Section } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
@@ -75,6 +76,8 @@ interface ClientContactsSectionProps extends Omit<ClientContactRowProps, 'contac
   inactiveContacts: ClientContact[];
   /** The customer's „Nicht kontaktieren“ instruction, before any number a person could dial. */
   doNotContact: string | null;
+  /** Contacts and sites come from one read, so its failed refresh is named once, here, for both. */
+  refresh: { failed: boolean; retry: () => void; isPending: boolean };
   /** Why the last archive or restore did not happen. */
   error: string | null;
   onAddContact: () => void;
@@ -86,7 +89,13 @@ export function ClientContactsSection({ onAddContact, ...props }: ClientContacts
     <Section
       title="Ansprechpartner"
       density="fact"
-      action={{ label: 'Hinzufügen', name: 'Ansprechpartner hinzufügen', icon: Plus, onClick: onAddContact }}
+      action={{
+        label: 'Hinzufügen',
+        name: 'Ansprechpartner hinzufügen',
+        icon: Plus,
+        onClick: onAddContact,
+        disabled: props.refresh.failed,
+      }}
       state={{ kind: 'ready', content: renderContacts(props) }}
     />
   );
@@ -97,6 +106,7 @@ function renderContacts({
   activeContacts,
   inactiveContacts,
   doNotContact,
+  refresh,
   error,
   isPendingRow,
   onRestoreContact,
@@ -105,47 +115,55 @@ function renderContacts({
   return (
     <>
       {doNotContact && <DoNotContactNotice instruction={doNotContact} className="mb-3" />}
-      {activeContacts.length === 0 ? (
-        <EmptyState
-          size="compact"
-          title="Noch keine Ansprechpartner hinterlegt."
-          reason="Es ist noch niemand beim Kunden als Kontakt eingetragen."
-          nextStep="Trag die erste Person über „Hinzufügen“ ein."
-        />
-      ) : (
-        <ul className="grid gap-4">
-          {activeContacts.map((contact) => (
-            <ClientContactRow
-              key={contact.id}
-              contact={contact}
-              site={sites.find((site) => site.id === contact.siteId) ?? null}
-              isPendingRow={isPendingRow}
-              {...row}
-            />
-          ))}
-        </ul>
-      )}
-      <ArchivedFacts
-        count={inactiveContacts.length}
-        pending={inactiveContacts.some((contact) => isPendingRow(contact.id))}
+      <StaleRegion
+        stale={refresh.failed}
+        onRetry={async () => refresh.retry()}
+        retryPending={refresh.isPending}
+        notice="Ansprechpartner und Einsatzorte konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell."
       >
-        {inactiveContacts.map((contact) => (
-          <li key={contact.id} className="flex items-center gap-1.5">
-            <span className="truncate">{[contact.name, contact.role].filter(Boolean).join(' · ')}</span>
-            <InlinePending active={isPendingRow(contact.id)} />
-            <Button
-              variant="ghost"
-              size="icon"
-              label="Ansprechpartner wiederherstellen"
-              className="ml-auto text-muted-foreground"
-              disabled={isPendingRow(contact.id)}
-              onClick={() => onRestoreContact(contact)}
-            >
-              <ArchiveRestore className="size-3.5" />
-            </Button>
-          </li>
-        ))}
-      </ArchivedFacts>
+        {activeContacts.length === 0 ? (
+          <EmptyState
+            size="compact"
+            title="Noch keine Ansprechpartner hinterlegt."
+            reason="Es ist noch niemand beim Kunden als Kontakt eingetragen."
+            nextStep="Trag die erste Person über „Hinzufügen“ ein."
+          />
+        ) : (
+          <ul className="grid gap-4">
+            {activeContacts.map((contact) => (
+              <ClientContactRow
+                key={contact.id}
+                contact={contact}
+                site={sites.find((site) => site.id === contact.siteId) ?? null}
+                isPendingRow={isPendingRow}
+                {...row}
+              />
+            ))}
+          </ul>
+        )}
+        <ArchivedFacts
+          count={inactiveContacts.length}
+          pending={inactiveContacts.some((contact) => isPendingRow(contact.id))}
+        >
+          {inactiveContacts.map((contact) => (
+            <li key={contact.id} className="flex items-center gap-1.5">
+              <span className="truncate">{[contact.name, contact.role].filter(Boolean).join(' · ')}</span>
+              <InlinePending active={isPendingRow(contact.id)} />
+              <Button
+                variant="ghost"
+                size="icon"
+                label="Ansprechpartner wiederherstellen"
+                className="ml-auto text-muted-foreground"
+                disabled={isPendingRow(contact.id)}
+                onClick={() => onRestoreContact(contact)}
+              >
+                <ArchiveRestore className="size-3.5" />
+              </Button>
+            </li>
+          ))}
+        </ArchivedFacts>
+      </StaleRegion>
+      {/* Beside the inert rows, so a refusal is announced there too. */}
       <ErrorText>{error}</ErrorText>
     </>
   );

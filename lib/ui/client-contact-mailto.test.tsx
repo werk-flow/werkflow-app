@@ -59,6 +59,7 @@ function renderedContacts(contact: ClientContact): string {
       activeContacts={[contact]}
       inactiveContacts={[]}
       doNotContact={null}
+      refresh={{ failed: false, retry: () => {}, isPending: false }}
       error={null}
       isPendingRow={() => false}
       onRequestContact={() => {}}
@@ -176,6 +177,7 @@ test("a site contact's number shows its check where it was pressed", () => {
       inactiveSites={[]}
       equipment={[]}
       equipmentLoadFailed={false}
+      stale={false}
       error={null}
       isPendingRow={() => false}
       onRequestContact={() => {}}

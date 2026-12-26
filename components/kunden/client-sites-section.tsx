@@ -21,7 +21,7 @@ import {
 } from '@/lib/clients/site-roles';
 import { formatSiteAddress, type ClientContact, type ClientSite } from '@/lib/clients/types';
 import { EQUIPMENT_STATE_LABELS, type EquipmentListItem } from '@/lib/installed-equipment/types';
-import { formatGermanDate } from '@/lib/utils';
+import { cn, formatGermanDate } from '@/lib/utils';
 
 import { ContactLink, type ContactRequestHandler } from './contact-link';
 import { ArchivedFacts, FactName, FactWords } from './fact-parts';
@@ -196,6 +196,8 @@ interface ClientSitesSectionProps
   inactiveSites: ClientSite[];
   equipment: EquipmentListItem[];
   equipmentLoadFailed: boolean;
+  /** The rows are the last ones read. The contacts name the failure and offer the retry for both. */
+  stale: boolean;
   /** Why the last archive or restore did not happen. */
   error: string | null;
   onAddSite: () => void;
@@ -208,7 +210,13 @@ export function ClientSitesSection({ onAddSite, ...props }: ClientSitesSectionPr
     <Section
       title="Einsatzorte"
       density="fact"
-      action={{ label: 'Hinzufügen', name: 'Einsatzort hinzufügen', icon: Plus, onClick: onAddSite }}
+      action={{
+        label: 'Hinzufügen',
+        name: 'Einsatzort hinzufügen',
+        icon: Plus,
+        onClick: onAddSite,
+        disabled: props.stale,
+      }}
       state={{ kind: 'ready', content: renderSites(props) }}
     />
   );
@@ -222,6 +230,7 @@ function renderSites({
   inactiveSites,
   equipment,
   equipmentLoadFailed,
+  stale,
   error,
   isPendingRow,
   onAdoptAddress,
@@ -234,47 +243,49 @@ function renderSites({
       {equipmentLoadFailed && (
         <RegionLoadError title="Anlagen und Geräte konnten nicht geladen werden" className="mb-3" />
       )}
-      {activeSites.length === 0 ? (
-        <NoSites canAdoptAddress={Boolean(clientAddress)} onAdoptAddress={onAdoptAddress} />
-      ) : (
-        <ul className="grid gap-4">
-          {activeSites.map((site) => (
-            <ClientSiteRow
-              key={site.id}
-              site={site}
-              primaryContactName={contactNameById.get(site.primaryContactId ?? '') ?? null}
-              siteContacts={contacts.filter((contact) => contact.isActive && contact.siteId === site.id)}
-              siteRoles={roles?.filter((role) => role.siteId === site.id) ?? null}
-              equipment={equipment.filter((item) => item.siteId === site.id && !item.archivedAt)}
-              isPendingRow={isPendingRow}
-              {...row}
-            />
+      <div inert={stale || undefined} className={cn(stale && 'opacity-60')}>
+        {activeSites.length === 0 ? (
+          <NoSites canAdoptAddress={Boolean(clientAddress)} onAdoptAddress={onAdoptAddress} />
+        ) : (
+          <ul className="grid gap-4">
+            {activeSites.map((site) => (
+              <ClientSiteRow
+                key={site.id}
+                site={site}
+                primaryContactName={contactNameById.get(site.primaryContactId ?? '') ?? null}
+                siteContacts={contacts.filter((contact) => contact.isActive && contact.siteId === site.id)}
+                siteRoles={roles?.filter((role) => role.siteId === site.id) ?? null}
+                equipment={equipment.filter((item) => item.siteId === site.id && !item.archivedAt)}
+                isPendingRow={isPendingRow}
+                {...row}
+              />
+            ))}
+          </ul>
+        )}
+        <ArchivedFacts
+          count={inactiveSites.length}
+          pending={inactiveSites.some((site) => isPendingRow(site.id))}
+        >
+          {inactiveSites.map((site) => (
+            <li key={site.id} className="flex items-center gap-1.5">
+              <span className="truncate">
+                {[site.name, formatSiteAddress(site)].filter(Boolean).join(' · ')}
+              </span>
+              <InlinePending active={isPendingRow(site.id)} />
+              <Button
+                variant="ghost"
+                size="icon"
+                label="Einsatzort wiederherstellen"
+                className="ml-auto text-muted-foreground"
+                disabled={isPendingRow(site.id)}
+                onClick={() => onRestoreSite(site)}
+              >
+                <ArchiveRestore className="size-3.5" />
+              </Button>
+            </li>
           ))}
-        </ul>
-      )}
-      <ArchivedFacts
-        count={inactiveSites.length}
-        pending={inactiveSites.some((site) => isPendingRow(site.id))}
-      >
-        {inactiveSites.map((site) => (
-          <li key={site.id} className="flex items-center gap-1.5">
-            <span className="truncate">
-              {[site.name, formatSiteAddress(site)].filter(Boolean).join(' · ')}
-            </span>
-            <InlinePending active={isPendingRow(site.id)} />
-            <Button
-              variant="ghost"
-              size="icon"
-              label="Einsatzort wiederherstellen"
-              className="ml-auto text-muted-foreground"
-              disabled={isPendingRow(site.id)}
-              onClick={() => onRestoreSite(site)}
-            >
-              <ArchiveRestore className="size-3.5" />
-            </Button>
-          </li>
-        ))}
-      </ArchivedFacts>
+        </ArchivedFacts>
+      </div>
       <ErrorText>{error}</ErrorText>
     </>
   );

@@ -112,7 +112,8 @@ function useRouteProps<Props>(read: () => Props): Props {
 
 const readMaterialLines = () => structuredClone(window.uiContractMaterial.lines);
 const readWorkBlock = () => structuredClone(window.uiContractWorkBlock);
-const readClientRelations = () => structuredClone(window.uiContractClientRelations);
+const readClientRelations = () =>
+  window.uiContractClientRelationsReadFails ? null : structuredClone(window.uiContractClientRelations);
 // Not cloned: a read that returns the same roles keeps their identity, as a
 // refresh with unchanged server props does.
 const readClientSiteRoles = () => window.uiContractClientSiteRoles;
@@ -462,8 +463,7 @@ function ClientRelationsHost(): React.JSX.Element {
   const sections = useClientRelationSections({
     clientId: clientRelationContractId,
     clientAddress: null,
-    contacts: relations.contacts,
-    sites: relations.sites,
+    relations,
     siteRoles,
     equipment: [],
     equipmentLoadFailed: false,
