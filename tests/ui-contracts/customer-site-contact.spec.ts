@@ -86,6 +86,42 @@ for (const width of [375, 1280]) {
   });
 }
 
+test("the customer's own number goes through the same check", async ({ page }) => {
+  await openCommunication(page);
+  await page.getByRole('link', { name: '030 555 0199', exact: true }).click();
+  const guard = page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' });
+  await guard.getByRole('textbox', { name: /Begründung für die Ausnahme/ }).fill('Notdienst');
+  expect(await openedLinks(page)).toEqual([]);
+  await guard.getByRole('button', { name: 'Begründet fortfahren', exact: true }).click();
+  await answerHeldWrite(page, null);
+  await expect(guard).toHaveCount(0);
+  const writes = await page.evaluate(() => JSON.stringify(window.uiContractWrites.calls));
+  expect(writes, 'the exception names the customer, no Ansprechpartner').toContain('"contactId":null');
+  expect(await openedLinks(page)).toEqual(['tel:0305550199']);
+});
+
+test("a middle press on the customer's number is checked too, and the browser's own menu stays", async ({
+  page,
+}) => {
+  await openCommunication(page);
+  const number = page.getByRole('link', { name: '030 555 0199', exact: true });
+  const presses = await page.evaluateHandle(() => {
+    const seen: { button: number; opens: boolean }[] = [];
+    window.addEventListener('auxclick', (event) =>
+      seen.push({ button: event.button, opens: !event.defaultPrevented }),
+    );
+    return seen;
+  });
+  await number.click({ button: 'right' });
+  await number.click({ button: 'middle' });
+  await expect(page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' })).toBeVisible();
+  expect(await presses.jsonValue()).toEqual([
+    { button: 2, opens: true },
+    { button: 1, opens: false },
+  ]);
+  expect(await openedLinks(page)).toEqual([]);
+});
+
 test('a contact whose Vorgaben could not be checked is not opened', async ({ page }) => {
   await openCommunication(page);
   const opener = page.getByRole('button', { name: 'Anna anrufen', exact: true });
@@ -173,6 +209,25 @@ test('a saved Kontaktpräferenz leaves the lost answer of the Kontaktvorgaben a 
   await answerHeldWrite(page, null);
   await expect(settings).toHaveCount(0);
   expect((await sentSaves(page)).map((call) => call?.repeat)).toEqual([false, false, true]);
+});
+
+test('a failed save is a repeat on the next press, because the database may hold it', async ({ page }) => {
+  await openCommunication(page);
+  for (const [opener, title] of [
+    ['Allgemein bearbeiten', 'Allgemeine Kontaktvorgaben'],
+    ['Präferenz', 'Kontaktpräferenz festhalten'],
+  ] as const) {
+    await page.getByRole('main').getByRole('button', { name: opener, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+    await save.click();
+    await answerHeldWrite(page, 'save_failed');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await save.click();
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  }
+  expect((await sentSaves(page)).map((call) => call?.repeat)).toEqual([false, true, false, true]);
 });
 
 /** The values and the repeat mark of each save so far. */

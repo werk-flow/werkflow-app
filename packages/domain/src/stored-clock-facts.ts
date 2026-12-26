@@ -1,10 +1,9 @@
-'use client';
-
-import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { LiveClockState } from './clock-state';
 import type { StoredClockFacts } from './stored-clock';
 
 // The writing half of the stored clock (stored-clock.ts), without Zod: the
-// page that keeps a clock action without signal carries it (unsent-mark.ts).
+// web page that keeps a clock action without signal carries it
+// (lib/field-sync/device/unsent-mark.ts).
 
 /** A break rule as a phone stores it, field by field. */
 function storedBreakPolicy(policy: LiveClockState['breakPolicy']): StoredClockFacts['breakPolicy'] {

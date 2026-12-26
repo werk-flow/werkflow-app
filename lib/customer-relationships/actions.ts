@@ -237,7 +237,7 @@ export async function transitionCustomerFollowUp(
 export async function saveCustomerCommunicationSettings(
   rawClientId: string,
   input: CommunicationSettingsInput,
-  rawRepeat = false,
+  rawRepeat: boolean = false,
 ): Promise<RelationshipActionResult> {
   const target = relationshipTargetSchema.safeParse({ clientId: rawClientId, repeat: rawRepeat });
   const parsed = communicationSettingsInputSchema.safeParse(input);
@@ -275,7 +275,7 @@ export async function saveCustomerCommunicationSettings(
 export async function saveCustomerCommunicationPreference(
   rawClientId: string,
   input: CommunicationPreferenceInput,
-  rawRepeat = false,
+  rawRepeat: boolean = false,
 ): Promise<RelationshipActionResult> {
   const target = relationshipTargetSchema.safeParse({ clientId: rawClientId, repeat: rawRepeat });
   const parsed = communicationPreferenceInputSchema.safeParse(input);
