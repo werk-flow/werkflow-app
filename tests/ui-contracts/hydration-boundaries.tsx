@@ -1,4 +1,4 @@
-import { Suspense, startTransition, use, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, startTransition, use, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
@@ -14,7 +14,7 @@ export type HydrationFixtureName = 'instruction-hydration' | 'auftraege-hydratio
 declare global {
   interface Window {
     /** Applies the page's one change after hydration: a server refresh or an own-action echo. */
-    hydrationContract: { change: () => void };
+    hydrationContract: { change: () => void; clickOnLayout?: HTMLElement };
     /** Root commits counted by the spec's DevTools hook. */
     hydrationCommits: { count: number };
   }
@@ -140,6 +140,8 @@ function AuftraegePage(): React.JSX.Element {
 }
 
 function RequestListPage(): React.JSX.Element {
+  // React has attached the row handlers, but the media query has yet to subscribe.
+  useLayoutEffect(() => window.hydrationContract.clickOnLayout?.click(), []);
   useEffect(() => {
     document.title = 'Anfragen sind bedienbar';
   }, []);
