@@ -38,6 +38,10 @@ export const ownEntryOf = (entryType: OwnEntry['entryType'], timestamp: string):
   pendingCorrection: null,
   inClosedPeriod: false,
   correctionSource: { kind: 'canonical_segment', id: 'b1000000-0000-4000-8000-000000000001', version: '1' },
+  owner: {
+    binding: { userId: ANNA, organizationId: ORGANIZATION, generation: 1, signIn: 1 },
+    employeeRecordId: EMPLOYEE_RECORD,
+  },
   movable: true,
 });
 

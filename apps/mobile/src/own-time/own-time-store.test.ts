@@ -274,3 +274,57 @@ test('an answer to a correction means nothing to the next person', async () => {
   expect(await ownTime.correct(OPERATION, entry, CORRECTION)).toBe('ended');
   expect(ownTime.state().filed).toEqual([]);
 });
+
+test('a late organization choice retires an open correction even after the next history arrives', async () => {
+  const { server, session, ownTime, bindingOf, signIn } = app();
+  await signIn('anna');
+  await ownTime.reload();
+  const original = bindingOf();
+  const choice = Promise.withResolvers<void>();
+  const chosen = choice.promise.then(() => session.choose(original, meOf(ANNA, OTHER_ORGANIZATION)));
+  const entry = ownTime.state().time?.days[1]?.intervals[0]?.end;
+  if (!entry) throw new Error('Missing correction.');
+  expect(ownTime.isCurrent(entry)).toBe(true);
+  choice.resolve();
+  expect(await chosen).toBe(true);
+  expect(ownTime.isCurrent(entry)).toBe(false);
+  server.reply = () => ownTimeAnswer({ organizationId: OTHER_ORGANIZATION });
+  await ownTime.reload();
+  expect(ownTime.state().time).not.toBeNull();
+  expect(ownTime.isCurrent(entry)).toBe(false);
+  const reads = server.asked;
+  server.reply = () => verdict('accepted', 'accepted');
+  expect(await ownTime.correct(OPERATION, entry, CORRECTION)).toBe('ended');
+  expect(server.asked).toBe(reads);
+});
+
+test('a refused source stays unavailable during a delayed or failed reload, until a fresh read', async () => {
+  const { server, ownTime, signIn } = app();
+  await signIn('anna');
+  await ownTime.reload();
+  const activity = ownTime.state().time?.days[1]?.intervals[0];
+  if (!activity?.end) throw new Error('Missing activity.');
+  const reopen = () => {
+    const { time } = ownTime.state();
+    return time && correctionTarget(time, activity.id, 'end');
+  };
+  const old = Promise.withResolvers<Reply>();
+  server.reply = () => old.promise;
+  const previous = ownTime.reload();
+  server.reply = () => verdict('conflict', 'version_conflict');
+  expect(await ownTime.correct(OPERATION, activity.end, CORRECTION)).toBe('changed');
+  old.resolve(ownTimeAnswer());
+  await previous;
+  const delayed = Promise.withResolvers<Reply>();
+  server.reply = () => delayed.promise;
+  const read = ownTime.reload();
+  expect(reopen()).toBeNull();
+  delayed.resolve('offline');
+  await read;
+  expect(ownTime.state().noAnswer).toBe('offline');
+  expect(ownTime.state().time?.days).toHaveLength(2);
+  expect(reopen()).toBeNull();
+  server.reply = () => ownTimeAnswer();
+  await ownTime.reload();
+  expect(reopen()?.entry.id).toBe('b');
+});

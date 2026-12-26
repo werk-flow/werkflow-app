@@ -65,8 +65,11 @@ export function useCorrectionForm({
     setBusy(true);
     factId.current ??= createId();
     const result = await send(operationId, { ...checked.correction, factId: factId.current });
-    running.current = false;
-    setBusy(false);
+    // The form may still be mounted behind the clock sheet when the request succeeds.
+    if (result !== 'filed') {
+      running.current = false;
+      setBusy(false);
+    }
     if (result === 'ended') return;
     announce(result === 'filed' ? CORRECTION_FILED : CORRECTION_FAILURES[result]);
     if (result === 'filed') leave();

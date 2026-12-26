@@ -93,6 +93,7 @@ export const {
   reload: reloadOwnTime,
   refresh: refreshOwnTime,
   show: showOwnTime,
+  isCurrent: isCurrentCorrection,
   correct: correctOwnTime,
 } = ownTime;
 /** Deletes a store nobody can read. The day and the unsent time then read the new one. */

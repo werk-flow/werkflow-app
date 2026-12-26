@@ -110,3 +110,18 @@ test('the single proposed fact gets a new id on edit or re-entry, and keeps it o
   expect(payloads[3]).toEqual(payloads[2]);
   expect(left()).toBe(1);
 });
+
+test('a filed form cannot send again while it waits for the clock sheet to close', async () => {
+  const held = Promise.withResolvers<CorrectionResult>();
+  const { form, sent, left } = drawnOnce(held.promise);
+  form.time.onChange('0730');
+  form.reason.onChange('Früher da');
+  const pending = form.submit();
+  held.resolve('filed');
+  await pending;
+  expect(left()).toBe(1);
+  form.time.onChange('0735');
+  await form.submit();
+  expect(sent).toHaveLength(1);
+  expect(left()).toBe(1);
+});

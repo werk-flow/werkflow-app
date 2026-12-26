@@ -67,23 +67,27 @@ export function createOwnTime({
     else set({ noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
   }
 
+  /** A form belongs to the sign-in and organization in which the person saw the entry. */
+  function isCurrent({ owner }: OwnEntry): boolean {
+    return session.isLive(owner.binding) && owner.employeeRecordId === state.time?.employeeRecordId;
+  }
+
   /** Asks the office to correct `entry`. The person sees at once that it is checked, before the next read says so. */
   async function correct(
     operationId: string,
     entry: OwnEntry,
     correction: Correction,
   ): Promise<CorrectionResult> {
-    const binding = session.binding();
-    const employeeRecordId = state.time?.employeeRecordId;
-    if (!binding || !employeeRecordId || !entry.correctionSource) return 'ended';
+    const { binding, employeeRecordId } = entry.owner;
+    if (!isCurrent(entry) || !employeeRecordId || !entry.correctionSource) return 'ended';
     const payload = correctionPayload(entry, employeeRecordId, correction);
     const result = await sendCorrection(client, binding, operationId, payload);
-    if (!session.isLive(binding)) return 'ended';
-    if (result === 'filed') {
-      // An answer asked for before the request would not know of it.
-      latest += 1;
-      set({ filed: [...state.filed, entry.correctionSource] });
-    }
+    const { time } = state;
+    if (!time || !isCurrent(entry)) return 'ended';
+    // A read started before this answer cannot clear a pending request or revive a rejected source.
+    if (result === 'filed' || result === 'changed') latest += 1;
+    if (result === 'filed') set({ filed: [...state.filed, entry.correctionSource] });
+    if (result === 'changed') set({ time: { ...time, stale: [...time.stale, entry.correctionSource] } });
     return result;
   }
 
@@ -131,6 +135,7 @@ export function createOwnTime({
     reload: load,
     /** Asks for the person and then for their own time, as a pull does. Ends once both answered. */
     refresh: (): Promise<void> => client.checkAccess().then(() => asked),
+    isCurrent,
     correct,
   };
 }

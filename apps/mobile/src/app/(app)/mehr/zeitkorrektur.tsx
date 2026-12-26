@@ -1,8 +1,8 @@
 import { formatBerlin } from '@werkflow/copy/berlin-labels';
 import { TIME_ACTIVITY_LABELS } from '@werkflow/copy/clock-actions';
 import { randomUUID } from 'expo-crypto';
-import { Redirect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { AccessibilityInfo, Keyboard, StyleSheet, View } from 'react-native';
 import { useCorrectionForm } from '@/components/own-time/correction-form';
 import { Button } from '@/components/ui/button';
@@ -22,11 +22,9 @@ import {
   recordedTime,
 } from '@/own-time-messages';
 import { correctionTarget, type CorrectionTarget } from '@/own-time/own-time';
-import { correctOwnTime, useOwnTime } from '@/session/phone-session';
+import { correctOwnTime, isCurrentCorrection, useOwnTime } from '@/session/phone-session';
 
-function CorrectionForm({ activity, edge, entry }: CorrectionTarget) {
-  const navigation = useNavigation();
-  const router = useRouter();
+function CorrectionForm({ activity, edge, entry, leave }: CorrectionTarget & { leave: () => void }) {
   const { recorded, day, stepDay, time, reason, busy, failure, submit } = useCorrectionForm({
     entry,
     createId: randomUUID,
@@ -36,8 +34,7 @@ function CorrectionForm({ activity, edge, entry }: CorrectionTarget) {
       return correctOwnTime(operationId, entry, correction);
     },
     announce: AccessibilityInfo.announceForAccessibility,
-    // The person may have gone back already while the server was asked.
-    leave: () => navigation.isFocused() && navigation.goBack(),
+    leave,
   });
   return (
     <Screen testID="screen-zeitkorrektur">
@@ -51,13 +48,7 @@ function CorrectionForm({ activity, edge, entry }: CorrectionTarget) {
         <TextField label={CORRECTION_TIME} kind="time" initial={recorded.time} {...time} />
         <TextField label={CORRECTION_REASON} kind="reason" {...reason} />
         {failure && <Text tone="danger">{CORRECTION_FAILURES[failure]}</Text>}
-        {failure === 'changed' && (
-          <Button
-            variant="outline"
-            label={CORRECTION_RELOAD}
-            onPress={() => router.dismissTo('/mehr/zeiteintraege')}
-          />
-        )}
+        {failure === 'changed' && <Button variant="outline" label={CORRECTION_RELOAD} onPress={leave} />}
         <Button label={CORRECTION_SEND} busy={busy} onPress={() => void submit()} />
       </View>
     </Screen>
@@ -69,8 +60,16 @@ export default function ZeitkorrekturScreen() {
   const { activity, edge } = useLocalSearchParams<{ activity: string; edge: string }>();
   const { time, filed } = useOwnTime();
   // As the person saw it when they opened the form: a newer read may name the entry anew.
-  const [target] = useState(() => time && correctionTarget(time, activity, edge, filed));
-  return target ? <CorrectionForm {...target} /> : <Redirect href="/mehr/zeiteintraege" />;
+  const [target, setTarget] = useState(() => time && correctionTarget(time, activity, edge, filed));
+  const router = useRouter();
+  const closed = !target || !isCurrentCorrection(target.entry);
+  // A successful submission behind the clock closes when this route regains focus.
+  useFocusEffect(
+    useCallback(() => {
+      if (closed) router.dismissTo('/mehr/zeiteintraege');
+    }, [closed, router]),
+  );
+  return closed ? null : <CorrectionForm {...target} leave={() => setTarget(null)} />;
 }
 
 const styles = StyleSheet.create({

@@ -54,6 +54,8 @@ type OwnTimeAnswer = z.infer<typeof answerSchema>;
 
 export type OwnEntry = RecordedTimeEntry &
   OwnTimeAnswer['entries'][number] & {
+    /** The sign-in, organization and employee record of the read that supplied this entry. */
+    owner: { binding: Binding; employeeRecordId: string | null };
     /** A boundary that a correction can move, with no known closed day in its source. */
     movable: boolean;
   };
@@ -63,6 +65,8 @@ export type OwnTimeAccount = OwnTimeAnswer['timeAccount'];
 /** A person's own days with their activities, as the web's Verlauf shows them, and their Zeitkonto. */
 export type OwnTimeView = OwnTimeRange & {
   today: string;
+  /** A rejected source cannot open a new form before the next successful read. */
+  stale: readonly CorrectionSource[];
   days: RecordedDay<OwnEntry>[];
   /** The jobs the activities name. One the person may not read is missing. */
   jobs: OwnTimeAnswer['jobs'];
@@ -79,6 +83,9 @@ export const ownTimeRange = (today: string): OwnTimeRange => ({
 
 // The whole source shares its closed periods and pending review, even when a fact moves on its own.
 const sourceKey = ({ kind, id }: CorrectionSource): string => JSON.stringify([kind, id]);
+
+const includesSource = (sources: readonly CorrectionSource[], sought: CorrectionSource | null): boolean =>
+  !!sought && sources.some((source) => sourceKey(source) === sourceKey(sought));
 
 /** The own time of the person of `binding`. */
 export async function readOwnTime(
@@ -122,7 +129,8 @@ export async function readOwnTime(
       } else if (at === Date.parse(first.timestamp) || at === end) movable.add(fact);
     }
   }
-  const own = sorted.map((entry): OwnEntry => ({ ...entry, movable: movable.has(entry) }));
+  const owner = { binding, employeeRecordId };
+  const own = sorted.map((entry): OwnEntry => ({ ...entry, owner, movable: movable.has(entry) }));
   // What runs today is the server's to say: this phone's clock may be wrong.
   return {
     kind: 'ok',
@@ -130,6 +138,7 @@ export async function readOwnTime(
       from,
       to,
       today: formatBerlinLocalDate(confirmedAt),
+      stale: [],
       days: activityDays(own, new Date(confirmedAt)),
       jobs,
       account: timeAccount,
@@ -154,10 +163,7 @@ export function reviewOf(
   const { pendingCorrection, inClosedPeriod, status, isManual } = stateEntry(activity);
   if (
     pendingCorrection ||
-    edgesOf(activity).some(
-      ({ correctionSource }) =>
-        correctionSource && filed.some((source) => sourceKey(source) === sourceKey(correctionSource)),
-    )
+    edgesOf(activity).some(({ correctionSource }) => includesSource(filed, correctionSource))
   )
     return 'in_review';
   const counts = status === 'approved' || (status === 'pending' && isManual);
@@ -165,11 +171,17 @@ export function reviewOf(
 }
 
 /** The recorded times of an activity that a correction can move: its start, its end, both or none. */
-export function correctableEdges(activity: OwnActivity, { employeeRecordId }: OwnTimeView): OwnEntry[] {
+export function correctableEdges(
+  activity: OwnActivity,
+  { employeeRecordId, stale }: OwnTimeView,
+): OwnEntry[] {
   const edges = edgesOf(activity);
   if (!employeeRecordId || stateEntry(activity).status !== 'approved') return [];
   if (edges.some((edge) => edge.pendingCorrection)) return [];
-  return edges.filter((edge) => edge.status === 'approved' && edge.movable);
+  return edges.filter(
+    ({ status, movable, correctionSource }) =>
+      status === 'approved' && movable && !includesSource(stale, correctionSource),
+  );
 }
 
 /** What a correction moves: `entry`, an edge of `activity`. */
