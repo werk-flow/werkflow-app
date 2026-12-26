@@ -27,6 +27,25 @@ describe('app variants', () => {
     expect(new URL(APP_VARIANTS.test.backendUrl).hostname).toBe('localhost');
   });
 
+  test('each build selects its own launcher art in colour and under an Android tint', () => {
+    const before = process.env.APP_VARIANT;
+    try {
+      for (const variant of Object.keys(APP_VARIANTS)) {
+        process.env.APP_VARIANT = variant;
+        const config = appConfig({ config: {} });
+        const path = `./assets/launch/${variant}`;
+        expect(config.icon).toBe(`${path}.png`);
+        expect(config.android?.adaptiveIcon).toMatchObject({
+          foregroundImage: `${path}-foreground.png`,
+          monochromeImage: `${path}-monochrome.png`,
+        });
+      }
+    } finally {
+      if (before === undefined) delete process.env.APP_VARIANT;
+      else process.env.APP_VARIANT = before;
+    }
+  });
+
   test('a build on the manifest of the test app takes its permission to talk without TLS away', () => {
     for (const variant of ['development', 'staging', 'production'] as const) {
       const application = { $: { 'android:name': '.MainApplication' } };
