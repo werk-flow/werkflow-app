@@ -11,6 +11,7 @@ type Read =
   | 'due'
   | 'expired'
   | 'sent'
+  | 'checked'
   | 'asked'
   | 'asked-one-photo'
   | 'asked-photos'
@@ -87,6 +88,37 @@ for (const width of [375, 1280])
     await page.keyboard.press('Escape');
     await expect(viewer).toHaveCount(0);
     await expect(photo).toBeFocused();
+  });
+
+for (const width of [375, 1280])
+  test(`photo values stay plain text inside their own tile at ${width}px`, async ({ page }) => {
+    await open(page, 'checked', width);
+    const photos = page.getByRole('region', { name: 'Fotos', exact: true });
+    await expect(
+      photos.getByText('Die KI kann sich beim Prüfen der Fotos und beim Ablesen der Angaben irren.'),
+    ).toBeVisible();
+    const tile = (name: string) =>
+      photos.getByRole('listitem').filter({ has: page.getByRole('img', { name }) });
+    const plate = tile('Typenschild');
+    await expect(plate.locator('dt')).toHaveText(['Hersteller', 'Modell', 'Baujahr']);
+    await expect(plate.locator('dd')).toHaveText([
+      '<b>https://beispiel.test</b>',
+      'MW320PlusX'.repeat(6),
+      '2019',
+    ]);
+    await expect(photos.getByRole('link')).toHaveCount(0);
+    const display = tile('Anzeige oder nasse Stelle');
+    await expect(display.locator('dt')).toHaveText('Angezeigter Code');
+    await expect(display.locator('dd')).toHaveText('F.28');
+    if (width === 375)
+      expect(await plate.evaluate((node) => node.getBoundingClientRect().top)).toBe(
+        await display.evaluate((node) => node.getBoundingClientRect().top),
+      );
+    for (const photo of [plate, display]) {
+      await expect(photo.locator('dl')).toBeVisible();
+      expect(await photo.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 
 test('a photo that failed says so in its place, and the next try shows it', async ({ page }) => {
