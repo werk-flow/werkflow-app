@@ -53,9 +53,11 @@ function activity(
 const entriesOf = (today: string, jobs: readonly string[]): Entry[] => {
   const [first = null, second = null] = jobs;
   const day = (back: number): string => addLocalDays(today, -back);
-  const lastOfClosedMonth = addLocalDays(`${today.slice(0, 7)}-01`, -1);
+  const lastOfClosedMonth = month(today, 1).endDate;
   return [
-    ...activity(lastOfClosedMonth, ['07:30', '15:45'], { inClosedPeriod: true }),
+    ...activity(lastOfClosedMonth < day(3) ? lastOfClosedMonth : day(4), ['07:30', '15:45'], {
+      inClosedPeriod: true,
+    }),
     ...activity(day(3), ['07:05']),
     ...activity(day(2), ['08:00', '12:00'], { status: 'pending', isManual: true }),
     ...activity(day(2), ['13:00', '14:00'], { status: 'rejected', isManual: true }),

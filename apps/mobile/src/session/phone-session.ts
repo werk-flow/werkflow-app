@@ -47,7 +47,13 @@ const client = createFieldSyncClient({
 });
 const day = createDay({ session, request: client.request, store: dayStore });
 const ownTime = createOwnTime({ session, client });
-const outbox = createOutbox({ session, client, store: outboxStore, createId: randomUUID });
+const outbox = createOutbox({
+  session,
+  client,
+  onRecorded: ownTime.recorded,
+  store: outboxStore,
+  createId: randomUUID,
+});
 const unsentTime = createUnsentTime({
   session,
   store: outboxStore,

@@ -1,7 +1,7 @@
 import { ownTimeSchema, type OwnTimeRange } from '@werkflow/contracts/own-time';
 import { z } from '@werkflow/contracts/zod';
 import { activityDays, type RecordedDay } from '@werkflow/domain/activity-days';
-import { intervalAnchor, type RecordedInterval } from '@werkflow/domain/activity-intervals';
+import { intervalActionEntry, type RecordedInterval } from '@werkflow/domain/activity-intervals';
 import { addLocalDays, getLocalDayStart } from '@werkflow/domain/berlin';
 import { sortTimeEntries, type RecordedTimeEntry } from '@werkflow/domain/time-entries';
 import type { Answer, createFieldSyncClient } from '@/api/field-sync-client';
@@ -122,15 +122,8 @@ export async function readOwnTime(
 
 const edgesOf = ({ start, end }: OwnActivity): OwnEntry[] => [start, end].filter((edge) => edge !== null);
 
-/** The entry an activity's state is read from, as in the web's Verlauf (components/zeiterfassung/entry-history-activities.tsx). */
-function stateEntry(activity: OwnActivity): OwnEntry {
-  const edges = edgesOf(activity);
-  return (
-    edges.find((edge) => edge.pendingCorrection) ??
-    edges.find((edge) => edge.status === 'pending' && edge.isManual) ??
-    intervalAnchor(activity)
-  );
-}
+const stateEntry = (activity: OwnActivity): OwnEntry =>
+  intervalActionEntry(activity, (edge) => Boolean(edge.pendingCorrection));
 
 /**
  * Whether the office checks a correction of the activity, or its closed month allows none; null when neither

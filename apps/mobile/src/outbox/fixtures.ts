@@ -7,6 +7,7 @@ import { WORKING } from '@werkflow/domain/fixtures/clock-state';
 import { createFieldSyncClient } from '../api/field-sync-client';
 import { createClock } from '../clock/clock';
 import { ownClockAnswer } from '../clock/fixtures';
+import { createOwnTime } from '../own-time/own-time-store';
 import {
   ANNA,
   BEN,
@@ -92,6 +93,7 @@ export function app(phone = newPhone()) {
     phoneAhead: number;
     sent: Sent[];
     asked: number;
+    history: () => Response | Promise<Response>;
     clocksRead: number;
   } = {
     reply: (_, count) => accepted(3 + count),
@@ -100,6 +102,9 @@ export function app(phone = newPhone()) {
     phoneAhead: 0,
     sent: [],
     asked: 0,
+    history: () => {
+      throw new Error('No history expected.');
+    },
     clocksRead: 0,
   };
   const answers: Parameters<typeof scriptedAuth>[0] = {
@@ -125,6 +130,7 @@ export function app(phone = newPhone()) {
       server.asked += 1;
       return server.me(bearer, organization);
     }
+    if (String(input).includes('/v1/time?')) return server.history();
     if (String(input).endsWith('/v1/clock')) {
       server.clocksRead += 1;
       const reply = await server.clock(bearer, organization);
@@ -164,7 +170,14 @@ export function app(phone = newPhone()) {
     },
     onOffline: () => clockOfPhone.reached(false),
   });
-  const outbox = createOutbox({ session, client, store, createId: () => crypto.randomUUID() });
+  const ownTime = createOwnTime({ session, client });
+  const outbox = createOutbox({
+    session,
+    client,
+    onRecorded: ownTime.recorded,
+    store,
+    createId: () => crypto.randomUUID(),
+  });
   const unsent = createUnsentTime({
     session,
     store,
@@ -211,6 +224,7 @@ export function app(phone = newPhone()) {
     client,
     outbox,
     leaving,
+    ownTime,
     unsent,
     clock: clockOfPhone,
     signIn,

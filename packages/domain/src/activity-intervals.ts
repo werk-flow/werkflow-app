@@ -141,6 +141,22 @@ export function intervalAnchor<Entry extends RecordedTimeEntry>(interval: Record
 }
 
 /**
+ * The entry a history row acts on: a correction in review, then a pending manual entry, then the anchor.
+ * The web knows the correction by its request id and the phone by the request itself.
+ */
+export function intervalActionEntry<Entry extends RecordedTimeEntry & { isManual: boolean }>(
+  interval: RecordedInterval<Entry>,
+  inReview: (entry: Entry) => boolean,
+): Entry {
+  const edges = [interval.start, interval.end].filter((edge) => edge !== null);
+  return (
+    edges.find(inReview) ??
+    edges.find((edge) => edge.status === 'pending' && edge.isManual) ??
+    intervalAnchor(interval)
+  );
+}
+
+/**
  * Each person's entries as activity intervals in time order. Approved and
  * pending entries pair together, as they count; rejected entries and pending
  * deletions each pair among themselves, so they never close counted time.
