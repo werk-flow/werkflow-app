@@ -82,6 +82,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'personnel-lifecycle',
       'organization',
       'organization-',
+      'personnel-settings',
     ],
     ['personnel', 'standalone'],
   ],

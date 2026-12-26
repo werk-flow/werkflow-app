@@ -557,7 +557,7 @@ export const DIALOG_INVENTORY = {
   'components/settings/settings-frame.tsx#AreaPicker|{ariaLabel}': {
     audits: [{ route: '/einstellungen/profil', role: 'admin', opener: 'settings.areas' }],
   },
-  'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings|Onboardingvorlage veröffentlichen':
+  'components/settings/personnel-onboarding-template-settings.tsx#OnboardingTemplateDialog|Onboardingvorlage veröffentlichen':
     {
       audits: [
         { route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.onboarding-template' },
@@ -571,11 +571,11 @@ export const DIALOG_INVENTORY = {
   'components/settings/profile-avatar-section.tsx#ProfileAvatarSection|Profilbild anpassen': {
     audits: [{ route: '/einstellungen/profil', role: 'admin', opener: 'settings.avatar' }],
   },
-  'components/settings/responsibility-delegation-dialog.tsx#DelegationDialog|Vertretung für {RESPONSIBILITY_LABELS[responsibility]}':
+  'components/settings/responsibility-delegation-dialog.tsx#DelegationDialog|{`Vertretung für ${RESPONSIBILITY_LABELS[responsibility]}`}':
     {
       audits: [{ route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.delegation' }],
     },
-  'components/settings/responsibility-settings.tsx#ConfigurationDialog|{RESPONSIBILITY_LABELS[responsibility]} ändern':
+  'components/settings/responsibility-configuration-dialog.tsx#ConfigurationDialog|{`${RESPONSIBILITY_LABELS[responsibility]} ändern`}':
     {
       audits: [{ route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.responsibility' }],
     },
