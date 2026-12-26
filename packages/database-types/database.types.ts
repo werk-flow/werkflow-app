@@ -28286,7 +28286,12 @@ export type Database = {
         Returns: number;
       };
       save_accounting_numbers: {
-        Args: { p_actor_id: string; p_attempt_key: string; p_numbers: Json; p_organization_id: string };
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_numbers: Json;
+          p_organization_id: string;
+        };
         Returns: Json;
       };
       save_accounting_partner_account: {
@@ -28701,7 +28706,12 @@ export type Database = {
         Returns: string;
       };
       search_accounting_customers: {
-        Args: { p_actor_id: string; p_limit?: number; p_organization_id: string; p_search?: string };
+        Args: {
+          p_actor_id: string;
+          p_limit?: number;
+          p_organization_id: string;
+          p_search?: string;
+        };
         Returns: Json;
       };
       search_clock_job_options: {
