@@ -296,6 +296,22 @@ switch (process.argv[2] ?? '') {
     await checkDefectAndChange();
     break;
   }
+  case 'legacy': {
+    const older = { ...action, id: '3', created_at: capturedAt, action_type: 'customer_acknowledged' };
+    const latest = {
+      ...action,
+      id: '2',
+      created_at: '2026-12-10T12:10:00.000Z',
+      action_type: 'customer_reserved',
+    };
+    world.tables.work_artifact_actions = [
+      older,
+      { ...latest, id: '1', action_type: 'customer_refused' },
+      latest,
+    ];
+    assert.deepEqual(await read(), { status: 200, body: { ...expected, decision: 'customer_reserved' } });
+    break;
+  }
   case 'visibility':
     revision.visibility = 'internal_only';
     assert.deepEqual(await read(), forbidden, 'hidden coworker draft');

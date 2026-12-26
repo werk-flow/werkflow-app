@@ -196,6 +196,10 @@ export async function readFieldArtifact(
       .eq('artifact_id', artifactId)
       .eq('revision_id', revisionId)
       .in('action_type', CUSTOMER_DECISION_TYPES)
+      // Older revisions can hold several decisions. The web detail shows the newest.
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(1)
       .maybeSingle(),
     readSharedEvidence(admin, context, revisionId),
   ]);

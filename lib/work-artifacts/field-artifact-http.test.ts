@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 test.each([
   ['content', 'returns only current customer content, shared evidence and the decision for that revision'],
+  ['legacy', 'returns the latest decision when a revision predates the duplicate guard'],
   ['visibility', 'hides internal drafts and reports voiding only for visible revisions'],
   ['scope', 'refuses foreign, missing, wrong-job and project records identically'],
   ['access', 'rechecks identity, membership and assignment for every role on every call'],
