@@ -41,7 +41,8 @@ alter table public.photo_case_files enable row level security;
 revoke all on public.photo_case_files from public, anon, authenticated, service_role;
 grant select, insert, update, delete on public.photo_case_files to service_role;
 
--- A removal can arrive before registration. Keep its id off the case row that the office and the export read.
+-- Photos the customer removed or replaced. A removal can arrive before registration.
+-- Keep the ids off the case row that the office and the export read.
 create table app_private.photo_case_removals (
   case_id uuid not null,
   organization_id uuid not null,
@@ -116,7 +117,8 @@ revoke all on function public.reserve_photo_case_file(uuid, text, uuid, text[]) 
 grant execute on function public.reserve_photo_case_file(uuid, text, uuid, text[]) to service_role;
 
 -- Records a photo the server checked and stored under its key. It takes the place of an earlier one of the same
--- motif; a repeat finds its own row and changes nothing.
+-- motif, which then counts as removed, so its own late repeat cannot bring it back. A repeat finds its own row and
+-- changes nothing.
 -- Refusals: photo_link_invalid, photo_case_received, photo_missing.
 create function public.store_photo_case_file(
   p_organization_id uuid,
@@ -140,9 +142,14 @@ begin
     select 1 from public.photo_case_files file
     where file.organization_id = p_organization_id and file.case_id = v_case.id and file.id = p_file_id
   ) then return; end if;
-  delete from public.photo_case_files file
-  where file.organization_id = p_organization_id and file.case_id = v_case.id
-    and file.topic = p_topic and file.slot = p_slot;
+  with replaced as (
+    delete from public.photo_case_files file
+    where file.organization_id = p_organization_id and file.case_id = v_case.id
+      and file.topic = p_topic and file.slot = p_slot
+    returning file.case_id, file.organization_id, file.id
+  )
+  insert into app_private.photo_case_removals (case_id, organization_id, file_id)
+  select replaced.case_id, replaced.organization_id, replaced.id from replaced;
   insert into public.photo_case_files (
     id, organization_id, case_id, topic, slot, title, storage_path, size_bytes
   ) values (p_file_id, p_organization_id, v_case.id, p_topic, p_slot, p_title, p_storage_path, p_size_bytes);

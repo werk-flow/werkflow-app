@@ -405,6 +405,11 @@ begin
     or not pg_temp.is_queued(pg_temp.photo_path('12770000-0000-4000-8000-000000000001')) then
     raise exception 'a new photo did not take the place of the earlier one: %', pg_temp.photos();
   end if;
+  perform pg_temp.expect_refusal('a late repeat of a replaced photo',
+    $sql$select pg_temp.store_photo('12770000-0000-4000-8000-000000000001', 'typenschild')$sql$, 'photo_missing');
+  if pg_temp.photos() is distinct from '{"heizung typenschild": "3"}'::jsonb then
+    raise exception 'a late repeat brought back the replaced photo: %', pg_temp.photos();
+  end if;
   for v_press in 1..2 loop
     perform public.remove_photo_case_file('12760000-0000-4000-8000-000000000010', pg_temp.hash('kunde'),
       '12770000-0000-4000-8000-000000000003');
