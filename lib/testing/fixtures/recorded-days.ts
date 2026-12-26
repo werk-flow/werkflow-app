@@ -12,6 +12,8 @@ import {
   recordedAfterOpenFact,
   replacedSegmentIds,
 } from '@/lib/time-corrections/projection';
+import { correctionSource } from '@/lib/time-corrections/entry-source';
+import { breakThatEnds } from '@/lib/time-corrections/shift-end';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import {
   correctionTimelineWindow,
@@ -37,7 +39,7 @@ import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 const ORGANIZATION = 'org';
 
 /** One activity of a shift and the instant it runs until; null while it runs. */
-export type Piece = { kind: 'work' | 'break'; until: number | null };
+export type Piece = { kind: 'work' | 'break'; until: number | null; jobId?: string };
 
 export type RecordedTime = {
   entries: TimeEntry[];
@@ -49,9 +51,9 @@ export type RecordedTime = {
 
 const segmentsOf = (id: string, start: number, pieces: readonly Piece[]): TimeSegmentFact[] => {
   let from = start;
-  return pieces.map(({ kind, until }, index) => {
+  return pieces.map(({ kind, until, jobId }, index) => {
     const segment: TimeSegmentFact = {
-      ...createActivitySelection(kind),
+      ...createActivitySelection(kind, jobId),
       id: `${id}-${index}`,
       sessionId: id,
       organizationId: ORGANIZATION,
@@ -181,13 +183,22 @@ function mergedSnapshot(
   proposed: TimeCorrectionSnapshot,
   factId: string | undefined,
   newFactIdPrefix: string,
+  end: string | null,
 ): TimeCorrectionSnapshot | null {
   if (factId === undefined && kind !== 'split') return mergeCorrectionProposal(kind, before, proposed);
   const change =
     factId === undefined
-      ? splitSource(before, proposed)
-      : mergeApplicationCorrection({ kind, before, proposed, factId, newFactIdPrefix });
+      ? splitSource(before, proposed, end, newFactIdPrefix)
+      : mergeApplicationCorrection({ kind, before, proposed, factId, newFactIdPrefix, end });
   return change.success ? change.snapshot : null;
+}
+
+/** Where a break beside a source ends its last activity, as the submission reads it (`readEndAtBreak`). */
+function endAtBreak(time: RecordedTime, sourceId: string | undefined): string | null {
+  const all = storedEntries(clockedOut(time)).filter(({ status }) => status === 'approved');
+  const last = all.findLast((entry) => correctionSource(entry)?.id === sourceId);
+  const entries = all.filter(({ userId }) => userId === last?.userId);
+  return (last && breakThatEnds(entries, last)?.timestamp) ?? null;
 }
 
 let candidates = 0;
@@ -213,6 +224,7 @@ function requestOf(
       appliedBy: 'office',
       sourceFingerprint: 'version',
       sources,
+      before: snapshot(before),
       // The ids stay as the submission stores them: the check knows the added midnights by theirs.
       snapshot: snapshot(splitCorrectionFactsAtMidnight(facts)),
     },
@@ -237,6 +249,7 @@ export function candidateFor(time: RecordedTime, correction: Correction): Candid
     snapshot(correction.proposed ?? []),
     source.factId,
     applicationId,
+    endAtBreak(time, source.sources[0]?.id),
   );
   return merged && requestOf(applicationId, source, merged);
 }
