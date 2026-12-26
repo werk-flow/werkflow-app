@@ -393,10 +393,10 @@ assert.deepEqual(
   'a cancellation without the exception flag is never a move target',
 );
 
-for (const until of ['2101-08-30', null]) {
+for (const until of ['2101-08-15', null]) {
   const bimonthly = seed(
     Array.from({ length: 10 }, (_, index) => addLocalMonthsClamped('2099-08-15', 2 * index)),
-    { ...fifteenth, recurrence_interval: 2, until_local_date: until },
+    { ...fifteenth, recurrence_interval: 2, occurrence_count: until ? null : 11, until_local_date: until },
   );
   const moved = await move(bimonthly, { plannedDate: '2099-08-31' });
   assert.equal(moved.at(-1), '2101-02-28T08:00');

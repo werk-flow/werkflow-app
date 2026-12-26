@@ -189,10 +189,10 @@ export async function loadRescheduleSeries(
       LIST_ROW_CAP,
     ),
   ]);
-  if (!result.success) return result;
   if (lineageError) {
     logError('Failed to load the series lineage', lineageError);
     return { success: false as const, error: 'load_failed' };
   }
-  return { ...result, lineageOccurrences: lineageOccurrences ?? [] };
+  if (!result.success) return result;
+  return { ...result, lineageOccurrences };
 }

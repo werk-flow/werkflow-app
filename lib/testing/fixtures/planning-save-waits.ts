@@ -522,7 +522,7 @@ const noStart = withChanged('planning_occurrences', { start_at: null }, ({ id })
 await refused('a foreign visit', () => move(strangers, foreignVisit), 'not_found');
 const unreadable = async (name: string, action: Parameters<typeof refused>[1], ...tables: string[]) => {
   await refused(name, action, 'load_failed', failing(...tables));
-  assert.ok(logged.mock.calls.length, name);
+  assert.equal(new Set(logged.mock.calls.map(([label]) => label)).size, tables.length, name);
 };
 const moveStranger = () => move(strangers);
 const moveSeries = () => reschedule(strangers);
