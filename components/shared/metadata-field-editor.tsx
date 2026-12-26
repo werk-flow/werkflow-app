@@ -6,7 +6,6 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TimeInput } from '@/components/ui/time-input';
 import type { MetadataFieldConfig, MetadataFieldEditorProps } from '@/components/shared/metadata-section';
-import { focusLateArrival } from '@/lib/ui/focus-on-mount';
 import { toLocalDateString } from '@/lib/utils';
 
 /**
@@ -52,7 +51,6 @@ export function MetadataFieldEditor({
     case 'duration':
       return (
         <DurationHoursInput
-          ref={focusLateArrival}
           value={editValue}
           onChange={onEditValueChange}
           placeholder={config.placeholder}

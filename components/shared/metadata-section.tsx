@@ -144,7 +144,12 @@ const fieldControl = (editor: Element | null | undefined): HTMLElement | null =>
   editor?.querySelector<HTMLElement>(':is(input, textarea, button, [tabindex="0"]):not([tabindex="-1"])') ??
   null;
 
-const focusArrivedControl = (editor: Element | null) => focusLateArrival(fieldControl(editor));
+/** The section of the row opened last: several can wait for the one download, and only this one takes the focus. */
+let openedLast: Element | null = null;
+
+function focusArrivedControl(editor: Element | null) {
+  if (openedLast?.contains(editor)) focusLateArrival(fieldControl(editor));
+}
 
 function useEditorFocus() {
   const section = useRef<HTMLDivElement>(null);
@@ -210,7 +215,10 @@ export function MetadataSection({
                 loading={!!loading}
                 downloadsEditor={!editor}
                 isEditable={isEditable}
-                onStartEditing={() => navigation.requestStartEditing(field.label)}
+                onStartEditing={() => {
+                  openedLast = section.current;
+                  navigation.requestStartEditing(field.label);
+                }}
               />
             );
           })}

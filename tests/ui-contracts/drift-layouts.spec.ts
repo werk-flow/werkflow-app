@@ -586,6 +586,22 @@ for (const [field, role] of [
   });
 }
 
+for (const [first, last] of [
+  ['Kolonne', 'Art'],
+  ['Art', 'Kolonne'],
+] as const)
+  test(`of two sections that wait, „${last}“ takes the focus when it opened after „${first}“`, async ({
+    page,
+  }) => {
+    await show(page, 1280, { page: 'record', example: 'card-fields' });
+    await holdFieldEditor(page);
+    for (const field of [first, last])
+      await page.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+    await answerFieldEditor(page, true);
+    const row = page.getByRole('group', { name: last, exact: true });
+    await expect(row.getByRole('combobox')).toBeFocused();
+  });
+
 test('in a card, a failed download focuses its retry', async ({ page }) => {
   await show(page, 1280, { page: 'record', example: 'card-fields' });
   await holdFieldEditor(page);

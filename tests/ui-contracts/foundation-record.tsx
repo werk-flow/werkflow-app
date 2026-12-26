@@ -323,7 +323,10 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
   };
   const edit = { id: 'edit', label: 'Bearbeiten', icon: SquarePen, href: '#notiz' };
   const finish = { id: 'finish', label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) };
-  const facts = <RecordFacts loading={loading} readOnly={noStep} allTypes={example === 'field-types'} />;
+  const card = example === 'card-fields' || example === 'card-own-editor';
+  const facts = (
+    <RecordFacts loading={loading} readOnly={noStep} allTypes={card || example === 'field-types'} />
+  );
   const visits = <Visits loading={loading} />;
   const materials = (
     <Materials loading={loading} {...(noStep && { supplier: 'Heizungsfachhandel Berlin GmbH' })} />
@@ -376,7 +379,6 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
       {loading ? <Skeleton className="h-5 w-2/3" /> : 'Bitte vor dem Termin anrufen.'}
     </>
   );
-  const card = example === 'card-fields' || example === 'card-own-editor';
   const details = card ? <CardFacts bringsEditor={example === 'card-own-editor'} /> : checks;
   const groups = {
     main: [section('details', 'Details', details, checks), section('termin', 'Termin', visits, visits)],
