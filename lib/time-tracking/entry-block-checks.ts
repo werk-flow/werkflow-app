@@ -4,12 +4,17 @@ import { canAdminister } from '@/lib/org/can-administer';
 import type { OrgRole } from '@/lib/roles';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
-import { changeAddsWorkOnStampedTime } from '@/lib/time-corrections/added-overlap-read';
+import { addsWorkOnStampedTime } from '@/lib/time-corrections/added-overlap';
+import { readStampedDays, type StampedDay } from '@/lib/time-corrections/added-overlap-read';
+import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
 import { isSameSourceVersion } from '@/lib/time-corrections/types';
 import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
 import { brokenDayRule, keptEntries, newBreakEntries, type BlockEdit } from './entry-block-rules';
 import { getUserEntriesOnDays, refuseForeignJob } from './entry-edit-checks';
+import { hasOpenSession } from './helpers';
+import type { BreakPolicy } from './settings';
 import { toTimeEntries, type TimeEntry, type TimeValidationActionFailure } from './types';
+import { dayBreakPolicy } from './weekly';
 
 // The checks of saveEntryBlock (entry-block-actions.ts) on the time recorded
 // now; entry-block-rules.ts holds the day rules. The action authorizes the
@@ -61,25 +66,56 @@ export async function readEditedBlock(
   };
 }
 
+/**
+ * Whether a new break lands on a day that counts by the automatic break rule, where a break by hand
+ * is no break. The day is read as the week reads it, with the edit in it.
+ */
+function addsBreakToAutomaticDay(
+  { organizationId, userId }: BlockEdit,
+  days: readonly StampedDay[],
+  after: { saved: readonly TimeEntry[]; newBreaks: readonly TimeEntry[][] },
+  policy: BreakPolicy,
+): boolean {
+  return days.some(({ window, stamped, applications }) => {
+    const { fromMs, toMs } = window;
+    const isOnDay = ({ timestamp }: TimeEntry) =>
+      Date.parse(timestamp) >= fromMs && Date.parse(timestamp) <= toMs;
+    if (!after.newBreaks.flat().some(isOnDay)) return false;
+    const entries = correctedEntriesInWindow(
+      [...after.saved, ...stamped],
+      applications,
+      organizationId,
+      window,
+    ).filter((entry) => entry.userId === userId);
+    return dayBreakPolicy(policy, entries, hasOpenSession(entries)).breakMode === 'automatic';
+  });
+}
+
 /** The rule of a touched day or of a job the edit breaks, or null when it may be written. */
 export async function refuseBlockEdit(
   admin: AdminClient,
   edit: BlockEdit,
   { newBreaks, writtenTimes }: EditedBlock,
-  callerRole: OrgRole,
+  { callerRole, breakPolicy }: { callerRole: OrgRole; breakPolicy: BreakPolicy },
 ): Promise<BlockRefusal | null> {
   const { organizationId, userId } = edit;
   const days = new Map(writtenTimes.map((time) => [formatBerlinLocalDate(time), new Date(time)]));
   // A clock-out at midnight lies on the next day and closes the written one.
-  const dayRows = await getUserEntriesOnDays(
-    admin,
-    userId,
-    organizationId,
-    [...days.values()].flatMap((day) => [day, new Date(getLocalDayEnd(day).getTime() + 1)]),
-  );
+  const [dayRows, stampedDays] = await Promise.all([
+    getUserEntriesOnDays(
+      admin,
+      userId,
+      organizationId,
+      [...days.values()].flatMap((day) => [day, new Date(getLocalDayEnd(day).getTime() + 1)]),
+    ),
+    readStampedDays(admin, { organizationId, userId, days: [...days.values()] }),
+  ]);
   if (!dayRows) return blockRefusal('fetch_failed');
   const recorded = toTimeEntries(dayRows);
   const kept = keptEntries(recorded, edit);
+  const saved = [...kept, ...newBreaks.flat()];
+  if (addsBreakToAutomaticDay(edit, stampedDays, { saved, newBreaks }, breakPolicy))
+    return blockRefusal('break_mode_automatic');
   const rule = brokenDayRule(
     edit,
     new Set(days.keys()),
@@ -88,14 +124,9 @@ export async function refuseBlockEdit(
   );
   if (rule) return { success: false, ...rule };
 
-  const change = {
-    organizationId,
-    userId,
-    days: [...days.values()],
-    before: recorded,
-    after: [...kept, ...newBreaks.flat()],
-  };
-  if (await changeAddsWorkOnStampedTime(admin, change)) return blockRefusal('overlapping_time_block');
+  const change = { organizationId, userId, before: recorded, after: saved, now: Date.now() };
+  if (stampedDays.some((day) => addsWorkOnStampedTime({ ...change, ...day })))
+    return blockRefusal('overlapping_time_block');
 
   for (const jobId of new Set(edit.changes.flatMap((entry) => entry.jobId ?? []))) {
     const jobRefusal = await refuseForeignJob(admin, organizationId, jobId);

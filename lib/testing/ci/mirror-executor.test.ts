@@ -31,7 +31,6 @@ const OUTPUTS: Record<string, string> = {
   full: 'false',
   full_reason: '',
   shards: JSON.stringify(SHARDS),
-  midnight_until: '',
   static: '',
   sql: '',
   selected_lint: 'static:lint',
@@ -46,7 +45,7 @@ const OUTPUTS: Record<string, string> = {
 };
 const PLAN: RunPlan = {
   jobs: ['plan', 'fast', 'sql', 'browser', 'check'],
-  skips: { components: 'None.', invoices: 'None.', android: 'None.', ios: 'None.', midnight: 'None.' },
+  skips: { components: 'None.', invoices: 'None.', android: 'None.', ios: 'None.' },
   shards: SHARDS,
   outputs: OUTPUTS,
 };
