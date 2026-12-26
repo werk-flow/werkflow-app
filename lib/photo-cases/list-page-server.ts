@@ -2,10 +2,14 @@ import 'server-only';
 
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
+import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { z } from '@/lib/zod';
 import type { PhotoCaseListEntry, PhotoCaseListQuery, PhotoCasePage } from './list-page';
 import { isReminderDue, PHOTO_CASE_STAGES, stageColumns, stageDate, type PhotoCaseStage } from './stages';
+
+/** A case with what `photoCaseEntry` needs of its Anfrage. */
+export const PHOTO_CASE_COLUMNS = '*, client_requests(caller_phone)';
 
 /** Where a case stands, as the view gives it. Postgres calls every column of a view nullable. */
 export const photoCaseProgressSchema = z.object({
@@ -24,6 +28,7 @@ export const photoCaseProgressSchema = z.object({
   photos_at: z.string().nullable(),
   checked_at: z.string().nullable(),
   received_at: z.string().nullable(),
+  client_requests: z.object({ caller_phone: z.string().nullable() }).nullable(),
 });
 export type PhotoCaseProgress = z.output<typeof photoCaseProgressSchema>;
 
@@ -47,7 +52,7 @@ async function readStage(admin: AdminClient, organizationId: string, { stage, pa
   const from = (page - 1) * LIST_PAGE_SIZE;
   let customers = admin
     .from('photo_case_progress')
-    .select('*')
+    .select(PHOTO_CASE_COLUMNS)
     .eq('organization_id', organizationId)
     .not(reached, 'is', null);
   for (const column of open) customers = customers.is(column, null);
@@ -79,6 +84,13 @@ export async function countUnsentPhotos(
   return counts;
 }
 
+/** Whom a link goes to: the number the office gave, or else the one the customer left, if it can be reached. */
+function linkPhone(row: PhotoCaseProgress): string | null {
+  const left = row.client_requests?.caller_phone ?? '';
+  const { value, invalid } = PHONE_KIND.normalize(left);
+  return row.customer_phone ?? (value && !invalid ? left : null);
+}
+
 /** A stored case as the office sees it in `stage`. */
 export const photoCaseEntry = (
   row: PhotoCaseProgress,
@@ -88,7 +100,7 @@ export const photoCaseEntry = (
 ): PhotoCaseListEntry => ({
   id: row.id,
   customerName: row.customer_name,
-  customerPhone: row.customer_phone,
+  customerPhone: linkPhone(row),
   stageDate: stageDate(stage, row),
   awaitsCustomer: row.received_at === null,
   reminderDue: isReminderDue(row, readAt),

@@ -71,7 +71,7 @@ export async function seedFurtherRequest(
       asked_by: world.users.buero.id,
       asked_at: asked,
       link_issued_at: asked,
-      ...(input.withdrawn && { ended_at: later }),
+      ...(input.withdrawn && { ended_at: later, withdrawn_at: later }),
       ...(input.answer && { opened_at: later, answered_at: later, answer: input.answer.text }),
     })
     .select('id, photo_cases(request_id)')

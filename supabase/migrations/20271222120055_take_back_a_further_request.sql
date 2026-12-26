@@ -12,6 +12,8 @@
 -- Prevention: Tier 1 (the grants), Tier 2 supabase/tests/photo_case_rounds.sql and
 -- supabase/tests/photo_case_round_concurrency.sql.
 
+-- When the links of a request ended because the office took back what they led to: on the request itself, and on every
+-- unanswered one it had replaced.
 alter table public.photo_case_rounds add column withdrawn_at timestamptz;
 
 -- As in 20271222120054_ask_a_customer_for_what_is_missing.sql. A link of a request that was replaced follows to the
@@ -32,11 +34,10 @@ begin
   end if;
   select round.* into strict v_round from public.photo_case_rounds round
   where round.organization_id = p_case.organization_id and round.case_id = p_case.id and round.id = round_id;
-  if v_round.answered_at is null then
+  if v_round.answered_at is null and v_round.withdrawn_at is null then
     select round.* into strict v_round from public.photo_case_rounds round
     where round.organization_id = p_case.organization_id and round.case_id = p_case.id
-      and round.asked_at >= v_round.asked_at
-    order by round.withdrawn_at nulls last, round.asked_at desc, round.id desc
+    order by round.asked_at desc, round.id desc
     limit 1;
   end if;
   round_id := v_round.id;
@@ -171,8 +172,9 @@ begin
   if v_round.answered_at is not null then raise exception 'photo_case_received'; end if;
   if v_round.withdrawn_at is not null then return; end if;
   if v_round.ended_at is not null then raise exception 'photo_case_changed'; end if;
-  update public.photo_case_rounds round set ended_at = now(), withdrawn_at = now()
-  where round.organization_id = p_organization_id and round.id = p_round_id;
+  update public.photo_case_rounds round set ended_at = coalesce(round.ended_at, now()), withdrawn_at = now()
+  where round.organization_id = p_organization_id and round.case_id = p_case_id
+    and round.answered_at is null and round.withdrawn_at is null;
   delete from public.photo_case_files file
   where file.organization_id = p_organization_id and file.case_id = p_case_id and file.document_id is null;
   perform app_private.note_photo_case_files(p_organization_id, p_case_id);

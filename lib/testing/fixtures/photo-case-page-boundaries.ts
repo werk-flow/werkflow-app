@@ -132,8 +132,19 @@ const world = installActionWorld({
       case_id: SENT_CASE,
       kind: 'link',
       round_id: WAITING,
+      photo_case_rounds: { id: WAITING },
       expires_at: '2026-12-15T08:00:00.000Z',
     },
+    // Neither do the links of a request the customer answered or the office took back, however long they hold.
+    ...['answered_at', 'withdrawn_at'].map((ended) => ({
+      organization_id: ORGANIZATION_A,
+      case_id: SENT_CASE,
+      kind: 'link',
+      round_id: ANSWERED,
+      photo_case_rounds: { id: ANSWERED },
+      [`photo_case_rounds.${ended}`]: ANSWERED_AT,
+      expires_at: '2026-12-31T08:00:00.000Z',
+    })),
   ],
   documents: [
     document(id('31'), null),
@@ -158,6 +169,7 @@ mock.module('@/lib/storage/r2', () => ({
   },
 }));
 const { readPhotoCaseDetail } = await import('@/lib/photo-cases/case-page-server');
+const { readPhotoCasePage } = await import('@/lib/photo-cases/list-page-server');
 signInAs(world, 'buero');
 
 // Before the customer sends, only the stage and a number leave the server.
@@ -247,6 +259,18 @@ progress.open_round_id = ANSWERED;
 const answeredMeanwhile = await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE);
 assert.deepEqual([answeredMeanwhile?.sent?.missing, answeredMeanwhile?.sent?.answers], [null, [answer]]);
 progress.open_round_id = WAITING;
+
+// Its link goes to the number the customer left when the office gave none, unless nobody can be reached at it.
+for (const [office, left, shown] of [
+  [null, '0170 5550109', '0170 5550109'],
+  ['0221 5550100', '0170 5550109', '0221 5550100'],
+  [null, '0', null],
+] as const) {
+  Object.assign(progress, { customer_phone: office, client_requests: { caller_phone: left } });
+  assert.equal((await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE))?.customerPhone, shown);
+  const listed = await readPhotoCasePage(ORGANIZATION_A, { stage: 'gesendet', page: 1 });
+  assert.equal(listed.entries.find(({ id: listedId }) => listedId === SENT_CASE)?.customerPhone, shown);
+}
 
 // A photo whose address fails leaves the rest of the page; any other failed read fails it.
 storageAnswers = false;

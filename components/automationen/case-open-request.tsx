@@ -18,7 +18,10 @@ export const OPEN_REQUEST_FOCUS = 'fall-anforderung';
 
 const requestId = ({ id }: FurtherRequest) => id;
 
-/** The open request, gone at the press that takes it back. A failure brings it back with its message. */
+/**
+ * The open request, gone at the press that takes it back. A failure brings it back with its message. When a refresh
+ * took the request away first, `goneError` still says why it was refused; without a refusal it was taken back.
+ */
 export function useOpenRequest(organizationId: string, caseId: string, missing: FurtherRequest | null) {
   const read = useMemo(() => (missing ? [missing] : []), [missing]);
   const requests = useOptimisticList({
@@ -26,7 +29,7 @@ export function useOpenRequest(organizationId: string, caseId: string, missing: 
     getId: requestId,
     placement: { strategy: 'no-inserts' },
   });
-  const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ id: string; message: string; refused: boolean } | null>(null);
   const { run, isPending } = useServerAction((id: string) => {
     requests.remove(id);
     return withdrawPhotoRequest({ organizationId, caseId, requestId: id });
@@ -35,6 +38,8 @@ export function useOpenRequest(organizationId: string, caseId: string, missing: 
   return {
     missing: shown,
     error: failure && failure.id === shown?.id ? failure.message : null,
+    goneError: failure?.refused && failure.id !== shown?.id ? failure.message : null,
+    dismissFailure: () => setFailure(null),
     withdrawing: isPending,
     withdraw: async ({ id }: FurtherRequest) => {
       setFailure(null);
@@ -44,7 +49,7 @@ export function useOpenRequest(organizationId: string, caseId: string, missing: 
         requests.revert(
           id,
           describeFailure(answer.error, PHOTO_CASE_REFUSALS, PHOTO_REQUEST_WITHDRAW_FAILED),
-          (message) => setFailure({ id, message }),
+          (message) => setFailure({ id, message, refused: Object.hasOwn(PHOTO_CASE_REFUSALS, answer.error) }),
         );
     },
   };

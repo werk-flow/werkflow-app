@@ -10,6 +10,7 @@ import type { RecordGroups } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
+import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { TextLink } from '@/components/ui/text-link';
@@ -236,12 +237,21 @@ function caseSections(
   );
 }
 
-/** Under the header: a saved change on its way back, and a refresh that failed. */
-function CaseFeedback({ settling, refreshFailed }: { settling: boolean; refreshFailed: boolean }) {
+/** Under the header: a saved change on its way back, a refresh that failed, and why a withdrawal was refused. */
+function CaseFeedback({
+  settling,
+  refreshFailed,
+  failure,
+}: {
+  settling: boolean;
+  refreshFailed: boolean;
+  failure: string | null;
+}) {
   const { refresh } = useRouterRefresh();
   return (
     <>
       <InlinePending active={settling} label="Anfrage wird gespeichert" className="mt-2" />
+      <ErrorText className="mt-3">{failure}</ErrorText>
       {refreshFailed && (
         <div className="mt-3">
           <StaleRegion stale onRetry={async () => refresh()}>
@@ -253,11 +263,9 @@ function CaseFeedback({ settling, refreshFailed }: { settling: boolean; refreshF
   );
 }
 
-/** Whom a link goes to: the number the office gave, or else the one the customer left. */
-function linkEntry(data: PhotoCaseDetail): PhotoCaseDetail {
-  const left = data.sent?.request.callerPhone ?? null;
-  return { ...data, customerPhone: data.customerPhone ?? (callHref(left) && left) };
-}
+/** Whether the Anfrage is open: only then the office makes work of it, closes it or asks for more. */
+const isAskable = ({ request }: SentPhotoCase): boolean =>
+  request.status === 'offen' || request.status === 'in_klaerung';
 
 /** The conversion and the closing of the case's Anfrage as its own page has them, the deletion and a further link. */
 function CaseDialogs({
@@ -266,6 +274,7 @@ function CaseDialogs({
   open,
   onOpenChange,
   onSaved,
+  onAsked,
   link,
 }: {
   organizationId: string;
@@ -273,6 +282,7 @@ function CaseDialogs({
   open: CaseDialog | null;
   onOpenChange: (dialog: CaseDialog | null) => void;
   onSaved: () => void;
+  onAsked: () => void;
   link: ReturnType<typeof usePhotoLinkDialog>;
 }) {
   const { sent } = data;
@@ -302,10 +312,12 @@ function CaseDialogs({
           organizationId={organizationId}
           caseId={data.id}
           missing={sent.missing}
+          askable={isAskable(sent)}
           onClose={() => onOpenChange(null)}
           onIssued={(issued) => {
             onOpenChange(null);
-            link.show({ ...linkEntry(data), link: issued });
+            onAsked();
+            link.show({ ...data, link: issued });
           }}
         />
       )}
@@ -347,7 +359,7 @@ function caseNextStep(
   disabled: boolean,
   onOpen: (dialog: CaseDialog) => void,
 ): Extract<RecordGroups, { kind: 'ready' }>['next'] {
-  if (sent.request.status !== 'offen' && sent.request.status !== 'in_klaerung') return caseOutcome(sent);
+  if (!isAskable(sent)) return caseOutcome(sent);
   return {
     title: 'Nächster Schritt: Arbeit planen',
     action: {
@@ -405,7 +417,9 @@ function LoadedCase({
             ? `Abgeschickt am ${formatGermanDate(sent.sentAt)}`
             : `${PHOTO_CASE_STAGE_DATE_WORDS[data.stage]} ${formatGermanDate(data.stageDate)}`,
           address,
-          feedback: <CaseFeedback settling={settling} refreshFailed={refreshFailed} />,
+          feedback: (
+            <CaseFeedback settling={settling} refreshFailed={refreshFailed} failure={request.goneError} />
+          ),
           quick: call
             ? [
                 {
@@ -429,7 +443,7 @@ function LoadedCase({
               ]
             : [],
           ...(next && { next }),
-          ...caseSections(data, request, disabled, () => void link.issueFurther(linkEntry(data))),
+          ...caseSections(data, request, disabled, () => void link.issueFurther(data)),
         }}
       />
       <CaseDialogs
@@ -438,6 +452,7 @@ function LoadedCase({
         open={open}
         onOpenChange={setOpen}
         onSaved={() => void settle(waitForChange)}
+        onAsked={request.dismissFailure}
         link={link}
       />
     </>

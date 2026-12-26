@@ -442,6 +442,7 @@ select pg_temp.expect('the link of the replaced request after', pg_temp.state_of
 select pg_temp.expect_refusal('an answer to the replaced request after the withdrawal',
   $sql$select pg_temp.answer('jan-fuenfter', 'Lüftung', 'Hier')$sql$, 'photo_case_withdrawn');
 select pg_temp.expect('the newest link', pg_temp.state_of('jan-siebter'), 'asked: Keller');
+select pg_temp.expect('a request that was answered before keeps its link''s state', pg_temp.state_of('jan-vierter'), 'received');
 
 -- The deletion names how many answers its caller saw, and takes every round and photo along.
 create function pg_temp.delete_case(p_name text, p_answers integer) returns void language sql as $$

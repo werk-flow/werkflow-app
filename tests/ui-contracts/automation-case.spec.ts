@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { z } from '../../lib/zod';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 
@@ -36,6 +37,8 @@ const pressed = (page: Page, name: string) => page.getByRole('button', { name, e
 const sectionTitles = (page: Page) =>
   page.getByRole('main').getByRole('heading', { level: 2 }).filter({ visible: true }).allTextContents();
 const wantedField = (page: Page) => page.getByRole('textbox', { name: 'Was fehlt noch?' });
+const attemptOf = (write: unknown): string =>
+  z.object({ request: z.object({ attemptKey: z.string() }) }).parse(write).request.attemptKey;
 const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input));
 
 test('an unsent case shows its stage and offers the one link that fits', async ({ page }) => {
@@ -208,7 +211,6 @@ test('the office asks for what is missing, and the customer’s link follows in 
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
   const link = page.getByRole('dialog', { name: 'Link für Erika Beispiel', exact: true });
-  // The office gave no number, so WhatsApp opens at the one the customer left.
   await expect(link.getByRole('link', { name: 'WhatsApp', exact: true })).toHaveAttribute(
     'href',
     /^https:\/\/wa\.me\/491705550109\?/,
@@ -232,10 +234,56 @@ test('a request somebody else asked meanwhile is replaced only once the page sho
   await expect(wantedField(page)).toHaveValue('Heizkörper');
   await pressed(page, 'Link erstellen').click();
   await expectHeldWrite(page, 'further-link', 'further-link');
-  expect(await writes(page)).toMatchObject([
-    { request: { replaces: '12790000-0000-4000-8000-000000000021' } },
-    { request: { replaces: '12790000-0000-4000-8000-000000000022', wanted: 'Heizkörper' } },
-  ]);
+  const [refused, next] = await writes(page);
+  expect(refused).toMatchObject({ request: { replaces: '12790000-0000-4000-8000-000000000021' } });
+  expect(next).toMatchObject({
+    request: {
+      replaces: '12790000-0000-4000-8000-000000000022',
+      wanted: 'Heizkörper',
+      // The refused attempt may name a request that was saved and has ended since: only a new one can be saved.
+      attemptKey: expect.not.stringMatching(attemptOf(refused)),
+    },
+  });
+});
+
+test('an Anfrage somebody else ended leaves the typed text in the dialog and offers no link any more', async ({
+  page,
+}) => {
+  await open(page, 'sent');
+  await pressed(page, 'Noch etwas anfordern').click();
+  const dialog = page.getByRole('dialog', { name: 'Noch etwas anfordern', exact: true });
+  await wantedField(page).fill('Heizkörper');
+  await pressed(page, 'Link erstellen').click();
+  await expectHeldWrite(page, 'further-link');
+  await answerHeldWrite(page, 'photo_case_not_open');
+  await show(page, 'converted');
+  await expect(dialog.getByRole('alert')).toContainText('Diese Anfrage ist nicht mehr offen.');
+  await expect(dialog).toContainText('Heizkörper');
+  await expect(pressed(page, 'Link erstellen')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('a refused withdrawal says why, also when the answer that refused it is on the page first', async ({
+  page,
+}) => {
+  const REFUSAL = 'Der Kunde hat inzwischen alles geschickt.';
+  const FAILED = 'Zurücknehmen hat nicht geklappt.';
+  for (const [error, refused] of [
+    ['photo_case_received', true],
+    // Only the answer was lost: the request is gone, as the office wanted.
+    ['withdraw_failed', false],
+  ] as const) {
+    await open(page, 'asked');
+    await pressed(page, 'Anforderung zurücknehmen').click();
+    await pressed(page, 'Zurücknehmen').click();
+    await expectHeldWrite(page, 'withdraw');
+    await show(page, 'answered');
+    await answerHeldWrite(page, error);
+    await expect(pressed(page, 'Noch etwas anfordern')).toBeEnabled();
+    await expect(textInDom(page, REFUSAL).filter({ visible: true })).toHaveCount(refused ? 1 : 0);
+    await expect(textInDom(page, FAILED)).toHaveCount(0);
+  }
 });
 
 for (const width of [375, 1280])

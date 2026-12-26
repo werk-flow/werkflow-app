@@ -32,6 +32,7 @@ import { PHOTO_TOPIC_LABELS, PHOTO_TOPICS } from './customer-form';
 import { PHOTO_MOTIFS } from './customer-motifs';
 import {
   countUnsentPhotos,
+  PHOTO_CASE_COLUMNS,
   photoCaseEntry,
   photoCaseProgressSchema,
   type PhotoCaseProgress,
@@ -40,17 +41,22 @@ import { PHOTO_READABILITIES } from './photo-check';
 import { stageOf } from './stages';
 
 /**
- * Whether the last link for what is still to be sent ran out: a link of the first round leads to nothing further. The
- * codes end earlier and only lead to a link.
+ * Whether the last link for what is still to be sent ran out. While a request is open, only a link that leads to it
+ * counts: none of the first round, of an answered request or of one the office took back. The codes end earlier and
+ * only lead to a link.
  */
 async function readLinkExpired(admin: AdminClient, row: PhotoCaseProgress, readAt: Date): Promise<boolean> {
   let links = admin
     .from('photo_case_tokens')
-    .select('expires_at')
+    .select('expires_at, photo_case_rounds(id)')
     .eq('organization_id', row.organization_id)
     .eq('case_id', row.id)
     .eq('kind', 'link');
-  if (row.open_round_id) links = links.not('round_id', 'is', null);
+  if (row.open_round_id)
+    links = links
+      .not('photo_case_rounds', 'is', null)
+      .is('photo_case_rounds.answered_at', null)
+      .is('photo_case_rounds.withdrawn_at', null);
   const { data, error } = await links.order('expires_at', { ascending: false }).limit(1);
   if (error) throw new Error('photo_case_link_read_failed');
   return !data.some((link) => Date.parse(link.expires_at) > readAt.getTime());
@@ -265,7 +271,7 @@ export async function readPhotoCaseDetail(
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('photo_case_progress')
-    .select('*')
+    .select(PHOTO_CASE_COLUMNS)
     .eq('organization_id', organizationId)
     .eq('id', caseId)
     .maybeSingle();

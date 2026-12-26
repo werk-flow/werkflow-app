@@ -27,15 +27,8 @@ async function openLink(admin: AdminClient, link: CustomerLink) {
  */
 export async function POST(request: Request): Promise<Response> {
   return handleLinkRequest(request, photoLinkSchema, async (admin, link) => {
-    const { data: opened, error } = await openLink(admin, link);
-    if (error) return refuseCall(error, 'photoOpenRoute: the opening failed');
-    // The customer gets the two lines the office's message already named, never the rest of the profile.
-    const business = await readPhotoLinkSender(admin, { orgId: link.organizationId, isManagerOrAbove: true });
-    if (!business)
-      return refuseCall({ message: 'sender_unavailable' }, 'photoOpenRoute: business read failed');
-    const { state } = opened;
-    if (state === 'received' || state === 'withdrawn') return answerCustomer({ state, business });
-    // After a reload the page ticks these off. It never gets a photo back.
+    // After a reload the page ticks these off. It never gets a photo back. They are read before the opening decides
+    // under its lock: read later, a link the office takes back in between would name photos of the next request.
     const { data: photos, error: photosError } = await admin
       .from('photo_case_files')
       .select('id, topic, slot')
@@ -45,6 +38,14 @@ export async function POST(request: Request): Promise<Response> {
       // Until it is sent a case holds one photo per topic and slot, so the limit never cuts one off.
       .limit(PHOTO_TOPICS.length * PHOTO_SLOTS.length);
     if (photosError) return refuseCall(photosError, 'photoOpenRoute: photo read failed');
+    const { data: opened, error } = await openLink(admin, link);
+    if (error) return refuseCall(error, 'photoOpenRoute: the opening failed');
+    // The customer gets the two lines the office's message already named, never the rest of the profile.
+    const business = await readPhotoLinkSender(admin, { orgId: link.organizationId, isManagerOrAbove: true });
+    if (!business)
+      return refuseCall({ message: 'sender_unavailable' }, 'photoOpenRoute: business read failed');
+    const { state } = opened;
+    if (state === 'received' || state === 'withdrawn') return answerCustomer({ state, business });
     return answerCustomer({
       state,
       business,
