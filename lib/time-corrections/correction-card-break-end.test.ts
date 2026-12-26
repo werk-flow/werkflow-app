@@ -6,6 +6,7 @@ for (const [scenario, rule] of [
   ['split', 'only the final split piece ends at the break'],
   ['moved', 'both sides of the card follow an approved change to the break start'],
   ['running', "a colleague's break ends their work and leaves running work open"],
+  ['refresh', 'recorded time refreshes approvals only when a committed card needs it'],
   ['failure', 'an unreadable source or recorded day fails the approvals list for retry'],
 ] as const) {
   test(rule, () => {

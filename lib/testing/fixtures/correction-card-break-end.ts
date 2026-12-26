@@ -68,7 +68,12 @@ assert.equal(
   'accepted',
 );
 
-if (scenario === 'failure') {
+if (scenario === 'refresh') {
+  const result = await list();
+  assert.ok(result.success);
+  const { checkApprovalRefresh } = await import('./correction-card-refresh');
+  await checkApprovalRefresh(result.requests);
+} else if (scenario === 'failure') {
   for (const table of ['time_correction_request_sources', 'time_segments']) {
     world.failingTables.add(table);
     as('employee');

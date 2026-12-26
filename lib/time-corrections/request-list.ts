@@ -25,6 +25,7 @@ import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
 import { formatBerlinTime } from '@/lib/utils';
 import { snapshotSegments } from './snapshot-segments';
 import {
+  approvalWorkWithoutEnd,
   isTimeCorrectionSnapshot,
   namesAnotherPerson,
   type CorrectionActivity,
@@ -328,19 +329,8 @@ export async function readApprovalBreakEnds(
 ): Promise<Map<TimeCorrectionSnapshot, string>> {
   const ends = new Map<TimeCorrectionSnapshot, string>();
   const open = requests.flatMap((request) => {
-    if (!request.canReview) return [];
-    const fact = request.revision.beforeSnapshot.facts.at(-1);
-    if (
-      !fact ||
-      fact.entryType === 'clock_out' ||
-      fact.entryType === 'break_start' ||
-      fact.userId !== request.subjectUserId ||
-      fact.employeeRecordId !== request.subjectEmployeeRecordId ||
-      !isEffectiveFact(fact, recordByUser)
-    ) {
-      return [];
-    }
-    return [{ request, fact }];
+    const fact = approvalWorkWithoutEnd(request);
+    return fact && isEffectiveFact(fact, recordByUser) ? [{ request, fact }] : [];
   });
   if (!open.length) return ends;
   const requestIds = open.map(({ request }) => request.id);
