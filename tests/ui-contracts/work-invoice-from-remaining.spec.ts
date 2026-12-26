@@ -101,3 +101,24 @@ for (const failure of ['lost', 'unexpected_error', 'save_failed']) {
     expect(secondDraft?.input).toEqual(firstDraft?.input);
   });
 }
+
+test('after its draft opened, a press after Back is a new press with new keys', async ({ page }) => {
+  await openContractFixture(page, 'work-invoice-from-remaining');
+  await button(page).click();
+  await expectOpenWrite(page, 1, 'saveRemainingBillingStep');
+  await answerHeldWrite(page, null);
+  await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
+  await answerHeldWrite(page, null);
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
+  await page.getByRole('button', { name: 'Seite verlassen' }).click();
+  await page.getByRole('button', { name: 'Zurück zur Seite' }).click();
+
+  await button(page).click();
+  await expectOpenWrite(page, 3, 'saveRemainingBillingStep');
+  await answerHeldWrite(page, null);
+  await expectOpenWrite(page, 4, 'createInvoiceDraftFromStep');
+  const keys = (await writes(page)).map(
+    ({ input }) => JSON.stringify(input).match(/"attemptKey":"([^"]+)"/)?.[1],
+  );
+  expect(new Set(keys).size).toBe(4);
+});
