@@ -16,6 +16,7 @@ import {
   brokenClock,
   brokenDayRule,
   keepsOtherWork,
+  preservesOtherTime,
   keptEntries,
   newBreakEntries,
   removesOnlyWholeBreaks,
@@ -125,7 +126,7 @@ export async function refuseBlockEdit(
   { callerRole, breakPolicy }: { callerRole: OrgRole; breakPolicy: BreakPolicy },
 ): Promise<BlockRefusal | null> {
   const { organizationId, userId } = edit;
-  const days = await readTouchedDays(admin, { organizationId, userId }, written);
+  const days = await readTouchedDays(admin, { organizationId, userId }, written, true);
   if (!days) return blockRefusal('fetch_failed');
   const { dates, recorded, stampedDays, entered } = days;
   if (edit.entries.some(({ id }) => entered.isReplaced(id))) return blockRefusal('stale_version');
@@ -151,9 +152,9 @@ export async function refuseBlockEdit(
   if (rule) return { success: false, ...rule };
   // A removed break can stop the work that starts at its end. The sentences of a refused clock are
   // about a deletion, so a save says only that it cannot be.
+  const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
   if (edit.removedIds.length > 0) {
     const ownIds = new Set([...edit.entries, ...newBreaks.flat()].map(({ id }) => id));
-    const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
     if (brokenClock(ownIds, { recorded, kept: saved, shown })) return blockRefusal('invalid_input');
   }
 
@@ -161,7 +162,9 @@ export async function refuseBlockEdit(
     const jobRefusal = await refuseForeignJob(admin, organizationId, jobId);
     if (jobRefusal) return jobRefusal;
   }
-  return null;
+  const before = { week: shown, period: days.period(recorded) };
+  const after = { week: stampedDays.map((day) => timeOnDay(edit, day, saved)), period: days.period(saved) };
+  return preservesOtherTime(edit, before, after, newBreaks) ? null : blockRefusal('validation_failed');
 }
 
 /** The start of the block that the calendar shows with exactly the named entries now, if it still shows one. */

@@ -60,13 +60,21 @@ const NO_CANONICAL_ENTRIES: CanonicalEntries = {
 export async function getCanonicalTimeEntries(
   params: CanonicalEntryParams,
 ): Promise<ActionResult<CanonicalEntries, 'load_failed'>> {
+  const read = await readCanonicalTime(params);
+  return read.success ? { success: true, entries: read.entries, recordByUser: read.recordByUser } : read;
+}
+
+/** The same authorized read, retaining the segments for the Zeitkonto's pairing. */
+export async function readCanonicalTime(
+  params: CanonicalEntryParams,
+): Promise<ActionResult<CanonicalEntries & { segments: CanonicalSegment[] }, 'load_failed'>> {
   const admin = createSupabaseAdminClient();
   const { data: employees, error: employeeError } = await readCanonicalEmployees(admin, params);
   if (employeeError) {
     logReadFailure('Error fetching employees for canonical time entries:', employeeError);
     return { success: false, error: 'load_failed' };
   }
-  if (!employees.length) return { success: true, ...NO_CANONICAL_ENTRIES };
+  if (!employees.length) return { success: true, ...NO_CANONICAL_ENTRIES, segments: [] };
   const userByEmployee = new Map(
     employees.flatMap((employee) =>
       employee.user_id === null ? [] : [[employee.id, employee.user_id] as const],
@@ -84,7 +92,7 @@ export async function getCanonicalTimeEntries(
         now: params.referenceTime ? new Date(params.referenceTime) : new Date(),
       });
   const recordByUser = new Map([...userByEmployee].map(([record, user]) => [user, record] as const));
-  return { success: true, entries, recordByUser };
+  return { success: true, entries, recordByUser, segments: canonicalRows };
 }
 
 /**

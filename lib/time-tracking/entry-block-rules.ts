@@ -1,3 +1,5 @@
+import { approvedInOrder, timeStartedAt } from '@/lib/time-accounts/legacy-intervals';
+import { shiftsOf } from '@/lib/time-corrections/timeline-validation';
 import type { z } from '@/lib/zod';
 import type { saveEntryBlockInputSchema } from './action-schemas';
 import { entryBusinessDate } from './closed-period-dates';
@@ -12,9 +14,14 @@ import {
 import { calculateCalendarWorkBlocks, splitIntoBlocks } from './calendar-blocks';
 import { deriveCurrentClockState } from './helpers';
 import type { TimeEntry } from './types';
-import { validateDayEntrySequence, validateManualEntries, validateTimestampUpdate } from './validation';
+import {
+  countingInOrder,
+  validateDayEntrySequence,
+  validateManualEntries,
+  validateTimestampUpdate,
+} from './validation';
 import type { TimeValidationFailure } from './validation-messages';
-import { calculateWorkSessions } from './work-sessions';
+import { calculateBreakSessions, calculateWorkSessions, closesDayBefore } from './work-sessions';
 
 // The rules of a direct change of a recorded block (entry-block-actions.ts).
 // The day rules hold for the block as the save leaves it, never for a step
@@ -154,13 +161,44 @@ export function blockDeletion(
   };
 }
 
-/** The counted work of the entries that has an end, without the work that starts with one of the ids. */
-const endedWork = (entries: readonly TimeEntry[], without: ReadonlySet<string> = new Set()): string[] =>
-  calculateWorkSessions([...entries]).flatMap(({ clockIn, clockOut, isOrphan, jobId }) =>
-    clockIn && clockOut && !isOrphan && !without.has(clockIn.id)
-      ? [[clockIn.timestamp, clockOut.timestamp, jobId, clockIn.activityKind ?? 'work'].join(' ')]
-      : [],
+type Stretch = [start: TimeEntry, end: TimeEntry | null, kind: string];
+
+/** Pair first, including entries of the edited block that may end another block. */
+function pairedWork(entries: readonly TimeEntry[]): Stretch[] {
+  return calculateWorkSessions([...entries]).flatMap<Stretch>(({ clockIn, clockOut, isOrphan }) =>
+    clockIn && !isOrphan ? [[clockIn, clockOut, clockIn.activityKind ?? 'work']] : [],
   );
+}
+
+function weekTime(entries: TimeEntry[]): Stretch[] {
+  const breaks = calculateBreakSessions(entries).map<Stretch>(({ breakStart, breakEnd }) => [
+    breakStart,
+    breakEnd,
+    'break',
+  ]);
+  return [...pairedWork(entries), ...breaks];
+}
+
+function approvedTime(entries: TimeEntry[]): Stretch[] {
+  const approved = approvedInOrder(entries);
+  return approved.flatMap<Stretch>((start, index) => {
+    const end = approved[index + 1];
+    if (!end || timeStartedAt(approved, index) !== 'ended') return [];
+    return [[start, end, start.entryType === 'break_start' ? 'break' : (start.activityKind ?? 'work')]];
+  });
+}
+
+/** A deletion may take its breaks and replace a shared boundary. A save preserves start identities too. */
+function otherTime(stretches: Stretch[], without: ReadonlySet<string>, deletion = false): string {
+  return JSON.stringify(
+    stretches.flatMap(([start, end, kind]) => {
+      const from = Date.parse(start.timestamp);
+      const to = end ? Date.parse(end.timestamp) : null;
+      if (without.has(start.id) || (deletion ? !end : from === to)) return [];
+      return [[deletion ? null : start.id, from, to, start.jobId, kind]];
+    }),
+  );
+}
 
 /** Whether a deletion leaves every other block the work it counted before, and gives none new work. */
 export function keepsOtherWork(
@@ -169,7 +207,68 @@ export function keepsOtherWork(
   { recorded, kept }: { recorded: readonly TimeEntry[]; kept: readonly TimeEntry[] },
 ): boolean {
   const own = new Set([startId, ...deletion.removedIds]);
-  return endedWork(recorded, own).join() === endedWork(kept).join();
+  return otherTime(pairedWork(recorded), own, true) === otherTime(pairedWork(kept), new Set(), true);
+}
+
+/** Resolve one block before the move. A partial edit must identify it by what changes. */
+function ownStarts(edit: BlockEdit, shown: TimeEntry[][]): Set<string> {
+  const blocks = shown.flatMap((day) => splitIntoBlocks(countingInOrder(day)));
+  const named = new Set(edit.entries.map((entry) => entry.id));
+  const changed = [...edit.changes.map((change) => change.id), ...edit.removedIds];
+  const candidates = blocks.filter(({ sourceEntries, start, end }) =>
+    changed.length
+      ? changed.every((id) => sourceEntries.some((entry) => entry.id === id))
+      : edit.addedBreaks.every(
+          (pause) =>
+            Date.parse(start) < Date.parse(pause.start) && (!end || Date.parse(pause.end) <= Date.parse(end)),
+        ),
+  );
+  const exact = blocks.find(
+    ({ sourceEntries }) =>
+      named.symmetricDifference(new Set(sourceEntries.map((entry) => entry.id))).size === 0,
+  );
+  const own = exact ?? (candidates.length === 1 ? candidates[0] : undefined);
+  // A separate clock-in can resume the same shift. Moving both recorded boundaries together
+  // explicitly changes the break and the resumed work. A single shared entry never does.
+  if (!own && edit.changes.length === 2 && changed.length === 2) {
+    const [end, resume] = sortTimeEntries(shown.flat().filter((entry) => changed.includes(entry.id)));
+    const [movedEnd, movedResume] = end && resume ? keptEntries([end, resume], edit) : [];
+    if (resume && movedResume && resumesAtBreakEnd(end, resume) && resumesAtBreakEnd(movedEnd, movedResume)) {
+      const pause = blocks.find((block) => block.endEntry?.id === end?.id)?.sourceEntries.at(-2);
+      if (pause?.entryType === 'break_start') return new Set([pause.id, resume.id]);
+    }
+  }
+  const starts = new Set(blocks.filter((block) => block !== own).map((block) => block.startEntry.id));
+  return new Set(
+    own?.sourceEntries.flatMap((entry) =>
+      entry.canonicalSegmentId || starts.has(entry.id) || closesDayBefore(entry) ? [] : [entry.id],
+    ),
+  );
+}
+
+type Counted = { week: TimeEntry[][]; period: TimeEntry[][] };
+
+/** A save may move its own work and breaks, never time counted from any other start. */
+export function preservesOtherTime(
+  edit: BlockEdit,
+  before: Counted,
+  after: Counted,
+  newBreaks: TimeEntry[][],
+): boolean {
+  const own = ownStarts(edit, before.week);
+  const saved = new Set([...own, ...newBreaks.flat().map((entry) => entry.id)]);
+  // An edit of the block itself can leave its shift open without changing any other minutes.
+  const ended = (time: Counted) => {
+    const shifts = time.week.flatMap((day) => shiftsOf(countingInOrder(day), () => true));
+    return new Set(shifts.flatMap(({ entries, ended }) => (ended && entries[0] ? [entries[0].id] : [])));
+  };
+  const week = (time: Counted) => time.week.flatMap(weekTime);
+  return (
+    ended(before).isSubsetOf(ended(after)) &&
+    otherTime(week(before), own) === otherTime(week(after), saved) &&
+    otherTime(before.period.flatMap(approvedTime), own) ===
+      otherTime(after.period.flatMap(approvedTime), saved)
+  );
 }
 
 /** The entry since which the person's clock runs: it reads today's entries as they are recorded, without corrections. */
@@ -238,7 +337,12 @@ function brokenMissingEnd(
     const moved = after.find((entry) => entry.id === id);
     if (!timestamp || !start || !moved || !startsWork(start)) continue;
     const next = nextOnDay(before, start);
-    if (isEnd(next) || (next && resumesAtBreakEnd(start, next))) continue;
+    if (
+      isEnd(next) ||
+      (next && resumesAtBreakEnd(start, next)) ||
+      (closesDayBefore(start) && moved.entryType === 'clock_out')
+    )
+      continue;
     const nextAfter = after.find((entry) => entry.id === next?.id);
     if (
       entryBusinessDate(moved) !== entryBusinessDate(start) ||
