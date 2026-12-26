@@ -1,4 +1,4 @@
-// check:changed scans apps/mobile/src/{clock-messages,messages}.ts
+// check:changed scans apps/mobile/src/{clock-messages,messages,photos/photo-messages}.ts
 // check:changed scans components/{clock-*,job-picker-modal*,time-activity-status-notice}.tsx
 import { expect, test } from 'bun:test';
 import { germanSourceWords, sourceWords } from './source-words';
@@ -19,6 +19,7 @@ const WEB = [
 
 /** The phone's own sentences: the start of each, up to where it is unmistakable. */
 const PHONES_OWN = [
+  'Die Standortdaten konnten nicht entfernt werden. Wähle ein anderes Foto.',
   'Deine Zeit ist noch nicht gespeichert.',
   'Diese Erfassung kannst du nur im Browser prüfen',
   'Im Browser öffnen',
@@ -44,10 +45,13 @@ const WRITTEN_APART: Record<string, string[]> = {
 };
 
 const web = new Set(WEB.flatMap((file) => [...sourceWords(file)]));
-const phone = germanSourceWords('apps/mobile/src/clock-messages.ts');
+const phone = [
+  ...germanSourceWords('apps/mobile/src/clock-messages.ts'),
+  ...germanSourceWords('apps/mobile/src/photos/photo-messages.ts'),
+];
 const isOwn = (words: string): boolean => PHONES_OWN.some((start) => words.startsWith(start));
 
-test('every sentence of the phone’s clock is the web’s, or named as the phone’s own', () => {
+test('every sentence of the phone’s clock and photo refusal is the web’s, or named as the phone’s own', () => {
   expect(phone.length).toBeGreaterThan(30);
   const unknown = phone.filter(
     (words) => !isOwn(words) && !(WRITTEN_APART[words] ?? [words]).every((part) => web.has(part)),

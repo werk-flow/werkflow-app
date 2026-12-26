@@ -1,0 +1,96 @@
+import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
+import { z } from '@werkflow/contracts/zod';
+import type { createFieldSyncClient } from '@/api/field-sync-client';
+import type {
+  AnswerRule,
+  OperationAnswer,
+  OperationStore,
+  OperationVerdict,
+  StoredOperation,
+} from '@/operations/operation-store';
+import { createPasses } from '@/operations/passes';
+import type { AppSession, Binding } from '@/session/session';
+import type { Owner } from '@/store/day-store';
+
+const answerSchema = z.object({
+  results: z
+    .array(z.object({ operationId: z.string().nullable(), outcome: z.string(), code: z.string() }))
+    .length(1),
+});
+
+/**
+ * What a verdict means (decision 0010, "Outcome classes"). An outcome this app does not know needs the
+ * person, so a newer server never makes the app drop work. Behind a 5xx it is a fault that passes.
+ */
+export function answerOf({ outcome, code }: OperationVerdict, status: number): OperationAnswer {
+  const verdict = { outcome, code };
+  if (outcome === 'accepted' || outcome === 'replayed') return { ...verdict, means: 'done' };
+  // Another organization answers now: the operation waits for its own.
+  if (outcome === 'retry' || code === 'organization_mismatch') return { ...verdict, means: 'waiting' };
+  const known = outcome === 'rejected' || outcome === 'conflict';
+  return { ...verdict, means: known || status < 500 ? 'refused' : 'waiting' };
+}
+
+/**
+ * The way of every operation that is not time to the server (decision 0010). Each goes alone and none
+ * waits for another, so a refused one holds nothing back. An operation that names a photo is only put
+ * into the box once that photo is registered.
+ */
+export function createOperations({
+  session,
+  client,
+  store,
+  rules,
+  onDone,
+}: {
+  session: AppSession;
+  client: Pick<ReturnType<typeof createFieldSyncClient>, 'request' | 'checkAccess'>;
+  store: OperationStore;
+  /** By kind. Without one, a done operation goes and every other one stays. */
+  rules: Readonly<Record<string, AnswerRule>>;
+  /** Hears that the server has an operation, after the phone's store knows it. */
+  onDone: () => void;
+}) {
+  /** Sends one operation. Answers whether the next one may still get through. */
+  async function sendOne(binding: Binding, owner: Owner, operation: StoredOperation): Promise<boolean> {
+    const { operationId, kind, capturedAt, payload } = operation;
+    const envelope = {
+      operationId,
+      kind,
+      capturedAt,
+      sentAt: new Date().toISOString(),
+      organizationId: owner.organizationId,
+      actorUserId: owner.userId,
+      payload,
+    };
+    const answer = await client.request(
+      binding,
+      {
+        path: FIELD_SYNC_OPERATIONS_PATH,
+        method: 'POST',
+        body: JSON.stringify({ operations: [envelope] }),
+      },
+      answerSchema,
+    );
+    if (answer.kind === 'failed') return true;
+    // A refusal of the person says nothing about the operation. The client has asked who they are now.
+    if (answer.kind !== 'ok' && answer.kind !== 'refused') return false;
+    if (answer.kind === 'refused' && answer.verdict.code === 'forbidden') return false;
+    const [verdict] = answer.kind === 'ok' ? answer.value.results : [{ operationId, ...answer.verdict }];
+    if (verdict?.operationId?.toLowerCase() !== operationId.toLowerCase()) return true;
+    const settled = answerOf(verdict, answer.kind === 'ok' ? 200 : answer.status);
+    await store.settle(owner, operation, settled, rules[kind]);
+    if (settled.means === 'done') onDone();
+    if (settled.code !== 'unauthenticated' && settled.code !== 'organization_mismatch') return true;
+    // The server took the session for somebody else's, or its organization is another one by now.
+    void client.checkAccess();
+    return false;
+  }
+
+  return {
+    send: createPasses(session, async (binding, owner) => {
+      for (const operation of await store.read(owner))
+        if (operation.state === 'waiting' && !(await sendOne(binding, owner, operation))) return;
+    }),
+  };
+}
