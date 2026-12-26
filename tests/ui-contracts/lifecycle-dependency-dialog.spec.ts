@@ -57,6 +57,12 @@ test('a live change under the open dialog waits for it, leaves the pick alone an
   page,
 }) => {
   await openDialog(page);
+  await expect(predecessorOf(page)).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(
+    dialogOf(page).getByRole('combobox', { name: 'Art', exact: true }),
+    'the arriving choices leave the focus at the start of the dialog',
+  ).toBeFocused();
   await choose(page, 'Voraussetzung', 'AUF-2026-2 · Bad sanieren');
   await emitJobChange(page);
   await expect
@@ -82,7 +88,6 @@ test('a failed read of the choices says so and loads them on retry', async ({ pa
     window.uiContractLifecycle.failPredecessors = false;
   });
   await dialogOf(page).getByRole('button', { name: 'Erneut versuchen' }).click();
-  await expect(predecessorOf(page)).toBeFocused();
   await choose(page, 'Voraussetzung', 'AUF-2026-1 · Heizung warten');
   await expect(predecessorOf(page)).toHaveText('AUF-2026-1 · Heizung warten');
 });

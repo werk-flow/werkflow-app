@@ -3,7 +3,6 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
-import { useFocusAfterRetry } from '@/components/service/maintenance-dialog-focus';
 import { useClientRead, type ReadFailure } from '@/hooks/use-client-read';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { readInBackground } from '@/lib/data/background-read-client';
@@ -91,15 +90,9 @@ function useFirstPredecessors(type: WorkDependencyPredecessorType) {
     enabled: type !== 'declared',
     failureMessage: PREDECESSORS_LOAD_FAILED_MESSAGE,
   });
-  const firstOptionsRetryRef = useRef<HTMLButtonElement>(null);
-  useFocusAfterRetry(
-    read.loading,
-    () => firstOptionsRetryRef.current ?? document.getElementById('dependency-target'),
-  );
   return {
     firstOptions: type === 'declared' ? DECLARED_KIND_OPTIONS : read.data?.options,
     firstOptionsFailure: read.failure,
-    firstOptionsRetryRef,
   };
 }
 
@@ -158,7 +151,8 @@ export function useWorkLifecycleDependencyForm({
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { run: runDependencyTask, isPending: pending } = usePendingTask();
-  const { firstOptions, firstOptionsFailure, firstOptionsRetryRef } = useFirstPredecessors(type);
+  const { firstOptions, firstOptionsFailure } = useFirstPredecessors(type);
+  const firstOptionsRetryRef = useRef<HTMLButtonElement>(null);
   const predecessorSearch = usePredecessorSearch(type, search);
   const [attempted, setAttempted] = useState(false);
   const chosen = chosenPredecessor(type, predecessor);
