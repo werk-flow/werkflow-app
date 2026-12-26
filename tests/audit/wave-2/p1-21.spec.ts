@@ -5,9 +5,9 @@ import {
   chooseActivityJob,
   chooseStandbyContext,
   chooseTravelQualifiers,
-  clockOut,
   openFullActivityDialog,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-activities';
+import { clockOut } from '../../golden/support/steps/time-clock';
 import { createJob } from '../../golden/support/steps/work';
 
 // Golden P1-21 walks the start, every activity switch and the clock-out. This

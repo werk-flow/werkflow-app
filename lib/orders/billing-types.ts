@@ -156,7 +156,13 @@ export type FestpreisSource = {
 
 /** A job's or project's review: its orders' lines or its Abrechnungsgrundlage, its material, its time and its steps. */
 export type BillingReview = {
-  work: BillingWork & { number: string; title: string; href: string };
+  work: BillingWork & {
+    number: string;
+    title: string;
+    href: string;
+    /** The work's customer; the invoice recipient can differ. */
+    customer: { id: string; name: string } | null;
+  };
   orders: { id: string; offerNumber: string; sources: BillingSource[] }[];
   projectOrdered: boolean;
   changes: { id: string; offerNumber: string; title: string; sources: BillingSource[] }[];

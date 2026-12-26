@@ -11,6 +11,7 @@ import {
   type LabObservation,
 } from './lab-record';
 import { checkLabEvidence, readLabObservations } from './lab-evidence';
+import { scriptNameBytes } from './lab-shapes';
 import { getLabStep, LAB_METRICS, type LabMetric } from './lab-steps';
 import { temporaryDirectory } from './temporary-directory';
 
@@ -182,6 +183,45 @@ describe('lab evidence', () => {
     test('two requests more or fewer beside the files still fail, also when the total stays the same', () => {
       expect(judge(start(34, 668_600, 16))).toContain('requests is regressed: 16 against reference 14');
       expect(judge(start(38, 668_600, 12))).toContain('requests fell to 12');
+    });
+  });
+
+  // 2026-12-26: one shell file more, which 19 components listed, cost 157 bytes and failed `action:/dashboard`.
+  describe('against a reference of one action answer', () => {
+    const answer = (files: number, data: string): string => {
+      const ids = Array.from({ length: files }, (_, index) => index + 10);
+      const names = ids.map((id) => `${id}:"static/chunks/1m-bnw7kja-7t.js"\n`);
+      const list = ids.map((id) => `"$${id}"`).join();
+      const components = Array.from({ length: 19 }, (_, index) => `${index + 40}:I[1,[${list}],"default"]\n`);
+      return `${names.join('')}${components.join('')}1:"${data}"\n`;
+    };
+    const step = (body: string): string => {
+      const plain = observation();
+      const names = scriptNameBytes(body);
+      const payloads = plain.payloads.map((payload) => ({
+        ...payload,
+        decodedBytes: body.length - names,
+        scriptNameBytes: names,
+      }));
+      return JSON.stringify({ ...plain, payloads });
+    };
+    const data = 'd'.repeat(9_000);
+    const before = answer(5, data);
+    const split = answer(10, data);
+    const base = references(readLabObservations(run([step(before)])).observations[0]);
+    const judge = (body: string) => check([step(body)], ENFORCED, base);
+
+    test('more script files leave the judged size as it was, and the full size is printed', () => {
+      expect(split.length - before.length).toBeGreaterThan(512);
+      const { problems, table } = judge(split);
+      expect(problems).toEqual([]);
+      expect(table.join('\n')).toMatch(/#decodedBytes \| (\d+) \| \1 \| 0 /);
+      expect(table.join('\n')).toContain(`#withScriptNames | — | ${split.length} |`);
+    });
+
+    test('the same number of bytes of data more still fails', () => {
+      const more = 'd'.repeat(split.length - before.length);
+      expect(judge(answer(5, data + more)).problems.join()).toContain('#decodedBytes is grew');
     });
   });
 

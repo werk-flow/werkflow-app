@@ -15,8 +15,9 @@ import type { Json } from '@werkflow/database-types';
 import { createSignedUploadUrl } from '@/lib/storage/r2';
 import {
   acceptPersonnelUpload,
-  discardPersonnelUpload,
-  discardRefusedPersonnelCopy,
+  discardRegisteredPersonnelUpload,
+  discardRefusedPersonnelUpload,
+  discardStagedPersonnelUpload,
   readPersonnelUploadOwner,
 } from './upload-storage';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES, DOCUMENT_STORAGE_BUCKET } from '@/lib/documents/types';
@@ -434,7 +435,9 @@ async function requirePersonnelUploadActor(request: {
     self.employeeRecordId !== request.employeeRecordId ||
     request.accessClass !== 'health_evidence'
   ) {
-    return { success: false, error: 'not_authorized' };
+    // A failed read says nothing about the permission.
+    const unread = [manager, self].some((context) => !context.success && context.error === 'load_failed');
+    return { success: false, error: unread ? 'load_failed' : 'not_authorized' };
   }
   const { admin, organizationId, actorId } = self;
   return { success: true, admin, organizationId, actorId, affectedUserId: actorId };
@@ -714,8 +717,8 @@ export async function cleanupPersonnelDocumentUpload(input: unknown): Promise<Li
     'cleanupPersonnelDocumentUpload: documents read failed',
   );
   if (owner === undefined) return { success: false, error: 'load_failed' };
+  await discardStagedPersonnelUpload(upload);
   if (owner) return { success: true };
-  await discardPersonnelUpload(upload);
   const { error: auditError } = await context.admin.from('document_audit_events').insert({
     organization_id: context.organizationId,
     actor_id: context.actorId,
@@ -787,9 +790,10 @@ export async function finalizePersonnelDocumentUpload(
     }),
   );
   if (error || !data) {
-    await discardRefusedPersonnelCopy(upload, head, error);
+    await discardRefusedPersonnelUpload(upload, head, error);
     return { success: false, error: lifecycleFailureCode(error) };
   }
+  await discardRegisteredPersonnelUpload(upload, head);
   revalidatePersonnel();
   return { success: true, data: { documentId: data } };
 }

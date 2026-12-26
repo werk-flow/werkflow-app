@@ -155,7 +155,7 @@ export const SCHEDULES = {
     trigger: {
       on: 'event',
       event: 'pull-request-closed',
-      github: { workflow: 'pr-screenshots.yml', on: 'pull_request', branches: ['main'], types: ['closed'] },
+      github: { workflow: 'pr-screenshots.yml', on: 'pull_request', types: ['closed'] },
     },
   },
   'main-green-notice': {
@@ -185,6 +185,21 @@ export const SCHEDULES = {
         workflows: ['CI'],
         branches: ['gh-readonly-queue/**'],
         types: ['completed'],
+      },
+    },
+  },
+  'merge-queue-cleanup': {
+    runs: "Cancels the queue's runs whose build the queue dropped.",
+    sources: ['merge-queue-cleanup.yml#cleanup'],
+    trigger: {
+      on: 'event',
+      event: 'queue-run-requested',
+      github: {
+        workflow: 'merge-queue-cleanup.yml',
+        on: 'workflow_run',
+        workflows: ['CI'],
+        branches: ['gh-readonly-queue/**'],
+        types: ['requested'],
       },
     },
   },
