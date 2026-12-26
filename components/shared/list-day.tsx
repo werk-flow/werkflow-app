@@ -7,9 +7,9 @@ import { cn } from '@/lib/utils';
 /** The on-call read starts independently, even while the other three parts load. */
 export function ListDay({ children, onCall }: { children: ReactNode; onCall: ReactNode }) {
   return (
-    <div className="@container/detail mx-auto" style={{ maxWidth: 'calc(var(--spacing) * 410)' }}>
+    <div className="@container mx-auto" style={{ maxWidth: 'calc(var(--spacing) * 410)' }}>
       <div
-        className="grid grid-cols-1 items-start @4xl/detail:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @7xl/detail:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.85fr)]"
+        className="grid grid-cols-1 items-start @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @7xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.85fr)]"
         style={{
           gridTemplateRows: 'auto auto 1fr',
           columnGap: 'clamp(calc(var(--spacing) * 9), 3cqw, calc(var(--spacing) * 10))',
@@ -34,8 +34,8 @@ export function ListDayParts({
 }) {
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-6 pb-6 md:gap-7.5 @4xl/detail:row-span-3">{now}</div>
-      <div className="min-w-0 pb-6 md:pb-7.5 @7xl/detail:row-span-3">{schedule}</div>
+      <div className="flex min-w-0 flex-col gap-6 pb-6 md:gap-7.5 @4xl:row-span-3">{now}</div>
+      <div className="min-w-0 pb-6 md:pb-7.5 @7xl:row-span-3">{schedule}</div>
       <div className="min-w-0">{personal}</div>
     </>
   );
