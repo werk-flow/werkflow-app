@@ -69,11 +69,12 @@ create function pg_temp.expect_credit(invoice uuid, gross bigint) returns uuid l
   select app_private.expect_supplier_credit('13334000-0000-4000-8000-000000000002', '13334000-0000-4000-8000-000000000010',
     gen_random_uuid(), invoice, 2, gross, 'Menge zu hoch');
 $$;
--- `set_off` is what the caller saw would be set off: all that is open, unless it says otherwise.
+-- `covered` and `set_off` are what the caller saw would be settled and set off: all that is open, unless it says otherwise.
 create function pg_temp.assign(note uuid, version integer, credit uuid, open bigint, approve boolean default true,
-  key uuid default gen_random_uuid(), set_off bigint default null) returns uuid language sql as $$
+  key uuid default gen_random_uuid(), covered bigint default null, set_off bigint default null) returns uuid language sql as $$
   select app_private.assign_supplier_credit_note('13334000-0000-4000-8000-000000000002',
-    '13334000-0000-4000-8000-000000000010', key, note, version, credit, open, coalesce(set_off, open), approve);
+    '13334000-0000-4000-8000-000000000010', key, note, version, credit, open, coalesce(covered, open),
+    coalesce(set_off, open), approve);
 $$;
 create function pg_temp.for_note(note uuid) returns jsonb language sql as $$
   select app_private.get_expected_credits_for_note('13334000-0000-4000-8000-000000000002',
@@ -113,7 +114,8 @@ declare
   entry uuid;
 begin
   entry := pg_temp.assign(note, (select version from public.supplier_invoices where id = note), credit,
-    (announced ->> 'open_cents')::bigint, approve, set_off => (announced ->> 'set_off_cents')::bigint);
+    (announced ->> 'open_cents')::bigint, approve, covered => (announced ->> 'covered_cents')::bigint,
+    set_off => (announced ->> 'set_off_cents')::bigint);
   if (select e.amount_cents from public.supplier_expected_credit_entries e where e.id = entry)
       is distinct from (announced ->> 'covered_cents')::bigint
     or coalesce((select sum(s.amount_cents) from (select * from public.supplier_credit_set_offs s
@@ -175,6 +177,8 @@ begin
     credit, key), 'attempt_changed');
   perform pg_temp.refused('a repeat with another set-off', format('select pg_temp.assign(%L, 1, %L, 14637, key => %L,
     set_off => 1)', note, credit, key), 'attempt_changed');
+  perform pg_temp.refused('a repeat with another settlement', format('select pg_temp.assign(%L, 1, %L, 14637, key => %L,
+    covered => 1)', note, credit, key), 'attempt_changed');
   perform pg_temp.refused('a repeat without the approval', format('select pg_temp.assign(%L, 1, %L, 14637, false, %L)', note,
     credit, key), 'attempt_changed');
 
@@ -246,6 +250,18 @@ begin
   perform pg_temp.expect('a note paid back in part', pg_temp.standing(invoice), 'approved 9950 0 1950 0');
   perform pg_temp.expect('a smaller note leaves the rest expected', (select b.received_cents || ' ' || b.open_cents
     from app_private.expected_supplier_credit_balances(org, invoice) b), '5950 1050');
+
+  -- Another assignment takes 11.90 of the note after the card was shown: the set-off stays 19.00, the settlement not.
+  invoice := pg_temp.approved('invoice', 10000, 2);
+  credit := pg_temp.expect_credit(invoice, 5950);
+  note := pg_temp.approved('credit_note', 5000, 2);
+  perform app_private.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'payment', 10000, pg_temp.today());
+  perform pg_temp.assign_as_announced(note, pg_temp.expect_credit(pg_temp.approved('invoice', 10000, 2), 1190), false);
+  perform pg_temp.refused('a settlement nobody saw', format('select pg_temp.assign(%L, 2, %L, 5950, false, set_off => 1900)',
+    note, credit), 'open_amount_changed');
+  perform pg_temp.assign_as_announced(note, credit, false);
+  perform pg_temp.expect('the settlement that was announced', (select b.received_cents || ' ' || b.open_cents
+    from app_private.expected_supplier_credit_balances(org, invoice) b), '4760 1190');
 end $$;
 
 -- Each refusal leaves everything as it was: also the credit note, which is approved first.
@@ -262,7 +278,7 @@ declare
   no_credit constant uuid := pg_temp.registered('invoice', 3000, 3);
   wrong_sum constant uuid := pg_temp.registered('credit_note', 5000, 3, '{"gross_cents":5951}');
   used constant uuid := pg_temp.approved('credit_note', 1000, 3);
-  call constant text := 'select app_private.%I(%L, %L, gen_random_uuid(), %L, 1, %L, 5950, 5950, true)';
+  call constant text := 'select app_private.%I(%L, %L, gen_random_uuid(), %L, 1, %L, 5950, 5950, 5950, true)';
   written text;
   entry_point text;
 begin

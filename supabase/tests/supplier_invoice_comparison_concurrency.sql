@@ -141,7 +141,7 @@ create function pg_temp.settle(credit integer, note integer) returns text langua
 $$;
 -- Approves the unchecked note and assigns it, in one call.
 create function pg_temp.assign(note integer, credit integer, key uuid default gen_random_uuid()) returns text language sql as $$
-  select format('select app_private.assign_supplier_credit_note(%L, %L, %L, %s, 1, %s, 100, 100, true)::text',
+  select format('select app_private.assign_supplier_credit_note(%L, %L, %L, %s, 1, %s, 100, 100, 100, true)::text',
     '10662000-0000-4000-8000-000000000001', '10662000-0000-4000-8000-000000000010', key, pg_temp.document(note),
     pg_temp.credit(credit));
 $$;
@@ -251,7 +251,7 @@ begin
     pg_temp.call('write_supplier_invoice_order', pg_temp.document(102) || ', ''10662000-0000-4000-8000-000000000040''', '2'),
     pg_temp.call('write_expected_supplier_credit_entry', pg_temp.credit(104)
       || ', ''given_up'', 100, null, null, ''Kulanz''', '2'),
-    pg_temp.call('write_supplier_credit_assignment', format('%s, 2, %s, 100, 100, false', pg_temp.document(108), pg_temp.credit(103)),
+    pg_temp.call('write_supplier_credit_assignment', format('%s, 2, %s, 100, 100, 100, false', pg_temp.document(108), pg_temp.credit(103)),
       '2'),
     pg_temp.call('write_expected_supplier_credit', pg_temp.document(104) || ', 2, 100, ''Preis''', '2')
   ] loop

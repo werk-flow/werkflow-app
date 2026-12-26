@@ -287,13 +287,15 @@ grant execute on function app_private.get_supplier_invoice_comparison(uuid, uuid
 -- checks and their history are the only ones.
 create function app_private.write_supplier_credit_assignment(
   p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_credit_note_id uuid, p_credit_note_version integer,
-  p_expected_credit_id uuid, p_expected_open_cents bigint, p_expected_set_off_cents bigint, p_approve boolean
+  p_expected_credit_id uuid, p_expected_open_cents bigint, p_expected_covered_cents bigint,
+  p_expected_set_off_cents bigint, p_approve boolean
 )
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   v_invoice_id uuid;
   v_version integer := p_credit_note_version;
   v_entry_id uuid;
+  v_covered bigint;
   v_amount numeric;
 begin
   -- Holds the actor's membership and access until the transaction ends.
@@ -316,51 +318,58 @@ begin
   v_entry_id := app_private.write_expected_supplier_credit_entry(p_actor_id, p_organization_id, p_attempt_key,
     p_expected_credit_id, 'received', p_expected_open_cents, p_credit_note_id, v_version, null);
   -- What this call settled and no more: the rest of the credit note can belong to another invoice.
-  select least(entry.amount_cents, credit.credit_cents, invoice.open_cents) into v_amount
+  select entry.amount_cents, least(entry.amount_cents, credit.credit_cents, invoice.open_cents) into v_covered, v_amount
   from public.supplier_expected_credit_entries entry
   cross join app_private.supplier_invoice_balances(p_organization_id, p_credit_note_id, null) credit
   cross join app_private.supplier_invoice_balances(p_organization_id, v_invoice_id, null) invoice
   where entry.id = v_entry_id and entry.organization_id = p_organization_id;
-  -- The person confirmed what the card said. A payment since then changes it.
-  if v_amount is distinct from p_expected_set_off_cents then raise exception 'open_amount_changed'; end if;
+  -- The person confirmed what the card said. A payment or another assignment since then changes it.
+  if v_covered is distinct from p_expected_covered_cents or v_amount is distinct from p_expected_set_off_cents then
+    raise exception 'open_amount_changed';
+  end if;
   if v_amount > 0 then
     perform app_private.write_supplier_credit_set_off(p_actor_id, p_organization_id, gen_random_uuid(), p_credit_note_id,
       v_invoice_id, v_amount::bigint);
   end if;
   return v_entry_id;
 end $$;
-revoke all on function app_private.write_supplier_credit_assignment(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, boolean)
+revoke all on function app_private.write_supplier_credit_assignment(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, bigint,
+  boolean)
   from public, anon, authenticated;
-grant execute on function app_private.write_supplier_credit_assignment(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, boolean)
+grant execute on function app_private.write_supplier_credit_assignment(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, bigint,
+  boolean)
   to service_role;
 
 -- Settles an expected credit with a credit note and sets the settled amount off against the invoice, as far as both are
 -- still open; at 0 nothing is set off. With p_approve it first approves the credit note. All of it happens or nothing.
--- p_credit_note_version, p_expected_open_cents and p_expected_set_off_cents are what the caller saw, the last two as
--- `open_cents` and `set_off_cents` of the readers below. Answers the id of the settlement's entry.
+-- p_credit_note_version and the three amounts are what the caller saw, the amounts as `open_cents`, `covered_cents`
+-- and `set_off_cents` of the readers below. Answers the id of the settlement's entry.
 -- Refusals: not_authorized, attempt_changed, read_committed_required, expected_credit_not_found, with p_approve those
 -- of decide_supplier_invoice, those of settle_expected_supplier_credit, and open_amount_changed (as
--- record_payment_with_rest has it): a payment or another set-off since then changed what would be set off.
+-- record_payment_with_rest has it): a payment or another assignment since then changed what would be settled or set off.
 create function app_private.assign_supplier_credit_note(
   p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_credit_note_id uuid, p_credit_note_version integer,
-  p_expected_credit_id uuid, p_expected_open_cents bigint, p_expected_set_off_cents bigint,
-  p_approve boolean default false
+  p_expected_credit_id uuid, p_expected_open_cents bigint, p_expected_covered_cents bigint,
+  p_expected_set_off_cents bigint, p_approve boolean default false
 )
 returns uuid language plpgsql security invoker set search_path = '' as $$
 begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   if app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'assign_supplier_credit_note',
     jsonb_build_array(p_credit_note_id, p_credit_note_version, p_expected_credit_id, p_expected_open_cents,
-      p_expected_set_off_cents, p_approve)) then
+      p_expected_covered_cents, p_expected_set_off_cents, p_approve)) then
     return app_private.write_supplier_credit_assignment(p_actor_id, p_organization_id, p_attempt_key, p_credit_note_id,
-      p_credit_note_version, p_expected_credit_id, p_expected_open_cents, p_expected_set_off_cents, p_approve);
+      p_credit_note_version, p_expected_credit_id, p_expected_open_cents, p_expected_covered_cents,
+      p_expected_set_off_cents, p_approve);
   end if;
   return (select entry.id from public.supplier_expected_credit_entries entry
     where entry.organization_id = p_organization_id and entry.attempt_key = p_attempt_key);
 end $$;
-revoke all on function app_private.assign_supplier_credit_note(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, boolean)
+revoke all on function app_private.assign_supplier_credit_note(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, bigint,
+  boolean)
   from public, anon, authenticated;
-grant execute on function app_private.assign_supplier_credit_note(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, boolean)
+grant execute on function app_private.assign_supplier_credit_note(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, bigint,
+  boolean)
   to service_role;
 
 -- Each credit note with each open expected credit of its supplier, and what assign_supplier_credit_note would do with
