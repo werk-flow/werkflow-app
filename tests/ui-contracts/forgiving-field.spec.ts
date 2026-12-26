@@ -87,6 +87,14 @@ test('a date its owner reads differently keeps the digits typed', async ({ page 
   await expect(page.getByLabel('Gespeicherter Beginn')).toHaveText('0020-07-10T12:34');
 });
 
+test('the calendar opens on the month of the date the field holds, not on the current one', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2027-03-08T11:00:00Z'));
+  await formDate(page).getByRole('button', { name: 'Kalender öffnen' }).click();
+  await expect(page.getByRole('grid', { name: 'Dezember 2026' })).toBeVisible();
+});
+
 test('Enter in the calendar picks its day and submits nothing', async ({ page }) => {
   await formDate(page).focus();
   await formDate(page).getByRole('button', { name: 'Kalender öffnen' }).click();
@@ -109,7 +117,9 @@ test('a draft replaced while the date has the focus is the one the next key chan
 });
 
 test('a year being typed outlives a replaced draft and changes nothing else in it', async ({ page }) => {
-  await page.clock.install();
+  // Paused, or a slow run outlasts the second after which the field completes the year by itself.
+  await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-12-11T09:00:01Z'));
   await formDate(page).locator('[data-segment="year"]').click();
   await page.keyboard.type('202');
   await openRepair(page);
@@ -199,4 +209,100 @@ test('a limited field counts the characters left once a fifth or less remain', a
   await expect(note).toHaveAccessibleDescription('Noch 8 Zeichen');
   await note.fill('a'.repeat(39));
   await expect(main.getByText('Noch 1 Zeichen')).toBeVisible();
+  await note.fill('a'.repeat(40));
+  await expect(note).toHaveAccessibleDescription('Zeichenlimit erreicht');
+});
+
+test.describe('form parts', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 900 });
+    await openContractFixture(page, 'focus', { stylesheet: true });
+  });
+  const parts = (page: Page) => page.getByRole('region', { name: 'Formularteile' });
+  const box = (target: Locator) =>
+    target.evaluate((element) => {
+      const { top, height } = element.getBoundingClientRect();
+      return { top, height };
+    });
+
+  test('on a phone the search and the filter button share one height and one line', async ({ page }) => {
+    const search = await box(parts(page).getByRole('textbox', { name: 'Aufträge durchsuchen' }));
+    const filter = await box(parts(page).getByRole('button', { name: 'Filter' }));
+    expect(search).toEqual(filter);
+  });
+
+  test('a section that opens is a finger high on a phone and keeps its text below the field above', async ({
+    page,
+  }) => {
+    const trigger = parts(page).getByRole('button', { name: 'Weitere Angaben' });
+    const button = await box(trigger);
+    const section = await box(trigger.locator('..'));
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    // The reach above the text lies in the gap; without it the text would move down by as much.
+    expect(section.top - button.top).toBe(12);
+  });
+
+  for (const { width, height, gap } of [
+    { width: 375, height: 44, gap: 12 },
+    { width: 1280, height: 20, gap: 0 },
+  ]) {
+    test(`closed sections below each other at ${width} px keep apart and never make their dialog scroll`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const body = parts(page).getByTestId('sections');
+      const [first, second] = await Promise.all(
+        ['Technische Angaben', 'Gewährleistung'].map((name) => box(body.getByRole('button', { name }))),
+      );
+      expect(first?.height).toBe(height);
+      // The distance between the two texts beyond their own 20 px line.
+      expect((second?.top ?? 0) - (first?.top ?? 0) - 20).toBe(gap);
+      expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+    });
+  }
+
+  test('a focused field stays blue under the mouse', async ({ page }) => {
+    const fields = [
+      parts(page).getByRole('textbox', { name: 'Geschätzte Dauer' }).locator('..'),
+      parts(page).getByRole('textbox', { name: 'Ein langer Name' }),
+      parts(page).getByRole('group', { name: 'Geplante Uhrzeit' }),
+    ];
+    for (const field of fields) {
+      await field.click();
+      const focused = await field.evaluate((element) => {
+        const { borderColor, boxShadow } = getComputedStyle(element);
+        return boxShadow === `${borderColor} 0px 0px 0px 1px inset`;
+      });
+      expect(await field.evaluate((element) => element.matches(':hover'))).toBe(true);
+      expect(focused).toBe(true);
+    }
+  });
+
+  test('a label that wraps starts each line at the left', async ({ page }) => {
+    const label = parts(page).getByText('Ein langer Name, der in zwei Zeilen umbricht');
+    const lines = await label.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return [...range.getClientRects()].map((line) => line.left);
+    });
+    expect(lines.length).toBeGreaterThan(1);
+    expect(new Set(lines).size).toBe(1);
+  });
+
+  test('a changed effort shows the way back to the automatic value', async ({ page }) => {
+    const effort = parts(page).getByRole('textbox', { name: 'Geplanter Arbeitsaufwand' });
+    const back = parts(page).getByRole('button', { name: 'Wieder automatisch berechnen' });
+    await expect(effort).toHaveValue('4');
+    await expect(back).toHaveCount(0);
+    await effort.fill('7');
+    expect((await box(back)).height).toBeGreaterThanOrEqual(44);
+    await back.click();
+    await expect(effort).toHaveValue('4');
+    await expect(back).toHaveCount(0);
+
+    await effort.fill('7');
+    await back.press('Enter');
+    await expect(effort).toHaveValue('4');
+    await expect(effort).toBeFocused();
+  });
 });

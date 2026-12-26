@@ -28,11 +28,14 @@ interface DatePickerProps {
   // field-specific accessible name instead of the generic "Datum".
   id?: string;
   ariaLabel?: string;
+  /** The id of the form this field belongs to when it stands outside it, such as in a table cell. */
+  form?: string;
 }
 
 type DateSegment = (typeof DATE_SEGMENTS)[number];
 
-const segmentBaseClass = 'px-1 py-0.5 rounded-sm cursor-pointer transition-colors select-none tabular-nums';
+const segmentBaseClass =
+  'px-1 py-0.5 leading-5 rounded-sm cursor-pointer transition-colors select-none tabular-nums';
 const segmentActiveClass = 'bg-foreground text-background';
 const segmentInactiveClass = 'hover:bg-hover';
 
@@ -47,11 +50,8 @@ function datePickerClassName(
     filter && 'h-11 px-0 py-0 md:h-9',
     FIELD_WORKER_TARGET_CLASS,
     FIELD_WORKER_AUTO_HEIGHT_CLASS,
-    field?.form && [
-      'h-11 md:h-9',
-      formControlClass(disabled, field.invalid),
-      field.invalid && 'border-destructive',
-    ],
+    field?.invalid && 'border-destructive',
+    field?.form && ['h-11 md:h-9', formControlClass(disabled, field.invalid)],
     disabled && ['pointer-events-none cursor-not-allowed', !field?.form && 'opacity-50'],
   );
 }
@@ -94,7 +94,13 @@ function DatePickerCalendarPopover({
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
-        <Calendar mode="single" selected={value} onSelect={onSelect} locale={de} />
+        <Calendar
+          mode="single"
+          selected={value}
+          {...(value && { defaultMonth: value })}
+          onSelect={onSelect}
+          locale={de}
+        />
       </PopoverContent>
     </Popover>
   );
@@ -148,6 +154,7 @@ export function DatePicker({
   size,
   id,
   ariaLabel,
+  form,
 }: DatePickerProps) {
   const field = useFieldContext();
   const {
@@ -190,6 +197,7 @@ export function DatePicker({
       aria-disabled={disabled || undefined}
       data-invalid={field?.invalid || undefined}
       data-active={isFocused || undefined}
+      data-form={form}
       tabIndex={disabled ? -1 : 0}
       onFocus={handleFocus}
       onBlur={handleBlur}

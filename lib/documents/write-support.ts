@@ -10,7 +10,7 @@ import type { AuthorizedDocumentContext } from './access';
 import { firstAvailableName } from './names';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from './types';
 
-// Server helpers that the document writes share: the free sibling name, the
+// Server helpers that the document writes share: the free folder name, the
 // uploaded-object check, the failure of a write function and the cache
 // revalidation. They take the context of an authorized caller in the action modules.
 
@@ -39,35 +39,7 @@ export function documentWriteFailure(
   return { success: false, error: knownCodes.includes(message) ? message : fallback };
 }
 
-export async function getAvailableDisplayName({
-  admin,
-  orgId,
-  folderId,
-  preferredName,
-}: {
-  admin: SupabaseAdmin;
-  orgId: string;
-  folderId?: string | null | undefined;
-  preferredName: string;
-}): Promise<string> {
-  const { data, error } = await readCompleteRows((from, to) => {
-    const query = admin
-      .from('documents')
-      .select('display_name')
-      .eq('organization_id', orgId)
-      .is('deleted_at', null);
-    return (folderId ? query.eq('folder_id', folderId) : query.is('folder_id', null))
-      .order('id')
-      .range(from, to);
-  }, LIST_ROW_CAP);
-  if (error) logReadFailure('getAvailableDisplayName: sibling names failed', error);
-  return firstAvailableName({
-    preferredName: preferredName.trim() || 'Dokument',
-    takenNames: new Set((data ?? []).map((row) => row.display_name)),
-    keepExtension: true,
-  });
-}
-
+/** The free name of a copied folder beside its new siblings, or null when their names could not be read. */
 export async function getAvailableFolderName({
   admin,
   orgId,
@@ -78,7 +50,7 @@ export async function getAvailableFolderName({
   orgId: string;
   parentFolderId?: string | null | undefined;
   preferredName: string;
-}): Promise<string> {
+}): Promise<string | null> {
   const { data, error } = await readCompleteRows((from, to) => {
     const query = admin
       .from('document_folders')
@@ -91,12 +63,11 @@ export async function getAvailableFolderName({
       .order('id')
       .range(from, to);
   }, LIST_ROW_CAP);
-  if (error) logReadFailure('getAvailableFolderName: sibling names failed', error);
-  return firstAvailableName({
-    preferredName: preferredName.trim() || 'Ordner',
-    takenNames: new Set((data ?? []).map((row) => row.name)),
-    keepExtension: false,
-  });
+  if (error) {
+    logReadFailure('getAvailableFolderName: sibling names failed', error);
+    return null;
+  }
+  return firstAvailableName(preferredName.trim() || 'Ordner', new Set(data.map((row) => row.name)));
 }
 
 /** Removes the staging object of an upload that is registered, or that no finalize can register any more. */

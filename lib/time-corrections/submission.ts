@@ -41,6 +41,7 @@ type SourceInputs = Array<SubmitTimeCorrectionInput['source']>;
 
 async function buildProposedSnapshot(input: {
   organizationId: string;
+  before: TimeCorrectionSnapshot;
   proposedFacts: ProposedFactInput[];
 }): Promise<TimeCorrectionSnapshot | 'source_not_found' | 'load_failed'> {
   const identities = await loadEmployeeIdentities(
@@ -52,16 +53,22 @@ async function buildProposedSnapshot(input: {
   const jobIds = [...new Set(input.proposedFacts.flatMap((fact) => (fact.jobId ? [fact.jobId] : [])))];
   const { data: jobs, error: jobError } = await readInBatches(jobIds, (batch) =>
     createSupabaseAdminClient()
+      // tenant-scope: by-id-then-verified — a job of another organization refuses the whole proposal below
       .from('jobs')
-      .select('id')
-      .eq('organization_id', input.organizationId)
+      .select('id, organization_id')
       .in('id', [...batch]),
   );
   if (jobError) {
     logReadFailure('buildProposedSnapshot: jobs failed', jobError);
     return 'load_failed';
   }
-  if (jobs.length !== jobIds.length) return 'source_not_found';
+  if (jobs.some((job) => job.organization_id !== input.organizationId)) return 'source_not_found';
+  // Time keeps naming a job that was deleted, so its correction may name that job too.
+  const allowedJobIds = new Set([
+    ...jobs.map((job) => job.id),
+    ...input.before.facts.flatMap((fact) => (fact.jobId ? [fact.jobId.toLowerCase()] : [])),
+  ]);
+  if (jobIds.some((jobId) => !allowedJobIds.has(jobId.toLowerCase()))) return 'source_not_found';
   const facts = input.proposedFacts.map((fact): TimeCorrectionFact => {
     const identity = identities.get(fact.employeeRecordId.toLowerCase());
     if (!identity) throw new Error('time_correction_employee_missing');
@@ -359,6 +366,7 @@ export async function proposeSubmission(input: {
   }
   const proposedSnapshot = await buildProposedSnapshot({
     organizationId: submission.organizationId,
+    before,
     proposedFacts,
   });
   // A read that did not complete is a retry; only an absent or foreign record or job is `source_not_found`.
@@ -378,11 +386,5 @@ export async function proposeSubmission(input: {
     ...merged.snapshot,
     facts: splitCorrectionFactsAtMidnight(merged.snapshot.facts),
   };
-  if (
-    submission.calendarAdjustment &&
-    proposed.facts.some((fact) => Date.parse(fact.timestamp) > Date.now())
-  ) {
-    return { success: false, error: 'future_timestamp' };
-  }
   return { success: true, before, proposed, sources };
 }

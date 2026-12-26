@@ -123,12 +123,17 @@ const tables: InMemoryTables = {
       updated_at: today,
     },
   ],
-  // One audit event of an Admin's own edit in each organization.
-  time_entry_audit_events: [ownOrganization, foreignOrganization].map((organizationId, index) => ({
+  // One audit event of an Admin's own edit in each organization, and one of the caller's edit of a colleague's entry.
+  time_entry_audit_events: [
+    { organizationId: ownOrganization, entryId: callerIn, actorId: callerUser, isOwnChange: true },
+    { organizationId: foreignOrganization, entryId: foreignIn, actorId: strangerUser, isOwnChange: true },
+    { organizationId: ownOrganization, entryId: colleagueIn, actorId: callerUser, isOwnChange: false },
+  ].map(({ organizationId, entryId, actorId, isOwnChange }, index) => ({
     id: `60000000-0000-4000-8000-00000000000${index + 1}`,
     organization_id: organizationId,
-    entry_id: index === 0 ? callerIn : foreignIn,
-    actor_id: index === 0 ? callerUser : strangerUser,
+    entry_id: entryId,
+    actor_id: actorId,
+    is_own_change: isOwnChange,
     action: 'edit',
     entry_timestamp: yesterday(8),
     created_at: today,
@@ -197,6 +202,8 @@ const createAdmin = () => {
     },
     // Not async: a set-returning function's answer chains `order` and `range`.
     rpc: (name: string, args: Record<string, unknown> = {}) => {
+      // The days' approved corrections: none. A read, so neither recorded nor refused.
+      if (name === 'read_time_correction_applications') return admin.rpc(name, args);
       rpcCalls.push({ name, args });
       if (rpcRefusal)
         return Promise.resolve({ data: null, error: { code: 'P0001', message: rpcRefusal }, count: null });
@@ -251,8 +258,8 @@ assert.deepEqual(await getTimeEntries({ organizationId: foreignOrganization, ...
   error: 'not_a_member',
 });
 assert.deepEqual(await getTimeEntriesForJob(foreignJob), { success: false, error: 'not_a_member' });
-// The audit of Admins' own changes reads only the named organization, and
-// only when the caller belongs to it.
+// The audit of Admins' own changes reads only the named organization, only
+// when the caller belongs to it, and leaves out changes of other people's time.
 assert.deepEqual(await getTimeEntryAuditEvents({ organizationId: foreignOrganization, ...range }), {
   success: false,
   error: 'not_a_member',
@@ -297,6 +304,19 @@ assert.deepEqual(rpcCalls, [
     },
   },
 ]);
+
+// An approved correction replaced the entry: no direct change or deletion of it is accepted, alone or
+// in a batch, and nothing is written.
+tables.time_correction_applied_sources = [
+  { organization_id: ownOrganization, source_kind: 'legacy_entry', source_id: colleagueIn },
+];
+const beforeCorrected = structuredClone(tables.time_entries);
+const stale = { success: false, error: 'stale_version' };
+assert.deepEqual(await updateEntry(colleagueIn, { jobId: null }), stale);
+assert.deepEqual(await deleteEntry(colleagueIn), stale);
+assert.deepEqual(await deleteEntriesBatch([ownIn, colleagueIn]), stale);
+assert.deepEqual(tables.time_entries, beforeCorrected);
+tables.time_correction_applied_sources = [];
 
 // The clock state never names a job of another organization, even when a
 // stored entry points at one.

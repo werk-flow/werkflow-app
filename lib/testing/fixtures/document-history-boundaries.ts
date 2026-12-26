@@ -15,6 +15,7 @@ import {
   installActionWorld,
   signInAs,
 } from './action-boundary-world';
+import { recordFailureLabels } from './logged-failures';
 import { assertRefused } from './operations-boundary-refusals';
 
 const ownJobId = '8e000000-0000-4000-8000-000000000001';
@@ -218,3 +219,45 @@ await assertRefused(
   { success: false, error: 'not_authorized' },
   'reads',
 );
+
+// A failed read is a load failure, logged under a fixed label, and never answers "not found" or signs a
+// URL. It answers the same for an existing, a foreign and an unknown id, so it tells no caller what exists.
+const failureLabels = recordFailureLabels();
+signedPaths.length = 0;
+for (const role of ['employee', 'buero', 'admin'] as const) {
+  signInAs(world, role);
+  world.failingTables.add('document_versions');
+  for (const id of [earlierVersionId, foreignVersionId, unknownId]) {
+    assert.deepEqual(
+      await getDocumentVersionSignedUrl(id),
+      { success: false, error: 'load_failed' },
+      `${role}: a failed version read`,
+    );
+  }
+  world.failingTables.delete('document_versions');
+  world.failingTables.add('documents');
+  for (const id of [ordinaryDocumentId, foreignDocumentId, unknownId]) {
+    assert.deepEqual(
+      await getDocumentDetails(id),
+      { success: false, error: 'load_failed' },
+      `${role}: a failed document read`,
+    );
+  }
+  world.failingTables.delete('documents');
+}
+assert.deepEqual(
+  [...new Set(failureLabels)],
+  [
+    'getDocumentVersionSignedUrl: document_versions read failed',
+    'getAuthorizedDocument: documents read failed',
+  ],
+);
+assert.deepEqual(signedPaths, [], 'a failed version read reached storage');
+
+// The details whose links cannot be read answer their load failure instead of a throw.
+signInAs(world, 'buero');
+failureLabels.length = 0;
+world.failingTables.add('document_links');
+assert.deepEqual(await getDocumentDetails(ordinaryDocumentId), { success: false, error: 'documents_failed' });
+world.failingTables.delete('document_links');
+assert.deepEqual(failureLabels, ['getDocumentDetails: hydration failed']);

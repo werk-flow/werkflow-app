@@ -48,10 +48,9 @@ import {
   type JobByNumber,
 } from './job-detail-reads';
 import { readParkedCalendarJobs } from './parked-job-reads';
-import { readJobsOfClient, readJobsOfMember, type RelatedJobs } from './related-job-reads';
+import { readJobsOfClient, readJobsOfMember, type ClientJobs, type RelatedJobs } from './related-job-reads';
 import type { JobVisitPlan } from './visit-schedule';
 import { logError } from '@/lib/logging';
-import { timeWriteFailure } from '@/lib/time-tracking/closed-periods';
 import { CUSTOMER_REFERENCE_REFUSALS, jobPlanWriteFailure } from './write-refusals';
 import { prepareJobUpdate } from './update-preparation';
 import { JOB_CREATION_REFUSALS, prepareJobCreation } from './creation';
@@ -175,14 +174,17 @@ export async function createJob(rawInput: CreateJobInput): Promise<CreateJobResu
     }
 
     const admin = createSupabaseAdminClient();
+    // The calendar's capacity check of the visit the new job plans with its people runs beside the
+    // qualification check, which speaks first: its refusal does not wait for this answer or its failure.
+    const planCheck = assessNewJobPlan({ admin, orgId, job: input });
+    planCheck.catch((error: unknown) => logError('createJob: capacity check failed:', error));
     const prepared = await prepareJobCreation(
       { admin, orgId, actorId: userId },
       input,
       input.jobNumber ?? '',
     );
     if (!prepared.success) return prepared;
-    // The calendar's capacity check of the visit the new job plans with its people.
-    const plan = await assessNewJobPlan({ admin, orgId, job: input });
+    const plan = await planCheck;
     if (!plan.success) return plan;
 
     // One transaction: the job, its assignments, its work template and its visit's assessment, or nothing.
@@ -301,8 +303,8 @@ export async function deleteJob(rawJobId: string): Promise<DeleteJobResult> {
     if (error) {
       // A take booked after the check: the ledger keeps it, so the delete is refused.
       if (isMaterialHistoryRefusal(error)) return { success: false, error: MATERIAL_HISTORY_EXISTS };
-      // Lifecycle events, blockers, dependencies, Arbeitsnachweise, requests or a Projektleitung
-      // (app_private.prevent_historic_work_delete): the history stays, so the job does.
+      // Lifecycle events, blockers, dependencies, Arbeitsnachweise, requests, a Projektleitung or recorded
+      // time (app_private.prevent_historic_work_delete): the history stays, so the job does.
       // A wholesaler order names the work and keeps it (migration 20271020140001).
       if (
         error.message === 'work_with_history_cannot_be_deleted' ||
@@ -310,8 +312,8 @@ export async function deleteJob(rawJobId: string): Promise<DeleteJobResult> {
       ) {
         return { success: false, error: 'work_history_exists' };
       }
-      // Deleting a job clears time_entries.job_id; a closed period refuses that write.
-      return { success: false, error: timeWriteFailure('Error deleting job:', error, 'delete_failed') };
+      logError('Error deleting job:', error);
+      return { success: false, error: 'delete_failed' };
     }
 
     revalidatePath('/auftraege', 'layout');
@@ -363,17 +365,10 @@ export async function updateJobAssignments(
     if (error) return { success: false, error: 'load_failed' };
     if (!job) return { success: false, error: 'job_not_found' };
     const context = { admin, orgId, actorId: userId };
-    const assessment = await assessAssignmentSelection({
-      context,
-      jobId,
-      selectedUserIds: normalizedUserIds,
-      assessedForDate: job.planned_date,
-      approval,
-    });
-    if (!assessment.success) return assessment;
     // The capacity check of the calendar: a person added here reaches the
-    // job's unstarted visit, so a conflict there needs a confirmed reason.
-    const teamAssessment = await assessJobTeamChange({
+    // job's unstarted visit, so a conflict there needs a confirmed reason. As in
+    // createJob, it runs beside the qualification check, which speaks first.
+    const teamCheck = assessJobTeamChange({
       admin,
       orgId,
       jobId,
@@ -383,6 +378,16 @@ export async function updateJobAssignments(
         assessmentFingerprint: planningApproval?.fingerprint ?? null,
       },
     });
+    teamCheck.catch((error: unknown) => logError('updateJobAssignments: capacity check failed:', error));
+    const assessment = await assessAssignmentSelection({
+      context,
+      jobId,
+      selectedUserIds: normalizedUserIds,
+      assessedForDate: job.planned_date,
+      approval,
+    });
+    if (!assessment.success) return assessment;
+    const teamAssessment = await teamCheck;
     if (!teamAssessment.success) return teamAssessment;
     const result = await replaceJobAssignmentsAfterAssessment({
       context,
@@ -470,7 +475,7 @@ export async function getNextJobNumber(): Promise<ActionResult<{ jobNumber: stri
  * Includes jobs directly linked to the client AND jobs belonging to
  * projects linked to the client. Requires admin/manager access.
  */
-export async function getJobsForClient(rawClientId: string): Promise<ActionResult<RelatedJobs>> {
+export async function getJobsForClient(rawClientId: string): Promise<ActionResult<ClientJobs>> {
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
   const { orgId, isManagerOrAbove } = auth.context;
