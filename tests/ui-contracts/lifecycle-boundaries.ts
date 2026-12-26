@@ -90,6 +90,7 @@ declare global {
       | 'calendar-day'
       | 'calendar-day-loading'
       | 'calendar-month'
+      | 'calendar-park'
       | 'organization'
       | 'organization-export'
       | 'company-profile'

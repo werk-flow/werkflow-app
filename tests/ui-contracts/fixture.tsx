@@ -95,6 +95,7 @@ import { WorkHandoverContractFixture } from './work-handover-boundaries';
 import { EditJobContractFixture } from './edit-job-boundaries';
 import { SiteAccessProposalContractFixture, SiteAccessReviewContractFixture } from './site-access-boundaries';
 import { CalendarContractFixture } from './calendar-boundaries';
+import { CalendarParkContractFixture } from './calendar-park-boundaries';
 import { FeedbackContractFixture, isFeedbackFixture } from './feedback-boundaries';
 import { mountHydrationFixture } from './hydration-boundaries';
 import {
@@ -1085,6 +1086,8 @@ createRoot(root).render(
     <CalendarDayContractFixture />
   ) : window.uiContractFixture === 'calendar-month' ? (
     <CalendarMonthContractFixture />
+  ) : window.uiContractFixture === 'calendar-park' ? (
+    <CalendarParkContractFixture />
   ) : window.uiContractFixture === 'list-navigation' ? (
     <ListNavigationFixture />
   ) : window.uiContractFixture === 'document-links' ? (
