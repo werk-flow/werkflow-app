@@ -12,7 +12,7 @@ import { buildLegacyIntervals } from './legacy-intervals';
 
 import type { DailyTarget } from '@/lib/personnel/targets';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { calculateEmployeePeriod, hasScheduleTargets } from './calculation';
+import { calculateEmployeePeriod, contextKey, hasScheduleTargets } from './calculation';
 import { resolveEmployeeDailyTargets } from './period-daily-targets';
 import { pushEmployeeFindings, pushLeftOutEmployeeFindings } from './period-findings';
 import { resolvePoliciesForPeriod } from './period-policies';
@@ -181,13 +181,16 @@ function pushDailySourceRows(input: {
   bucket: RoundedTimeBucket;
   date: string;
   dailyId: string;
-  intervalBySourceId: Map<string, TimeActivityInterval>;
+  intervalsBySourceId: ReadonlyMap<string, readonly TimeActivityInterval[]>;
   daily: EmployeeDailyInput;
 }): void {
-  const { bucket, date, dailyId, intervalBySourceId } = input;
+  const { bucket, date, dailyId, intervalsBySourceId } = input;
   const { employeeResultId, policiesByDate } = input.daily;
   const { sourcePayload } = input.daily.shared.payloads;
   const { dateBounds } = input.daily.shared.index;
+  const { start: dayStart, end: dayEnd } = requirePresent(dateBounds.get(date), 'period_date_out_of_range');
+  const secondsOnDay = ({ startedAt, endedAt }: TimeActivityInterval) =>
+    Math.max(0, Math.min(Date.parse(endedAt), dayEnd) - Math.max(Date.parse(startedAt), dayStart)) / 1000;
   for (const sourceId of bucket.sourceIds) {
     const sourceParts = sourceId.split(':');
     const sourceKind = sourceId.startsWith('segment:')
@@ -196,15 +199,11 @@ function pushDailySourceRows(input: {
         ? 'correction_application'
         : 'legacy_entry';
     const sourceRecordId = sourceKind === 'correction_application' ? sourceParts[1] : sourceParts.at(-1);
-    const interval = intervalBySourceId.get(sourceId);
-    const { start: dayStart, end: dayEnd } = requirePresent(dateBounds.get(date), 'period_date_out_of_range');
-    const overlapSeconds = interval
-      ? Math.max(
-          0,
-          Math.min(new Date(interval.endedAt).getTime(), dayEnd) -
-            Math.max(new Date(interval.startedAt).getTime(), dayStart),
-        ) / 1000
-      : 0;
+    // An added break splits a live segment into pieces of one source, in time order.
+    const pieces = (intervalsBySourceId.get(sourceId) ?? []).filter(
+      (piece) => contextKey(date, piece) === contextKey(date, bucket) && secondsOnDay(piece) > 0,
+    );
+    const [first] = pieces;
     sourcePayload.push({
       employee_result_id: employeeResultId,
       daily_result_id: dailyId,
@@ -214,15 +213,15 @@ function pushDailySourceRows(input: {
       source_fingerprint: hashPayload(sourceId),
       source_snapshot: {
         sourceId,
-        startedAt: interval?.startedAt ?? null,
-        endedAt: interval?.endedAt ?? null,
-        sourceSeconds: overlapSeconds,
+        startedAt: first?.startedAt ?? null,
+        endedAt: pieces.at(-1)?.endedAt ?? null,
+        sourceSeconds: pieces.reduce((sum, piece) => sum + secondsOnDay(piece), 0),
         policyVersionId: policiesByDate.get(date)?.id ?? null,
-        allocationKind: interval?.allocationKind ?? 'unallocated',
-        jobId: interval?.jobId ?? null,
-        jobNumber: interval?.jobNumber ?? '',
-        projectId: interval?.projectId ?? null,
-        projectNumber: interval?.projectNumber ?? '',
+        allocationKind: first?.allocationKind ?? 'unallocated',
+        jobId: first?.jobId ?? null,
+        jobNumber: first?.jobNumber ?? '',
+        projectId: first?.projectId ?? null,
+        projectNumber: first?.projectNumber ?? '',
       },
     });
   }
@@ -283,7 +282,7 @@ function pushEmployeeDailyResults(input: EmployeeDailyInput): void {
     const list = supplementsByDate.get(supplement.localDate) ?? [];
     supplementsByDate.set(supplement.localDate, [...list, supplement]);
   }
-  const intervalBySourceId = new Map(intervals.map((interval) => [interval.sourceId, interval]));
+  const intervalsBySourceId = Map.groupBy(intervals, ({ sourceId }) => sourceId);
   for (const date of dates) {
     const buckets = bucketsByDate.get(date) ?? [];
     const rows: readonly RoundedTimeBucket[] =
@@ -308,7 +307,7 @@ function pushEmployeeDailyResults(input: EmployeeDailyInput): void {
       dailyPayload.push(
         toDailyResultRow({ bucket, isFirstRow: index === 0, date, dailyId, supplements, daily: input }),
       );
-      pushDailySourceRows({ bucket, date, dailyId, intervalBySourceId, daily: input });
+      pushDailySourceRows({ bucket, date, dailyId, intervalsBySourceId, daily: input });
     });
   }
 }

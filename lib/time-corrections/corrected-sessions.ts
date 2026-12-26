@@ -68,10 +68,9 @@ export function readSessionsWhole(input: SessionsInput<CanonicalSegment>): Recor
  * segment. A corrected segment stores only its own boundaries: work before a break is one clock-in,
  * and the break that follows ends it. So a session with a corrected segment is read whole: all its
  * segments become the entries the week shows, the corrections replace those of the corrected ones,
- * and each corrected boundary meets its neighbours. The person's other sessions with time on a day
- * of a corrected one, or on a day of a correction's fact, are read the same way: a corrected break
- * runs on to their clock-in, and an added break names no segment but lies inside their work
- * (`readSessionsWhole`).
+ * and each corrected boundary meets its neighbours. The person's other sessions on the days of a
+ * corrected one or of a correction's fact are read the same way: a corrected break runs on to their
+ * clock-in, and an added break names no segment.
  *
  * `entries` holds these sessions, the older entries and the correction facts in one time order. An
  * end at the window's first midnight is among them, since a break end there starts work; other times
