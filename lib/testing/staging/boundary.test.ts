@@ -208,3 +208,52 @@ describe('closing a stray page', () => {
     expect(closed).toEqual([]);
   });
 });
+
+describe('signed photo requests for one run organization', () => {
+  const org = '470b20c3-c71e-4936-b88f-0531dcea1206';
+  const caseId = '480ad444-8c68-4f4a-a677-6defbb63b467';
+  const file = 'f302c977-4980-4859-804d-e6e2d3122391';
+  const host = `https://${'ab'.repeat(16)}.eu.r2.cloudflarestorage.com`;
+  const signature = `X-Amz-Signature=${'cd'.repeat(32)}`;
+  const read = `${host}/werkflow-documents-dev/${org}/fotos/${caseId}/${file}.jpg?x=1&${signature}&x-id=GetObject`;
+  const write = read.replace('/fotos/', '/staging/fotos/').replace('GetObject', 'PutObject');
+
+  for (const [url, method] of [
+    [read, 'GET'],
+    [write, 'PUT'],
+  ] as const) {
+    test(`${method} admits only its signed DEV key as an asset and sends no bypass`, () => {
+      const scope = { organizationId: org, method };
+      expect(requestVerdict(asset(url), DEV, scope)).toBe('elsewhere');
+      expect(bypassHeaders(asset(url), SECRET)).toEqual({});
+      expect(refusedOrigin(url)).toBe(host);
+      expect(verdict(asset(url))).toBe('refused');
+      expect(requestVerdict(page(url), DEV, scope)).toBe('refused');
+      expect(requestVerdict(embedded(url), DEV, scope)).toBe('refused');
+      for (const other of ['GET', 'PUT', 'POST', 'DELETE', 'HEAD', 'OPTIONS'].filter((m) => m !== method))
+        expect(requestVerdict(asset(url), DEV, { ...scope, method: other })).toBe('refused');
+      for (const bad of [
+        url.replace(org, caseId),
+        url.replace('-dev/', '-prod/'),
+        url.replace('-dev/', '-other/'),
+        url.replace('.eu.', '.'),
+        url.replace(host, host + '.example'),
+        url.replace(host, 'https://x.eu.r2.cloudflarestorage.com'),
+        url.replace('https:', 'http:'),
+        url.replace('https:', 'wss:'),
+        url.replace('https://', 'https://user@'),
+        url.replace(caseId, 'case'),
+        url.replace(file, 'image'),
+        url.replace('.jpg', '.png'),
+        url.replace('/fotos/', '/documents/'),
+        url.replace('/fotos/', '/extra/../fotos/'),
+        url.replace(signature, ''),
+        url.replace(signature, signature + 'f'),
+        url.replace(signature, 'X-Amz-Signature=abc'),
+        url + '&' + signature,
+        url + '#fragment',
+      ])
+        expect(requestVerdict(asset(bad), DEV, scope), bad).toBe('refused');
+    });
+  }
+});

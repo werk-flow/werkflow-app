@@ -52,7 +52,8 @@ function fakeRoute(
     },
   };
   const refused: string[] = [];
-  const run = () => sendThroughBoundary(route, DEV, SECRET, (hop) => refused.push(hop.url));
+  const run = (organizationId?: string) =>
+    sendThroughBoundary(route, DEV, SECRET, (hop) => refused.push(hop.url), organizationId);
   return { sent, outcome, refused, run };
 }
 
@@ -162,4 +163,19 @@ test('a redirect target resolves against its request, and the refresh page escap
   expect(navigationTo('https://x.example/?a=1&b="<>')).toBe(
     '<!doctype html><meta http-equiv="refresh" content="0;url=https://x.example/?a=1&amp;b=&quot;&lt;&gt;">',
   );
+});
+
+test('redirects check the actual method on each photo hop and leave the bypass on staging', async () => {
+  const org = '470b20c3-c71e-4936-b88f-0531dcea1206';
+  const file = 'f302c977-4980-4859-804d-e6e2d3122391';
+  const url = `https://${'ab'.repeat(16)}.eu.r2.cloudflarestorage.com/werkflow-documents-dev/${org}/staging/fotos/${file}/${file}.jpg?X-Amz-Signature=${'cd'.repeat(32)}`;
+  const start = `${STAGING_ORIGIN}/upload`;
+  const put = fakeRoute(asset(start, 'PUT'), { [start]: { status: 307, location: url } });
+  await put.run(org);
+  expect(put.sent.map((hop) => hop.url)).toEqual([start, url]);
+  expect(put.sent[1]?.headers).toBeUndefined();
+  const get = fakeRoute(asset(start, 'PUT'), { [start]: { status: 303, location: url } });
+  await get.run(org);
+  expect(get.sent.map((hop) => hop.url)).toEqual([start]);
+  expect(get.refused).toEqual([url]);
 });

@@ -1,7 +1,9 @@
 // The staging journey kit's browser boundary (.claude/skills/staging-journey/SKILL.md). A journey's
-// browser reaches staging, DEV, Stripe's sandbox Checkout and staging's signed billing downloads only, and the Vercel bypass reaches
+// browser reaches staging, DEV, Stripe's sandbox Checkout and signed DEV files only, and the Vercel bypass reaches
 // staging's host only: the kit's route asks these functions about every request and every redirect
 // hop before it is sent (Tier 1).
+
+import { isUuid } from '../../validation/uuid';
 
 /** Staging: the branch alias of `main` (docs/technical/environments.md, "Vercel"). */
 export const STAGING_ORIGIN = 'https://werkflow-app-git-main-werkflows-projects.vercel.app';
@@ -19,6 +21,23 @@ const SANDBOX_CHECKOUT = /^https:\/\/checkout\.stripe\.com\/(?:[a-z]+\/)*cs_test
  */
 const SIGNED_BILLING_DOWNLOAD =
   /^https:\/\/[0-9a-f]{32}\.eu\.r2\.cloudflarestorage\.com\/werkflow-documents-dev\/werkflow-billing\/invoices\/in_[A-Za-z0-9]+\/[0-9a-f]{64}\.pdf\?(?:[^#&]+&)*X-Amz-Signature=[0-9a-f]{64}(?:&[^#]*)?$/;
+
+// photoKeys (lib/photo-cases/photo-upload.ts) and uploadStagingPath (lib/storage/r2.ts).
+const SIGNED_PHOTO =
+  /^https:\/\/[0-9a-f]{32}\.eu\.r2\.cloudflarestorage\.com\/werkflow-documents-dev\/([^/]+)\/(staging\/)?fotos\/([^/]+)\/([^/]+)\.jpg\?(?:[^#&]+&)*X-Amz-Signature=[0-9a-f]{64}(?:&[^#]*)?$/;
+
+function signedPhoto(url: URL, scope: { organizationId: string; method: string }): boolean {
+  const match = SIGNED_PHOTO.exec(url.href);
+  if (!match || url.searchParams.getAll('X-Amz-Signature').length !== 1) return false;
+  const [, organization, staging, caseId, file] = match;
+  return (
+    organization === scope.organizationId &&
+    isUuid(organization) &&
+    isUuid(caseId ?? '') &&
+    isUuid(file ?? '') &&
+    scope.method === (staging ? 'PUT' : 'GET')
+  );
+}
 
 export type BrowserRequest = {
   url: string;
@@ -40,7 +59,11 @@ const STRIPE_SANDBOX_ASSET_HOSTS =
  */
 export type RequestVerdict = 'staging' | 'elsewhere' | 'refused';
 
-export function requestVerdict(request: BrowserRequest, devRef: string): RequestVerdict {
+export function requestVerdict(
+  request: BrowserRequest,
+  devRef: string,
+  photo?: { organizationId: string; method: string },
+): RequestVerdict {
   const url = URL.parse(request.url);
   if (!url || url.username || url.password) return 'refused';
   if (url.origin === STAGING_ORIGIN) return 'staging';
@@ -49,6 +72,7 @@ export function requestVerdict(request: BrowserRequest, devRef: string): Request
     return SANDBOX_CHECKOUT.test(url.href) || SIGNED_BILLING_DOWNLOAD.test(url.href)
       ? 'elsewhere'
       : 'refused';
+  if (photo && !request.navigation && url.href === request.url && signedPhoto(url, photo)) return 'elsewhere';
   if (url.hostname === `${devRef}.supabase.co`) return 'elsewhere';
   return url.protocol === 'https:' && STRIPE_SANDBOX_ASSET_HOSTS.test(url.hostname) ? 'elsewhere' : 'refused';
 }

@@ -12,6 +12,15 @@ import { z } from '../../zod';
  */
 const READABLE_COLUMNS = {
   organizations: ['id', 'created_at'],
+  automation_releases: ['organization_id'],
+  ai_run_attempts: [
+    'run_id',
+    'input_tokens',
+    'cache_read_tokens',
+    'cache_write_tokens',
+    'output_tokens',
+    'cost_micro_usd',
+  ],
   organization_members: ['user_id', 'role'],
   werkflow_subscriptions: [
     'status',

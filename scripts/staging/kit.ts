@@ -373,7 +373,13 @@ async function actorFor(kit: Kit, run: RunRows): Promise<Actor | 'retired'> {
  * page, such as a popup Stripe opens, closes that page (`refusalOf`). It takes no screenshot: a page may
  * render a provider's error body.
  */
-export async function withStagingBrowser<T>(kit: Kit, journey: (page: Page) => Promise<T>): Promise<T> {
+export async function withStagingBrowser<T>(
+  kit: Kit,
+  journey: (page: Page) => Promise<T>,
+  photoOrganization?: RunOrganization,
+): Promise<T> {
+  if (photoOrganization && !runOrganizations.has(photoOrganization))
+    throw new StagingFailure('Allow photos only for the run organization runOrganization found.');
   const browser = await chromium.launch({ channel: 'chromium' });
   const refused = new Set<string>();
   const blocked = new Set<string>();
@@ -424,6 +430,7 @@ export async function withStagingBrowser<T>(kit: Kit, journey: (page: Page) => P
           kit.devRef,
           secret,
           refuse,
+          photoOrganization?.id,
         );
       } catch {
         // A failed fetch's error lists the request's headers, the bypass among them: dropped unread.
