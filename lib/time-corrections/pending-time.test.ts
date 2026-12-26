@@ -46,6 +46,11 @@ test('„Vorgemerkte Zeit“ says what the approval changes', async () => {
         submissionCount: 1,
         days: ['2026-11-04'],
       },
+      'an end by hand of a person whose access ended, after a corrected start': {
+        preview: 180,
+        submissionCount: 1,
+        days: ['2026-11-04'],
+      },
       // The Zeitkonto counts older time over midnight.
       'the start of a night whose end is accepted': {
         preview: 240,

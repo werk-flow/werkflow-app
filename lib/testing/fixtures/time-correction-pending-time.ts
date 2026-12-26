@@ -22,6 +22,7 @@ import {
   startCase,
   text,
   workerId,
+  workerRecordId,
   type Submission,
 } from './running-time-correction-world';
 
@@ -156,8 +157,8 @@ async function byHand(play: () => Promise<void> | void) {
   return { preview: proposedMinutes - beforeMinutes, submissionCount, days };
 }
 
-/** An approved correction of an earlier employee record of the person, who holds a new one now. */
-function correctOnFormerRecord(from: string, of: Submission['source']) {
+/** An approved correction of a start, filed on this employee record of the person. */
+function correctedStart(from: string, of: Submission['source'], employeeRecordId: string) {
   const requestId = newId();
   const common = { organization_id: ORGANIZATION_A, request_id: requestId, revision: 1 };
   const snapshot = {
@@ -166,7 +167,7 @@ function correctOnFormerRecord(from: string, of: Submission['source']) {
       {
         ...boundary('clock_in', from),
         userId: workerId,
-        employeeRecordId: newId(),
+        employeeRecordId,
         jobId: null,
         isManual: true,
       },
@@ -192,13 +193,24 @@ function correctOnFormerRecord(from: string, of: Submission['source']) {
   });
 }
 
+const firstEntry = () => ({ kind: 'legacy_entry' as const, id: text(rowsOf('time_entries')[0]?.id) });
+
 const entries = {
   // The correction still replaces the start of 08:00, and its own start counts for nobody.
   'a start by hand beside a correction of an earlier employee record': await byHand(() => {
     recordEntry('08:00', { type: 'clock_in', status: 'approved' });
-    correctOnFormerRecord('07:00', { kind: 'legacy_entry', id: text(rowsOf('time_entries')[0]?.id) });
+    correctedStart('07:00', firstEntry(), newId());
     recordEntry('10:00', { type: 'clock_out', status: 'approved' });
     recordEntry('08:30', { type: 'clock_in', status: 'pending' });
+  }),
+  // The office still decides the last entries of a person who left.
+  'an end by hand of a person whose access ended, after a corrected start': await byHand(() => {
+    recordEntry('08:00', { type: 'clock_in', status: 'approved' });
+    correctedStart('07:00', firstEntry(), workerRecordId);
+    recordEntry('10:00', { type: 'clock_out', status: 'pending' });
+    const record = rowsOf('employee_records').find(({ id }) => id === workerRecordId);
+    assert.ok(record);
+    record.personnel_access_lifecycles = [{ state: 'ended', scheduled_state: null, scheduled_for: null }];
   }),
   'the start of a night whose end is accepted': await byHand(() => {
     recordEntry('22:00', { type: 'clock_in', status: 'pending' });

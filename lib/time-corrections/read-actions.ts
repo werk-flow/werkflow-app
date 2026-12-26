@@ -20,7 +20,7 @@ import { hydrateCorrectionRequests, readCorrectionRequestList } from './request-
 import { readCorrectionSources } from './correction-sources';
 import { summarizePendingTime, type PendingTime, type ProvisionalTimeSummary } from './provisional-summary';
 import { readRecordedTimeWindow } from './recorded-time';
-import { keepEffectiveFacts, readRecordByUser } from './person-corrections';
+import { keepEffectiveFacts } from './person-corrections';
 import { groupPendingEntries } from '@/lib/time-tracking/pending-sessions';
 import { toTimeEntry, type TimeEntry } from '@/lib/time-tracking/types';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
@@ -345,11 +345,12 @@ async function readPendingTime(
       to: new Date(getLocalDayEnd(new Date(lastDay.getTime() + 1)).getTime() + 1).toISOString(),
       endRunningAt: new Date(),
     }),
-    readRecordByUser(admin, organizationId, [userId]),
+    // The list read above loaded it in this GET. `recordByUser` names no person without access.
+    loadResponsibilityRuntimeState(organizationId),
   ]).catch(() => null);
-  const [sources, recorded, recordByUser] = read ?? [];
-  if (!sources || !recorded || !recordByUser) {
-    logError('getProvisionalTimeSummary: recorded time, sources or employee record read failed');
+  const [sources, recorded, state] = read ?? [];
+  if (!sources || !recorded || !state) {
+    logError('getProvisionalTimeSummary: recorded time, sources or members read failed');
     return null;
   }
   return {
@@ -361,7 +362,10 @@ async function readPendingTime(
     })),
     recorded: {
       entries: recorded.entries,
-      applications: keepEffectiveFacts(recorded.applications, recordByUser),
+      applications: keepEffectiveFacts(
+        recorded.applications,
+        new Map(state.members.map((member) => [member.userId, member.employeeRecordId])),
+      ),
     },
   };
 }
