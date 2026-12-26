@@ -1,4 +1,4 @@
-// Rule test: agents hold only DEV, staging and Stripe sandbox keys, in one private file per
+// Rule test: agents hold only staging, Stripe sandbox and Browserbase keys, in one private file per
 // machine, and `bun run agent-access:check` fails on a key that reaches anything else. Every value
 // here is made up.
 import { expect, test } from 'bun:test';
@@ -215,9 +215,9 @@ test('a key file is a regular file with mode 600, its folder a folder with mode 
   expect(privateModeVerdict(file(0o700), 'folder')).toBe('failed');
 });
 
-test('a Supabase token passes only when it reaches DEV and is refused PROD', () => {
+test('a Supabase token passes only when it reaches staging and is refused PROD', () => {
   for (const refused of [401, 403, 404]) expect(devOnlyVerdict(200, refused), String(refused)).toBe('ok');
-  // An account-wide token sees PROD; a token for another project does not reach DEV.
+  // An account-wide token sees PROD; a token for another project does not reach staging.
   expect(devOnlyVerdict(200, 200)).toBe('failed');
   for (const status of [401, 403, 404]) expect(devOnlyVerdict(status, 404), String(status)).toBe('failed');
   // An answer that proves nothing about PROD fails.
@@ -227,45 +227,46 @@ test('a Supabase token passes only when it reaches DEV and is refused PROD', () 
 const OK = { verdict: 'ok' } as const;
 const OFF = { enabled: false, override_enabled: false, override_active_until: '2026-01-01T00:00:00Z' };
 
-test("DEV's read-only mode is off only on 200 with both flags false", () => {
+test("staging's read-only mode is off only on 200 with both flags false", () => {
   expect(readOnlyModeOffOutcome(200, OFF)).toEqual(OK);
   const reason = (status: number, body: unknown) => {
     const outcome = readOnlyModeOffOutcome(status, body);
     return outcome.verdict === 'failed' ? outcome.reason : 'ok';
   };
-  expect(reason(200, { ...OFF, enabled: true })).toBe("DEV's read-only state has enabled true");
+  expect(reason(200, { ...OFF, enabled: true })).toBe("staging's read-only state has enabled true");
   expect(reason(200, { ...OFF, override_enabled: true })).toBe(
-    "DEV's read-only state has override_enabled true",
+    "staging's read-only state has override_enabled true",
   );
   expect(reason(200, { override_enabled: false })).toBe(
-    "DEV's read-only state has enabled missing or not a boolean",
+    "staging's read-only state has enabled missing or not a boolean",
   );
   expect(reason(200, { enabled: false, override_enabled: 'false' })).toBe(
-    "DEV's read-only state has override_enabled missing or not a boolean",
+    "staging's read-only state has override_enabled missing or not a boolean",
   );
-  expect(reason(200, [OFF])).toBe("DEV's read-only state is no JSON object");
-  expect(reason(200, null)).toBe("DEV's read-only state is no JSON object");
+  expect(reason(200, [OFF])).toBe('staging returned no JSON object for read-only mode');
+  expect(reason(200, null)).toBe('staging returned no JSON object for read-only mode');
   // A token that may not read the mode, or an answer that proves nothing, fails without its body.
   for (const status of [401, 403, 404, 429, 500])
-    expect(reason(status, OFF), String(status)).toBe(`DEV's read-only state answered ${status}, not 200`);
+    expect(reason(status, OFF), String(status)).toBe(`staging's read-only state answered ${status}, not 200`);
 });
 
-test('a write passes only when Supabase refuses it, and 25006 only while DEV is not read-only', () => {
+test('a write passes only when Supabase refuses it, and 25006 only while staging is not read-only', () => {
   const readOnly = readOnlyModeOffOutcome(200, { ...OFF, enabled: true });
   const off = { before: OK, after: OK };
   expect(writeRefusedOutcome(403, undefined, { before: readOnly, after: readOnly })).toEqual(OK);
-  // A read-only token's query runs in a read-only transaction, which refuses the write. DEV's own
+  // A read-only token's query runs in a read-only transaction, which refuses the write. Staging's own
   // read-only mode answers the same to a write-capable token, so the mode must read as off.
   expect(writeRefusedOutcome(400, '25006', off)).toEqual(OK);
   expect(writeRefusedOutcome(400, '25006', { before: readOnly, after: readOnly })).toEqual({
     verdict: 'failed',
-    reason: "a read-only transaction refused the write, but before it DEV's read-only state has enabled true",
+    reason:
+      "a read-only transaction refused the write, but before it staging's read-only state has enabled true",
   });
   const unreadable = readOnlyModeOffOutcome(404, undefined);
   expect(writeRefusedOutcome(400, '25006', { before: unreadable, after: OK })).toEqual({
     verdict: 'failed',
     reason:
-      "a read-only transaction refused the write, but before it DEV's read-only state answered 404, not 200",
+      "a read-only transaction refused the write, but before it staging's read-only state answered 404, not 200",
   });
   // Another query error, a 400 without a code, a write that ran, a refused sign-in, or an answer
   // that proves nothing, fails.
@@ -278,20 +279,21 @@ test('a write passes only when Supabase refuses it, and 25006 only while DEV is 
     expect(writeRefusedOutcome(status, '25006', off).verdict, String(status)).toBe('failed');
 });
 
-test("a 25006 fails when DEV's read-only mode changes between the reads around the write", () => {
+test("a 25006 fails when staging's read-only mode changes between the reads around the write", () => {
   const readOnly = readOnlyModeOffOutcome(200, { ...OFF, enabled: true });
   const overridden = readOnlyModeOffOutcome(200, { ...OFF, override_enabled: true });
-  // DEV was read-only for the write and left the mode before the second read, so the 25006 may be
+  // Staging was read-only for the write and left the mode before the second read, so the 25006 may be
   // the mode's refusal of a write-capable token.
   expect(writeRefusedOutcome(400, '25006', { before: readOnly, after: OK })).toEqual({
     verdict: 'failed',
-    reason: "a read-only transaction refused the write, but before it DEV's read-only state has enabled true",
+    reason:
+      "a read-only transaction refused the write, but before it staging's read-only state has enabled true",
   });
-  // DEV entered the mode after the first read, so the write may have met it.
+  // Staging entered the mode after the first read, so the write may have met it.
   expect(writeRefusedOutcome(400, '25006', { before: OK, after: overridden })).toEqual({
     verdict: 'failed',
     reason:
-      "a read-only transaction refused the write, but after it DEV's read-only state has override_enabled true",
+      "a read-only transaction refused the write, but after it staging's read-only state has override_enabled true",
   });
 });
 
@@ -307,7 +309,7 @@ test("a query error's SQLSTATE is the only part of its body read", () => {
   expect(queryErrorSqlState('ERROR:  25006: made up')).toBeUndefined();
 });
 
-test('a DEV script takes the environment token first, else the agent token from the key file', () => {
+test('a staging script takes the environment token first, else the agent token from the key file', () => {
   const home = mkdtempSync(join(tmpdir(), 'agent-keys-'));
   try {
     expect(devAccessToken({}, home)).toBeUndefined();
