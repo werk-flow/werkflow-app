@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { FormPair } from '@/components/shared/form-pair';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -71,7 +72,7 @@ function VacationRequestPeriodFields({
 }: VacationRequestPeriodFieldsProps) {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
+      <FormPair>
         <Field label="Von" htmlFor="vacation-start-date" required error={dateErrors.start}>
           <DatePicker
             ariaLabel="Von"
@@ -100,7 +101,7 @@ function VacationRequestPeriodFields({
             disabled={isSaving}
           />
         </Field>
-      </div>
+      </FormPair>
 
       <div className="flex items-center gap-2">
         <Checkbox
