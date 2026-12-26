@@ -168,14 +168,14 @@ Owner-accepted, until closed.
 
 | Data | Purpose and access | Retention |
 | --- | --- | --- |
-| Customer contacts and invoice delivery, sites, work, signatures | Organization operations, restricted by role and assignment. | Keep history, trash and versions. Before client data is imported, the owner sets contractual retention and deletion; guess none. |
-| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export leaves the app's access control. | The owner decides lawful purpose, recipients and retention. Ended access never authorizes deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
+| Customer contacts and invoice delivery, sites, work, signatures | Operations, by role and assignment. | Keep history, trash and versions. The owner sets contractual retention and deletion before client import; guess none. |
+| Personnel, sickness, time, payroll and organization exports | Employment, through personnel access classes and releases. An export leaves access control. | The owner decides purpose, recipients and retention. Ended access authorizes deleting no employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
 | Account deletion requests | Who, where, when; Admin only. | Until withdrawal or ended access. One committed just after, or whose planned end came due unwritten, stays, hidden in Aufgaben, until access changes or membership ends. |
 | Deleted logins | The name; Auth keeps an address hash. | Until the last personnel record goes. |
 | Refused phone operations | [0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
-| Mail | Invitations, codes and the office's business documents. | The provider keeps its own metadata. A delivery stays with its document. |
-| Logs, traces, test artifacts | Diagnosis and test evidence. Fixtures are synthetic. | Limit access; remove secrets from exported evidence. Ignored files are neither encrypted nor auto-purged. |
-| Backups and retained file versions | Recovery. Database backups hold no file bytes. | [Runbook](recovery-and-incidents.md): coverage and accepted loss. Deleting a live record erases no backup. |
+| Mail | Invitations, codes, business documents. | The provider keeps its own metadata. A delivery stays with its document. |
+| Logs, traces, test artifacts | Diagnosis; fixtures are synthetic. | Limit access; export no secrets. Ignored files are neither encrypted nor auto-purged. |
+| Backups and retained file versions | Recovery. Database backups hold no file bytes. | [Runbook](recovery-and-incidents.md): coverage and accepted loss. A live deletion erases no backup. |
 
 Before client data is imported, the owner retains the providers' data-processing agreements ([Supabase](https://supabase.com/legal/customer-resources/data-processing-addendum), [Vercel](https://vercel.com/legal/dpa), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/), [Resend](https://resend.com/legal/dpa), [PostHog](https://posthog.com/dpa)), defines responsibilities and retention, and confirms the setup. EU locations alone do not establish GDPR compliance. Per-person analytics or session replay needs owner approval.
 
