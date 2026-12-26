@@ -4173,9 +4173,23 @@
               },
               "runKeys": ["2026-12-25T112446404Z-016455"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 77,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 74,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T050353813Z-ee845c"],
+              "reason": null
             }
           ],
-          "reference": 77,
+          "reference": 74,
           "tolerance": 1
         },
         "componentRenders": {
@@ -4257,11 +4271,29 @@
               },
               "runKeys": ["2026-12-26T002634664Z-ab1600"],
               "reason": "werk-flow/werkflow-planning#1339: the 1689 bytes that name script files no longer count as this answer's size. Its full size in this run is 15033 bytes, inside the bounds of the old reference 14925."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 5412, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 13344, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 5568, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 10462, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T050353813Z-ee845c"],
+              "reason": "The choices of the dependency dialog no longer travel with the job page; the dialog reads them when it opens (werk-flow/werkflow-app#1587)."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 5412, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 13344, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 5568, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 10462, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
