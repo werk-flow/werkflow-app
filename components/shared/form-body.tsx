@@ -45,7 +45,7 @@ type SingleSubmit = Submit & {
   pendingLabel?: string;
   /** What this submit confirms, when a request can replace it under the same label (`useFocusAfterPending`). */
   value?: string;
-  /** A confirmation replacing a preview must not take the second click of the same gesture. */
+  /** A confirmation must not take the second click of the gesture that revealed it. */
   requiresSeparateClick?: boolean;
   /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
   blockedReason?: string;

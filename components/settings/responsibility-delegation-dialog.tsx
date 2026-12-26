@@ -68,6 +68,7 @@ export function DelegationDialog({
           onSubmit: (event) => void form.handleSave(event),
           submit: {
             label: substituteAbsent ? 'Trotzdem speichern' : 'Vertretung speichern',
+            requiresSeparateClick: substituteAbsent,
             pending: form.isSaving,
           },
           feedback: substituteAbsent ? (

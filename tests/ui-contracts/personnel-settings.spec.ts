@@ -248,8 +248,9 @@ test('a substitute is entered for a holder, and an absent one only after the war
   await expect(visibleText(page, 'Die Vertretung wurde eingetragen.')).toBeVisible();
 });
 
-test('the server finds an absent substitute the dialog could not read', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+test('a server warning about an absent substitute requires a separate click', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'personnel-settings', { stylesheet: true });
   await page.evaluate(() => {
     window.uiContractSubstituteAbsences.spans = null;
   });
@@ -260,7 +261,10 @@ test('the server finds an absent substitute the dialog could not read', async ({
   await expectHeldWrite(page, 'createResponsibilityDelegation');
   await answerHeldWrite(page, 'responsibility_substitute_absent');
   await expect(dialog.getByTestId('absent-substitute-warning')).toContainText('Berta Büro');
-  await dialog.getByRole('button', { name: 'Trotzdem speichern' }).click();
+  const confirm = dialog.getByRole('button', { name: 'Trotzdem speichern' });
+  await confirm.dispatchEvent('click', { detail: 2 });
+  expect(await inputs(page)).toMatchObject([{ acceptAbsentSubstitute: false }]);
+  await confirm.click();
   expect((await inputs(page)).at(-1)).toMatchObject({
     substituteEmployeeRecordId: BERTA,
     acceptAbsentSubstitute: true,
