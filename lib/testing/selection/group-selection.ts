@@ -2,7 +2,8 @@ import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { changedDependencyInputs } from '../publication/dependency-audit';
 import { reportsOnBase } from './branch-changes';
 import type { ChangeTrigger } from './change-triggers';
-import { scopeEntryOwns, TEST_SCOPE_PREFIXES, type TestGroup } from './test-groups';
+import { scopeEntryOwns, type TestGroup } from './test-groups';
+import { TEST_SCOPE_PREFIXES } from './test-scope-prefixes';
 
 /** The registered groups the local or cloud verification plan can execute. */
 export function groupsForTarget(groups: readonly TestGroup[], target: 'local' | 'cloud'): TestGroup[] {
