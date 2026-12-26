@@ -310,7 +310,7 @@ export function brokenDayRule(
   const { recorded, kept, newBreaks = [] } = entries;
   const saved = [...kept, ...newBreaks.flat()];
   for (const { id, timestamp } of edit.changes) {
-    const rule = timestamp ? validateTimestampUpdate(saved, id, new Date(timestamp)) : null;
+    const rule = timestamp ? validateTimestampUpdate(saved, id, new Date(timestamp), recorded) : null;
     if (rule && !rule.valid) return rule.failure;
   }
   const missingEnd = brokenMissingEnd(edit, entries);
