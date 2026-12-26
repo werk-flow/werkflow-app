@@ -7,7 +7,7 @@ export function phoneHref(phone: string): string {
     .replace(/^((?:\+|00)\s*\d{1,3}\)?)[\s./\p{Pd}]*\(\s*0\s*\)/u, '$1')
     .replace(/\b(?:oder|und)\b/gi, '/')
     // Notes can start with digits, as in „17 bis 19 Uhr“, „24h“ or „2. OG“.
-    .replace(/\b\d{1,2}(?:\s*(?:[\p{Pd}:.]|bis)\s*\d{1,2}){0,3}\s*(?=Uhr\b|h\b)/iu, '')
+    .replace(/(?<!\d\p{Pd})\b\d{1,2}(?:\s*(?:[\p{Pd}:.]|bis)\s*\d{1,2}){0,3}\s*(?=Uhr\b|h\b)/iu, '')
     .replace(/\b\d{1,2}\.\s*(?=OG\b|Stock\b|Etage\b)/i, '')
     .replace(/(?:\([^()]*)?\p{L}.*/su, '');
 
