@@ -33,16 +33,22 @@ function endPress() {
 }
 
 if (typeof document !== 'undefined') {
-  document.addEventListener('mousedown', () => (waiting ??= []), true);
-  // A press that turns into a drag ends without a `mouseup`, one that opens a menu may do so too.
-  for (const end of ['mouseup', 'dragend', 'contextmenu']) document.addEventListener(end, endPress, true);
+  // Only the main button can miss its target. Another one opens a menu, which may swallow the `mouseup`.
+  document.addEventListener(
+    'mousedown',
+    ({ button }) => {
+      if (button === 0) waiting ??= [];
+    },
+    true,
+  );
+  // A press that turns into a drag ends without a `mouseup`.
+  for (const end of ['mouseup', 'dragend']) document.addEventListener(end, endPress, true);
   // Nor does a disabled field send a `mouseup`. The timer runs after the click of an ordinary press, and
-  // ends only the press it was set for. A finger's `pointerup` comes before its `mousedown`, so it ends none.
+  // ends only the press it was set for.
   document.addEventListener(
     'pointerup',
-    ({ pointerType }) => {
+    () => {
       const press = waiting;
-      if (pointerType === 'touch') return;
       setTimeout(() => {
         if (waiting === press) endPress();
       });
@@ -55,9 +61,12 @@ if (typeof document !== 'undefined') {
  * Reports a problem, but never while a press is down. The press takes the focus at its start; a sentence
  * appearing then would push the pressed button away, and the press would miss it.
  */
-function reportAfterPress(report: () => void) {
-  if (waiting) waiting.push(report);
-  else report();
+function reportAfterPress(input: HTMLInputElement, report: () => void) {
+  if (!waiting) return report();
+  waiting.push(() => {
+    // Whoever is back in the field may have changed it. It reports when it is left again.
+    if (document.activeElement !== input) report();
+  });
 }
 
 /** Writes a normalized value the way typing does, so `onChange` and form libraries see it. */
@@ -91,7 +100,7 @@ export function inputKind(
       onBlur: (event) => {
         const { value, invalid } = normalize(event.target.value);
         if (value !== event.target.value) replaceTypedValue(event.target, value);
-        reportAfterPress(() => field?.setControlError(invalid ?? null));
+        reportAfterPress(event.target, () => field?.setControlError(invalid ?? null));
         props.onBlur?.(event);
       },
     }),

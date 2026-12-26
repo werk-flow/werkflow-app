@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
 const WRONG_IBAN = 'DE88 3704 0044 0532 0130 00';
+const RIGHT_IBAN = 'DE89 3704 0044 0532 0130 00';
 
 test.beforeEach(async ({ page }) => {
   await openContractFixture(page, 'forgiving-field');
@@ -111,41 +112,42 @@ test.describe('a press that leaves a wrong field', () => {
     });
   }
 
-  for (const { during, act, answer } of [
-    { during: 'a key', act: (page: Page) => page.keyboard.down('Shift'), answer: 'Abgelehnt' },
-    {
-      during: 'a finger elsewhere',
-      act: async (page: Page) => {
-        const { x, y } = await pointAt(bankForm(page).getByRole('textbox', { name: 'Bank' }));
-        await page.touchscreen.tap(x, y);
-      },
-      // The browser itself sends no click for a press with a tap in between.
-      answer: '',
-    },
-  ]) {
-    test(`neither the click before nor ${during} ends a press`, async ({ page }) => {
-      // Paused, or what the click before left to run has run before the press.
-      await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
-      await page.clock.pauseAt(new Date('2026-12-11T09:00:01Z'));
-      await save(page).scrollIntoViewIfNeeded();
-      const field = await pointAt(account(page));
-      const button = await pointAt(save(page));
-      await page.mouse.click(field.x, field.y);
-      await page.keyboard.insertText(WRONG_IBAN);
-      await page.mouse.move(button.x, button.y);
-      await page.mouse.down();
-      await expect(account(page)).not.toBeFocused();
-      await page.clock.runFor(1);
-      await expect(problem(page)).toHaveCount(0);
-      await act(page);
-      await page.clock.runFor(1);
-      await expect(problem(page)).toHaveCount(0);
+  test('neither the click before nor a key ends a press', async ({ page }) => {
+    // Paused, or what the click before left to run has run before the press.
+    await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-12-11T09:00:01Z'));
+    await save(page).scrollIntoViewIfNeeded();
+    const field = await pointAt(account(page));
+    const button = await pointAt(save(page));
+    await page.mouse.click(field.x, field.y);
+    await page.keyboard.insertText(WRONG_IBAN);
+    await page.mouse.move(button.x, button.y);
+    await page.mouse.down();
+    await expect(account(page)).not.toBeFocused();
+    await page.clock.runFor(1);
+    await page.keyboard.press('Shift');
+    await page.keyboard.press('ContextMenu');
+    await expect(problem(page)).toHaveCount(0);
 
-      await page.mouse.up();
-      await expect(problem(page)).toBeVisible();
-      await expect(bankForm(page).getByLabel('Antworten')).toHaveText(answer);
-    });
-  }
+    await page.mouse.up();
+    await expect(bankForm(page).getByLabel('Antworten')).toHaveText('Abgelehnt');
+    await expect(problem(page)).toBeVisible();
+  });
+
+  test('a value corrected before the press ends stays right', async ({ page }) => {
+    await account(page).fill(WRONG_IBAN);
+    await save(page).scrollIntoViewIfNeeded();
+    const { x, y } = await pointAt(save(page));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await expect(account(page)).not.toBeFocused();
+    await account(page).fill(RIGHT_IBAN);
+    await page.mouse.move(x, 1);
+    await page.mouse.up();
+    await expect(account(page)).toBeFocused();
+    await expect(account(page)).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(problem(page)).toHaveCount(0);
+  });
 });
 
 const dateForm = (page: Page): Locator => page.getByRole('region', { name: 'Termin', exact: true });
