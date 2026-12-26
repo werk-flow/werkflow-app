@@ -12,6 +12,7 @@ const EMPLOYEE = {
   user_id: null,
   entry_date: null,
   exit_date: null,
+  employee_earlier_employments: [],
 };
 const DATES = getDateRange('2026-09-01', '2026-09-30');
 

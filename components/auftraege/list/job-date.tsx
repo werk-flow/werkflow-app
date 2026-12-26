@@ -40,27 +40,20 @@ function VisitDays({ visit: { date, endDate, startAt, endAt } }: { visit: NextJo
 export function jobDate({
   job,
   visit,
-  before,
   empty,
 }: {
-  job: Pick<Job, 'plannedDate'>;
+  job: Pick<Job, 'plannedDate'> & Partial<Pick<Job, 'plannedTime'>>;
   /** From `NextVisitsContext`. */
   visit: NextJobVisit | undefined;
-  before?: ReactNode;
-  empty?: string;
+  empty?: ReactNode;
 }) {
-  if (!visit && !job.plannedDate) return empty;
-  return (
-    <>
-      {before}
-      {visit ? (
-        <span className="inline-flex flex-wrap gap-x-1 tabular-nums whitespace-nowrap text-foreground">
-          <span className="sr-only">Nächster Einsatz</span>
-          <VisitDays visit={visit} />
-        </span>
-      ) : (
-        <span>{formatGermanDate(job.plannedDate, { empty: '' })}</span>
-      )}
-    </>
-  );
+  if (visit)
+    return (
+      <span className="inline-flex flex-wrap gap-x-1 tabular-nums whitespace-nowrap text-foreground">
+        <span className="sr-only">Nächster Einsatz</span>
+        <VisitDays visit={visit} />
+      </span>
+    );
+  if (!job.plannedDate) return empty;
+  return [formatGermanDate(job.plannedDate), job.plannedTime].filter(Boolean).join(', ');
 }

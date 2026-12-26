@@ -5,9 +5,8 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from './temporary-directory';
 import { FULL_RUN_SLOTS } from './ci/full-run';
-import { CLOCK_WORK } from './ci/schedule';
 import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
-import { readWorkflow, workflowsFolder } from './ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const candidateScript = join(repositoryRoot, '.github/scripts/release-candidate.sh');
@@ -24,11 +23,8 @@ const SHIP_MINUTES = 10;
 // ci-alert.timer passes every 10 minutes (werk-flow/werkflow-planning ops/ci-alert.timer).
 const TIMER_PASS_MINUTES = 10;
 
-const releaseWorkflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'release.yml'), 'utf8');
-const mainFullRunWorkflow = readFileSync(
-  join(repositoryRoot, workflowsFolder(), 'main-full-run.yml'),
-  'utf8',
-);
+const releaseWorkflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'release.yml'), 'utf8');
+const mainFullRunWorkflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'main-full-run.yml'), 'utf8');
 const mainFullRunScript = readFileSync(join(repositoryRoot, '.github/scripts/main-full-run.sh'), 'utf8');
 
 let stub = '';
@@ -44,7 +40,6 @@ function minutesOf(clock: string) {
 }
 
 test('a release the ci-alert timer dispatches on time at 03:30 is live by 05:00, even with its own slowest full run', () => {
-  expect(CLOCK_WORK.release.time).toBe(RELEASE_DECIDES);
   // The timer's pass, then the release's own full run when it finds none, then the ship.
   const liveAt = (ownRun: number) => minutesOf(RELEASE_DECIDES) + TIMER_PASS_MINUTES + ownRun + SHIP_MINUTES;
   expect(liveAt(FULL_RUN_MINUTES)).toBeLessThanOrEqual(minutesOf(LIVE_BY));

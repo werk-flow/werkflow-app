@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { CalendarBoardRow } from './board';
+import { formatMinutesOfDay } from './drag-math';
 import { dayRowFor, dayRowKey, deriveDayRows, type DayRowsInput } from './day-rows';
 import type { CalendarJob } from '@/lib/jobs/types';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
@@ -183,5 +184,55 @@ describe('day rows', () => {
     expect(dayRowFor(models, dayRowKey({ employeeRecordId: null, userId: null }))?.name).toBe(
       'Ohne Zuweisung',
     );
+  });
+});
+
+describe('recorded time up to midnight', () => {
+  // The day view runs in the browser's zone; the test pins the German user's.
+  const hostZone = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = 'Europe/Berlin';
+  });
+  afterAll(() => {
+    if (hostZone === undefined) delete process.env.TZ;
+    else process.env.TZ = hostZone;
+  });
+
+  /** Sven's blocks on a September day, as the day view writes their times. */
+  const blocksOn = (day: number, entries: TimeEntry[]): string[] =>
+    deriveDayRows(
+      input({
+        entries,
+        dateIso: `2026-09-${day}`,
+        dayStart: new Date(2026, 8, day),
+        now: new Date(2026, 8, 18, 12),
+      }),
+    )
+      .filter((row) => row.model.userId === 'u-sven')
+      .flatMap((row) => row.items)
+      .map((item) => `${formatMinutesOfDay(item.startMinutes)}–${formatMinutesOfDay(item.endMinutes)}`);
+  const at = (entryType: TimeEntry['entryType'], day: number, hour: number): TimeEntry =>
+    entry({
+      id: `${entryType}-${day}-${hour}`,
+      entryType,
+      timestamp: new Date(2026, 8, day, hour).toISOString(),
+      activityKind: 'work',
+    });
+
+  test('an evening that ends at midnight shows its block on that day, and nothing on the next', () => {
+    const evening = [at('clock_in', 15, 20), at('clock_out', 16, 0)];
+    expect(blocksOn(15, evening)).toEqual(['20:00–24:00']);
+    expect(blocksOn(16, evening)).toEqual([]);
+  });
+
+  test('a night shift shows its part of each day', () => {
+    const night = [
+      at('clock_in', 15, 23),
+      at('clock_out', 16, 0),
+      at('clock_in', 16, 0),
+      at('clock_out', 16, 1),
+    ];
+    expect(blocksOn(15, night)).toEqual(['23:00–24:00']);
+    expect(blocksOn(16, night)).toEqual(['00:00–01:00']);
   });
 });

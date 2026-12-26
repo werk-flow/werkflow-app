@@ -80,6 +80,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   start_ai_turn: 'start_ai_turn_with_files',
   start_ai_turn_with_files: 'start_ai_turn_declining_cards',
   // The first sets of Aufgaben, read in one call.
+  decides_time_corrections: 'read_office_attention_sets',
   list_handover_candidate_projects: 'read_attention_first_sets',
   list_pending_dispatch_recipients: 'read_attention_first_sets',
   read_office_attention_sets: 'read_attention_first_sets',

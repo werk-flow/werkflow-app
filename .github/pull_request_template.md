@@ -4,6 +4,13 @@ The PR's own thread merges at the merge gate (docs/technical/coderabbit.md, "The
 Full stop or AGENTS.md changes wait for the owner.
 -->
 
+<!-- For each planning issue, copy one line outside this comment and replace <n>.
+If the PR finishes the issue, use
+Closes werk-flow/werkflow-planning#<n>
+For an epic or unfinished work, use
+Part of werk-flow/werkflow-planning#<n>
+Check for stray closing keywords. A bare #<n> targets this repository. -->
+
 ## Problem
 
 <!-- The problem in a sentence or two: expected behavior, observed behavior, who is affected. -->

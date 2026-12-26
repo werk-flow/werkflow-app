@@ -8,7 +8,10 @@ export function focusOnMount(element: HTMLElement | null): void {
   element?.focus();
 }
 
-/** The same for a control that arrives after the click: it never takes the focus from where the user went meanwhile. */
+/**
+ * The same for a control that arrives after the click: it never takes the focus from where the user went meanwhile.
+ * The second press of a double-click only moves the focus to what surrounds the control, so the control still takes it.
+ */
 export function focusLateArrival(element: HTMLElement | null): void {
-  if (document.activeElement === document.body) focusOnMount(element);
+  if (document.activeElement?.contains(element)) focusOnMount(element);
 }

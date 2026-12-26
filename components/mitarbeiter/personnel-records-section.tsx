@@ -45,7 +45,7 @@ function sortPersonnelRecordEntries(
 
 /** What one record's row shows; the table and the phone list place the same parts. */
 function personnelRow(
-  { record, hasPendingInvite, currentCondition }: PersonnelListEntry,
+  { record, hasPendingInvite, loginDeleted, currentCondition }: PersonnelListEntry,
   profileName: string | undefined,
 ) {
   return {
@@ -54,7 +54,7 @@ function personnelRow(
     name: formatEmployeeRecordName(record, profileName),
     number: record.employeeNumber,
     state: <EmploymentStateBadge state={getEmploymentState(record)} />,
-    access: <AccessStateBadge state={getAccessState(record, hasPendingInvite)} />,
+    access: <AccessStateBadge state={getAccessState(record, hasPendingInvite, loginDeleted)} />,
     type: currentCondition && EMPLOYMENT_TYPE_LABELS[currentCondition.employmentType],
     entryDate: record.entryDate,
     exitDate: record.exitDate,

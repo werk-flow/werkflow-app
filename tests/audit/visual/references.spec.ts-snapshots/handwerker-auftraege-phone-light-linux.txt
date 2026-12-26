@@ -9,16 +9,19 @@ In Ausführung
 Unterbrochen
 0
 Filter
-A-2026-0101
 Gastherme warten und Abgasmessung
-Familie Hoffmann
 Nicht begonnen
+Familie Hoffmann
+A-2026-0101
+·
 Mittel
 KS
-P-2026-0007
 Sanierung Wohnanlage Uferweg
+Nicht begonnen
 Wohnungsbaugenossenschaft Neckartal eG
-Nicht begonnen · automatisch
+P-2026-0007
+·
+automatisch
 0
 /
 1
