@@ -189,15 +189,17 @@ begin
   perform pg_temp.expect_state('a second open holding on one project', format(
     'insert into public.work_leads (organization_id, project_id, employee_record_id) values (%L, %L, %L)',
     v_org, v_project_a, pg_temp.record_of(v_second)), '23505');
-  if (select count(*) from public.work_leads where project_id = v_project_a) <> 2
-    or (select count(*) from public.work_leads where project_id = v_project_a and ended_at is null) <> 1
+  if (select count(*) from public.work_leads where project_id = v_project_a) is distinct from 2
+    or (select count(*) from public.work_leads where project_id = v_project_a and ended_at is null) is distinct from 1
   then raise exception 'the replaced lead is not kept as ended history'; end if;
   -- Job A2 names its own lead; project B and the standalone job get theirs.
   perform pg_temp.name_lead(null, v_job_a2, v_second);
   perform pg_temp.name_lead(v_project_b, null, v_second);
   perform pg_temp.name_lead(null, v_job_s, v_lead);
 
-  -- The lead's scope: project A, its job A1 (not A2), and the standalone job.
+  -- Tomorrow's exit still permits project, inherited job and standalone job scope.
+  update public.employee_records set exit_date = (clock_timestamp() at time zone 'Europe/Berlin')::date + 1
+  where id = pg_temp.record_of(v_lead);
   if (select array_agg(id::uuid order by id) from jsonb_array_elements_text(
         public.read_work_lead_scope(v_org, v_lead)->'projectIds') id) is distinct from array[v_project_a]
     or (select array_agg(id::uuid order by id) from jsonb_array_elements_text(
@@ -206,6 +208,25 @@ begin
   if public.read_work_lead_scope(v_org, v_other) is distinct from pg_temp.no_scope() then
     raise exception 'an ended lead keeps a scope';
   end if;
+
+  update public.employee_records set exit_date = (clock_timestamp() at time zone 'Europe/Berlin')::date
+  where id = pg_temp.record_of(v_lead);
+  if public.read_work_lead_scope(v_org, v_lead) is distinct from pg_temp.no_scope() then
+    raise exception 'a lead keeps project or job scope on the exit date';
+  end if;
+  update public.employee_records set exit_date = null where id = pg_temp.record_of(v_lead);
+
+  insert into public.personnel_access_lifecycles (
+    organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
+  ) values (v_org, pg_temp.record_of(v_lead), 'active', now() - interval '1 day', 'ended',
+    now() + (clock_timestamp() - now()) / 2);
+  if public.read_work_lead_scope(v_org, v_lead) is distinct from pg_temp.no_scope() then
+    raise exception 'a lead keeps project or job scope after access ended during the transaction';
+  end if;
+  perform pg_temp.expect_refusal('a lead is named after access ended during the transaction', format(
+    'select pg_temp.name_lead(%L, null, %L)', v_project_b, v_lead), 'work_lead_member_not_eligible');
+  update public.personnel_access_lifecycles set scheduled_state = null, scheduled_for = null
+  where employee_record_id = pg_temp.record_of(v_lead);
 
   -- Submitted Nachweise: a Regienachweis on A1, a Bautagebuch on A1, a
   -- Regienachweis on project A, one on A2, and one the lead wrote on the
@@ -346,7 +367,14 @@ begin
     raise exception 'a refused naming changed the holding';
   end if;
 
+  update public.employee_records set exit_date = (clock_timestamp() at time zone 'Europe/Berlin')::date
+  where id = pg_temp.record_of(v_other);
+  perform pg_temp.expect_refusal('a member is named on the exit date', format(
+    'select public.name_work_lead(%L, %L, %L, null, %L, %L)', v_org, v_admin, v_project_b, v_other, v_stale),
+    'work_lead_member_not_eligible');
+  update public.employee_records set exit_date = exit_date + 1 where id = pg_temp.record_of(v_other);
   v_result := public.name_work_lead(v_org, v_admin, v_project_b, null, v_other, v_stale);
+  update public.employee_records set exit_date = null where id = pg_temp.record_of(v_other);
   if v_result->>'changed' is distinct from 'true'
     or (v_result->>'leadId')::uuid is distinct from pg_temp.open_lead(v_project_b, null)
     or (select ended_by from public.work_leads where id = v_stale) is distinct from v_admin
@@ -354,7 +382,7 @@ begin
   -- The retry of the applied call changes nothing.
   v_result := public.name_work_lead(v_org, v_admin, v_project_b, null, v_other, v_stale);
   if v_result->>'changed' is distinct from 'false'
-    or (select count(*) from public.work_leads where project_id = v_project_b) <> 2
+    or (select count(*) from public.work_leads where project_id = v_project_b) is distinct from 2
   then raise exception 'a repeated naming changed the history'; end if;
 
   perform pg_temp.expect_refusal('an end that saw an older lead', format(
@@ -471,7 +499,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"4f200000-0000-4000-8000-000000000002","role":"authenticated"}', true);
 do $$
 begin
-  if (select count(*) from public.work_leads) <> 2 then
+  if (select count(*) from public.work_leads) is distinct from 2 then
     raise exception 'the lead does not see exactly their own holdings';
   end if;
 end;
@@ -485,7 +513,7 @@ $$;
 select set_config('request.jwt.claims', '{"sub":"4f200000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 do $$
 begin
-  if (select count(*) from public.work_leads) <> 8 then raise exception 'the Admin does not see every holding'; end if;
+  if (select count(*) from public.work_leads) is distinct from 8 then raise exception 'the Admin does not see every holding'; end if;
 end;
 $$;
 reset role;
