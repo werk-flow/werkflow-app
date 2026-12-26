@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Trash2, AlertTriangle } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
+import { BUTTON_WIDTH, Button } from '@/components/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -260,7 +260,7 @@ export function DeleteOrgDialog({ orgName, scope }: DeleteOrgDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={setOpen} pending={isLoading}>
       <AlertDialogTrigger asChild>
-        <Button variant="destructive" size="sm" className="w-full" disabled={!scope}>
+        <Button variant="outline" className={BUTTON_WIDTH['form-submit']} disabled={!scope}>
           <Trash2 className="size-4" />
           Organisation löschen
         </Button>

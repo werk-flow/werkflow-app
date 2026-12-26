@@ -199,7 +199,7 @@ function findingsFor(
           })),
         ),
       },
-      index: { dates, entriesByEmployee: new Map() },
+      index: { dates, entriesByEmployee: new Map(), pendingByEmployee: new Map() },
       payloads: { findingPayload },
     },
   });
