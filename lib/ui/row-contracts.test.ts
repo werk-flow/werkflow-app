@@ -76,7 +76,7 @@ const PAIRS = [
     'components/loading-states/service-cases-page-skeleton.tsx',
   ],
   ['components/service/maintenance-lists.tsx'],
-  ['components/zeiterfassung/entry-history.tsx'],
+  ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
   ['components/zeiterfassung/time-period-results.tsx'],
   ['components/zeiterfassung/time-period-list.tsx'],
   ['components/zeiterfassung/time-account-overview-lists.tsx'],
@@ -95,9 +95,9 @@ const SYNCHRONOUS_TABLES = [
   // Per-person forms of the time rules page, rendered from its page payload;
   // the route's loading.tsx owns the skeleton of the whole page.
   'components/zeiterfassung/time-account-person-table.tsx',
-  // The Admins' own direct changes, rendered from the Verlauf's read in
+  // Direct changes, rendered from the Verlauf's read in
   // entry-history.tsx, whose skeleton and failure cover the section.
-  'components/zeiterfassung/own-entry-changes.tsx',
+  'components/zeiterfassung/direct-entry-changes.tsx',
   // The price history of one Leistung, rendered from the list page's payload
   // inside its dialog; the list's skeleton and failure cover the read.
   'components/angebote/leistungen/leistung-price-dialog.tsx',

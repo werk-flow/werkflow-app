@@ -1,18 +1,25 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { z } from '../../lib/zod';
 import { jumpRefusal } from '../../lib/testing/ci/queue-text';
 import { tailwindScan } from '../../lib/testing/selection/fast-tier';
 
-// Puts a text-only pull request at the front of the merge queue (jumpRefusal says which one may).
-// The queue still runs its `Check` before it lands.
-// Usage: bun scripts/ci/queue-text.ts <pull request number>
+// Puts a text-only pull request at the front of the merge queue, or any other one with a reason, which
+// it posts on the pull request (jumpRefusal says which one may). The queue still runs its `Check`
+// before it lands.
+// Usage: bun scripts/ci/queue-text.ts <pull request number> [--reason "<why it goes first>"]
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const REPOSITORY = 'werk-flow/werkflow-app';
-const number = process.argv[2];
-if (!number || !/^\d+$/.test(number))
-  throw new Error('Usage: bun scripts/ci/queue-text.ts <pull request number>');
+const { positionals, values } = parseArgs({
+  args: process.argv.slice(2),
+  allowPositionals: true,
+  options: { reason: { type: 'string' } },
+});
+const [number] = positionals;
+if (positionals.length !== 1 || !number || !/^\d+$/.test(number))
+  throw new Error('Usage: bun scripts/ci/queue-text.ts <pull request number> [--reason "<why>"]');
 
 const read = (...args: string[]): unknown =>
   JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
@@ -57,6 +64,7 @@ const queuePosition = pull.mergeQueueEntry?.position;
 const refusal = jumpRefusal(
   { ...pull, files, queuePosition },
   await tailwindScan(stylesheet, repositoryRoot),
+  values.reason,
 );
 if (refusal !== undefined) throw new Error(`#${number} cannot jump the queue: ${refusal}`);
 // GitHub refuses to enqueue a pull request that already stands in the queue, so it leaves first.
@@ -100,3 +108,17 @@ try {
     { cause },
   );
 }
+if (values.reason?.trim())
+  execFileSync(
+    'gh',
+    [
+      'pr',
+      'comment',
+      number,
+      '-R',
+      REPOSITORY,
+      '--body',
+      `Moved to the front of the merge queue: ${values.reason}`,
+    ],
+    { stdio: 'inherit' },
+  );

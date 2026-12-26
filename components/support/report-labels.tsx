@@ -15,6 +15,7 @@ export const NOT_SORTED = 'Nicht eingeordnet';
 /** Where a support page stands: its area, and the queue every other page leads back to. */
 export const SUPPORT_AREA = 'WerkFlow Support';
 export const SUPPORT_QUEUE_TITLE = 'Meldungen';
+export const SUPPORT_QUEUE_SUBTITLE = 'Die Meldungen aller Organisationen, die älteste zuerst.';
 export const SUPPORT_QUEUE_CRUMB = { label: SUPPORT_QUEUE_TITLE, href: '/support' } as const;
 
 /** The words of a report's page that its loading state measures or shows. */

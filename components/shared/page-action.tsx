@@ -130,24 +130,31 @@ export function PageActionButton({
 interface PageHeaderSlotState {
   slot: HTMLElement | null;
   setSlot: (slot: HTMLElement | null) => void;
+  phoneSlot: HTMLElement | null;
+  setPhoneSlot: (slot: HTMLElement | null) => void;
 }
 
 const PageHeaderSlotContext = createContext<PageHeaderSlotState | null>(null);
 
 export function PageHeaderSlotProvider({ children }: { children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const value = useMemo<PageHeaderSlotState>(() => ({ slot, setSlot }), [slot]);
+  const [phoneSlot, setPhoneSlot] = useState<HTMLElement | null>(null);
+  const value = useMemo<PageHeaderSlotState>(
+    () => ({ slot, setSlot, phoneSlot, setPhoneSlot }),
+    [slot, phoneSlot],
+  );
   return <PageHeaderSlotContext.Provider value={value}>{children}</PageHeaderSlotContext.Provider>;
 }
 
-/** The empty target inside `PageHeader`'s `actions`. */
-export function PageHeaderSlot() {
+/** The empty target inside `PageHeader`'s `actions`, or with `phone` inside its `phoneAction`. */
+export function PageHeaderSlot({ phone = false }: { phone?: boolean }) {
   const state = useContext(PageHeaderSlotContext);
-  return <div ref={state?.setSlot} className="contents" />;
+  return <div ref={phone ? state?.setPhoneSlot : state?.setSlot} className="contents" />;
 }
 
 /** Renders its children into the header slot; nothing outside a provider (the org-switch overlay). */
-export function PageHeaderActions({ children }: { children: ReactNode }) {
-  const slot = useContext(PageHeaderSlotContext)?.slot;
+export function PageHeaderActions({ phone = false, children }: { phone?: boolean; children: ReactNode }) {
+  const state = useContext(PageHeaderSlotContext);
+  const slot = phone ? state?.phoneSlot : state?.slot;
   return slot ? createPortal(children, slot) : null;
 }

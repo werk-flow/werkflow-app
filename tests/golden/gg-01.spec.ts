@@ -77,8 +77,8 @@ test.describe('GG-01 Anfrage zu Auftrag @GG-01', () => {
       await addSiteOnCustomerDetail(adminPage, bakerySite);
     });
 
-    await test.step('Büro erfasst eine Anfrage während des Anrufs mit Anhang', async () => {
-      await createRequestViaDialog(bueroPage, {
+    const requestId = await test.step('Büro erfasst eine Anfrage während des Anrufs mit Anhang', async () => {
+      const request = await createRequestViaDialog(bueroPage, {
         summary,
         requestNumber,
         clientName: customer,
@@ -96,11 +96,13 @@ test.describe('GG-01 Anfrage zu Auftrag @GG-01', () => {
         resolve(artifactsDirectory(), `${fileName}.pdf`),
         fileName,
       );
+      return request.id;
     });
 
     await test.step('Büro wandelt die Anfrage genau einmal in einen Auftrag um', async () => {
       await bueroPage.goto('/anfragen');
       await visibleText(bueroPage, requestNumber).click();
+      await expect(bueroPage).toHaveURL((url) => url.pathname === `/anfragen/${requestId}`);
       await expect(visibleText(bueroPage, summary)).toBeVisible();
       await convertRequestToJobViaDialog(bueroPage);
 

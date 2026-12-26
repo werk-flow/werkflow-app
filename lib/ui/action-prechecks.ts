@@ -173,10 +173,8 @@ export const ACTION_PRECHECKS: readonly ActionPrecheck[] = [
     ],
     actions: [
       { module: TIME_ENTRY_WRITES, exportName: 'addManualEntry' },
-      { module: TIME_ENTRY_WRITES, exportName: 'updateEntry' },
-      { module: TIME_ENTRY_WRITES, exportName: 'deleteEntry' },
-      { module: TIME_ENTRY_WRITES, exportName: 'deleteEntriesBatch' },
       { module: 'lib/time-tracking/entry-block-actions.ts', exportName: 'saveEntryBlock' },
+      { module: 'lib/time-tracking/entry-block-actions.ts', exportName: 'deleteEntry' },
     ],
     screenedReads: [],
     props: [],

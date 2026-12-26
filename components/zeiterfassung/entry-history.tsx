@@ -7,9 +7,7 @@ import { useRef, useState } from 'react';
 import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionError } from '@/components/ui/section-error';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { useOrganization } from '@/components/organization/organization-context';
 import { useUserProfile } from '@/components/user/user-profile-context';
@@ -26,7 +24,8 @@ import { TimeCorrectionDialog } from './time-correction-dialog';
 import { useClosedTimePeriods } from './use-closed-time-periods';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { EntryHistoryFilters } from './entry-history-filters';
-import { OwnEntryChanges } from './own-entry-changes';
+import { EntryHistoryHeaderRow, EntryHistorySkeleton } from './entry-history-skeleton';
+import { DirectEntryChanges } from './direct-entry-changes';
 import { getEntryHistoryDisplayName, getEntryTypeLabel } from './entry-history-labels';
 import { historyRange, useHistoryFilters } from './entry-history-range';
 import {
@@ -61,40 +60,20 @@ type EntryHistoryData = HistoryRows & {
 interface EntryHistoryProps {
   organizationId: string;
   members?: MemberListEntry[];
-  /** Admin and Büro also see the Admins' own direct changes in the window. */
-  showOwnEntryChanges?: boolean;
-}
-
-// Entry rows do nothing on click, so neither they nor their skeletons hover.
-export const ENTRY_HISTORY_COLUMNS: readonly SkeletonColumn[] = [
-  { id: 'employee', header: 'Mitarbeiter', skeleton: <Skeleton className="h-4 w-32" /> },
-  { id: 'type', header: 'Typ', skeleton: <Skeleton className="h-4 w-20" /> },
-  { id: 'timestamp', header: 'Zeitstempel', skeleton: <Skeleton className="h-4 w-32" /> },
-  { id: 'status', header: 'Status', skeleton: <Skeleton className="h-5 w-20 rounded-full" /> },
-  { id: 'manual', header: 'Manuell', skeleton: <Skeleton className="h-4 w-8" /> },
-  { id: 'reviewedAt', header: 'Bearbeitet am', skeleton: <Skeleton className="h-4 w-32" /> },
-  {
-    id: 'actions',
-    header: 'Aktionen',
-    className: 'text-right',
-    skeleton: <Skeleton className="ml-auto h-8 w-28" />,
-  },
-];
-
-function EntryHistoryHeaderRow() {
-  return (
-    <TableRow>
-      {ENTRY_HISTORY_COLUMNS.map((column) => (
-        <TableHead key={column.id} className={column.className}>
-          {column.header}
-        </TableHead>
-      ))}
-    </TableRow>
-  );
+  /** Admin and Büro also see direct changes in the window. */
+  showDirectEntryChanges?: boolean;
 }
 
 async function readEntryHistory(
-  { layout, organizationId, dateFrom, dateTo, statusFilter, memberFilter, withOwnChanges }: EntryHistoryQuery,
+  {
+    layout,
+    organizationId,
+    dateFrom,
+    dateTo,
+    statusFilter,
+    memberFilter,
+    withDirectChanges,
+  }: EntryHistoryQuery,
   knownNames: ProfileNames,
   signal: AbortSignal,
 ): Promise<LiveViewResult<EntryHistoryData>> {
@@ -113,14 +92,14 @@ async function readEntryHistory(
           );
     // A status on the read drops pending correction markers, even on approved time.
     const filter = status && status !== 'approved' && layout === 'entries' ? { status } : {};
-    const [result, ownChanges] = await Promise.all([
+    const [result, directChanges] = await Promise.all([
       readInBackground('time-entries', { organizationId, ...range, ...filter, ...member }, signal),
-      withOwnChanges
+      withDirectChanges
         ? readInBackground('time-entry-audit-events', { organizationId, ...range, ...member }, signal)
         : { success: true as const, events: [] },
     ]);
 
-    if (!result.success || !ownChanges.success) return { ok: false };
+    if (!result.success || !directChanges.success) return { ok: false };
 
     const intervals = entrySplitIntervals(result.entries, range);
     if (layout === 'activities') {
@@ -130,7 +109,14 @@ async function readEntryHistory(
       if (!jobLabels) return { ok: false };
       return {
         ok: true,
-        data: { range, intervals, entries: result.entries, ownChanges: ownChanges.events, days, jobLabels },
+        data: {
+          range,
+          intervals,
+          entries: result.entries,
+          directChanges: directChanges.events,
+          days,
+          jobLabels,
+        },
       };
     }
 
@@ -153,7 +139,7 @@ async function readEntryHistory(
           const dateB = b.reviewedAt ? new Date(b.reviewedAt).getTime() : new Date(b.createdAt).getTime();
           return dateB - dateA;
         }),
-        ownChanges: ownChanges.events,
+        directChanges: directChanges.events,
         days: [],
         jobLabels: {},
       },
@@ -162,36 +148,6 @@ async function readEntryHistory(
     // A transport failure; the server logs its own failures.
     return { ok: false };
   }
-}
-
-/** The activities layout shows its rows as cards at every width, so its skeleton does too. */
-function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
-  return (
-    <>
-      <SkeletonList count={5} className={layout === 'entries' ? 'md:hidden' : ''}>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex items-center justify-between">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-5 w-20 rounded-full" />
-          </div>
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-4 w-40" />
-        </div>
-      </SkeletonList>
-      {layout === 'entries' ? (
-        <div className="hidden md:block">
-          <Table>
-            <TableHeader>
-              <EntryHistoryHeaderRow />
-            </TableHeader>
-            <TableBody>
-              <SkeletonRows columns={ENTRY_HISTORY_COLUMNS} rows={5} />
-            </TableBody>
-          </Table>
-        </div>
-      ) : null}
-    </>
-  );
 }
 
 type EntryHistoryRowsProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align' | 'interval'> & {
@@ -331,7 +287,6 @@ type EntryHistoryRegionProps = Omit<EntryHistoryRowsProps, 'entries'> & {
   view: LiveViewState<EntryHistoryData>;
   /** The last read failed: the rows stay, marked stale and inert below its retry. */
   isStale: boolean;
-  members: MemberListEntry[];
   onResetFilters: () => void;
 };
 
@@ -341,7 +296,6 @@ function EntryHistoryRegion({
   hasRange,
   view,
   isStale,
-  members,
   onResetFilters,
   ...actionProps
 }: EntryHistoryRegionProps) {
@@ -361,7 +315,7 @@ function EntryHistoryRegion({
   ) : (
     <StaleRegion stale={isStale} onRetry={view.replace} className="space-y-4">
       <EntryHistoryFound layout={layout} data={view.data} onResetFilters={onResetFilters} {...actionProps} />
-      <OwnEntryChanges events={view.data.ownChanges} members={members} />
+      <DirectEntryChanges events={view.data.directChanges} />
     </StaleRegion>
   );
 }
@@ -413,7 +367,7 @@ function useEntryHistoryView(query: EntryHistoryQuery, hasRange: boolean): LiveV
 export function EntryHistory({
   organizationId,
   members = [],
-  showOwnEntryChanges = false,
+  showDirectEntryChanges = false,
 }: EntryHistoryProps) {
   const hydrated = useHydrated();
   const filters = useHistoryFilters();
@@ -434,7 +388,7 @@ export function EntryHistory({
       dateTo,
       statusFilter,
       memberFilter,
-      withOwnChanges: showOwnEntryChanges,
+      withDirectChanges: showDirectEntryChanges,
     },
     hasRange,
   );
@@ -463,7 +417,6 @@ export function EntryHistory({
         hasRange={hasRange}
         view={view}
         isStale={view.isStale}
-        members={members}
         onResetFilters={filters.resetFilters}
         settling={settling}
         hydrated={hydrated}

@@ -1,56 +1,25 @@
 import { spawnSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
-import {
-  appendFileSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import {
-  CI_JOBS,
-  CI_TOOLS,
-  PREPARE_STEPS,
-  partOf,
-  partSteps,
-  type PrepareStep,
-} from '../../lib/testing/ci/dag';
+import { CI_TOOLS, PREPARE_STEPS, type PrepareStep } from '../../lib/testing/ci/dag';
 import type { Binding } from '../../lib/testing/ci/list-growth-approval';
 
-// The environment a CI job takes before its body, the same on every runner (lib/testing/ci/dag.ts
-// names each job's steps). On GitHub Actions the composites of .github/actions call one step at a
-// time between GitHub's caches; scripts/ci/run-commit.ts runs a job's whole list with `for <job>`.
+// The environment a CI job takes before its body (lib/testing/ci/dag.ts names each job's steps). The
+// composites of .github/actions call one step at a time between GitHub's caches.
 // It acts on the checkout in the current directory, and imports nothing outside Node's modules and
 // lib/testing/ci/dag.ts but erased types, so `install` runs before the dependencies exist.
 // Usage: bun scripts/ci/prepare.ts <install|siblings|approval|stack-ports|stack-environment|stack|env|playwright|playwright-packages>
-//        bun scripts/ci/prepare.ts for <job>
 // It reads plain environment variables only:
-//   GITHUB_ENV     A file. A step that sets a variable for the job body appends `KEY=value` to it:
-//                  GitHub Actions reads it, and another runner gives each job a file of its own and
-//                  passes its lines to the body. Without it, nothing is passed on.
+//   GITHUB_ENV     A file. A step that sets a variable for the job body appends `KEY=value` to it.
+//                  Without it, nothing is passed on.
 //   GITHUB_OUTPUT  playwright: `missing` and `key` of Chromium's system packages, for the cache.
 //   CI_EVENT, CI_PRS, GITHUB_REPOSITORY  approval (scripts/ci/job.ts names them).
 //   SIBLING_REPOSITORIES_TOKEN  siblings: reads the private werkflow-business. Without it the clone
-//                  is left out and docs:check says so. Only the clone sees it, never the job body. A
-//                  runner off GitHub runs this step from its trusted copy before the job's own steps,
-//                  which then find the clones and skip it.
-//   CI_CHECKOUT    The checkout to act on, when the step runs from another directory: a trusted step
-//                  runs outside the tested checkout, whose bunfig.toml and .env files Bun would load.
-//   CI_CACHE_DIR   Off GitHub Actions, optional: a folder the runner keeps across jobs for the
-//                  stack's environment and Chromium's system packages, in place of GitHub's caches.
-//   CI_REPLACE_STACK=1  stack: stops a running stack of the project first, its volumes included.
-//                  Set it only on a host whose Docker serves CI alone; without it a running stack
-//                  fails the step, so a job never tests against another job's schema.
-//   MISSING, DEBS  playwright-packages on GitHub Actions: the packages `playwright` found missing,
+//                  is left out and docs:check says so. Only the clone sees it, never the job body.
+//   MISSING, DEBS  playwright-packages: the packages `playwright` found missing,
 //                  and the folder of their cached .deb files.
-//   CI_PART        for: the part of the job on the CI mirror (lib/testing/ci/dag.ts, partSteps).
-//                  `tree` leaves out the steps that read outside the tree, `host` takes only those
-//                  and the install. Unset: every step of the job.
 
 const PROJECT_LABEL = 'com.supabase.cli.project=werkflow-app';
 const STACK_NETWORK = 'supabase_network_werkflow-app';
@@ -59,8 +28,7 @@ const STACK_PORTS = { low: 54321, high: 54327 };
 const STACK_ENVIRONMENT = '.env.local-stack-backup';
 const SIBLINGS = { website: 'werkflow-website', business: 'werkflow-business' } as const;
 const actions = process.env.GITHUB_ACTIONS === 'true';
-/** The checkout: the current directory, or CI_CHECKOUT for a trusted step run from outside it. */
-const checkout = resolve(process.env.CI_CHECKOUT || process.cwd());
+const checkout = process.cwd();
 
 function fail(message: string): never {
   console.error(`::error title=Prepare::${message}`);
@@ -105,9 +73,8 @@ function install(): void {
 /** The clones docs:check reads beside the checkout (docs/README.md, "Sibling repositories"). */
 function siblings(): void {
   const parent = resolve(checkout, '..');
-  // scripts/ci/process-executor.ts clones them first with the trusted copy of this step, and ci.yml
-  // with an inline step, so the tested commit's steps never hold the token: each clone in place is
-  // kept, each missing one made. git runs beside the checkout, never in it, so no configuration of
+  // ci.yml clones them first with an inline step, so the tested commit's steps never hold the token:
+  // each clone in place is kept, each missing one made. git runs beside the checkout, never in it, so no configuration of
   // the tested checkout reaches the process that holds the token.
   if (!existsSync(join(parent, SIBLINGS.website)))
     sh(
@@ -292,25 +259,9 @@ async function approval(): Promise<void> {
   console.info(`growth approved = ${result}`);
 }
 
-/** The cached copy of the stack's environment: it depends only on the CLI version and config.toml. */
-function cachedEnvironment(): string | undefined {
-  const cache = process.env.CI_CACHE_DIR;
-  if (!cache) return undefined;
-  const config = createHash('sha256')
-    .update(readFileSync(join(checkout, 'supabase/config.toml')))
-    .digest('hex');
-  return join(cache, `supabase-environment-v1-${CI_TOOLS.supabaseCli}-${config}`);
-}
-
-/** The stack's environment file; the stack starts only when neither the checkout nor the cache holds it. */
+/** The stack's environment file; the stack starts only when the checkout lacks it. */
 function stackEnvironment(): void {
-  if (existsSync(join(checkout, STACK_ENVIRONMENT))) return;
-  const cached = cachedEnvironment();
-  if (cached && existsSync(cached)) {
-    copyFileSync(cached, join(checkout, STACK_ENVIRONMENT));
-    return;
-  }
-  stack();
+  if (!existsSync(join(checkout, STACK_ENVIRONMENT))) stack();
 }
 
 /** Every container of the project's stack, with its published ports. */
@@ -350,13 +301,8 @@ function stack(): void {
   const cli = read('supabase', ['--version']);
   if (cli !== CI_TOOLS.supabaseCli)
     fail(`Supabase CLI ${cli ?? 'is missing'}; CI pins ${CI_TOOLS.supabaseCli}.`);
-  if (stackContainers()) {
-    if (process.env.CI_REPLACE_STACK !== '1')
-      fail(
-        'A stack of the project runs already, so this job would test against another schema. On a host that serves CI alone, set CI_REPLACE_STACK=1.',
-      );
-    sh('supabase', ['stop', '--no-backup']);
-  }
+  if (stackContainers())
+    fail('A stack of the project runs already, so this job would test against another schema.');
   stackPorts(PORT_WAIT_SECONDS);
   // The runner's own connections can sit on a stack port, and a bind on 0.0.0.0 then fails with
   // "address already in use". Those use the host's network address, so a bind on loopback cannot
@@ -383,8 +329,6 @@ function stack(): void {
   // rate-limits anonymous pulls. The variable stays on the CLI: the build identity fingerprints every
   // SUPABASE_ variable the test runner sees.
   sh('supabase', ['start', '--exclude', 'studio,imgproxy'], { SUPABASE_INTERNAL_IMAGE_REGISTRY: 'ghcr.io' });
-  // A runner off GitHub stops only a stack its job started (scripts/ci/process-executor.ts).
-  exportVariable('CI_STACK_STARTED', '1');
   // A CLI that names its network differently would ignore the one above and bind every address again,
   // which shows only as a rare failed start. This fails every start instead.
   const everyAddress = stackContainers()
@@ -400,7 +344,7 @@ function stack(): void {
   recordEnvironment();
 }
 
-/** Writes the stack's URL and keys, the CLI's fixed defaults, for `env`, and keeps a copy in the cache. */
+/** Writes the stack's URL and keys, the CLI's fixed defaults, for `env`. */
 function recordEnvironment(): void {
   const status = read('supabase', ['status', '--output', 'env']) ?? fail('supabase status cannot be read.');
   const values = new Map(
@@ -423,11 +367,6 @@ function recordEnvironment(): void {
     '',
   ].join('\n');
   writeFileSync(join(checkout, STACK_ENVIRONMENT), text);
-  const cached = cachedEnvironment();
-  if (cached) {
-    mkdirSync(resolve(cached, '..'), { recursive: true });
-    writeFileSync(cached, text);
-  }
 }
 
 /**
@@ -454,7 +393,7 @@ function playwright(): void {
 function playwrightPackages(): void {
   if (process.platform !== 'linux' || !process.env.MISSING) return;
   sh('bash', [SYSTEM_PACKAGES, 'install'], {
-    DEBS: process.env.DEBS || join(process.env.CI_CACHE_DIR || tmpdir(), 'playwright-debs'),
+    DEBS: process.env.DEBS || join(tmpdir(), 'playwright-debs'),
   });
 }
 
@@ -462,7 +401,7 @@ const steps: Record<PrepareStep, () => void | Promise<void>> = {
   install,
   siblings,
   approval,
-  // Off GitHub the stack step moves the range itself, once it knows the host's stack is its own.
+  // On a workstation the stack step moves the range itself, once it knows no other stack runs.
   'stack-ports': () => {
     if (actions) stackPorts(0);
   },
@@ -473,31 +412,7 @@ const steps: Record<PrepareStep, () => void | Promise<void>> = {
   'playwright-packages': playwrightPackages,
 };
 
-/** A job's steps in order. `playwright`'s `missing` output reaches `playwright-packages` as GitHub's step outputs would. */
-async function forJob(job: string | undefined): Promise<void> {
-  const name = CI_JOBS.find((candidate) => candidate === job);
-  if (!name) fail(`Usage: bun scripts/ci/prepare.ts for <${CI_JOBS.join('|')}>`);
-  const folder = mkdtempSync(join(tmpdir(), 'ci-prepare-'));
-  const outputs = join(folder, 'output');
-  writeFileSync(outputs, '');
-  process.env.GITHUB_OUTPUT = outputs;
-  let part: ReturnType<typeof partOf>;
-  try {
-    part = partOf(process.env.CI_PART);
-  } catch (error) {
-    fail(error instanceof Error ? error.message : String(error));
-  }
-  for (const step of partSteps(name, part)) {
-    console.info(`[prepare] ${name}: ${step}`);
-    if (step === 'playwright-packages')
-      process.env.MISSING = /^missing=(.*)$/m.exec(readFileSync(outputs, 'utf8'))?.[1]?.trim() ?? '';
-    await steps[step]();
-  }
-  rmSync(folder, { recursive: true, force: true });
-}
-
 const [command, argument] = process.argv.slice(2);
 const step = PREPARE_STEPS.find((candidate) => candidate === command);
-if (command === 'for') await forJob(argument);
-else if (step && argument === undefined) await steps[step]();
-else fail(`Usage: bun scripts/ci/prepare.ts <${PREPARE_STEPS.join('|')}> | for <job>`);
+if (step && argument === undefined) await steps[step]();
+else fail(`Usage: bun scripts/ci/prepare.ts <${PREPARE_STEPS.join('|')}>`);

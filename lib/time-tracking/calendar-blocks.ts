@@ -452,9 +452,11 @@ function runningBlock(state: OpenBlockState): CalendarWorkBlock {
   return cloneBlock(addOpenSegment(state), null, state.segmentType === 'break');
 }
 
-/** A person's recorded blocks; a block shorter than a minute is left out, as the day would show it as „08:15–08:15“. */
-export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkBlock[] {
-  const effectiveEntries = getEffectiveTimeEntries(entries);
+/**
+ * A person's entries that count, in time order, split into blocks: also the ones the calendar leaves
+ * out, which are a block shorter than a minute and an earlier day's work that nothing ended.
+ */
+export function splitIntoBlocks(effectiveEntries: readonly TimeEntry[]): CalendarWorkBlock[] {
   const blocks: CalendarWorkBlock[] = [];
   let current: OpenBlockState | null = null;
 
@@ -539,11 +541,20 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
     }
   }
 
-  if (current && isSameLocalDay(new Date(current.segmentStart.timestamp), new Date())) {
-    blocks.push(runningBlock(current));
-  }
+  if (current) blocks.push(runningBlock(current));
+  return blocks;
+}
 
-  return withBreakDayPositions(blocks, effectiveEntries);
+/** A person's recorded blocks; a block shorter than a minute is left out, as the day would show it as „08:15–08:15“. */
+export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkBlock[] {
+  const effectiveEntries = getEffectiveTimeEntries(entries);
+  const blocks = splitIntoBlocks(effectiveEntries);
+  // Work that nothing ended runs only on its own day.
+  const isShown = ({ isOpen, segments }: CalendarWorkBlock) => {
+    const openSince = segments.at(-1)?.start;
+    return !isOpen || (openSince !== undefined && isSameLocalDay(new Date(openSince), new Date()));
+  };
+  return withBreakDayPositions(blocks.filter(isShown), effectiveEntries);
 }
 
 /** Standby counts as presence but not toward the automatic break, as in the totals. */

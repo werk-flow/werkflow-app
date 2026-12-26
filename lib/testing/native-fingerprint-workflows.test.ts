@@ -1,6 +1,6 @@
 // The fingerprint check runs a pull request's code with a read-only token, and the workflow that
 // labels its result holds the one write permission and never touches that code.
-// check:changed scans .github/{workflows,held-workflows}/native-*.yml
+// check:changed scans .github/workflows/native-*.yml
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,5 +1,5 @@
 import 'server-only';
-import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
+import { applyCorrectionFacts } from '@/lib/time-corrections/projection';
 import { readRecordedTimeWindow } from '@/lib/time-corrections/recorded-time';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import { mapInWindows } from '@/lib/supabase/query-batches';
@@ -9,11 +9,12 @@ import { entryBusinessDate } from './closed-period-dates';
 import type { TimeEntry } from './types';
 import { countingInOrder, validateDayEntrySequence } from './validation';
 import type { TimeValidationFailure } from './validation-messages';
-import { windowReadEnd } from './work-sessions';
+import { isInEntryWindow, windowReadEnd } from './work-sessions';
 
-// The days that time entered by hand goes into, as the week reads them: clocked, entered and
-// corrected time together. addManualEntry (manual-entry-staging.ts) and the approval
-// (review-actions.ts) check new entries against them.
+// The days that time entered by hand goes into: clocked, entered and corrected time together, as its
+// sources hold it. A break that a correction made work stays a break here, so no other one lies in it.
+// addManualEntry (manual-entry-staging.ts) and the approval (review-actions.ts) check new entries
+// against them.
 
 type DayWindow = {
   organizationId: string;
@@ -32,10 +33,9 @@ async function readWindow(admin: AdminClient, window: DayWindow): Promise<TimeEn
   });
   if (!recorded) return null;
   // A correction that gave their time to somebody else brings that person's entries along.
-  return correctedEntriesInWindow(recorded.entries, recorded.applications, organizationId, {
-    fromMs,
-    toMs,
-  }).filter(({ userId }) => userIds.includes(userId));
+  return applyCorrectionFacts(recorded.entries, recorded.applications, organizationId).filter(
+    (entry) => isInEntryWindow(entry, { fromMs, toMs }) && userIds.includes(entry.userId),
+  );
 }
 
 /**
