@@ -9,7 +9,7 @@ import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { calendarCorrectionBoundaries } from '@/lib/time-corrections/calendar-draft';
 import { entryCorrectionTarget } from '@/lib/time-corrections/entry-source';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
-import type { TimeEntry, TimeEntryStatus, TimeEntryType } from '@/lib/time-tracking/types';
+import type { TimeEntry } from '@/lib/time-tracking/types';
 import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
 import { ORGANIZATION_A } from './action-boundary-world';
 import {
@@ -28,6 +28,7 @@ import {
   now,
   onTheWeb,
   readClock,
+  recordEntry,
   rowsOf,
   startCase,
   text,
@@ -35,6 +36,7 @@ import {
   workerId,
   workerRecordId,
   world,
+  type Older,
   type Row,
 } from './running-time-correction-world';
 
@@ -284,26 +286,6 @@ async function closedBefore() {
   book('period_close', corrected.counted);
   return { answer, closed, reopened, corrected, closedAgain: await december() };
 }
-
-type Older = { type: TimeEntryType; status: TimeEntryStatus };
-
-/** An entry of its own, as one from before live capture or one added by hand. */
-const recordEntry = (time: string, { type, status }: Older) =>
-  rowsOf('time_entries').push({
-    id: newId(),
-    user_id: workerId,
-    organization_id: ORGANIZATION_A,
-    entry_type: type,
-    timestamp: at(time),
-    is_manual: status !== 'approved',
-    job_id: null,
-    status,
-    reviewed_by: null,
-    reviewed_at: null,
-    created_at: at(time),
-    updated_at: at(time),
-    operation_id: null,
-  });
 
 /**
  * The cases in which an entry that waits or was refused, beside or inside a break that became a

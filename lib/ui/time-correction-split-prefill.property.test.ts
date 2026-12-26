@@ -104,7 +104,7 @@ function prefilledSplit(start: TimeEntry, end: TimeEntry): TimeCorrectionFact[] 
 function merge({ captured, facts }: Recorded, start: TimeEntry, proposed: TimeCorrectionFact[]) {
   const [before, proposal] = [facts, proposed].map((list) => ({ schemaVersion: 1 as const, facts: list }));
   if (!before || !proposal) throw new Error('unreachable');
-  if (captured === 'live') return splitSource(before, proposal);
+  if (captured === 'live') return splitSource(before, proposal, null, 'split');
   return mergeApplicationCorrection({
     kind: 'split',
     before,

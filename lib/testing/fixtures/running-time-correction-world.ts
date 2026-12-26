@@ -16,6 +16,7 @@ import { liveMinutes } from '@werkflow/domain/live-minutes';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
 import { todayRunningSince } from '@/lib/time-tracking/helpers';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
+import type { TimeEntryStatus, TimeEntryType } from '@/lib/time-tracking/types';
 import { buildWeeklyTimeData, getWeekBounds } from '@/lib/time-tracking/weekly';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { ORGANIZATION_A, installActionWorld, signInAs, type ActionWorld } from './action-boundary-world';
@@ -232,8 +233,28 @@ function transition(args: Row): Row {
   };
 }
 
+const SOURCE_COLUMNS = ['time_entry_id', 'time_segment_id', 'correction_application_id'] as const;
+const sourceIdsOf = (requestId: unknown): unknown[] =>
+  rowsOf('time_correction_request_sources')
+    .filter((row) => row.request_id === requestId)
+    .flatMap((row) => SOURCE_COLUMNS.map((column) => row[column]).filter(Boolean));
+
+/** A source feeds one application only (`time_correction_applied_sources`). */
+function refuseAppliedSources(ids: readonly unknown[]): void {
+  const applied = rowsOf('time_correction_applications').flatMap((row) => sourceIdsOf(row.request_id));
+  if (ids.some((source) => applied.includes(source)))
+    throw new Error('time_correction_source_already_applied');
+}
+
 /** `create_time_correction_request`: a submitted request with its first revision and its sources. */
 export function fileRequest(args: Row): Row {
+  assert.ok(Array.isArray(args.p_sources));
+  refuseAppliedSources(args.p_sources.map((source) => source.id));
+  // One open request per scope (`time_correction_requests_open_scope_unique`).
+  const isOpen = rowsOf('time_correction_requests').some(
+    (row) => row.status === 'submitted' && row.source_scope_key === args.p_source_scope_key,
+  );
+  if (isOpen) throw new Error('violates unique constraint "time_correction_requests_open_scope_unique"');
   const requestId = newId();
   const common = { organization_id: ORGANIZATION_A, request_id: requestId, revision: 1 };
   rowsOf('time_correction_requests').push({
@@ -244,6 +265,7 @@ export function fileRequest(args: Row): Row {
     kind: args.p_kind,
     current_revision: 1,
     status: 'submitted',
+    source_scope_key: args.p_source_scope_key,
   });
   rowsOf('time_correction_request_revisions').push({
     ...common,
@@ -251,7 +273,6 @@ export function fileRequest(args: Row): Row {
     proposed_snapshot: args.p_proposed_snapshot,
     source_fingerprint: args.p_source_fingerprint,
   });
-  assert.ok(Array.isArray(args.p_sources));
   for (const [ordinal, source] of args.p_sources.entries())
     rowsOf('time_correction_request_sources').push({
       ...common,
@@ -271,6 +292,7 @@ export function approveRequest(args: Row): Row {
   const revision = rowsOf('time_correction_request_revisions').find((row) => row.request_id === requestId);
   const request = rowsOf('time_correction_requests').find((row) => row.id === requestId);
   assert.ok(revision && request);
+  refuseAppliedSources(sourceIdsOf(requestId));
   request.status = 'approved';
   const applicationId = newId();
   rowsOf('time_correction_applications').push({
@@ -298,6 +320,16 @@ function readApplications(args: Row): Row[] {
   );
 }
 
+/** A refusal reaches the caller as the error a database function raises. */
+function answerOf(write: () => Row) {
+  try {
+    return { data: write(), error: null };
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    return { data: null, error: { message: error.message } };
+  }
+}
+
 world.rpc = ({ name, args }) => {
   if (name === 'read_time_correction_applications')
     return { data: structuredClone(readApplications(args)), error: null };
@@ -305,8 +337,8 @@ world.rpc = ({ name, args }) => {
     return isUnassigned(args.p_job_id)
       ? { data: null, error: { code: 'P0001', message: 'time_transition_job_not_assigned' } }
       : { data: transition(args), error: null };
-  if (name === 'create_time_correction_request') return { data: fileRequest(args), error: null };
-  if (name === 'decide_time_correction') return { data: approveRequest(args), error: null };
+  if (name === 'create_time_correction_request') return answerOf(() => fileRequest(args));
+  if (name === 'decide_time_correction') return answerOf(() => approveRequest(args));
   throw new Error(`${name} is outside this fixture`);
 };
 
@@ -393,6 +425,26 @@ export const onThePhone: Filing = async (submission) => {
   assert.ok(Array.isArray(results));
   return Reflect.get(Object(results[0]), 'code');
 };
+
+export type Older = { type: TimeEntryType; status: TimeEntryStatus };
+
+/** An entry of its own, as one from before live capture or one added by hand. */
+export const recordEntry = (time: string, { type, status }: Older) =>
+  rowsOf('time_entries').push({
+    id: newId(),
+    user_id: workerId,
+    organization_id: ORGANIZATION_A,
+    entry_type: type,
+    timestamp: at(time),
+    is_manual: status !== 'approved',
+    job_id: null,
+    status,
+    reviewed_by: null,
+    reviewed_at: null,
+    created_at: at(time),
+    updated_at: at(time),
+    operation_id: null,
+  });
 
 /** What the person's own clock shows now: its counter, and since when the activity runs. */
 export async function readClock(role: 'employee' | 'buero' | 'admin' = 'employee') {

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { isEntryInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
-import type { SplitInterval } from '@/lib/time-corrections/entry-source';
+import { recordedTypeOf, type SplitInterval } from '@/lib/time-corrections/entry-source';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { cn, formatBerlin, formatBerlinDateTime } from '@/lib/utils';
 import { getEntryTypeLabel } from './entry-history-labels';
@@ -109,7 +109,7 @@ export function EntryHistoryRowAction({
       <Pencil className="mr-1.5 size-4" /> {label}
     </Button>
   );
-  if (timeOnly && entry.entryType === 'break_end' && interval?.start.id === entry.id) {
+  if (timeOnly && recordedTypeOf(entry) === 'break_end' && interval?.start.id === entry.id) {
     return (
       <div className={cn('flex flex-col gap-1', align === 'end' ? 'items-end' : 'items-start')}>
         {correct(correctLabel, true)}
