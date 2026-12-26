@@ -10,9 +10,9 @@ import {
 import type { Tables } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { expectedPeople, visitAssignments } from './edit-assignments';
-import type { LineageOccurrence } from './series-sources';
-import { materializeSeries } from './recurrence';
-import type { ParsedPlanningCalendarInput } from './schemas';
+import type { LineageOccurrence, SeriesExtensionSource } from './series-sources';
+import { materializeDates, materializeSeries } from './recurrence';
+import { MAX_SERIES_SPAN_DAYS, type ParsedPlanningCalendarInput } from './schemas';
 import {
   RECURRENCE_FREQUENCIES,
   type MaterializedOccurrence,
@@ -32,7 +32,7 @@ type RescheduleSelectedOccurrence = Pick<
 >;
 
 /** The series row as the draft its occurrences materialize from. */
-function seriesDraftFromRow(series: SeriesRow): PlanningSeriesDraft {
+function seriesDraftFromRow(series: SeriesRow, occurrenceCount: number | null): PlanningSeriesDraft {
   return {
     entryKind: series.entry_kind,
     internalType: series.internal_type,
@@ -49,7 +49,7 @@ function seriesDraftFromRow(series: SeriesRow): PlanningSeriesDraft {
     interval: series.recurrence_interval,
     weekdays: series.weekdays,
     monthDay: series.month_day,
-    occurrenceCount: series.occurrence_count,
+    occurrenceCount,
     untilLocalDate: series.until_local_date,
   };
 }
@@ -58,22 +58,27 @@ function currentVisitStartLocal(visit: Pick<OccurrenceRow, 'start_at' | 'start_d
   return visit.start_at ? formatBerlinLocalDateTime(visit.start_at) : `${visit.start_date}T00:00`;
 }
 
+function monthIndex(date: string): number {
+  return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+}
+
 /** The horizon and segment boundaries are identities. Generate six months in planned dates,
  * then undo the move for each new key. A series has at most one slot per local day. */
-export function seriesExtensionOccurrences(
-  series: SeriesRow,
-  generatedThroughLocal: string,
-  source: Pick<OccurrenceRow, 'original_start_local' | 'start_at' | 'start_date'>,
-): MaterializedOccurrence[] {
+export function seriesExtensionOccurrences({
+  series,
+  generatedThroughLocal,
+  sourceOccurrence: source,
+  remainingCount,
+}: SeriesExtensionSource): MaterializedOccurrence[] {
   const identity = source.original_start_local;
   if (!identity) throw new Error('Missing series visit identity');
   const dayShift = daysBetween(identity.slice(0, 10), currentVisitStartLocal(source).slice(0, 10));
   const lastDate = addLocalDays(generatedThroughLocal.slice(0, 10), dayShift);
   const horizon = addLocalMonthsClamped(lastDate, 6);
   const additions = [];
-  for (const slot of materializeSeries(seriesDraftFromRow(series), horizon)) {
+  const draft = seriesDraftFromRow(series, remainingCount);
+  for (const slot of materializeSeries(draft, horizon, lastDate)) {
     const date = slot.originalStartLocal.slice(0, 10);
-    if (date <= lastDate) continue;
     const originalStartLocal = addLocalDays(date, -dayShift) + identity.slice(10, 16);
     if (originalStartLocal < series.segment_start_local.slice(0, 16)) continue;
     if (series.segment_end_before_local && originalStartLocal >= series.segment_end_before_local.slice(0, 16))
@@ -160,10 +165,13 @@ function buildRescheduledSeriesDraft(input: {
       ? daysBetween(selected.start_date, selected.end_date_exclusive)
       : null;
   return {
-    ...seriesDraftFromRow(series),
+    ...seriesDraftFromRow(series, remainingOccurrenceCount),
     startsAtLocal,
     weekdays: series.weekdays?.map((day) => (day + (input.dayShift % 7) + 7) % 7) ?? null,
-    monthDay: series.month_day === null ? null : Number(startsAtLocal.slice(8, 10)),
+    monthDay:
+      series.month_day && input.dayShift && input.request.plannedDate
+        ? Number(input.request.plannedDate.slice(8, 10))
+        : series.month_day,
     durationMinutes:
       series.time_kind === 'timed'
         ? (input.request.estimatedDurationMinutes ?? existingDurationMinutes ?? series.duration_minutes)
@@ -172,7 +180,6 @@ function buildRescheduledSeriesDraft(input: {
       series.time_kind === 'all_day'
         ? (input.request.durationDays ?? existingDurationDays ?? series.duration_days)
         : null,
-    occurrenceCount: remainingOccurrenceCount,
   };
 }
 
@@ -206,23 +213,36 @@ export function planSeriesReschedule(input: {
       ? new Date(visit.start_at).getTime() <= input.now
       : !visit.start_date || visit.start_date <= input.today;
   if (started(selected)) return { success: false, error: 'started_occurrence' };
+  const mutable = (visit: LineageOccurrence) => !visit.is_exception && !started(visit);
   const first = lineageOccurrences.findIndex(
     (visit) =>
-      !visit.is_exception &&
-      !started(visit) &&
+      mutable(visit) &&
       visit.original_start_local &&
       (input.scope === 'series' || visit.original_start_local >= input.selectedOriginalStartLocal),
   );
-  const boundary = lineageOccurrences[first];
-  if (!boundary) return { success: false, error: 'no_mutable_occurrences' };
   const selectedCurrentLocal = currentVisitStartLocal(selected);
-  const requestedDate = request.plannedDate ?? selectedCurrentLocal.slice(0, 10);
+  const selectedDate = selectedCurrentLocal.slice(0, 10);
+  const requestedDate = request.plannedDate ?? selectedDate;
   const requestedTime =
     selected.time_kind === 'timed' ? (request.plannedTime ?? selectedCurrentLocal.slice(11, 16)) : '00:00';
-  const dayShift = daysBetween(selectedCurrentLocal.slice(0, 10), requestedDate);
-  const startsAtLocal = `${addLocalDays(currentVisitStartLocal(boundary).slice(0, 10), dayShift)}T${requestedTime}`;
-  // Assign dates before dropping exceptions. Each exception still consumes a recurrence slot.
-  const positions = lineageOccurrences.slice(first);
+  const dayShift = daysBetween(selectedDate, requestedDate);
+  const positions = first < 0 ? [] : lineageOccurrences.slice(first);
+  const targets = positions.filter(mutable);
+  // Earlier segments may follow a different pattern. Move the visits where they are.
+  const dates = targets.map((visit) => {
+    const date = currentVisitStartLocal(visit).slice(0, 10);
+    if (!dayShift) return date;
+    return series.recurrence_frequency === 'monthly'
+      ? addLocalMonthsClamped(requestedDate, monthIndex(date) - monthIndex(selectedDate))
+      : addLocalDays(date, dayShift);
+  });
+  const start = dates[0];
+  if (!start) return { success: false, error: 'no_mutable_occurrences' };
+  if (
+    new Set(dates).size !== dates.length ||
+    (series.until_local_date && daysBetween(start, series.until_local_date) > MAX_SERIES_SPAN_DAYS)
+  )
+    return { success: false, error: 'invalid_recurrence' };
   // A whole-series move can include earlier segments. Only the ungenerated
   // remainder comes from the selected segment's count.
   const generatedSinceSegmentStart = lineageOccurrences.filter(
@@ -232,24 +252,14 @@ export function planSeriesReschedule(input: {
     series,
     selected,
     request,
-    startsAtLocal,
+    startsAtLocal: `${start}T${requestedTime}`,
     dayShift,
     remainingOccurrenceCount: series.occurrence_count
       ? positions.length + Math.max(0, series.occurrence_count - generatedSinceSegmentStart)
       : null,
   });
-  const horizon = addLocalMonthsClamped(startsAtLocal.slice(0, 10), 18);
-  const slots = materializeSeries(draft, horizon);
-  const targets = [];
-  const generated = [];
-  for (const [index, visit] of positions.entries()) {
-    const slot = slots[index];
-    if (!slot) return { success: false, error: 'invalid_recurrence' };
-    if (visit.is_exception || started(visit)) continue;
-    targets.push(visit);
-    generated.push(slot);
-  }
-  return { success: true, targets, draft, generated };
+  if (draft.untilLocalDate && draft.untilLocalDate < start) draft.untilLocalDate = start;
+  return { success: true, targets, draft, generated: materializeDates(draft, dates) };
 }
 
 /** Assess the moved dates, but write each crew under the visit's original identity. */

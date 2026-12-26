@@ -31,6 +31,12 @@ const CREW =
   'assignments:planning_occurrence_assignments!planning_occurrence_assignments_occurrence_id_fkey(employee_record_id, team_source_id)';
 
 export type LineageOccurrence = VisitWithCrew & Pick<OccurrenceRow, 'is_exception'>;
+export type SeriesExtensionSource = {
+  series: SeriesRow;
+  generatedThroughLocal: string;
+  sourceOccurrence: VisitWithCrew;
+  remainingCount: number | null;
+};
 
 /** The series a horizon extension continues, and its latest regular occurrence, whose assignments it copies. */
 export async function loadSeriesExtensionSource(
@@ -38,7 +44,7 @@ export async function loadSeriesExtensionSource(
   orgId: string,
   seriesId: string,
 ): Promise<
-  | { success: true; series: SeriesRow; generatedThroughLocal: string; sourceOccurrence: VisitWithCrew }
+  | ({ success: true } & SeriesExtensionSource)
   | ActionFailure<'series_not_found' | 'series_not_materialized' | 'load_failed'>
 > {
   const { data: series, error: seriesError } = await admin
@@ -54,19 +60,41 @@ export async function loadSeriesExtensionSource(
     return { success: false, error: 'series_not_materialized' };
   }
 
-  const { data: sourceOccurrence, error: sourceError } = await admin
-    .from('planning_occurrences')
-    .select(`id, version, original_start_local, start_at, start_date, ${CREW}`)
-    .eq('organization_id', orgId)
-    .eq('series_id', series.id)
-    .eq('is_exception', false)
-    .neq('status', 'cancelled')
-    .order('original_start_local', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  // Saved visits can now fall outside the recurrence pattern. Count their original
+  // keys, including exceptions that stayed on another segment after a split.
+  const [{ data: sourceOccurrence, error: sourceError }, generated] = await Promise.all([
+    admin
+      .from('planning_occurrences')
+      .select(`id, version, original_start_local, start_at, start_date, ${CREW}`)
+      .eq('organization_id', orgId)
+      .eq('series_id', series.id)
+      .eq('is_exception', false)
+      .neq('status', 'cancelled')
+      .order('original_start_local', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    series.occurrence_count === null
+      ? null
+      : admin
+          .from('planning_occurrences')
+          .select('id', { count: 'exact' })
+          .eq('organization_id', orgId)
+          .eq('series_lineage_id', series.lineage_id)
+          .gte('original_start_local', series.segment_start_local)
+          .lte('original_start_local', series.generated_through_local)
+          .limit(1),
+  ]);
   if (sourceError) {
     logError('Failed to load series source and assignments', sourceError);
     return { success: false, error: 'load_failed' };
+  }
+  let remainingCount = null;
+  if (series.occurrence_count !== null) {
+    if (!generated || generated.error || generated.count === null) {
+      logError('Failed to count generated series visits', generated?.error);
+      return { success: false, error: 'load_failed' };
+    }
+    remainingCount = Math.max(0, series.occurrence_count - generated.count);
   }
   if (!sourceOccurrence) {
     return { success: false, error: 'series_not_materialized' };
@@ -75,6 +103,7 @@ export async function loadSeriesExtensionSource(
     success: true,
     series,
     generatedThroughLocal: series.generated_through_local,
+    remainingCount,
     sourceOccurrence,
   };
 }

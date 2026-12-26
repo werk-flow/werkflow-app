@@ -186,7 +186,7 @@ export async function extendPlanningSeriesHorizon(
   const source = await loadSeriesExtensionSource(admin, auth.context.orgId, seriesId);
   if (!source.success) return source;
   const { series, generatedThroughLocal, sourceOccurrence } = source;
-  const occurrences = seriesExtensionOccurrences(series, generatedThroughLocal, sourceOccurrence);
+  const occurrences = seriesExtensionOccurrences(source);
   const [first, ...rest] = occurrences;
   if (!first) return { success: true, occurrenceIds: [] };
   const assignments = visitAssignments(sourceOccurrence.assignments);
