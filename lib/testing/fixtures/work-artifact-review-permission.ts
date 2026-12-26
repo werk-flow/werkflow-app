@@ -1,10 +1,12 @@
 // Who may review whose Arbeitsnachweis, over the in-memory database: the
-// detail read names it per Arbeitsnachweis (`canReview`), and the real review
-// action answers the same for the same member. Without a named holder an Admin
+// detail read names it per Arbeitsnachweis (`canReview`), the real review
+// action answers the same for the same member, and `Aufgaben` lists the review
+// for the same members. Without a named holder an Admin
 // reviews everyone else and a Büro member only field workers; a named holder
 // reviews everyone else; the work's „Projektleitung“ reviews its Regie- und
 // Änderungsnachweise. Nobody reviews their own revision, the revision of an
-// author who left, or another organization's.
+// author who left, or another organization's. While no holder may review one,
+// `Aufgaben` lists it for the Admin, who still may not review it.
 import assert from 'node:assert/strict';
 import type { OrgRole } from '@/lib/roles';
 import {
@@ -28,8 +30,9 @@ const foreignRevisionId = '8d000000-0000-4000-8000-000000000008';
 const configurationId = '8d000000-0000-4000-8000-000000000009';
 const callerRecordId = '8d000000-0000-4000-8000-00000000000a';
 const authorRecordId = '8d000000-0000-4000-8000-00000000000b';
-const delegatorId = '8d000000-0000-4000-8000-00000000000c';
-const delegatorRecordId = '8d000000-0000-4000-8000-00000000000d';
+const colleagueId = '8d000000-0000-4000-8000-00000000000c';
+const colleagueRecordId = '8d000000-0000-4000-8000-00000000000d';
+const plannedExit = '2099-12-31';
 
 /** The action's own refusal, or `database` where only the database function refuses. */
 type Refusal =
@@ -57,19 +60,48 @@ type ReviewCase = {
   exitDate?: string;
   /** The default is a stored list, written after the exit was planned, with the leaver in it. */
   storedDefault?: boolean;
+  /** A third person who holds the approval: as another Admin, or as the named holder in one of these states. */
+  colleague?: 'admin' | 'named' | 'named, left' | 'named, suspended';
   /** Null when the caller may review it. */
   refusal: Refusal | null;
+  /** `Aufgaben` lists it although the caller may not review it: no holder may. */
+  listedForAdmin?: true;
 };
 
 const own = 'self_approval_not_allowed';
 const cases: ReviewCase[] = [
   { name: 'Admin, office author', caller: 'admin', author: 'buero', refusal: null },
   { name: 'Admin, field author', caller: 'admin', author: 'employee', refusal: null },
-  { name: 'Admin, own work', caller: 'admin', author: 'self', refusal: own },
+  { name: 'only Admin, own work', caller: 'admin', author: 'self', refusal: own, listedForAdmin: true },
+  {
+    name: 'Admin beside another, own work',
+    caller: 'admin',
+    author: 'self',
+    colleague: 'admin',
+    refusal: own,
+  },
+  {
+    name: 'only Admin who leads the work, own Regienachweis',
+    caller: 'admin',
+    author: 'self',
+    kind: 'change_work',
+    leadsWork: true,
+    refusal: own,
+    listedForAdmin: true,
+  },
   {
     name: 'Admin, author who left',
     caller: 'admin',
     author: 'left',
+    refusal: 'work_artifact_author_not_active',
+    listedForAdmin: true,
+  },
+  {
+    name: 'Büro as Projektleitung, Regienachweis of an author who left',
+    caller: 'buero',
+    author: 'left',
+    kind: 'change_work',
+    leadsWork: true,
     refusal: 'work_artifact_author_not_active',
   },
   { name: 'Büro by default, office author', caller: 'buero', author: 'buero', refusal: 'not_responsible' },
@@ -99,11 +131,42 @@ const cases: ReviewCase[] = [
     refusal: null,
   },
   {
-    name: 'Admin beside a named holder',
+    name: 'Admin, own work of the only named holder',
     caller: 'admin',
     author: 'employee',
     namedHolder: 'author',
     refusal: 'not_responsible',
+    listedForAdmin: true,
+  },
+  {
+    name: 'Büro, own work of the only named holder',
+    caller: 'buero',
+    author: 'employee',
+    namedHolder: 'author',
+    refusal: 'not_responsible',
+  },
+  {
+    name: 'Admin beside a named holder',
+    caller: 'admin',
+    author: 'employee',
+    colleague: 'named',
+    refusal: 'not_responsible',
+  },
+  {
+    name: 'Admin, named holder who left',
+    caller: 'admin',
+    author: 'employee',
+    colleague: 'named, left',
+    refusal: 'not_responsible',
+    listedForAdmin: true,
+  },
+  {
+    name: 'Admin, named holder without access',
+    caller: 'admin',
+    author: 'employee',
+    colleague: 'named, suspended',
+    refusal: 'not_responsible',
+    listedForAdmin: true,
   },
   {
     name: 'field worker on the job, coworker',
@@ -212,7 +275,14 @@ const cases: ReviewCase[] = [
 const world = installActionWorld({
   projects: [{ id: projectId, organization_id: ORGANIZATION_A }],
   jobs: [
-    { id: jobId, organization_id: ORGANIZATION_A, project_id: projectId },
+    {
+      id: jobId,
+      organization_id: ORGANIZATION_A,
+      project_id: projectId,
+      job_number: 'P-1-1',
+      title: 'Heizung',
+      project: { project_number: 'P-1' },
+    },
     { id: foreignJobId, organization_id: ORGANIZATION_B, project_id: null },
   ],
   work_artifact_actions: [],
@@ -226,7 +296,12 @@ const world = installActionWorld({
 let current: ReviewCase | null = null;
 world.rpc = ({ name }) => {
   if (name === 'read_work_lead_scope')
-    return { data: { projectIds: [], jobIds: current?.leadsWork ? [jobId] : [] }, error: null };
+    return {
+      data: current?.leadsWork
+        ? { projectIds: [projectId], jobIds: [jobId] }
+        : { projectIds: [], jobIds: [] },
+      error: null,
+    };
   if (name === 'get_artifact_extra_state') return { data: null, error: null };
   if (name === 'record_work_artifact_action')
     return current?.refusal === 'database'
@@ -237,7 +312,11 @@ world.rpc = ({ name }) => {
 
 /** An Arbeitsnachweis with one revision. */
 function artifactRows(ids: { artifact: string; revision: string; job: string; organization: string }) {
-  return (author: string, kind: string, status: string) => ({
+  return (
+    author: string,
+    kind: 'work_report' | 'change_work',
+    status: NonNullable<ReviewCase['status']>,
+  ) => ({
     artifact: {
       id: ids.artifact,
       organization_id: ids.organization,
@@ -275,13 +354,17 @@ const foreignRows = artifactRows({
 });
 
 /** Who holds the approval: the default, the named person, or the caller for a leaving colleague. */
-function responsibilityRows({ namedHolder, leaving, storedDefault }: ReviewCase) {
+function responsibilityRows({ namedHolder, leaving, storedDefault, colleague }: ReviewCase) {
   const inA = { organization_id: ORGANIZATION_A };
-  const holderId = {
-    caller: callerRecordId,
-    author: authorRecordId,
-    delegator: delegatorRecordId,
-  }[(storedDefault ? leaving : namedHolder) ?? 'caller'];
+  const holder = storedDefault ? leaving : (namedHolder ?? (colleague?.startsWith('named') && 'colleague'));
+  const holderId = holder
+    ? {
+        caller: callerRecordId,
+        author: authorRecordId,
+        delegator: colleagueRecordId,
+        colleague: colleagueRecordId,
+      }[holder]
+    : null;
   return {
     organization_responsibility_delegations:
       leaving === 'delegator'
@@ -290,7 +373,7 @@ function responsibilityRows({ namedHolder, leaving, storedDefault }: ReviewCase)
               ...inA,
               id: 'delegation',
               responsibility: 'work_artifact_approval',
-              delegator_employee_record_id: delegatorRecordId,
+              delegator_employee_record_id: colleagueRecordId,
               substitute_employee_record_id: callerRecordId,
               valid_from: '2026-01-01',
               valid_until: '2099-12-31',
@@ -299,32 +382,61 @@ function responsibilityRows({ namedHolder, leaving, storedDefault }: ReviewCase)
             },
           ]
         : [],
-    organization_responsibility_configurations:
-      namedHolder || storedDefault
-        ? [
-            {
-              ...inA,
-              id: configurationId,
-              responsibility: 'work_artifact_approval',
-              mode: storedDefault ? 'role_default' : 'selected',
-              effective_from: '2026-01-01T00:00:00Z',
-              created_at: '2026-01-01T00:00:00Z',
-            },
-          ]
-        : [],
-    organization_responsibility_assignments:
-      namedHolder || storedDefault
-        ? [
-            {
-              ...inA,
-              id: 'holder',
-              configuration_id: configurationId,
-              employee_record_id: holderId,
-              source: storedDefault ? 'role_default' : 'direct',
-              role_snapshot: storedDefault ? 'buero' : null,
-            },
-          ]
-        : [],
+    organization_responsibility_configurations: holderId
+      ? [
+          {
+            ...inA,
+            id: configurationId,
+            responsibility: 'work_artifact_approval',
+            mode: storedDefault ? 'role_default' : 'selected',
+            effective_from: '2026-01-01T00:00:00Z',
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        ]
+      : [],
+    organization_responsibility_assignments: holderId
+      ? [
+          {
+            ...inA,
+            id: 'holder',
+            configuration_id: configurationId,
+            employee_record_id: holderId,
+            source: storedDefault ? 'role_default' : 'direct',
+            role_snapshot: storedDefault ? 'buero' : null,
+          },
+        ]
+      : [],
+  };
+}
+
+/** The third person of a case: the Büro colleague the caller substitutes, or another holder. */
+function colleagueRows({ leaving, exitDate = plannedExit, colleague }: ReviewCase) {
+  if (leaving !== 'delegator' && !colleague) return { members: [], records: [] };
+  const inA = { organization_id: ORGANIZATION_A };
+  return {
+    members: [
+      {
+        ...inA,
+        id: 'member-colleague',
+        user_id: colleagueId,
+        role: colleague === 'admin' ? 'admin' : 'buero',
+      },
+    ],
+    records: [
+      {
+        ...inA,
+        id: colleagueRecordId,
+        user_id: colleagueId,
+        first_name: 'Maria',
+        last_name: 'Beispiel',
+        exit_date: colleague === 'named, left' ? '2026-01-31' : leaving ? exitDate : null,
+        personnel_access_lifecycles:
+          colleague === 'named, suspended'
+            ? [{ state: 'suspended', scheduled_state: null, scheduled_for: null }]
+            : [],
+        personnel_onboarding_requirements: [],
+      },
+    ],
   };
 }
 
@@ -335,7 +447,7 @@ function seed(reviewCase: ReviewCase): void {
     caller,
     author,
     leaving,
-    exitDate = '2099-12-31',
+    exitDate = plannedExit,
     kind = 'work_report',
     status = 'submitted',
   } = reviewCase;
@@ -344,6 +456,7 @@ function seed(reviewCase: ReviewCase): void {
   const inA = { organization_id: ORGANIZATION_A };
   const person = { first_name: 'Erika', last_name: 'Beispiel', exit_date: null };
   const access = { personnel_access_lifecycles: [], personnel_onboarding_requirements: [] };
+  const colleague = colleagueRows(reviewCase);
   Object.assign(world.tables, {
     job_assignments: reviewCase.assigned
       ? [{ ...inA, id: 'assignment', job_id: jobId, user_id: CALLER_ID }]
@@ -355,9 +468,7 @@ function seed(reviewCase: ReviewCase): void {
       ...(author === 'left' || author === 'self'
         ? []
         : [{ ...inA, id: 'member-author', user_id: authorId, role: author }]),
-      ...(leaving === 'delegator'
-        ? [{ ...inA, id: 'member-delegator', user_id: delegatorId, role: 'buero' }]
-        : []),
+      ...colleague.members,
     ],
     employee_records: [
       {
@@ -369,18 +480,7 @@ function seed(reviewCase: ReviewCase): void {
         exit_date: leaving === 'caller' ? exitDate : null,
       },
       { ...inA, ...person, ...access, id: authorRecordId, user_id: authorId },
-      ...(leaving === 'delegator'
-        ? [
-            {
-              ...inA,
-              ...person,
-              ...access,
-              id: delegatorRecordId,
-              user_id: delegatorId,
-              exit_date: exitDate,
-            },
-          ]
-        : []),
+      ...colleague.records,
     ],
     ...responsibilityRows(reviewCase),
   });
@@ -390,6 +490,39 @@ function seed(reviewCase: ReviewCase): void {
 }
 
 const { getWorkArtifactDetail, recordWorkArtifactAction } = await import('@/lib/work-artifacts/actions');
+
+const { deriveWorkArtifactTasks } = await import('@/lib/attention/work-tasks');
+
+/** Whether the caller's `Aufgaben` list the review of the case's Arbeitsnachweis. */
+async function listsReviewTask({ caller, author, namedHolder, leaving, ...reviewCase }: ReviewCase) {
+  const { artifact } = ownRows(
+    author === 'self' ? CALLER_ID : authorId,
+    reviewCase.kind ?? 'work_report',
+    reviewCase.status ?? 'submitted',
+  );
+  // The first sets carry approvals for the office and for a field worker somebody named or made a substitute.
+  const mayHold = caller !== 'employee' || namedHolder === 'caller' || leaving === 'delegator';
+  const { tasks, failed } = await deriveWorkArtifactTasks(
+    { userId: CALLER_ID, orgId: ORGANIZATION_A, role: caller, isManagerOrAbove: caller !== 'employee' },
+    {
+      own_record_id: callerRecordId,
+      due_defects: [],
+      artifacts: [artifact],
+      approvals: mayHold
+        ? {
+            time_entries_wait: false,
+            time_corrections_wait: false,
+            vacations_wait: false,
+            handover_jobs: [],
+            handover_projects: [],
+            handover_candidates: [],
+          }
+        : null,
+    },
+  );
+  assert.equal(failed, false, `${reviewCase.name}: the derivation failed`);
+  return tasks.some((task) => task.sourceType === 'work_artifact_review' && task.sourceId === artifactId);
+}
 
 const REVIEW_STEPS = ['internal_approved', 'internal_rejected', 'correction_requested'] as const;
 const review = (
@@ -413,6 +546,11 @@ for (const reviewCase of cases) {
   const read = await getWorkArtifactDetail(artifactId);
   assert.ok(read.success, `${name}: ${JSON.stringify(read)}`);
   assert.equal(read.artifact.canReview, refusal === null, `${name}: what the detail offers`);
+  assert.equal(
+    await listsReviewTask(reviewCase),
+    refusal === null || reviewCase.listedForAdmin === true,
+    `${name}: what Aufgaben lists`,
+  );
   for (const step of REVIEW_STEPS) {
     const result = await review({ artifactId, revisionId }, step);
     assert.equal(result.success, refusal === null, `${name}: ${step}`);
