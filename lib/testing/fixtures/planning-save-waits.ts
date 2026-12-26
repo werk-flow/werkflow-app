@@ -342,6 +342,25 @@ const later = '2099-11-10T08:00';
 const direct = { employeeRecordId: erik, teamSourceId: null };
 const fromTeam = { employeeRecordId: mehmet, teamSourceId: team };
 const shown = { version: 3, employeeRecordIds: [erik, mehmet] };
+for (const { selectedEmployeeRecordIds, expected } of [
+  { selectedEmployeeRecordIds: [mehmet, erik], expected: [direct, fromTeam] },
+  { selectedEmployeeRecordIds: [mehmet], expected: [{ ...fromTeam, teamSourceId: null }] },
+  { selectedEmployeeRecordIds: [], expected: [] },
+]) {
+  const result = await run(
+    () =>
+      updatePlanningCalendarEntry(seriesVisit, { plannedTime: '11:00', shown, selectedEmployeeRecordIds }),
+    () => {
+      world.tables.job_capability_requirements = [];
+    },
+  );
+  assert.equal(result.answer.success, true, JSON.stringify(result.answer));
+  assert.deepEqual(
+    result.writes[0]?.args.p_assignments,
+    expected,
+    'moving only this visit keeps team sources unless the people change',
+  );
+}
 for (const selection of [
   {},
   { selectedEmployeeRecordIds: [mehmet, erik] },
@@ -401,6 +420,11 @@ const extend = () => {
 };
 const extended = await run(extend, afterRemoval);
 assert.equal(extended.answer.success, true, JSON.stringify(extended.answer));
+assert.deepEqual(
+  waits.orders.filter(({ table }) => table === 'planning_occurrences'),
+  [{ table: 'planning_occurrences', column: 'original_start_local', ascending: false }],
+  'an extension requests the newest regular visit first',
+);
 assert.deepEqual(
   extended.writes[0]?.args.p_assignments,
   [direct, fromTeam].map((person) => ({ ...person, occurrenceOriginalStartLocal: '2099-11-17T08:00' })),

@@ -7,7 +7,12 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { loadPlanningCalendarEntries } from './calendar-entries';
 import { preparePlanningCreation } from './creation';
-import { expectedPeople, visitAssignments, resolveSelectedPlanningAssignments } from './edit-assignments';
+import {
+  expectedPeople,
+  visitAssignments,
+  resolveSelectedPlanningAssignments,
+  type PlanningSelection,
+} from './edit-assignments';
 import {
   materializeOccurrenceEdit,
   planSeriesReschedule,
@@ -270,6 +275,12 @@ function samePeople(left: string[], right: string[]): boolean {
   return people.size === others.size && [...people].every((person) => others.has(person));
 }
 
+/** The form sends the people even for a time change. Only a different crew replaces team assignments. */
+function changedSelection(selected: PlanningSelection | null, expected: ReturnType<typeof expectedPeople>) {
+  const ids = selected?.assignments.map((person) => person.employeeRecordId);
+  return ids && !samePeople(ids, expected.expectedEmployeeRecordIds) ? selected : null;
+}
+
 const STALE = { success: false as const, error: 'stale_occurrence' };
 
 /** Whether the visit differs from what the user saw. A team edit leaves its version, so its people count too. */
@@ -323,9 +334,10 @@ export async function updatePlanningCalendarEntry(
     return { success: false as const, error: 'load_failed' };
   }
   if (!selection.success) return selection;
-  if (visitChanged(input.shown, occurrence.version, expectedPeople(currentAssignments))) return STALE;
-  const assignments: PlanningAssignmentDraft[] =
-    selection.selected?.assignments ?? visitAssignments(currentAssignments);
+  const expected = expectedPeople(currentAssignments);
+  if (visitChanged(input.shown, occurrence.version, expected)) return STALE;
+  const assignments =
+    changedSelection(selection.selected, expected)?.assignments ?? visitAssignments(currentAssignments);
 
   const edit = materializeOccurrenceEdit(occurrence, input);
   if (!edit.success) return edit;
@@ -348,7 +360,7 @@ export async function updatePlanningCalendarEntry(
       p_actor_id: auth.context.userId,
       p_occurrence_id: occurrenceId,
       p_expected_version: occurrence.version,
-      p_occurrence: { ...edit.materialized, ...expectedPeople(currentAssignments) },
+      p_occurrence: { ...edit.materialized, ...expected },
       p_assignments: assignments,
       ...assessmentArgs(assessment, input.overrideReason),
     }),
@@ -443,9 +455,7 @@ export async function reschedulePlanningSeries(
   if (!plan.success) return plan;
   if (!resolution.success) return resolution;
   if (visitChanged(input.shown, selected.version, source.expected)) return STALE;
-  const selection = resolution.selected;
-  const ids = selection?.assignments.map((person) => person.employeeRecordId);
-  const replacement = ids && !samePeople(ids, source.expected.expectedEmployeeRecordIds) ? selection : null;
+  const replacement = changedSelection(resolution.selected, source.expected);
   const { occurrences, assignments, assignmentsByOriginalStartLocal } = seriesReschedulePayload(
     plan,
     selected.id,

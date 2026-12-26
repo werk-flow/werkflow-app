@@ -14,6 +14,8 @@ export type SourceAssignmentRow = Pick<
   'employee_record_id' | 'team_source_id'
 >;
 
+export type PlanningSelection = { assignments: PlanningAssignmentDraft[]; records: AssessedRecord[] };
+
 /**
  * The direct assignments an edit selects, by employee record or by member user id, checked against
  * the organization, with the records its assessment uses. `selected` is null when the edit keeps
@@ -23,9 +25,7 @@ export async function resolveSelectedPlanningAssignments(
   admin: AdminClient,
   orgId: string,
   request: ParsedPlanningCalendarInput,
-): Promise<
-  ActionResult<{ selected: { assignments: PlanningAssignmentDraft[]; records: AssessedRecord[] } | null }>
-> {
+): Promise<ActionResult<{ selected: PlanningSelection | null }>> {
   if (request.selectedEmployeeRecordIds) {
     const recordIds = [...new Set(request.selectedEmployeeRecordIds)];
     const { data: records, error: recordsError } = await readInBatches(recordIds, (batch) =>
