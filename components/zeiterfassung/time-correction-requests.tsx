@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
 import { Button } from '@/components/ui/button';
@@ -9,11 +9,11 @@ import { Field } from '@/components/ui/field';
 import { SectionError } from '@/components/ui/section-error';
 import { Textarea } from '@/components/ui/textarea';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
+import { useLiveView, type LiveViewState, type UseLiveViewOptions } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { readInBackground } from '@/lib/data/background-read-client';
-import type { RealtimeTable } from '@/lib/realtime/tables';
-import type { TimeCorrectionRequest } from '@/lib/time-corrections/types';
+import type { RealtimeChangeEvent, RealtimeTable } from '@/components/realtime/realtime-provider';
+import { approvalWorkWithoutEnd, type TimeCorrectionRequest } from '@/lib/time-corrections/types';
 import { TimeCorrectionRequestCard } from './time-correction-requests-card';
 import { TimeCorrectionRequestsSkeleton } from './time-correction-requests-skeleton';
 import { useTimeCorrectionRequestActions } from './use-time-correction-requests';
@@ -28,27 +28,37 @@ const getCorrectionRequestId = (request: TimeCorrectionRequest) => request.id;
 /** The shown requests and how many match before the page boundary. */
 type CorrectionList = { requests: TimeCorrectionRequest[]; total: number };
 
-async function readCorrectionList(
-  organizationId: string,
-  mode: TimeCorrectionRequestsProps['mode'],
-  page: number,
-  signal: AbortSignal,
-): Promise<LiveViewResult<CorrectionList>> {
-  if (mode === 'history') {
-    const result = await readInBackground('time-correction-history', { organizationId, page }, signal);
-    return result.success ? { ok: true, data: result.page } : { ok: false };
-  }
-  const result = await readInBackground('time-correction-requests', { organizationId, scope: mode }, signal);
-  return result.success
-    ? { ok: true, data: { requests: result.requests, total: result.requests.length } }
-    : { ok: false };
+function useCorrectionListRead({ organizationId, mode }: TimeCorrectionRequestsProps, page: number) {
+  const needsRecordedTime = useRef(true);
+  useLayoutEffect(() => {
+    needsRecordedTime.current = true;
+  }, [organizationId, mode]);
+  const eventFilter = ({ table }: RealtimeChangeEvent) =>
+    needsRecordedTime.current || (table !== 'time_entries' && table !== 'time_segments');
+  const read: UseLiveViewOptions<CorrectionList>['read'] = async ({ signal }) => {
+    if (mode === 'history') {
+      const result = await readInBackground('time-correction-history', { organizationId, page }, signal);
+      return result.success ? { ok: true, data: result.page } : { ok: false };
+    }
+    const input = { organizationId, scope: mode };
+    const result = await readInBackground('time-correction-requests', input, signal);
+    if (!result.success) return { ok: false };
+    return {
+      ok: true,
+      data: { requests: result.requests, total: result.requests.length },
+      onCommit: () => {
+        needsRecordedTime.current = result.requests.some(approvalWorkWithoutEnd);
+      },
+    };
+  };
+  return { read, eventFilter };
 }
 
 // A person's own history lists only requests of the record they hold now, so
 // their relink re-reads it (their own signal row); an approver's queue does not
 // depend on who holds a record.
 const CORRECTION_LIVE_TABLES = {
-  approvals: ['time_correction_requests'],
+  approvals: ['time_correction_requests', 'time_entries', 'time_segments'],
   history: ['time_correction_requests', 'employment_target_signals'],
 } as const satisfies Record<TimeCorrectionRequestsProps['mode'], readonly RealtimeTable[]>;
 
@@ -147,9 +157,11 @@ export function TimeCorrectionRequests({ organizationId, mode }: TimeCorrectionR
   // The history pages on the server, newest first; the approval queue reads
   // only submitted requests and stays one list.
   const [page, setPage] = useState(1);
+  const reader = useCorrectionListRead({ organizationId, mode }, page);
   const view = useLiveView<CorrectionList>({
     tables: CORRECTION_LIVE_TABLES[mode],
-    read: ({ signal }) => readCorrectionList(organizationId, mode, page, signal),
+    read: reader.read,
+    eventFilter: reader.eventFilter,
     resetKey: `${organizationId}:${mode}:${page}`,
   });
   const list = useCorrectionOverlay(mode, view.data);

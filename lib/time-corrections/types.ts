@@ -107,6 +107,19 @@ export type TimeCorrectionRequest = {
  */
 export type CorrectionActivity = { times: string; kind: string; job: string | null };
 
+/** Work whose end the approval card needs from the recorded day, if a break holds it. */
+export function approvalWorkWithoutEnd(request: TimeCorrectionRequest): TimeCorrectionFact | undefined {
+  const fact = request.revision.beforeSnapshot.facts.at(-1);
+  return request.canReview &&
+    fact &&
+    fact.entryType !== 'clock_out' &&
+    fact.entryType !== 'break_start' &&
+    fact.userId === request.subjectUserId &&
+    fact.employeeRecordId === request.subjectEmployeeRecordId
+    ? fact
+    : undefined;
+}
+
 /** Whether a value is a complete wall time `HH:MM`. */
 export function isClockTime(value: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
