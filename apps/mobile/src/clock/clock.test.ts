@@ -889,4 +889,38 @@ describe('the way to the browser while the app is too old', () => {
     await saving;
     expect(phone.clock.state().nothingWaits).toBe(false);
   });
+
+  test('is closed after a late save until the store was read again', async () => {
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    const { change, read } = phone.store;
+    const saves = Promise.withResolvers<void>();
+    const reads = Promise.withResolvers<void>();
+    phone.store.change = async (...asked) => {
+      await saves.promise;
+      return change(...asked);
+    };
+    jest.useFakeTimers({ now: CONFIRMED });
+    const saved = phone.clock.act(BREAK);
+    await quiet();
+    jest.advanceTimersByTime(3000);
+    expect(await saved).toBe(false);
+    phone.server.me = tooOld;
+    await phone.client.checkAccess();
+    await quiet();
+    phone.store.read = async (...asked) => {
+      await reads.promise;
+      return read(...asked);
+    };
+    const open: boolean[] = [];
+    phone.clock.subscribe(() => open.push(phone.clock.state().nothingWaits));
+    saves.resolve();
+    await quiet();
+    expect(phone.clock.state().nothingWaits).toBe(false);
+    reads.resolve();
+    await quiet();
+    expect(await phone.operationsOf()).toHaveLength(1);
+    expect(phone.clock.state()).toMatchObject({ unsaved: null, nothingWaits: false });
+    expect(open).not.toContain(true);
+  });
 });

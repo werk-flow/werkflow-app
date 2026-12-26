@@ -86,7 +86,6 @@ export function createFieldSyncClient({
     const { path, method = 'GET', body, onlyOpen = false } = asked;
     // The session may have ended, or the app been left, since the token was handed out.
     if (!session.isLive(binding) || (onlyOpen && session.visit() === null) || isHeld(asked)) return null;
-    const refusal = session.refusal();
     const stopped = new AbortController();
     const stop = () => stopped.abort();
     const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
@@ -106,7 +105,7 @@ export function createFieldSyncClient({
       onAnswer?.(response.headers.get('date'), askedAt, Date.now());
       const json = parsed(await response.text());
       const verdict = response.ok ? undefined : verdictSchema.safeParse(json).data;
-      return { status: response.status, ok: response.ok, json, verdict, refusal };
+      return { status: response.status, ok: response.ok, json, verdict };
     } catch {
       // No signal, no answer in time, or the session ended.
       if (session.isLive(binding)) onOffline?.();
@@ -144,9 +143,6 @@ export function createFieldSyncClient({
     if (!session.isLive(binding)) return { kind: 'ended' };
     if (!answer) return { kind: isHeld(asked) ? 'failed' : 'offline' };
     if (answer.ok) {
-      // A yes to this read ends the block, but not one that left before the server's newest refusal.
-      if (asked.path === FIELD_SYNC_ME_PATH && session.isOutdated() && session.refusal() !== answer.refusal)
-        return { kind: 'failed' };
       const value = schema.safeParse(answer.json);
       return value.success ? { kind: 'ok', value: value.data } : { kind: 'failed' };
     }
@@ -176,6 +172,7 @@ export function createFieldSyncClient({
    */
   async function check(binding: Binding): Promise<void> {
     const visit = await opened(binding);
+    const refusal = session.refusal();
     const answer = await request(binding, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
     if (answer.kind === 'ended') return;
     if (session.visit() !== visit) return check(binding);
@@ -187,7 +184,7 @@ export function createFieldSyncClient({
     // A membership that ended gets the person's next organization. This session was for the old one.
     if (binding.organizationId !== null && organizationId !== binding.organizationId)
       session.end(binding, 'forbidden');
-    else session.checked(binding, answer.value);
+    else session.checked(binding, answer.value, refusal);
   }
 
   let running: { generation: number; done: Promise<void> } | null = null;
@@ -239,20 +236,22 @@ export function createFieldSyncClient({
     if (!binding) return 'failed';
     if (organizationId === binding.organizationId) return 'chosen';
     let visit: number | null;
+    let refusal: symbol | null;
     let answer: Answer<FieldSyncMe>;
     do {
       visit = await opened(binding);
       if (choice !== choices) return 'replaced';
+      refusal = session.refusal();
       answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
       if (choice !== choices) return 'replaced';
       if (answer.kind === 'ended') return 'failed';
     } while (session.visit() !== visit);
     if (answer.kind !== 'ok') return answer.kind === 'offline' ? 'offline' : 'failed';
-    const chosen = answer.value.userId === binding.userId && answer.value.organizationId === organizationId;
-    if (chosen) session.choose(binding, answer.value);
+    if (answer.value.userId === binding.userId && answer.value.organizationId === organizationId)
+      return session.choose(binding, answer.value, refusal) ? 'chosen' : 'failed';
     // Without the membership the server answers with another organization, and the list is out of date.
-    else void checkAccess();
-    return chosen ? 'chosen' : 'failed';
+    void checkAccess();
+    return 'failed';
   }
 
   return { request, checkAccess, networkReturned, chooseOrganization };

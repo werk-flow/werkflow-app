@@ -126,9 +126,12 @@ export function createLeaving({
     /** Offers to end that clock, and no other one. Answers whether the person still wants to leave. */
     async function endClock(binding: Binding): Promise<boolean> {
       if (leaving.scope !== 'person') return true;
-      const choice = await leaving.askRunning({ canEnd: clock.running() === 'can_end', failed });
+      const canEnd = clock.running() === 'can_end';
+      const choice = await leaving.askRunning({ canEnd, failed });
       if (!isWanted() || choice === 'stay') return false;
       if (choice === 'leave') {
+        // They agreed while the phone could not end it. If it can now, they are asked again.
+        if (!canEnd && clock.running() === 'can_end') return true;
         runsOn = binding;
         failed = false;
         return true;

@@ -189,10 +189,14 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     return outcome === 'renewed' ? { kind: 'token', token: current.tokens.accessToken } : { kind: outcome };
   }
 
-  /** Records what the server said about the person of `binding`. */
-  function checked(binding: Binding, answer: NoAnswer | 'outdated' | FieldSyncMe): void {
+  /** Whether the server refused the app after a request made under `asked`. Its yes is older then and opens nothing. */
+  const refusedSince = (asked: symbol | null): boolean => refusal !== null && refusal !== asked;
+
+  /** Records what the server said about the person of `binding`. `asked`: `refusal()` before the request. */
+  function checked(binding: Binding, said: NoAnswer | 'outdated' | FieldSyncMe, asked = refusal): void {
     const current = liveFor(binding);
     if (!current) return;
+    const answer = typeof said !== 'string' && refusedSince(asked) ? 'failed' : said;
     if (typeof answer !== 'string') refusal = null;
     else if (answer === 'outdated') refusal = Symbol('update_required');
     if (typeof answer !== 'string' && JSON.stringify(answer) !== JSON.stringify(current.me)) {
@@ -207,16 +211,18 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   /**
    * Moves the session of `binding` to the organization of `answer`, which the person chose and the server
    * confirmed. The tokens stay, the binding is a new one: all that was asked under the old one is void.
+   * Answers whether it moved. `asked` as in `checked`.
    */
-  function choose(binding: Binding, answer: FieldSyncMe): void {
+  function choose(binding: Binding, answer: FieldSyncMe, asked = refusal): boolean {
     const current = liveFor(binding);
-    if (!current) return;
+    if (!current || refusedSince(asked)) return false;
     generation += 1;
     current.binding = { ...current.binding, organizationId: answer.organizationId, generation };
     current.me = answer;
     keep(current);
     refusal = null;
     setState({ status: 'signedIn', check: 'confirmed' });
+    return true;
   }
 
   /** Calls `listener` when the state changes and when the app comes back. */

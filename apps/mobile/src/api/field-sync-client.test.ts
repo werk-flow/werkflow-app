@@ -769,6 +769,36 @@ describe('the version of the app', () => {
     }
   });
 
+  test('a yes that is still on its way through the app when the refusal arrives opens nothing either', async () => {
+    for (const asks of ['check', 'choice'] as const)
+      for (let turns = 0; turns < 24; turns += 1) {
+        const yes = Promise.withResolvers<Response>();
+        const no = Promise.withResolvers<Response>();
+        let hangs = false;
+        const { session, client } = await annaWith((request) => {
+          if (request.url.endsWith(FIELD_SYNC_OPERATIONS_PATH)) return no.promise;
+          return hangs ? yes.promise : me(request);
+        });
+        await client.checkAccess();
+        hangs = true;
+        const asked = asks === 'check' ? client.checkAccess() : client.chooseOrganization(OTHER_ORGANIZATION);
+        const posted = client.request(bindingOf(session), operation, results);
+        await settled();
+        const checks: string[] = [];
+        session.subscribe(() => {
+          const now = session.state();
+          if (now.status === 'signedIn') checks.push(now.check);
+        });
+        yes.resolve(Response.json(meOf(ANNA, asks === 'check' ? ORGANIZATION : OTHER_ORGANIZATION)));
+        for (let turn = 0; turn < turns; turn += 1) await null;
+        no.resolve(tooOld());
+        await Promise.all([asked, posted]);
+        const refusedAt = checks.indexOf('outdated');
+        const reopened = refusedAt >= 0 && checks.slice(refusedAt).includes('confirmed');
+        expect({ asks, turns, reopened }).toEqual({ asks, turns, reopened: false });
+      }
+  });
+
   test('the return of the network asks again after a check that still hangs on the old connection', async () => {
     let answer: (sent: Sent) => Response | Promise<Response> = tooOld;
     const { session, client, sent } = await annaWith((request) => answer(request));

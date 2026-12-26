@@ -487,6 +487,20 @@ describe('the running clock at the sign-out', () => {
     expect(running).toEqual([{ canEnd: false, failed: false }]);
   });
 
+  test('an end that becomes possible behind the question is offered before the person goes', async () => {
+    const phone = await clockedIn(async (): Promise<RunningChoice> => {
+      phone.server.me = me;
+      await phone.client.checkAccess();
+      return 'leave';
+    }, 'stay');
+    const { me } = phone.server;
+    phone.server.me = tooOld;
+    await phone.client.checkAccess();
+    expect(await phone.leaves()).toBe(false);
+    expect(phone.running.map(({ canEnd }) => canEnd)).toEqual([false, true]);
+    expect(phone.status()).toBe('signedIn');
+  });
+
   test('an end the server would refuse for the phone’s clock is not offered', async () => {
     const { leaves, server, client, running } = await clockedIn('leave');
     server.phoneAhead = 60 * 60_000;

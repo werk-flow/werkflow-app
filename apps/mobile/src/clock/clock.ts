@@ -282,16 +282,21 @@ export function createClock({
   async function keep(tap: ClockTap): Promise<boolean> {
     acting = true;
     update();
-    const saving = outbox.save(tap).then((answer) => {
-      if (answer !== 'on_device') return false;
-      // Also after the limit: the tap is stored then, and nobody need save it again.
-      unsaved.delete(keyOf(tap.owner));
+    const key = keyOf(tap.owner);
+    /** The tap is stored and nobody need save it again. It counts as unsaved until the view shows it. */
+    const stored = async (): Promise<void> => {
+      await unsent.settled();
+      if (unsaved.get(key) === tap) unsaved.delete(key);
       update();
-      return true;
-    });
+    };
+    const saving = outbox.save(tap).then((answer) => answer === 'on_device');
     const saved = await inTime(saving, STORE_WAIT_MS).catch(() => false);
-    if (saved) await unsent.settled();
-    else unsaved.set(keyOf(tap.owner), tap);
+    if (saved) await stored();
+    else {
+      unsaved.set(key, tap);
+      // The store may still take it after the limit.
+      void saving.then((late) => (late ? stored() : undefined)).catch(() => undefined);
+    }
     acting = false;
     update();
     return saved;
