@@ -33,7 +33,6 @@ type CalendarDataOptions = {
   holidayCalendar: OrganizationHolidayCalendar | undefined;
   isAdminOrManager: boolean;
   isScopeActive: () => boolean;
-  reportReadFailure: () => void;
 };
 
 /**
@@ -51,10 +50,11 @@ export function useCalendarData({
   holidayCalendar,
   isAdminOrManager,
   isScopeActive,
-  reportReadFailure,
 }: CalendarDataOptions) {
+  const parkingOptions = { isScopeActive, isAdminOrManager };
   const calendarJobsRef = useRef<CalendarJob[]>([]);
   const {
+    parkedJobsFailed,
     parkedJobs,
     parkedJobsUnconfirmed,
     updateParkedJobs,
@@ -62,7 +62,7 @@ export function useCalendarData({
     readPlanningExtras,
     parkedJobsRequestIdRef,
     parkedJobsLoadedRef,
-  } = useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailure });
+  } = useParkedJobs(parkingOptions);
 
   const range = useCalendarRangeData({
     organizationId,
@@ -70,7 +70,6 @@ export function useCalendarData({
     needed,
     requiredDatasets: ALL_CALENDAR_DATASETS,
     initial: initialData ? { ...initialData, holidays: holidayCalendar } : undefined,
-    onReadFailed: reportReadFailure,
     readPlanningExtras,
   });
   const { jobs: calendarJobs, beginMutation, refreshAll } = range;
@@ -82,13 +81,8 @@ export function useCalendarData({
     if (isAdminOrManager && !parkedJobsLoadedRef.current) void fetchParkedJobs();
   }, [isAdminOrManager, fetchParkedJobs, parkedJobsLoadedRef]);
 
-  const { parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts } =
-    useParkingContexts({
-      isScopeActive,
-      isAdminOrManager,
-      reportReadFailure,
-      organizationId,
-    });
+  const { contextsFailed, parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts } =
+    useParkingContexts({ ...parkingOptions, organizationId });
 
   useRealtimeRouterRefresh({ tables: ['organization_members', 'profiles', 'organization_settings'] });
   useLiveView<null>({
@@ -116,6 +110,7 @@ export function useCalendarData({
 
   return {
     range,
+    parkingFailed: parkedJobsFailed || contextsFailed,
     calendarJobsRef,
     parkedJobs,
     parkedJobsUnconfirmed,

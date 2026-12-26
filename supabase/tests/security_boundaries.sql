@@ -358,6 +358,7 @@ language sql as $$
     ('get_user_visible_responsibility_configuration_ids(uuid)', 'RLS helper: the caller''s own responsibilities across their organizations; the policy also checks the row''s organization'),
     ('get_invite_by_code(text)', 'An invite code names its own organization; the caller has none yet'),
     ('redeem_organization_invite_for_user(text,uuid)', 'An invite code names its own organization; the caller has none yet'),
+    ('lock_photo_case_by_link(text)', 'The hash of a photo link names its own organization; the caller has no account'),
     ('prune_realtime_deletions()', 'Maintenance across every organization by age, from no request'),
     ('delete_expired_ai_thread_items()', 'Maintenance across every organization by age, from the daily cron, from no request'),
     ('delete_expired_ai_memory_versions()', 'Maintenance across every organization by age, from the daily cron, from no request'),
@@ -795,6 +796,8 @@ declare
   reviewed constant text[] := array[
     -- no table's policy: the memberships of the token's own person
     'app_private.get_caller_memberships()',
+    -- storage.objects: a deleted login uploads nothing with a token that outlives it
+    'app_private.caller_login_is_live()',
     -- documents, document_links, document_versions, document_audit_events
     'app_private.can_access_document(uuid, uuid)',
     -- inventory_movements, job_material_lines
@@ -1759,6 +1762,9 @@ insert into public.supplier_expected_credit_entries (organization_id, expected_c
   recorded_by, attempt_key)
 select organization_id, id, 'given_up', 7, 'Kulanz', recorded_by, gen_random_uuid()
 from public.supplier_expected_credits where organization_id = '10632000-0000-4000-8000-000000000010';
+insert into public.supplier_credit_set_offs (organization_id, credit_note_id, supplier_invoice_id, amount_cents, recorded_by, attempt_key)
+select organization_id, id, id, 7, created_by, gen_random_uuid()
+from public.supplier_invoices where organization_id = '10632000-0000-4000-8000-000000000010';
 do $$
 declare
   v_role text;
@@ -1769,7 +1775,7 @@ declare
 begin
   foreach v_table in array array['supplier_invoice_events', 'supplier_invoice_revisions', 'supplier_invoice_taxes',
     'supplier_invoice_lines', 'supplier_invoice_orders', 'supplier_expected_credits',
-    'supplier_expected_credit_entries'] loop
+    'supplier_expected_credit_entries', 'supplier_credit_set_offs'] loop
     execute format('select jsonb_agg(to_jsonb(t)) from public.%I t where organization_id = %L', v_table,
       '10632000-0000-4000-8000-000000000010') into v_before;
     if v_before is null then raise exception '% has no row to protect', v_table; end if;

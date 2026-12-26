@@ -9,10 +9,11 @@ import type { AttentionTask } from './types';
  * make follows: it expires within a day. Time-bound decisions follow: time
  * approvals (MiLoG timeliness), vacation requests, the visits an approved
  * vacation takes a planned person away from, the visits a field worker
- * reported as teilweise or nicht möglich, the jobs whose last visit passed
+ * reported as teilweise or nicht möglich, the phone work the server refused,
+ * whose time or material is missing until someone adds it, the jobs whose last visit passed
  * unfinished, and the maintenance due or overdue without a visit. Open
- * Anfragen follow. A field worker's access proposal follows the
- * join requests: both wait for one office decision. The Nachträge to price or
+ * Anfragen follow. The account deletions and a field worker's access proposal
+ * follow the join requests: each waits for one decision. The Nachträge to price or
  * settle follow the Arbeitsnachweise they come from. The handover backlog comes
  * last, because it waits without a deadline.
  */
@@ -23,10 +24,12 @@ const ATTENTION_TASK_SECTION_ORDER = [
   'vacation',
   'visitReplan',
   'visitReview',
+  'refusedPhoneWork',
   'overdueJob',
   'dueMaintenance',
   'request',
   'joinRequest',
+  'accountDeletion',
   'siteAccess',
   'dispatchAcknowledgement',
   'dispatchChallenge',
@@ -50,12 +53,14 @@ const SECTION_OF_TASK_KIND = {
   planning_visit_replan: 'visitReplan',
   site_access_proposal: 'siteAccess',
   job_visit_review: 'visitReview',
+  field_sync_refusal: 'refusedPhoneWork',
   job_past_last_visit: 'overdueJob',
   maintenance_due: 'dueMaintenance',
   ki_approval: 'kiApproval',
   client_request_open: 'request',
   client_request_callback_overdue: 'callback',
   organization_join_request: 'joinRequest',
+  account_deletion_request: 'accountDeletion',
   dispatch_acknowledgement: 'dispatchAcknowledgement',
   dispatch_challenge_open: 'dispatchChallenge',
   work_blocker_review: 'parkingReview',
@@ -101,8 +106,14 @@ export function formatOpenSince(days: number): string {
   return `offen seit ${days} Tagen`;
 }
 
-// Time and vacation approvals carry personnel data, whose rows a start page never shows.
-const PERSONNEL_SECTIONS: ReadonlySet<AttentionTaskSectionKey> = new Set(['time', 'vacation']);
+// Time and vacation approvals, account deletions and refused phone work carry personnel data, whose rows a start
+// page never shows.
+const PERSONNEL_SECTIONS: ReadonlySet<AttentionTaskSectionKey> = new Set([
+  'time',
+  'vacation',
+  'accountDeletion',
+  'refusedPhoneWork',
+]);
 
 /** Whether a section's rows carry personnel data: a start page shows at most its count. */
 export function isPersonnelSection(key: AttentionTaskSectionKey): boolean {

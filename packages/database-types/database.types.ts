@@ -40,6 +40,36 @@ export type Database = {
   };
   public: {
     Tables: {
+      account_deletion_requests: {
+        Row: {
+          id: string;
+          organization_id: string;
+          requested_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          organization_id: string;
+          requested_at?: string;
+          user_id: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          requested_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "account_deletion_requests_member_fkey";
+            columns: ["user_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organization_members";
+            referencedColumns: ["user_id", "organization_id"];
+          },
+        ];
+      };
       accounting_export_events: {
         Row: {
           actor_id: string;
@@ -1233,6 +1263,30 @@ export type Database = {
             foreignKeyName: "attention_read_states_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      automation_releases: {
+        Row: {
+          organization_id: string;
+          released_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          organization_id: string;
+          released_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          released_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "automation_releases_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
             referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
@@ -3588,6 +3642,49 @@ export type Database = {
             columns: ["supersedes_id"];
             isOneToOne: false;
             referencedRelation: "employee_capabilities";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      employee_earlier_employments: {
+        Row: {
+          created_at: string;
+          employee_record_id: string;
+          first_day: string | null;
+          id: string;
+          last_day: string;
+          organization_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          employee_record_id: string;
+          first_day?: string | null;
+          id?: string;
+          last_day: string;
+          organization_id: string;
+        };
+        Update: {
+          created_at?: string;
+          employee_record_id?: string;
+          first_day?: string | null;
+          id?: string;
+          last_day?: string;
+          organization_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "employee_earlier_employments_employee_org_fkey";
+            columns: ["employee_record_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "employee_records";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "employee_earlier_employments_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
         ];
@@ -13373,6 +13470,125 @@ export type Database = {
           },
         ];
       };
+      photo_case_tokens: {
+        Row: {
+          case_id: string;
+          created_at: string;
+          expires_at: string;
+          id: string;
+          kind: string;
+          organization_id: string;
+          token_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          case_id: string;
+          created_at?: string;
+          expires_at: string;
+          id?: string;
+          kind: string;
+          organization_id: string;
+          token_hash: string;
+        };
+        Update: {
+          case_id?: string;
+          created_at?: string;
+          expires_at?: string;
+          id?: string;
+          kind?: string;
+          organization_id?: string;
+          token_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "photo_case_tokens_case_id_organization_id_fkey";
+            columns: ["case_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "photo_cases";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "photo_case_tokens_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      photo_cases: {
+        Row: {
+          answers: Json | null;
+          attempt_key: string;
+          checked_at: string | null;
+          created_at: string;
+          created_by: string | null;
+          customer_name: string;
+          customer_phone: string | null;
+          id: string;
+          link_issued_at: string;
+          link_opened_at: string | null;
+          organization_id: string;
+          photos_at: string | null;
+          received_at: string | null;
+          request_id: string | null;
+          topic: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          answers?: Json | null;
+          attempt_key: string;
+          checked_at?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          customer_name: string;
+          customer_phone?: string | null;
+          id?: string;
+          link_issued_at?: string;
+          link_opened_at?: string | null;
+          organization_id: string;
+          photos_at?: string | null;
+          received_at?: string | null;
+          request_id?: string | null;
+          topic?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          answers?: Json | null;
+          attempt_key?: string;
+          checked_at?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          customer_name?: string;
+          customer_phone?: string | null;
+          id?: string;
+          link_issued_at?: string;
+          link_opened_at?: string | null;
+          organization_id?: string;
+          photos_at?: string | null;
+          received_at?: string | null;
+          request_id?: string | null;
+          topic?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "photo_cases_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "photo_cases_request_fk";
+            columns: ["request_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "client_requests";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       planning_customer_commitment_events: {
         Row: {
           commitment_id: string;
@@ -14596,6 +14812,7 @@ export type Database = {
           first_name: string | null;
           id: string;
           last_name: string | null;
+          login_deleted_at: string | null;
           updated_at: string | null;
         };
         ComputedFields: never;
@@ -14606,6 +14823,7 @@ export type Database = {
           first_name?: string | null;
           id: string;
           last_name?: string | null;
+          login_deleted_at?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -14615,6 +14833,7 @@ export type Database = {
           first_name?: string | null;
           id?: string;
           last_name?: string | null;
+          login_deleted_at?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];
@@ -15645,6 +15864,75 @@ export type Database = {
         };
         Relationships: [];
       };
+      supplier_credit_set_offs: {
+        Row: {
+          amount_cents: number;
+          attempt_key: string;
+          credit_note_id: string;
+          id: string;
+          organization_id: string;
+          reason: string | null;
+          recorded_at: string;
+          recorded_by: string;
+          reverses_id: string | null;
+          supplier_invoice_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          attempt_key: string;
+          credit_note_id: string;
+          id?: string;
+          organization_id: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by: string;
+          reverses_id?: string | null;
+          supplier_invoice_id: string;
+        };
+        Update: {
+          amount_cents?: number;
+          attempt_key?: string;
+          credit_note_id?: string;
+          id?: string;
+          organization_id?: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by?: string;
+          reverses_id?: string | null;
+          supplier_invoice_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_credit_set_offs_credit_note_id_organization_id_fkey";
+            columns: ["credit_note_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_credit_set_offs_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_credit_set_offs_reverses_id_organization_id_fkey";
+            columns: ["reverses_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_credit_set_offs";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_credit_set_offs_supplier_invoice_id_organization__fkey";
+            columns: ["supplier_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       supplier_expected_credit_entries: {
         Row: {
           amount_cents: number;
@@ -15775,6 +16063,7 @@ export type Database = {
           event_type: string;
           id: string;
           organization_id: string;
+          reading: Json | null;
           reason: string | null;
           state: string;
           supplier_invoice_id: string;
@@ -15789,6 +16078,7 @@ export type Database = {
           event_type: string;
           id?: string;
           organization_id: string;
+          reading?: Json | null;
           reason?: string | null;
           state: string;
           supplier_invoice_id: string;
@@ -15802,6 +16092,7 @@ export type Database = {
           event_type?: string;
           id?: string;
           organization_id?: string;
+          reading?: Json | null;
           reason?: string | null;
           state?: string;
           supplier_invoice_id?: string;
@@ -21758,34 +22049,34 @@ export type Database = {
     Views: {
       ordinary_documents: {
         Row: {
-          category: string | null;
+          category: string;
           copied_from_document_id: string | null;
-          created_at: string | null;
-          current_version_number: number | null;
+          created_at: string;
+          current_version_number: number;
           delete_reason: string | null;
           deleted_at: string | null;
           deleted_by: string | null;
-          display_name: string | null;
-          document_date: string | null;
+          display_name: string;
+          document_date: string;
           filed_at: string | null;
           filed_by: string | null;
           folder_id: string | null;
-          id: string | null;
-          metadata: Json | null;
+          id: string;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
-          organization_id: string | null;
-          original_file_name: string | null;
+          organization_id: string;
+          original_file_name: string;
           retention_class:
             | Database["public"]["Enums"]["document_retention_class"]
             | null;
           retention_ends_on: string | null;
-          size_bytes: number | null;
+          size_bytes: number;
           source_reference: string | null;
           source_system: string | null;
-          storage_bucket: string | null;
-          storage_path: string | null;
-          updated_at: string | null;
-          uploaded_by: string | null;
+          storage_bucket: string;
+          storage_path: string;
+          updated_at: string;
+          uploaded_by: string;
         };
         ComputedFields: never;
         Insert: {
@@ -23811,6 +24102,18 @@ export type Database = {
         };
         Returns: string;
       };
+      create_photo_case: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_code_hash: string;
+          p_customer_name: string;
+          p_customer_phone: string;
+          p_link_hash: string;
+          p_organization_id: string;
+        };
+        Returns: undefined;
+      };
       create_planning_entry_materialized: {
         Args: {
           p_actor_id: string;
@@ -24273,6 +24576,14 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      decides_time_corrections: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_subject_user_id: string;
+        };
+        Returns: boolean;
+      };
       delete_document_folder: {
         Args: {
           p_actor_id: string;
@@ -24326,6 +24637,14 @@ export type Database = {
           p_confirmation_name: string;
           p_organization_id: string;
           p_storage_paths: string[];
+        };
+        Returns: undefined;
+      };
+      delete_photo_case: {
+        Args: {
+          p_actor_id: string;
+          p_case_id: string;
+          p_organization_id: string;
         };
         Returns: undefined;
       };
@@ -24984,6 +25303,14 @@ export type Database = {
         Args: { p_invoice_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_known_supplier_invoices: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_ids: string[];
+        };
+        Returns: Json;
+      };
       get_offer: {
         Args: { p_offer_id: string; p_organization_id: string };
         Returns: Json;
@@ -25273,6 +25600,16 @@ export type Database = {
           p_snapshot: Json;
         };
         Returns: Json;
+      };
+      issue_photo_case_link: {
+        Args: {
+          p_actor_id: string;
+          p_case_id: string;
+          p_code_hash: string;
+          p_link_hash: string;
+          p_organization_id: string;
+        };
+        Returns: undefined;
       };
       issue_planning_dispatch: {
         Args: {
@@ -26016,6 +26353,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_unfinished_login_deletions: {
+        Args: { p_limit: number };
+        Returns: string[];
+      };
       mark_attention_notifications_read: {
         Args: {
           p_actor_id: string;
@@ -26133,6 +26474,7 @@ export type Database = {
         };
         Returns: string;
       };
+      open_photo_case: { Args: { p_link_hash: string }; Returns: boolean };
       open_supplier_catalog_batch: {
         Args: {
           p_actor_id: string;
@@ -26496,6 +26838,35 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_changes_after_close: {
+        Args: {
+          p_first_date: string;
+          p_last_date: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          cause: string;
+          change: Json;
+          employee_record_id: string;
+          period_start_date: string;
+        }[];
+      };
+      read_closed_month_days: {
+        Args: {
+          p_employee_record_ids: string[];
+          p_first_date: string;
+          p_last_date: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          days: string[];
+          employee_record_id: string;
+          period_start_date: string;
+          sickness_minutes: number[];
+          target_minutes: number[];
+          vacation_minutes: number[];
+        }[];
+      };
       read_closed_months_missing_absences: {
         Args: {
           p_employee_record_ids: string[];
@@ -26542,6 +26913,10 @@ export type Database = {
       read_inventory_stock_count: {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
+      };
+      read_login_deletion_rule: {
+        Args: { p_user_id: string };
+        Returns: string;
       };
       read_maintenance_billing_page: {
         Args: {
@@ -26725,6 +27100,7 @@ export type Database = {
       record_client_communication_exception: {
         Args: {
           p_actor_id: string;
+          p_attempt_key?: string;
           p_channel: string;
           p_client_id: string;
           p_contact_id: string;
@@ -26733,7 +27109,7 @@ export type Database = {
           p_reason: string;
           p_warnings: Json;
         };
-        Returns: string;
+        Returns: undefined;
       };
       record_client_price_condition: {
         Args: {
@@ -27055,6 +27431,10 @@ export type Database = {
           org_name: string;
         }[];
       };
+      redeem_photo_case_code: {
+        Args: { p_code_hash: string; p_link_hash: string };
+        Returns: undefined;
+      };
       register_ai_thread_file: {
         Args: {
           p_file_id: string;
@@ -27121,7 +27501,9 @@ export type Database = {
           p_duplicate_of_ids?: string[];
           p_duplicate_reason?: string;
           p_organization_id: string;
+          p_reading?: Json;
           p_storage_path: string;
+          p_upload?: Json;
           p_value_source?: string;
           p_values?: Json;
         };
@@ -28434,6 +28816,18 @@ export type Database = {
         };
         Returns: Json;
       };
+      send_photo_case: {
+        Args: {
+          p_address: string;
+          p_answers: Json;
+          p_details: string;
+          p_link_hash: string;
+          p_phone: string;
+          p_summary: string;
+          p_topic: string;
+        };
+        Returns: boolean;
+      };
       set_ai_organization_enabled: {
         Args: {
           p_actor_id: string;
@@ -29072,6 +29466,14 @@ export type Database = {
           p_provider_message_id?: string;
         };
         Returns: boolean;
+      };
+      settle_field_sync_refusal: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_refusal_id: string;
+        };
+        Returns: string;
       };
       settle_werkflow_billing_mail: {
         Args: {

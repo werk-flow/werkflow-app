@@ -49,6 +49,7 @@ type FieldGroup = 'field' | 'field-time';
 const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, FieldGroup>>> = {
   '/dashboard': 'settings',
   '/aufgaben': 'settings',
+  '/automationen': 'settings',
   '/kennzahlen': 'settings',
   '/ki': 'settings',
   '/ki/gedaechtnis': 'settings',

@@ -65,7 +65,7 @@ import {
   lifecycleSteps,
   readAccessLifecycle,
   readEmploymentLifecycle,
-  readMembership,
+  readLoginState,
   refuseUnfitAccessStep,
   refuseUnfitEmploymentStep,
   type PersonnelLifecycleSteps,
@@ -204,11 +204,11 @@ export async function getPersonnelLifecycle(
   const authorizedDocumentsQuery = canAdminister(role)
     ? documentsQuery
     : documentsQuery.eq('access_class', 'personnel_standard');
-  const [access, employment, membership, plans, requirements, documents, templates, inventory] =
+  const [access, employment, loginState, plans, requirements, documents, templates, inventory] =
     await Promise.all([
       readAccessLifecycle(admin, organizationId, employeeRecordId),
       readEmploymentLifecycle(admin, organizationId, employeeRecordId),
-      readMembership(admin, organizationId, userId),
+      readLoginState(admin, organizationId, userId),
       admin
         .from('personnel_onboarding_plans')
         .select('*')
@@ -225,14 +225,14 @@ export async function getPersonnelLifecycle(
       readPublishedTemplates(admin, organizationId),
       loadTransitionInventory({ ...context, employeeRecordId }),
     ]);
-  const failed = [access, employment, membership, plans, requirements, documents, templates].find(
+  const failed = [access, employment, loginState, plans, requirements, documents, templates].find(
     (result) => result.error,
   );
   if (failed?.error) {
     logError('Failed to load personnel lifecycle', failed.error);
     return { success: false, error: 'load_failed' };
   }
-  if (!inventory) return { success: false, error: 'load_failed' };
+  if (!inventory || !loginState.data) return { success: false, error: 'load_failed' };
   const requirementViews = (requirements.data ?? []).map(toRequirement);
 
   return {
@@ -249,7 +249,7 @@ export async function getPersonnelLifecycle(
       steps: lifecycleSteps({
         access: access.data,
         employment: employment.data,
-        isMember: membership.data !== null,
+        login: loginState.data,
         hasAccessBlocker: hasOpenAccessBlocker(requirementViews),
         entryDate: context.entryDate,
         exitDate: context.exitDate,
@@ -410,37 +410,35 @@ type PersonnelUploadActor = {
   admin: AdminClient;
   organizationId: string;
   actorId: string;
-  affectedUserId: string | null;
 };
 
 /**
  * Who may upload a personnel document: an Admin for any access class, Büro
- * for standard files, and the employee for their own health evidence.
+ * for standard files, and everyone, Büro included, for their own health
+ * evidence. A failed read says nothing about the permission.
  */
 async function requirePersonnelUploadActor(request: {
   employeeRecordId: string;
   accessClass: PersonnelDocumentAccessClass;
 }): Promise<PersonnelUploadActor | ActionFailure> {
   const manager = await requireManagerRecord(request.employeeRecordId);
+  if (!manager.success && manager.error === 'load_failed') return manager;
   if (manager.success) {
-    if (!mayManageAccessClass(request.accessClass, canAdminister(manager.role))) {
-      return { success: false, error: 'not_authorized' };
-    }
-    const { admin, organizationId, actorId, userId } = manager;
-    return { success: true, admin, organizationId, actorId, affectedUserId: userId };
+    const allowed =
+      mayManageAccessClass(request.accessClass, canAdminister(manager.role)) ||
+      (request.accessClass === 'health_evidence' && manager.userId === manager.actorId);
+    return allowed ? manager : { success: false, error: 'not_authorized' };
   }
   const self = await getSelfContext();
+  if (!self.success && self.error === 'load_failed') return self;
   if (
     !self.success ||
     self.employeeRecordId !== request.employeeRecordId ||
     request.accessClass !== 'health_evidence'
   ) {
-    // A failed read says nothing about the permission.
-    const unread = [manager, self].some((context) => !context.success && context.error === 'load_failed');
-    return { success: false, error: unread ? 'load_failed' : 'not_authorized' };
+    return { success: false, error: 'not_authorized' };
   }
-  const { admin, organizationId, actorId } = self;
-  return { success: true, admin, organizationId, actorId, affectedUserId: actorId };
+  return self;
 }
 
 export type OwnPersonnelActions = {

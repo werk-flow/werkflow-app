@@ -7,7 +7,8 @@ Start with `AGENTS.md`; read only what applies. A task adds the **Current Produc
 ### Technical (`docs/technical/`)
 
 - [architecture.md](technical/architecture.md): runtime shape, Supabase access, auth, organization context, deployment, phone app.
-- [phone-design.md](technical/phone-design.md): a phone app screen or control.
+- [phone-design.md](technical/phone-design.md): phone screens.
+- [phone-store.md](technical/phone-store.md): phone storage.
 - [data-model.md](technical/data-model.md): tenant boundary, roles, concept ownership, history rules.
 - [environments.md](technical/environments.md): Supabase, env files, R2, credentials, migrations, worktrees, releases.
 - [machine-setup.md](technical/machine-setup.md): new machines, background jobs.
@@ -17,8 +18,7 @@ Start with `AGENTS.md`; read only what applies. A task adds the **Current Produc
 - [document-storage-and-access.md](technical/document-storage-and-access.md): document bytes, signed URLs, storage paths, access classes, trash, versions.
 - [code-quality.md](technical/code-quality.md): writing or reviewing code.
 - [testing.md](technical/testing.md): verifying a change, a failed test, a release; a [staging journey](../.claude/skills/staging-journey/SKILL.md).
-- [ci-local-fallback.md](technical/ci-local-fallback.md): CI on the owner's machines.
-- [boat-verification.md](technical/boat-verification.md): `test:verify` on Boat; [budget](technical/boat-budget.md).
+- [boat-verification.md](technical/boat-verification.md): `test:verify`; [budget](technical/boat-budget.md).
 - [integrated-test-state.md](technical/integrated-test-state.md): seeding test state, fixture dates, browser steps.
 - [coderabbit.md](technical/coderabbit.md): review levels, babysitting and merging, findings.
 - [recovery-and-incidents.md](technical/recovery-and-incidents.md): something lost, leaked or down.
@@ -39,8 +39,9 @@ Read the spec you change and those it touches. Planned scope: `werk-flow/werkflo
 - [inventory.md](features/inventory.md): Lager, stock movements, job material.
 - [service-and-maintenance.md](features/service-and-maintenance.md): Anlagen, Servicefälle, Wartungspläne.
 - [commercial-and-finance.md](features/commercial-and-finance.md): prices, billable quantities, handover readiness.
-- [ai-automations.md](features/ai-automations.md): AI direction and foundations.
-- [problem-reports.md](features/problem-reports.md): reports to WerkFlow support, access, deletion.
+- [ai-automations.md](features/ai-automations.md): AI foundations.
+- [automations.md](features/automations.md): Automationen, photo links.
+- [problem-reports.md](features/problem-reports.md): reports to WerkFlow support.
 - [weekly-numbers.md](features/weekly-numbers.md): Wochenzahlen.
 
 ### Product (`docs/product/`)
@@ -60,7 +61,7 @@ Read the spec you change and those it touches. Planned scope: `werk-flow/werkflo
 - [0008](decisions/0008-development-workflow.md): release by push, superseded.
 - [0009](decisions/0009-pull-requests-and-ci.md): PRs and CI, superseded.
 - [0010](decisions/0010-offline-field-sync-contract.md): offline sync, iOS limits.
-- [0011](decisions/0011-ci-profiles.md): CI profiles.
+- [0011](decisions/0011-ci-profiles.md): CI profiles, withdrawn.
 - [0012](decisions/0012-pull-requests-ci-and-releases.md): PRs, CI, review, releases.
 - [0013](decisions/0013-native-mobile-app.md): native mobile app.
 

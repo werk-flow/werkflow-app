@@ -2,7 +2,7 @@
 
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 import { useState, useMemo } from 'react';
-import { Trash2, AlertTriangle } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 
 import {
   AlertDialog,
@@ -28,7 +28,10 @@ import { clearManualEntryBridge } from '@/lib/time-tracking/manual-entry-bridge-
 import { clearKiDrafts } from '@/lib/ai/chat-draft-clear';
 
 const ERROR_MESSAGES: Readonly<Record<string, string>> = {
-  has_memberships: 'Du kannst dein Konto nicht löschen, da du Mitglied einer Organisation bist.',
+  has_memberships:
+    'Dein Zugang ist noch nicht in jeder Organisation endgültig beendet. Der Admin muss ihn zuerst beenden, danach kannst du dein Konto löschen.',
+  owns_organization:
+    'Du bist Admin einer Organisation. Lösche zuerst die Organisation, danach kannst du dein Konto löschen.',
   delete_failed: 'Das Löschen des Kontos ist fehlgeschlagen. Bitte versuche es erneut.',
   subscription_end_failed:
     'Dein WerkFlow-Abo konnte gerade nicht beendet werden. Dein Konto ist nicht gelöscht. Versuche es erneut.',
@@ -74,21 +77,18 @@ export function DeleteAccountButton() {
     <AlertDialog open={isOpen} onOpenChange={setIsOpen} pending={isDeleting}>
       <AlertDialogTrigger asChild>
         <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive">
-          <Trash2 className="mr-2 size-4" />
+          <Trash2 />
           Konto löschen
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-full bg-destructive-soft">
-              <AlertTriangle className="size-5 text-destructive" />
-            </div>
-            <AlertDialogTitle>Konto löschen?</AlertDialogTitle>
-          </div>
-          <AlertDialogDescription className="pt-2">
-            Bist du sicher, dass du dein Konto löschen möchtest? Diese Aktion kann nicht rückgängig gemacht
-            werden. Alle deine Daten werden unwiderruflich gelöscht.
+          <AlertDialogTitle>Konto löschen?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Dein Login mit E-Mail-Adresse und Profilbild, deine Chats mit WerkFlow KI, deine Problemmeldungen
+            und deine Einstellungen werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Warst
+            du Mitglied einer Organisation, bleiben dein Name, deine Arbeitszeiten und deine anderen Einträge
+            dort erhalten.
           </AlertDialogDescription>
         </AlertDialogHeader>
 

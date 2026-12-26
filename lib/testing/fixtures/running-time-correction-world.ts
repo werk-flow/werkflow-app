@@ -1,4 +1,4 @@
-// The world of a Zeitkorrektur of an activity that still runs (werk-flow/werkflow-planning#1178): the
+// The world of a Zeitkorrektur (werk-flow/werkflow-planning#1178) and of time entered by hand: the
 // real submission on the web and on the phone, the real approval and the real clock over the in-memory
 // database, and the week, the Zeitkonto and the clock as they read the day. The stand-ins below store
 // what the database functions store: a request with its revision and sources, one application per
@@ -24,7 +24,7 @@ import { openTimeAccountRows } from './open-time-account';
 export type Row = Record<string, unknown>;
 type Kind = 'work' | 'break';
 
-const id = (suffix: number) => `11780000-0000-4000-8000-${String(suffix).padStart(12, '0')}`;
+const id = (suffix: number) => `a1780000-0000-4000-8000-${String(suffix).padStart(12, '0')}`;
 let created = 1000;
 export const newId = () => id((created += 1));
 export const [workerId, workerRecordId, adminId, adminRecordId, jobId] = [id(1), id(2), id(3), id(4), id(5)];
@@ -63,6 +63,7 @@ const emptyDay = () => ({
     last_name: 'Beispiel',
     entry_date: null,
     exit_date: null,
+    employee_earlier_employments: [],
     personnel_access_lifecycles: [],
     personnel_onboarding_requirements: [],
   })),
@@ -259,6 +260,7 @@ export function fileRequest(args: Row): Row {
       source_kind: source.kind,
       source_version: source.version,
       time_segment_id: source.kind === 'canonical_segment' ? source.id : null,
+      time_entry_id: source.kind === 'legacy_entry' ? source.id : null,
       correction_application_id: source.kind === 'correction_application' ? source.id : null,
     });
   return { requestId, status: 'submitted', replayed: false };
@@ -465,6 +467,15 @@ export const boundary = (
   entryType,
   timestamp: at(time),
   ...change,
+});
+
+export const startAt = (time: string) => ({
+  kind: 'edit' as const,
+  proposedFacts: [boundary('clock_in', time)],
+});
+export const endAt = (time: string) => ({
+  kind: 'edit' as const,
+  proposedFacts: [boundary('clock_out', time)],
 });
 
 export const runningSource = () => ({

@@ -1,9 +1,11 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
+
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
-import type { BillingWork } from '@/lib/orders/billing-types';
+import { billingReviewHref, type BillingWork } from '@/lib/orders/billing-types';
 import { readReviewedPositions } from '@/lib/orders/billing-reads';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -13,7 +15,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { draftAmountsOrNull, storedDraftLines } from './amounts';
 import { draftOfAttempt } from './draft-attempt';
-import { readHeldBillingPositions } from './billing-position-reads';
+import { readInvoicedWork } from './billing-position-reads';
 import {
   billingPositionCorrectionsSchema,
   invoiceLineOfPosition,
@@ -50,6 +52,13 @@ const refusal = writeRefusalFor(
     'client_archived',
   ]),
 );
+
+/** The refusal of a draft that would take no position. */
+const NO_POSITIONS_ERRORS = {
+  nothing_billable: 'billing_step_not_billable',
+  final_issued: 'invoice_final_issued',
+  all_held: 'billing_position_invoiced',
+} as const;
 
 /** The job or project of the organization's step; null for none, `load_failed` for a failed read. */
 async function readStepWork(orgId: string, stepId: string): Promise<BillingWork | null | 'load_failed'> {
@@ -89,6 +98,12 @@ async function readPositionCorrections(orgId: string, work: BillingWork) {
 
 const loadFailed: ActionFailure = { success: false, error: 'load_failed' };
 
+/** The draft's answer. It carries the review the press leaves, so Back shows the step on its invoice. */
+function drafted(invoiceId: string, work: Awaited<ReturnType<typeof readStepWork>>) {
+  if (work && work !== 'load_failed') revalidatePath(billingReviewHref(work));
+  return { success: true, invoiceId } as const;
+}
+
 /**
  * A draft of a plain Rechnung or Abschlagsrechnung from the step's billable
  * positions, or of the Schlussrechnung from every step's, each position at
@@ -105,33 +120,29 @@ export async function createInvoiceDraftFromStep(
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
     // A press repeated after a lost answer opens its draft, whatever changed on the work since.
-    const earlier = await draftOfAttempt(orgId, userId, input.attemptKey);
+    const [earlier, work] = await Promise.all([
+      draftOfAttempt(orgId, userId, input.attemptKey),
+      readStepWork(orgId, input.stepId),
+    ]);
     if (earlier === 'load_failed') return loadFailed;
-    if (earlier) return { success: true, invoiceId: earlier };
-    const work = await readStepWork(orgId, input.stepId);
-    if (work === 'load_failed') return { success: false, error: 'load_failed' };
+    if (earlier) return drafted(earlier, work);
+    if (work === 'load_failed') return loadFailed;
     if (!work) return { success: false, error: 'billing_step_not_found' };
-    const [reviewed, held, corrections] = await Promise.all([
+    const [reviewed, invoiced, corrections] = await Promise.all([
       readReviewedPositions(work),
-      readHeldBillingPositions(orgId, work),
+      readInvoicedWork(orgId, work),
       readPositionCorrections(orgId, work),
     ]);
     if (!reviewed.success) return reviewed;
-    if (!held || !corrections) return { success: false, error: 'load_failed' };
+    if (!invoiced || !corrections) return { success: false, error: 'load_failed' };
     if (!reviewed.positions.some((position) => position.stepId === input.stepId))
       return { success: false, error: 'billing_step_not_found' };
-    const positions = positionsToDraft(reviewed.positions, held, input.stepId, input.kind, corrections);
-    if (positions === 'nothing_billable' || positions === 'all_held') {
+    const positions = positionsToDraft(reviewed.positions, invoiced, input.stepId, input.kind, corrections);
+    if (typeof positions === 'string') {
       // The first press of an overlapping retry may have committed after the lookup above.
       const committed = await draftOfAttempt(orgId, userId, input.attemptKey);
       if (committed === 'load_failed') return loadFailed;
-      return committed
-        ? { success: true, invoiceId: committed }
-        : {
-            success: false,
-            error:
-              positions === 'nothing_billable' ? 'billing_step_not_billable' : 'billing_position_invoiced',
-          };
+      return committed ? drafted(committed, work) : { success: false, error: NO_POSITIONS_ERRORS[positions] };
     }
     // A unit or VAT rate a line does not take, or an amount beyond the line rule's range.
     const lines = positions.map(invoiceLineOfPosition);
@@ -159,7 +170,7 @@ export async function createInvoiceDraftFromStep(
         'save_failed',
         'createInvoiceDraftFromStep: create_invoice_from_billing_step failed',
       );
-    return { success: true, invoiceId: data };
+    return drafted(data, work);
   } catch (error) {
     logError('createInvoiceDraftFromStep: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

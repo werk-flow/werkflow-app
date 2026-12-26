@@ -30,6 +30,10 @@ type ExcludedTable =
   // A change WerkFlow KI proposed to the organization's memory is no record until an Admin or Büro
   // member takes it over, and then lives on as the document's version (#539).
   | 'ai_memory_proposals'
+  // Which organization WerkFlow released its automations to: WerkFlow's own switch, no record.
+  | 'automation_releases'
+  // Hashes of the links and codes that open a customer's photo case: capabilities, no record.
+  | 'photo_case_tokens'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -131,6 +135,7 @@ export type LabeledColumn = Exclude<ExportColumn, SecretColumn>;
 
 /** The CSV file of each exported table, without its folder and extension. */
 export const TABLE_FILES: Record<ExportTable, string> = {
+  account_deletion_requests: 'Kontolöschungen_Anfragen',
   accounting_export_events: 'Buchhaltung_Übergaben_Verlauf',
   accounting_export_facts: 'Buchhaltung_Übergaben_Belege',
   accounting_export_items: 'Buchhaltung_Übergaben_Buchungen',
@@ -171,6 +176,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   document_versions: 'Dokumente_Versionen',
   documents: 'Dokumente',
   employee_capabilities: 'Mitarbeiter_Qualifikationen',
+  employee_earlier_employments: 'Mitarbeiter_Frühere_Beschäftigungen',
   employee_record_events: 'Mitarbeiter_Ereignisse',
   employee_records: 'Mitarbeiter',
   employment_conditions: 'Mitarbeiter_Beschäftigungsbedingungen',
@@ -301,6 +307,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   personnel_onboarding_template_versions: 'Personal_Einarbeitungsvorlagen_Fassungen',
   personnel_onboarding_templates: 'Personal_Einarbeitungsvorlagen',
   personnel_requirement_references: 'Personal_Anforderungen_Verweise',
+  photo_cases: 'Fotos_vor_der_Fahrt',
   planning_customer_commitment_events: 'Planung_Kundenzusagen_Ereignisse',
   planning_customer_commitments: 'Planung_Kundenzusagen',
   planning_dispatch_acknowledgements: 'Planung_Einsatzbestätigungen',
@@ -328,6 +335,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   site_access_proposals: 'Kunden_Zugangsvorschläge',
   standby_allowance_rules: 'Zeiterfassung_Bereitschaftspauschale',
   standby_working_time_rules: 'Zeiterfassung_Bereitschaftsregel',
+  supplier_credit_set_offs: 'Eingangsrechnungen_Verrechnungen',
   supplier_expected_credit_entries: 'Eingangsrechnungen_Gutschriften_Verlauf',
   supplier_expected_credits: 'Eingangsrechnungen_Erwartete_Gutschriften',
   supplier_invoice_events: 'Eingangsrechnungen_Verlauf',
@@ -440,6 +448,7 @@ const TABLE_COLUMN_LABELS: Partial<Record<ExportTable, Readonly<Record<string, s
   inventory_goods_receipts: { order_id: 'Bestellung (ID)' },
   inventory_ids_baskets: { order_id: 'Bestellung (ID)' },
   inventory_purchase_order_lines: { order_id: 'Bestellung (ID)' },
+  supplier_credit_set_offs: { reverses_id: 'Zurückgenommene Verrechnung (ID)' },
   supplier_expected_credit_entries: { reverses_id: 'Zurückgenommener Eintrag (ID)' },
   supplier_invoice_lines: {
     price_quantity: 'Preismenge (angegebene Einheit)',

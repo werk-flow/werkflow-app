@@ -19,6 +19,7 @@ export const REALTIME_TABLES = [
   'organization_exports',
   'organization_invites',
   'organization_join_requests',
+  'account_deletion_requests',
   'organization_members',
   'organization_settings',
   'ai_organization_settings',
@@ -62,6 +63,8 @@ export const REALTIME_TABLES = [
   'site_access_proposals',
   'job_visit_reports',
   'client_requests',
+  // The phone work the server refused, and its settlement: Admin's and Büro's Aufgaben.
+  'field_sync_refusals',
   'client_follow_ups',
   'client_communication_settings',
   'client_communication_preferences',
@@ -118,6 +121,8 @@ export const REALTIME_TABLES = [
   'billing_review_signals',
   // A Leistung's signal: its change or new price reaches Admin's and Büro's open Leistungen page and customer page.
   'leistung_signals',
+  // „Fotos vor der Fahrt“: a customer's step moves the open chart of Admin and Büro.
+  'photo_cases',
 ] as const;
 
 export type RealtimeTable = (typeof REALTIME_TABLES)[number];

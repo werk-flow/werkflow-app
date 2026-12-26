@@ -145,6 +145,11 @@ export const REQUEST_CLOSE_REASON_ORDER: RequestCloseReason[] = [
   'sonstiges',
 ];
 
+/** Work on the request goes on: it is neither converted, added to other work nor closed. */
+export function isRequestOpen({ status }: Pick<ClientRequest, 'status'>): boolean {
+  return status === 'offen' || status === 'in_klaerung';
+}
+
 /**
  * An open request whose promised callback has passed. The overdue read of
  * `Aufgaben` (list_overdue_request_callbacks) applies the same rule.
@@ -154,7 +159,7 @@ export function isCallbackOverdue(
   now: Date,
 ): boolean {
   return (
-    (request.status === 'offen' || request.status === 'in_klaerung') &&
+    isRequestOpen(request) &&
     request.callbackDueAt !== null &&
     Date.parse(request.callbackDueAt) < now.getTime()
   );

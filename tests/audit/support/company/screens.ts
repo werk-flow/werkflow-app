@@ -741,6 +741,8 @@ const NO_COMPANY =
 
 /** The inventoried screens no company can fill, each with its reason. */
 export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>>> = {
+  '/automationen':
+    'No layout of the drift guard holds this page yet. The set `automationen-2026-12-25` opens it with customers in every stage.',
   '/einstellungen/dashboard': NO_OPTIONS,
   '/einstellungen/kalender': NO_OPTIONS,
   '/einstellungen/kunden': NO_OPTIONS,
@@ -757,6 +759,9 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
   '/auth/unavailable': NO_COMPANY,
   '/offline': NO_COMPANY,
   'not-found': NO_COMPANY,
+  '/fotos':
+    'Its visitor is a customer without an account. The capture set `automationen-2026-12-25` opens every step behind a link.',
+  '/fotos/datenschutz': 'It is a fixed text, the same for every customer.',
   '/onboarding/start': NO_COMPANY,
   '/onboarding/join-organization': NO_COMPANY,
   '/onboarding/create-organization': NO_COMPANY,

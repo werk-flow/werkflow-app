@@ -416,7 +416,7 @@ begin
   end loop;
 end $$;
 
--- A read touches each invoice, version and entry a fixed number of times, never each pair of them. Counted with the
+-- A read touches each invoice, version, entry and set-off a fixed number of times, never each pair of them. Counted with the
 -- transaction's own row counters, for one organization with 40 invoices and then with 160.
 set local session_replication_role = replica;
 create function pg_temp.pile_up(first integer, last integer) returns void language sql as $$
@@ -431,12 +431,15 @@ create function pg_temp.pile_up(first integer, last integer) returns void langua
   insert into public.invoice_payments (organization_id, supplier_invoice_id, kind, amount_cents, payment_date, recorded_by, attempt_key)
   select '10650000-0000-4000-8000-000000000012', md5('volume' || n)::uuid, 'payment', 100, '2037-01-01',
     '10650000-0000-4000-8000-000000000001', gen_random_uuid() from generate_series(first, last) n, generate_series(1, 3);
+  insert into public.supplier_credit_set_offs (organization_id, credit_note_id, supplier_invoice_id, amount_cents, recorded_by, attempt_key)
+  select '10650000-0000-4000-8000-000000000012', gen_random_uuid(), md5('volume' || n)::uuid, 100,
+    '10650000-0000-4000-8000-000000000001', gen_random_uuid() from generate_series(first, last) n;
 $$;
 create function pg_temp.touched() returns bigint language sql as $$
   select sum(pg_stat_get_xact_tuples_returned(c.oid) + coalesce((select sum(pg_stat_get_xact_tuples_returned(i.indexrelid))
     from pg_index i where i.indrelid = c.oid), 0))::bigint
   from pg_class c where c.oid in ('public.supplier_invoices'::regclass, 'public.supplier_invoice_revisions'::regclass,
-    'public.invoice_payments'::regclass);
+    'public.invoice_payments'::regclass, 'public.supplier_credit_set_offs'::regclass);
 $$;
 -- The rows the list and the supplier balances touch, with their amounts held against `invoices`.
 create function pg_temp.cost(invoices integer) returns bigint language plpgsql as $$
@@ -444,10 +447,10 @@ declare
   earlier constant bigint := pg_temp.touched();
 begin
   if (select sum(b.open_cents) from app_private.list_open_payables('10650000-0000-4000-8000-000000000001',
-      '10650000-0000-4000-8000-000000000012', false, 200) b) is distinct from invoices * 700::numeric
+      '10650000-0000-4000-8000-000000000012', false, 200) b) is distinct from invoices * 600::numeric
     or (select b.owed_cents from app_private.list_supplier_balances('10650000-0000-4000-8000-000000000001',
-      '10650000-0000-4000-8000-000000000012') b) is distinct from invoices * 700::numeric then
-    raise exception 'each of % invoices must leave 700 open', invoices;
+      '10650000-0000-4000-8000-000000000012') b) is distinct from invoices * 600::numeric then
+    raise exception 'each of % invoices must leave 600 open', invoices;
   end if;
   return pg_temp.touched() - earlier;
 end $$;
@@ -461,7 +464,7 @@ begin
   few := pg_temp.cost(40);
   perform pg_temp.pile_up(41, 160);
   many := pg_temp.cost(160);
-  if few < 40 * 5 then raise exception 'the counters must see every invoice, version and entry: %', few; end if;
+  if few < 40 * 6 then raise exception 'the counters must see every invoice, version, entry and set-off: %', few; end if;
   if many > few * 5 then
     raise exception 'four times the invoices must cost about four times the rows, not sixteen: % after %', many, few;
   end if;

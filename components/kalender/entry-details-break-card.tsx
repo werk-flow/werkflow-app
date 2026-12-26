@@ -7,14 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { EntryDetailsDateTimePicker } from './entry-details-date-time-picker';
-import {
-  formatDateTime,
-  formatEntryDay,
-  getEntryLabel,
-  getEntryStatus,
-  type EntryStatus,
-} from './entry-details-labels';
+import { formatDateTime, getEntryLabel, getEntryStatus, type EntryStatus } from './entry-details-labels';
+import { EntryDetailsTimeField } from './entry-details-time-field';
 import { buildDraftEntry, getBreakDurationMinutes, type EditableBreak } from './entry-details-timeline';
 import type { EntryDetailsDraft } from './use-entry-details-draft';
 
@@ -29,7 +23,6 @@ type EntryDetailsBreakEntries = {
 
 type EntryDetailsBreakEditFieldsProps = EntryDetailsBreakEntries & {
   workBreak: EditableBreak;
-  editedBlockDate: Date | null;
   onBreakChange: EntryDetailsDraft['handleBreakChange'];
 };
 
@@ -40,45 +33,26 @@ function EntryDetailsBreakEditFields({
   breakStartStatus,
   breakEndStatus,
   workBreak,
-  editedBlockDate,
   onBreakChange,
 }: EntryDetailsBreakEditFieldsProps) {
   return (
     <div className="space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex-1">
-          <EntryDetailsDateTimePicker
-            value={workBreak.breakStart}
-            recordedAt={breakStartEntry.timestamp}
-            onChange={(value) => onBreakChange(workBreak.key, 'breakStart', value)}
-            label={getEntryLabel(breakStartEntry, index)}
-            dateLabel={formatEntryDay(editedBlockDate ?? workBreak.breakStart)}
-          />
-        </div>
-        <div className="mt-7 flex shrink-0">
-          <StatusPill domain="timeEntry" state={breakStartStatus.state} size="sm">
-            {breakStartStatus.label}
-          </StatusPill>
-        </div>
-      </div>
+      <EntryDetailsTimeField
+        value={workBreak.breakStart}
+        recordedAt={breakStartEntry.timestamp}
+        onChange={(value) => onBreakChange(workBreak.key, 'breakStart', value)}
+        label={getEntryLabel(breakStartEntry, index)}
+        status={breakStartStatus}
+      />
 
       {workBreak.breakEnd ? (
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex-1">
-            <EntryDetailsDateTimePicker
-              value={workBreak.breakEnd}
-              recordedAt={breakEndEntry?.timestamp ?? workBreak.breakEnd.toISOString()}
-              onChange={(value) => onBreakChange(workBreak.key, 'breakEnd', value)}
-              label={breakEndEntry ? getEntryLabel(breakEndEntry, index) : ''}
-              dateLabel={formatEntryDay(editedBlockDate ?? workBreak.breakEnd)}
-            />
-          </div>
-          <div className="mt-7 flex shrink-0">
-            <StatusPill domain="timeEntry" state={breakEndStatus.state} size="sm">
-              {breakEndStatus.label}
-            </StatusPill>
-          </div>
-        </div>
+        <EntryDetailsTimeField
+          value={workBreak.breakEnd}
+          recordedAt={breakEndEntry?.timestamp ?? workBreak.breakEnd.toISOString()}
+          onChange={(value) => onBreakChange(workBreak.key, 'breakEnd', value)}
+          label={breakEndEntry ? getEntryLabel(breakEndEntry, index) : ''}
+          status={breakEndStatus}
+        />
       ) : (
         <div className="space-y-1">
           <Label>{getEntryLabel({ ...breakStartEntry, entryType: 'break_end' }, index)}</Label>
@@ -154,7 +128,6 @@ type EntryDetailsBreakCardProps = {
   isEditing: boolean;
   canEdit: boolean;
   isAutomaticBreakMode: boolean;
-  editedBlockDate: Date | null;
   entryUserId: string | undefined;
   entryOrganizationId: string | null;
   onRemoveBreak: EntryDetailsDraft['handleRemoveBreak'];
@@ -167,7 +140,6 @@ export function EntryDetailsBreakCard({
   isEditing,
   canEdit,
   isAutomaticBreakMode,
-  editedBlockDate,
   entryUserId,
   entryOrganizationId,
   onRemoveBreak,
@@ -221,12 +193,7 @@ export function EntryDetailsBreakCard({
       </div>
 
       {isEditing && !isAutomaticBreakMode ? (
-        <EntryDetailsBreakEditFields
-          {...breakEntries}
-          workBreak={workBreak}
-          editedBlockDate={editedBlockDate}
-          onBreakChange={onBreakChange}
-        />
+        <EntryDetailsBreakEditFields {...breakEntries} workBreak={workBreak} onBreakChange={onBreakChange} />
       ) : (
         <EntryDetailsBreakReadView {...breakEntries} isAutomaticBreakMode={isAutomaticBreakMode} />
       )}

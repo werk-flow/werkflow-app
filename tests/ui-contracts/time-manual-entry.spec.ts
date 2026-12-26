@@ -12,7 +12,7 @@ const DAY_NOT_LOADED = SHARED_FAILURE_MESSAGES.load_failed;
 async function openTypedForm(page: Page, failures: string[]): Promise<Locator> {
   // 12:00 in Berlin, 06:00 in New York.
   await page.clock.setFixedTime(new Date('2026-07-15T10:00:00Z'));
-  await openContractFixture(page, 'manual-entry');
+  await openContractFixture(page, 'manual-entry', { stylesheet: true });
   await page.evaluate((codes) => {
     window.uiContractManualEntryDay.failures = codes;
   }, failures);
@@ -84,6 +84,18 @@ test('a second press reads the Berlin day again and saves the Berlin times', asy
   await expect(page.getByRole('alert')).toContainText('Antrag wurde zur Genehmigung eingereicht.');
 });
 
+test('the save button keeps its distance from the last field on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'manual-entry', { stylesheet: true });
+  await page.getByRole('button', { name: 'Zeit nachtragen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Zeit nachtragen', exact: true });
+  const edge = (target: Locator, side: 'top' | 'bottom') =>
+    target.evaluate((element, name) => element.getBoundingClientRect()[name], side);
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  const lastField = dialog.getByRole('group', { name: 'Ausstempeln' });
+  expect((await edge(save, 'top')) - (await edge(lastField, 'bottom'))).toBeGreaterThanOrEqual(8);
+});
+
 test('Enter in a time field saves the form once, also while the key is held', async ({ page }) => {
   const dialog = await openTypedForm(page, []);
   await expect(dialog.getByRole('group', { name: 'Ausstempeln' })).toBeFocused();
@@ -106,7 +118,7 @@ for (const timezoneId of ['America/New_York', 'Pacific/Kiritimati']) {
         page,
       }) => {
         await page.clock.setFixedTime(new Date(now));
-        await openContractFixture(page, 'manual-entry');
+        await openContractFixture(page, 'manual-entry', { stylesheet: true });
         await page.getByRole('button', { name: 'Zeit nachtragen', exact: true }).click();
         const dialog = page.getByRole('dialog', { name: 'Zeit nachtragen', exact: true });
         const day = dialog.getByRole('group', { name: 'Datum' });

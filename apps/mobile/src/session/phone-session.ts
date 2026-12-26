@@ -1,23 +1,37 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
+import { randomUUID } from 'expo-crypto';
+import { addNetworkStateListener } from 'expo-network';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { createFieldSyncClient } from '@/api/field-sync-client';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
+import { createOutbox } from '@/outbox/outbox';
+import { createOutboxStore } from '@/outbox/outbox-store';
 import { createAuth } from '@/session/auth';
+import { onNetworkReturn } from '@/session/network-return';
 import { phoneVault } from '@/session/phone-vault';
 import { createSession, type SessionState, type SignInFailure } from '@/session/session';
 import { createSessionStore } from '@/session/session-store';
+import { createDay, type DayState } from '@/store/day';
+import { clearingDay, createDayStore } from '@/store/day-store';
+import { createDeviceStore } from '@/store/device-store';
+import { phoneDatabase } from '@/store/phone-database';
 import { APP_VARIANTS, supabaseOf } from '@/variant';
 
 // The one session of this app and its way to the server, on the phone's own parts.
+const device = createDeviceStore(phoneDatabase);
+const dayStore = createDayStore(device);
 const session = createSession({
-  store: createSessionStore(phoneVault),
+  store: clearingDay(createSessionStore(phoneVault), dayStore),
   auth: createAuth(supabaseOf(EMBEDDED_VARIANT)),
 });
 const client = createFieldSyncClient({ session, backendUrl: APP_VARIANTS[EMBEDDED_VARIANT].backendUrl });
+const day = createDay({ session, request: client.request, store: dayStore });
+const outbox = createOutbox({ session, client, store: createOutboxStore(device), createId: randomUUID });
 
 export const { signOutHere, wipe } = session;
 export const { checkAccess, chooseOrganization } = client;
+export const { reload: reloadDay, startNewStore } = day;
 
 /** Signs in and asks the server for the person's access. Returns why it failed, or null. */
 export async function signIn(email: string, password: string): Promise<SignInFailure | null> {
@@ -28,6 +42,7 @@ export async function signIn(email: string, password: string): Promise<SignInFai
 }
 
 export const useSessionState = (): SessionState => useSyncExternalStore(session.subscribe, session.state);
+export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
 
 /** Who is signed in, as the server last said; null before its first answer. */
 export const useMe = (): FieldSyncMe | null => useSyncExternalStore(session.subscribe, session.me);
@@ -44,6 +59,11 @@ export function useSessionLifecycle(): void {
       session.setForeground(foreground);
       if (returned) void checkAccess();
     });
-    return () => changes.remove();
+    // The app listens to the phone's network here and nowhere else.
+    const network = addNetworkStateListener(onNetworkReturn(() => void outbox.send()));
+    return () => {
+      changes.remove();
+      network.remove();
+    };
   }, []);
 }

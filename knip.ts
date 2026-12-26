@@ -42,6 +42,10 @@ const TOOLING = [
   'apps/mobile/e2e/**',
   // Two made-up people and a phone in memory, for the tests of the app's session and client.
   'apps/mobile/src/session/fixtures.ts',
+  // A phone's database in memory, for the tests of the app's store.
+  'apps/mobile/src/store/fixtures.ts',
+  // The app with a scripted server, for the tests of its outbox.
+  'apps/mobile/src/outbox/fixtures.ts',
 ];
 
 const config: KnipConfig = {
@@ -65,22 +69,12 @@ const config: KnipConfig = {
         'scripts/staging/{smoke,invoice,cleanup}.ts!',
         // MCP servers Claude Code and Codex start by path (docs/technical/machine-setup.md, step 4).
         'scripts/mcp/*.ts!',
-        // Run by .github/scripts/main-full-run.sh and the stand-in's scheduler.
+        // Run by .github/scripts/main-full-run.sh.
         'scripts/ci/full-run.ts!',
-        // Run by a CI runner's orchestrator, which starts what it names.
-        'scripts/ci/schedule.ts!',
         // Run by scripts/ci/job.ts for a text-only diff.
         'scripts/ci/text-tests.ts!',
         // Run by hand to queue a text-only PR (docs/technical/coderabbit.md, the merge gate).
         'scripts/ci/queue-text.ts!',
-        // Run by a runner off GitHub Actions after its Check, to post it as the CI App.
-        'scripts/ci/publish-check.ts!',
-        // Run in a loop by the stand-in runner: the merge queue.
-        'scripts/ci/queue.ts!',
-        // Run by a runner off GitHub Actions for each commit's run, and by the queue as its runner.
-        'scripts/ci/run-commit.ts!',
-        // Run by the CI mirror's workflow (ci/mirror/workflow.yml), which knip does not read.
-        'scripts/ci/mirror-job.ts!',
         // Run on a Boat machine by scripts/boat/remote-verify.sh, or by package scripts.
         'scripts/boat/*.ts!',
         // Agent hooks run by path from the agent settings.

@@ -1,9 +1,18 @@
-// The environment steps every runner takes before a job body (scripts/ci/prepare.ts), run against
+// The environment steps a CI job takes before its body (scripts/ci/prepare.ts), run against
 // stub commands: the list growth approval of a run's PRs, and the stack's start, which never tests
 // against another job's schema and never publishes a port beyond loopback.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { committedFileText, SHRINK_ONLY_LISTS, shrinkOnlyProblems } from '../publication/shrink-only-lists';
@@ -50,7 +59,7 @@ esac
   supabase: `#!/usr/bin/env bash
 echo "supabase $*" >> "$STUB/calls"
 case "$1" in
-  --version) echo 2.121.0 ;;
+  --version) echo 2.122.1 ;;
   start)
     if test -e "$STUB/start.fail"; then cat "$STUB/start.fail" >&2; exit 1; fi
     cp "$STUB/started-containers" "$STUB/containers" ;;
@@ -93,7 +102,8 @@ function commit(subject: string): string {
 }
 
 beforeEach(() => {
-  stub = mkdtempSync(join(tmpdir(), 'ci-prepare-'));
+  // Resolved, as the step's own working directory is: macOS links /var to /private/var.
+  stub = realpathSync(mkdtempSync(join(tmpdir(), 'ci-prepare-')));
   for (const [name, script] of Object.entries({ gh: GH_STUB, ...STACK_STUBS })) {
     writeFileSync(join(stub, name), script);
     chmodSync(join(stub, name), 0o755);
@@ -231,6 +241,27 @@ test('a queue entry that landed during the run binds through the PR GitHub merge
   // A PR GitHub merged as another commit is no binding.
   writeFileSync(join(stub, `pulls-${ahead}.json`), JSON.stringify(merged('0'.repeat(40))));
   expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+});
+
+// Merge-queue run 51834175828: #1379, approved, landed two seconds before the step of #1239 behind it.
+test('the replay of run 51834175828: an entry that landed before GitHub names its PR counts as main, not as growth', () => {
+  const queue = onMain();
+  const landed = ratchetCommit('#1379 grows the list (#1379)', { 'lib/b.ts': 1 });
+  git('init', '--quiet', '--bare', join(stub, 'origin.git'));
+  git('remote', 'add', 'origin', join(stub, 'origin.git'));
+  git('push', '--quiet', '--no-verify', 'origin', `${landed}:refs/heads/main`);
+  git('update-ref', 'refs/remotes/origin/main', `${landed}^`);
+  mergeQueue([{ commit: commit('#1239 grows nothing (#1239)'), pr: 1239, approved: false }]);
+  expect(tipGrowth()).toHaveLength(1);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+  expect(tipGrowth()).toEqual([]);
+
+  // Growth above the landed entry still needs its own approval.
+  git('update-ref', 'refs/remotes/origin/main', `${landed}^`);
+  const grown = ratchetCommit('#1240 grows the list (#1240)', { 'lib/b.ts': 1, 'lib/c.ts': 1 });
+  mergeQueue([{ commit: grown, pr: 1240, approved: false }]);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+  expect(tipGrowth()).toEqual([`type assertion ratchet (${RATCHET}) gained "lib/c.ts"`]);
 });
 
 test("a commit subject naming an approved PR is no proof: only GitHub's records bind a commit to its PR", () => {
@@ -552,7 +583,7 @@ test('an approval that cannot be read fails the step instead of passing it as un
 
 const LOOPBACK = 'supabase_db_werkflow-app 127.0.0.1:54322->5432/tcp\n';
 
-test("a stack that already runs fails the step unless the host serves CI alone, so no job tests another's schema", () => {
+test("a stack that already runs fails the step, so no job tests another's schema", () => {
   writeFileSync(join(stub, 'containers'), LOOPBACK);
   writeFileSync(join(stub, 'started-containers'), LOOPBACK);
   const refused = prepare('stack', {});
@@ -560,14 +591,6 @@ test("a stack that already runs fails the step unless the host serves CI alone, 
   expect(refused.output).toContain('A stack of the project runs already');
   expect(read('calls')).not.toContain('supabase stop');
   expect(read('calls')).not.toContain('supabase start');
-  // Only a stack the job started is the runner's to stop afterwards (scripts/ci/process-executor.ts).
-  expect(read('env')).not.toContain('CI_STACK_STARTED');
-
-  const replaced = prepare('stack', { CI_REPLACE_STACK: '1' });
-  expect(replaced.passed).toBe(true);
-  const calls = read('calls');
-  expect(calls.indexOf('supabase stop --no-backup')).toBeLessThan(calls.indexOf('supabase start'));
-  expect(read('env')).toContain('CI_STACK_STARTED=1\n');
 });
 
 test('the stack waits for a port a closed connection still holds, then starts once', () => {
@@ -606,24 +629,23 @@ test('a stack port published beyond loopback fails the start', () => {
   expect(existsSync(join(repository, '.env.local-stack-backup'))).toBe(false);
 });
 
-test("the stack's environment is recorded and cached, and a later job takes it without a second stack", () => {
+test("the stack's environment is recorded, and a job that finds the record starts no second stack", () => {
   writeFileSync(join(stub, 'started-containers'), LOOPBACK);
-  const cache = join(stub, 'cache');
-  expect(prepare('stack', { CI_CACHE_DIR: cache }).passed).toBe(true);
+  expect(prepare('stack-environment', {}).passed).toBe(true);
+  expect(read('calls').match(/^supabase start/gm)).toHaveLength(1);
   const recorded = readFileSync(join(repository, '.env.local-stack-backup'), 'utf8');
   expect(recorded).toContain('NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321\n');
   expect(recorded).toContain('R2_ENDPOINT=http://127.0.0.1:54321/storage/v1/s3\n');
 
-  rmSync(join(repository, '.env.local-stack-backup'));
   writeFileSync(join(stub, 'calls'), '');
   writeFileSync(join(stub, 'env'), '');
-  expect(prepare('stack-environment', { CI_CACHE_DIR: cache }).passed).toBe(true);
+  expect(prepare('stack-environment', {}).passed).toBe(true);
   expect(readFileSync(join(repository, '.env.local-stack-backup'), 'utf8')).toBe(recorded);
   expect(read('calls')).toBe('');
   expect(read('env')).toBe('');
 });
 
-test('the trusted siblings step, run from outside the tested checkout, clones both beside CI_CHECKOUT', () => {
+test('the siblings step clones both repositories beside the checkout, and the token is in no argument', () => {
   // git as a stub that records each clone and makes its destination, so no network is used.
   const tools = join(stub, 'tools');
   mkdirSync(tools);
@@ -632,29 +654,21 @@ test('the trusted siblings step, run from outside the tested checkout, clones bo
     `#!/usr/bin/env bash\necho "$* config:\${GIT_CONFIG_KEY_0:-none}" >> "$STUB/git.calls"\nmkdir -p "\${@: -1}"\n`,
   );
   chmodSync(join(tools, 'git'), 0o755);
-  // The step runs in the repository folder, as from the trusted copy; the checkout is another one.
-  const checkout = join(stub, 'jobs', 'fast', 'checkout');
-  mkdirSync(checkout, { recursive: true });
   const ran = prepare('siblings', {
     PATH: `${tools}:${stub}:${process.env.PATH}`,
-    CI_CHECKOUT: checkout,
     SIBLING_REPOSITORIES_TOKEN: 'sibling-token',
   });
   expect(ran.passed, ran.output).toBe(true);
-  const parent = join(stub, 'jobs', 'fast');
   expect(read('git.calls').trim().split('\n')).toEqual([
-    `clone --quiet --depth 1 https://github.com/werk-flow/werkflow-website ${join(parent, 'werkflow-website')} config:none`,
-    `clone --quiet --depth 1 https://github.com/werk-flow/werkflow-business ${join(parent, 'werkflow-business')} config:http.https://github.com/.extraheader`,
+    `clone --quiet --depth 1 https://github.com/werk-flow/werkflow-website ${join(stub, 'werkflow-website')} config:none`,
+    `clone --quiet --depth 1 https://github.com/werk-flow/werkflow-business ${join(stub, 'werkflow-business')} config:http.https://github.com/.extraheader`,
   ]);
-  // Nothing lands beside the folder the step ran in, and the token is in no argument.
-  expect(existsSync(join(stub, 'werkflow-website'))).toBe(false);
-  expect(existsSync(join(stub, 'werkflow-business'))).toBe(false);
   expect(read('git.calls')).not.toContain('sibling-token');
   expect(read('env')).toBe('');
 });
 
 test('each sibling clone in place is kept and each missing one made; without the token business is marked unreadable', () => {
-  // The trusted step cloned both: nothing more to do, and nothing marked.
+  // ci.yml's own step cloned both: nothing more to do, and nothing marked.
   mkdirSync(join(stub, 'werkflow-website'));
   mkdirSync(join(stub, 'werkflow-business'));
   expect(prepare('siblings', {}).passed).toBe(true);
@@ -665,21 +679,4 @@ test('each sibling clone in place is kept and each missing one made; without the
   expect(marked.passed).toBe(true);
   expect(read('env')).toBe('WERKFLOW_UNREADABLE_SIBLINGS=werkflow-business\n');
   expect(existsSync(join(stub, 'werkflow-business'))).toBe(false);
-});
-
-test('a job part the mirror does not know fails `for` before any step runs', () => {
-  const ran = spawnSync(process.execPath, [PREPARE, 'for', 'fast'], {
-    cwd: repository,
-    encoding: 'utf8',
-    env: {
-      NODE_ENV: 'test',
-      PATH: `${stub}:${process.env.PATH}`,
-      HOME: stub,
-      STUB: stub,
-      CI_PART: 'everything',
-    },
-  });
-  expect(ran.status).toBe(1);
-  expect(`${ran.stdout}${ran.stderr}`).toContain('CI_PART everything is no part');
-  expect(`${ran.stdout}${ran.stderr}`).not.toContain('[prepare] fast:');
 });
