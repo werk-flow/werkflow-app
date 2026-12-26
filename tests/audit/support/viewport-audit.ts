@@ -5,6 +5,7 @@ import { expect } from './fixtures';
 import { installShiftRecorder, shiftsAfterUsable } from './layout-shifts';
 import { expectNoSidewaysOverflow, expectPhoneMeasures } from './layout-measure';
 import { areaHeaderTitle, areaNavigation, areaSubpageHeading, dateTimeFieldGrid } from './layout-fixtures';
+import { pressKey } from '../../golden/support/steps/interaction';
 import { inventoryLocationCard, inventoryTab } from '../../golden/support/steps/inventory';
 import {
   requestCaptureButton,
@@ -297,6 +298,25 @@ export async function expectAreaHeader(page: Page, route: string): Promise<void>
   expect(await header.evaluate((node, original) => node === original, headerNode)).toBe(true);
   expect(await navigation.evaluate((node, original) => node === original, navigationNode)).toBe(true);
   await expect(areaHeaderTitle(header, area)).toBeVisible();
+  if (!isTimeArea) return;
+
+  // The time rules are a form, not a list, in the same area: the pressed tab keeps the keyboard's place there and back.
+  for (const [next, content] of [
+    [
+      '/zeiterfassung/einstellungen',
+      page.getByRole('heading', { level: 2, name: 'Zeitregeln & Lohnexport' }),
+    ],
+    ['/zeiterfassung', page.getByRole('tablist', { name: 'Zeitansichten' })],
+  ] as const) {
+    const tab = navigation.locator(`a[href="${next}"]`);
+    await pressKey(page, 'Enter', { into: tab });
+    await expect(page).toHaveURL(new RegExp(`${next}$`));
+    await expect(tab).toHaveAttribute('aria-current', 'page');
+    await expect(content).toBeVisible();
+    await expect(tab).toBeFocused();
+    expect(await header.evaluate((node, original) => node === original, headerNode)).toBe(true);
+    expect(await navigation.evaluate((node, original) => node === original, navigationNode)).toBe(true);
+  }
 }
 
 export async function expectRequestControlsOnPhone(page: Page): Promise<void> {
