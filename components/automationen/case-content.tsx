@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { RequestStatusBadge } from '@/components/anfragen/request-badges';
 import { requestOutcome } from '@/components/anfragen/request-outcome-notices';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
+import type { RecordAction } from '@/components/shared/record-actions';
 import type { RecordGroups } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -83,6 +84,35 @@ const section = (
 function callHref(phone: string | null): string | null {
   const { value, invalid } = PHONE_KIND.normalize(phone ?? '');
   return value && !invalid ? phoneHref(value) : null;
+}
+
+function quickActions(
+  { sent, customerName, customerPhone }: PhotoCaseDetail,
+  address: string | null,
+): RecordAction[] {
+  const call = callHref(sent ? sent.request.callerPhone : customerPhone);
+  return [
+    ...(call
+      ? [
+          {
+            ...CALL_CUSTOMER,
+            id: 'anrufen',
+            href: call,
+            accessibleName: `${customerName} anrufen`,
+          },
+        ]
+      : []),
+    ...(address
+      ? [
+          {
+            ...ROUTE_TO_CUSTOMER,
+            id: 'route',
+            href: routeHref(address),
+            accessibleName: `Route zu ${address} öffnen`,
+          },
+        ]
+      : []),
+  ];
 }
 
 /** Hidden while neither the office nor the customer gave a number. The address stands in the header. */
@@ -314,7 +344,6 @@ function LoadedCase({
   const { sent } = data;
   const disabled = settling || refreshFailed;
   const address = sent && (sent.siteAddress ?? sent.request.callerAddress);
-  const call = callHref(sent ? sent.request.callerPhone : data.customerPhone);
   const next = sent && caseNextStep(sent, disabled, setOpen);
   return (
     <>
@@ -329,28 +358,7 @@ function LoadedCase({
           customer: `${sent ? 'Abgeschickt am' : PHOTO_CASE_STAGE_DATE_WORDS[data.stage]} ${formatGermanDate(data.stageDate)}`,
           address,
           feedback: <CaseFeedback settling={settling} refreshFailed={refreshFailed} />,
-          quick: [
-            ...(call
-              ? [
-                  {
-                    ...CALL_CUSTOMER,
-                    id: 'anrufen',
-                    href: call,
-                    accessibleName: `${data.customerName} anrufen`,
-                  },
-                ]
-              : []),
-            ...(address
-              ? [
-                  {
-                    ...ROUTE_TO_CUSTOMER,
-                    id: 'route',
-                    href: routeHref(address),
-                    accessibleName: `Route zu ${address} öffnen`,
-                  },
-                ]
-              : []),
-          ],
+          quick: quickActions(data, address),
           menu: data.deletable
             ? [
                 {

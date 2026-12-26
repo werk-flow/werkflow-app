@@ -2,14 +2,11 @@ import { SERVICE_DIALOG_INVENTORY } from './service-dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
 
 /**
- * Every dialog, destructive confirmation and sheet that the product renders (`lib/ui/dialog-discovery.ts`,
- * keyed `file#Owner|title` like the form contract's pins) with the audit that opens it from an inventoried
- * page, or the reason it cannot be opened in the audit world. The rendered audit opens each one by
- * keyboard at 1280 px, measures it at 1280, 768 and 375 px, runs axe in both themes, walks its Tab order
- * and closes it with Escape without saving. `dialog-inventory.test.ts` fails on a discovered dialog
- * without an entry, an entry without a dialog, and a create or edit dialog without an audit; the opener
- * map in `tests/audit/support/dialog-openers.ts` is a `Record` over the opener ids, so a missing opener
- * does not compile.
+ * Each dialog, confirmation or sheet discovered by `lib/ui/dialog-discovery.ts` has a `file#Owner|title`
+ * key and an audit or a reason it cannot open. The audit opens it by keyboard at 1280 px, measures it
+ * at 1280, 768 and 375 px, runs axe in both themes, checks Tab order and closes with Escape without saving.
+ * `dialog-inventory.test.ts` rejects missing or stale entries and unaudited create or edit dialogs.
+ * `tests/audit/support/dialog-openers.ts` requires an opener for every id at compile time.
  */
 type DialogAudit = {
   route: InventoriedRoute;
