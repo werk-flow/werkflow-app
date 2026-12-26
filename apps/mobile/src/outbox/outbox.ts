@@ -68,6 +68,7 @@ export function createOutbox({
         path: FIELD_SYNC_OPERATIONS_PATH,
         method: 'POST',
         body: JSON.stringify({ operations: [timeEventEnvelope(event, new Date())] }),
+        onlyOpen: true,
       },
       z.unknown(),
     );

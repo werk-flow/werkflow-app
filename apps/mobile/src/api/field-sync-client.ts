@@ -14,7 +14,13 @@ export type Answer<T> =
 export type ChoiceResult = 'chosen' | 'replaced' | NoAnswer;
 
 /** The path starts with the API's own, so none can name another server, as `//other.example` would. */
-type FieldSyncRequest = { path: `/api/field-sync/v1/${string}`; method?: 'GET' | 'POST'; body?: string };
+type FieldSyncRequest = {
+  path: `/api/field-sync/v1/${string}`;
+  method?: 'GET' | 'POST';
+  body?: string;
+  /** Starts only while the app is open, also when the app is left during the wait for a new token. */
+  onlyOpen?: boolean;
+};
 
 const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
 type Verdict = z.infer<typeof verdictSchema>;
@@ -86,6 +92,14 @@ export function createFieldSyncClient({
     }
   }
 
+  /** The token for `asked`, a new one where the server refused `refused`. */
+  async function tokenFor(binding: Binding, { onlyOpen = false }: FieldSyncRequest, refused?: string) {
+    const access = await session.accessToken(binding, refused);
+    return onlyOpen && access.kind === 'token' && session.visit() === null
+      ? ({ kind: 'failed' } as const)
+      : access;
+  }
+
   /** `organizationId` is the one of `binding`, except where a choice asks for another. */
   async function ask<T>(
     binding: Binding,
@@ -93,11 +107,11 @@ export function createFieldSyncClient({
     asked: FieldSyncRequest,
     schema: z.ZodType<T>,
   ): Promise<Answer<T>> {
-    let access = await session.accessToken(binding);
+    let access = await tokenFor(binding, asked);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
-      access = await session.accessToken(binding, access.token);
+      access = await tokenFor(binding, asked, access.token);
       if (access.kind !== 'token') return access;
       answer = await call(access.token, binding, organizationId, asked);
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
