@@ -87,7 +87,8 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       ],
     },
     plugins: [
-      'expo-router',
+      // Its generated list of all routes is no screen of the app and would keep the start screen up.
+      ['expo-router', { sitemap: false }],
       [
         'expo-splash-screen',
         {

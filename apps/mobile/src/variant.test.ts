@@ -46,6 +46,10 @@ describe('app variants', () => {
     }
   });
 
+  test('the generated list of routes, which never takes the start screen down, is not in the app', () => {
+    expect(appConfig({ config: {} }).plugins).toContainEqual(['expo-router', { sitemap: false }]);
+  });
+
   test('a build on the manifest of the test app takes its permission to talk without TLS away', () => {
     for (const variant of ['development', 'staging', 'production'] as const) {
       const application = { $: { 'android:name': '.MainApplication' } };
