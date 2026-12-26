@@ -65,7 +65,8 @@ export function parseJobListQuery(
   return {
     page: parseListPage(read('page')),
     pageSize: LIST_PAGE_SIZE,
-    search: read('q').trim().slice(0, 250),
+    // Trimmed again after the cut: the list compares its field, trimmed, with this value.
+    search: read('q').trim().slice(0, 250).trimEnd(),
     sort: visibleColumns ? resolveAuftraegeSortColumn(sort, visibleColumns) : sort,
     direction,
     entryType,
@@ -82,16 +83,16 @@ export function parseJobListQuery(
 type JobListLink = { search?: string; entryType?: JobListQuery['entryType'] };
 /** Only the active list knows „Ohne Termin“, and only the archive starts closed. */
 type JobListLinks = {
-  active?: JobListLink & { undated?: true };
-  parked?: JobListLink;
-  archived?: JobListLink & { open?: true };
+  active?: JobListLink & { undated?: true; open?: never };
+  parked?: JobListLink & { undated?: never; open?: never };
+  archived?: JobListLink & { undated?: never; open?: true };
 };
 
 /** The one address of the job list with choices already made, in the keys `parseJobListQuery` reads. */
 export function jobListHref(sections: JobListLinks): string {
   const params = new URLSearchParams();
   for (const section of JOB_LIST_SECTIONS) {
-    const link: (JobListLink & { undated?: true; open?: true }) | undefined = sections[section];
+    const link = sections[section];
     if (link?.search) params.set(`${section}_q`, link.search);
     if (link?.undated) params.set(`${section}_undated`, '1');
     if (link?.entryType) params.set(`${section}_type`, link.entryType);

@@ -35,6 +35,11 @@ describe('server list selection', () => {
       page: 1,
     });
   });
+  test('a search cut at its limit ends without a space, so the list recognises it in its trimmed field', () => {
+    const typed = `${'a'.repeat(249)} b`;
+    for (const section of ['active', 'parked', 'archived'] as const)
+      expect(parseJobListQuery({ [`${section}_q`]: typed }, section).search).toBe('a'.repeat(249));
+  });
   test('only one exact „Ohne Termin“ of the active list counts, and it wins over date bounds', () => {
     const bounds = { active_from: '2026-03-01', active_to: '2026-03-31' };
     expect(parseJobListQuery({ ...bounds, active_undated: '1' }, 'active')).toMatchObject({
@@ -62,6 +67,13 @@ describe('server list selection', () => {
     );
     expect(parseJobListQuery(search, 'active').search).toBe('Müller & 1');
     expect(parseJobListQuery(search, 'archived')).toMatchObject({ search: 'x', enabled: true });
+  });
+  test('an address takes no choice that its section ignores', () => {
+    const choice = { search: 'Bad', undated: true } as const;
+    // @ts-expect-error Only the active list knows „Ohne Termin“, also when both sections share one object.
+    jobListHref({ active: choice, parked: choice });
+    // @ts-expect-error Only the archive starts closed.
+    jobListHref({ active: { open: true } });
   });
   test('an employee opens the list earliest date first, the office newest first, and a chosen direction wins', () => {
     const employee = defaultJobListDirection(false);
