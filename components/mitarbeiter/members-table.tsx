@@ -38,10 +38,7 @@ type RoleChangeHandler = (
   lastName: string,
 ) => Promise<string | null>;
 
-interface MembersTableProps {
-  members: OrgMember[];
-  preview?: PersonPreview;
-  rows?: MemberRow[];
+interface MemberRowOptions {
   currentUserId: string;
   currentUserRole: OrgRole;
   onRoleChange: RoleChangeHandler;
@@ -79,7 +76,7 @@ export function memberRow(
     targetsByUserId,
     personnelByUserId,
     removalBlockedByUserId,
-  }: MembersTableProps,
+  }: MemberRowOptions,
 ) {
   const id = member.user_id;
   const name = `${member.first_name} ${member.last_name}`.trim() || member.email;
@@ -221,9 +218,16 @@ function MemberTableRow({
 
 // No loading prop on purpose: the list never turns into a skeleton over data
 // it already has (feedback canon); `MembersTableSkeleton` serves loading.tsx.
-export function MembersTable(props: MembersTableProps) {
-  const { members, currentUserRole } = props;
-  if (members.length === 0) {
+export function MembersTable({
+  rows,
+  currentUserRole,
+  preview,
+}: {
+  rows: MemberRow[];
+  currentUserRole: OrgRole;
+  preview?: PersonPreview;
+}) {
+  if (rows.length === 0) {
     return (
       <EmptyState
         title="Noch keine Mitarbeiter"
@@ -234,7 +238,6 @@ export function MembersTable(props: MembersTableProps) {
   }
 
   const showActions = canDoOfficeWork(currentUserRole);
-  const rows = props.rows ?? members.map((member) => memberRow(member, props));
   return (
     <>
       <div className="divide-y md:hidden">
@@ -247,7 +250,7 @@ export function MembersTable(props: MembersTableProps) {
           <ColumnsTableHeader columns={memberColumns(showActions)} />
           <TableBody>
             {rows.map((row) => (
-              <MemberTableRow preview={props.preview} key={row.id} row={row} showActions={showActions} />
+              <MemberTableRow preview={preview} key={row.id} row={row} showActions={showActions} />
             ))}
           </TableBody>
         </Table>

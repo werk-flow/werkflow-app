@@ -8,7 +8,7 @@ import {
   memberStatusVisibility,
   type StatusVisibility,
 } from '@/components/mitarbeiter/member-status-visibility';
-import { MembersTable } from '@/components/mitarbeiter/members-table';
+import { MembersTable, memberRow } from '@/components/mitarbeiter/members-table';
 import { StatusBadge } from '@/components/mitarbeiter/status-badge';
 import { BannerProvider } from '@/components/ui/banner';
 import { ACCESS_STATE_LABELS, EMPLOYMENT_STATE_LABELS, type EmployeeRecord } from '@/lib/personnel/types';
@@ -97,28 +97,29 @@ describe('the employment state in a member row', () => {
       updatedAt: '2020-01-01T00:00:00Z',
       ...employment,
     };
+    const row = memberRow(
+      {
+        user_id: 'member',
+        first_name: 'Hanna',
+        last_name: 'Handwerk',
+        email: 'hanna@example.test',
+        role: 'employee',
+        joined_at: '2020-01-01T00:00:00Z',
+      },
+      {
+        currentUserId: 'viewer',
+        currentUserRole: 'admin',
+        onRoleChange: async () => null,
+        targetsByUserId: target && { member: target },
+        personnelByUserId: {
+          member: { record, hasPendingInvite: false, loginDeleted: false, currentCondition: null },
+        },
+      },
+    );
     return renderToStaticMarkup(
       <AppRouterContext.Provider value={inertRouter}>
         <BannerProvider>
-          <MembersTable
-            members={[
-              {
-                user_id: 'member',
-                first_name: 'Hanna',
-                last_name: 'Handwerk',
-                email: 'hanna@example.test',
-                role: 'employee',
-                joined_at: '2020-01-01T00:00:00Z',
-              },
-            ]}
-            currentUserId="viewer"
-            currentUserRole="admin"
-            onRoleChange={async () => null}
-            targetsByUserId={target && { member: target }}
-            personnelByUserId={{
-              member: { record, hasPendingInvite: false, loginDeleted: false, currentCondition: null },
-            }}
-          />
+          <MembersTable rows={[row]} currentUserRole="admin" />
         </BannerProvider>
       </AppRouterContext.Provider>,
     );

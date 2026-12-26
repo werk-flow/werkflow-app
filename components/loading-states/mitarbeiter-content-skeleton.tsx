@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { InvitationsTableSkeleton } from '@/components/mitarbeiter/invitations-table-columns';
 import {
   DirectoryContent,
@@ -14,10 +15,11 @@ import { ManagementFormColumn } from '@/components/mitarbeiter/management-row';
 import { Field } from '@/components/ui/field';
 
 function ManagementFormSkeleton({ form }: { form: 'teams' | 'qualifications' | 'grant' }) {
+  const id = useId();
   const team = form === 'teams';
   const grant = form === 'grant';
   const field = (label: string, area = false) => (
-    <Field label={label} density="form" htmlFor={form + label}>
+    <Field label={label} density="form" htmlFor={id + label}>
       <Skeleton className={area ? 'min-h-22 md:min-h-18.5' : 'h-11 md:h-9'} />
     </Field>
   );
@@ -39,7 +41,7 @@ function ManagementFormSkeleton({ form }: { form: 'teams' | 'qualifications' | '
   return (
     <ManagementFormColumn>
       <FormGroupBody
-        id={form}
+        id={id}
         title={team ? 'Team anlegen' : grant ? 'Eintrag zuordnen' : 'Organisationsvokabular'}
         description={
           team
@@ -58,10 +60,29 @@ function ManagementFormSkeleton({ form }: { form: 'teams' | 'qualifications' | '
     </ManagementFormColumn>
   );
 }
+export function MitarbeiterMenuSkeleton() {
+  return (
+    <div className="grid size-11 shrink-0 place-items-center md:size-9">
+      <Skeleton className="size-4 md:size-9" />
+    </div>
+  );
+}
+
+export function InlineGrantSkeleton() {
+  return (
+    <div className="not-first:mt-7.5 2xl:hidden">
+      <ManagementFormSkeleton form="grant" />
+    </div>
+  );
+}
+
 export function MitarbeiterContentSkeleton({ tab }: { tab: DirectoryTab }) {
   const rows =
     tab === 'teams' || tab === 'qualifications' ? (
-      <ManagementFormSkeleton form={tab} />
+      <>
+        <ManagementFormSkeleton form={tab} />
+        {tab === 'qualifications' && <InlineGrantSkeleton />}
+      </>
     ) : tab === 'invitations' ? (
       <InvitationsTableSkeleton count={7} />
     ) : (
@@ -70,7 +91,7 @@ export function MitarbeiterContentSkeleton({ tab }: { tab: DirectoryTab }) {
   return (
     <DirectoryContent
       tab={tab}
-      figures={<DirectoryFigures totals={{ members: 0, working: 0, pending: 2, approvals: 2 }} />}
+      figures={<DirectoryFigures totals={{ members: 0, working: 0 }} />}
       {...(tab !== 'teams' && {
         phoneFilter: (
           <ButtonSkeleton variant="outline">

@@ -114,7 +114,7 @@ export function JoinRequestsSection({ requests }: { requests: PendingJoinRequest
     });
 
   return (
-    <div id="beitrittsanfragen">
+    <div id="beitrittsanfragen" className="mb-4">
       <Section
         title="Beitrittsanfragen"
         count={list.items.length}

@@ -227,8 +227,7 @@ function useDirectoryData(props: MitarbeiterTabsProps) {
 
   const { approvalsCount } = useAttentionCounts();
   const pending = invites.filter((invite) => displayStatusFor(invite) === 'pending').length;
-  const table = {
-    members,
+  const rowOptions = {
     currentUserId,
     currentUserRole,
     onRoleChange: handleRoleChange,
@@ -240,12 +239,12 @@ function useDirectoryData(props: MitarbeiterTabsProps) {
     personnelByUserId,
     removalBlockedByUserId,
   };
-  const rows = members.map((member) => memberRow(member, table));
+  const rows = members.map((member) => memberRow(member, rowOptions));
   const totals = {
     ...(!membersFailed && {
       members: members.length,
-      ...(!table.isStatusUnavailable &&
-        !table.isStatusLoading && { working: rows.filter((row) => row.status === 'working').length }),
+      ...(!rowOptions.isStatusUnavailable &&
+        !rowOptions.isStatusLoading && { working: rows.filter((row) => row.status === 'working').length }),
     }),
     ...(!invitesFailed && pending > 0 && { invitations: pending, pending }),
     approvals: approvalsCount,
@@ -255,7 +254,7 @@ function useDirectoryData(props: MitarbeiterTabsProps) {
     refresh();
     if (breakPolicy && members.length) await status.refetchStatus();
   };
-  return { table, rows, personnelWithoutMembership, inviteList, status, totals, onRefresh };
+  return { rows, personnelWithoutMembership, inviteList, status, totals, onRefresh };
 }
 
 function useDirectoryResults(
@@ -264,7 +263,7 @@ function useDirectoryResults(
   filters: ReturnType<typeof useDirectoryFilters>,
 ) {
   const { membersFailed, invitesFailed, qualificationWorkspace, personnelProfileNames } = props;
-  const { table, rows, personnelWithoutMembership, inviteList } = data;
+  const { rows, personnelWithoutMembership, inviteList } = data;
   const { tab, query, matches, miss } = filters;
   const visible =
     tab === 'members' && !membersFailed
@@ -285,21 +284,7 @@ function useDirectoryResults(
         return (
           <>
             {(visible.length > 0 || !extra.length) && (
-              <MembersTable
-                rows={visible}
-                preview={preview}
-                members={table.members}
-                currentUserId={table.currentUserId}
-                currentUserRole={table.currentUserRole}
-                onRoleChange={table.onRoleChange}
-                statusMap={table.statusMap}
-                isStatusLoading={table.isStatusLoading}
-                isStatusUnavailable={table.isStatusUnavailable}
-                busyMemberIds={table.busyMemberIds}
-                targetsByUserId={table.targetsByUserId}
-                personnelByUserId={table.personnelByUserId}
-                removalBlockedByUserId={table.removalBlockedByUserId}
-              />
+              <MembersTable rows={visible} currentUserRole={props.currentUserRole} preview={preview} />
             )}
             <PersonnelRecordsSection rows={extra} preview={preview} />
           </>
@@ -375,9 +360,9 @@ function Directory({ data: props }: { data: MitarbeiterTabsProps }) {
         chips={filters.tools.chips}
         notice={
           <>
-            {failedRegions.map((region) => (
-              <RegionLoadError key={region} title={`Nicht geladen: ${region}`} />
-            ))}
+            {failedRegions.length > 0 && (
+              <RegionLoadError title={`Nicht geladen: ${failedRegions.join(', ')}`} />
+            )}
             {breakPolicy && status.statusFailed && (
               <SectionError
                 title="Der Arbeitsstatus konnte nicht geladen werden"
@@ -431,7 +416,6 @@ function DirectoryPage({
   const menu = <RecordToolsMenu menu={actions} />;
   const content = (
     <>
-      {' '}
       <UrlFlashBanner
         paramKey="removed_member"
         messageTemplate="„{name}“ wurde aus der Organisation entfernt."

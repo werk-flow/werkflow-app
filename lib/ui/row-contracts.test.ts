@@ -143,11 +143,20 @@ function rowInteractions(source: string): Array<{ kind: string; skeleton: boolea
         const optimistic =
           Boolean(attribute(node, 'data-pending-row')) ||
           attribute(node, 'role')?.initializer?.getText() === '"status"';
-        // Header/empty rows are not records. Data TableRow owners have a key
-        // or click handler, even when their per-row action buttons are quiet.
+        // Extracted rows carry their key on the parent component. An identity
+        // cell still distinguishes the record from headers and empty rows.
+        const hasIdentity =
+          ts.isJsxElement(node.parent) &&
+          node.parent.children.some(
+            (child) => ts.isJsxElement(child) && attribute(child.openingElement, 'identity'),
+          );
         if (
           !optimistic &&
-          (name !== 'TableRow' || skeleton || attribute(node, 'key') || attribute(node, 'onClick'))
+          (name !== 'TableRow' ||
+            skeleton ||
+            hasIdentity ||
+            attribute(node, 'key') ||
+            attribute(node, 'onClick'))
         ) {
           rows.push({
             kind: ['ListRow', 'SkeletonList'].includes(name) ? 'card' : 'table',

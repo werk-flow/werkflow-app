@@ -1,13 +1,12 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
 import { ListPageSkeleton } from '@/components/shared/list-page-frame';
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { directoryTab, hasInvitation, INVITATION, REFRESH } from '@/components/mitarbeiter/directory-frame';
-import { MitarbeiterContentSkeleton } from './mitarbeiter-content-skeleton';
+import { MitarbeiterContentSkeleton, MitarbeiterMenuSkeleton } from './mitarbeiter-content-skeleton';
 
 export function MitarbeiterPageSkeleton() {
   const tab = directoryTab(useSearchParams().getAll('tab'));
-  const menu = <IconButtonSkeleton />;
+  const menu = <MitarbeiterMenuSkeleton />;
   const content = <MitarbeiterContentSkeleton tab={tab} />;
   const phoneRefresh = { label: REFRESH };
   if (hasInvitation(tab))

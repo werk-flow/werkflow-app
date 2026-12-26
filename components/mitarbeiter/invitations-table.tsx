@@ -105,7 +105,7 @@ function InviteTableRow(props: InviteRowProps) {
   const { invite, busy } = props;
   const status = displayStatusFor(invite);
   return (
-    <TableRow key={invite.id}>
+    <TableRow>
       <TableCell identity className="font-semibold wrap-anywhere">
         <span className="flex items-center gap-2">
           {mailAddress(invite.email)}

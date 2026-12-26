@@ -1,6 +1,8 @@
 'use client';
 
 import { useMemo, type ComponentProps, type ReactNode } from 'react';
+import { InlineGrantSkeleton } from '@/components/loading-states/mitarbeiter-content-skeleton';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { DirectoryFilters } from './directory-filters';
 import { useRouter } from 'next/navigation';
@@ -106,10 +108,14 @@ function QualificationManagementLayout({
   apprenticeWarning,
   frame,
 }: QualificationManagementSlots & { frame: DirectoryFrame | undefined }) {
-  const wide = useMediaQuery('(min-width: 96rem)') && frame;
+  // The server puts the form in the wide pane. Reserve its inline space
+  // on small screens until the browser knows which position to use.
+  const hydrated = useHydrated();
+  const wide = !useMediaQuery('(width < 96rem)') && frame;
   const content = (
     <div>
       {vocabulary}
+      {frame && !hydrated && <InlineGrantSkeleton />}
       {!wide && (
         <div className="not-first:mt-7.5">
           <ManagementFormColumn>{grant}</ManagementFormColumn>

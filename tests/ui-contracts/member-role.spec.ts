@@ -91,6 +91,13 @@ test('the preview follows visible rows, closes and forgets a previous organizati
   await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
   await expect(page.getByRole('main').getByText('Noch keine Mitarbeiter')).toHaveCount(0);
   await page.getByRole('tab', { name: /Einladungen/ }).click();
+  await page.evaluate(() => {
+    window.directoryContract.failedRegions = ['Personalakten', 'Beitrittsanfragen'];
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  const failure = page.getByRole('alert');
+  await expect(failure).toHaveText(/Nicht geladen: Personalakten, Beitrittsanfragen/);
+  await expect(failure.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'einladung@example.test' })).toBeVisible();
 });
 test('an escalation from the list menu waits for the confirmation and a cancel changes nothing', async ({
