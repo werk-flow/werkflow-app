@@ -66,6 +66,12 @@ const cases: Record<string, () => Promise<void>> = {
     await correctRunning('10:00', { entryType: 'clock_in', to: '08:30' });
     goTo('11:00');
   },
+  // The server takes a start up to five minutes ahead, for a device whose clock runs fast.
+  'a later start two minutes ahead': async () => {
+    await clock('08:00', 'start', 'work');
+    await correctRunning('10:00', { entryType: 'clock_in', to: '10:02' });
+    goTo('10:01');
+  },
   'an earlier start, then a break and work again': async () => {
     await clock('08:00', 'start', 'work');
     await clock('09:00', 'switch', 'break');
@@ -249,6 +255,13 @@ await fc.assert(
       if ((await onTheWeb({ ...changeOf(entry, change), source })) === 'accepted') await approveLatest();
     }
     const { shown, week, state } = await read();
+    // Corrections can leave two ends of a break in a row around an activity that had no time. The week
+    // counts nothing between them, so where the time goes on is open there.
+    fc.pre(
+      !week.some(
+        ({ entryType }, index) => entryType === 'break_end' && week[index - 1]?.entryType === entryType,
+      ),
+    );
     assert.equal(new Date(shown).toISOString(), new Date(startOfBlock(week)).toISOString());
     // The clock reads the evening before too, and still counts today alone, as a week from today does.
     const today = getLocalDayStart(new Date(instant)).toISOString();

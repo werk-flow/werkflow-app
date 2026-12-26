@@ -25,6 +25,7 @@ test('the clock names the start of the time that the week shows without a gap', 
   expect(JSON.parse(stdout)).toEqual({
     'an earlier start': '11-04 07:30',
     'a later start': '11-04 08:30',
+    'a later start two minutes ahead': '11-04 10:02',
     'an earlier start, then a break and work again': '11-04 07:30',
     'two activities that change places': '11-04 09:00',
     'a gap between the evening and a break at midnight': '11-05 00:00',

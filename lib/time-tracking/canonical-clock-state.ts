@@ -228,7 +228,7 @@ export async function buildCanonicalClockState(
   const activeJobId = activity?.jobId ?? null;
   const jobs = await readClockJobs(admin, caller, activeJobId, goesOn);
   if (!jobs.success) return jobs;
-  const since = runsWithoutGapSince(input.entries) ?? session.started_at;
+  const since = runsWithoutGapSince(input.entries) ?? running?.startedAt ?? session.started_at;
   // Time that runs since the read began goes on from the recorded start before it.
   const beganBeforeRead =
     Date.parse(since) === input.readFrom.getTime() && Date.parse(session.started_at) < Date.parse(since);
