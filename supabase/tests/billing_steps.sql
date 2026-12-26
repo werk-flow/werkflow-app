@@ -269,16 +269,21 @@ begin
 end;
 $$;
 
--- A repeated press answers the first step and writes nothing.
+-- A repeated press answers the first step and writes nothing, also from a page that shows the step
+-- already and with another quantity that would fit into what remains.
 do $$
 declare
-  v_answer jsonb := pg_temp.save(jsonb_build_array(pg_temp.ordered('1.2', '1')), 0,
-    '39200000-0000-4000-8000-000000000101');
+  v_expected integer;
+  v_answer jsonb;
 begin
-  if v_answer ->> 'replay' is distinct from 'true' or (v_answer ->> 'stepId')::uuid is distinct from pg_temp.id('step1')
-    or (select count(*) from public.billing_steps where job_id = pg_temp.id('job')) <> 1 then
-    raise exception 'a repeated press must answer the first step, it answered %', v_answer;
-  end if;
+  foreach v_expected in array array[0, 1] loop
+    v_answer := pg_temp.save(jsonb_build_array(pg_temp.ordered('1.2', '1')), v_expected,
+      '39200000-0000-4000-8000-000000000101');
+    if v_answer ->> 'replay' is distinct from 'true' or (v_answer ->> 'stepId')::uuid is distinct from pg_temp.id('step1')
+      or (select count(*) from public.billing_steps where job_id = pg_temp.id('job')) <> 1 then
+      raise exception 'a repeated press must answer the first step, it answered %', v_answer;
+    end if;
+  end loop;
 end;
 $$;
 

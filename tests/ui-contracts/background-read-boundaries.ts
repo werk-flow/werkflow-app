@@ -11,7 +11,11 @@ import { readSupplierCatalogContract } from './supplier-catalog-boundaries';
 import { getOwnPersonnelActions, getPersonnelLifecycle } from './personnel-boundaries';
 import { readAffectedVisitsContract } from './absence-service-boundaries';
 import { readPlannedVisitsContract } from './correction-timeline-boundaries';
-import { readSignatureViewContract, readWorkArtifactDetailContract } from './work-artifact-boundaries';
+import {
+  readSignatureViewContract,
+  readWorkArtifactDetailContract,
+  waitForHeldList,
+} from './work-artifact-boundaries';
 import { readDraftJobAccessContract } from './device-draft-boundaries';
 import { readRequestWorkTargetsContract } from './request-attach-boundaries';
 import {
@@ -27,9 +31,11 @@ import { readServiceReportDeliveryContract } from './service-report-delivery-bou
 import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
 import { readSiteBillingRecipientContract } from './billing-parties-service-boundaries';
+import { readMaintenanceEvidenceContract } from './maintenance-dialog-boundaries';
 import { readShopChoicesContract } from './ids-shop-boundaries';
 import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
 import { readAttentionOverviewContract } from './aufgaben-boundaries';
+import { readEquipmentContract } from './equipment-actions-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -45,6 +51,14 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
       ? { success: false, error: 'fetch_failed' }
       : { success: true, sites: [], contacts: [] };
   }
+  if (kind === 'job-details' && window.uiContractFixture === 'ki-chat')
+    return {
+      success: true,
+      job: {
+        status: window.uiContractKiJobStatus ?? 'nicht_bearbeitet',
+        plannedDate: window.uiContractKiPlannedDate ?? null,
+      },
+    };
   if (kind === 'job-details' && window.uiContractSavedRelations)
     return { success: true, job: { assignments: [] }, visits: { total: 0, upcomingTotal: 0, upcoming: [] } };
   if (kind === 'planning-options') return readPlanningOptionContract(input, signal);
@@ -64,6 +78,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return readTimeApprovalContract(kind);
   if (kind === 'time-correction-planned-visits') return readPlannedVisitsContract(input);
   if (kind === 'job-material-lines') return readMaterialLinesContract();
+  if (kind === 'maintenance-evidence-options') return readMaintenanceEvidenceContract();
   if (kind === 'shop-choices') return readShopChoicesContract(signal);
   if (kind === 'inventory-picker-page' || kind === 'job-inventory-picker-options')
     return readMaterialPickerContract();
@@ -71,13 +86,19 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'absence-affected-visits')
     return readAffectedVisitsContract(absenceAffectedVisitsInputSchema.parse(input));
   if (kind === 'time-entries') return readBreakRuleWeekEntries(input);
+  // No contract waits for an own correction or submission.
+  if (kind === 'provisional-time-summary')
+    return { success: true, count: 0, submissionCount: 0, beforeMinutes: 0, proposedMinutes: 0, days: [] };
   // No contract closes a period.
   if (kind === 'closed-time-periods') return { success: true, periods: [] };
   if (kind === 'break-policy') return readBreakRuleWeekPolicy();
   // The week views read their targets: without them a week owes no overtime.
   if (kind === 'weekly-targets') return readBreakRuleWeekTargetsLive();
   if (kind === 'work-artifact-detail') return readWorkArtifactDetailContract();
-  if (kind === 'work-artifacts') return readDraftJobAccessContract();
+  if (kind === 'work-artifacts') {
+    await waitForHeldList();
+    return readDraftJobAccessContract();
+  }
   if (kind === 'document-view-url') return readSignatureViewContract();
   if (kind === 'own-personnel-actions') {
     window.uiContractAufgaben.ownActionReads += 1;
@@ -92,6 +113,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'service-report-delivery') return readServiceReportDeliveryContract();
   if (kind === 'invoice-delivery-defaults' && input && typeof input === 'object' && 'invoiceId' in input)
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
+  if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)

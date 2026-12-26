@@ -51,8 +51,10 @@ function separatelyCorrectedEnd(
   if (!start || !end || primary !== start) return null;
   if (end.status !== 'approved' || end.pendingCorrectionRequestId) return null;
   if (isEntryInClosedPeriod(end, closedPeriods)) return null;
-  // What an edit moves: the segment, or the entry (an applied correction's entry is one fact).
-  const source = (edge: TimeEntry) => edge.canonicalSegmentId ?? edge.id;
+  // What an edit moves: the segment, or the entry. An applied correction's entry is one fact, also
+  // when it keeps the segment it was recorded in.
+  const source = (edge: TimeEntry) =>
+    (edge.correctionApplicationId ? undefined : edge.canonicalSegmentId) ?? edge.id;
   return source(end) === source(start) ? null : end;
 }
 

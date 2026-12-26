@@ -30,7 +30,7 @@ export function CreateRequestFurtherFields({ assignees, form }: CreateRequestFur
 
   return (
     <>
-      <Field label="Details" htmlFor="request-details">
+      <Field density="form" label="Details" htmlFor="request-details">
         <Textarea
           placeholder="Weitere Angaben aus dem Gespräch…"
           value={details}
@@ -40,7 +40,7 @@ export function CreateRequestFurtherFields({ assignees, form }: CreateRequestFur
       </Field>
 
       <FormPair>
-        <Field label="Eingang über" htmlFor="request-source">
+        <Field density="form" label="Eingang über" htmlFor="request-source">
           <Select
             value={source}
             onValueChange={(value) => {
@@ -61,7 +61,7 @@ export function CreateRequestFurtherFields({ assignees, form }: CreateRequestFur
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Anfragenummer" htmlFor="request-number">
+        <Field density="form" label="Anfragenummer" htmlFor="request-number">
           <Input
             placeholder="ANF-2026-001"
             value={requestNumber}
@@ -71,7 +71,7 @@ export function CreateRequestFurtherFields({ assignees, form }: CreateRequestFur
         </Field>
       </FormPair>
 
-      <Field label="Zuständig" htmlFor="request-assignee">
+      <Field density="form" label="Zuständig" htmlFor="request-assignee">
         <SearchableSelect
           options={assignees.map((assignee) => ({
             value: assignee.userId,

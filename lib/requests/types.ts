@@ -8,7 +8,7 @@ import {
 } from '@/lib/clients/types';
 import type { ServiceCaseEquipment } from '@/lib/service-cases/types';
 import type { PlanningWarningFailure } from '@/lib/planning/conflict-acknowledgement';
-import type { Database } from '@werkflow/database-types';
+import type { Database, Json } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import { z } from '@/lib/zod';
@@ -375,7 +375,9 @@ export function toClientRequest(row: ClientRequestRow): ClientRequest {
 /** The caller matches come from the customer matcher, so they read as its rows. */
 export const toCallerMatch = toClientMatch;
 
-export function toClientRequestEvent(row: ClientRequestEventRow): ClientRequestEvent {
+export function toClientRequestEvent(
+  row: Omit<ClientRequestEventRow, 'event_payload'> & { event_payload: Json },
+): ClientRequestEvent {
   return {
     id: row.id,
     organizationId: row.organization_id,

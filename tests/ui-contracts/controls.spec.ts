@@ -1,9 +1,10 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
 import { WORK_EXECUTION_LABELS, workTransitionActionLabel } from '@/lib/work-lifecycle/types';
 import { LIVE_READ_HELD_ATTRIBUTE, LIVE_READ_PENDING_ATTRIBUTE } from '@/lib/ui/route-refresh-signal';
 import { loadContractBundle } from './open-fixture';
+import { chooseFileInGerman, uploadPersonnelContractFile } from './personnel-support';
 
 const pageErrors = new WeakMap<Page, string[]>();
 
@@ -773,21 +774,24 @@ test(
   async ({ page }) => {
     const section = page.getByRole('region', { name: 'Laufende Anfrage' });
     await section.getByRole('button', { name: 'Zuweisung öffnen' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Zuweisung', exact: true });
-    const save = dialog.getByRole('button', { name: 'Speichern' });
-    const note = dialog.getByRole('textbox', { name: 'Notiz' });
+    // The open warning hides the parent dialog from assistive technology; the listener goes on then.
+    const dialog = page.getByRole('dialog', { name: 'Zuweisung', exact: true, includeHidden: true });
+    const save = dialog.getByRole('button', { name: 'Speichern', includeHidden: true });
+    const note = dialog.getByRole('textbox', { name: 'Notiz', includeHidden: true });
     await save.focus();
+    await page.keyboard.press('Enter');
+    const warning = page.getByRole('dialog', { name: 'Zuweisung prüfen' });
+    await expect(warning).toBeVisible();
+    await expect.poll(() => warning.evaluate((root) => root.contains(document.activeElement))).toBe(true);
     // When focus returns to the save button, the next control takes it in the same task,
     // as a fast click does while the return still waits for its stable frames.
+    // Only from here on: the end of the save gives the button the focus once before the warning opens.
     await save.evaluate(
       (button, field) => {
         button.addEventListener('focus', () => queueMicrotask(() => field.focus()), { once: true });
       },
       await note.elementHandle(),
     );
-    await page.keyboard.press('Enter');
-    const warning = page.getByRole('dialog', { name: 'Zuweisung prüfen' });
-    await expect(warning).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(warning).toBeHidden();
     // The return holds its target for three frames before it ends; six frames outlast it.
@@ -896,25 +900,6 @@ test('unmount cancels an outstanding refresh without a failure banner', async ({
   await expect(page.getByRole('alert').filter({ hasText: 'aktualisiert' })).toHaveCount(0);
 });
 
-/**
- * werk-flow/werkflow-planning#309: the field „Datei“ is a German button that
- * opens the file chooser and shows the chosen file's name, never the browser's
- * own „Choose File No file chosen“ in the browser's language.
- */
-async function chooseFileInGerman(
-  page: Page,
-  dialog: Locator,
-  buttonText: string,
-  file: { name: string; mimeType: string; buffer: Buffer },
-): Promise<void> {
-  const button = dialog.getByRole('button', { name: `Datei ${buttonText}`, exact: true });
-  await expect(button).toHaveText(buttonText);
-  const chooser = page.waitForEvent('filechooser');
-  await button.click();
-  await (await chooser).setFiles(file);
-  await expect(dialog.getByText(file.name, { exact: true })).toBeVisible();
-}
-
 test(
   'a file picker accessible name includes its field label and visible button text',
   { annotation: { type: 'fixture', description: 'personnel' } },
@@ -926,22 +911,6 @@ test(
     );
   },
 );
-
-async function uploadPersonnelContractFile(page: Page): Promise<void> {
-  const section = page.getByRole('main').getByTestId('personnel-lifecycle');
-  await section.getByRole('button', { name: 'Datei', exact: true }).click();
-  const dialog = page.getByRole('dialog', {
-    name: 'Geschützte Personalunterlage',
-    exact: true,
-  });
-  await chooseFileInGerman(page, dialog, 'Datei auswählen', {
-    name: 'willkommen-contract.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('Protected contract fixture'),
-  });
-  await dialog.getByRole('textbox', { name: 'Dokumentart', exact: true }).fill('Willkommensunterlage');
-  await dialog.getByRole('button', { name: 'Hochladen', exact: true }).click();
-}
 
 test(
   'personnel upload reads its saved document despite unchanged route props and no Realtime',
@@ -1094,6 +1063,25 @@ test(
 );
 
 test(
+  'an edited personnel field drops its own message and keeps the others',
+  { annotation: { type: 'fixture', description: 'personnel' } },
+  async ({ page }) => {
+    const section = page.getByRole('main').getByTestId('personnel-lifecycle');
+    await section.getByRole('button', { name: 'Datei', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
+    const documentType = dialog.getByRole('textbox', { name: 'Dokumentart', exact: true });
+    // Enter submits the form as the button does, and nothing incomplete is sent.
+    await documentType.press('Enter');
+    await expect(dialog.getByText('Bitte wähle eine Datei aus.')).toBeVisible();
+    await expect(dialog.getByText('Bitte gib die Dokumentart an.')).toBeVisible();
+    await documentType.fill('Arbeitsvertrag');
+    await expect(dialog.getByText('Bitte gib die Dokumentart an.')).toHaveCount(0);
+    await expect(dialog.getByText('Bitte wähle eine Datei aus.')).toBeVisible();
+    expect(await page.evaluate(() => window.uiContractPersonnel.uploads)).toBe(0);
+  },
+);
+
+test(
   'personnel upload rejection keeps the dialog open without a successful save or reconciliation read',
   {
     annotation: { type: 'fixture', description: 'personnel' },
@@ -1115,6 +1103,10 @@ test(
         reads: window.uiContractPersonnel.reads,
       })),
     ).toEqual({ uploads: 0, reads: 0 });
+    // Another access class answers the refusal.
+    await dialog.getByRole('combobox', { name: 'Zugriffsklasse' }).click();
+    await page.getByRole('option', { name: /^Nur Admin/ }).click();
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
   },
 );
 

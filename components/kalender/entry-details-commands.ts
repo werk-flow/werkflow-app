@@ -21,7 +21,7 @@ export type EntryDetailsCommandContext = {
 };
 
 /** A submitted request closes the dialog at once; the banner confirms it. */
-export function closeEntryDetailsWithRequest(
+function closeEntryDetailsWithRequest(
   { onOpenChange, showBanner, onRefresh }: EntryDetailsCommandContext,
   message: string,
 ): void {

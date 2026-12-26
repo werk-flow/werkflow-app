@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import { deriveKiApprovalTasks, pendingApprovalSetSchema } from './ki-approval-tasks';
-import type { ManagerAttentionSetsRead } from './manager-sets';
 
 const ORGANIZATION = '6e1d0c2a-4b3f-4e8a-9c7d-1a2b3c4d5e01';
 const PROPOSAL = '6e1d0c2a-4b3f-4e8a-9c7d-1a2b3c4d5e02';
@@ -22,31 +21,16 @@ afterEach(() => {
   else process.env.AI_ORGANIZATION_IDS = released;
 });
 
-const sets = (change: unknown): ManagerAttentionSetsRead => {
-  const parsed = pendingApprovalSetSchema.parse({
+const sets = (change: unknown) =>
+  pendingApprovalSetSchema.parse({
     ai_approvals: [],
     ai_memory_proposals: [{ id: PROPOSAL, document: 'regeln', change, expires_at: '2026-12-24T09:00:00Z' }],
   });
-  return Promise.resolve({
-    failed: false,
-    requests: [],
-    accessProposals: [],
-    accountDeletions: [],
-    overdueJobs: [],
-    dueMaintenance: [],
-    orderExtras: [],
-    visitReports: [],
-    maintenanceLookaheadDays: 0,
-    kiApprovals: parsed.ai_approvals,
-    kiMemoryProposals: parsed.ai_memory_proposals,
-  });
-};
 
 describe('a proposal for the organization memory in Aufgaben', () => {
-  test('shows the line it replaces and the line it adds, and links to the review', async () => {
+  test('shows the line it replaces and the line it adds, and links to the review', () => {
     const change = { aktion: 'ersetzen', alt: 'Erst spülen.', neu: 'Erst spülen, dann befüllen.' };
-    const { tasks } = await deriveKiApprovalTasks(context, sets(change));
-    expect(tasks).toEqual([
+    expect(deriveKiApprovalTasks(context, { office: sets(change) })).toEqual([
       {
         sourceType: 'ki_approval',
         sourceId: PROPOSAL,

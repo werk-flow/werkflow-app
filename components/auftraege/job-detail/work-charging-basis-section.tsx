@@ -4,6 +4,7 @@ import { Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
@@ -23,8 +24,13 @@ import {
 import { discountText } from '@/lib/price-catalog/customer-conditions';
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
-import { WorkChargingBasisDialog } from './work-charging-basis-dialog';
 import { SkontoTermsLine } from './work-skonto-terms';
+
+// Only the office records a basis, and the field worker's job list prefetches the job page's
+// code, so a static import put this form into every field cold start (`lab.field.cold-start`).
+const lazyChargingBasisDialog = lazyDialog(() =>
+  import('./work-charging-basis-dialog').then((mod) => mod.WorkChargingBasisDialog),
+);
 
 /**
  * Whether the work holds an order from an accepted offer, `project` for a job
@@ -73,6 +79,8 @@ export function WorkChargingBasisSection({
               size="sm"
               disabled={!hydrated}
               onClick={() => setOpen(true)}
+              onPointerEnter={lazyChargingBasisDialog.preload}
+              onFocus={lazyChargingBasisDialog.preload}
             >
               <Pencil className="size-4" />
               Ändern
@@ -94,10 +102,11 @@ export function WorkChargingBasisSection({
         <NoChargingBasis disabled={!hydrated} onRecord={() => setOpen(true)} />
       )}
       {open && (
-        <WorkChargingBasisDialog
+        <lazyChargingBasisDialog.Dialog
+          open
+          onOpenChange={setOpen}
           target={target}
           newest={{ version: current?.version ?? 0, skontoTiers: current?.skontoTiers ?? [] }}
-          onClose={() => setOpen(false)}
         />
       )}
     </section>
@@ -223,7 +232,15 @@ function NoChargingBasis({ disabled, onRecord }: { disabled: boolean; onRecord: 
         reason="Ohne angenommenes Angebot sagt sie, wonach diese Arbeit abgerechnet wird."
         nextStep="Erfasse sie, bevor du abrechnest."
       />
-      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onRecord}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        onClick={onRecord}
+        onPointerEnter={lazyChargingBasisDialog.preload}
+        onFocus={lazyChargingBasisDialog.preload}
+      >
         <Plus className="size-4" />
         Abrechnungsgrundlage erfassen
       </Button>

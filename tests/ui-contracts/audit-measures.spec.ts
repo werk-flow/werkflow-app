@@ -1,9 +1,19 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { basename, dirname, join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { labObservationSchema } from '@/lib/testing/lab-record';
+import { getLabStep } from '@/lib/testing/lab-steps';
+import { browserRunPaths } from '@/lib/testing/runs/run-paths';
 import { expectNoAxeViolations } from '../audit/support/axe';
 import { expectKeyboardPath } from '../audit/support/keyboard-path';
 import { expectDialogFits, expectNoSidewaysOverflow } from '../audit/support/layout-measure';
 import { expectPrimaryActions, primaryView } from '../audit/support/primary-actions';
 import { trackLabNetwork } from '../audit/support/lab-network';
+import { installLabProbe } from '../audit/support/lab-probe';
+import { recordLabStep } from '../audit/support/lab-recorder';
+import type { RunManifest } from '../golden/support/run-state';
+import { loadContractBundle } from './open-fixture';
 
 // Planted-defect proofs of the rendered audit's measures (werkflow-design,
 // "Checklist"): each measure fails on a page that breaks its rule and passes
@@ -109,6 +119,18 @@ test('the axe pass fails on an unnamed button and passes a named one', async ({ 
   await expectNoAxeViolations(page, 'named');
 });
 
+test('the axe pass waits for a title that is replaced while the page loads, and fails on a page without one', async ({
+  page,
+}) => {
+  await show(
+    page,
+    '<script>document.title = ""; setTimeout(() => (document.title = "Probe"), 1000);</script>',
+  );
+  await expectNoAxeViolations(page, 'replaced title');
+  await show(page, '<script>document.title = "";</script>');
+  await expect(expectNoAxeViolations(page, 'no title')).rejects.toThrow(/the page has a title/);
+});
+
 test('the keyboard path fails when focus stays outside the dialog or Tab leaves it', async ({ page }) => {
   const dialog = page.getByRole('dialog');
   await show(
@@ -204,6 +226,261 @@ test('the lab network read keeps the rows of a read that replaced an aborted one
   const payload = network.read().payloads.find((entry) => entry.shape === 'api:/api/calendar-board');
   expect(payload).toMatchObject({ requests: 2, rows: 90 });
 });
+
+/** Reads one page answer that names a script file, stops it when asked to, and returns its recorded sizes. */
+async function recordPageAnswer(page: Page, input: { stop: boolean; body: 'kept' | 'lost' }) {
+  const names = '3:"static/chunks/1m-bnw7kja-7t.js"\n4:I[7,["$3"],"default"]\n';
+  const sent = `${names}1:"Stand"\n`;
+  const server = createServer((request, response) => {
+    if (request.url === '/') return response.setHeader('content-type', 'text/html').end(SHELL(''));
+    response.setHeader('content-type', 'text/x-component').write(sent);
+    // A stopped answer never ends by itself.
+    if (!input.stop) response.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('The contract server has no port.');
+  const origin = `http://127.0.0.1:${address.port}`;
+  try {
+    await page.goto(origin);
+    const cdp = await page.context().newCDPSession(page);
+    const send = cdp.send.bind(cdp);
+    if (input.body === 'lost')
+      cdp.send = async (method, params) => {
+        if (method === 'Network.streamResourceContent' || method === 'Network.getResponseBody')
+          throw new Error('No data found for resource with given identifier');
+        return send(method, params);
+      };
+    const network = await trackLabNetwork(cdp, origin);
+    await page.evaluate(async (stop) => {
+      const response = await fetch('/kalender', { headers: { rsc: '1' } });
+      if (!stop) return void (await response.text());
+      const reader = response.body?.getReader();
+      await reader?.read();
+      await reader?.cancel();
+    }, input.stop);
+    await expect.poll(() => network.inFlight()).toEqual([]);
+    await expect.poll(() => network.quietForMs()).toBeGreaterThan(0);
+    const [payload] = network.read().payloads;
+    return { sent: sent.length, names: names.length - '4:I[7,[],"default"]\n'.length, payload };
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+for (const stop of [false, true])
+  test(`the lab network read counts the script names of a page answer ${stop ? 'the app stopped reading' : 'read to its end'} on their own`, async ({
+    page,
+  }) => {
+    const { sent, names, payload } = await recordPageAnswer(page, { stop, body: 'kept' });
+    expect(payload).toMatchObject({
+      shape: 'route:/kalender',
+      decodedBytes: sent - names,
+      scriptNameBytes: names,
+    });
+  });
+
+test('the lab network read judges the full size of a page answer whose body is lost', async ({ page }) => {
+  const { sent, payload } = await recordPageAnswer(page, { stop: true, body: 'lost' });
+  expect(payload).toMatchObject({ shape: 'route:/kalender', decodedBytes: sent, scriptNameBytes: 0 });
+});
+
+/** A run directory the recorder can write to: a manifest and the workload file its digest reads. */
+function plantLabRun(): { directory: string; remove: () => void } {
+  const archive = dirname(browserRunPaths(resolve(__dirname, '../..'), 'probe').directory);
+  mkdirSync(archive, { recursive: true });
+  const directory = mkdtempSync(join(archive, 'lab-contract-'));
+  const manifest: RunManifest = {
+    version: 1,
+    runKey: basename(directory),
+    sourceRunKey: null,
+    lane: 'direct',
+    suite: 'audit',
+    grep: null,
+    command: 'lab step contract',
+    status: 'passed',
+    startedAt: '2026-12-25T00:00:00.000Z',
+    completedAt: null,
+    gitHead: '',
+    sourceFingerprint: '',
+    buildId: null,
+    baseUrl: '',
+    projectRef: '',
+    r2Bucket: '',
+    total: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    failures: [],
+    world: null,
+    retainedAt: null,
+    cleanedAt: null,
+    classification: null,
+    classifiedAt: null,
+    rootCause: null,
+    prevention: null,
+    rerunOverrideReason: null,
+  };
+  writeFileSync(join(directory, 'manifest.json'), JSON.stringify(manifest));
+  writeFileSync(join(directory, 'performance-workload.json'), '{}');
+  const outerRunKey = process.env.WERKFLOW_RUN_KEY;
+  process.env.WERKFLOW_RUN_KEY = manifest.runKey;
+  return {
+    directory,
+    remove: () => {
+      if (outerRunKey === undefined) delete process.env.WERKFLOW_RUN_KEY;
+      else process.env.WERKFLOW_RUN_KEY = outerRunKey;
+      rmSync(directory, { recursive: true, force: true });
+    },
+  };
+}
+
+type RefreshAt = 'start mark' | 'slow start mark' | 'end engine counts' | 'slow end mark';
+
+/**
+ * Records a lab step that does nothing, on a page with the app's real live refresh, and returns its
+ * counts. At the named point of the recorder the live channel is confirmed a second time, so the page
+ * reads its route again; one route read costs one gateway request. A slow mark returns once that read
+ * is over.
+ */
+async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<string, number>> {
+  const step = getLabStep('lab.office.entry-open');
+  const gateway: string[] = [];
+  const reads = (lines: readonly string[]) => lines.filter((line) => line.startsWith('GET '));
+  await page.route('http://localhost/**', (route) => {
+    if (route.request().headers()['rsc'] !== '1')
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<html lang="de"><body><div id="root"></div></body></html>',
+      });
+    gateway.push('GET /rest/v1/clients');
+    return route.fulfill({ contentType: 'text/x-component', body: 'Stand' });
+  });
+  await installLabProbe(page);
+  await page.goto('http://localhost/ui-contracts');
+  await page.evaluate(() => {
+    window.uiContractFixture = 'route-refresh';
+    const read = window.fetch.bind(window);
+    let refreshes = 0;
+    window.addEventListener('ui-contract:route-refresh', () => {
+      const index = refreshes;
+      refreshes += 1;
+      // The router sends its request after the refresh is counted.
+      setTimeout(() => {
+        void read('/kalender', { headers: { rsc: '1' } })
+          .then((response) => response.text())
+          .then(() => window.routeRefreshContract.complete(index, 'vorher'));
+      }, 100);
+    });
+  });
+  await loadContractBundle(page);
+  await expect(page.getByLabel('Serverstand')).toHaveText('vorher');
+  await page.evaluate(() => {
+    window.calendarContract.status('SUBSCRIBED');
+    window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
+  });
+
+  let reached = false;
+  const reach = async (point: RefreshAt): Promise<void> => {
+    if (reached || point !== refreshAt) return;
+    reached = true;
+    // Returns once the refresh is counted, before its request leaves.
+    await page.evaluate(() => {
+      const counted = new Promise<void>((done) =>
+        window.addEventListener('ui-contract:route-refresh', () => done(), { once: true }),
+      );
+      window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
+      return counted;
+    });
+    if (!point.startsWith('slow')) return;
+    await expect.poll(() => reads(gateway).length).toBe(2);
+    await expect.poll(() => network.inFlight()).toEqual([]);
+  };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const network = await trackLabNetwork(cdp, 'http://localhost');
+  let started = false;
+  const send = cdp.send.bind(cdp);
+  cdp.send = async (method, params) => {
+    if (started && method === 'Performance.getMetrics') await reach('end engine counts');
+    return send(method, params);
+  };
+  const run = plantLabRun();
+  try {
+    await recordLabStep(
+      {
+        page,
+        gotoForMeasurement: page.goto.bind(page),
+        role: step.role,
+        viewport: step.viewport,
+        cpuThrottle: step.cpuThrottle,
+        // Always quiet long enough: no test waits that time out, and a slow mark outlasts it.
+        network: { ...network, quietForMs: () => Number.POSITIVE_INFINITY },
+        cdp,
+        backend: {
+          mark: async (label) => {
+            // The window is as wide as a slow mark can make it: first at the start, last at the end.
+            if (!label.includes('-start-')) {
+              await reach('slow end mark');
+              return gateway.push(label) - 1;
+            }
+            const line = gateway.push(label) - 1;
+            await reach('start mark');
+            await reach('slow start mark');
+            return line;
+          },
+          requestsBetween: (from, to) => ({
+            own: reads(gateway.slice(from + 1, to)),
+            foreign: 0,
+          }),
+          linesBetween: (from, to) => gateway.slice(from, to + 1),
+          stop: () => undefined,
+        },
+        dispose: async () => undefined,
+      },
+      step.id,
+      {
+        usable: page.getByLabel('Serverstand'),
+        trigger: async () => {
+          started = true;
+        },
+      },
+    );
+    const { counts } = labObservationSchema.parse(
+      JSON.parse(readFileSync(join(run.directory, 'lab-counts.ndjson'), 'utf8')),
+    );
+    expect(reached, `the recorder reached its ${refreshAt}`).toBe(true);
+    const { requests, routeRenders, echoRenders, backendRequests } = counts;
+    return { requests, routeRenders, echoRenders, backendRequests };
+  } finally {
+    run.remove();
+  }
+}
+
+for (const refreshAt of ['start mark', 'slow start mark'] as const) {
+  test(`a live refresh at the ${refreshAt} of a lab step stays outside the step`, async ({ page }) => {
+    expect(await recordIdleStep(page, refreshAt)).toEqual({
+      requests: 0,
+      routeRenders: 0,
+      echoRenders: 0,
+      backendRequests: 0,
+    });
+  });
+}
+
+for (const refreshAt of ['end engine counts', 'slow end mark'] as const) {
+  test(`a live refresh at the ${refreshAt} of a lab step counts with its request and its gateway read`, async ({
+    page,
+  }) => {
+    expect(await recordIdleStep(page, refreshAt)).toEqual({
+      requests: 1,
+      routeRenders: 0,
+      echoRenders: 1,
+      backendRequests: 1,
+    });
+  });
+}
 
 test('the page measure rejects nested Cards regardless of component boundaries and allows siblings', async ({
   page,

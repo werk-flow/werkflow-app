@@ -55,6 +55,10 @@ export function AdminAccountDeletionNote({ organizationName }: { organizationNam
   );
 }
 
+/** The way of an Admin whose organization can be deleted; the skeleton takes its lines from it. */
+export const ADMIN_DELETES_ORGANIZATION_FIRST =
+  'Lösche zuerst die Organisation. Danach kannst du dein Konto löschen, wenn du in keiner Organisation mehr Mitglied bist.';
+
 export const ACCOUNT_DELETION_BUTTONS = {
   request: 'Löschung anfragen',
   withdraw: 'Anfrage zurückziehen',

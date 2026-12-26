@@ -14,7 +14,6 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { resolveActionContext, type ActionContext } from '@/lib/org/action-context';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
@@ -37,7 +36,7 @@ import { deriveMaintenanceDueTasks } from './maintenance-due-tasks';
 import { deriveOrderExtraTasks } from './extra-tasks';
 import { deriveAccountDeletionTasks } from './account-deletion-tasks';
 import { deriveVisitReportTasks } from './visit-report-tasks';
-import { readManagerAttentionSets } from './manager-sets';
+import { readAttentionFirstSets, type AttentionFirstSets } from './first-sets';
 import { deriveSiteAccessProposalTasks } from './site-access-tasks';
 import {
   deriveCertificationExpiryNotifications,
@@ -49,13 +48,11 @@ import {
   splitSicknessAudiences,
   type SicknessNoticeRow,
 } from './notifications';
-import { readOwnEmployeeRecord, type OwnEmployeeRecordRead } from './own-record';
 import {
   countAttentionItems,
   dedupeAttentionItems,
   isNotificationUnread,
   isWithinNotificationWindow,
-  notificationWindowStartIso,
   resolveSicknessReportFacts,
   resolveVacationDecisionFacts,
   sortNotificationsNewestFirst,
@@ -85,40 +82,15 @@ function resolveDecisionReason(
 
 async function deriveOwnNotifications(
   context: ActionContext,
-  ownRecord: OwnEmployeeRecordRead,
+  decisions: AttentionFirstSets['vacation_decisions'],
+  businessToday: string,
 ): Promise<{ notifications: AttentionNotification[]; failed: boolean }> {
-  const admin = createSupabaseAdminClient();
-
-  const { data: record, error: recordError } = await ownRecord;
-  if (recordError) {
-    logError('Failed to load own employee record', recordError);
-    return { notifications: [], failed: true };
-  }
-  if (!record) return { notifications: [], failed: false };
-
-  const businessToday = getBusinessTodayIso();
-  // Bounded window at the database: only decisions inside the surfaced
-  // 60-day window are loaded (the in-memory check stays authoritative).
-  const windowStart = notificationWindowStartIso(businessToday);
-  const requestsResult = await admin
-    .from('vacation_requests')
-    .select(
-      'id, status, start_date, end_date, day_portion, decided_at, cancelled_at, decision_comment, cancellation_reason',
-    )
-    .eq('organization_id', context.orgId)
-    .eq('employee_record_id', record.id)
-    .in('status', ['approved', 'rejected', 'cancelled'])
-    .or(`decided_at.gte.${windowStart},cancelled_at.gte.${windowStart}`);
-  if (requestsResult.error) {
-    logError('Failed to load decision notifications', requestsResult.error);
-    return { notifications: [], failed: true };
-  }
   // Read markers accumulate forever; only the markers of the windowed decisions are read.
   const readStatesResult = await readNotificationReadVersions(
-    admin,
+    createSupabaseAdminClient(),
     context,
     'vacation_decision',
-    (requestsResult.data ?? []).map((row) => row.id),
+    decisions.map((row) => row.id),
   );
   if (readStatesResult.error) {
     logError('Failed to load decision notifications', readStatesResult.error);
@@ -130,13 +102,14 @@ async function deriveOwnNotifications(
   );
 
   const notifications: AttentionNotification[] = [];
-  for (const row of requestsResult.data ?? []) {
+  for (const row of decisions) {
     const facts = resolveVacationDecisionFacts({
       status: toVacationRequestStatus(row.status),
       decidedAt: row.decided_at,
       cancelledAt: row.cancelled_at,
     });
     if (!facts) continue;
+    // The window bounds the set at the database; this check stays authoritative.
     if (!isWithinNotificationWindow(facts.occurredAt, businessToday)) continue;
     notifications.push({
       sourceType: 'vacation_decision',
@@ -165,7 +138,11 @@ async function deriveOwnNotifications(
 // own-flavored item is listed first and deduplication keeps it.
 async function deriveSicknessNotifications(
   context: ActionContext,
-  ownRecordRead: OwnEmployeeRecordRead,
+  {
+    own_record_id: ownRecordId,
+    sickness_reports: reports,
+  }: Pick<AttentionFirstSets, 'own_record_id' | 'sickness_reports'>,
+  businessToday: string,
 ): Promise<{
   notifications: AttentionNotification[];
   failed: boolean;
@@ -173,44 +150,12 @@ async function deriveSicknessNotifications(
   const admin = createSupabaseAdminClient();
   const isManager = canDoOfficeWork(context.role);
 
-  const { data: ownRecord, error: ownRecordError } = await ownRecordRead;
-  if (ownRecordError) {
-    logError('Failed to load own record for sickness notices', ownRecordError);
-    return { notifications: [], failed: true };
-  }
-  const ownRecordId = ownRecord?.id ?? null;
-  if (!isManager && !ownRecordId) return { notifications: [], failed: false };
-
-  const businessToday = getBusinessTodayIso();
-  // Corrections and cancellations bump updated_at, so one bound covers every
-  // material change inside the surfaced window.
-  const windowStart = notificationWindowStartIso(businessToday);
-  // The 60-day window bounds the read; it is paged so a large organization is never truncated.
-  const readReports = (from: number, to: number) => {
-    const query = admin
-      .from('sickness_reports')
-      .select(
-        'id, employee_record_id, status, start_date, end_date, day_portion, reported_by, cancelled_by, cancelled_at, updated_at',
-      )
-      .eq('organization_id', context.orgId)
-      .gte('updated_at', windowStart);
-    return (!isManager && ownRecordId ? query.eq('employee_record_id', ownRecordId) : query)
-      .order('updated_at', { ascending: false })
-      .order('id')
-      .range(from, to);
-  };
-
-  const reportsResult = await readCompleteRows(readReports, LIST_ROW_CAP);
-  if (reportsResult.error) {
-    logError('Failed to load sickness notifications', reportsResult.error);
-    return { notifications: [], failed: true };
-  }
   // Read markers accumulate forever; only the markers of the windowed reports are read.
   const readStatesResult = await readNotificationReadVersions(
     admin,
     context,
     'sickness_report',
-    (reportsResult.data ?? []).map((row) => row.id),
+    reports.map((row) => row.id),
   );
   if (readStatesResult.error) {
     logError('Failed to load sickness notifications', readStatesResult.error);
@@ -220,12 +165,7 @@ async function deriveSicknessNotifications(
   const readVersionBySourceId = new Map(
     (readStatesResult.data ?? []).map((row) => [row.source_id, row.state_version]),
   );
-  const { ownRows, managerRows } = splitSicknessAudiences(
-    reportsResult.data ?? [],
-    context.userId,
-    isManager,
-    ownRecordId,
-  );
+  const { ownRows, managerRows } = splitSicknessAudiences(reports, context.userId, isManager, ownRecordId);
   const nameByRecordId = await readPersonNames(admin, context.orgId, managerRows);
   if (!nameByRecordId) return { notifications: [], failed: true };
 
@@ -288,6 +228,15 @@ function toSicknessNotification(
   };
 }
 
+/** Every notice the viewer may see, by kind. */
+function deriveNotifications(context: ActionContext, first: AttentionFirstSets, businessDate: string) {
+  return Promise.all([
+    deriveOwnNotifications(context, first.vacation_decisions, businessDate),
+    deriveSicknessNotifications(context, first, businessDate),
+    deriveCertificationExpiryNotifications(context, first, businessDate),
+  ]);
+}
+
 // ============================================
 // Overview and counts
 // ============================================
@@ -307,40 +256,38 @@ type DerivedAttention = {
  */
 async function deriveAttention(context: ActionContext): Promise<DerivedAttention | null> {
   const businessDate = getBusinessTodayIso();
-  const ownRecord = readOwnEmployeeRecord(context);
-  // One read of the open requests, access proposals, overdue jobs, due maintenance, open Nachträge,
-  // reported visits, the caller's KI approvals and the account deletion requests serves eight derivations.
-  const managerSets = readManagerAttentionSets(context);
+  // One read answers what waits for the caller. The derivations below read on only for what does.
+  const first = await readAttentionFirstSets(context, businessDate);
+  if (!first) return null;
   const [taskParts, notificationParts] = await Promise.all([
     Promise.all([
-      deriveApprovalTasks(context),
-      deriveOpenRequestTasks(context, managerSets),
-      deriveFollowUpTasks(context),
-      deriveDispatchAcknowledgementTasks(context, ownRecord),
-      deriveDispatchChallengeTasks(context),
-      deriveParkingReviewTasks(context),
-      deriveWorkArtifactTasks(context),
-      deriveWorkHandoverTasks(context),
-      deriveJoinRequestTasks(context),
-      deriveVisitReplanTasks(context),
-      deriveSiteAccessProposalTasks(context, managerSets),
-      deriveOverdueJobTasks(context, managerSets),
-      deriveMaintenanceDueTasks(context, managerSets, businessDate),
-      deriveOrderExtraTasks(context, managerSets),
-      deriveKiApprovalTasks(context, managerSets),
-      deriveVisitReportTasks(context, managerSets),
-      deriveAccountDeletionTasks(context, managerSets),
+      deriveApprovalTasks(context, first),
+      deriveOpenRequestTasks(context, first),
+      deriveFollowUpTasks(context, first),
+      deriveDispatchAcknowledgementTasks(context, first),
+      deriveDispatchChallengeTasks(context, first),
+      deriveParkingReviewTasks(context, first),
+      deriveWorkArtifactTasks(context, first),
+      deriveWorkHandoverTasks(context, first),
+      deriveJoinRequestTasks(context, first),
+      deriveVisitReplanTasks(context, first),
+      deriveSiteAccessProposalTasks(context, first),
     ]),
-    Promise.all([
-      deriveOwnNotifications(context, ownRecord),
-      deriveSicknessNotifications(context, ownRecord),
-      deriveCertificationExpiryNotifications(context),
-    ]),
+    deriveNotifications(context, first, businessDate),
   ]);
   if (taskParts.some((part) => part.failed) || notificationParts.some((part) => part.failed)) return null;
+  // The sets of these are complete as they are.
+  const readTasks = [
+    ...deriveOverdueJobTasks(first, businessDate),
+    ...deriveMaintenanceDueTasks(first, businessDate),
+    ...deriveOrderExtraTasks(first),
+    ...deriveKiApprovalTasks(context, first),
+    ...deriveVisitReportTasks(first),
+    ...deriveAccountDeletionTasks(context, first),
+  ];
   return {
     businessDate,
-    tasks: dedupeAttentionItems(taskParts.flatMap((part) => part.tasks)),
+    tasks: dedupeAttentionItems([...taskParts.flatMap((part) => part.tasks), ...readTasks]),
     notifications: sortNotificationsNewestFirst(
       dedupeAttentionItems(notificationParts.flatMap((part) => part.notifications)),
     ),
@@ -394,8 +341,8 @@ export type AttentionCountsResult = ActionResult<{ counts: AttentionCounts }>;
 
 /**
  * Unified badge counts. Uses the same derivation as the overview so the badge
- * can never count an item its viewer cannot act on. The expensive loaders all
- * early-return when their pending sets are empty, which is the steady state.
+ * can never count an item its viewer cannot act on. A loader runs only
+ * while its first set is not empty: the steady state is one read.
  */
 export async function getAttentionCounts(): Promise<AttentionCountsResult> {
   try {
@@ -510,21 +457,15 @@ export async function markAllAttentionNotificationsRead(): Promise<MarkNotificat
     // notices per the privacy-matrix audiences), so the per-item validation
     // of the single-item path is redundant here; the database function
     // repeats the audience check under lock.
-    const ownRecord = readOwnEmployeeRecord(context);
-    const [derived, derivedSickness, derivedCertification] = await Promise.all([
-      deriveOwnNotifications(context, ownRecord),
-      deriveSicknessNotifications(context, ownRecord),
-      deriveCertificationExpiryNotifications(context),
-    ]);
-    if (derived.failed || derivedSickness.failed || derivedCertification.failed) {
-      return { success: false, error: 'load_failed' };
-    }
+    const businessDate = getBusinessTodayIso();
+    const first = await readAttentionFirstSets(context, businessDate);
+    if (!first) return { success: false, error: 'load_failed' };
+    const derived = await deriveNotifications(context, first, businessDate);
+    if (derived.some((part) => part.failed)) return { success: false, error: 'load_failed' };
 
-    const unread = dedupeAttentionItems([
-      ...derived.notifications,
-      ...derivedSickness.notifications,
-      ...derivedCertification.notifications,
-    ]).filter((notification) => notification.unread);
+    const unread = dedupeAttentionItems(derived.flatMap((part) => part.notifications)).filter(
+      (notification) => notification.unread,
+    );
     if (unread.length === 0) return { success: true };
 
     // One call stores every marker with its 'marked_read' event (via

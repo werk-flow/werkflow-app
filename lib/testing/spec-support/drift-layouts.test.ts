@@ -12,7 +12,9 @@ import {
   layoutProblems,
   namedComponents,
   needsSelectedCapture,
+  readLayout,
   type Layout,
+  type Nested,
 } from '../drift/layouts';
 import { CONVERTED_SCREENS, SCREEN_TABLE } from '../drift/screen-table';
 
@@ -72,6 +74,30 @@ test('each converted screen has a layout of its own pattern, and only table scre
   expect(strays.map(([id]) => id)).toEqual([]);
 });
 
+test('a page file’s layout is held to the same types as a layout in code', () => {
+  const bulkBarInForm = { pattern: 'form', rows: ['fields'], nested: { fields: BULK_BAR } } as const;
+  const twoLevels: Layout = { ...DIALOG, 375: { rows: ['header', 'body'], nested: { body: bulkBarInForm } } };
+  for (const layout of [LIST, DIALOG, twoLevels, ...Object.values(LAYOUTS)]) {
+    const text = JSON.stringify(layout);
+    expect(JSON.stringify(readLayout(JSON.parse(text)))).toHaveLength(text.length);
+  }
+  const page = { rows: ['header', 'fields', 'actions'] };
+  const form = (narrow: object): object => ({ pattern: 'form', 375: { ...page, ...narrow }, 1280: page });
+  expect(() => readLayout(form({}))).not.toThrow();
+  for (const fault of [
+    { rows: ['results'] },
+    { docked: ['composer'] },
+    { inside: { main: ['fields'] } },
+    { row: [] },
+  ])
+    expect(() => readLayout(form(fault)), JSON.stringify(fault)).toThrow();
+  const nested = {
+    fields: { pattern: 'form', rows: ['fields', 'actions'], detailBeside: ['fields', 'actions'] },
+  };
+  expect(() => readLayout(form({ nested }))).toThrow();
+  expect(() => readLayout({ pattern: 'form', 375: page })).toThrow();
+});
+
 test('every layout keeps its pattern’s order rules', () => {
   const broken = Object.entries(LAYOUTS).flatMap(([id, layout]) =>
     layout ? layoutProblems(layout).map((problem) => `${id}: ${problem}`) : [],
@@ -99,6 +125,53 @@ test('the order rules refuse a list page with its primary out of place', () => {
     '1280 px: primary sits in the header, not in a row of its own',
   );
   expect(layoutProblems(phoneFirst)).toContain('375 px: primary is the last row');
+});
+
+type WideList = NonNullable<Extract<Layout, { pattern: 'list-page' }>[1920]>;
+/** The list page with its preview beside the tabs and the results on a wide screen. */
+const wideList = (wide: Partial<WideList>): Layout => ({
+  ...LIST,
+  1920: { ...LIST[1280], detailBeside: ['tabs', 'results'], ...wide },
+});
+
+test('a preview stands beside consecutive rows and may name its parts', () => {
+  expect(layoutProblems(wideList({}))).toEqual([]);
+  expect(layoutProblems(wideList({ components: { detail: ['section'] } }))).toEqual([]);
+});
+
+test('a preview beside rows is a region of the part and stands nowhere else', () => {
+  const page = { rows: ['header', 'fields', 'actions'] } as const;
+  const wide = { ...page, detailBeside: ['fields', 'actions'] } as const;
+  expect(layoutProblems({ pattern: 'form', 375: page, 1280: page, 1920: wide })).toEqual([
+    '1920 px: detail is no region of form',
+  ]);
+  expect(layoutProblems(wideList({ rows: ['header', 'tabs', 'results', 'detail'] }))).toEqual([
+    '1920 px: detail is named twice',
+  ]);
+  expect(layoutProblems(wideList({ inside: { header: ['primary'], results: ['detail'] } }))).toEqual([
+    '1920 px: detail is named twice',
+  ]);
+});
+
+test('a preview stands beside two or more rows that follow each other', () => {
+  expect(layoutProblems(wideList({ detailBeside: ['tabs', 'figures'] }))).toEqual([
+    '1920 px: detail stands beside figures, which is in no row',
+  ]);
+  expect(layoutProblems(wideList({ detailBeside: ['results'] }))).toEqual([
+    '1920 px: detail stands beside fewer than two rows',
+  ]);
+  const gap = '1920 px: the rows beside detail do not follow each other';
+  expect(layoutProblems(wideList({ detailBeside: ['header', 'results'] }))).toEqual([gap]);
+  expect(layoutProblems(wideList({ detailBeside: ['tabs', 'tools'] }))).toEqual([gap]);
+  expect(layoutProblems(wideList({ detailBeside: ['results', 'tabs'] }))).toEqual([gap]);
+});
+
+test('a nested part shows no preview beside its rows', () => {
+  const form = { pattern: 'form', rows: ['fields', 'actions'] } as const satisfies Nested;
+  // @ts-expect-error Tier 1 probe: the rules for a preview never read a nested part.
+  const withPreview: Nested = { ...form, detailBeside: ['fields', 'actions'] };
+  void withPreview;
+  expect(layoutProblems(wideList({ nested: { results: form } }))).toEqual([]);
 });
 
 test('a nested form shows no header, and a dialog whose form brings the actions shows none of its own', () => {
@@ -171,6 +244,25 @@ test('every part a layout names for a region is a registry part', () => {
     layout ? namedComponents(layout).flatMap((slot) => (slots.has(slot) ? [] : [`${id}: ${slot}`])) : [],
   );
   expect(strays).toEqual([]);
+});
+
+test('the nesting, order and capture rules read a part nested in a nested part', () => {
+  const body = (form: Omit<Extract<Nested, { pattern: 'form' }>, 'pattern'>): Layout => ({
+    ...DIALOG,
+    1280: { rows: ['header', 'body'], nested: { body: { pattern: 'form', ...form } } },
+  });
+  const barInFields = body({ rows: ['fields', 'actions'], nested: { fields: BULK_BAR } });
+  expect(layoutProblems(barInFields)).toEqual([]);
+  expect(needsSelectedCapture(barInFields)).toBe(true);
+  expect(needsSelectedCapture(DIALOG)).toBe(false);
+  expect(layoutProblems(body({ rows: ['fields'], nested: { actions: BULK_BAR } }))).toEqual([
+    '1280 px: bulk-bar is nested in actions, which the layout does not show',
+  ]);
+  const formInFields = { pattern: 'form', rows: ['actions', 'fields'] } as const;
+  expect(layoutProblems(body({ rows: ['fields', 'actions'], nested: { fields: formInFields } }))).toEqual([
+    '1280 px: header, fields, feedback and actions stand in this order',
+    '1280 px: actions is the last row',
+  ]);
 });
 
 test('parts are named only for a region a nested part shows, each once, at any depth', () => {

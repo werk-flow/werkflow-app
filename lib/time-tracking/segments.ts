@@ -24,6 +24,9 @@ export type TimeSegmentFact = TimeActivitySelection & {
   endedAt: string | null;
 };
 
+/** Who does what since when in a segment without an end. */
+export type RunningActivity = { userId: string } & Pick<TimeSegmentFact, 'kind' | 'startedAt'>;
+
 export type TimeSegmentProjectionPoint = {
   segmentId: string;
   sliceIndex: number;
@@ -152,6 +155,13 @@ export function createActivitySelection(
     : { kind, allocationKind: 'unallocated', jobId: null };
 }
 
+/** The same activity without its job. */
+export function withoutJob(activity: TimeActivitySelection): TimeActivitySelection {
+  return activity.allocationKind === 'job'
+    ? { ...activity, allocationKind: 'unallocated', jobId: null }
+    : activity;
+}
+
 export function toTimeActivitySelection(segment: TimeSegmentFact): TimeActivitySelection {
   switch (segment.kind) {
     case 'work':
@@ -190,6 +200,14 @@ export function toTimeActivitySelection(segment: TimeSegmentFact): TimeActivityS
         internalType: segment.internalType,
       };
   }
+}
+
+/**
+ * `now` for a segment that a correction reads: never before the segment has begun to run. In its first
+ * millisecond, or on a server whose clock is behind the database's, it would have no time and count as absent.
+ */
+export function readOnceStarted(startedAt: string, now: Date): Date {
+  return new Date(Math.max(now.getTime(), Date.parse(startedAt) + 1));
 }
 
 export function splitSegmentAtLocalDayBoundaries(

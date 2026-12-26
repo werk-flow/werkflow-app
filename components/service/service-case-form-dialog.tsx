@@ -2,19 +2,10 @@
 
 import type { ReactElement } from 'react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import type { ServiceCaseClientOption, ServiceCaseDetail } from '@/lib/service-cases/types';
 import {
+  serviceCaseForm,
   ServiceCaseClosingFields,
   ServiceCaseIntakeFields,
   ServiceCaseSiteFields,
@@ -57,43 +48,30 @@ export function ServiceCaseFormDialog({
   const isUpdate = Boolean(initial);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent size="2xl">
-        <DialogHeader>
-          <DialogTitle>{initial ? 'Servicefall bearbeiten' : 'Servicefall erfassen'}</DialogTitle>
-          <DialogDescription>
-            Erfasse die technische Nachfrage. Gewährleistung und Berechnung bleiben bis zur späteren Prüfung
-            ausdrücklich vorläufig.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (!isPending) submit();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
-        >
-          <DialogBody>
-            <div className="grid gap-4 py-2 sm:grid-cols-2">
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title={initial ? 'Servicefall bearbeiten' : 'Servicefall erfassen'}
+      description="Erfasse die technische Nachfrage. Gewährleistung und Berechnung bleiben bis zur späteren Prüfung ausdrücklich vorläufig."
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: serviceCaseForm({
+          fields: (
+            <>
               {!initial && <ServiceCaseIntakeFields controller={controller} />}
               <ServiceCaseTriageFields controller={controller} isUpdate={isUpdate} />
               <ServiceCaseSiteFields controller={controller} />
               <ServiceCaseClosingFields controller={controller} isUpdate={isUpdate} />
-            </div>
-            <ErrorText>{controller.error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              Speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            </>
+          ),
+          retryField: initial ? 'service-reason' : 'service-summary',
+          onSubmit: submit,
+          submit: { label: 'Speichern', pending: isPending },
+          error: controller.error,
+        }),
+      }}
+    />
   );
 }

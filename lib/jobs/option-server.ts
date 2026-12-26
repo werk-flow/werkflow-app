@@ -3,7 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database as DatabaseSchema } from '@werkflow/database-types';
 
-import type { ActionFailure } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { logReadErrors } from '@/lib/data/read-request-cache';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -377,29 +377,76 @@ function jobOption(
   };
 }
 
+/**
+ * The jobs the caller may read for the purpose. An employee never reads a
+ * job's description: not as a label, not as a search term that would test
+ * hidden text with yes-or-no answers. The query reads no description; a
+ * manager's labels add it (`descriptionsOfUntitledJobs`).
+ */
+function readableJobs(database: Database, context: AuthContext, input: Request) {
+  const query = database
+    .from('jobs')
+    .select(
+      readsOrganizationJobs(context, input)
+        ? 'id,title,job_number,client_id,project_id,status,job_assignments(user_id)'
+        : 'id,title,job_number,client_id,project_id,status,job_assignments!inner(user_id)',
+    )
+    .eq('organization_id', context.orgId);
+  return readsOrganizationJobs(context, input) ? query : query.eq('job_assignments.user_id', context.userId);
+}
+
+/** The request's selected jobs the caller may name for its purpose. Null when a read fails. */
+async function readSelectedJobs(
+  database: Database,
+  context: AuthContext,
+  input: Request,
+): Promise<JobOptionRow[] | null> {
+  const selected = await readInBatches(input.selectedIds, (ids) =>
+    readableJobs(database, context, input).in('id', [...ids]),
+  );
+  if (selected.error) {
+    logReadErrors('readSelectedJobs: read failed', selected.error);
+    return null;
+  }
+  return selectableJobs(database, context, input, selected.data);
+}
+
+/**
+ * Number and title of the jobs among `jobIds` that a time correction of the
+ * caller's own time may name: what the employee's Verlauf resolves through
+ * `readEntityOptions`, for a caller whose membership is established. No ids
+ * read nothing. The title is never a description, whatever the role.
+ */
+export async function readCorrectionJobs(
+  context: AuthContext,
+  jobIds: readonly string[],
+): Promise<
+  ActionResult<{ jobs: Array<{ id: string; jobNumber: string | null; title: string }> }, 'options_failed'>
+> {
+  if (jobIds.length === 0) return { success: true, jobs: [] };
+  const rows = await readSelectedJobs(createSupabaseAdminClient(), context, {
+    organizationId: context.orgId,
+    kind: 'jobs',
+    purpose: 'time-correction',
+    query: '',
+    offset: 0,
+    selectedIds: [...jobIds],
+  });
+  if (!rows) return { success: false, error: 'options_failed' };
+  return {
+    success: true,
+    jobs: rows.map((row) => ({ id: row.id, jobNumber: row.job_number, title: row.title.trim() })),
+  };
+}
+
 async function loadJobOptions(
   database: Database,
   context: AuthContext,
   input: Request,
   mark: AssignmentMark | null,
 ): Promise<JobOptionResult> {
-  // An employee never reads a job's description: not as a label, not as a
-  // search term that would test hidden text with yes-or-no answers. The page
-  // reads no description; a manager's labels add it below.
-  const base = () => {
-    let query = database
-      .from('jobs')
-      .select(
-        readsOrganizationJobs(context, input)
-          ? 'id,title,job_number,client_id,project_id,status,job_assignments(user_id)'
-          : 'id,title,job_number,client_id,project_id,status,job_assignments!inner(user_id)',
-      )
-      .eq('organization_id', context.orgId);
-    if (!readsOrganizationJobs(context, input)) query = query.eq('job_assignments.user_id', context.userId);
-    return query;
-  };
   const search = filterText(input.query);
-  let query = base();
+  let query = readableJobs(database, context, input);
   // The purpose's eligibility applies before the page boundary.
   if (offersOpenJobsOnly(input)) query = query.neq('status', 'fertig');
   if (input.purpose === 'project-jobs') {
@@ -430,23 +477,19 @@ async function loadJobOptions(
       .order('title')
       .order('id')
       .range(input.offset, input.offset + PAGE_SIZE),
-    readInBatches(input.selectedIds, (ids) => base().in('id', [...ids])),
+    readSelectedJobs(database, context, input),
   ]);
-  if (page.error || selected.error) {
-    logReadErrors('loadJobOptions: read failed', page.error, selected.error);
-    return { success: false, error: 'options_failed' };
-  }
-  const selectable = await selectableJobs(database, context, input, selected.data);
-  if (!selectable) return { success: false, error: 'options_failed' };
+  if (page.error) logReadErrors('loadJobOptions: read failed', page.error);
+  if (page.error || !selected) return { success: false, error: 'options_failed' };
   const descriptions = context.isManagerOrAbove
-    ? await descriptionsOfUntitledJobs(database, context, [...page.data, ...selected.data])
+    ? await descriptionsOfUntitledJobs(database, context, [...page.data, ...selected])
     : new Map<string, string | null>();
   if (!descriptions) return { success: false, error: 'options_failed' };
   const map = (row: JobOptionRow): JobEntityOption => jobOption(row, context, mark, descriptions);
   return {
     success: true,
     options: page.data.slice(0, PAGE_SIZE).map(map),
-    selected: selectable.map(map),
+    selected: selected.map(map),
     hasMore: page.data.length > PAGE_SIZE,
   };
 }

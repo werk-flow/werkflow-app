@@ -7,7 +7,7 @@ import {
   seedApprovedManualInterval,
   seedPendingManualInterval,
 } from '../../golden/support/db/time-tracking';
-import { dismissDialog, pressKey } from '../../golden/support/steps/interaction';
+import { pressKey } from '../../golden/support/steps/interaction';
 import {
   dialogBody,
   selectFromSearchable,
@@ -15,32 +15,34 @@ import {
   visibleText,
 } from '../../golden/support/steps/shared';
 import {
+  calendarTimeCorrectionDialog,
+  fillOwnPastTime,
+  selectFirstTimelineJob,
+  submitCalendarTimeCorrection,
+  TIME_CORRECTION_COPY,
+  timeCorrectionCard,
+  typeIntoTimeGroup,
+} from '../../golden/support/steps/time-corrections';
+import {
   approvePendingTimeEntry,
   breakModeSelect,
-  calendarTimeCorrectionDialog,
   createOwnManualTimeEntry,
-  fillOwnPastTime,
   manualEntryDialog,
   manualEntryHeaderButton,
   openTimeApprovals,
   provisionalTimeSummary,
   refreshTimeHistoryButton,
   saveAutomaticBreakRule,
-  selectFirstTimelineJob,
   selectTimeHistoryStatus,
   setTimeHistoryDay,
-  submitCalendarTimeCorrection,
-  TIME_CORRECTION_COPY,
   TIME_ENTRY_COPY,
   TIME_ENTRY_STATUS_TEXT,
-  timeCorrectionCard,
   TIME_SETTINGS_COPY,
   timeHistoryFilter,
   timeHistoryPanel,
   timeHistoryRows,
   timeHistoryTab,
-  typeIntoTimeGroup,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-entries';
 import { timeEntryDetailsDialog, timeEntryDetailsHeading } from '../../golden/support/steps/calendar';
 import {
   calendarRefreshButton,
@@ -216,10 +218,8 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
     await expect(saveEntry).toHaveAttribute('form', entryFormId);
     // Enter on the save button submits the form it names by its form attribute.
     await pressKey(editDialog, 'Enter', { into: saveEntry });
-    await expect(
-      editDialog.getByRole('button', { name: SHARED_COPY.action.edit, exact: true }),
-    ).toBeVisible();
-    await dismissDialog(editDialog);
+    // The details close once the server has confirmed the save.
+    await expect(editDialog).toHaveCount(0);
     await expect(visibleCalendarTimeBlock(adminPage, /10:00.*11:30/)).toBeVisible();
 
     await visibleCalendarTimeBlock(adminPage, /10:00.*11:30/).click();

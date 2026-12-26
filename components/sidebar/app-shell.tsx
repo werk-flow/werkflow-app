@@ -15,6 +15,11 @@ import { SidebarLink as Link } from './sidebar-link';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 
+// The shell loads before every page. Without these imports, the bundler can cut the loaders in them into a
+// script of their own, one more request on the way to /einstellungen/mitarbeiter and /zeiterfassung
+// (audit:lab:office, lab.admin.settings-open and lab.admin.tasks-open). What they load still waits for its use.
+import '@/components/settings/responsibility-delegation-lazy-dialog';
+import '@/components/zeiterfassung/zeiterfassung-lazy-sections';
 import { Skeleton } from '@/components/ui/skeleton';
 import { logError } from '@/lib/logging';
 import { restoreOfflineShell } from '@/lib/offline/service-worker-caches';
@@ -294,7 +299,10 @@ export function AppShell({
                   <DynamicSidebarContent desktop={false} onNavigate={closeDrawer} onReport={report} />
                 )}
               </MobileDrawer>
-              <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+              {/* Clipped, not hidden: a hidden frame still scrolls when a page's unseen absolute control (a file
+                  input, a select's native twin) reaches below it. Selection bars dock to this frame, so the page
+                  body itself stays unpositioned. */}
+              <div className="relative min-h-0 min-w-0 flex-1 overflow-clip">
                 <PhoneTools />
                 <main
                   ref={mainRef}

@@ -1,11 +1,10 @@
 'use client';
 
-import { useMemo } from 'react';
+import { Marker } from '@/components/ui/marker';
 import { Progress } from '@/components/ui/progress';
 import { useMountedWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { memberLiveDay, type MemberStatus } from '@/lib/time-tracking/member-day';
-import { cn } from '@/lib/utils';
-import { getNoTargetReason, type DailyTarget } from '@/lib/personnel/targets';
+import { getNoTargetReason, getTargetSourceHint, type DailyTarget } from '@/lib/personnel/targets';
 import { HIDDEN_STATUS_HINT, type StatusVisibility } from './member-status-visibility';
 
 interface HoursDisplayProps {
@@ -14,25 +13,41 @@ interface HoursDisplayProps {
   visibility?: StatusVisibility | undefined;
   /** Resolved daily target (P1-04); without it the progress is unknown, never measured against 8h. */
   target?: DailyTarget | undefined;
+  /** The row's pill already says „Ausgeschieden“, so the day does not repeat it. */
+  exitShown?: boolean;
 }
 
-/**
- * Calculate percentage towards the daily goal (capped at 100%)
- */
-function calculatePercentage(totalMinutes: number, goalMinutes: number): number {
-  if (goalMinutes <= 0) return 0;
-  const percentage = (totalMinutes / goalMinutes) * 100;
-  return Math.min(percentage, 100);
+/** What the bar says: the share of today's target, or why there is none to measure against. */
+function dayProgress(
+  workedMinutes: number,
+  target: DailyTarget | undefined,
+  visibility: StatusVisibility,
+  exitShown: boolean,
+): { value: number; text: string; name: string } {
+  if (visibility !== 'visible') {
+    const name =
+      visibility === 'hidden' ? 'Tagesfortschritt nicht sichtbar' : 'Tagesfortschritt nicht geladen';
+    return { value: 0, text: '—', name };
+  }
+  const unmeasured = (reason: string) => ({ value: 0, text: reason, name: `Tagesfortschritt: ${reason}` });
+  // A target the page could not read is unknown, never an invented 8h day.
+  if (!target) return unmeasured('Tagesziel nicht geladen');
+  const noTargetReason = getNoTargetReason(target);
+  if (noTargetReason) {
+    const day = unmeasured(noTargetReason);
+    return exitShown && target.outsideEmployment === 'after_exit' ? { ...day, text: '—' } : day;
+  }
+  const value = Math.min((workedMinutes / target.targetMinutes) * 100, 100);
+  const text = `${Math.round(value)}%`;
+  return { value, text, name: `Tagesfortschritt: ${text}` };
 }
 
-/**
- * Format percentage for display
- */
-function formatPercentage(percentage: number): string {
-  return `${Math.round(percentage)}%`;
-}
-
-export function HoursDisplay({ status, visibility = 'visible', target }: HoursDisplayProps) {
+export function HoursDisplay({
+  status,
+  visibility = 'visible',
+  target,
+  exitShown = false,
+}: HoursDisplayProps) {
   // The server and the hydrating render show the recorded minutes, the tick
   // adds the running ones after mount, split by the day rule as the detail
   // and the week split them (`memberLiveDay`). It ticks for every running
@@ -40,81 +55,26 @@ export function HoursDisplay({ status, visibility = 'visible', target }: HoursDi
   // still counts toward its steps.
   const nowMs = useMountedWallClockTick(60_000, status?.isClockedIn ?? false);
   const { breakdown } = memberLiveDay(status, target?.targetMinutes, nowMs);
-  const totalMinutes = breakdown.workMinutes + breakdown.overtimeMinutes;
-
-  const goalMinutes = target?.targetMinutes ?? 0;
-  // Visible exception, not a silent assumption: mark unconfigured members.
-  const goalHint =
-    target?.source === 'default'
-      ? 'Kein Arbeitszeitmodell hinterlegt – Standardziel 8 Stunden von Montag bis Freitag'
-      : target?.source === 'derived'
-        ? 'Ziel aus den Wochenstunden der Beschäftigung abgeleitet'
-        : undefined;
-  // A target the page could not read is unknown, never an invented 8h day.
-  const noTargetReason = target ? getNoTargetReason(target) : 'Tagesziel nicht geladen';
-
-  const percentage = useMemo(
-    () => calculatePercentage(totalMinutes, goalMinutes),
-    [goalMinutes, totalMinutes],
-  );
-
-  if (visibility !== 'visible') {
-    const hidden = visibility === 'hidden';
-    return (
-      <div className="flex items-center gap-2 min-w-[100px]" title={hidden ? HIDDEN_STATUS_HINT : undefined}>
-        <Progress
-          value={0}
-          label={hidden ? 'Tagesfortschritt nicht sichtbar' : 'Tagesfortschritt nicht geladen'}
-          className="h-2 flex-1"
-        />
-        <span className="text-xs font-medium text-muted-foreground w-8 text-right">—</span>
-      </div>
-    );
-  }
-
-  if (noTargetReason) {
-    return (
-      <div className="flex items-center gap-2 min-w-[100px]" title={noTargetReason}>
-        <Progress value={0} label={`Tagesfortschritt: ${noTargetReason}`} className="h-2 flex-1" />
-        <span className="truncate text-xs font-medium text-muted-foreground">{noTargetReason}</span>
-        {target && <UnconfiguredMarker target={target} />}
-      </div>
-    );
-  }
+  const day = dayProgress(breakdown.workMinutes + breakdown.overtimeMinutes, target, visibility, exitShown);
+  const shownTarget = visibility === 'visible' ? target : undefined;
+  const hint = visibility === 'hidden' ? HIDDEN_STATUS_HINT : shownTarget && getTargetSourceHint(shownTarget);
 
   return (
-    <div className="flex items-center gap-2 min-w-[100px]" title={goalHint}>
-      <Progress
-        value={percentage}
-        label={`Tagesfortschritt: ${formatPercentage(percentage)}`}
-        className="h-2 flex-1"
-        tone={percentage >= 100 ? 'success' : 'progress'}
-      />
-      <span
-        className={cn(
-          'text-xs font-medium tabular-nums w-8 text-right',
-          percentage >= 100 ? 'text-success-text' : 'text-muted-foreground',
-        )}
-      >
-        {formatPercentage(percentage)}
-      </span>
-      {target && <UnconfiguredMarker target={target} />}
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" title={hint ?? undefined}>
+      <div className="flex min-w-0 items-center gap-2">
+        <Progress className="h-1 w-14 shrink-0" tone="info" value={day.value} label={day.name} />
+        {/* A closure day carries the office's own words, which may be one long one. */}
+        <span className="min-w-0 wrap-anywhere tabular-nums">{day.text}</span>
+      </div>
+      {/* On days without a target too (the weekend), so a missing work schedule is
+          never silent. Outside employment no schedule applies. */}
+      {shownTarget?.source === 'default' && !shownTarget.outsideEmployment && (
+        <span role="img" aria-label="Kein Arbeitszeitmodell hinterlegt" className="text-foreground">
+          <Marker name="review" secondary>
+            Standardziel
+          </Marker>
+        </span>
+      )}
     </div>
-  );
-}
-
-/**
- * Marks a member on the labeled default target, on days without a target
- * too (the weekend), so missing configuration is never silent. Outside
- * employment no configuration applies.
- */
-function UnconfiguredMarker({ target }: { target: DailyTarget }) {
-  if (target.source !== 'default' || target.outsideEmployment) return null;
-  return (
-    <span
-      role="img"
-      aria-label="Kein Arbeitszeitmodell hinterlegt"
-      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-warning-mid"
-    />
   );
 }

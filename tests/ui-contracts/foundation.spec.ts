@@ -102,6 +102,22 @@ for (const width of [375, 1280]) {
       await expect(loading).toHaveCSS('height', width === 375 ? '45px' : '39px');
     });
 
+    test('the loading list action keeps the ready button width and padding', async () => {
+      const primary = page
+        .getByRole('region', { name: 'Seitenaufbau' })
+        .locator(
+          '[data-pattern="list-page"]:has([data-pattern-region="filters"]) [data-pattern-region="primary"]:visible',
+        );
+      const measure = (control: Locator) =>
+        control.evaluate((element) => ({
+          width: element.getBoundingClientRect().width,
+          padding: getComputedStyle(element).paddingInline,
+        }));
+      const ready = await measure(primary.locator('button'));
+      expect(ready.width).toBeGreaterThan(0);
+      expect(await measure(primary.locator('[data-slot="skeleton"] > span'))).toEqual(ready);
+    });
+
     test('filter placeholders fit on the same line as the ready controls', async () => {
       const lists = page
         .getByRole('region', { name: 'Seitenaufbau' })
@@ -284,6 +300,50 @@ test('the chat specimen keeps one filled action beside its two proposals', async
   await expectPrimaryActions(page, 'foundation:chat-page', testInfo);
 });
 
+for (const width of [375, 1280])
+  test(`a loading section at ${width} px holds the place of its heading and content`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'section', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Abschnitte',
+    });
+    // One call measures every pair of the fixture: a loading section, then the same one ready.
+    const pairs = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const measure = (section: Element | undefined) => {
+        const title = section?.querySelector('h2');
+        const content = section?.querySelector('[data-pattern-region="content"]');
+        if (!section || !title || !content) throw new Error('A section has no title or no content.');
+        const from = section.getBoundingClientRect();
+        const place = (element: Element) => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return { left: left - from.left, top: top - from.top, width, height };
+        };
+        const words = title.firstElementChild ?? title;
+        const row = section.querySelector('[data-pattern-region="heading"] > div > div');
+        return {
+          place: { title: place(title), content: place(content) },
+          shown: getComputedStyle(words).visibility === 'visible',
+          // The title and the count keep the room they need beside the action.
+          fits: row !== null && row.scrollWidth <= row.clientWidth && title.clientWidth > 0,
+        };
+      };
+      return [...document.querySelectorAll('[data-testid^="section-"]')].map((pair) => ({
+        name: `${pair.getAttribute('data-testid')}: ${pair.querySelector('h2')?.textContent}`,
+        loading: measure(pair.children[0]),
+        ready: measure(pair.children[1]),
+      }));
+    });
+    // Three densities, each with a button, with a note, with a title that wraps on the phone, and crowded.
+    expect(pairs).toHaveLength(12);
+    for (const { name, loading, ready } of pairs) {
+      expect(loading.place, name).toEqual(ready.place);
+      expect([loading.shown, ready.shown], name).toEqual([false, true]);
+      expect([loading.fits, ready.fits], name).toEqual([true, true]);
+    }
+  });
+
 for (const width of [375, 1280, 1920]) {
   test(`chat at ${width} px keeps the composer below the timeline and history in reach`, async ({ page }) => {
     await page.setViewportSize({ width, height: 480 });
@@ -369,13 +429,19 @@ for (const width of [375, 1280, 1920]) {
     const root = main.locator(':scope > [data-pattern="form"]');
     await expect(root).toHaveCount(1);
     await expect(root.getByRole('link', { name: 'Anfragen' })).toHaveAttribute('href', '/anfragen');
+    await expect(root.getByRole('link', { name: 'Anfragen' }).locator('svg')).toHaveCSS(
+      'width',
+      width === 375 ? '22px' : '16px',
+    );
     await expect(root.getByRole('heading', { level: 2 })).toHaveText(['Kontakt', 'Gespräch']);
     const headings = root.getByRole('heading', { level: 2 });
     const dimensions = await headings.evaluateAll((nodes) =>
       nodes.map((node) => {
-        const { fontSize, marginBottom } = getComputedStyle(node);
         const section = node.closest('section');
-        return [fontSize, marginBottom, section && getComputedStyle(section).marginTop];
+        const content = section?.querySelector('[data-pattern-region="content"]');
+        if (!section || !content) throw new Error('A form heading has no section content.');
+        const gap = content.getBoundingClientRect().top - node.getBoundingClientRect().bottom;
+        return [getComputedStyle(node).fontSize, `${gap}px`, getComputedStyle(section).marginTop];
       }),
     );
     expect(dimensions).toEqual([
@@ -393,6 +459,8 @@ for (const width of [375, 1280, 1920]) {
       .getByText('Ergänze die Angaben für das Telefonat.');
     if (width === 375) await expect(description).toBeHidden();
     else await expect(description).toBeVisible();
+    const source = root.getByRole('combobox', { name: 'Eingang über' });
+    await expect(source).toHaveCSS('height', width === 375 ? '44px' : '36px');
     const first = root.getByRole('textbox', { name: 'Name' });
     const second = root.getByRole('textbox', { name: 'Betrieb' });
     const note = root.getByRole('textbox', { name: 'Notiz' });
@@ -424,6 +492,8 @@ for (const width of [375, 1280, 1920]) {
     await note.fill('Rückruf morgen');
     await first.press('Enter');
     await expect(save).toBeDisabled();
+    await expect(source).toBeDisabled();
+    await expect(source).toHaveClass(/\bbg-muted\b/);
     await note.fill('Rückruf morgen vormittags');
     await answerHeldWrite(page, 'lost');
     await expect(root.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeVisible();
@@ -441,6 +511,58 @@ for (const width of [375, 1280, 1920]) {
 }
 
 for (const width of [375, 1280]) {
+  test(`the sign-in form at ${width} px keeps reveal and recovery between the password and submit`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'entry-form', { stylesheet: true, heading: 'Willkommen zurück' });
+    const main = page.getByRole('main');
+    const form = main.locator('form');
+    await expect(form).toHaveAttribute('method', 'post');
+    await expect(form).toHaveCSS('width', width === 375 ? '343px' : '448px');
+    expect(
+      await form
+        .locator(':scope > [data-pattern-region]')
+        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-pattern-region'))),
+    ).toEqual(['fields', 'actions']);
+    await expectPrimaryActions(page, 'foundation:entry-form', testInfo);
+
+    const email = form.getByLabel('E-Mail');
+    const password = form.getByLabel(/^Passwort \*$/);
+    const reveal = form.getByRole('button', { name: 'Passwort anzeigen' });
+    const recovery = form.getByRole('link', { name: 'Passwort vergessen?' });
+    const submit = form.getByRole('button', { name: 'Anmelden' });
+    const control = width === 375 ? '44px' : '36px';
+    await expect(reveal).toHaveCSS('width', control);
+    await expect(reveal).toHaveCSS('height', control);
+    await expect(recovery).toHaveAttribute('href', '/forgot-password');
+    await expect(recovery).toHaveCSS('height', control);
+    await expect(submit).toHaveCSS('height', width === 375 ? '52px' : '36px');
+    await expect(submit).toHaveCSS('width', width === 375 ? '343px' : '448px');
+    const gap = await submit.evaluate((button) => {
+      const fields = button.closest('form')?.querySelector('[data-pattern-region="fields"]');
+      if (!fields) throw new Error('Missing sign-in fields');
+      return button.getBoundingClientRect().top - fields.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBe(24);
+    await email.focus();
+    await page.keyboard.press('Tab');
+    await expect(password).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(reveal).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(password).toHaveAttribute('type', 'text');
+    await page.keyboard.press('Space');
+    await expect(password).toHaveAttribute('type', 'password');
+    await page.keyboard.press('Tab');
+    await expect(recovery).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(submit).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(email).toBeFocused();
+    await expect(form.getByRole('alert')).toHaveCount(2);
+  });
+
   test(`the form at ${width} px shows a notice without actions and keeps Back usable on a failed refresh`, async ({
     page,
   }) => {
@@ -768,6 +890,27 @@ for (const width of [375, 700, 1280]) {
 }
 
 for (const width of [375, 1280]) {
+  test(`at ${width} px the picker icon and taller phone controls apply only at form density`, async ({
+    page,
+  }) => {
+    await openFoundation(page, width);
+    const plain = page.getByLabel('SelectWithCreate');
+    await expect(plain.locator('svg')).toHaveCount(1);
+    await expect(plain).toHaveCSS('padding-left', '12px');
+    await expect(plain).toHaveCSS('height', '36px');
+    await expect(page.getByLabel('DatePicker', { exact: true })).toHaveCSS('height', '36px');
+    await expect(page.getByLabel('TimeInput', { exact: true })).toHaveCSS('height', '36px');
+    await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const height = width === 375 ? '44px' : '36px';
+    await expect(page.getByRole('group', { name: 'Geplantes Datum' })).toHaveCSS('height', height);
+    await expect(page.getByRole('group', { name: 'Geplante Uhrzeit' })).toHaveCSS('height', height);
+    await page.getByRole('button', { name: 'Planung öffnen' }).click();
+    const picker = page.getByRole('combobox', { name: 'Kontakt' });
+    await expect(picker.locator('svg')).toHaveCount(2);
+    await expect(picker).toHaveCSS('padding-left', '10px');
+    await expect(picker).toHaveCSS('height', height);
+  });
+
   test(`at ${width} px the tabbed dialog submits only its available form and keeps focus inside while saving`, async ({
     page,
   }) => {
@@ -819,12 +962,28 @@ for (const width of [375, 1280]) {
     await expect(minus).toHaveCSS('width', width === 375 ? '44px' : '34px');
     await minus.click();
     const duration = body.getByRole('textbox', { name: 'Geschätzte Dauer' });
-    await expect(duration).toHaveValue('15.5');
+    await expect(duration).toHaveValue('15,5');
     await duration.fill('1,5');
     await duration.press('ArrowUp');
     await expect(duration).toHaveValue('2');
     await body.getByRole('button', { name: /erhöhen/ }).click();
-    await expect(duration).toHaveValue('2.5');
+    await expect(duration).toHaveValue('2,5');
+    await duration.clear();
+    await duration.pressSequentially('2,5');
+    await duration.blur();
+    await expect(duration).toHaveValue('2,5');
+    await expect(duration).toHaveAttribute('data-minutes', '150');
+    const frame = duration.locator('..');
+    const frameWidth = await frame.evaluate((node) => node.clientWidth);
+    const edits = (await duration.getAttribute('data-edits')) ?? '';
+    await frame.click({ position: { x: frameWidth - 8, y: 8 } });
+    await expect(duration, 'the free end of the frame leads into the number').toBeFocused();
+    await duration.blur();
+    await expect(duration, 'leaving the field untouched is no edit').toHaveAttribute('data-edits', edits);
+    await frame.click({ position: { x: frameWidth - 8, y: 8 } });
+    await page.keyboard.type('5');
+    await expect(duration).toHaveValue('2,55');
+    await duration.fill('2,5');
 
     const note = dialog.getByRole('tab', { name: 'Notiz' });
     await note.click();
@@ -943,6 +1102,10 @@ test.describe('form dialog examples', () => {
         await body.evaluate((node) => node.scrollTo(0, 0));
         await title.fill('Heizung prüfen');
         await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));
+        expect(
+          await dialog.evaluate((node) => node.scrollHeight - node.clientHeight),
+          'only the fields scroll, never the frame with the title',
+        ).toBe(0);
         await expect(title).toHaveCSS('width', width === 375 ? '343px' : '880px');
         await capture('fields');
         const submit = dialog.getByRole('button', { name: 'Einsatz anlegen' });

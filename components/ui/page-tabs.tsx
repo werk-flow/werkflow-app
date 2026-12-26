@@ -11,6 +11,8 @@ type PageTab<Value extends string> = PageTabLabelProps & { value: Value };
 export type PageTabsProps<Value extends string> = {
   label: string;
   viewSwitch?: boolean;
+  /** Leave a view out of both the strip and its arrow-key order when it lives elsewhere. */
+  omit?: NoInfer<Value>;
   items: readonly PageTab<Value>[];
 } & (
   | { loading: true }
@@ -25,7 +27,8 @@ export type PageTabsProps<Value extends string> = {
 
 /** Filter a list or switch a panel, keeping the active tab and keyboard focus in view. */
 export function PageTabs<Value extends string>(props: PageTabsProps<Value>): ReactElement {
-  const { items, label } = props;
+  const { label, omit } = props;
+  const items = omit === undefined ? props.items : props.items.filter((item) => item.value !== omit);
   if (props.loading) {
     return (
       <div data-pattern="page-tabs" aria-busy="true">

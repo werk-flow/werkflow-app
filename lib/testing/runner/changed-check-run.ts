@@ -1,7 +1,8 @@
 import { runSessionCommand, withTestSession } from '../local-stack/test-session';
+import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { staticGates } from '../selection/test-groups';
 import type { ChangedCheckPlan } from './changed-check';
-import { acquireHeavySlot } from './heavy-slot';
+import { acquireHeavySlot, heavySlotSkip } from './heavy-slot';
 import { withWorkspaceTestLock } from './workspace-test-lock';
 
 type Step = { name: string; command: readonly string[] };
@@ -14,10 +15,14 @@ type Step = { name: string; command: readonly string[] };
  */
 const LOCAL_UNIT_FILES = 300;
 
-/** Every Fast gate runs its registry script. Format and lint receive the changed files. */
+/**
+ * Every Fast gate runs its registry script. Format and lint receive the changed files, and only a
+ * change to the dependency inputs asks for new advisories, as in CI.
+ */
 export function changedCheckSteps(plan: ChangedCheckPlan, bun = process.execPath): Step[] {
   const steps: Step[] = [];
   for (const { id, script } of staticGates()) {
+    if (id === ADVISORY_GROUP_ID && !plan.auditsDependencies) continue;
     const command = [bun, 'run', script];
     if (id === 'static:format') {
       if (!plan.formatted.length) continue;
@@ -35,6 +40,33 @@ export function changedCheckSteps(plan: ChangedCheckPlan, bun = process.execPath
   else if (plan.unitTests.length)
     steps.push({ name: 'unit', command: [bun, 'scripts/run-unit-tests.ts', ...plan.unitTests] });
   return steps;
+}
+
+/**
+ * The steps that take gigabytes: tsc 4.7 to 5.1, eslint 1.5, knip 0.5 and the unit tests 2 to 5. Every
+ * other step takes little.
+ */
+const LARGE_STEPS = /^(?:static:(?:typecheck|lint|unused)|unit)/;
+
+/**
+ * Runs the large steps one after another beside the small ones, and resolves with the outcomes in step
+ * order. On the PC on 2026-12-24 the large steps ran at once without measured room: with the agents they
+ * passed the 9.6 GiB that T3 Code grants all agent work there, and a type check of 67 s took 43 minutes
+ * (werk-flow/werkflow-app#1360).
+ */
+function runInTurns<Outcome>(
+  steps: readonly Step[],
+  run: (step: Step) => Promise<Outcome>,
+): Promise<Outcome[]> {
+  let turn: Promise<unknown> = Promise.resolve();
+  return Promise.all(
+    steps.map((step) => {
+      if (!LARGE_STEPS.test(step.name)) return run(step);
+      const outcome = turn.then(() => run(step));
+      turn = outcome;
+      return outcome;
+    }),
+  );
 }
 
 async function runStep(step: Step, signal: AbortSignal, cwd: string) {
@@ -65,8 +97,19 @@ export function runChangedCheck(steps: readonly Step[], repositoryRoot: string):
       const outcomes = await withWorkspaceTestLock(
         { operation: 'check:changed', repositoryRoot },
         async () => {
-          const isUnit = ({ name }: Step): boolean => name.startsWith('unit');
           const run = (step: Step) => runStep(step, signal, repositoryRoot);
+          // Inside another command's slot nothing tells this run whether that command had measured room.
+          // On the PC on 2026-12-25 it had none, and every step at once stalled the machine for 30 minutes
+          // (werk-flow/werkflow-app#1550).
+          const inTurns = slot ? !slot.measured : heavySlotSkip(process.env) === 'nested';
+          if (inTurns) {
+            slot?.enterUnitPhase();
+            console.info(
+              '[check:changed] No measured room for every step at once, so the large ones run one after another.',
+            );
+            return runInTurns(steps, run);
+          }
+          const isUnit = ({ name }: Step): boolean => name.startsWith('unit');
           const units = Promise.all(steps.filter(isUnit).map(run));
           const gates = await Promise.all(steps.filter((step) => !isUnit(step)).map(run));
           try {

@@ -61,6 +61,12 @@ const groups = [
   ),
   browser('audit:security:account', 'scope', ['*'], ['tests/audit/security/account.spec.ts']),
   browser(
+    'audit:security:caller-identity',
+    'own-test',
+    ['*'],
+    ['tests/audit/security/caller-identity.spec.ts'],
+  ),
+  browser(
     'audit:performance:calendar',
     'release-only',
     ['planning'],
@@ -76,7 +82,7 @@ const groups = [
 ];
 const CRITICAL = ['golden:gg-00', 'golden:p1-21'];
 const VISUAL = 'audit:visual';
-const CHEAP = ['static:docs', 'static:dependencies', 'unit:all', 'ui:contracts', 'sql:p1-21'];
+const CHEAP = ['static:docs', 'unit:all', 'ui:contracts', 'sql:p1-21'];
 function select(
   changedFiles: string[],
   unresolvedGroupIds: string[] = [],
@@ -86,7 +92,7 @@ function select(
 }
 const browserOnly = (ids: string[]): string[] => ids.filter((id) => /^(golden|audit):/.test(id));
 
-test('the cheap gates and the advisory check are always in a change plan', () => {
+test('the cheap gates are always in a change plan, the advisory check only for changed dependency inputs', () => {
   expect(select([])).toEqual(CHEAP);
   // A file of a kind no rule knows selects the visual references: they fail open.
   expect(select(['docs-free/script.ts'])).toEqual([...CHEAP, VISUAL]);
@@ -97,10 +103,9 @@ test('the cheap gates and the advisory check are always in a change plan', () =>
     );
   expect(reason(['bun.lock'])).toEqual({ reason: 'Dependency inputs changed', changedFiles: ['bun.lock'] });
   expect(reason([], ['static:dependencies'])?.reason).toBe('Unresolved result');
-  // Probe: without this row a new advisory surfaced only when the lockfile changed.
-  expect(reason(['app/(app)/kalender/page.tsx'])?.reason).toBe(
-    'Advisory check; a pass stays reusable for 24 hours',
-  );
+  // An advisory published overnight stops no change that did not bring it in.
+  expect(reason(['app/(app)/kalender/page.tsx'])).toBeUndefined();
+  expect(select([], [], 'release')).toContain('static:dependencies');
 });
 
 test('a product file selects the critical journeys and the permission groups that declare its scope', () => {
@@ -153,6 +158,7 @@ test('a group outside the critical set and the permission groups runs only when 
 
 test('the critical journeys, the core table and the visual references are the whole answer for product code no scope owns', () => {
   const account = 'audit:security:account';
+  const caller = 'audit:security:caller-identity';
   const all = [...CRITICAL, VISUAL];
   const expectations: readonly (readonly [string, string[]])[] = [
     // Shared controls and tokens leave the layout sweeps to full runs (decision 0007, amendment 2026-10-29).
@@ -162,13 +168,21 @@ test('the critical journeys, the core table and the visual references are the wh
     ['app/globals.css', all],
     ['fonts/text.woff2', all],
     ['postcss.config.mjs', all],
-    ['patches/@supabase%2Fssr@0.7.0.patch', [...CRITICAL, account, VISUAL]],
+    ['patches/@supabase%2Fssr@0.7.0.patch', [...CRITICAL, account, caller, VISUAL]],
     ['proxy.ts', [...CRITICAL, account, VISUAL]],
     ['lib/auth/actions.ts', [...CRITICAL, account, VISUAL]],
+    ['lib/auth/identity-errors.ts', [...CRITICAL, account, caller, VISUAL]],
+    ['lib/supabase/server.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/supabase/session-guard.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/supabase/admin.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/security/same-origin.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/org/action-context.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/org/page-context.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/field-sync/caller.ts', [...CRITICAL, caller, VISUAL]],
     ['app/(auth)/login/page.tsx', [...CRITICAL, account, VISUAL]],
-    ['lib/data/cached.ts', [...CRITICAL, account, VISUAL]],
-    ['package.json', [...CRITICAL, account, VISUAL]],
-    ['<environment>', [...CRITICAL, account, VISUAL]],
+    ['lib/data/cached.ts', [...CRITICAL, account, caller, VISUAL]],
+    ['package.json', [...CRITICAL, account, caller, VISUAL]],
+    ['<environment>', [...CRITICAL, account, caller, VISUAL]],
     ['hooks/use-live-view.ts', all],
     ['lib/data/background-reads.ts', all],
     ['packages/database-types/database.types.ts', all],
@@ -282,6 +296,16 @@ test('a set file selects the group that loads its directory, also when the chang
   expect(select([closed])).not.toContain('audit:visual');
 });
 
+test('a page file of the drift guard selects a group that reads its layout, a new or deleted one too', () => {
+  const page = 'lib/testing/drift/converted/admin-anlagen.json';
+  const references = browser(VISUAL, 'release-only', ['*'], ['lib/testing/drift/converted.ts']);
+  const input = { mode: 'change', changedFiles: [page], unresolvedGroupIds: [] } as const;
+  expect(groupSelections({ ...input, groups: [references] }).get(VISUAL)).toEqual({
+    reason: 'Test execution dependency changed',
+    changedFiles: [page],
+  });
+});
+
 test('a browser pass counts only when it ran on the current content of the files that selected it', () => {
   const then = { 'lib/calendar/a.ts': '1', 'lib/inventory/b.ts': '1', 'tests/golden/p1-24a.spec.ts': '1' };
   const selection = { reason: 'Declared scope: planning', changedFiles: ['lib/calendar/a.ts'] };
@@ -327,52 +351,125 @@ test('a browser pass counts only when it ran on the current content of the files
   ).toBe(false);
 });
 
+test('a pilot’s pass from before a registry row changed does not count, whatever else selects the pilot', () => {
+  const row = 'lib/testing/selection/dialog-inventory.ts';
+  const pilot = 'golden:p1-24a';
+  for (const [other, reason] of [
+    ['scripts/verify.ts', 'Runner integration pilot'],
+    ['tests/golden/p1-24a.spec.ts', 'Test execution dependency changed'],
+    ['lib/calendar/a.ts', 'Permission test, declared scope: planning'],
+  ] as const) {
+    const selection = groupSelections({
+      groups,
+      mode: 'change',
+      changedFiles: [row, other],
+      rowChanges: [row],
+      unresolvedGroupIds: [],
+    }).get(pilot);
+    expect(selection).toEqual({ reason, changedFiles: [other, row] });
+    const then = { [row]: '1', [other]: '1' };
+    expect(passedSinceSelection({ then, now: then, selection })).toBe(true);
+    expect(passedSinceSelection({ then, now: { ...then, [row]: '2' }, selection })).toBe(false);
+  }
+});
+
+const report = (
+  id: string,
+  scope: 'selected-groups' | 'all-required-groups',
+  results: Record<string, 'passed' | 'failed' | 'blocked'>,
+  selected = Object.keys(results),
+  mergeBase: string | undefined = 'base',
+) => ({
+  id,
+  mergeBase,
+  scope,
+  selected,
+  status:
+    Object.values(results).every((status) => status === 'passed') &&
+    selected.every((group) => group in results)
+      ? ('passed' as const)
+      : ('failed' as const),
+  results: Object.entries(results).map(([groupId, status]) => ({ groupId, status })),
+});
+
 test('the baseline is the latest passing automatic plan, or the explicit run that resolved its last failure', () => {
-  const report = (
-    id: string,
-    scope: 'selected-groups' | 'all-required-groups',
-    results: Record<string, 'passed' | 'failed' | 'blocked'>,
-    selected = Object.keys(results),
-  ) => ({
-    id,
-    scope,
-    selected,
-    status:
-      Object.values(results).every((status) => status === 'passed') &&
-      selected.every((group) => group in results)
-        ? ('passed' as const)
-        : ('failed' as const),
-    results: Object.entries(results).map(([groupId, status]) => ({ groupId, status })),
-  });
   const first = report('first', 'all-required-groups', { a: 'passed', b: 'passed' });
   const failed = report('failed', 'all-required-groups', { a: 'passed', b: 'failed', c: 'blocked' });
-  expect(selectionBaseline([])).toBeUndefined();
-  expect(selectionBaseline([first, failed])?.id).toBe('first');
+  expect(selectionBaseline([], 'base')).toBeUndefined();
+  expect(selectionBaseline([first, failed], 'base')?.id).toBe('first');
   // An explicit pass of one failed group is not yet a verified repair.
-  expect(selectionBaseline([first, failed, report('b', 'selected-groups', { b: 'passed' })])?.id).toBe(
-    'first',
-  );
   expect(
-    selectionBaseline([
-      first,
-      failed,
-      report('b', 'selected-groups', { b: 'passed' }),
-      report('c', 'selected-groups', { c: 'passed' }),
-    ])?.id,
+    selectionBaseline([first, failed, report('b', 'selected-groups', { b: 'passed' })], 'base')?.id,
+  ).toBe('first');
+  expect(
+    selectionBaseline(
+      [
+        first,
+        failed,
+        report('b', 'selected-groups', { b: 'passed' }),
+        report('c', 'selected-groups', { c: 'passed' }),
+      ],
+      'base',
+    )?.id,
   ).toBe('c');
   // The repair-mode run is an automatic plan: its pass is the new baseline.
   expect(
-    selectionBaseline([first, failed, report('repair', 'all-required-groups', { b: 'passed', c: 'passed' })])
-      ?.id,
+    selectionBaseline(
+      [first, failed, report('repair', 'all-required-groups', { b: 'passed', c: 'passed' })],
+      'base',
+    )?.id,
   ).toBe('repair');
   // An explicit run without an open failure never moves the baseline, and an aborted plan leaves its unrecorded groups open.
-  expect(selectionBaseline([first, report('explicit', 'selected-groups', { a: 'passed' })])?.id).toBe(
+  expect(selectionBaseline([first, report('explicit', 'selected-groups', { a: 'passed' })], 'base')?.id).toBe(
     'first',
   );
   const aborted = report('aborted', 'all-required-groups', { a: 'passed' }, ['a', 'b']);
-  expect(selectionBaseline([first, aborted, report('a-again', 'selected-groups', { a: 'passed' })])?.id).toBe(
-    'first',
-  );
+  expect(
+    selectionBaseline([first, aborted, report('a-again', 'selected-groups', { a: 'passed' })], 'base')?.id,
+  ).toBe('first');
+});
+
+test('after a merge of main the change is compared with the new merge base, not with a report from before it', () => {
+  const passed = report('before', 'all-required-groups', { a: 'passed' }, ['a'], 'old');
+  const own = ['lib/inventory/actions.ts'];
+  const fromMain = ['components/kalender/board/board-row.tsx', 'lib/time-tracking/c.ts'];
+  // As verify.ts compares: a baseline from before the merge also counts main's files, the merge base only the branch's.
+  const plan = (history: ReturnType<typeof report>[], mergeBase: string) =>
+    browserOnly(select(selectionBaseline(history, mergeBase) ? [...own, ...fromMain] : own));
+  expect(plan([passed], 'new')).toEqual([...CRITICAL, 'audit:wave-2:p1-13', VISUAL]);
+  // Probe: compared with the report, main's calendar files would select their permission group.
+  expect(plan([passed], 'old')).toContain('golden:p1-24a');
+
+  // On an unchanged base a repair still compares with the last passing plan.
+  const failed = report('failed', 'all-required-groups', { a: 'failed' }, ['a'], 'old');
+  expect(selectionBaseline([passed, failed], 'old')?.id).toBe('before');
+  // An explicit pass on the new base completes no plan of the old one: the rest of that plan never ran here.
+  const explicit = report('explicit', 'selected-groups', { a: 'passed' }, ['a'], 'new');
+  expect(selectionBaseline([passed, failed, explicit], 'new')).toBeUndefined();
+  // A report written before reports named their merge base is no baseline; the merge base is.
+  expect(selectionBaseline([{ ...passed, mergeBase: undefined }], 'new')).toBeUndefined();
+  // Without origin/main no merge base is known: the last passing plan covers more than the edits since HEAD.
+  expect(selectionBaseline([passed], undefined)?.id).toBe('before');
+});
+
+test('on a new merge base an unresolved group runs beside the groups of the change, not instead of them', () => {
+  const request = {
+    mode: 'change' as const,
+    groups,
+    changedFiles: ['lib/calendar/a.ts'],
+    unresolvedGroupIds: ['audit:wave-2:p1-13'],
+  };
+  expect(browserOnly([...groupSelections({ ...request, newBase: true }).keys()])).toEqual([
+    ...CRITICAL,
+    'golden:p1-24a',
+    'audit:wave-3:p1-24a',
+    'audit:wave-2:p1-13',
+    VISUAL,
+  ]);
+  expect(browserOnly([...groupSelections({ ...request, newBase: false }).keys()])).toEqual([
+    'audit:wave-2:p1-13',
+    VISUAL,
+  ]);
 });
 
 test('the plan names a wall-clock group whose scope owns a changed product file, without selecting it', () => {
@@ -414,7 +511,7 @@ test('a release-only group other than the visual references runs in a change pla
   ]);
 });
 
-test('every product, migration or dependency change runs both lab groups; a docs or test change runs them only for their own test code', () => {
+test('every product, migration or dependency change runs both lab groups; a docs or test change runs them only for their own test code and gate', () => {
   const labs = [
     browser('audit:lab:office', 'product', ['work', 'planning'], ['tests/audit/lab/office.spec.ts']),
     browser(
@@ -455,6 +552,13 @@ test('every product, migration or dependency change runs both lab groups; a docs
   expect(plan(['bun.lock'])).toEqual(
     both('Lab counts: Dependencies or backend environment changed', 'bun.lock'),
   );
+  // The gate and its references judge both groups, whichever one imports the file.
+  for (const file of [
+    'lib/testing/lab-counts.ts',
+    'lib/testing/lab-count-references.json',
+    'lib/testing/lab-steps.ts',
+  ])
+    expect([file, plan([file])]).toEqual([file, both('Lab counts: their gate changed', file)]);
   // Docs, other groups' tests, shared test support and the runner select no lab group.
   for (const file of [
     'docs/technical/performance.md',
@@ -464,6 +568,7 @@ test('every product, migration or dependency change runs both lab groups; a docs
     'supabase/tests/p1_21_time.sql',
     'lib/inventory/stock.test.ts',
     'lib/testing/runner/run-policy.ts',
+    'lib/testing/lab-counts.test.ts',
   ])
     expect([file, plan([file])]).toEqual([file, []]);
   // A shared fixture the runner owns still selects the lab group that imports it.

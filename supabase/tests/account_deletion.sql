@@ -1,10 +1,10 @@
 -- Account deletion requests (migration
--- 20271222120012_request_the_deletion_of_an_account.sql): only the service
+-- 20271222120030_request_the_deletion_of_an_account.sql): only the service
 -- role writes, no client role reads who asked or when, only the Admin's client
 -- sees that a request exists, one request per member, and it ends with the
--- membership. read_office_attention_sets returns the waiting requests without
--- those whose access has ended. The last block walks the way the page shows an
--- Admin: the organization goes, then their own login.
+-- access or the membership. read_office_attention_sets returns the waiting
+-- requests. The last block walks the way the page shows an Admin: the
+-- organization goes, then their own login.
 -- Runs inside one transaction against the local stack and rolls back.
 begin;
 
@@ -101,7 +101,10 @@ begin
     ('a foreign Admin', '72500000-0000-4000-8000-000000000004', 0)
   ) expected (label, user_id, visible) loop
     perform set_config('request.jwt.claim.sub', reader.user_id, true);
-    if (select count(id) from public.account_deletion_requests) is distinct from reader.visible then
+    if (
+      select count(id) from public.account_deletion_requests
+      where organization_id in ('72500000-0000-4000-8000-000000000010', '72500000-0000-4000-8000-000000000011')
+    ) is distinct from reader.visible then
       raise exception '% does not see exactly % requests', reader.label, reader.visible;
     end if;
   end loop;
@@ -128,24 +131,103 @@ begin
 end;
 $$;
 
--- An end that was scheduled earlier writes no row when its day comes; the read decides.
-insert into public.personnel_access_lifecycles (
-  organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
-)
-select organization_id, id, 'active', now() - interval '1 day', 'ended', now() - interval '1 minute'
-from public.employee_records
-where organization_id = '72500000-0000-4000-8000-000000000010'
-  and user_id = '72500000-0000-4000-8000-000000000003';
+-- The migration replaces read_office_attention_sets. attention_pending_sets.sql checks the three plan settings
+-- of every version; this is the fourth setting a rewrite has to carry on.
 do $$
 begin
-  if pg_temp.waiting('72500000-0000-4000-8000-000000000010') is distinct from 'Bea' then
-    raise exception 'a request whose access has ended still waits: %',
-      pg_temp.waiting('72500000-0000-4000-8000-000000000010');
-  end if;
+  if (
+    select proconfig @> array['search_path=""'] from pg_proc
+    where oid = 'public.read_office_attention_sets(uuid, uuid, integer)'::regprocedure
+  ) is distinct from true then raise exception 'read_office_attention_sets lost its empty search_path'; end if;
 end;
 $$;
 
--- The request ends with the membership.
+-- A request is deleted when the access ends, so a reactivation brings none back. A suspension keeps it, and so
+-- does the end in another organization.
+create function pg_temp.asked(p_organization_id uuid, p_user_id uuid) returns boolean
+language sql as $$
+  select exists (
+    select 1 from public.account_deletion_requests
+    where organization_id = p_organization_id and user_id = p_user_id
+  )
+$$;
+insert into public.organization_members (organization_id, user_id, role) values
+('72500000-0000-4000-8000-000000000011', '72500000-0000-4000-8000-000000000003', 'employee');
+insert into public.account_deletion_requests (organization_id, user_id) values
+('72500000-0000-4000-8000-000000000011', '72500000-0000-4000-8000-000000000003');
+do $$
+declare
+  org constant uuid := '72500000-0000-4000-8000-000000000010';
+  other_org constant uuid := '72500000-0000-4000-8000-000000000011';
+  owner_id constant uuid := '72500000-0000-4000-8000-000000000001';
+  buero constant uuid := '72500000-0000-4000-8000-000000000002';
+  employee constant uuid := '72500000-0000-4000-8000-000000000003';
+  buero_record constant uuid := (
+    select id from public.employee_records where organization_id = org and user_id = buero);
+  employee_record constant uuid := (
+    select id from public.employee_records where organization_id = org and user_id = employee);
+begin
+  perform public.set_personnel_access_transition(owner_id, org, employee_record, 0, 'end_access',
+    clock_timestamp(), 'Austritt', gen_random_uuid(), repeat('a', 64));
+  if pg_temp.asked(org, employee) is distinct from false then
+    raise exception 'a request outlived the ended access';
+  end if;
+  if pg_temp.waiting(org) is distinct from 'Bea' then
+    raise exception 'after an ended access % wait', pg_temp.waiting(org);
+  end if;
+  -- Stands for a request sent at the same moment as the end that committed just after it.
+  insert into public.account_deletion_requests (organization_id, user_id) values (org, employee);
+  perform public.set_personnel_access_transition(owner_id, org, employee_record, 1, 'reactivate',
+    clock_timestamp(), 'Rückkehr', gen_random_uuid(), repeat('b', 64));
+  if pg_temp.asked(org, employee) is distinct from false then
+    raise exception 'a reactivation kept a request that came just after the end';
+  end if;
+  if pg_temp.asked(other_org, employee) is distinct from true then
+    raise exception 'an ended access deleted the request in another organization';
+  end if;
+
+  perform public.set_personnel_access_transition(owner_id, org, buero_record, 0, 'suspend_now',
+    clock_timestamp(), 'Pause', gen_random_uuid(), repeat('c', 64));
+  perform public.set_personnel_access_transition(owner_id, org, buero_record, 1, 'reactivate',
+    clock_timestamp(), 'Rückkehr', gen_random_uuid(), repeat('d', 64));
+  if pg_temp.asked(org, buero) is distinct from true then
+    raise exception 'a suspension deleted the request';
+  end if;
+
+  -- An end planned for a day that has come: nothing is written on that day, so the row is still there and the
+  -- read decides. The function refuses a new planned end, so the test writes it. The reactivation first writes the
+  -- due end, and the request goes.
+  update public.personnel_access_lifecycles
+  set scheduled_state = 'ended', scheduled_for = now() - interval '1 minute' where employee_record_id = buero_record;
+  if pg_temp.asked(org, buero) is distinct from true then
+    raise exception 'the planned end deleted the request before it was written';
+  end if;
+  if pg_temp.waiting(org) is distinct from '' then
+    raise exception 'a request whose access has ended still waits: %', pg_temp.waiting(org);
+  end if;
+  perform public.set_personnel_access_transition(owner_id, org, buero_record, 2, 'reactivate',
+    clock_timestamp(), 'Rückkehr', gen_random_uuid(), repeat('e', 64));
+  if pg_temp.asked(org, buero) is distinct from false then
+    raise exception 'a reactivation after a due planned end kept the old request';
+  end if;
+end;
+$$;
+-- Deleting a login clears updated_by as supabase_auth_admin, which reads no personnel record. The test role cannot
+-- become that role, so this holds the setting instead of the deletion.
+do $$ begin
+  if (
+    select prosecdef from pg_proc where oid = 'app_private.settle_account_deletion_request()'::regprocedure
+  ) is distinct from true then raise exception 'settle_account_deletion_request does not run as its owner'; end if;
+  if has_function_privilege('service_role', 'app_private.settle_account_deletion_request()', 'execute')
+    or has_function_privilege('authenticated', 'app_private.settle_account_deletion_request()', 'execute')
+    or has_function_privilege('anon', 'app_private.settle_account_deletion_request()', 'execute')
+  then raise exception 'settle_account_deletion_request is executable'; end if;
+end $$;
+
+-- Both ask again. The request ends with the membership.
+insert into public.account_deletion_requests (organization_id, user_id) values
+('72500000-0000-4000-8000-000000000010', '72500000-0000-4000-8000-000000000002'),
+('72500000-0000-4000-8000-000000000010', '72500000-0000-4000-8000-000000000003');
 delete from public.organization_members
 where organization_id = '72500000-0000-4000-8000-000000000010'
   and user_id = '72500000-0000-4000-8000-000000000002';

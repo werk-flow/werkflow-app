@@ -35,11 +35,7 @@ const PAIRS = [
     'components/angebote/offers-skeleton.tsx',
     'components/shared/searchable-list-skeleton.tsx',
   ],
-  [
-    'components/rechnungen/invoices-list.tsx',
-    'components/rechnungen/invoices-skeleton.tsx',
-    'components/shared/searchable-list-skeleton.tsx',
-  ],
+  ['components/rechnungen/invoices-list.tsx', 'components/rechnungen/invoices-columns.tsx'],
   ['components/anfragen/anfragen-content.tsx'],
   [
     'components/auftraege/list/unified-auftraege-table.tsx',
@@ -52,7 +48,10 @@ const PAIRS = [
     'components/dokumente/document-library-table-rows.tsx',
     'components/dokumente/document-library-mobile-list.tsx',
   ],
-  ['components/dokumente/document-work-context-view.tsx'],
+  [
+    'components/dokumente/document-work-context-view.tsx',
+    'components/dokumente/document-work-context-row-parts.tsx',
+  ],
   [
     'components/inventar/inventory-item-table.tsx',
     'components/inventar/inventory-movements-view.tsx',
@@ -62,6 +61,7 @@ const PAIRS = [
   ['components/inventar/order-detail-view.tsx', 'components/loading-states/purchase-order-page-skeleton.tsx'],
   ['components/kunden/clients-table.tsx', 'components/kunden/clients-table-frame.tsx'],
   ['components/mitarbeiter/members-table.tsx', 'components/mitarbeiter/members-table-columns.tsx'],
+  ['components/mitarbeiter/own-qualification-rows.tsx'],
   [
     'components/problem-reports/own-problem-report-list.tsx',
     'components/problem-reports/own-problem-report-columns.tsx',
@@ -83,6 +83,9 @@ const PAIRS = [
 // This tab renders the page's personnel payload synchronously. The route's
 // initial member tab owns its skeleton; personnel rows still require cards.
 const SYNCHRONOUS_TABLES = [
+  // The frame of both row lists on the Wartung page. Their rows open nothing on click, and each
+  // list's skeleton fills the same frame from the same columns.
+  'components/service/maintenance-rows.tsx',
   'components/mitarbeiter/personnel-records-section.tsx',
   // Renders from the members page payload; its unused skeleton was removed on 2026-09-14.
   'components/mitarbeiter/invitations-table.tsx',
@@ -121,6 +124,8 @@ function interaction(node: Opening): string {
   const source = expression.getText();
   // A committed row is interactive; a temporary optimistic ID cannot open.
   if (source === '!isPending') return 'true';
+  // A library row at rest selects; only a running drag that dims or targets it takes that away.
+  if (source === "drag ? undefined : 'select'") return 'select';
   if (source === 'true' || source === 'false') return source;
   throw new Error(`Unproven row interaction expression: ${source}`);
 }
@@ -197,6 +202,36 @@ function desktopOnly(node: ts.Node): boolean {
     if (/\bhidden\b/.test(classes) && /\bmd:(block|table|flex|grid)\b/.test(classes)) return true;
   }
   return false;
+}
+
+const classList = (node: ts.JsxElement): string[] => {
+  const value = attribute(node.openingElement, 'className')?.initializer;
+  return value && ts.isStringLiteral(value) ? value.text.split(/\s+/) : [];
+};
+
+/**
+ * The lists on the Wartung page swap at their own width: beside the sidebar a tablet has no room for a
+ * table with action buttons. Exactly two children of `@container/maintenance` trade places at 48rem, the
+ * width of `md`: the stacked rows show below it, the table from it on, never both and never neither.
+ */
+function swapsWithStackedRows(table: ts.Node): boolean {
+  let frame = table.parent;
+  while (frame && !(ts.isJsxElement(frame) && classList(frame).includes('hidden'))) frame = frame.parent;
+  if (!frame || !ts.isJsxElement(frame) || !ts.isJsxElement(frame.parent)) return false;
+  const container = frame.parent;
+  const children = container.children.filter(
+    (child) => !(ts.isJsxText(child) && child.containsOnlyTriviaWhiteSpaces),
+  );
+  const [stacked, shown] = children;
+  if (children.length !== 2 || shown !== frame || !stacked || !ts.isJsxElement(stacked)) return false;
+  // A class that sets `display` or `visibility` by itself, or at another width, breaks the swap.
+  const visibility = (node: ts.JsxElement) =>
+    classList(node).filter((name) => /(^|:)(hidden|invisible|block|flex|grid|table|contents)$/.test(name));
+  return (
+    classList(container).includes('@container/maintenance') &&
+    visibility(stacked).join(' ') === '@3xl/maintenance:hidden' &&
+    visibility(frame).join(' ') === 'hidden @3xl/maintenance:block'
+  );
 }
 
 describe('row interaction and mobile-table contracts', () => {
@@ -312,7 +347,7 @@ describe('row interaction and mobile-table contracts', () => {
       function visit(node: ts.Node): void {
         if (isOpening(node) && tableNames.has(node.tagName.getText())) {
           if (!accounted.has(file)) unaccounted.push(file);
-          if (!desktopOnly(node)) mobileTables.push(file);
+          if (!desktopOnly(node) && !swapsWithStackedRows(node)) mobileTables.push(file);
         }
         ts.forEachChild(node, visit);
       }
@@ -320,5 +355,42 @@ describe('row interaction and mobile-table contracts', () => {
     }
     expect([...new Set(unaccounted)]).toEqual([]);
     expect([...new Set(mobileTables)]).toEqual([]);
+  });
+
+  test('a table that swaps at its container needs stacked rows that leave at the same width', () => {
+    const swaps = (container: string, stacked: string, table: string): boolean => {
+      const source = `<div className="${container}">
+        <div className="${stacked}">{rows}</div>
+        <div className="${table}"><Table /></div>
+      </div>`;
+      const syntax = ts.createSourceFile(
+        'probe.tsx',
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX,
+      );
+      let result: boolean | undefined;
+      const visit = (node: ts.Node): void => {
+        if (isOpening(node) && node.tagName.getText() === 'Table') result = swapsWithStackedRows(node);
+        ts.forEachChild(node, visit);
+      };
+      visit(syntax);
+      if (result === undefined) throw new Error('The probe holds no table.');
+      return result;
+    };
+    const container = '@container/maintenance';
+    const stacked = 'divide-y @3xl/maintenance:hidden';
+    const table = 'hidden @3xl/maintenance:block';
+    expect(swaps(container, stacked, table)).toBe(true);
+    // Both show between the two widths, or neither does.
+    expect(swaps(container, stacked, 'hidden @2xl/maintenance:block')).toBe(false);
+    expect(swaps(container, 'divide-y @2xl/maintenance:hidden', table)).toBe(false);
+    // Both show from the width on, no row shows below it, or the table never shows.
+    expect(swaps(container, 'divide-y', table)).toBe(false);
+    expect(swaps(container, 'hidden @3xl/maintenance:hidden', table)).toBe(false);
+    expect(swaps(container, stacked, 'hidden')).toBe(false);
+    // Without its container the width never applies.
+    expect(swaps('space-y-3', stacked, table)).toBe(false);
   });
 });

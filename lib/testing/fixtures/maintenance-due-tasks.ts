@@ -1,16 +1,17 @@
 // The office's „Fällige Wartungen“ tasks through the real caller resolution,
 // the real set reader and the real derivation, over a stand-in of
-// read_office_attention_sets that answers per organization. Admin and Büro of
+// read_attention_first_sets that answers per organization. Admin and Büro of
 // organization A get A's open due items that are überfällig or due within 14
 // days, earliest first; a foreign cookie still reads only the caller's
 // organization; organization B's office sees only B's item; a field worker
-// gets no task and reaches no service-role client; an overflowing set fails
+// gets no task and asks for no office set; an overflowing set fails
 // the derivation instead of a shortened list.
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
-import type { DueMaintenanceRow } from '@/lib/attention/maintenance-due-tasks';
+import type { AttentionFirstSets } from '@/lib/attention/first-sets';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
+import { emptyAttentionSets } from './attention-first-sets';
 
 // Thu 26.11.2026, 10:00 Berlin.
 setSystemTime(new Date('2026-11-26T09:00:00.000Z'));
@@ -21,6 +22,7 @@ const lastLeadDayId = '87000000-0000-4000-8000-000000000003';
 const beyondLeadId = '87000000-0000-4000-8000-000000000004';
 const foreignId = '87000000-0000-4000-8000-000000000005';
 
+type DueMaintenanceRow = NonNullable<AttentionFirstSets['office']>['configured_due_maintenance'][number];
 const due = (id: string, dueDate: string, overrides: Partial<DueMaintenanceRow> = {}): DueMaintenanceRow => ({
   id,
   due_date: dueDate,
@@ -48,36 +50,32 @@ let lookaheadDays = 14;
 let legacyOverflow = false;
 const world = installActionWorld({});
 world.rpc = ({ name, args }) => {
-  assert.equal(name, 'read_office_attention_sets');
+  assert.equal(name, 'read_attention_first_sets');
   const organizationId = String(args.p_organization_id);
+  if (args.p_is_office !== true) return { data: emptyAttentionSets(false), error: null };
   return {
     data: {
+      ...emptyAttentionSets(true),
       maintenance_lookahead_days: organizationId === ORGANIZATION_A ? lookaheadDays : 14,
-      requests: [],
-      access_proposals: [],
-      overdue_jobs: [],
       due_maintenance: legacyOverflow
         ? Array.from({ length: LIST_ROW_CAP + 1 }, () => due(overdueId, '2026-11-02'))
         : [],
       configured_due_maintenance: setsByOrganization.get(organizationId) ?? [],
-      order_extras: [],
-      ai_approvals: [],
-      ai_memory_proposals: [],
-      account_deletion_requests: [],
-      visit_reports: [],
     },
     error: null,
   };
 };
 
 const { resolveActionContext } = await import('@/lib/org/action-context');
-const { readManagerAttentionSets } = await import('@/lib/attention/manager-sets');
+const { readAttentionFirstSets } = await import('@/lib/attention/first-sets');
 const { deriveMaintenanceDueTasks } = await import('@/lib/attention/maintenance-due-tasks');
 
 async function derivedForCaller() {
   const auth = await resolveActionContext();
   assert.ok(auth.success, JSON.stringify(auth));
-  return deriveMaintenanceDueTasks(auth.context, readManagerAttentionSets(auth.context), '2026-11-26');
+  const first = await readAttentionFirstSets(auth.context, '2026-11-26');
+  if (!first) return { tasks: [], failed: true };
+  return { tasks: deriveMaintenanceDueTasks(first, '2026-11-26'), failed: false };
 }
 
 async function tasksOfCaller() {
@@ -147,13 +145,15 @@ assert.deepEqual(
   [foreignId],
 );
 
-// A field worker plans no maintenance: no task, no set read and no service-role client.
+// A field worker plans no maintenance: no task, and their read asks for no office set.
 signInAs(world, 'employee');
 world.rpcCalls = [];
-const requestsBefore = world.adminClientRequests;
 assert.deepEqual(await tasksOfCaller(), []);
-assert.deepEqual(world.rpcCalls, [], 'a field worker reads no office set');
-assert.equal(world.adminClientRequests, requestsBefore, 'a field worker reaches no service-role client');
+assert.deepEqual(
+  world.rpcCalls.map((call) => call.args.p_is_office),
+  [false],
+  'a field worker reads no office set',
+);
 
 // An unused legacy array may overflow without failing the configured window.
 signInAs(world, 'buero');

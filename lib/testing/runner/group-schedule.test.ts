@@ -59,6 +59,8 @@ test('locally the wait logs its reason and resume time, and the run signal cance
   const lines: string[] = [];
   const controller = new AbortController();
   const waiting = holdOutsideMidnightWindow({
+    localStack: undefined,
+    launch: async () => undefined,
     groupId: 'audit:wave-1:a3',
     ci: false,
     signal: controller.signal,
@@ -72,6 +74,8 @@ test('locally the wait logs its reason and resume time, and the run signal cance
   ]);
   expect(
     await holdOutsideMidnightWindow({
+      localStack: undefined,
+      launch: async () => undefined,
       groupId: 'golden:gg-00',
       ci: false,
       signal: AbortSignal.abort(),
@@ -86,6 +90,8 @@ test('in CI a group inside the window is blocked at once as a harness result, an
   const hold = (instant: number): Promise<string | undefined> =>
     // A live signal: a CI hold that slept would never settle within the test.
     holdOutsideMidnightWindow({
+      localStack: undefined,
+      launch: async () => undefined,
       groupId: 'audit:visual:acceptance:sets',
       ci: true,
       signal: new AbortController().signal,
@@ -184,25 +190,81 @@ test('a midnight proof holds for the asked minutes and never on a branch that sh
     expect(() => proof(minutes)).toThrow('A midnight proof holds 1 to 105 minutes.');
 });
 
-test('independent groups overlap within two slots; freshness and database gates remain exclusive', async () => {
-  let active = 0;
-  let maximum = 0;
+test('a single worker keeps plan order across exclusive groups and duration differences', async () => {
   const visits: string[] = [];
   await runGroupSchedule({
     entries: ['static', 'audit-a', 'audit-b', 'freshness', 'audit-c', 'sql'],
-    jobs: 2,
+    jobs: 1,
     canOverlap: (entry) => entry.startsWith('audit'),
+    seconds: (entry) => (entry === 'audit-c' ? 100 : 1),
     run: async (entry) => {
-      active++;
-      maximum = Math.max(maximum, active);
-      if (!entry.startsWith('audit')) expect(active).toBe(1);
       visits.push(entry);
-      await Promise.resolve();
-      active--;
+    },
+  });
+  expect(visits).toEqual(['static', 'audit-a', 'audit-b', 'freshness', 'audit-c', 'sql']);
+});
+
+test('workers take the longest eligible group across exclusive entries and leave each exclusive group alone', async () => {
+  const starts: string[] = [];
+  const active = new Set<string>();
+  let maximum = 0;
+  const exclusive = new Set(['freshness', 'sql']);
+  await runGroupSchedule({
+    entries: ['short', 'freshness', 'ki-second', 'sql', 'long', 'ki-first'],
+    jobs: 2,
+    seconds: (entry) => ['short', 'long', 'ki-second', 'ki-first'].indexOf(entry),
+    sharedFixtures: (entry) => (entry.startsWith('ki') ? ['ki'] : []),
+    canOverlap: (entry) => !exclusive.has(entry),
+    run: async (entry) => {
+      starts.push(entry);
+      active.add(entry);
+      maximum = Math.max(maximum, active.size);
+      if (exclusive.has(entry)) expect(active.size).toBe(1);
+      if (entry === 'ki-second') expect(active.has('ki-first')).toBe(false);
+      if (entry === 'long' || entry === 'short') expect(active.has('ki-first')).toBe(true);
+      if (entry === 'ki-first') await new Promise((done) => setImmediate(done));
+      else await Promise.resolve();
+      active.delete(entry);
     },
   });
   expect(maximum).toBe(2);
-  expect(visits).toEqual(['static', 'audit-a', 'audit-b', 'freshness', 'audit-c', 'sql']);
+  expect(starts).toEqual(['ki-first', 'long', 'short', 'ki-second', 'freshness', 'sql']);
+});
+
+test('KI and support can run together but a visual group needs both fixtures free', async () => {
+  const events: string[] = [];
+  await runGroupSchedule({
+    entries: ['ki', 'visual', 'support'],
+    jobs: 3,
+    canOverlap: () => true,
+    sharedFixtures: (entry) => (entry === 'visual' ? ['ki', 'support'] : [entry]),
+    run: async (entry) => {
+      events.push(entry);
+      if (entry === 'support') await new Promise((done) => setImmediate(done));
+      else await Promise.resolve();
+      events.push(entry + ' done');
+    },
+  });
+  expect(events).toEqual(['ki', 'support', 'ki done', 'support done', 'visual', 'visual done']);
+});
+
+test('releasing the company fixtures starts standalone and E5 together on idle workers', async () => {
+  const events: string[] = [];
+  await runGroupSchedule({
+    entries: ['company', 'standalone', 'e5'],
+    jobs: 4,
+    canOverlap: () => true,
+    sharedFixtures: (entry) => {
+      if (entry === 'company') return ['ki', 'support'];
+      return [entry === 'standalone' ? 'support' : 'ki'];
+    },
+    run: async (entry) => {
+      events.push(entry);
+      await Promise.resolve();
+      events.push(entry + ' done');
+    },
+  });
+  expect(events).toEqual(['company', 'company done', 'standalone', 'e5', 'standalone done', 'e5 done']);
 });
 
 test('workers are bounded below by one and above by the requested count', async () => {

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Icon } from '@/components/ui/icon';
+import { Icon, type SymbolName } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 
 /** A row that leads to another screen. It spans the screen, so the whole width takes the tap. */
@@ -13,6 +13,62 @@ export function ListRow({ label, onPress }: { label: string; onPress: () => void
           </Text>
         </View>
         <Icon symbol="chevron-right" size={20} role="primary-text" />
+      </View>
+    </Pressable>
+  );
+}
+
+/** One of several to choose from. The chosen one has a check mark, which a screen reader hears as selected. */
+export function ChoiceRow({
+  label,
+  selected,
+  busy,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  /** A choice runs: dimmed, and no second tap counts. */
+  busy: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected, busy, disabled: busy }}
+      disabled={busy}
+      onPress={onPress}
+      className={`active:bg-muted ${busy ? 'opacity-50' : ''}`}
+    >
+      <View className="border-b border-border" style={styles.row}>
+        <View style={styles.label}>
+          <Text weight={selected ? 'semibold' : 'regular'}>{label}</Text>
+        </View>
+        {selected && <Icon symbol="check" size={20} role="primary-text" />}
+      </View>
+    </Pressable>
+  );
+}
+
+/** A row that ends something, such as the session: its symbol and its words in red, and no way onward. */
+export function DangerRow({
+  label,
+  symbol,
+  onPress,
+}: {
+  label: string;
+  symbol: SymbolName;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} className="active:bg-muted">
+      <View className="border-b border-border" style={styles.row}>
+        <Icon symbol={symbol} size={20} role="destructive" />
+        <View style={styles.label}>
+          <Text weight="semibold" tone="danger">
+            {label}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );

@@ -24,13 +24,13 @@ insert into public.jobs (id, organization_id, title, job_number, status, created
 insert into public.job_assignments (organization_id, job_id, user_id, assigned_by) values
   ('10630000-0000-4000-8000-000000000010', '10630000-0000-4000-8000-000000000050',
     '10630000-0000-4000-8000-000000000003', '10630000-0000-4000-8000-000000000001');
--- Documents 101 to 143 as the library's upload stores them; 201 belongs to the other organization.
+-- Documents 101 to 146 as the library's upload stores them; 201 belongs to the other organization.
 insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, category,
   mime_type, size_bytes, uploaded_by)
 select ('10630000-0000-4000-8000-000000000' || n)::uuid, org, org || '/' || n || '/beleg.pdf', 'beleg.pdf',
   'Beleg ' || n, 'invoice', 'application/pdf', 10, uploader
 from (select n, '10630000-0000-4000-8000-000000000010'::uuid, '10630000-0000-4000-8000-000000000002'::uuid
-    from generate_series(101, 143) n
+    from generate_series(101, 146) n
   union all select 201, '10630000-0000-4000-8000-000000000011', '10630000-0000-4000-8000-000000000004'
 ) stored(n, org, uploader);
 
@@ -52,7 +52,7 @@ create function pg_temp.register(n integer, file text, given jsonb, source text 
   known uuid[] default '{}', reason text default null, key uuid default gen_random_uuid(),
   actor uuid default '10630000-0000-4000-8000-000000000002',
   org uuid default '10630000-0000-4000-8000-000000000010') returns uuid language sql as $$
-  select app_private.register_supplier_invoice(actor, org, key, ('10630000-0000-4000-8000-000000000' || n)::uuid,
+  select public.register_supplier_invoice(actor, org, key, ('10630000-0000-4000-8000-000000000' || n)::uuid,
     org || '/' || n || '/beleg.pdf', encode(sha256(file::bytea), 'hex'), source, given, known, reason);
 $$;
 create function pg_temp.review(invoice uuid, version integer, given jsonb, known uuid[] default '{}',
@@ -136,13 +136,31 @@ begin
     or (select count(*) from public.supplier_invoices i where i.organization_id = org) <> 1 then
     raise exception 'a retried registration must answer the first invoice';
   end if;
-  perform pg_temp.refused('retry with other values', format($q$select pg_temp.register(101, 'a',
-    pg_temp.values_of('R 1002'), key => %L)$q$, key), 'attempt_changed');
+  -- The file's hash stands for what the server read from it, so a changed reader repeats the request too.
+  if pg_temp.register(101, 'a', stated || '{"invoice_number":"R 1002","gross_cents":1,"lines":[]}', key => key)
+      is distinct from invoice
+    or (select count(*) from public.supplier_invoice_revisions r where r.supplier_invoice_id = invoice) <> 1
+    or (select r.invoice_number from public.supplier_invoice_revisions r where r.supplier_invoice_id = invoice)
+      is distinct from 'R 1001' then
+    raise exception 'a retry that read other values from the same file must answer the first invoice unchanged';
+  end if;
+  perform pg_temp.refused('retry with another file', format($q$select pg_temp.register(101, 'other', %L,
+    key => %L)$q$, stated, key), 'attempt_changed');
+  perform pg_temp.refused('retry with another document', format($q$select pg_temp.register(102, 'a', %L,
+    key => %L)$q$, stated, key), 'attempt_changed');
+  perform pg_temp.refused('retry with another duplicate answer', format($q$select pg_temp.register(101, 'a', %L,
+    known => array[%L::uuid], reason => 'x', key => %L)$q$, stated, invoice, key), 'attempt_changed');
+  perform pg_temp.refused('retry with typed values', format($q$select pg_temp.register(101, 'a', %L, 'typed',
+    key => %L)$q$, stated, key), 'attempt_changed');
+  perform pg_temp.refused('retry with another chosen supplier', format($q$select pg_temp.register(101, 'a', %L,
+    key => %L)$q$, stated || '{"supplier_id":null}', key), 'attempt_changed');
+  perform pg_temp.refused('retry without the chosen supplier', format($q$select pg_temp.register(101, 'a', %L,
+    key => %L)$q$, stated - 'supplier_id', key), 'attempt_changed');
 
-  perform pg_temp.refused('a file replaced since it was read', format($q$select app_private.register_supplier_invoice(
+  perform pg_temp.refused('a file replaced since it was read', format($q$select public.register_supplier_invoice(
     %L, %L, gen_random_uuid(), '10630000-0000-4000-8000-000000000102', 'elsewhere.pdf', repeat('b', 64))$q$,
     office, org), 'document_changed');
-  perform pg_temp.refused('a hash that is none', format($q$select app_private.register_supplier_invoice(
+  perform pg_temp.refused('a hash that is none', format($q$select public.register_supplier_invoice(
     %L, %L, gen_random_uuid(), '10630000-0000-4000-8000-000000000102', %L, 'b')$q$,
     office, org, org || '/102/beleg.pdf'), 'invalid_input');
   perform pg_temp.refused('no document', $q$select pg_temp.register(999, 'b', null, null)$q$, 'document_not_found');
@@ -451,7 +469,7 @@ begin
     perform pg_temp.refused('duplicates', format($q$select app_private.find_supplier_invoice_duplicates(%L, %L, null, null,
       null, null, null)$q$, actor, org), 'not_authorized');
   end loop;
-  perform pg_temp.refused('foreign document', format($q$select app_private.register_supplier_invoice(%L, %L,
+  perform pg_temp.refused('foreign document', format($q$select public.register_supplier_invoice(%L, %L,
     gen_random_uuid(), '10630000-0000-4000-8000-000000000130', %L, repeat('c', 64))$q$, other_admin, other_org,
     org || '/130/beleg.pdf'), 'document_not_found');
   perform pg_temp.refused('foreign review', format($q$select app_private.review_supplier_invoice(%L, %L, %L, 12,
@@ -551,6 +569,40 @@ begin
     'supplier_invoice_immutable');
 end $$;
 
+-- PostgREST exposes the registration, so its rights are the boundary: the server alone may call it, not a
+-- client that sends an office member's id, and the name in app_private is gone.
+do $$
+declare
+  client text;
+  register constant regprocedure :=
+    'public.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text)';
+begin
+  if not has_function_privilege('service_role', register, 'execute')
+    or has_function_privilege('anon', register, 'execute')
+    or has_function_privilege('authenticated', register, 'execute')
+    or exists (select 1 from pg_proc, aclexplode(proacl) grants where oid = register and grants.grantee = 0) then
+    raise exception 'someone other than the server may register a supplier invoice';
+  end if;
+  if not exists (select 1 from pg_proc where oid = register and not prosecdef
+    and proconfig = array['search_path=""']) then
+    raise exception 'the registration runs with other rights or another search_path';
+  end if;
+  if (select count(*) from pg_proc where proname = 'register_supplier_invoice') is distinct from 1 then
+    raise exception 'the registration has a second entry';
+  end if;
+  foreach client in array array['anon', 'authenticated'] loop
+    execute format('set local role %I', client);
+    begin
+      perform public.register_supplier_invoice('10630000-0000-4000-8000-000000000002',
+        '10630000-0000-4000-8000-000000000010', gen_random_uuid(), '10630000-0000-4000-8000-000000000142',
+        '10630000-0000-4000-8000-000000000010/142/beleg.pdf', repeat('9', 64));
+      raise exception '% registered a supplier invoice', client;
+    exception when insufficient_privilege then null;
+    end;
+    reset role;
+  end loop;
+end $$;
+
 -- What a direct call of a writing step and an incomplete earlier invoice must not get past.
 set local role service_role;
 do $$
@@ -598,6 +650,35 @@ begin
     ''reject'', ''x'')', office, org, invoice), 'invalid_input');
   perform pg_temp.refused('a decision by an employee', format('select app_private.write_supplier_invoice_decision(
     %L, %L, %L, 1, gen_random_uuid(), ''reject'', ''x'')', employee, org, invoice), 'not_authorized');
+end $$;
+
+-- A retry of a registration without values, and of one with values somebody typed or accepted.
+do $$
+declare
+  key uuid := gen_random_uuid();
+  invoice uuid := pg_temp.register(144, 'retry 144', null, null, key => key);
+  given record;
+begin
+  -- The reader can take values from the file since: the invoice stays as it was registered.
+  if pg_temp.register(144, 'retry 144', pg_temp.values_of('R 144') - 'supplier_id', key => key) is distinct from invoice
+    or pg_temp.register(144, 'retry 144', null, null, key => key) is distinct from invoice
+    or exists (select 1 from public.supplier_invoice_revisions r where r.supplier_invoice_id = invoice) then
+    raise exception 'a retry of a registration without values must answer it unchanged';
+  end if;
+  perform pg_temp.refused('typed values for a registration without', format($q$select pg_temp.register(144, 'retry 144',
+    pg_temp.values_of('R 144'), 'typed', key => %L)$q$, key), 'attempt_changed');
+
+  for given in select * from (values (145, 'typed'), (146, 'proposed')) stored(document, source) loop
+    key := gen_random_uuid();
+    invoice := pg_temp.register(given.document, given.source, pg_temp.values_of('R ' || given.document), given.source,
+      key => key);
+    if pg_temp.register(given.document, given.source, pg_temp.values_of('R ' || given.document), given.source,
+        key => key) is distinct from invoice then
+      raise exception 'a retry with the same % values must answer the first invoice', given.source;
+    end if;
+    perform pg_temp.refused('other values, ' || given.source, format($q$select pg_temp.register(%L, %L,
+      pg_temp.values_of('R other'), %2$L, key => %3$L)$q$, given.document, given.source, key), 'attempt_changed');
+  end loop;
 end $$;
 reset role;
 

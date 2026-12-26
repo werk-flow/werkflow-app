@@ -6,11 +6,12 @@ import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from '../../s
 
 /**
  * The rule of the heavy command guard (.claude/hooks/refuse-heavy-commands.ts):
- * a whole-repository type check, a broad type-aware lint and a Next build each
+ * a whole-repository type check, a type-aware lint and a Next build each
  * take gigabytes, so they run inside a machine-wide heavy slot
- * (lib/testing/runner/heavy-slot.ts) or on Boat. Run directly, several overlap
+ * (lib/testing/runner/heavy-slot.ts), on Boat, or, for a lint of a few files,
+ * where the machine has room beside a heavy command. Run directly, several overlap
  * and stall the shared PC. The guard refuses the direct form and names the
- * sanctioned one; a targeted run stays allowed.
+ * sanctioned one.
  */
 
 /**
@@ -18,7 +19,8 @@ import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from '../../s
  * 1.23 GiB for 1 file, 1.42 for 52, 1.80 for 148, 2.58 for 316, and 3.3 to 4.1
  * for the repository's 2,800 (heavy-slot.ts). The lints agents run most name a
  * few files or one feature folder (12 to 65 files). Above this many files, a
- * lint takes a heavy slot.
+ * lint takes a heavy slot. Up to it, a lint takes one only where the machine has no
+ * room for it beside a heavy command (smallLintFits, machine-room.ts).
  */
 export const BROAD_LINT_FILES = 150;
 
@@ -55,6 +57,7 @@ const LAUNCHERS = new Set([
   'exec',
   'command',
   'time',
+  'xargs',
 ]);
 /** Launcher flags that take the next word as their value. */
 const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -65,6 +68,23 @@ const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
   npx: new Set(['-p', '--package']),
   bunx: new Set(['-p', '--package']),
   node: new Set(['-r', '--require', '--import']),
+  xargs: new Set([
+    '-I',
+    '-J',
+    '-n',
+    '--max-args',
+    '-L',
+    '-P',
+    '--max-procs',
+    '--max-chars',
+    '--process-slot-var',
+    '-d',
+    '--delimiter',
+    '-s',
+    '-a',
+    '--arg-file',
+    '-E',
+  ]),
 };
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 /** tsc flags that print and exit without building the program. */
@@ -98,7 +118,8 @@ function startedPrograms(words: ShellWord[]): Started[] {
     let index = 0;
     while (index < args.length) {
       const arg = args[index] ?? '';
-      if (values?.has(arg)) index += 2;
+      // In `-0n 20` the last flag of the cluster takes the value.
+      if (values?.has(arg.replace(/^-\w+(\w)$/, '-$1'))) index += 2;
       else if (arg.startsWith('-') || ASSIGNMENT.test(arg) || (name === 'timeout' && /^\d/.test(arg)))
         index += 1;
       else break;
@@ -202,6 +223,21 @@ export const WHOLE_LINT_PARTS: readonly LintPart[] = [
  */
 const LINT_PART_HEAP_MB = 3072;
 
+/**
+ * V8's young generation, in MiB, for a whole-repository lint, beside its old-space heap. At Node's
+ * default of 16 the collector promotes much of what a type-aware lint drops a moment later: a part
+ * spent a fifth of its time collecting, and took 18.0 s instead of 21.5 with 64 (2026-12-24, the Mac).
+ */
+export const LINT_YOUNG_GENERATION_MB = 64;
+
+/**
+ * How many parts of a whole-repository lint run at once. A part keeps one core busy and takes about
+ * 3 GB, and CI's Lint job has a runner of 2 cores and 16 GB for itself. On a shared machine a heavy
+ * slot stands for one such process.
+ */
+export const lintLanes = (environment: Readonly<Record<string, string | undefined>>): number =>
+  environment.CI === 'true' ? 2 : 1;
+
 /** Flags that keep their meaning when the whole repository lints in parts. */
 const PART_SAFE_FLAGS = new Set(['--fix']);
 
@@ -265,12 +301,10 @@ function programRefusal(started: StartedProgram): string | undefined {
   if (name === 'eslint') {
     if (args.some((arg) => arg === '--version' || arg === '-v' || arg === '--help' || arg === '-h'))
       return undefined;
-    if (args.includes('--stdin')) return undefined;
-    const files = lintedFileCount(eslintTargets(args), cwd);
-    if (files <= BROAD_LINT_FILES) return undefined;
+    if (!isInCheckout(cwd)) return undefined;
     return [
-      `Refused: \`${shown}\` lints ${files} files with type-aware rules ${SLOT}; above ${BROAD_LINT_FILES} files a lint takes several GiB.`,
-      'Lint your changes with `bun run check:changed`, or name the files (`bunx eslint path/to/file.ts`).',
+      `Refused: \`${shown}\` lints with type-aware rules ${SLOT}. Even one file takes over 1 GiB, and a direct run cannot wait for room.`,
+      'Lint your changes with `bun run check:changed`, or name the files from the repository root: `bun run lint path/to/file.ts` takes the same flags, and waits only where the machine has no room. It starts in the root from any folder, so a path relative to a subfolder names something else.',
       'Lint the whole repository with `bun run test:verify --group static:lint` (Boat or a heavy slot) or `bun run lint` (a heavy slot).',
       DELIBERATE,
     ].join(' ');
@@ -285,8 +319,7 @@ function programRefusal(started: StartedProgram): string | undefined {
 
 /**
  * The refusal of a shell command, started in `cwd`, that runs a whole-repository
- * `tsc`, a type-aware eslint over more than {@link BROAD_LINT_FILES} files, or
- * `next build` directly, through any launcher, env prefix, chain or `sh -c`
+ * `tsc`, a type-aware eslint in a checkout, or `next build` directly, through any launcher, env prefix, chain or `sh -c`
  * script; or undefined. A `cd` moves the folder for the commands after it;
  * with a subshell, every folder the shell may be in counts.
  * Package scripts and `bun scripts/heavy.ts` take a heavy slot and pass.
@@ -368,6 +401,13 @@ function isCheckoutRoot(folder: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Whether a folder lies in a WerkFlow app checkout, whose eslint rules are type-aware. */
+function isInCheckout(folder: string): boolean {
+  if (isCheckoutRoot(folder)) return true;
+  const parent = dirname(folder);
+  return parent !== folder && isInCheckout(parent);
 }
 
 /**

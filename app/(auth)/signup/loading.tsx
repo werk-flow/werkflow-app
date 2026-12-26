@@ -1,5 +1,5 @@
-import { FormCardSkeleton } from '@/components/loading-states/standalone-skeletons';
+import { EntryFormSkeleton } from '@/components/loading-states/standalone-skeletons';
 
 export default function SignupLoading() {
-  return <FormCardSkeleton fields={4} footer />;
+  return <EntryFormSkeleton page="signup" />;
 }
