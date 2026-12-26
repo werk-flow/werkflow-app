@@ -100,7 +100,7 @@ const SCRIPT_ELEMENT =
   /\["\$","script","script-\d+",\{"src":"\/_next\/static\/chunks\/[^"\n]+\.js"[^}\n]*\}\],?/g;
 // A script tag or a script preload of the document itself.
 const SCRIPT_TAG =
-  /<(?:script|link)\b[^>]*\b(?:src|href)="\/_next\/static\/chunks\/[^">]+\.js"[^>]*>(?:<\/script>)?/g;
+  /<(?:script|link)\b[^<>]*\b(?:src|href)="\/_next\/static\/chunks\/[^"<>]+\.js"[^<>]*>(?:<\/script>)?/g;
 // One piece of the Flight payload a document carries as an inline script.
 const INLINE_FLIGHT = /self\.__next_f\.push\(\[1,("(?:[^"\\\n]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*")\]\)/g;
 

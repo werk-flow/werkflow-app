@@ -4,103 +4,103 @@
     {
       "stepId": "lab.field.cold-start",
       "fromDigest": "1ee415ec494a545c978be39b304a08407b34876e20e11bba82ed7555d37ce3d8",
-      "toDigest": "3b4b3a04e3eb0a7230857e931a1836a7de6aedc95e11d0f9d4c73d8fb47d1c14",
+      "toDigest": "381be25548778a7dfed23bb779a586c994ff9599da7a0377ffa193206a188f8c",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.field.job-open",
       "fromDigest": "0b9cfb7e08f05a258b3925c4b0da50c3fd9ce75a1b28281a50a86673ac912209",
-      "toDigest": "6922e6507417ed019e18a150ec2aa5186fd529ac895f35c32108ad74d6806c12",
+      "toDigest": "4be8276cadb078ce24cb0c2df956b786a77bc47ca8abb5ad9c8ae7bcc3a5c36e",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.field.checklist-tick",
       "fromDigest": "295c6d29a5941a0fcc157202a566129d19cf4c88e7c122eaa137ecb66d6aed3b",
-      "toDigest": "662d7b5abf342ccef1223347050d06c506c076a432fba8108f7b0a35a3459247",
+      "toDigest": "2e95691ab4a09248d1892d6f9bf2be4d22e27cb0246d9d4fa86b802fcae23c82",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.field.evidence-add",
       "fromDigest": "760e8b76aaec1c20934124e5c3e81e6181b9f4ce3a5a3714e184036d32795e8d",
-      "toDigest": "d4cc5b79d96f320f10ff4d33f4ed952e44bbfd5d6ba74abdf3990303cb65d619",
+      "toDigest": "a29684b6cf28fef002598e41dd293acf8ec88599b0b92df55752c6cb79a53dba",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.field.clock-in",
       "fromDigest": "463612025940226e86945e428cbd92bd29bc962d9255740f61680e3fd3eaee03",
-      "toDigest": "add3e5efcdef75d3c4431020b965292bb5173429083fc95ee5c5926aabc5f0f2",
+      "toDigest": "472d6d9ad4ef47d3a5d0c29b91561ea3bbc1e9697e4ba842fb12223afe9f6b50",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.field.idle-clocked-in",
       "fromDigest": "1cc7e075d4da9950c379d774a4a99611d19e658b653c4e09a055f2bda6062d50",
-      "toDigest": "3f8690f9c78f47760443ed8ee796a8a15300ae11c03d5ffd26be99608139f316",
+      "toDigest": "16d219f5187cfb5f907fad480f18346ddf42e5fda56728351e7d78e8ea8ba60e",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.field.clock-out",
       "fromDigest": "aaeab9373cecb093862ce400e29e5e33aa21c0e2a9300b85e060bc2dd221fca7",
-      "toDigest": "612e5e8f40e6ecd407388aabf810eb51c214654374fbbdb41002c10ac894cc0d",
+      "toDigest": "b93995f2cc0030d22dc9e01f54a70e01934c562e9e052a0c707842e2f89b3d25",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.office.cold-start",
       "fromDigest": "451961813e2c4efa8948a54bda5f8ddefc510784781f964c5e37f10ca26c5997",
-      "toDigest": "ec126a04fdee12f846dd4cabf4712fd54cb60ae7a27b95a12a6f77bf3a18ecd9",
+      "toDigest": "30d7bacb09aaf2ff0562c57c58bc4f97fedace28b66b39f5e8f2f5265446287b",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.office.job-open",
       "fromDigest": "f88fe33e49e1c675804d72e5fe78aef80ac3c7ece760ba6aa0da05ce3ced721a",
-      "toDigest": "87ce4020636a294c577f97c6a4270108743ace244732ba59ebb46d44e98f4206",
+      "toDigest": "707d026d625c1d2fe03c13533ab5aabf2d1b225f9d4e98eaeae65ff640977a82",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.office.job-back",
       "fromDigest": "f89788f5967b561543c1349ecb35b07e2b5e0292ddaf993fb092bd87c7f18574",
-      "toDigest": "da00f4e07ccbb5dffba2e9dc3a6396329322de949d87426ee9a8fd2b386dbcdf",
+      "toDigest": "315a94f53761f4bd1cc33332493091449b9c9828ac228491870f36f51814fb21",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.office.customer-find",
       "fromDigest": "4df2449ca4b5765806fc9e7751de0d37f7c046bc786d3037fee1383d3184a88b",
-      "toDigest": "14095639005eb933927404ff1c235ec70a850a592e3b5fe8036e83d2f17aac17",
+      "toDigest": "50d47079ed735c8532a98ccc62c84d55eda665602a15467c146dc14c15ebbc17",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.office.job-create",
       "fromDigest": "f45b3ca516161d440291ffa9bf188cb891e747bf9ea74ed4f418a8c04a616a80",
-      "toDigest": "9b5442237e6a8f5fcd1f8e27dc07fd5d68b412dc2bf1b857c7ff5f3d721bd7d8",
+      "toDigest": "034ca6fbfa29146256040f5c2166ec3d1d02957d4a3d19889905bf815cc9f544",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.office.entry-open",
       "fromDigest": "56855afb60e98e1253a7a1ef8164dbeb53cafd057334adacddafa2e481b47daa",
-      "toDigest": "e43f0d4287a5482ac5e5da66afbbda3383aa60ea65fbbc6c7979115be7aada71",
+      "toDigest": "982ff01c68cc8d61bf526e9cb6a5b679493da41159606af5cc4bb26f71ffb503",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.office.visit-move",
       "fromDigest": "c8d8d06cad2fe3b7bf3a0294805a2feefa2dd5b97f1ced39321a6a552b227d8a",
-      "toDigest": "804e531ebd3404aacca8114c2b97307222527168b67d69c1d9888e1372a99de5",
+      "toDigest": "7dcf7854e2dbd3bb3de609996cda5a955a6773335290e57bdc1cd32a8ded9788",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.office.time-approve",
       "fromDigest": "cdd30aea8119b7e12d66f7e70645b17cb63005629855d673c260c14e471030f5",
-      "toDigest": "c242acb15284204bc263a75d6b13550adb48c872f2e40a17ba10089289058073",
+      "toDigest": "dbb3af9e90e8d8ada632bc1068efb131089167303e28be38d6115a5e9498f826",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.admin.tasks-open",
       "fromDigest": "9562c689563527aabc54a700f6b103a29a47184deaf6f2d0926183c8c8a7d6c8",
-      "toDigest": "43efe0a1eec37db04b8575f80e1ffc625fbad2c78e3ea3edd4d8db231926773b",
+      "toDigest": "08b2ab3f24f515d5fd048187ecafdcfbf3c4245004e05536c8aa7c813945c402",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     },
     {
       "stepId": "lab.admin.settings-open",
       "fromDigest": "c27bcbd6ad472e8ceff584f54a31fb8a11c75164837886ad014d961cfef2f2b7",
-      "toDigest": "51f6477d838fd8c2b6814714e0ec135e7189f6add0330dbc0685ef15d941b4ae",
+      "toDigest": "3167d12ef7a3ef6d78390bbd2af8f67eafea367d2028f2283ae7a3f0c74a1218",
       "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
     }
   ]
