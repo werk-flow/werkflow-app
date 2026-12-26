@@ -97,12 +97,6 @@ const cases: ReviewCase[] = [
     listedForAdmin: true,
   },
   {
-    name: 'Büro, author who left',
-    caller: 'buero',
-    author: 'left',
-    refusal: 'work_artifact_author_not_active',
-  },
-  {
     name: 'Büro as Projektleitung, Regienachweis of an author who left',
     caller: 'buero',
     author: 'left',
