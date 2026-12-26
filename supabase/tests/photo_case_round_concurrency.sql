@@ -14,8 +14,9 @@ select dblink_connect('round_race_second', 'dbname=postgres user=postgres');
 
 create temporary table round_race_cleanup (statement text) on commit drop;
 insert into round_race_cleanup values
-  ('delete from public.storage_purge_queue where organization_id = ''12830000-0000-4000-8000-000000000010'''),
   ('delete from public.organizations where id = ''12830000-0000-4000-8000-000000000010'''),
+  -- After the organization, whose photos queue their own purge.
+  ('delete from public.storage_purge_queue where organization_id = ''12830000-0000-4000-8000-000000000010'''),
   ('delete from auth.users where id in (''12830000-0000-4000-8000-000000000001'', ''12830000-0000-4000-8000-000000000002'')');
 select dblink_exec('round_race_setup', statement) from round_race_cleanup;
 

@@ -19,6 +19,8 @@ const draftSchema = z.object({
   photo: z.number().int().nonnegative().catch(0),
   answers: z.record(z.string(), z.string()).catch({}),
   text: typed,
+  /** The further request the text answers; unset for the first sending. */
+  requestId: z.string().optional().catch(undefined),
   street: typed,
   postalCode: typed,
   city: typed,

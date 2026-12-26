@@ -144,9 +144,10 @@ function FreePhotos({ photos, disabled }: { photos: PhotoWishes; disabled: boole
   const shown = FURTHER_SLOTS.map(motifOf).filter(
     (motif) => photos.photoOf(motif) ?? photos.undeletedOf(motif),
   );
-  const free = FURTHER_SLOTS.find((slot) => !shown.some((motif) => motif.slot === slot)) ?? null;
+  // A place stays taken until the server let go of its photo: a failed removal must find its row again.
+  const free = FURTHER_SLOTS.find((slot) => photos.progressOf(motifOf(slot)) === 'none') ?? null;
   const main = useFocusOnMain(
-    shown.map((motif) => `${photos.photoOf(motif)?.id}:${photos.progressOf(motif)}`).join(),
+    [free, ...shown.map((motif) => `${photos.photoOf(motif)?.id}:${photos.progressOf(motif)}`)].join(),
   );
   const pick = (slot: string | null) => {
     replaced.current = slot;
@@ -279,6 +280,9 @@ type FurtherRequestProps = {
 export function FurtherRequest({ token, business, request, stored, actions }: FurtherRequestProps) {
   const [draft] = useState(() => readCustomerDraft(token));
   const [text, setText] = useState(draft.text);
+  /** The office replaced the question while the page was gone: the words belong to the one before. */
+  const isEarlier = draft.text !== '' && draft.requestId !== undefined && draft.requestId !== request.id;
+  const requestId = isEarlier && text === draft.text ? draft.requestId : request.id;
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   /** From the first press on the notice keeps its room, so the button stays where it was. */
   const [hasNotice, setHasNotice] = useState(false);
@@ -287,8 +291,8 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
   const submit = useFocusOnMain(isPending);
   const isSent = outcome?.kind === 'sent';
   useEffect(
-    () => writeCustomerDraft(token, isSent ? null : { ...draft, text, unsettled }),
-    [token, draft, text, unsettled, isSent],
+    () => writeCustomerDraft(token, isSent ? null : { ...draft, text, requestId, unsettled }),
+    [token, draft, text, requestId, unsettled, isSent],
   );
   if (outcome?.kind === 'sent') return <Received business={business} moved repeated={outcome.repeated} />;
   if (outcome) return <NothingMissing business={business} unsent={text} moved />;
@@ -315,7 +319,11 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
         <Field
           density="form"
           label="Möchten Sie etwas dazu schreiben?"
-          description="Ein Satz genügt. Mit dem Mikrofon auf Ihrer Tastatur können Sie ihn auch sprechen."
+          description={
+            isEarlier
+              ? 'Das haben Sie zur vorigen Frage geschrieben. Bitte prüfen Sie, ob es noch passt.'
+              : 'Ein Satz genügt. Mit dem Mikrofon auf Ihrer Tastatur können Sie ihn auch sprechen.'
+          }
         >
           <Textarea
             value={text}

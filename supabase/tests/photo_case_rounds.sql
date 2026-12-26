@@ -147,9 +147,9 @@ create function pg_temp.is_queued(p_path text) returns boolean language sql as $
   select exists (select 1 from public.storage_purge_queue queued
     where queued.organization_id = '12810000-0000-4000-8000-000000000010' and queued.storage_path = p_path);
 $$;
-create function pg_temp.create_case(p_name text) returns void language sql as $$
+create function pg_temp.create_case(p_name text, p_key uuid default gen_random_uuid()) returns void language sql as $$
   select public.create_photo_case('12810000-0000-4000-8000-000000000002', '12810000-0000-4000-8000-000000000010',
-    gen_random_uuid(), 'Rita Sommer', null, pg_temp.hash(p_name), pg_temp.hash(p_name || '-code'));
+    p_key, 'Rita Sommer', null, pg_temp.hash(p_name), pg_temp.hash(p_name || '-code'));
 $$;
 create function pg_temp.send_first(p_name text) returns boolean language sql as $$
   select public.send_photo_case(pg_temp.hash(p_name), 'heizung', '{}', 'Heizung: Es bleibt kalt.', 'Es bleibt kalt.',
@@ -272,9 +272,11 @@ set local role service_role;
 select pg_temp.expect_dead_link('an expired link', 'zweiter-wieder');
 
 -- The request of another case is unknown to this one's link.
-select pg_temp.create_case('jan');
+select pg_temp.create_case('jan', '12810000-0000-4000-8000-000000000102');
 select pg_temp.send_first('jan');
 select pg_temp.ask('jan', 'jan-zweiter', 'Absperrhahn');
+select pg_temp.expect_refusal('a repeated creation while a further request is open',
+  $sql$select pg_temp.create_case('jan-spaet', '12810000-0000-4000-8000-000000000102')$sql$, 'photo_case_received');
 select pg_temp.expect_refusal('an answer to another case''s request',
   $sql$select pg_temp.answer('zweiter', 'Absperrhahn', 'Hier')$sql$, 'photo_link_invalid');
 
@@ -406,9 +408,15 @@ select pg_temp.store_photo('jan', 'jan-zweiter', 21, 'eins');
 select pg_temp.store_photo('jan', 'jan-zweiter', 22, 'zwei');
 select pg_temp.expect('a request between two others', pg_temp.answer('jan-zweiter', 'Seriennummer', 'A-17'), false);
 select pg_temp.expect('no photo went with the words', pg_temp.photos('jan'), 'Foto 21 offen, Foto 22 offen');
+-- The office cleared the number of the Anfrage: the answer arrives all the same.
+update public.client_requests set request_number = null
+where organization_id = '12810000-0000-4000-8000-000000000010' and id = (pg_temp.request_of('jan')).id;
 select pg_temp.expect('the followed request', pg_temp.answer('jan-zweiter', 'Kellertür', null, '{21}'), false);
 select pg_temp.expect('its repeat', pg_temp.answer('jan-zweiter', 'Kellertür', null, '{21}'), true);
 select pg_temp.expect('the named photo alone was sent', pg_temp.photos('jan'), 'Nachgereicht 1 21');
+select pg_temp.expect('its name without a number', (select document.display_name from public.documents document
+  join public.photo_case_files file on file.document_id = document.id and file.organization_id = document.organization_id
+  where file.organization_id = '12810000-0000-4000-8000-000000000010' and file.id = pg_temp.photo_id(21)), 'Nachgereicht 1.jpg');
 select pg_temp.expect('the other one waits for the purge', pg_temp.is_queued(pg_temp.photo_path('jan', 22)), true);
 
 -- The deletion names how many answers its caller saw, and takes every round and photo along.

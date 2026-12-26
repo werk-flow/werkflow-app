@@ -145,7 +145,22 @@ test('no more than five photos can be added', async ({ page }) => {
   }
   await expect(button(page, 'Foto aufnehmen oder auswählen')).toBeDisabled();
   await button(page, 'Foto 3 entfernen').click();
+  // The place is free once the server let go of its photo, and the focus lands on the button that opened.
+  await expectHeldWrite(page, 'open', ...kinds, 'removePhoto');
+  await expect(button(page, 'Foto aufnehmen oder auswählen')).toBeDisabled();
+  await answerHeldWrite(page, null);
   await expect(button(page, 'Foto aufnehmen oder auswählen')).toBeEnabled();
+  await expect(button(page, 'Foto aufnehmen oder auswählen')).toBeFocused();
+});
+
+test('words for a question the office replaced say so until they are changed', async ({ page }) => {
+  await openLink(page, 'asked', { text: '4711', requestId: 'before' });
+  await expect(text(page)).toHaveValue('4711');
+  await expect(visibleText(page, 'Das haben Sie zur vorigen Frage geschrieben.')).toBeVisible();
+  // Another reload still knows which question they belong to.
+  expect(await draftOf(page)).toContain('"requestId":"before"');
+  await text(page).fill('Zwölf Jahre');
+  await expect.poll(() => draftOf(page)).toContain('"requestId":"request"');
 });
 
 test('a page the phone dropped comes back with the words and names the photo it lost', async ({ page }) => {

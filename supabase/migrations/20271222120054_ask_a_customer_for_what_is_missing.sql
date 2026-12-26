@@ -335,7 +335,8 @@ begin
     order by file.created_at, file.id
   loop
     v_document_id := gen_random_uuid();
-    v_name := v_file.title || ' zu ' || p_request_number;
+    -- The office may have cleared the Anfrage's number meanwhile.
+    v_name := concat(v_file.title, ' zu ' || p_request_number);
     -- A name is unique in the library's root; the second attempt carries the document's own id.
     for v_attempt in 1..2 loop
       begin
@@ -365,6 +366,42 @@ begin
     where file.organization_id = p_case.organization_id and file.case_id = p_case.id and file.id = v_file.id;
   end loop;
   perform app_private.note_photo_case_files(p_case.organization_id, p_case.id);
+end;
+$$;
+
+-- As in 20271222120040_collect_photos_of_a_customer_before_the_visit.sql. A repeat after the customer sent is refused, also
+-- while a further request is open: its caller would hand that link on as the first one.
+-- Refusals: invalid_input, attempt_changed, photo_case_received, and those of issue_photo_case_link.
+create or replace function public.create_photo_case(
+  p_actor_id uuid,
+  p_organization_id uuid,
+  p_attempt_key uuid,
+  p_customer_name text,
+  p_customer_phone text,
+  p_link_hash text,
+  p_code_hash text
+)
+returns void language plpgsql security invoker set search_path = '' as $$
+declare
+  v_first boolean;
+  v_case_id uuid;
+  v_received_at timestamptz;
+begin
+  perform app_private.require_photo_case_actor(p_organization_id, p_actor_id);
+  v_first := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'create_photo_case',
+    jsonb_build_object('customerName', p_customer_name, 'customerPhone', p_customer_phone));
+  if not v_first then
+    select photo_case.id, photo_case.received_at into v_case_id, v_received_at from public.photo_cases photo_case
+    where photo_case.organization_id = p_organization_id and photo_case.attempt_key = p_attempt_key
+    for update;
+    if v_received_at is not null then raise exception 'photo_case_received'; end if;
+    perform public.issue_photo_case_link(p_actor_id, p_organization_id, v_case_id, p_link_hash, p_code_hash);
+    return;
+  end if;
+  insert into public.photo_cases (organization_id, customer_name, customer_phone, attempt_key, created_by)
+  values (p_organization_id, btrim(p_customer_name), nullif(btrim(p_customer_phone), ''), p_attempt_key, p_actor_id)
+  returning id into v_case_id;
+  perform app_private.add_photo_case_tokens(p_organization_id, v_case_id, p_link_hash, p_code_hash);
 end;
 $$;
 
