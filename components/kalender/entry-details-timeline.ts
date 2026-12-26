@@ -77,6 +77,19 @@ export function getBreakMinutesInBlock(
   });
 }
 
+/** The working minutes the month view and „Eintrag Details“ name for a block: its span without the breaks in it. */
+export function getBlockWorkMinutes(
+  blockStart: Date,
+  blockEnd: Date,
+  breaks: Array<{ breakStart: Date; breakEnd: Date | null }>,
+): number {
+  const breakMinutes = breaks.reduce(
+    (total, workBreak) => total + getBreakMinutesInBlock(workBreak, blockStart, blockEnd),
+    0,
+  );
+  return Math.max(0, (blockEnd.getTime() - blockStart.getTime()) / 60_000 - breakMinutes);
+}
+
 /**
  * The picked day. A half-typed year such as 0202, which the date field passes on too, keeps the shown
  * year, and the shown day as well when only the year was typed: 0202 has no 29 February to pass on.

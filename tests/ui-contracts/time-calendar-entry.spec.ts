@@ -345,6 +345,18 @@ for (const { name, block, span, workTime } of [
     workTime: '8 Std. 15 Min.',
   },
   {
+    // 285:20 of work, the break, then 0:40 of work.
+    name: 'with less than a minute of work after its break',
+    block: {
+      clock_in: '2026-01-14T06:15:00.000Z',
+      break_start: '2026-01-14T11:00:20.000Z',
+      break_end: '2026-01-14T11:30:20.000Z',
+      clock_out: '2026-01-14T11:31:00.000Z',
+    },
+    span: '07:15–12:31',
+    workTime: '4 Std. 46 Min.',
+  },
+  {
     name: 'that ends with a break before another job',
     block: { ...DAY, ...NOON_BREAK, jobAfterBreak: 'contract-other-job' },
     span: '07:15–12:30',

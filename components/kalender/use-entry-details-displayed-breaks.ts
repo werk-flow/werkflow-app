@@ -8,6 +8,7 @@ import {
   applyDatePart,
   buildDraftEntry,
   buildEditableBreaks,
+  getBlockWorkMinutes,
   getBreakMinutesInBlock,
   type EditableBreak,
 } from './entry-details-timeline';
@@ -115,9 +116,7 @@ export function useEntryDetailsDisplayedBreaks(
       ),
     [displayedBreaks, blockStart, blockEnd],
   );
-  const totalWorkMinutes = blockStart
-    ? Math.max(0, (blockEnd.getTime() - blockStart.getTime()) / 60_000 - totalBreakMinutes)
-    : null;
+  const totalWorkMinutes = blockStart ? getBlockWorkMinutes(blockStart, blockEnd, displayedBreaks) : null;
 
   return { displayedBreaks, totalBreakMinutes, totalWorkMinutes };
 }

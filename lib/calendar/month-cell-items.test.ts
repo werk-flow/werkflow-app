@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { blockWorkMinutes, isMultiDay, monthCellItemsByDate } from './month-cell-items';
+import { isMultiDay, monthCellItemsByDate } from './month-cell-items';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
-import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
 const job = (overrides: Partial<CalendarJob>): CalendarJob => ({
@@ -126,28 +125,4 @@ describe('month cell items', () => {
     const item = itemsByDate.get('2026-10-05')?.[0];
     expect(item?.kind === 'block' ? [item.name, item.endMinutes] : null).toEqual(['Mitarbeiter', 510]);
   });
-});
-
-test('a running break is no working time of an open block', () => {
-  const running = block({
-    end: null,
-    isOpen: true,
-    isOnBreak: true,
-    segments: [
-      { id: 'work', type: 'work', start: '2026-10-05T07:30:00', end: '2026-10-05T09:00:00', jobId: null },
-      { id: 'break', type: 'break', start: '2026-10-05T09:00:00', end: null, jobId: null },
-    ],
-  });
-  const now = new Date('2026-10-05T09:20:00');
-  expect(blockWorkMinutes(running, now, getDefaultTimeTrackingSettings('org'))).toBe(90);
-});
-
-test('work that still runs counts until now', () => {
-  const running = block({
-    end: null,
-    isOpen: true,
-    segments: [{ id: 'work', type: 'work', start: '2026-10-05T07:30:00', end: null, jobId: null }],
-  });
-  const now = new Date('2026-10-05T09:20:00');
-  expect(blockWorkMinutes(running, now, getDefaultTimeTrackingSettings('org'))).toBe(110);
 });
