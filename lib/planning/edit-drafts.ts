@@ -5,6 +5,7 @@ import {
   addLocalMonthsClamped,
   BERLIN_TIME_ZONE,
   formatBerlinLocalDateTime,
+  getLocalWeekday,
   resolveBerlinWallTime,
 } from '@werkflow/domain/berlin';
 import type { Tables } from '@werkflow/database-types';
@@ -72,12 +73,16 @@ export function seriesExtensionOccurrences({
 }: SeriesExtensionSource): MaterializedOccurrence[] {
   const identity = source.original_start_local;
   if (!identity) throw new Error('Missing series visit identity');
-  const dayShift = daysBetween(identity.slice(0, 10), currentVisitStartLocal(source).slice(0, 10));
+  const originalDate = identity.slice(0, 10);
+  const plannedDate = currentVisitStartLocal(source).slice(0, 10);
+  const dayShift = daysBetween(originalDate, plannedDate);
   const lastDate = addLocalDays(generatedThroughLocal.slice(0, 10), dayShift);
   const horizon = addLocalMonthsClamped(lastDate, 6);
   const additions = [];
   const draft = seriesDraftFromRow(series, remainingCount);
-  for (const slot of materializeSeries(draft, horizon, lastDate)) {
+  // Earlier segments may have a different rhythm. Continue from the latest regular visit.
+  draft.startsAtLocal = plannedDate + draft.startsAtLocal.slice(10);
+  for (const slot of materializeSeries(draft, horizon, lastDate, getLocalWeekday(originalDate))) {
     const date = slot.originalStartLocal.slice(0, 10);
     const originalStartLocal = addLocalDays(date, -dayShift) + identity.slice(10, 16);
     if (originalStartLocal < series.segment_start_local.slice(0, 16)) continue;
@@ -214,11 +219,13 @@ export function planSeriesReschedule(input: {
       : !visit.start_date || visit.start_date <= input.today;
   if (started(selected)) return { success: false, error: 'started_occurrence' };
   const mutable = (visit: LineageOccurrence) => !visit.is_exception && !started(visit);
+  // A future segment starts at the selected identity even when that visit is an exception.
   const first = lineageOccurrences.findIndex(
     (visit) =>
-      mutable(visit) &&
       visit.original_start_local &&
-      (input.scope === 'series' || visit.original_start_local >= input.selectedOriginalStartLocal),
+      (input.scope === 'series'
+        ? mutable(visit)
+        : visit.original_start_local >= input.selectedOriginalStartLocal),
   );
   const selectedCurrentLocal = currentVisitStartLocal(selected);
   const selectedDate = selectedCurrentLocal.slice(0, 10);
