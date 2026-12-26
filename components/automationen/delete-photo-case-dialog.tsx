@@ -1,0 +1,55 @@
+'use client';
+
+import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { useServerAction } from '@/hooks/use-server-action';
+import { deletePhotoCase } from '@/lib/photo-cases/actions';
+import type { SentPhotoCase } from '@/lib/photo-cases/case-page';
+import type { PhotoCaseListEntry } from '@/lib/photo-cases/list-page';
+import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS } from '@/lib/photo-cases/messages';
+import { describeFailure } from '@werkflow/copy/action-messages';
+
+type DeletedCase = Pick<PhotoCaseListEntry, 'id' | 'customerName' | 'unsentPhotos'>;
+
+/** What goes with the case. It never sounds like deleting the customer. */
+function deletionEffect({ unsentPhotos }: DeletedCase, sent: Pick<SentPhotoCase, 'client'> | null): string {
+  if (!sent)
+    return unsentPhotos > 0
+      ? 'Der Link funktioniert dann nicht mehr, und die Fotos werden mitgelöscht.'
+      : 'Der Link funktioniert dann nicht mehr.';
+  return `Die Angaben und Fotos werden mitgelöscht.${sent.client ? ' Der Kunde bleibt in WerkFlow.' : ''}`;
+}
+
+/** Deletes a case as the page shows it: `sent` takes the Anfrage and its photos along. */
+export function DeletePhotoCaseDialog({
+  organizationId,
+  photoCase,
+  sent,
+  onClose,
+  onDeleted,
+}: {
+  organizationId: string;
+  photoCase: DeletedCase;
+  sent: Pick<SentPhotoCase, 'client'> | null;
+  onClose: () => void;
+  onDeleted: () => void | Promise<never>;
+}) {
+  const { run } = useServerAction(deletePhotoCase);
+  return (
+    <ConfirmActionDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`${sent ? 'Anfrage von' : 'Link für'} „${photoCase.customerName}“ löschen?`}
+      description={`${deletionEffect(photoCase, sent)} Das lässt sich nicht rückgängig machen.`}
+      confirmLabel="Endgültig löschen"
+      variant="destructive"
+      onConfirm={async () => {
+        const result = await run({ organizationId, caseId: photoCase.id, withRequest: sent !== null });
+        // Someone else deleted the case first: that is what this press wanted.
+        if (!result.success && result.error !== 'photo_case_not_found')
+          return describeFailure(result.error, PHOTO_CASE_REFUSALS, PHOTO_CASE_DELETE_FAILED);
+        await onDeleted();
+        return null;
+      }}
+    />
+  );
+}

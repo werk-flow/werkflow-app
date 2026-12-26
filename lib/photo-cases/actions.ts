@@ -31,9 +31,12 @@ const createSchema = z.object({
   customerPhone: z.string().trim().max(100),
 });
 const caseSchema = z.object({ organizationId: uuidSchema, caseId: uuidSchema });
+/** `withRequest`: the page showed the case as sent, so its Anfrage and photos go too. */
+const deletionSchema = caseSchema.extend({ withRequest: z.boolean() });
 
 export type CreatePhotoCaseInput = z.input<typeof createSchema>;
 export type PhotoCaseInput = z.input<typeof caseSchema>;
+export type PhotoCaseDeletionInput = z.input<typeof deletionSchema>;
 
 /** What the office passes on: the link in a finished message, and the short address with its code. */
 export type IssuedPhotoLink = { url: string; message: string; address: string; code: string };
@@ -45,6 +48,8 @@ const refusal = writeRefusalFor(
     'photo_case_not_found',
     'photo_case_received',
     'photo_case_has_request',
+    'photo_case_has_work',
+    'photo_case_in_use',
   ]),
 );
 
@@ -157,11 +162,14 @@ export async function issuePhotoCaseLink(
   }
 }
 
-/** Deletes a case that became no Anfrage; its links end with it. */
-export async function deletePhotoCase(rawInput: PhotoCaseInput): Promise<ActionResult> {
-  const parsed = caseSchema.safeParse(rawInput);
+/**
+ * Deletes a case with its links and photos, and with its Anfrage while no work came of it. A case that was sent since
+ * the page showed it stays: the office has not read it.
+ */
+export async function deletePhotoCase(rawInput: PhotoCaseDeletionInput): Promise<ActionResult> {
+  const parsed = deletionSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { organizationId, caseId } = parsed.data;
+  const { organizationId, caseId, withRequest } = parsed.data;
   try {
     const caller = await resolvePhotoCaseCaller(organizationId);
     if (!caller.success) return caller;
@@ -169,6 +177,7 @@ export async function deletePhotoCase(rawInput: PhotoCaseInput): Promise<ActionR
       p_actor_id: caller.context.userId,
       p_organization_id: caller.context.orgId,
       p_case_id: caseId,
+      p_with_request: withRequest,
     });
     if (error) return refusal(error, 'delete_failed', 'deletePhotoCase: delete_photo_case failed');
     revalidatePath(AUTOMATIONS_PATH);

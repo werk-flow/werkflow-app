@@ -1,0 +1,127 @@
+import { useEffect, useState } from 'react';
+import { CaseContent } from '@/components/automationen/case-content';
+import type { PhotoCaseDetail, SentPhotoCase } from '@/lib/photo-cases/case-page';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+
+const ORGANIZATION = '12790000-0000-4000-8000-0000000000aa';
+/** One colored pixel: a photo the browser can show. */
+const PHOTO = 'data:image/gif;base64,R0lGODlhAQABAIAAAMLCwgAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
+
+const open: PhotoCaseDetail = {
+  id: '12790000-0000-4000-8000-000000000001',
+  customerName: 'Erika Beispiel',
+  customerPhone: '0170 5550109',
+  stageDate: '2026-12-20T08:00:00.000Z',
+  awaitsCustomer: true,
+  reminderDue: false,
+  unsentPhotos: 2,
+  deletable: true,
+  stage: 'geprueft',
+  linkExpired: false,
+  sent: null,
+};
+const sent: SentPhotoCase = {
+  topic: 'Heizung',
+  photos: [
+    { documentId: 'geraet', title: 'Ganzes Gerät', check: 'Gut zu erkennen', inTrash: false, url: PHOTO },
+    {
+      documentId: 'schild',
+      title: 'Typenschild',
+      check: 'Unscharf',
+      inTrash: false,
+      url: 'data:image/gif,x',
+    },
+  ],
+  checked: true,
+  missingMotifs: ['Anzeige oder nasse Stelle'],
+  request: {
+    id: '12790000-0000-4000-8000-000000000010',
+    organizationId: ORGANIZATION,
+    requestNumber: 'ANF-2026-0007',
+    clientId: null,
+    contactId: null,
+    siteId: null,
+    equipmentId: null,
+    callerName: 'Erika Beispiel',
+    callerPhone: '0170 5550109',
+    callerEmail: null,
+    callerAddress: 'Musterweg 5, 12345 Musterstadt',
+    summary: 'Heizung',
+    details: 'Bitte <b>schnell</b>: https://boese.example.test/klick',
+    category: 'sonstiges',
+    urgency: 'normal',
+    source: 'sonstiges',
+    status: 'offen',
+    assignedTo: null,
+    receivedAt: '2026-12-24T08:00:00.000Z',
+    callbackDueAt: null,
+    closedReason: null,
+    closedNote: null,
+    closedBy: null,
+    closedAt: null,
+    convertedJobId: null,
+    convertedProjectId: null,
+    convertedOfferId: null,
+    convertedBy: null,
+    convertedAt: null,
+    createdBy: null,
+    createdAt: '2026-12-24T08:00:00.000Z',
+    updatedAt: '2026-12-24T08:00:00.000Z',
+  },
+  client: null,
+  siteAddress: null,
+  work: null,
+  deletionBlocker: null,
+};
+const sentCase: PhotoCaseDetail = {
+  ...open,
+  awaitsCustomer: false,
+  unsentPhotos: 0,
+  stage: 'bereit',
+  stageDate: '2026-12-24T08:00:00.000Z',
+  sent,
+};
+const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
+  open,
+  due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
+  expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },
+  sent: sentCase,
+  converted: {
+    ...sentCase,
+    deletable: false,
+    sent: {
+      ...sent,
+      request: { ...sent.request, callerPhone: '0', status: 'umgewandelt' },
+      work: { label: 'Auftrag A-2026-0031', href: '/auftraege/A-2026-0031' },
+      deletionBlocker: 'photo_case_has_work',
+    },
+  },
+  failed: null,
+};
+
+/** The page after its server read; an event names the next read, and a refresh brings the sent case. */
+export function AutomationCaseContractFixture() {
+  const [read, setRead] = useState<PhotoCaseDetail | null>(open);
+  const [visit, setVisit] = useState(0);
+  useEffect(() => {
+    const next = (event: Event) => {
+      if (!(event instanceof CustomEvent)) return;
+      // A new visit has no earlier read to keep.
+      if (event.detail === 'failed-first') setVisit((count) => count + 1);
+      setRead(READS[String(event.detail)] ?? null);
+    };
+    const refresh = () => setRead({ ...sentCase });
+    window.addEventListener('contract-case-read', next);
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => {
+      window.removeEventListener('contract-case-read', next);
+      window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
+    };
+  }, []);
+  return (
+    <main>
+      <h1>Komponentenverträge</h1>
+      <CaseContent key={visit} organizationId={ORGANIZATION} caseId={open.id} data={read} />
+    </main>
+  );
+}

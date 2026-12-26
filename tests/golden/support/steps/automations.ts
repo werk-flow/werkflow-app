@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { expectDefined } from '../../../../lib/testing/spec-support/expect-defined';
+import { expectDocumentImageShown } from './documents';
+import { dismissDialog } from './interaction';
 import { confirmed, visibleText } from './shared';
 
 /** „Neuer Link“ in the header on a computer and at the bottom of a phone. */
@@ -26,7 +28,37 @@ export const photoCaseMenuButton = (page: Page, customer: string): Locator =>
   photoCaseRow(page, customer).getByRole('button', { name: 'Aktionen öffnen', exact: true });
 
 export const photoCaseDeletion = (page: Page, customer: string): Locator =>
-  page.getByRole('alertdialog', { name: `Kunde „${customer}“ löschen?`, exact: true });
+  page.getByRole('alertdialog', { name: `Link für „${customer}“ löschen?`, exact: true });
+
+/** Opens the customer's case from the list of its stage. */
+export async function openPhotoCase(page: Page, customer: string): Promise<void> {
+  await photoCaseRow(page, customer).getByRole('link').click();
+  await expect(
+    page.getByRole('heading', { name: customer, level: 1 }).filter({ visible: true }),
+  ).toBeVisible();
+}
+
+/** The case page's deletion, in the menu of its header. */
+export async function openPhotoCaseDeletion(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+  return page.getByRole('menuitem', { name: 'Löschen', exact: true });
+}
+
+/** A photo of the case page. */
+const casePhoto = (page: Page, title: string): Locator =>
+  page.getByRole('button', { name: `${title} groß ansehen`, exact: true });
+
+/** Opens a photo of the case full screen, waits until it shows, and closes it again. */
+export async function viewCasePhoto(page: Page, title: string): Promise<void> {
+  await casePhoto(page, title).click();
+  const viewer = page.getByRole('dialog', { name: title, exact: true });
+  await expectDocumentImageShown(viewer, title);
+  await dismissDialog(viewer);
+}
+
+/** The case page's reason once an Auftrag came from the case. */
+export const photoCaseKeptForWork = (page: Page): Locator =>
+  visibleText(page, 'weil daraus schon Arbeit entstanden ist');
 
 /** A stage of the chart with its number of customers. */
 export const photoCaseStage = (page: Page, stage: string, count: number): Locator =>

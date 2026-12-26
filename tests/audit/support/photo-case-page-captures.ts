@@ -1,0 +1,184 @@
+import { expect } from '@playwright/test';
+import { putStorageObject } from '../../../lib/storage/r2';
+import { makeReminderDue, REMINDED_CUSTOMER, seedSentPhotoCase } from '../../golden/support/db/photo-cases';
+import { createAdminClient } from '../../golden/support/db/shared';
+import type { TestWorld } from '../../golden/support/world';
+import { stateCaptureId } from './acceptance-state-plan';
+import type { SetCapture } from './acceptance-sets';
+import { PHOTOS } from './company/photo';
+import { prepareLayoutDetails } from './layout-fixtures';
+import { ensurePhotoCases } from './photo-case-fixtures';
+import { surfaceFixture } from './surface-fixtures';
+
+// werk-flow/werkflow-planning#1279: the page of one customer's case, before and after it is sent.
+
+/** What a sent photo of the captures shows: a drawing, or a file the browser cannot read as a picture. */
+const DRAWINGS = {
+  geraet: PHOTOS.trapBefore,
+  typenschild: PHOTOS.risers,
+  anzeige: PHOTOS.dampCeiling,
+} as const;
+
+/** The address of a sent case of its own per name, with drawn photos; `unreadable` breaks the photo of one motif. */
+async function ensureDrawnCase(
+  world: TestWorld,
+  name: string,
+  input: Parameters<typeof seedSentPhotoCase>[1],
+  unreadable?: keyof typeof DRAWINGS,
+): Promise<string> {
+  const id = await surfaceFixture(world, `photo-case.${name}`, async () => {
+    const caseId = await seedSentPhotoCase(world, input);
+    const { data: files } = await createAdminClient()
+      .from('photo_case_files')
+      .select('slot, documents(storage_path)')
+      .eq('organization_id', world.orgId)
+      .eq('case_id', caseId)
+      .throwOnError();
+    for (const { slot } of input.photos) {
+      const path = files.find((file) => file.slot === slot)?.documents?.storage_path;
+      if (!path) throw new Error(`The photo ${slot} has no document.`);
+      await putStorageObject({
+        organizationId: world.orgId,
+        path,
+        body: slot === unreadable ? Buffer.from('kein Bild') : DRAWINGS[slot](),
+        contentType: 'image/png',
+      });
+    }
+    return caseId;
+  });
+  return `/automationen/${id}`;
+}
+
+/** The address of a seeded customer's case. */
+async function photoCaseAddress(world: TestWorld, customer: string): Promise<string> {
+  await ensurePhotoCases(world);
+  const { data } = await createAdminClient()
+    .from('photo_cases')
+    .select('id')
+    .eq('organization_id', world.orgId)
+    .eq('customer_name', customer)
+    .single()
+    .throwOnError();
+  return `/automationen/${data.id}`;
+}
+
+const screen = {
+  role: 'buero',
+  route: '/automationen/[caseId]',
+  widths: [1280, 375],
+  schemes: ['light', 'dark'],
+  view: { kind: 'page' },
+} as const;
+
+const manyPhotos: SetCapture['destination'] = async (world) => ({
+  route: await ensureDrawnCase(world, 'viele-fotos', {
+    customer: 'Erika Beispiel',
+    requestNumber: 'ANF-2026-0911',
+    details:
+      'Seit heute früh bleibt das Wasser kalt, und unter dem Gerät steht eine kleine Pfütze. Der Druck war gestern schon niedrig.\n\nWas geht nicht? Heizung und Wasser\nSeit wann? Seit heute',
+    photos: [
+      { slot: 'geraet', readability: 'lesbar' },
+      { slot: 'typenschild', readability: 'nicht_zu_sehen' },
+      { slot: 'anzeige', readability: 'zu_dunkel' },
+    ],
+  }),
+});
+const waiting: SetCapture['destination'] = async (world) => {
+  const route = await photoCaseAddress(world, REMINDED_CUSTOMER);
+  await makeReminderDue(world);
+  return { route };
+};
+
+/** Captures of the set `automationen-2026-12-25`, which the page's slice adds to it. */
+export const CASE_PAGE_CAPTURES: readonly SetCapture[] = [
+  {
+    id: 'fall-viele-fotos',
+    ...screen,
+    destination: manyPhotos,
+    act: async (page) => expect(page.getByRole('img')).toHaveCount(3),
+  },
+  {
+    id: 'fall-foto-fehlt',
+    ...screen,
+    destination: async (world) => ({
+      route: await ensureDrawnCase(
+        world,
+        'foto-fehlt',
+        {
+          customer: 'Hausverwaltung Rosengarten und Partner',
+          requestNumber: 'ANF-2026-0912',
+          details: 'Das Bad im zweiten Stock wird nicht mehr warm.',
+          photos: [
+            { slot: 'geraet', readability: null },
+            { slot: 'typenschild', readability: 'lesbar' },
+          ],
+        },
+        'typenschild',
+      ),
+    }),
+    act: async (page) => expect(page.getByText('Das Foto konnte nicht geladen werden.')).toBeVisible(),
+  },
+  {
+    id: 'fall-ohne-foto-und-text',
+    ...screen,
+    destination: async (world) => ({
+      route: await ensureDrawnCase(world, 'ohne-foto', {
+        customer: 'Gisela Pfannkuch',
+        requestNumber: 'ANF-2026-0913',
+        photos: [],
+      }),
+    }),
+  },
+  { id: 'fall-erinnern', ...screen, destination: waiting },
+  {
+    id: 'fall-umgewandelt',
+    ...screen,
+    destination: async (world) => ({
+      route: await ensureDrawnCase(world, 'umgewandelt', {
+        customer: 'Thomas Wiegand',
+        requestNumber: 'ANF-2026-0914',
+        details: 'Der Heizkörper im Flur bleibt kalt.',
+        photos: [{ slot: 'geraet', readability: 'lesbar' }],
+        request: {
+          outcome: { status: 'umgewandelt', projectId: (await prepareLayoutDetails(world)).projectId },
+        },
+      }),
+    }),
+  },
+  {
+    id: 'fall-geschlossen',
+    ...screen,
+    destination: async (world) => ({
+      route: await ensureDrawnCase(world, 'geschlossen', {
+        customer: 'Café am Mühlbach',
+        requestNumber: 'ANF-2026-0915',
+        details: 'Die Heizung läuft wieder, wir haben nur den Druck nachgefüllt.',
+        photos: [{ slot: 'anzeige', readability: 'spiegelt' }],
+        request: { outcome: { status: 'geschlossen', reason: 'anderweitig_geloest' } },
+      }),
+    }),
+  },
+  {
+    id: 'fall-loeschen',
+    ...screen,
+    role: 'admin',
+    destination: manyPhotos,
+    view: { kind: 'dialog', opener: 'settings.photo-case-page-delete' },
+  },
+  {
+    id: 'fall-link-loeschen',
+    ...screen,
+    role: 'admin',
+    destination: waiting,
+    view: { kind: 'dialog', opener: 'settings.photo-case-page-delete' },
+  },
+  { id: stateCaptureId('fall', 'loading'), ...screen, destination: manyPhotos, state: 'loading' },
+  {
+    // A sent case without its Anfrage, which the database never leaves, so its read fails.
+    id: stateCaptureId('fall', 'error'),
+    ...screen,
+    destination: async (world) => ({ route: await photoCaseAddress(world, 'Autohaus Lindner') }),
+    view: { kind: 'page', serverError: true },
+    state: 'error',
+  },
+];

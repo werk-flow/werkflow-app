@@ -1,7 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { TestWorld } from '../world';
 import { expectDefined } from '../../../../lib/testing/spec-support/expect-defined';
-import { getRequestById, type PersistedRequest } from './requests';
+import { PHOTO_MOTIFS } from '../../../../lib/photo-cases/customer-motifs';
+import type { PhotoReadability } from '../../../../lib/photo-cases/photo-check';
+import { seedStoredImageDocument } from './documents';
+import { getRequestById, seedRequest, type PersistedRequest } from './requests';
 import { createAdminClient } from './shared';
 
 const TIMES = ['link_opened_at', 'photos_at', 'checked_at', 'received_at'] as const;
@@ -21,6 +24,15 @@ const PHOTO_CASES = [
 ] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** A link of a case that opens it for a day. */
+const linkRow = (organizationId: string, caseId: string, token: string) => ({
+  organization_id: organizationId,
+  case_id: caseId,
+  kind: 'link',
+  token_hash: createHash('sha256').update(token).digest('hex'),
+  expires_at: new Date(Date.now() + DAY_MS).toISOString(),
+});
+
 /** Gives an organization the automations, as WerkFlow's own tools do. */
 export async function releaseAutomations(organizationId: string): Promise<void> {
   await createAdminClient()
@@ -33,7 +45,8 @@ export async function releaseAutomations(organizationId: string): Promise<void> 
 /** The world's organization with the automations and customers in every stage of „Fotos vor der Fahrt“. */
 export async function seedPhotoCases(world: TestWorld): Promise<void> {
   await releaseAutomations(world.orgId);
-  await createAdminClient()
+  const admin = createAdminClient();
+  const { data: cases } = await admin
     .from('photo_cases')
     .insert(
       PHOTO_CASES.map(([customer_name, customer_phone, daysAgo, later]) => {
@@ -50,6 +63,11 @@ export async function seedPhotoCases(world: TestWorld): Promise<void> {
         };
       }),
     )
+    .select('id')
+    .throwOnError();
+  await admin
+    .from('photo_case_tokens')
+    .insert(cases.map(({ id }) => linkRow(world.orgId, id, randomBytes(20).toString('hex'))))
     .throwOnError();
 }
 
@@ -83,15 +101,92 @@ export async function seedPhotoLink(world: TestWorld, state: 'open' | 'received'
   const token = randomBytes(20).toString('hex');
   await admin
     .from('photo_case_tokens')
-    .insert({
-      organization_id: world.orgId,
-      case_id: data.id,
-      kind: 'link',
-      token_hash: createHash('sha256').update(token).digest('hex'),
-      expires_at: new Date(Date.now() + DAY_MS).toISOString(),
-    })
+    .insert(linkRow(world.orgId, data.id, token))
     .throwOnError();
   return `/fotos#${token}`;
+}
+
+type SeededPhoto = {
+  /** A motif of the topic „Heizung“. */
+  slot: 'geraet' | 'typenschild' | 'anzeige';
+  readability: PhotoReadability | null;
+};
+
+/** A case whose customer sent everything, as `send_photo_case` leaves it: the photos are documents of its Anfrage. */
+export async function seedSentPhotoCase(
+  world: TestWorld,
+  input: {
+    customer: string;
+    requestNumber: string;
+    details?: string;
+    photos: readonly SeededPhoto[];
+    request?: Pick<Parameters<typeof seedRequest>[0], 'clientId' | 'outcome'>;
+  },
+): Promise<string> {
+  await releaseAutomations(world.orgId);
+  const admin = createAdminClient();
+  const requestId = await seedRequest({
+    orgId: world.orgId,
+    actorId: world.users.buero.id,
+    summary: 'Heizung',
+    requestNumber: input.requestNumber,
+    callerName: input.customer,
+    callerPhone: '0170 5550109',
+    callerAddress: 'Musterweg 5, 12345 Musterstadt',
+    ...(input.details && { details: input.details }),
+    ...input.request,
+  });
+  const now = new Date().toISOString();
+  const { data } = await admin
+    .from('photo_cases')
+    .insert({
+      organization_id: world.orgId,
+      created_by: world.users.buero.id,
+      attempt_key: randomUUID(),
+      customer_name: input.customer,
+      link_opened_at: now,
+      received_at: now,
+      request_id: requestId,
+      topic: 'heizung',
+    })
+    .select('id')
+    .single()
+    .throwOnError();
+  for (const { slot, readability } of input.photos) {
+    const title = expectDefined(
+      PHOTO_MOTIFS.heizung.find((motif) => motif.slot === slot)?.title,
+      'the motif of the photo',
+    );
+    const documentId = await seedStoredImageDocument({
+      orgId: world.orgId,
+      actorId: world.users.buero.id,
+      displayName: `${title} zu ${input.requestNumber}.jpg`,
+    });
+    await admin
+      .from('document_links')
+      .insert({
+        organization_id: world.orgId,
+        created_by: world.users.buero.id,
+        document_id: documentId,
+        request_id: requestId,
+      })
+      .throwOnError();
+    await admin
+      .from('photo_case_files')
+      .insert({
+        id: randomUUID(),
+        organization_id: world.orgId,
+        case_id: data.id,
+        topic: 'heizung',
+        slot,
+        title,
+        size_bytes: 1000,
+        document_id: documentId,
+        readability,
+      })
+      .throwOnError();
+  }
+  return data.id;
 }
 
 /** The Anfrage that came out of the customer's case. */

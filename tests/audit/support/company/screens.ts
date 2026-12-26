@@ -739,6 +739,8 @@ const NO_COMPANY =
 export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>>> = {
   '/automationen':
     'No layout of the drift guard holds this page yet. The set `automationen-2026-12-25` opens it with customers in every stage.',
+  '/automationen/[caseId]':
+    'As `/automationen`: the set `automationen-2026-12-25` opens a case in every state.',
   '/einstellungen/dashboard': NO_OPTIONS,
   '/einstellungen/kalender': NO_OPTIONS,
   '/einstellungen/kunden': NO_OPTIONS,

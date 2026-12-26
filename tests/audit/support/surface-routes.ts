@@ -8,16 +8,19 @@ import {
   periodOpenLinks,
   TIME_ACCOUNT_COPY,
 } from '../../golden/support/steps/time-tracking';
+import { seedSentPhotoCase } from '../../golden/support/db/photo-cases';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
 import { ensurePhotoCases } from './photo-case-fixtures';
+import { surfaceFixture } from './surface-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
 export type SurfaceDestination = { route: string; heading?: string };
 
 const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
+  '/automationen/[caseId]',
   '/kunden/[clientId]',
   '/anfragen/[requestId]',
   '/angebote/[offerId]',
@@ -57,12 +60,36 @@ export async function surfaceDestination(
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
 }
 
+const SENT_CUSTOMER = 'Familie Brandstetter';
+
+/** A case that was sent with two photos, one of them not readable, beside the seeded customers. */
+async function ensureSentPhotoCase(world: TestWorld): Promise<{ id: string; customer: string }> {
+  await ensurePhotoCases(world);
+  const id = await surfaceFixture(world, 'settings.sent-photo-case', () =>
+    seedSentPhotoCase(world, {
+      customer: SENT_CUSTOMER,
+      requestNumber: 'ANF-2026-0901',
+      details: 'Die Heizung geht immer wieder aus.\n\nWas geht nicht? Heizung und Wasser',
+      photos: [
+        { slot: 'geraet', readability: 'lesbar' },
+        { slot: 'typenschild', readability: 'unscharf' },
+      ],
+    }),
+  );
+  return { id, customer: SENT_CUSTOMER };
+}
+
 export async function detailDestination(
   pattern: DynamicPhoneRoute,
   page: Page,
   world: TestWorld,
   businessDate: string,
 ): Promise<{ route: string; heading: string }> {
+  if (pattern === '/automationen/[caseId]') {
+    // A sent case: the page with every section and action.
+    const { id, customer } = await ensureSentPhotoCase(world);
+    return { route: `/automationen/${id}`, heading: customer };
+  }
   if (pattern === '/service/wartung/vertraege/[coverageNumber]') {
     const { coverageNumber: number } = await prepareMaintenanceContract(world);
     return { route: `/service/wartung/vertraege/${number}`, heading: `Wartungsvertrag ${number}` };

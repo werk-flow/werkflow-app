@@ -20,6 +20,9 @@ export type PhotoCaseListEntry = {
   deletable: boolean;
 };
 
+/** The page of one case. */
+export const photoCaseHref = (caseId: string): string => `/automationen/${encodeURIComponent(caseId)}`;
+
 export type PhotoCasePage = {
   /** How many customers are in each stage. */
   counts: Readonly<Record<PhotoCaseStage, number>>;

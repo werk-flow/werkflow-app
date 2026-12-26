@@ -449,7 +449,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             );
             // „Automationen“ asks for links and deletes through held stand-ins, and no server render follows them.
             builder.onResolve(
-              { filter: /^@\/(?:lib\/photo-cases\/actions|hooks\/use-realtime-router-refresh)$/ },
+              {
+                filter:
+                  /^@\/(?:lib\/photo-cases\/actions|lib\/data\/background-read-client|hooks\/use-realtime-router-refresh|components\/anfragen\/(?:convert|close)-request-dialog)$/,
+              },
               (args) => {
                 if (args.importer.includes('/components/automationen/'))
                   return { path: join(import.meta.dir, 'automations-service-boundaries.ts') };

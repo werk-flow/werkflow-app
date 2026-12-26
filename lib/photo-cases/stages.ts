@@ -43,6 +43,10 @@ export function stageColumns(stage: PhotoCaseStage): { reached: StageColumn; ope
   return { reached: REACHED_AT[stage], open: later.map((next) => REACHED_AT[next]) };
 }
 
+/** The furthest stage a case reached. */
+export const stageOf = (times: Pick<CaseRow, StageColumn>): PhotoCaseStage =>
+  PHOTO_CASE_STAGES.findLast((stage) => times[REACHED_AT[stage]] !== null) ?? 'gesendet';
+
 /** The date a row shows for its stage: when the case reached it, or when its latest link was given. */
 export const stageDate = (
   stage: PhotoCaseStage,

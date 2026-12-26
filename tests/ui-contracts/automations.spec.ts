@@ -185,14 +185,14 @@ test('„Löschen“ waits for the answer and keeps a refusal in its confirmatio
   const row = page.getByRole('group', { name: 'Familie Oberländer', exact: true });
   await row.getByRole('button', { name: 'Aktionen öffnen', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Löschen', exact: true }).click();
-  const confirmation = page.getByRole('alertdialog', { name: 'Kunde „Familie Oberländer“ löschen?' });
+  const confirmation = page.getByRole('alertdialog', { name: 'Link für „Familie Oberländer“ löschen?' });
   await confirmation.getByRole('button', { name: 'Endgültig löschen', exact: true }).click();
   await expectHeldWrite(page, 'delete');
   await answerHeldWrite(page, 'photo_case_has_request');
-  await expect(confirmation.getByRole('alert')).toContainText('Löschen geht nicht mehr.');
+  await expect(confirmation.getByRole('alert')).toContainText('inzwischen alles abgeschickt');
   await confirmation.getByRole('button', { name: 'Endgültig löschen', exact: true }).click();
   await expectHeldWrite(page, 'delete', 'delete');
   await answerHeldWrite(page, null);
   await expect(confirmation).toHaveCount(0);
-  await expect(visibleText(page, '„Familie Oberländer“ wurde gelöscht.')).toBeVisible();
+  await expect(visibleText(page, 'Der Link für „Familie Oberländer“ wurde gelöscht.')).toBeVisible();
 });
