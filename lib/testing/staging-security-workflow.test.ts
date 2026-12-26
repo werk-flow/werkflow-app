@@ -112,7 +112,7 @@ beforeAll(() => {
     `globalThis.fetch = async (url, init) => {
   if (!String(url).endsWith('/projects/mbkkzuqjbdvzelqvuzcn/database/query/read-only')) throw new Error('foreign address');
   if (init.headers.Authorization !== 'Bearer ${TOKEN}') return new Response('', { status: 401 });
-  return new Response(process.env.STAGING_BODY, { status: Number(process.env.STAGING_STATUS) });
+  return new Response(process.env.DEV_BODY, { status: Number(process.env.DEV_STATUS) });
 };
 `,
   );
@@ -134,8 +134,8 @@ function runCheck(status: number, body: string, token = TOKEN) {
         NODE_ENV: 'test',
         PATH: process.env.PATH,
         SUPABASE_DEV_READ_TOKEN: token,
-        STAGING_STATUS: String(status),
-        STAGING_BODY: body,
+        DEV_STATUS: String(status),
+        DEV_BODY: body,
       },
       stdout: 'pipe',
       stderr: 'pipe',
