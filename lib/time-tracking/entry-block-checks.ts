@@ -27,6 +27,7 @@ import { hasOpenSession } from './helpers';
 import type { BreakPolicy } from './settings';
 import { toTimeEntries, type TimeEntry, type TimeValidationActionFailure } from './types';
 import { dayBreakPolicy } from './weekly';
+import { isInEntryWindow } from './work-sessions';
 
 // The checks of saveEntryBlock and deleteEntry (entry-block-actions.ts) on
 // the time recorded now; entry-block-rules.ts holds the rules. The action
@@ -110,10 +111,7 @@ function addsBreakToAutomaticDay(
   policy: BreakPolicy,
 ): boolean {
   return days.some((day) => {
-    const { fromMs, toMs } = day.window;
-    const isOnDay = ({ timestamp }: TimeEntry) =>
-      Date.parse(timestamp) >= fromMs && Date.parse(timestamp) <= toMs;
-    if (!after.newBreaks.flat().some(isOnDay)) return false;
+    if (!after.newBreaks.flat().some((entry) => isInEntryWindow(entry, day.window))) return false;
     const entries = timeOnDay(person, day, after.saved);
     return dayBreakPolicy(policy, entries, hasOpenSession(entries)).breakMode === 'automatic';
   });

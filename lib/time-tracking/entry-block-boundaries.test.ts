@@ -5,6 +5,7 @@
 // mocks stay in the child.
 import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
+import { checkMidnightBlock } from '@/lib/testing/fixtures/entry-block-midnight';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import { jobActivityIntervals } from './activity-intervals';
 import type { BreakPolicyHistoryEntry } from './settings';
@@ -706,6 +707,7 @@ async function runFixture(): Promise<void> {
       entries: blockIds.map((id) => ({ id, version: VERSION })),
       ...named,
     });
+  await checkMidnightBlock({ tables, reset, segment, switchRule, save, remove, calls: () => calls });
   const expectNotDeleted = async (error: string, named: Partial<Named> = {}, facts = {}) => {
     const before = structuredClone(tables.time_entries);
     assert.deepEqual(await remove(named), { success: false, error, ...facts });

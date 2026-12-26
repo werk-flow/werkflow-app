@@ -41,6 +41,7 @@ function EntryDetailsBreakEditFields({
   return (
     <div className="space-y-3">
       <EntryDetailsTimeField
+        entryType="break_start"
         value={workBreak.breakStart}
         recordedAt={breakStartEntry.timestamp}
         onChange={(value) => onBreakChange(workBreak.key, 'breakStart', value)}
@@ -50,6 +51,7 @@ function EntryDetailsBreakEditFields({
 
       {workBreak.breakEnd ? (
         <EntryDetailsTimeField
+          entryType="break_end"
           value={workBreak.breakEnd}
           recordedAt={breakEndEntry?.timestamp ?? workBreak.breakEnd.toISOString()}
           onChange={(value) => onBreakChange(workBreak.key, 'breakEnd', value)}

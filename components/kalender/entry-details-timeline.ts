@@ -3,6 +3,7 @@
 // validation of an edited work block.
 
 import {
+  addLocalDays,
   formatBerlinLocalDate,
   formatBerlinLocalDateTime,
   isSameLocalDay,
@@ -12,7 +13,9 @@ import { entryBusinessDate } from '@werkflow/domain/time-entries';
 import { buildDateFromSegments } from '@/lib/ui/date-segments';
 import { toLocalDateString } from '@/lib/utils';
 import { sortTimeEntries } from '@/lib/time-tracking/effective-entries';
-import type { TimeEntry, WorkSessionBreak } from '@/lib/time-tracking/types';
+import { closesDayBefore } from '@/lib/time-tracking/work-sessions';
+import type { TimeEntry, TimeEntryType, WorkSessionBreak } from '@/lib/time-tracking/types';
+import { formatActionError } from './entry-details-labels';
 
 export type EditableBreak = {
   key: string;
@@ -103,14 +106,27 @@ export function pickedBlockDay(picked: Date, shown: Date | null): Date | undefin
  * The time on the picked day, with its Berlin wall time and its seconds. A
  * repeated autumn time takes the UTC offset of the recorded one, by default
  * the time itself. On its own day the time stays as it is, and back on the
- * recorded day and minute it is the recorded instant.
+ * recorded day and minute it is the recorded instant. Month drag already
+ * supplies a civil date, so only the dialog supplies an entry type.
  */
-export function applyDatePart(time: Date, picked: Date, recordedAt: Date | string = time): Date {
-  const day = toLocalDateString(picked);
+export function applyDatePart(
+  time: Date,
+  picked: Date,
+  recordedAt: Date | string = time,
+  entryType?: TimeEntryType,
+): Date {
+  const pickedDay = toLocalDateString(picked);
+  const closing = entryType && closesDayBefore({ entryType, timestamp: time.toISOString() });
+  const day = closing ? addLocalDays(pickedDay, 1) : pickedDay;
   const wallTime = formatBerlinLocalDateTime(time);
   if (wallTime.slice(0, 10) === day) return time;
   const movedWallTime = `${day}T${wallTime.slice(11)}`;
-  if (movedWallTime === formatBerlinLocalDateTime(recordedAt)) return new Date(recordedAt);
+  if (movedWallTime === formatBerlinLocalDateTime(recordedAt)) {
+    const recorded = new Date(recordedAt);
+    // 00:00 and 00:00:30 show the same minute but can close different days.
+    if (!entryType || entryBusinessDate({ entryType, timestamp: recorded.toISOString() }) === pickedDay)
+      return recorded;
+  }
   const moved = resolveWallTimeAtOffsetOf(movedWallTime, recordedAt);
   return moved ? new Date(moved.getTime() + (time.getTime() % 60_000)) : time;
 }
@@ -119,8 +135,8 @@ export function moveBreakToDay(workBreak: EditableBreak, picked: Date): Editable
   const { breakStart, breakEnd, breakStartEntry, breakEndEntry } = workBreak;
   return {
     ...workBreak,
-    breakStart: applyDatePart(breakStart, picked, breakStartEntry?.timestamp),
-    breakEnd: breakEnd && applyDatePart(breakEnd, picked, breakEndEntry?.timestamp),
+    breakStart: applyDatePart(breakStart, picked, breakStartEntry?.timestamp, 'break_start'),
+    breakEnd: breakEnd && applyDatePart(breakEnd, picked, breakEndEntry?.timestamp, 'break_end'),
   };
 }
 
@@ -277,6 +293,14 @@ export function validateEntryDetailsTimeline({
 
     previousBreakEnd = breakEnd;
   }
+
+  if (
+    editedClockIn &&
+    editedClockOut &&
+    entryBusinessDate({ entryType: 'clock_out', timestamp: editedClockOut.toISOString() }) !==
+      formatBerlinLocalDate(editedClockIn)
+  )
+    return formatActionError('manual_entries_span_days');
 
   return null;
 }

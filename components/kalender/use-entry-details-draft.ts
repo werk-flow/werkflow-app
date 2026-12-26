@@ -66,9 +66,10 @@ function timesOnBlockDay(
   }
   return {
     editedClockIn:
-      editedClockIn && applyDatePart(editedClockIn, chosenDay, clockInTimestamp ?? editedClockIn),
+      editedClockIn && applyDatePart(editedClockIn, chosenDay, clockInTimestamp ?? editedClockIn, 'clock_in'),
     editedClockOut:
-      editedClockOut && applyDatePart(editedClockOut, chosenDay, clockOutTimestamp ?? editedClockOut),
+      editedClockOut &&
+      applyDatePart(editedClockOut, chosenDay, clockOutTimestamp ?? editedClockOut, 'clock_out'),
     editedBreaks: editedBreaks.map((workBreak) => moveBreakToDay(workBreak, chosenDay)),
     editedBlockDate: chosenDay,
   };

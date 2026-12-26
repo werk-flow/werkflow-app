@@ -100,6 +100,30 @@ for (const zone of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritimati']) 
       expect(moved('2026-01-14T14:10:33.123Z', 2026, 1, 16)).toBe('2026-01-16T14:10:33.123Z');
     });
 
+    inZone('only an exact midnight end moves to the closing midnight, even on a 23 or 25 hour day', () => {
+      const midnight = new Date('2026-07-15T22:00:00.000Z');
+      for (const [day, opening, closing] of [
+        [picked(2026, 7, 16), '2026-07-15T22:00:00.000Z', '2026-07-16T22:00:00.000Z'],
+        [picked(2026, 3, 29), '2026-03-28T23:00:00.000Z', '2026-03-29T22:00:00.000Z'],
+        [picked(2026, 10, 25), '2026-10-24T22:00:00.000Z', '2026-10-25T23:00:00.000Z'],
+      ] as const) {
+        for (const type of ['clock_in', 'break_start'] as const)
+          expect(applyDatePart(midnight, day, midnight, type).toISOString()).toBe(opening);
+        for (const type of ['clock_out', 'break_end'] as const) {
+          expect(applyDatePart(midnight, day, midnight, type).toISOString()).toBe(closing);
+          for (const offset of [30_000, 60_000]) {
+            const later = new Date(midnight.getTime() + offset);
+            expect(applyDatePart(later, day, later, type).getTime()).toBe(Date.parse(opening) + offset);
+          }
+        }
+      }
+      const recordedSeconds = '2026-07-16T22:00:30.000Z';
+      expect(applyDatePart(midnight, picked(2026, 7, 16), recordedSeconds, 'clock_out').toISOString()).toBe(
+        '2026-07-16T22:00:00.000Z',
+      );
+      expect(applyDatePart(midnight, picked(2026, 7, 15), midnight, 'clock_out')).toBe(midnight);
+    });
+
     inZone('a time moved across a clock change keeps its Berlin time', () => {
       expect(moved('2026-03-28T14:10:00.000Z', 2026, 3, 30)).toBe('2026-03-30T13:10:00.000Z');
       expect(moved('2026-10-24T13:10:00.000Z', 2026, 10, 26)).toBe('2026-10-26T14:10:00.000Z');

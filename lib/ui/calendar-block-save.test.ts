@@ -84,14 +84,15 @@ async function setUp(
     getCachedOrganizationCalendar: async () => null,
   }));
   const actions = await import('@/lib/time-tracking/entry-block-actions');
-  let calls = 0;
+  const requests: unknown[] = [];
   mock.module('@/lib/time-tracking/entry-block-actions', () =>
     Object.fromEntries(
       Object.entries({ ...actions }).map(([name, action]) => [
         name,
         async (...args: unknown[]) => {
-          calls += 1;
-          if (options.lostCall !== undefined && calls >= options.lostCall) throw new Error('connection lost');
+          requests.push(args[0]);
+          if (options.lostCall !== undefined && requests.length >= options.lostCall)
+            throw new Error('connection lost');
           return Reflect.apply(action, undefined, args);
         },
       ]),
@@ -106,29 +107,31 @@ async function setUp(
   const { toTimeEntries } = await import('@/lib/time-tracking/types');
   const { useEntryDetailsSession } = await import('@/components/kalender/use-entry-details-session');
   const { useEntryDetailsDraft } = await import('@/components/kalender/use-entry-details-draft');
-  const { buildEditableBreaks, applyDatePart, moveBreakToDay } = await import(
-    '@/components/kalender/entry-details-timeline'
-  );
+  const { buildEditableBreaks } = await import('@/components/kalender/entry-details-timeline');
   const { saveEntryDetailsEdit } = await import('@/components/kalender/entry-details-save');
 
   const block = calculateCalendarWorkBlocks(toTimeEntries([...rows]))[0];
   assert.ok(block);
   const session = createSessionFromCalendarBlock(block, undefined, settings);
-  let read: ReturnType<typeof useEntryDetailsSession> | undefined;
-  let openedDraft: ReturnType<typeof useEntryDetailsDraft> | undefined;
-  renderToStaticMarkup(
-    createElement(function Reader() {
-      read = useEntryDetailsSession(session);
-      openedDraft = useEntryDetailsDraft({ open: true, startInEditMode: false, snapshot: read });
-      if (!openedDraft.isEditing) openedDraft.handleStartEdit();
-      return null;
-    }),
-  );
-  assert.ok(read && openedDraft);
-  const snapshot = read;
-  const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate } = openedDraft;
-  /** The form's fields as it opens, before anything is typed. */
-  const asOpened = { editedClockIn, editedClockOut, editedBreaks, editedBlockDate };
+  const openDraft = (day?: Date) => {
+    let read: ReturnType<typeof useEntryDetailsSession> | undefined;
+    let openedDraft: ReturnType<typeof useEntryDetailsDraft> | undefined;
+    renderToStaticMarkup(
+      createElement(function Reader() {
+        read = useEntryDetailsSession(session);
+        openedDraft = useEntryDetailsDraft({ open: true, startInEditMode: false, snapshot: read });
+        if (!openedDraft.isEditing) {
+          openedDraft.handleStartEdit();
+          if (day) openedDraft.handleBlockDateChange(day);
+        }
+        return null;
+      }),
+    );
+    assert.ok(read && openedDraft);
+    const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate } = openedDraft;
+    return { snapshot: read, edit: { editedClockIn, editedClockOut, editedBreaks, editedBlockDate } };
+  };
+  const { snapshot, edit: asOpened } = openDraft();
   type Draft = Parameters<typeof saveEntryDetailsEdit>[0]['draft'];
   type Edit = Partial<
     Pick<Draft, 'editedClockIn' | 'editedClockOut' | 'editedBreaks' | 'removedBreaks' | 'editedBlockDate'>
@@ -190,14 +193,9 @@ async function setUp(
     await done;
     return error ?? banner;
   };
-  const moveTo = (day: Date): Edit => ({
-    editedClockIn: snapshot.clockInDate && applyDatePart(snapshot.clockInDate, day),
-    editedClockOut: snapshot.clockOutDate && applyDatePart(snapshot.clockOutDate, day),
-    editedBreaks: recordedBreaks.map((workBreak) => moveBreakToDay(workBreak, day)),
-    editedBlockDate: day,
-  });
+  const moveTo = (day: Date): Edit => openDraft(day).edit;
   const recorded = () => tables.time_entries ?? [];
-  return { save, moveTo, asOpened, recordedBreaks, recorded, calls: () => calls };
+  return { save, moveTo, asOpened, recordedBreaks, recorded, requests, calls: () => requests.length };
 }
 
 const SAVED = 'Arbeitszeit wurde gespeichert.';
@@ -216,7 +214,68 @@ async function refused(
 
 const NEXT_DAY = new Date(2026, 6, 16);
 
+const EVENING = [
+  entry(clockInId, 'clock_in', '2026-07-15T16:00:00.000Z'),
+  entry(breakStartId, 'break_start', '2026-07-15T21:30:00.000Z'),
+  entry(breakEndId, 'break_end', '2026-07-15T22:00:00.000Z'),
+  entry(clockOutId, 'clock_out', '2026-07-15T22:00:00.000Z'),
+];
+
 const CASES: Record<string, () => Promise<void>> = {
+  'a move keeps the closing midnight with no break, an explicit or implicit end, and hidden breaks':
+    async () => {
+      const closedPeriods = [{ startDate: '2026-07-17', endDate: '2026-07-31' }];
+      for (const { rows, automatic } of [
+        { rows: EVENING.filter((row) => row.entry_type.startsWith('clock')) },
+        { rows: EVENING },
+        { rows: EVENING.filter((row) => row.id !== breakEndId) },
+        { rows: EVENING, automatic: true },
+      ]) {
+        const dialog = await setUp(rows, { closedPeriods, ...(automatic ? { breakMode: 'automatic' } : {}) });
+        assert.equal(await dialog.save(dialog.moveTo(NEXT_DAY)), SAVED);
+        assert.deepEqual(
+          dialog.recorded().map(({ id, entry_type, timestamp }) => [id, entry_type, timestamp]),
+          rows.map((row) => [row.id, row.entry_type, row.timestamp.replace('07-15', '07-16')]),
+        );
+        assert.equal(dialog.calls(), 1);
+      }
+    },
+  'removing the final break sends its midnight as the moved clock-out': async () => {
+    const rows = EVENING.slice(0, 3);
+    const dialog = await setUp(rows, { lostCall: 1 });
+    await dialog.save({ ...dialog.moveTo(NEXT_DAY), editedBreaks: [], removedBreaks: dialog.recordedBreaks });
+    assert.deepEqual(dialog.requests, [
+      {
+        organizationId: organization,
+        userId: employee,
+        entries: rows.map(({ id, updated_at }) => ({ id, version: updated_at })),
+        changes: [
+          { id: clockInId, timestamp: '2026-07-16T16:00:00.000Z' },
+          { id: breakEndId, entryType: 'clock_out', jobId: null, timestamp: '2026-07-16T22:00:00.000Z' },
+        ],
+        removedIds: [breakStartId],
+        addedBreaks: [],
+      },
+    ]);
+  },
+  'the dialog lets a new break end at midnight before a closed day and refuses later work ends': async () => {
+    const rows = EVENING.filter((row) => row.entry_type.startsWith('clock'));
+    const dialog = await setUp(rows, { closedPeriods: [{ startDate: '2026-07-16', endDate: '2026-07-31' }] });
+    const { formatActionError } = await import('@/components/kalender/entry-details-labels');
+    for (const end of ['22:00:30', '22:01:00']) {
+      const result = await dialog.save({ editedClockOut: new Date(`2026-07-15T${end}.000Z`) });
+      assert.equal(result, formatActionError('manual_entries_span_days'));
+      assert.equal(dialog.calls(), 0);
+    }
+    const { buildNewEditableBreak } = await import('@/components/kalender/entry-details-timeline');
+    const end = new Date('2026-07-15T22:00:00.000Z');
+    const added = { ...buildNewEditableBreak(new Date('2026-07-15T16:00:00.000Z'), end), breakEnd: end };
+    assert.equal(await dialog.save({ editedBreaks: [added] }), SAVED);
+    assert.equal(
+      dialog.recorded().find((row) => row.entry_type === 'break_end')?.timestamp,
+      end.toISOString(),
+    );
+  },
   'a block whose break lasts until the clock-out moves to another day': async () => {
     const { save, moveTo, recorded } = await setUp(BREAK_UNTIL_CLOCK_OUT);
     assert.equal(await save(moveTo(NEXT_DAY)), SAVED);
