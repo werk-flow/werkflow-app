@@ -31,7 +31,7 @@ const USE = [
 const PERIODS = [
   'Fotos, die Sie nicht abschicken: bis einen Tag nach Ablauf des Links, höchstens 16 Tage nach dem letzten Link.',
   'Schicken Sie nichts ab: Ihren Namen und, wenn wir sie haben, Ihre Telefonnummer bis 90 Tage nach Ablauf des letzten Links.',
-  'Wird aus Ihrer Anfrage kein Auftrag: 90 Tage, nachdem wir sie abgeschlossen haben.',
+  'Wird aus Ihrer Anfrage kein Auftrag: 90 Tage, nachdem wir sie abgeschlossen haben. Länger nur, solange ein Link noch gilt oder noch etwas anderes dazugehört, zum Beispiel ein Angebot.',
   'Wird daraus ein Auftrag: so lange wie die Unterlagen zum Auftrag. Dafür gelten gesetzliche Fristen.',
   'Gelöschte Dateien verschwinden nach weiteren 8 Tagen endgültig aus dem Speicher.',
   'Die KI löscht Foto und Antwort innerhalb von 30 Tagen, außer das Gesetz oder ein Verstoß gegen ihre Nutzungsregeln verlangt mehr.',
@@ -48,7 +48,7 @@ const BROWSER_AND_RIGHTS = [
   },
 ] as const;
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function PrivacySection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-1">
       <SectionTitle as="h2">{title}</SectionTitle>
@@ -58,9 +58,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const asSection = ({ title, text }: { title: string; text: string }) => (
-  <Section key={title} title={title}>
+  <PrivacySection key={title} title={title}>
     <p>{text}</p>
-  </Section>
+  </PrivacySection>
 );
 
 /**
@@ -75,16 +75,16 @@ export function PrivacyText({ business }: { business: ReactNode }) {
         <p className="rounded-lg bg-warning-soft p-4 text-sm text-warning-soft-foreground">
           Entwurf: Dieser Text wird noch rechtlich geprüft und ergänzt.
         </p>
-        <Section title="Wer ist verantwortlich?">{business}</Section>
+        <PrivacySection title="Wer ist verantwortlich?">{business}</PrivacySection>
         {USE.map(asSection)}
-        <Section title="Wie lange?">
+        <PrivacySection title="Wie lange?">
           <ul className="list-disc space-y-1 pl-5">
             {PERIODS.map((period) => (
               <li key={period}>{period}</li>
             ))}
           </ul>
           <p>Wir löschen einmal am Tag. Deshalb kann es jeweils bis zu einem Tag länger dauern.</p>
-        </Section>
+        </PrivacySection>
         {BROWSER_AND_RIGHTS.map(asSection)}
         <BackButton />
       </div>

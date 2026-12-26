@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -206,40 +206,27 @@ function CustomerSteps({
   );
 }
 
-/**
- * Nothing is left to do behind this link. What this tab still holds is read when that turns out, not when the page
- * opened: the page reads its link again each time the customer comes back from „Datenschutz“.
- */
-function EndedLink({
-  token,
-  state,
-  business,
-}: {
-  token: string;
-  state: 'received' | 'withdrawn';
-  business: CustomerBusiness;
-}) {
-  const [draft] = useState(() => readCustomerDraft(token));
-  const received = state === 'received';
-  // Everything was sent, perhaps from another tab: what this one still holds goes too, and the page says so.
-  useEffect(() => {
-    if (received) writeCustomerDraft(token, null);
-  }, [received, token]);
-  const held = draft.step !== 'start' || draft.text !== '' || draft.unsettled.length > 0;
-  return received ? (
-    <Received business={business} repeated={held} />
-  ) : (
-    <NothingMissing business={business} unsent={draft.text} />
-  );
-}
-
 function OpenedLink({ token, actions }: { token: string; actions: CustomerActions }) {
+  // The way back from „Datenschutz“ runs this read again. It answers from memory, so the step stays as it was left; the
+  // server decides again on every photo and on sending.
+  const opened = useRef<Awaited<ReturnType<CustomerActions['open']>> | null>(null);
   const { data, failure } = useClientRead({
-    read: (signal) => actions.open(token, signal),
+    read: async (signal) => {
+      const answer = opened.current ?? (await actions.open(token, signal));
+      if (answer.success) opened.current = answer;
+      return answer;
+    },
     deps: [token],
     failureMessage: describeOpenFailure,
   });
   const link = data?.link;
+  // Everything was sent, perhaps from another tab: what this one still holds goes too, and the page says so.
+  const [draft] = useState(() => readCustomerDraft(token));
+  const held = draft.step !== 'start' || draft.text !== '' || draft.unsettled.length > 0;
+  const received = link?.state === 'received';
+  useEffect(() => {
+    if (received) writeCustomerDraft(token, null);
+  }, [received, token]);
   if (failure && !link)
     return (
       <GuestFrame title={START_TITLE} above={<GasWarning />}>
@@ -257,11 +244,10 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
         <CodeForm redeem={actions.redeem} />
       </GuestFrame>
     );
-  if (link.state === 'received' || link.state === 'withdrawn')
-    return <EndedLink key={link.state} token={token} state={link.state} business={link.business} />;
+  if (link.state === 'received') return <Received business={link.business} repeated={held} />;
+  if (link.state === 'withdrawn') return <NothingMissing business={link.business} unsent={draft.text} />;
   return link.state === 'asked' ? (
     <FurtherRequest
-      key={link.request.id}
       token={token}
       business={link.business}
       request={link.request}

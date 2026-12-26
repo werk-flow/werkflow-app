@@ -102,6 +102,7 @@ const PRIVACY = '/fotos/datenschutz';
  */
 export function CustomerPhotosContractFixture() {
   const [isPrivacyShown, setIsPrivacyShown] = useState(false);
+  const [wasPrivacyShown, setWasPrivacyShown] = useState(false);
   useEffect(() => {
     const show = () => setIsPrivacyShown(window.location.pathname === PRIVACY);
     window.addEventListener('popstate', show);
@@ -113,13 +114,18 @@ export function CustomerPhotosContractFixture() {
     event.preventDefault();
     window.history.pushState(null, '', link.href);
     setIsPrivacyShown(true);
+    setWasPrivacyShown(true);
   };
   return (
     <div onClickCapture={follow}>
       <Activity mode={isPrivacyShown ? 'hidden' : 'visible'}>
         <PhotoLinkPage actions={actions} />
       </Activity>
-      {isPrivacyShown && <PhotoPrivacyPage />}
+      {wasPrivacyShown && (
+        <Activity mode={isPrivacyShown ? 'visible' : 'hidden'}>
+          <PhotoPrivacyPage />
+        </Activity>
+      )}
     </div>
   );
 }

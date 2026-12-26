@@ -186,10 +186,12 @@ begin
   where request.organization_id = p_organization_id and request.id = v_case.request_id
   for update;
   v_step := app_private.photo_case_retention_step(v_case);
-  if v_step = 'case'
-    and app_private.erase_photo_case(p_organization_id, p_case_id, v_case.request_id, null) is null
-  then return 'case_deleted'; end if;
-  if v_step = 'photos' then
+  -- The deletion never stands in a condition: Postgres evaluates the right side of `null and ...` too.
+  if v_step = 'case' then
+    if app_private.erase_photo_case(p_organization_id, p_case_id, v_case.request_id, null) is null then
+      return 'case_deleted';
+    end if;
+  elsif v_step = 'photos' then
     delete from public.photo_case_files file
     where file.organization_id = p_organization_id and file.case_id = p_case_id and file.document_id is null;
     perform app_private.note_photo_case_files(p_organization_id, p_case_id);

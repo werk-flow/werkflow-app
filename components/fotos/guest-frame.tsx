@@ -120,7 +120,8 @@ export function GuestFrame({
             </>
           )}
           <p>
-            {/* The link's secret goes along after the `#`, so no server receives it there either. */}
+            {/* The link's secret goes along after the `#`, so no server receives it there either. A failed page change
+                writes this address to the browser's own console: before anything collects that, the link has to change. */}
             <TextLink href={token ? `/fotos/datenschutz#${token}` : '/fotos/datenschutz'}>
               Datenschutz
             </TextLink>

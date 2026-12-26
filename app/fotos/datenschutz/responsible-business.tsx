@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useClientRead } from '@/hooks/use-client-read';
-import { customerActions } from '@/lib/photo-cases/customer-client';
+import { customerActions, type CustomerBusiness } from '@/lib/photo-cases/customer-client';
 import { describeBusinessFailure } from '@/lib/photo-cases/customer-messages';
 
 /** As high as a name, a street, a city and a phone number, so the text below keeps its place. */
@@ -32,15 +32,7 @@ export function ResponsibleBusinessLoading() {
 /** A link that opens nothing says no more than no link at all: nobody learns whether it ever was one. */
 const UNKNOWN_BUSINESS = <p>Der Handwerksbetrieb, der Ihnen den Link oder den Code gegeben hat.</p>;
 
-function BusinessOfLink({ token }: { token: string }) {
-  const { data, failure } = useClientRead({
-    read: (signal) => customerActions.open(token, signal),
-    deps: [token],
-    failureMessage: describeBusinessFailure,
-  });
-  if (!data) return failure ? <SectionError failure={failure} /> : <ResponsibleBusinessLoading />;
-  if (data.link.state === 'invalid') return UNKNOWN_BUSINESS;
-  const { name, address, phone } = data.link.business;
+function Business({ name, address, phone }: CustomerBusiness) {
   return (
     <div>
       <p>{name}</p>
@@ -53,6 +45,22 @@ function BusinessOfLink({ token }: { token: string }) {
         </Button>
       )}
     </div>
+  );
+}
+
+function BusinessOfLink({ token }: { token: string }) {
+  const { data, failure } = useClientRead({
+    read: (signal) => customerActions.open(token, signal),
+    deps: [token],
+    failureMessage: describeBusinessFailure,
+  });
+  if (!data && !failure) return <ResponsibleBusinessLoading />;
+  const link = data?.link;
+  return (
+    <>
+      {link && (link.state === 'invalid' ? UNKNOWN_BUSINESS : <Business {...link.business} />)}
+      {failure && <SectionError failure={failure} />}
+    </>
   );
 }
 

@@ -61,7 +61,7 @@ async function openPrivacy(page: Page): Promise<void> {
 
 const placeOf = async (page: Page) => (await nextSection(page).boundingBox())?.y;
 
-test('„Zurück“ leads to the same step with the photo, its upload and every word, and no address holds the secret', async ({
+test('„Zurück“ leads to the same step with the photo, its upload, every answer and word, and no address holds the secret', async ({
   page,
 }) => {
   const answer = await holdBusiness(page);
@@ -90,18 +90,23 @@ test('„Zurück“ leads to the same step with the photo, its upload and every 
     )
     .toBe(200);
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
-  // The page reads its link again; a failure of that changes nothing for the customer.
-  await expectHeldWrite(page, 'open', 'storePhoto', 'open');
-  await answerHeldWrite(page, 'unavailable');
-
   await button(page, 'Weiter').click();
-  while (await button(page, 'Ohne Foto weiter').isVisible()) await button(page, 'Ohne Foto weiter').click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Foto 2 von 2/ })).toBeVisible();
+  await button(page, 'Ohne Foto weiter').click();
   const words = page.getByRole('textbox', { name: 'Beschreiben Sie es kurz' });
   await words.fill('Der Abfluss ist zu.');
+  const choice = page.getByRole('radio', { name: 'Etwas ist kaputt' });
+  await choice.check();
   await openPrivacy(page);
   await answer(opened('ready'));
   await button(page, 'Zurück').click();
   await expect(words).toHaveValue('Der Abfluss ist zu.');
+  await expect(choice).toBeChecked();
+  // The step stands as it was left: nothing asked for the link again, so nothing could fail or change meanwhile.
+  expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ kind }) => kind))).toEqual([
+    'open',
+    'storePhoto',
+  ]);
   expect(sent.filter((address) => address.includes(SECRET))).toEqual([]);
 });
 
@@ -179,17 +184,21 @@ test('a business that could not load says so with another try, and a limit names
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('what changed while the customer read „Datenschutz“ keeps the words they had typed', async ({
+test('a second visit shows the business at once, and keeps it when it cannot be read again', async ({
   page,
 }) => {
   const answer = await holdBusiness(page);
-  await openLink(page, 'asked');
-  await page.getByRole('textbox', { name: 'Möchten Sie etwas dazu schreiben?' }).fill('Es klebt unten.');
+  await openLink(page, null);
   await openPrivacy(page);
-  await answer(opened('withdrawn'));
+  await answer(opened('ready'));
+  await expect(visibleText(page, BUSINESS.name)).toBeVisible();
   await button(page, 'Zurück').click();
-  await expectHeldWrite(page, 'open', 'open');
-  await answerHeldWrite(page, 'withdrawn');
-  await expect(heading(page, 'Sie müssen nichts mehr schicken')).toBeVisible();
-  await expect(visibleText(page, 'Es klebt unten.')).toBeVisible();
+  await openPrivacy(page);
+  await expect(visibleText(page, BUSINESS.name)).toBeVisible();
+  await answer(refused(503, 'unavailable'));
+  await expect(page.getByRole('alert')).toContainText('Name und Anschrift konnten nicht geladen werden');
+  await expect(visibleText(page, BUSINESS.name)).toBeVisible();
+  await button(page, 'Erneut versuchen').click();
+  await answer(opened('ready'));
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });

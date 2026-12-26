@@ -44,7 +44,7 @@ Admin and Büro of a released organization give a customer a photo link and foll
   - A sent case goes with its Anfrage and photos 90 days after the Anfrage was last closed, but not while a link still works.
   - What keeps a case from „Löschen“ also keeps it from the job: a case that became work stays as long as that work.
   - A sent case whose Anfrage nobody closes has no period.
-- **„Datenschutz“.** The page speaks for the business and says what is stored, why, who gets it and for how long. It names the business with address and phone number for a link that still opens something; one that opens nothing reads like no link, and a failed load says so with a retry. „Zurück“ leads to the same step with every word and photo. The link's secret stays after the `#`.
+- **„Datenschutz“.** The page speaks for the business and says what is stored, why, who gets it and for how long. It names the business with address and phone number for a link that still opens something; one that opens nothing reads like no link, and a failed load says so with a retry and keeps what an earlier one showed. „Zurück“ leads to the same step with every word and photo. The link's secret stays after the `#`.
 - **Organization export.** It holds the cases, the further requests with their answers and the photos of a sent one, never the release, a link's hash or a photo nobody sent.
 
 The browser learns only that a case changed. The server reads the customer, after it checked role, organization and release.
