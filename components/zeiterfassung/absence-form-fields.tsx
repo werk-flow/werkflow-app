@@ -1,8 +1,8 @@
 'use client';
 
+import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
-import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { cn, toLocalDateString } from '@/lib/utils';
 
 // The fields the person's own absence dialogs share. A day is an ISO date, empty while none is chosen.
@@ -55,7 +55,7 @@ export function AbsenceCheckbox({
         disabled && 'text-muted-foreground',
       )}
     >
-      <ListCheckbox
+      <Checkbox
         id={id}
         checked={checked}
         onCheckedChange={(next) => onChange(next === true)}

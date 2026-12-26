@@ -442,6 +442,28 @@ for (const width of [375, 1280]) {
   });
 }
 
+test('on a field worker’s phone the box of the own report is a full target in a row of the same height', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'sickness-sections', { stylesheet: true });
+  await page.getByRole('main').evaluate((node) => node.setAttribute('data-field-worker', ''));
+  await page.getByRole('button', { name: 'Krank melden' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Krank melden' });
+  const box = await dialog.getByRole('checkbox', { name: 'Enddatum ist schon bekannt' }).boundingBox();
+  const row = await dialog.getByText('Enddatum ist schon bekannt').boundingBox();
+  const start = await dialog.getByRole('group', { name: 'Ab', exact: true }).boundingBox();
+  if (!box || !row || !start) throw new Error('The box, its row and the start date must be visible');
+  expect({ width: box.width, height: box.height, row: row.height }).toEqual({
+    width: 44,
+    height: 44,
+    row: 44,
+  });
+  // The target reaches into the dialog's inset; its 16 px mark stands below the date field's edge.
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + 14).toBeCloseTo(start.x);
+});
+
 test('the person picker marks who is away on the day, and names a day outside the window', async ({
   page,
 }) => {
