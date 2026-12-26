@@ -36,6 +36,8 @@ export type TimeBlockSegment = {
   type: 'work' | 'break';
   startMinutes: number;
   endMinutes: number;
+  /** The elapsed minutes. On a day with a clock change they are not the distance on the hour axis. */
+  elapsedMinutes: number;
 };
 
 export type DayRowModel = {
@@ -195,6 +197,8 @@ function buildDayRow(
         type: segment.type,
         startMinutes: minutesIntoDay(new Date(segment.start), dayStart),
         endMinutes: segment.end ? minutesIntoDay(new Date(segment.end), dayStart) : end,
+        elapsedMinutes:
+          ((segment.end ? Date.parse(segment.end) : now.getTime()) - Date.parse(segment.start)) / 60_000,
       }),
     );
     items.push({ kind: 'block', key: block.id, block, segments, startMinutes: start, endMinutes: end });
