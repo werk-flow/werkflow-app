@@ -147,11 +147,29 @@
               },
               "runKeys": ["2026-12-26T003013843Z-31a21c"],
               "reason": "werk-flow/werkflow-planning#1339: the 7754 bytes that name script files no longer count as this answer's size. Its full size in this run is 96109 bytes, inside the bounds of the old reference 95412."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 17297, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 88355, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 1, "tolerance": 0 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 17466, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 80304, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 1, "tolerance": 0 }
+              },
+              "runKeys": ["2026-12-26T093057937Z-7c6211"],
+              "reason": "The job list's 10 loading rows use less markup. Against main's build at 3b3493d8b on the same day (88,222 bytes) the page is 7,918 bytes smaller: the loading rows lose 6,780 characters (19,310 to 12,530), the other table and list rows 952 and the rest of the markup 425, while the row with the job gains 126 and the page data 428; 276 more bytes are script file names, which do not count. Both pages hold the same job with its number, title, customer, status, priority, date and technician, the same filters and 15 buttons, and the same field names in the page data. This branch adds the row's link to the job and the technician's first name."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17297, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 88355, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17466, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 80304, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
