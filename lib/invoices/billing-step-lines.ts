@@ -17,15 +17,21 @@ export const stepInvoiceKindSchema = z.enum(STEP_INVOICE_KINDS);
 export type StepInvoiceKind = z.infer<typeof stepInvoiceKindSchema>;
 
 /**
- * Whether a draft of `kind` may not take a position an invoice of `other`
- * holds, as app_private.invoice_billing_conflict: no two of a plain Rechnung,
- * an Abschlags- and a Schlussrechnung bill one position, except a
- * Schlussrechnung beside an Abschlagsrechnung, which it deducts. The database
- * also requires that Abschlagsrechnung's customer and Rechnungsempfänger.
+ * Whether a draft of `kind` may not take a position `holder` holds, as
+ * app_private.invoice_billing_conflict: no two of a plain Rechnung, an
+ * Abschlags- and a Schlussrechnung bill one position, except a Schlussrechnung
+ * beside an Abschlagsrechnung, which it deducts. The database also requires
+ * that Abschlagsrechnung's customer and Rechnungsempfänger, and issues none
+ * once the Schlussrechnung is issued (app_private.guard_final_invoice), so
+ * none is drafted then.
  */
-function billingConflict(kind: StepInvoiceKind, other: InvoiceKind): boolean {
-  if (other === 'anzahlungsrechnung') return false;
-  const kinds = new Set([kind, other]);
+function billingConflict(
+  kind: StepInvoiceKind,
+  holder: Pick<HeldBillingPosition, 'kind' | 'status'>,
+): boolean {
+  if (holder.kind === 'anzahlungsrechnung') return false;
+  if (holder.kind === 'schlussrechnung' && holder.status === 'ausgestellt') return true;
+  const kinds = new Set([kind, holder.kind]);
   return !(kinds.size === 2 && kinds.has('schlussrechnung') && kinds.has('abschlagsrechnung'));
 }
 
@@ -66,7 +72,7 @@ export function positionsToDraft(
   corrections: readonly BillingPositionCorrection[],
 ): ReviewedPosition[] | 'nothing_billable' | 'all_held' {
   const taken = new Set(
-    held.filter((entry) => billingConflict(kind, entry.kind)).map((entry) => entry.positionId),
+    held.filter((entry) => billingConflict(kind, entry)).map((entry) => entry.positionId),
   );
   const handedBack = new Map<string, number>();
   const correctionIds = new Set(corrections.map((correction) => correction.positionId));

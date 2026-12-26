@@ -91,11 +91,11 @@ describe('the positions a draft takes', () => {
     }),
     { maxLength: 8 },
   );
-  // Only a Schlussrechnung beside an Abschlagsrechnung shares a position; an Anzahlung holds none.
-  const shares = (kind: string, other: string) =>
+  // Only a Schlussrechnung beside an Abschlagsrechnung shares a position, until it is issued; an Anzahlung holds none.
+  const shares = (kind: string, { kind: other, status }: HeldBillingPosition) =>
     other === 'anzahlungsrechnung' ||
-    (kind !== other &&
-      [kind, other].every((each) => each === 'schlussrechnung' || each === 'abschlagsrechnung'));
+    (kind === 'schlussrechnung' && other === 'abschlagsrechnung') ||
+    (kind === 'abschlagsrechnung' && other === 'schlussrechnung' && status === 'entwurf');
 
   test('are billable, of the step unless a Schlussrechnung, and never held by an invoice that does not deduct it', () => {
     fc.assert(
@@ -110,7 +110,7 @@ describe('the positions a draft takes', () => {
           for (const position of taken) {
             expect(position.decision).toBe('billable');
             if (kind !== 'schlussrechnung') expect(position.stepId).toBe(STEP);
-            expect(held.some((entry) => entry.positionId === position.id && !shares(kind, entry.kind))).toBe(
+            expect(held.some((entry) => entry.positionId === position.id && !shares(kind, entry))).toBe(
               false,
             );
           }
