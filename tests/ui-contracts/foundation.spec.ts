@@ -134,6 +134,73 @@ for (const width of [375, 1280]) {
       expect(sizes[1]).toEqual(sizes[0]);
     });
 
+    test('a table of fields pairs its short fields on the phone and keeps one line per row on desktop', async () => {
+      const fields = page.getByRole('region', { name: 'Felder' });
+      const labels = ['Stundensatz (€)', 'Zuschlag (%)', 'Text auf der Rechnung', 'Kostenstelle'];
+      const field = (label: string, name: string) =>
+        fields.getByLabel(`${label} für ${name}`, { exact: true }).filter({ visible: true });
+      const refusedRow = 'Notdienst an Sonn- und Feiertagen';
+      for (const name of ['Montage', refusedRow]) {
+        const row = labels.map((label) => field(label, name));
+        // Tab goes through a row in the order the eye reads it.
+        await row[0]?.focus();
+        for (const next of row.slice(1)) {
+          await page.keyboard.press('Tab');
+          await expect(next).toBeFocused();
+        }
+        const boxes = await Promise.all(
+          row.map((control) =>
+            control.evaluate((node) => {
+              const { left, right, top, height } = node.getBoundingClientRect();
+              return { left, right, top, height };
+            }),
+          ),
+        );
+        const [rate, surcharge, text, costCentre] = boxes;
+        if (!rate || !surcharge || !text || !costCentre) throw new Error('A row has four fields.');
+        const heights = boxes.map(({ height }) => height);
+        if (width === 1280) {
+          expect(heights).toEqual([36, 36, 36, 36]);
+          expect(new Set(boxes.map(({ top }) => top)).size, name).toBe(1);
+          continue;
+        }
+        expect(heights).toEqual([44, 44, 44, 44]);
+        expect(surcharge.left - rate.right, name).toBe(12);
+        expect(surcharge.top, name).toBe(rate.top);
+        expect(surcharge.right - surcharge.left, name).toBe(rate.right - rate.left);
+        // A long field, and a short one without a short neighbour, take the whole card.
+        for (const single of [text, costCentre])
+          expect([single.left, single.right], name).toEqual([rate.left, surcharge.right]);
+        const card = fields.locator('[data-slot="list-row"]:visible').filter({ hasText: name });
+        for (const label of labels) {
+          await card.getByText(label, { exact: true }).click();
+          await expect(field(label, name)).toBeFocused();
+        }
+      }
+      const refused = field('Stundensatz (€)', refusedRow);
+      await expect(refused).toHaveAttribute('aria-invalid', 'true');
+      if (width === 1280) return;
+      await expect(refused).toHaveAccessibleDescription('Gib den Stundensatz an.');
+      // No label is too long for its half: the words themselves are measured, because they spill without
+      // widening their field.
+      const spilled = await fields.locator('[data-slot="list-row"]:visible').evaluateAll((cards) =>
+        cards.flatMap((card) =>
+          [...card.querySelectorAll('[data-slot="field"]')].flatMap((part) => {
+            const label = part.querySelector('label > span');
+            const before = label?.textContent ?? '';
+            if (label) label.textContent = 'Überstundenzuschlagssatzgrundlage';
+            const words = document.createRange();
+            words.selectNodeContents(part);
+            const edge = part.getBoundingClientRect().right;
+            const spills = [...words.getClientRects()].some(({ right }) => right > edge + 0.5);
+            if (label) label.textContent = before;
+            return spills ? [before] : [];
+          }),
+        ),
+      );
+      expect(spilled).toEqual([]);
+    });
+
     if (width === 375) {
       test('a phone row reserves its action and the full height of its team and progress while loading', async () => {
         const lists = page

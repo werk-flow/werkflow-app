@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { FieldRow, FieldTable, type FieldCell, type FieldRowLayout } from '@/components/shared/field-table';
 import { Section } from '@/components/shared/section';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
@@ -8,11 +9,6 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { ListRow } from '@/components/ui/list-row';
 import { TimeAccountDateField } from '@/components/zeiterfassung/time-account-date-field';
-import {
-  PersonRow,
-  PersonTable,
-  type PersonLayout,
-} from '@/components/zeiterfassung/time-account-person-table';
 import { ADJUSTMENT_KIND_LABELS } from '@/components/zeiterfassung/time-account-settings-forms';
 import { TimeAccountSubmitButton } from '@/components/zeiterfassung/time-account-submit-button';
 import { useTimeAccountForm } from '@/components/zeiterfassung/use-time-account-form';
@@ -28,7 +24,6 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate } from '@/lib/utils';
 
 type SettingsEmployee = TimeAccountSettingsData['employees'][number];
-type PersonCells = Parameters<typeof PersonRow>[0]['cells'];
 
 /** The non-default policies: a click on one assigns it. */
 function PolicyChoiceButtons({
@@ -69,9 +64,9 @@ function PolicyChoiceButtons({
 
 /** The table row takes the bare controls; a card labels each one and puts the rules last. */
 function policyAssignmentCells(
-  layout: PersonLayout,
+  layout: FieldRowLayout,
   { choices, validFrom, reason }: { choices: ReactNode; validFrom: ReactNode; reason: ReactNode },
-): PersonCells {
+): FieldCell[] {
   return layout === 'row'
     ? [
         { key: 'policy', content: choices },
@@ -82,7 +77,7 @@ function policyAssignmentCells(
         {
           key: 'validFrom',
           content: (
-            <Field label="Gültig ab" required>
+            <Field density="form" label="Gültig ab" required>
               {validFrom}
             </Field>
           ),
@@ -90,7 +85,7 @@ function policyAssignmentCells(
         {
           key: 'reason',
           content: (
-            <Field label="Grund" required>
+            <Field density="form" label="Grund" required>
               {reason}
             </Field>
           ),
@@ -108,7 +103,7 @@ function EmployeeTimePolicyAssignment({
   employee: SettingsEmployee;
   policies: TimeAccountSettingsData['policies'];
   today: string;
-  layout: PersonLayout;
+  layout: FieldRowLayout;
 }) {
   const { handleSubmit, handleKeyDown, isPending, pendingValue, error } = useTimeAccountForm({
     action: 'assignPolicy',
@@ -146,7 +141,7 @@ function EmployeeTimePolicyAssignment({
     />
   );
   return (
-    <PersonRow
+    <FieldRow
       layout={layout}
       name={employee.employeeName}
       form={
@@ -182,14 +177,14 @@ export function EmployeeTimePolicyAssignmentCard({
             Lege zuerst einen weiteren Regelsatz an, um eine individuelle Ausnahme zuzuweisen.
           </p>
         ) : (
-          <PersonTable
+          <FieldTable
             heads={[
               { label: 'Mitarbeiter' },
               { label: 'Regel' },
               { label: 'Gültig ab', className: 'w-48' },
               { label: 'Grund' },
             ]}
-            renderPeople={(layout) =>
+            renderRows={(layout) =>
               settings.employees.map((employee) => (
                 <EmployeeTimePolicyAssignment
                   key={employee.employeeRecordId}

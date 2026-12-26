@@ -2,17 +2,17 @@
 
 import { useState, type FormEvent } from 'react';
 
+import {
+  FieldRow,
+  FieldTable,
+  focusFirstVisibleInvalid,
+  type FieldRowLayout,
+} from '@/components/shared/field-table';
 import { useBanner } from '@/components/ui/banner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-  focusFirstVisibleInvalid,
-  PersonRow,
-  PersonTable,
-  type PersonLayout,
-} from '@/components/zeiterfassung/time-account-person-table';
 import { TimeAccountSubmitButton } from '@/components/zeiterfassung/time-account-submit-button';
 import { useServerAction } from '@/hooks/use-server-action';
 import { savePayrollMapping } from '@/lib/time-accounts/actions';
@@ -31,7 +31,7 @@ import { formatBerlin } from '@/lib/utils';
 
 const CODE_ERROR = `Gib einen Lohnart-Code mit höchstens ${PAYROLL_CODE_MAX_LENGTH} Zeichen an.`;
 
-const codeInputId = (layout: PersonLayout, key: string): string => `payroll-code-${layout}-${key}`;
+const codeInputId = (layout: FieldRowLayout, key: string): string => `payroll-code-${layout}-${key}`;
 
 function PayrollCodeRowView({
   codeRow,
@@ -41,7 +41,7 @@ function PayrollCodeRowView({
   onChange,
 }: {
   codeRow: PayrollCodeRow;
-  layout: PersonLayout;
+  layout: FieldRowLayout;
   code: string;
   error: boolean;
   onChange: (code: string) => void;
@@ -57,10 +57,9 @@ function PayrollCodeRowView({
     />
   );
   return (
-    <PersonRow
+    <FieldRow
       layout={layout}
       name={codeRow.label}
-      form={null}
       cells={[
         {
           key: 'code',
@@ -68,7 +67,7 @@ function PayrollCodeRowView({
             layout === 'row' ? (
               input
             ) : (
-              <Field label="Lohnart-Code" htmlFor={codeInputId(layout, codeRow.key)} required>
+              <Field density="form" label="Lohnart-Code" htmlFor={codeInputId(layout, codeRow.key)} required>
                 {input}
               </Field>
             ),
@@ -138,9 +137,9 @@ function PayrollMappingForm({ settings }: { settings: TimeAccountSettingsData })
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-3" aria-label="Lohnarten-Zuordnung">
-      <PersonTable
+      <FieldTable
         heads={[{ label: 'Klassifikation' }, { label: 'Lohnart-Code', className: 'w-56' }]}
-        renderPeople={(layout) =>
+        renderRows={(layout) =>
           PAYROLL_CODE_ROWS.map((codeRow) => (
             <PayrollCodeRowView
               key={codeRow.key}

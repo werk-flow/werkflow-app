@@ -6,29 +6,39 @@ import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { cn } from '@/lib/utils';
+
+// A table of input fields: one header row from the tablet breakpoint, one card per row on phones
+// (owner decision 2026-10-03).
 
 /** `row` renders inside the table from the tablet breakpoint, `card` is the phone card. */
-export type PersonLayout = 'row' | 'card';
+export type FieldRowLayout = 'row' | 'card';
 
-// Per-person forms (and the payroll code rows) of the time rules page are a table with one header row from
-// the tablet breakpoint and one card per person on phones (owner decision
-// 2026-10-03). A table row cannot hold a form, so each person's form sits in
-// the name cell and the other cells' controls join it through the `form`
-// attribute.
+export type FieldCell = {
+  key: string;
+  /** The bare control in the table. In the card a `Field density="form"` labels it and makes it 44 px high. */
+  content: ReactNode;
+  /** A few characters under a short label: in the card two such fields that follow each other share a line. */
+  short?: boolean;
+};
 
-/** One person: a table row (with an error row below it) or a phone card. */
-export function PersonRow({
+/** One row of the table (with an error row below it) or its phone card. */
+export function FieldRow({
   layout,
   name,
   form,
   cells,
   error,
 }: {
-  layout: PersonLayout;
+  layout: FieldRowLayout;
+  /** What the row's fields are about. */
   name: ReactNode;
-  /** The person's `<form id>`; the controls in `cells` name that id in their `form` attribute. */
-  form: ReactNode;
-  cells: Array<{ key: string; content: ReactNode }>;
+  /**
+   * The `<form id>` of a row that saves on its own. A table row cannot hold a form, so it sits in the name
+   * cell and the controls in `cells` name its id in their `form` attribute.
+   */
+  form?: ReactNode;
+  cells: readonly FieldCell[];
   error: string | null;
 }) {
   if (layout === 'card') {
@@ -36,9 +46,18 @@ export function PersonRow({
       <ListRow className="block space-y-3">
         <div className="font-medium wrap-anywhere">{name}</div>
         {form}
-        {cells.map((cell) => (
-          <div key={cell.key}>{cell.content}</div>
-        ))}
+        <div className="flex flex-wrap gap-x-3 gap-y-4">
+          {cells.map((cell) => (
+            // A short field without a short neighbour grows to the whole line. A long word breaks inside its half.
+            <div
+              key={cell.key}
+              className={cn('min-w-0 grow wrap-anywhere', cell.short ? 'basis-2/5' : 'basis-full')}
+              style={{ hyphens: 'auto' }}
+            >
+              {cell.content}
+            </div>
+          ))}
+        </div>
         <ErrorText>{error}</ErrorText>
       </ListRow>
     );
@@ -65,17 +84,17 @@ export function PersonRow({
   );
 }
 
-/** The phone cards and the desktop table of one per-person section. */
-export function PersonTable({
+/** The phone cards and the desktop table. `renderRows` returns one `FieldRow` per row in the asked layout. */
+export function FieldTable({
   heads,
-  renderPeople,
+  renderRows,
 }: {
-  heads: Array<{ label: string; className?: string }>;
-  renderPeople: (layout: PersonLayout) => ReactNode;
+  heads: ReadonlyArray<{ label: string; className?: string }>;
+  renderRows: (layout: FieldRowLayout) => ReactNode;
 }) {
   return (
     <>
-      <div className="space-y-2 md:hidden">{renderPeople('card')}</div>
+      <div className="space-y-2 md:hidden">{renderRows('card')}</div>
       <div className="hidden md:block">
         <Table>
           <TableHeader>
@@ -87,7 +106,7 @@ export function PersonTable({
               ))}
             </TableRow>
           </TableHeader>
-          <TableBody>{renderPeople('row')}</TableBody>
+          <TableBody>{renderRows('row')}</TableBody>
         </Table>
       </div>
     </>
@@ -95,7 +114,7 @@ export function PersonTable({
 }
 
 /**
- * Focuses the first invalid control the screen shows. `PersonTable` renders
+ * Focuses the first invalid control the screen shows. `FieldTable` renders
  * the phone cards and the table at once and CSS hides one, so each invalid
  * entry names its control in both layouts, in table order.
  */

@@ -36,7 +36,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Row menu that survives an optimistic replace or a Realtime remount | `RowActionsMenu` |
 | Table | `Table`, `SortableTableHead`, `TableRow interactive` (`"select"`: click selects, double click opens); an interactive row's menu or toggle sits in `TableActionsCell`; a number column passes `numeric` to `TableHead` and `TableCell` (tabular figures, a dash when empty; lint refuses `text-right`) |
 | Card row on phones, row in a divided card | `ListRow` (`variant="plain"` inside `divide-y`, `variant="panel"` for a surface without a border); its menu or checkbox sits in `ListRowActions` |
-| Form per person in a list | `Table` with a `ListRow` card on phones; the controls join the form through the `form` attribute (`components/zeiterfassung/time-account-person-table.tsx`) |
+| Table of input fields | `FieldTable` with one `FieldRow` per entry (`components/shared/field-table`): a card on phones, where each control stands in `Field density="form"` and two neighbouring `short` cells share a line. A row that saves on its own passes its `form`, which its controls join through the `form` attribute. On an invalid submit, `focusFirstVisibleInvalid` |
 | List skeleton | `SkeletonTable`, `SkeletonRows`, `SkeletonList` fed by the list's columns; `hiddenHeader` for a column without a title |
 | Page skeleton | `Skeleton` in `components/loading-states/` |
 | Row the user just created | `PendingRow` |
