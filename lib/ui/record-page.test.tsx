@@ -196,6 +196,24 @@ test('one next step can submit its own form while a quick command reports its ow
   expect(page.match(/\bbg-primary\b(?= )/g)).toHaveLength(1);
 });
 
+test('a next step leaves the filled button to the page that has one elsewhere', () => {
+  const action = {
+    id: 'jump',
+    label: 'Zu Schritt 1',
+    icon: ArrowRight,
+    href: '#schritt-1',
+    outline: true,
+  } as const;
+  const page = renderToStaticMarkup(
+    <RecordPage
+      {...standard}
+      state={{ kind: 'ready', title: 'Rückruf', main: [work], next: { title: 'Prüfen', action } }}
+    />,
+  );
+  expect(page).toMatch(/<a[^>]*href="#schritt-1"/);
+  expect(page).not.toMatch(/\bbg-primary\b(?= )/);
+});
+
 test('the standard record pairs actions with inert placeholders and keeps real link destinations', () => {
   const call = {
     id: 'call',
