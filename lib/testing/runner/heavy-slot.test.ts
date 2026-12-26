@@ -17,7 +17,6 @@ import {
   type HeavySlot,
 } from './heavy-slot';
 import {
-  heavySlotGroups,
   heavyStarts,
   runningHeavyCommands,
   UNIT_PHASE_COST,
@@ -523,13 +522,13 @@ if (hasFlock()) {
     expect(outlived).toBe(false);
     // SIGTERM came first: a `test:verify` deletes its Boat machine on it.
     expect(readFileSync(cleaned, 'utf8')).toBe('');
-    expect(readdirSync(heavySlotGroups(directory, '0'))).toEqual([]);
+    expect(readdirSync(join(directory, 'groups-0'))).toEqual([]);
   });
 
   test('an ended command leaves no record, and a new owner of the slot never ends what an old record names', async () => {
     const directory = slotDirectory();
     expect(await exited(heavyRun(directory, ['true']))).toBe(0);
-    const groups = heavySlotGroups(directory, '0');
+    const groups = join(directory, 'groups-0');
     expect(readdirSync(groups)).toEqual([]);
     // A record from before a restart: its id may be any process's by now.
     const bystander = spawn('cat', [], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
