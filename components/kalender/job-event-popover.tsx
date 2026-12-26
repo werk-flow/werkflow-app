@@ -287,11 +287,42 @@ function CardPopover({
             onOpenDetails={(url) => openDetails(url, onClose, router)}
           />
         )}
-        {job.occurrenceId && (
-          <PlanningOccurrenceEditDialog job={job} open={editOpen} onOpenChange={setEditOpen} onDone={close} />
-        )}
+        <CardEditDialog
+          job={job}
+          mutations={mutations}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          onClose={close}
+        />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The visit's edit form. Closed after a refusal because the visit had changed, it closes the old card and reads the plan. */
+function CardEditDialog({
+  job,
+  mutations,
+  open,
+  onOpenChange,
+  onClose,
+}: Pick<JobEventPopoverProps, 'mutations' | 'onClose'> & {
+  job: CalendarJob;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}): React.JSX.Element | null {
+  if (!job.occurrenceId) return null;
+  return (
+    <PlanningOccurrenceEditDialog
+      job={job}
+      open={open}
+      onOpenChange={onOpenChange}
+      onSuccess={onClose}
+      onOutdated={() => {
+        onClose();
+        mutations?.refresh();
+      }}
+    />
   );
 }
 

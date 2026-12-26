@@ -500,7 +500,17 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       <button type="button" onClick={() => setSearch('Prüfauftrag')}>
         Nach Prüfauftrag suchen
       </button>
-      <button type="button" onClick={() => setScenario('cards')}>
+      <button
+        type="button"
+        onClick={() => {
+          // Another person has moved the visit since: the page still shows 09:00, a read brings 11:00.
+          window.calendarContract.plan = {
+            jobs: cardJobs.map((job) => ({ ...job, plannedTime: '11:00', version: 5 })),
+            board: boardForScenario('cards'),
+          };
+          setScenario('cards');
+        }}
+      >
         Karten öffnen
       </button>
       <button type="button" onClick={() => setScenario('exit-week')}>

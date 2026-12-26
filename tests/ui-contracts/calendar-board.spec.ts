@@ -121,7 +121,7 @@ async function openEditForm(page: Page): Promise<Locator> {
   return page.getByRole('dialog', { name: 'Geplanten Termin bearbeiten' });
 }
 
-test('a form refused because the visit changed keeps its input and closes with the outdated card', async ({
+test('a form refused because the visit changed keeps its input, and closing it brings the current visit without a live event', async ({
   page,
 }) => {
   const dialog = await openEditForm(page);
@@ -147,10 +147,25 @@ test('a form refused because the visit changed keeps its input and closes with t
       await page.screenshot({ path: test.info().outputPath(`stale-visit-${width}-${colorScheme}.png`) });
     }
   }
-  // The card behind it still shows the old visit, so a form opened from it would be refused again.
+  // No live event arrives here: closing the form closes the outdated card and reads the plan itself.
+  const reads = (): Promise<number> => page.evaluate(() => window.calendarContract.reads.length);
+  const before = await reads();
   await dialog.locator('form').getByRole('button', { name: 'Schließen', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Termin bearbeiten' })).toHaveCount(0);
+  await expect.poll(reads).toBe(before + 1);
+  await expect(card(page, TITLE)).toContainText('11:00');
+  await card(page, TITLE).click();
+  await page.getByRole('button', { name: 'Termin bearbeiten' }).click();
+  await dialog.getByRole('button', { name: 'Änderung speichern' }).click();
+  await expect.poll(() => writeCount(page)).toBe(2);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[1]?.input)).toMatchObject({
+    plannedTime: '11:00',
+    shown: { version: 5, employeeRecordIds: [ALEX_RECORD] },
+  });
+  await page.evaluate(() => window.calendarWriteContract.complete(1, 'success'));
+  await expectBanner(page, 'Termin wurde angepasst.');
+  await expect(dialog).toHaveCount(0);
 });
 
 test('a transport rejection restores the card and names the connection', async ({ page }) => {

@@ -47,19 +47,20 @@ interface PlanningOccurrenceEditDialogProps {
   job: CalendarJob;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Closes what the dialog was opened from: after a save, or once it closes on a visit that changed meanwhile. */
-  onDone?: () => void;
+  onSuccess?: () => void;
+  /** The dialog closed after a refusal because the visit had changed: what opened it shows an old visit. */
+  onOutdated?: () => void;
 }
 
 /** The occurrence's edit state, refilled each time the dialog opens, and its series extension. */
 function usePlanningOccurrenceEdit({
   job,
   open,
-  onDone,
+  onSuccess,
 }: {
   job: CalendarJob;
   open: boolean;
-  onDone: PlanningOccurrenceEditDialogProps['onDone'];
+  onSuccess: PlanningOccurrenceEditDialogProps['onSuccess'];
 }) {
   const { showBanner } = useBanner();
   const assignedEmployeeRecordKey = (job.assignedEmployeeRecordIds ?? []).join(',');
@@ -79,7 +80,7 @@ function usePlanningOccurrenceEdit({
   const [outdated, setOutdated] = useState(false);
   const [statusIntent, setStatusIntent] = useState<PlanningStatusIntent | null>(null);
   const [statusReasonError, setStatusReasonError] = useState<string | undefined>();
-  const extension = usePlanningSeriesExtension({ seriesId: job.seriesId, showBanner, onSuccess: onDone });
+  const extension = usePlanningSeriesExtension({ seriesId: job.seriesId, showBanner, onSuccess });
   const { resetSeriesExtension } = extension;
 
   useEffect(() => {
@@ -127,12 +128,17 @@ type PlanningOccurrenceEdit = ReturnType<typeof usePlanningOccurrenceEdit>;
 type OccurrenceCommand = {
   job: CalendarJob;
   onOpenChange: (open: boolean) => void;
-  onDone: PlanningOccurrenceEditDialogProps['onDone'];
+  onSuccess: PlanningOccurrenceEditDialogProps['onSuccess'];
   edit: PlanningOccurrenceEdit;
 };
 
 /** Saves the edit for the chosen scope; a warning answer asks for a reason before the next try. */
-async function submitOccurrenceEdit({ job, onOpenChange, onDone, edit }: OccurrenceCommand): Promise<void> {
+async function submitOccurrenceEdit({
+  job,
+  onOpenChange,
+  onSuccess,
+  edit,
+}: OccurrenceCommand): Promise<void> {
   const { showBanner, fields, employees, review, submit, setFieldErrors } = edit;
   const { date, time, durationHours, scope } = fields;
   const { conflicts, setConflicts, fingerprint, setFingerprint, reason } = review;
@@ -167,7 +173,7 @@ async function submitOccurrenceEdit({ job, onOpenChange, onDone, edit }: Occurre
       if (result.success) {
         onOpenChange(false);
         showBanner({ variant: 'success', message: planningEditSuccessMessage(scope) });
-        onDone?.();
+        onSuccess?.();
         return;
       }
       if (
@@ -194,7 +200,12 @@ async function submitOccurrenceEdit({ job, onOpenChange, onDone, edit }: Occurre
 }
 
 /** Skips or cancels the occurrence once its reason holds. */
-async function submitOccurrenceStatus({ job, onOpenChange, onDone, edit }: OccurrenceCommand): Promise<void> {
+async function submitOccurrenceStatus({
+  job,
+  onOpenChange,
+  onSuccess,
+  edit,
+}: OccurrenceCommand): Promise<void> {
   const { showBanner, review, submit, status } = edit;
   const { reason } = review;
   const { runSubmit, setSubmitError } = submit;
@@ -214,7 +225,7 @@ async function submitOccurrenceStatus({ job, onOpenChange, onDone, edit }: Occur
       }
       onOpenChange(false);
       showBanner({ variant: 'success', message: planningStatusChangeMessage(statusIntent) });
-      onDone?.();
+      onSuccess?.();
     } catch {
       setSubmitError('Der Terminstatus konnte nicht geändert werden.');
     }
@@ -253,18 +264,18 @@ export function PlanningOccurrenceEditDialog({
   job,
   open,
   onOpenChange,
-  onDone,
+  onSuccess,
+  onOutdated,
 }: PlanningOccurrenceEditDialogProps) {
-  const edit = usePlanningOccurrenceEdit({ job, open, onDone });
+  const edit = usePlanningOccurrenceEdit({ job, open, onSuccess });
   const { fields, review, submit, status, fieldErrors, extension } = edit;
   const { conflicts, setConflicts, reason, setReason } = review;
   const { submitting, submitError, setSubmitError, outdated } = submit;
   const { statusIntent, setStatusIntent } = status;
-  const command = { job, onOpenChange, onDone, edit };
-  // The card behind a refused save still shows the visit as it was: a dialog opened from it is refused again.
+  const command = { job, onOpenChange, onSuccess, edit };
   const changeOpen = (next: boolean) => {
     onOpenChange(next);
-    if (!next && outdated) onDone?.();
+    if (!next && outdated) onOutdated?.();
   };
 
   return (
