@@ -1077,7 +1077,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 29,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 29,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 27,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T032349112Z-93d1ef"],
+              "reason": null
+            }
+          ],
+          "reference": 27,
           "tolerance": 1
         },
         "componentRenders": {
@@ -1437,9 +1453,23 @@
               },
               "runKeys": ["2026-12-25T090922068Z-4c86a3"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 47,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 45,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T032349112Z-93d1ef"],
+              "reason": null
             }
           ],
-          "reference": 47,
+          "reference": 45,
           "tolerance": 1
         }
       },
@@ -1815,9 +1845,23 @@
               },
               "runKeys": ["2026-12-25T090922068Z-4c86a3"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 47,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 45,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T032349112Z-93d1ef"],
+              "reason": null
             }
           ],
-          "reference": 47,
+          "reference": 45,
           "tolerance": 1
         }
       },
