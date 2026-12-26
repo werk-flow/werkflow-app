@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import type { useListNavigation } from '@/hooks/use-list-navigation';
-import type { JobListPagination, JobListQueries, JobListSection } from '@/lib/jobs/list-page';
+import type { JobListPagination, JobListQueries, JobListQuery, JobListSection } from '@/lib/jobs/list-page';
 import { EMPTY_FILTER_STATE, type FilterState, type SortColumn } from '@/lib/jobs/unified-list';
 
 type AuftraegeSectionQueryOptions = {
@@ -57,7 +57,7 @@ function useBridgedState<Value>(
 }
 
 /** Search, dropdown filters and sort of one list section (active, parked or archived). */
-export function useAuftraegeSectionQuery({
+function useAuftraegeSectionQuery({
   section,
   pagination,
   navigation,
@@ -132,5 +132,52 @@ export function useAuftraegeSectionQuery({
     changeSort,
     resetFilters,
     navigate,
+  };
+}
+
+/** The three sections of the list, with the active list's status tab and the archive, which starts closed. */
+export function useAuftraegeSections(
+  pagination: JobListPagination | undefined,
+  navigation: ReturnType<typeof useListNavigation>,
+) {
+  const shared = { pagination, navigation };
+  const activeQuery = useAuftraegeSectionQuery({ ...shared, section: 'active', firstSortDirection: 'asc' });
+  const parkedQuery = useAuftraegeSectionQuery({ ...shared, section: 'parked', firstSortDirection: 'desc' });
+  const archivedQuery = useAuftraegeSectionQuery({
+    ...shared,
+    section: 'archived',
+    firstSortDirection: 'desc',
+  });
+  const queries = pagination?.queries;
+  const settled = navigation.busy ? undefined : queries;
+  const [activeStatus, setActiveStatus] = useBridgedState(
+    queries?.active.status ?? 'alle',
+    settled?.active.status,
+    (value) => value === settled?.active.status,
+  );
+  const [archiveOpen, setArchiveOpen] = useBridgedState(
+    queries?.archived.enabled ?? false,
+    settled?.archived.enabled,
+    (value) => value === settled?.archived.enabled,
+  );
+
+  function changeActiveStatus(status: JobListQuery['status']): void {
+    setActiveStatus(status);
+    if (pagination) activeQuery.navigate({ status });
+  }
+
+  function toggleArchive(): void {
+    setArchiveOpen(!archiveOpen);
+    if (pagination) archivedQuery.navigate({ open: archiveOpen ? null : '1' });
+  }
+
+  return {
+    activeQuery,
+    parkedQuery,
+    archivedQuery,
+    activeStatus,
+    changeActiveStatus,
+    archiveOpen,
+    toggleArchive,
   };
 }

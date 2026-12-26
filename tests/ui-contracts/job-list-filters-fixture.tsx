@@ -1,14 +1,15 @@
 import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
 import {
+  AuftraegeCollapsibleSection,
   SecondaryJobListToolbar,
   useJobListFilterSlots,
 } from '@/components/auftraege/list/auftraege-list-sections';
 import { ActiveJobListFrame, ParkedJump } from '@/components/auftraege/list/job-list-frame';
-import { useAuftraegeSectionQuery } from '@/components/auftraege/list/use-auftraege-section-query';
+import { useAuftraegeSections } from '@/components/auftraege/list/use-auftraege-section-query';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import { useListNavigation } from '@/hooks/use-list-navigation';
-import { parseJobListQuery, type JobListPages, type JobListSection } from '@/lib/jobs/list-page';
+import { parseJobListQuery, type JobListPages } from '@/lib/jobs/list-page';
 import { useSearchParams } from './list-navigation-service-boundaries';
 
 const MEMBERS = [
@@ -27,10 +28,8 @@ function JobListControls(): React.JSX.Element {
     parked: parseJobListQuery(params, 'parked'),
     archived: parseJobListQuery(params, 'archived'),
   };
-  const options = (section: JobListSection) =>
-    ({ section, pagination: { queries, pages: PAGES }, navigation, firstSortDirection: 'asc' }) as const;
-  const active = useAuftraegeSectionQuery(options('active'));
-  const parked = useAuftraegeSectionQuery(options('parked'));
+  const sections = useAuftraegeSections({ queries, pages: PAGES }, navigation);
+  const { activeQuery: active, parkedQuery: parked, archivedQuery: archived } = sections;
   const slots = useJobListFilterSlots(active, [...MEMBERS], true);
   return (
     <>
@@ -39,10 +38,7 @@ function JobListControls(): React.JSX.Element {
         title={<h2 id="active-title">Aktuelle Aufträge und Projekte</h2>}
         refresh={null}
         counts={COUNTS}
-        tabs={{
-          value: queries.active.status,
-          onChange: (status) => active.navigate({ status }),
-        }}
+        tabs={{ value: sections.activeStatus, onChange: sections.changeActiveStatus }}
         jump={<ParkedJump count={4} onJump={() => undefined} />}
         search={{ value: active.search, onChange: active.changeSearch }}
         {...slots}
@@ -51,6 +47,14 @@ function JobListControls(): React.JSX.Element {
       <section aria-label="Parkplatz">
         <SecondaryJobListToolbar title="Parkplatz" query={parked} members={[...MEMBERS]} />
       </section>
+      <AuftraegeCollapsibleSection
+        title="Archiv"
+        count={3}
+        expanded={sections.archiveOpen}
+        onToggle={sections.toggleArchive}
+      >
+        <SecondaryJobListToolbar title="Archiv" query={archived} members={[...MEMBERS]} />
+      </AuftraegeCollapsibleSection>
     </>
   );
 }

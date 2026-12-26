@@ -79,13 +79,19 @@ export function parseJobListQuery(
   };
 }
 
-type JobListLink = { search?: string; undated?: true; entryType?: JobListQuery['entryType']; open?: true };
+type JobListLink = { search?: string; entryType?: JobListQuery['entryType'] };
+/** Only the active list knows „Ohne Termin“, and only the archive starts closed. */
+type JobListLinks = {
+  active?: JobListLink & { undated?: true };
+  parked?: JobListLink;
+  archived?: JobListLink & { open?: true };
+};
 
 /** The one address of the job list with choices already made, in the keys `parseJobListQuery` reads. */
-export function jobListHref(sections: Partial<Record<JobListSection, JobListLink>>): string {
+export function jobListHref(sections: JobListLinks): string {
   const params = new URLSearchParams();
   for (const section of JOB_LIST_SECTIONS) {
-    const link = sections[section];
+    const link: (JobListLink & { undated?: true; open?: true }) | undefined = sections[section];
     if (link?.search) params.set(`${section}_q`, link.search);
     if (link?.undated) params.set(`${section}_undated`, '1');
     if (link?.entryType) params.set(`${section}_type`, link.entryType);

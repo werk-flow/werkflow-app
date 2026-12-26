@@ -103,6 +103,36 @@ test('„Ohne Termin“ and the date bounds replace each other, and each section
   await expect(popover.getByRole('button', { name: 'Ohne Termin' })).toHaveCount(0);
 });
 
+test('the tab and the open archive that a link set stay while a search is pending', async ({ page }) => {
+  await openContractFixture(page, 'job-list-filters');
+  const tab = (name: string) => strip(page).getByRole('tab', { name: new RegExp(`^${name}`) });
+  const archive = page.getByRole('region', { name: 'Archiv' });
+  await tab('Unterbrochen').click();
+  await expect(tab('Unterbrochen')).toHaveAttribute('aria-selected', 'true');
+  expect((await settle(page)).get('active_status')).toBe('interrupted');
+  await page.evaluate(() =>
+    window.listNavigationContract.commit('/ui-contracts?archived_q=bad&archived_open=1'),
+  );
+  await expect(tab('Alle')).toHaveAttribute('aria-selected', 'true');
+
+  const search = archive.getByRole('textbox');
+  await search.press('End');
+  await search.pressSequentially('ewanne');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('badewanne');
+  await expect(tab('Alle')).toHaveAttribute('aria-selected', 'true');
+  await page.clock.runFor(250);
+  expect(Object.fromEntries(await settle(page))).toMatchObject({
+    archived_q: 'badewanne',
+    archived_open: '1',
+  });
+
+  // The heading still closes it at once, before the server answers.
+  await archive.getByRole('button', { name: /^Archiv/ }).click();
+  await expect(search).toHaveCount(0);
+  expect((await settle(page)).has('archived_open')).toBe(false);
+});
+
 test('a phone keeps every filter in one sheet with its count', async ({ page }) => {
   await openContractFixture(page, 'job-list-filters', { stylesheet: true });
   await page.setViewportSize({ width: 375, height: 812 });

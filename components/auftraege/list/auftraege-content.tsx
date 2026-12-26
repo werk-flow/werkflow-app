@@ -24,7 +24,7 @@ import {
 } from './auftraege-list-sections';
 import { ActiveJobListFrame, JOB_LIST_REFRESH, ParkedJump } from './job-list-frame';
 import { useAuftraegeOptimisticList } from './use-auftraege-optimistic-list';
-import { useAuftraegeSectionQuery, type AuftraegeSectionQuery } from './use-auftraege-section-query';
+import { useAuftraegeSections, type AuftraegeSectionQuery } from './use-auftraege-section-query';
 
 // Only Admin and Büro create work here. The create forms download on the header
 // button's intent, so the field worker's cold start never carries them (`lab.field.cold-start`).
@@ -47,32 +47,6 @@ type AuftraegeSectionTableSharedProps = Omit<
   ComponentProps<typeof AuftraegeSectionTable>,
   'section' | 'paginationLabel' | 'rawEntries' | 'query' | 'statusFilter' | 'onResetFilters' | 'isArchive'
 >;
-
-/** The search, filters and sort of the three sections, in the URL for a paged list. */
-function useAuftraegeSectionQueries(
-  pagination: JobListPagination | undefined,
-  navigation: ReturnType<typeof useListNavigation>,
-) {
-  const activeQuery = useAuftraegeSectionQuery({
-    section: 'active',
-    pagination,
-    navigation,
-    firstSortDirection: 'asc',
-  });
-  const parkedQuery = useAuftraegeSectionQuery({
-    section: 'parked',
-    pagination,
-    navigation,
-    firstSortDirection: 'desc',
-  });
-  const archivedQuery = useAuftraegeSectionQuery({
-    section: 'archived',
-    pagination,
-    navigation,
-    firstSortDirection: 'desc',
-  });
-  return { activeQuery, parkedQuery, archivedQuery };
-}
 
 type AuftraegeActiveSectionProps = {
   activeStatusFilter: AuftraegeActiveStatusFilter;
@@ -208,10 +182,7 @@ function useAuftraegeContentState({
     });
 
   const navigation = useListNavigation();
-  const queries = useAuftraegeSectionQueries(pagination, navigation);
-  const [activeStatusFilterState, setActiveStatusFilter] = useState<AuftraegeActiveStatusFilter>(
-    pagination?.queries.active.status ?? 'alle',
-  );
+  const sections = useAuftraegeSections(pagination, navigation);
   const [parkplatzExpanded, setParkplatzExpanded] = useState(true);
   const parkedHeading = useRef<HTMLButtonElement>(null);
   /** Brings the heading to the top and gives it the focus, so the keyboard goes on from there. */
@@ -220,11 +191,6 @@ function useAuftraegeContentState({
     parkedHeading.current?.focus({ preventScroll: true });
     parkedHeading.current?.scrollIntoView();
   }
-  const [archiveExpandedState, setArchiveExpanded] = useState(pagination?.queries.archived.enabled ?? false);
-  const activeStatusFilter =
-    pagination && !navigation.busy ? pagination.queries.active.status : activeStatusFilterState;
-  const archiveExpanded =
-    pagination && !navigation.busy ? pagination.queries.archived.enabled : archiveExpandedState;
   // The create button lives in the page header outside the data boundary.
   const { open: createDialogOpen, setOpen: setCreateDialogOpen } = usePageAction();
 
@@ -242,15 +208,11 @@ function useAuftraegeContentState({
     jobs,
     jobAssignmentMap,
     navigation,
-    ...queries,
-    activeStatusFilter,
-    setActiveStatusFilter,
+    ...sections,
     parkplatzExpanded,
     setParkplatzExpanded,
     parkedHeading,
     jumpToParked,
-    archiveExpanded,
-    setArchiveExpanded,
     createDialogOpen,
     setCreateDialogOpen,
     list,
@@ -277,7 +239,7 @@ function useBillingSectionWarmup(isAdminOrManager: boolean) {
 export function AuftraegeContent(props: AuftraegeContentProps) {
   const { clientMap, members, isAdminOrManager, visibleColumns, pagination } = props;
   const state = useAuftraegeContentState(props);
-  const { list, navigation, activeQuery, archivedQuery, archiveExpanded } = state;
+  const { list, navigation, activeQuery, archivedQuery } = state;
   const { rawActive, rawParked, rawArchived } = list;
   usePageActionLoader(
     isAdminOrManager ? lazyCreateDialogs.preload : null,
@@ -306,11 +268,8 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
     <UsableContent name="auftraege" count={state.jobs.length}>
       <div className="space-y-6" onPointerMove={warmBillingSection} onFocus={warmBillingSection}>
         <AuftraegeActiveSection
-          activeStatusFilter={state.activeStatusFilter}
-          onStatusFilterChange={(status) => {
-            state.setActiveStatusFilter(status);
-            if (pagination) activeQuery.navigate({ status });
-          }}
+          activeStatusFilter={state.activeStatus}
+          onStatusFilterChange={state.changeActiveStatus}
           rawActive={rawActive}
           query={activeQuery}
           members={members}
@@ -337,11 +296,8 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
           rawEntries={rawArchived}
           query={archivedQuery}
           members={members}
-          expanded={archiveExpanded}
-          onToggle={() => {
-            state.setArchiveExpanded((value) => !value);
-            if (pagination) archivedQuery.navigate({ open: archiveExpanded ? null : '1' });
-          }}
+          expanded={state.archiveOpen}
+          onToggle={state.toggleArchive}
           isArchive
           sectionTableProps={sectionTableProps}
         />
