@@ -33,7 +33,7 @@ const ENTRY = {
 
 const CASE = '12771000-0000-4000-8000-0000000000c1';
 const PHOTO = { id: '12771000-0000-4000-8000-000000000011', topic: 'heizung', slot: 'typenschild' };
-const STORED_ID = '12771000-0000-4000-8000-000000000012';
+const NEW_PHOTO_ID = '12771000-0000-4000-8000-000000000012';
 
 installInMemoryBucket();
 const world = installActionWorld({
@@ -45,10 +45,6 @@ const world = installActionWorld({
   ],
   // Organization B has no release: it never had one, or it ended.
   automation_releases: [{ organization_id: ORGANIZATION_A }],
-  photo_case_files: [
-    { organization_id: ORGANIZATION_A, case_id: CASE, id: STORED_ID },
-    { organization_id: ORGANIZATION_A, case_id: '12771000-0000-4000-8000-0000000000c2', id: PHOTO.id },
-  ],
   photo_case_tokens: Object.entries(TOKENS).map(([state, token]) => ({
     token_hash: hash(token),
     organization_id: state === 'ended' ? ORGANIZATION_B : ORGANIZATION_A,
@@ -58,7 +54,7 @@ const world = installActionWorld({
   photo_case_files: [
     { ...PHOTO, organization_id: ORGANIZATION_A, case_id: CASE, title: 'Typenschild' },
     // Another case of the same organization, and the same case id under another organization.
-    { ...PHOTO, id: ATTEMPT, organization_id: ORGANIZATION_A, case_id: ATTEMPT, title: 'Typenschild' },
+    { ...PHOTO, id: NEW_PHOTO_ID, organization_id: ORGANIZATION_A, case_id: ATTEMPT, title: 'Typenschild' },
     { ...PHOTO, id: CASE, organization_id: ORGANIZATION_B, case_id: CASE, title: 'Typenschild' },
   ],
 });
@@ -80,7 +76,7 @@ world.rpc = ({ name, args }) => {
       : invalid;
   }
   if (args.p_link_hash === hash(TOKENS.valid))
-    return { data: name === 'reserve_photo_case_file' && args.p_file_id === STORED_ID, error: null };
+    return { data: name === 'reserve_photo_case_file' && args.p_file_id === PHOTO.id, error: null };
   if (args.p_link_hash === hash(TOKENS.sent)) return { data: true, error: null };
   return invalid;
 };
@@ -120,7 +116,7 @@ const BODIES = {
   oeffnen: { token: TOKENS.valid },
   code: { code: 'ACDE-FGHJ', attemptKey: ATTEMPT },
   senden: { token: TOKENS.valid, ...ENTRY },
-  'foto-ticket': { token: TOKENS.valid, id: PHOTO.id, sizeBytes: 1000 },
+  'foto-ticket': { token: TOKENS.valid, id: NEW_PHOTO_ID, sizeBytes: 1000 },
   'foto-fertig': { token: TOKENS.valid, ...PHOTO },
   'foto-entfernen': { token: TOKENS.valid, id: PHOTO.id },
   'foto-pruefen': { token: TOKENS.valid, id: PHOTO.id },
@@ -203,7 +199,7 @@ for (const [step, action, error] of [
   assert.deepEqual(storeCalls(), []);
 }
 // The last upload succeeded but its answer was lost. Only a new photo needs another upload allowance.
-const recovery = { ...BODIES['foto-ticket'], id: STORED_ID };
+const recovery = { ...BODIES['foto-ticket'], id: PHOTO.id };
 limits.refused = 'photo_upload_per_link';
 assert.deepEqual(await call('foto-ticket', recovery), { status: 200, body: { uploadUrl: null } });
 assert.deepEqual(world.rpcCalls.map(({ args }) => args.p_action).filter(Boolean), [
