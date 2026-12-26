@@ -62,12 +62,14 @@ export async function sendThroughBoundary<R extends FetchedResponse>(
   devRef: string,
   secret: string,
   refuse: (request: BrowserRequest) => void,
+  photoOrganizationId?: string,
 ): Promise<void> {
   let hop: BrowserRequest = route.request;
   let method = route.request.method;
   let override: { url?: string; method?: string; postData?: string | Buffer } = {};
   for (let count = 0; count <= MAX_HOPS; count += 1) {
-    if (requestVerdict(hop, devRef) === 'refused') {
+    const photo = photoOrganizationId ? { organizationId: photoOrganizationId, method } : undefined;
+    if (requestVerdict(hop, devRef, photo) === 'refused') {
       refuse(hop);
       await route.abort();
       return;
