@@ -80,6 +80,12 @@ $$;
 
 grant execute on all functions in schema pg_temp to service_role;
 
+-- Keep the membership snapshots out of both the fallback and the two selections below.
+update public.organization_responsibility_configurations
+set effective_from = clock_timestamp() + interval '1 day'
+where organization_id = '4e000000-0000-4000-8000-000000000010'
+  and responsibility = 'time_approval';
+
 -- Without a configuration, Admin decides for everyone but themselves and Büro
 -- decides for employees only. A person without a login counts as an employee;
 -- a login without a current membership has no known role.
@@ -105,7 +111,7 @@ begin
   perform pg_temp.expect_approval('a former member decides', '4e000000-0000-4000-8000-000000000006',
     no_login_record, false);
   perform pg_temp.expect_approval('a record of another organization', admin,
-    (select id from public.employee_records where organization_id <> '4e000000-0000-4000-8000-000000000010'
+    (select id from public.employee_records where organization_id is distinct from '4e000000-0000-4000-8000-000000000010'
      limit 1), false);
 end;
 $$;

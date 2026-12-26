@@ -184,9 +184,13 @@ begin
   exception when others then
     if sqlerrm is distinct from 'responsibility_substitute_not_active_member' then raise; end if;
   end;
+  -- The holder leaves during next week's cover. The substitute leaves later.
+  perform pg_temp.set_exit(v_office, 9);
   perform pg_temp.set_exit(v_worker, 30);
   perform public.create_responsibility_delegation(v_org, 'time_approval',
     pg_temp.record_of(v_office), pg_temp.record_of(v_worker), v_today + 7, v_today + 10, null, v_admin);
+  perform pg_temp.set_exit(v_office, null);
+
   perform pg_temp.set_exit(v_worker, 1);
   v_delegation := public.create_responsibility_delegation(v_org, 'work_artifact_approval',
     pg_temp.record_of(v_office), pg_temp.record_of(v_worker), v_today, v_today + 2, null, v_admin);
@@ -197,6 +201,7 @@ begin
   perform pg_temp.expect_approval('a window crossing tomorrow''s exit date', v_worker, true);
   perform pg_temp.set_exit(v_worker, 0);
   perform pg_temp.expect_approval('the same window on the substitute''s exit date', v_worker, false);
+  perform pg_temp.expect_approval('the holder on the substitute''s exit date', v_office, true);
   perform pg_temp.set_exit(v_worker, null);
 
   -- The previous default predates the transaction. The new selection takes effect now.
