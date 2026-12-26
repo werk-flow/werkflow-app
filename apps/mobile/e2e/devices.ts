@@ -78,14 +78,19 @@ export async function setButtonBar(id: string, bar: ButtonBar): Promise<void> {
 }
 
 const AVD = 'werkflow-e2e';
-/** The emulator's hardware: a mid-size phone. */
-const AVD_CONFIG = {
+/**
+ * The emulator's hardware: a mid-size phone.
+ * @internal The device test checks that Android owns the navigation buttons.
+ */
+export const AVD_CONFIG = {
   AvdId: AVD,
   'abi.type': 'x86_64',
   'disk.dataPartition.size': '4G',
   'hw.cpu.arch': 'x86_64',
   'hw.cpu.ncore': '4',
   'hw.keyboard': 'yes',
+  // With physical Back and Home keys, API 36 draws white buttons even on a light navigation bar.
+  'hw.mainKeys': 'no',
   'hw.lcd.density': '420',
   'hw.lcd.height': '2400',
   'hw.lcd.width': '1080',
