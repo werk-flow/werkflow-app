@@ -1,4 +1,4 @@
-import { CalendarDays, Check, Layers, MapPin, Users } from 'lucide-react';
+import { CalendarDays, Check, CircleDashed, Layers, MapPin, Users } from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
 import Link from './day-view-link-boundary';
 import { useListPreview } from '@/components/shared/list-preview';
@@ -22,7 +22,9 @@ import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Marker } from '@/components/ui/marker';
 import { ListProgress } from '@/components/ui/progress';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { ColumnsTableHeader, hiddenHeader, SkeletonRows } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { Group } from './foundation-parts';
@@ -212,9 +214,10 @@ function figures(total: number, count: number, onOpen: () => void) {
 }
 
 type SplitState = 'ready' | 'loading' | 'empty' | 'failed' | 'long';
+type AreaState = 'area' | 'area-loading' | 'area-without-sheet';
 declare global {
   interface Window {
-    uiContractListState?: SplitState;
+    uiContractListState?: SplitState | AreaState;
     showListResults?: () => void;
     showListTasks?: (kinds: readonly string[]) => void;
   }
@@ -457,10 +460,141 @@ function SplitExample({ initial }: { initial: SplitState }) {
 }
 
 export function ListExample(props: { initial?: 'ready' | 'loading' | 'failed' | 'empty' }) {
-  return window.uiContractListState ? (
-    <SplitExample initial={window.uiContractListState} />
+  const state = window.uiContractListState;
+  if (state === 'area' || state === 'area-loading' || state === 'area-without-sheet')
+    return <AreaExample loading={state === 'area-loading'} sheet={state !== 'area-without-sheet'} />;
+  return state ? <SplitExample initial={state} /> : <TableExample {...props} />;
+}
+
+/** One list for every page of the example's area. */
+const AREA_LINKS = [
+  { href: '/ui-contracts/ausgang', label: 'Ausgang' },
+  { href: '/ui-contracts', label: 'Eingang', exact: true },
+  { href: '/ui-contracts/offene-posten', label: 'Offene Posten' },
+];
+const INVOICES = [
+  { supplier: 'Fliesenkontor Beispiel GmbH', number: 'FB-88120', open: true },
+  { supplier: 'Rohr & Ventil Muster KG', number: '2026/11873', open: true, twin: 'RV-2026-12-0004711-A' },
+  { supplier: 'Gerüstbau Musterstadt', number: 'GA-5520', open: false },
+];
+const INVOICE_STATES = [
+  { value: 'open', label: 'Zu prüfen' },
+  { value: 'disputed', label: 'Strittig' },
+  { value: 'all', label: 'Alle' },
+];
+const invoiceColumns = [
+  { id: 'supplier', header: 'Lieferant' },
+  { id: 'number', header: 'Rechnungsnummer', className: 'w-56' },
+  { id: 'status', header: 'Status', className: 'w-36' },
+] as const;
+
+/** A list of an area: links above it, no tabs, its filter beside the search. It opens on what is left to do. */
+function AreaExample({ loading = false, sheet = true }: { loading?: boolean; sheet?: boolean }) {
+  const [state, setState] = useState('open');
+  const [search, setSearch] = useState('');
+  const filters = [
+    {
+      label: 'Status',
+      icon: CircleDashed,
+      value: INVOICE_STATES.find(({ value }) => value === state)?.label ?? '',
+      opensNarrowed: state === 'open',
+      fields: () => <RadioGroup options={INVOICE_STATES} value={state} onChange={setState} />,
+      ...(state === 'disputed' && { clear: () => setState('open') }),
+    },
+  ];
+  const rows = INVOICES.filter(
+    ({ supplier, open }) =>
+      (state === 'all' || open === (state === 'open')) &&
+      supplier.toLowerCase().includes(search.toLowerCase()),
+  );
+  const status = (open: boolean) => (
+    <StatusPill domain="invoice" state={open ? 'submitted' : 'storniert'}>
+      {open ? 'Zu prüfen' : 'Strittig'}
+    </StatusPill>
+  );
+  const twin = (number: string | undefined) =>
+    number && (
+      <Marker name="review" secondary wrap>
+        Vielleicht doppelt: {number}
+      </Marker>
+    );
+  const results = (
+    <>
+      <ListPageRows composed>
+        {rows.map(({ supplier, number, open, ...row }) =>
+          loading ? (
+            <ListResultSkeleton key={number} status={status(open)} meta={number} />
+          ) : (
+            <ListResultRow
+              key={number}
+              title={supplier}
+              link={{ href: '/rechnungen' }}
+              status={status(open)}
+              meta={
+                <>
+                  {number} {twin(row.twin)}
+                </>
+              }
+            />
+          ),
+        )}
+      </ListPageRows>
+      <div className="hidden md:block">
+        <Table list>
+          <ColumnsTableHeader columns={invoiceColumns} />
+          <TableBody>
+            {loading ? (
+              <SkeletonRows columns={invoiceColumns} rows={rows.length} />
+            ) : (
+              rows.map(({ supplier, number, open, ...row }) => (
+                <TableRow key={number}>
+                  <TableCell identity>
+                    <div className="font-semibold">{supplier}</div>
+                    {twin(row.twin)}
+                  </TableCell>
+                  <TableCell>{number}</TableCell>
+                  <TableCell>{status(open)}</TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    </>
+  );
+  const primary = { label: 'Rechnung hochladen', docked: true };
+  const page = {
+    title: 'Rechnungen',
+    nav: { items: AREA_LINKS, ariaLabel: 'Rechnungsbereiche' },
+    summary: loading ? null : '2 zu prüfen, 1 strittig',
+    phoneRefresh: { label: 'Rechnungen aktualisieren' },
+  };
+  const content = (
+    <ListPageContent
+      search={{
+        label: 'Rechnungen durchsuchen',
+        placeholder: 'Nummer, Lieferant…',
+        refresh: 'Rechnungen aktualisieren',
+        ...(loading ? { loading: true } : { value: search, onChange: setSearch }),
+      }}
+      {...(sheet && { phoneFilter: <ListFilterSheet filters={filters} loading={loading} /> })}
+      filters={<ListFilters filters={filters} loading={loading} />}
+      chips={<ListFilterChips filters={filters} />}
+      results={loading ? { kind: 'loading', skeleton: results } : { kind: 'ready', content: results }}
+    />
+  );
+  return loading ? (
+    <ListPageSkeleton {...page} primary={primary}>
+      {content}
+    </ListPageSkeleton>
   ) : (
-    <TableExample {...props} />
+    <ListPage
+      {...page}
+      icon="upload"
+      primary={{ ...primary, kind: 'action', onClick: () => setState('open') }}
+    >
+      {content}
+    </ListPage>
   );
 }
 
@@ -634,6 +768,8 @@ export function FoundationList() {
       />
       <ListExample key={initial} initial={initial} />
       <ListExample initial="loading" />
+      <AreaExample />
+      <AreaExample loading />
     </Group>
   );
 }
