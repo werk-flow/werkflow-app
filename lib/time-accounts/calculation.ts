@@ -47,7 +47,8 @@ export function hasScheduleTargets(targets: readonly Pick<DailyTargetInput, 'sou
   return targets.length > 0 && targets.every((target) => target.source === 'schedule');
 }
 
-function contextKey(localDate: string, context: TimeActivityContext): string {
+/** The daily row an activity counts in: its day and everything its credit depends on. */
+export function contextKey(localDate: string, context: TimeActivityContext): string {
   return [
     localDate,
     context.activityKind,

@@ -23,7 +23,9 @@ function creditRules() {
   ];
 }
 
-/** November 2026 of one person with this live time: a policy, an account and a job; `rows` replace tables. */
+export const OTHER_JOB = '22222222-2222-4222-8222-222222222222';
+
+/** November 2026 of one person with this live time: a policy, an account and two jobs; `rows` replace tables. */
 export function seedLiveTimePeriod(time: LiveTime, userId: string | null, rows: InMemoryTables): void {
   const recorded = liveTimeRows(time);
   seedPeriodWorld(
@@ -59,7 +61,10 @@ export function seedLiveTimePeriod(time: LiveTime, userId: string | null, rows: 
           ),
         },
       ],
-      jobs: [{ id: JOB, organization_id: PERIOD_ORGANIZATION, job_number: 'A-1', project_id: 'project-1' }],
+      jobs: [
+        { id: JOB, organization_id: PERIOD_ORGANIZATION, job_number: 'A-1', project_id: 'project-1' },
+        { id: OTHER_JOB, organization_id: PERIOD_ORGANIZATION, job_number: 'A-2', project_id: 'project-1' },
+      ],
       projects: [{ id: 'project-1', organization_id: PERIOD_ORGANIZATION, project_number: 'P-1' }],
       ...recorded,
       'rpc:read_time_correction_applications': recorded.time_correction_applications ?? [],
@@ -89,6 +94,16 @@ export async function prepareLiveTime(
     bounds,
     ...periodInstants({ ...berlinMonth(2026, 11), ...bounds }),
   });
+  // `time_period_result_sources_unique`: the database refuses a month that repeats one of these.
+  const sourceKeys = result.sourcePayload.map((row) =>
+    JSON.stringify([
+      row.employee_result_id,
+      row.daily_result_id,
+      row.source_kind,
+      row.source_id,
+      row.source_key,
+    ]),
+  );
   const seconds = (matches: (kind: unknown) => boolean) =>
     result.dailyPayload
       .filter((row) => matches(row.activity_kind))
@@ -97,6 +112,7 @@ export async function prepareLiveTime(
     result,
     work: seconds((kind) => kind !== 'break'),
     rest: seconds((kind) => kind === 'break'),
+    repeatedSources: sourceKeys.filter((key, index) => sourceKeys.indexOf(key) !== index),
     blocked: result.findingPayload
       .filter((finding) => finding.severity === 'close_blocked')
       .map((finding) => String(finding.finding_kind)),
