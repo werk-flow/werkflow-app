@@ -3,13 +3,11 @@ import { join } from 'node:path';
 import { z } from '@werkflow/contracts/zod';
 import { output } from './devices.ts';
 
-// React Native aggregates its own reasons and those of the pods (including expo-file-system)
-// in the app's PrivacyInfo.xcprivacy. Check that copy, not a dependency's resource bundle.
+// React Native writes the app manifest. Expo ships its own in the precompiled framework.
+// A reason declared by one cannot cover a missing declaration in the other.
 const required = {
-  FileTimestamp: ['C617.1', '0A2A.1', '3B52.1'],
-  DiskSpace: ['E174.1', '85F4.1'],
-  SystemBootTime: ['35F9.1'],
-  UserDefaults: ['CA92.1'],
+  app: { FileTimestamp: ['C617.1'], SystemBootTime: ['35F9.1'], UserDefaults: ['CA92.1'] },
+  ExpoFileSystem: { FileTimestamp: ['0A2A.1', '3B52.1'], DiskSpace: ['E174.1', '85F4.1'] },
 };
 
 const manifest = z.object({
@@ -22,15 +20,15 @@ const manifest = z.object({
 });
 
 /** Each reason must belong to its own API category in the built app. */
-export function checkPrivacy(info: unknown): void {
+export function checkPrivacy(owner: keyof typeof required, info: unknown): void {
   const { NSPrivacyAccessedAPITypes: entries } = manifest.parse(info);
-  for (const [category, reasons] of Object.entries(required)) {
+  for (const [category, reasons] of Object.entries(required[owner])) {
     const entry = entries.find(
       (item) => item.NSPrivacyAccessedAPIType === `NSPrivacyAccessedAPICategory${category}`,
     );
     for (const reason of reasons)
       if (!entry?.NSPrivacyAccessedAPITypeReasons.includes(reason))
-        throw new Error(`PrivacyInfo.xcprivacy lacks ${category} reason ${reason}.`);
+        throw new Error(`${owner} PrivacyInfo.xcprivacy lacks ${category} reason ${reason}.`);
   }
 }
 
@@ -54,8 +52,12 @@ if (import.meta.main) {
   const executable = output('plutil', ['-extract', 'CFBundleExecutable', 'raw', join(app, 'Info.plist')]);
   const inventory = encryptionInventory(readFileSync(join(app, executable)));
   console.info('Encryption for export review:\n' + inventory.join('\n'));
+  const privacy = (folder: string): unknown =>
+    JSON.parse(output('plutil', ['-convert', 'json', '-o', '-', join(folder, 'PrivacyInfo.xcprivacy')]));
+  checkPrivacy('app', privacy(app));
   checkPrivacy(
-    JSON.parse(output('plutil', ['-convert', 'json', '-o', '-', join(app, 'PrivacyInfo.xcprivacy')])),
+    'ExpoFileSystem',
+    privacy(join(app, 'Frameworks/ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle')),
   );
-  console.info('PrivacyInfo.xcprivacy contains all required reasons.');
+  console.info('The app and ExpoFileSystem privacy manifests contain all required reasons.');
 }
