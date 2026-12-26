@@ -751,11 +751,19 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
               (args) => {
                 if (
-                  /manual-entry-(?:dialog|form-content)\.tsx$|use-manual-entry-form-submit\.ts$/.test(
+                  /manual-entry-(?:copy\.ts|form-content\.tsx)$|use-manual-entry-form-submit\.ts$/.test(
                     args.importer,
                   )
                 )
                   return { path: join(import.meta.dir, 'manual-entry-service-boundaries.ts') };
+              },
+            );
+            // Its button's download waits for the spec, and its clock only counts the reads after a save.
+            builder.onResolve(
+              { filter: /^@\/components\/(?:clock-state-context|shared\/lazy-dialog)$/ },
+              (args) => {
+                if (args.importer.endsWith('zeiterfassung/manual-entry-button.tsx'))
+                  return { path: join(import.meta.dir, 'manual-entry-button-boundaries.ts') };
               },
             );
             builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, (args) => ({

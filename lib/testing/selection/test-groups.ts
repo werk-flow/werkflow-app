@@ -158,6 +158,7 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
     'components/clock-fab.tsx',
     'components/clock-state-context.ts',
     'components/clock-state-provider.tsx',
+    'components/manual-entry-copy.ts',
     'components/manual-entry-dialog.tsx',
     'components/manual-entry-form-content.tsx',
     'components/time-activity-dialog.tsx',
