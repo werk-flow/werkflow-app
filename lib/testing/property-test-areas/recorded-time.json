@@ -77,6 +77,7 @@
     "lib/time-tracking/picker-actions.ts": "Server Action of the job picker.",
     "lib/time-tracking/picker-labels.ts": "Headings and details of the job picker.",
     "lib/time-tracking/picker-types.ts": "Types and groups of the job picker.",
+    "lib/time-tracking/recorded-days.ts": "Reads the days hand-entered time goes into; validation.ts decides their order, and added-time.test.ts runs both through the real actions.",
     "lib/time-tracking/review-actions.ts": "Server Actions of the approval review.",
     "lib/time-tracking/review-entry-reads.ts": "Reads entries for review.",
     "lib/time-tracking/segment-actions.ts": "Server Action of a clock transition; the database records it.",
@@ -97,6 +98,6 @@
     "lib/time-tracking/entry-block-checks.ts": "Reads the days a block save touches and asks entry-block-rules.ts and added-overlap.ts; it computes no time.",
     "packages/domain/src/activity-days.ts": "Groups activities by day for display; the pairing lives in activity-intervals.ts.",
     "packages/domain/src/activity-intervals.ts": "The pairing of starts and ends, which lib/time-tracking/activity-intervals.property.test.ts drives.",
-    "packages/domain/src/time-entries.ts": "The order of entries, which of them count and their Berlin day; the session, activity, validation and closed-period properties draw touching sessions, legacy resumes and midnight ends in shuffled order through it."
+    "packages/domain/src/time-entries.ts": "The order of entries, which of them count, their Berlin day and whether a clock-in goes on after a break end; time-entries.test.ts holds that one-minute border, and the session, activity, validation and closed-period properties draw touching sessions, legacy resumes and midnight ends in shuffled order through it."
   }
 }

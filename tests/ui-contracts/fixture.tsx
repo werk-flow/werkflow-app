@@ -16,6 +16,8 @@ import { PresentationFixture } from './presentation-fixture';
 import { SectionFixture } from './section-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
+import { ReturnFocusFixture } from './return-focus-fixture';
+import { ReturnFocusMonthFixture } from './return-focus-month-fixture';
 import { FoundationPage, initializeFoundationPage } from './foundation-page';
 import { DriftFixture } from './drift-fixture';
 import { DriftLayoutFixture } from './drift-layout-fixture';
@@ -188,6 +190,7 @@ import { OpenDialogProvider, RegisterOpenDialog } from '@/components/ui/open-dia
 import { useSignOut } from '@/hooks/use-sign-out';
 import { SubscribeButton } from '@/app/upgrade/subscribe-button';
 import { CheckoutContractFixture } from './organization-checkout-boundaries';
+import { OnboardingContractFixture } from './onboarding-boundaries';
 import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-button';
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
@@ -862,6 +865,10 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'focus' ? (
     <FocusFixture />
+  ) : window.uiContractFixture === 'return-focus' ? (
+    <ReturnFocusFixture />
+  ) : window.uiContractFixture === 'return-focus-month' ? (
+    <ReturnFocusMonthFixture />
   ) : window.uiContractFixture === 'form-read' ? (
     <main style={{ height: '100dvh' }}>
       <FormReadFixture />
@@ -1158,6 +1165,8 @@ createRoot(root).render(
         />
       </main>
     </BannerProvider>
+  ) : window.uiContractFixture === 'onboarding' ? (
+    <OnboardingContractFixture />
   ) : window.uiContractFixture === 'member-role' ? (
     <MemberRoleContractFixture />
   ) : window.uiContractFixture === 'personnel' ? (
