@@ -165,6 +165,20 @@ test('a split with no interior minute asks for a valid split without extending t
   });
 });
 
+test('a split asks for another time where a piece would be too short for a job to count it', () => {
+  const refused = { splitAt: 'Die Trennzeit muss zwischen Beginn und Ende liegen.' };
+  const split = (end: string, splitAt: string) => {
+    const start = '2026-10-14T06:00:15Z';
+    const times = { ...initialCorrectionTimes(start, end), splitAt };
+    return validateTimeCorrectionTimes('split', start, times, end);
+  };
+  expect(split('2026-10-14T06:01:45Z', '2026-10-14T08:01')).toEqual(refused);
+  expect(split('2026-10-14T10:00:00Z', '2026-10-14T08:01')).toEqual(refused);
+  expect(split('2026-10-14T10:00:00Z', '2026-10-14T08:02')).toEqual({});
+  expect(split('2026-10-14T10:00:00Z', '2026-10-14T11:59')).toEqual({});
+  expect(split('2026-10-14T09:59:45Z', '2026-10-14T11:59')).toEqual(refused);
+});
+
 // The corrected hour and the work after it share one recorded boundary, which stays the end of a break.
 test('the end of a break that a correction made work can be corrected, and so can the start after it', () => {
   const at = (time: string) => Date.parse(`2026-09-08T${time}:00Z`);

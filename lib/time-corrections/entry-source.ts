@@ -10,6 +10,7 @@ import { getLocalDayEnd } from '@werkflow/domain/berlin';
 import {
   atMidnight,
   breakThatEnds,
+  canSplitAt,
   isOpenTooLong,
   isSession,
   partsOfShiftEnd,
@@ -109,6 +110,8 @@ export type SplitInterval = {
   canDelete?: boolean;
   /** Whether the interval is its whole source: the server moves a correction to another person whole. */
   canReassign?: boolean;
+  /** Whether a break holds a boundary of corrected time: the server makes no other break of it. */
+  besideBreak?: boolean;
 };
 
 // As in deleteSessionActivity, removing work also removes its adjacent break.
@@ -136,6 +139,7 @@ type HistoryIntervals = Map<string, SplitInterval | null>;
 /** `stored` holds the correction's own entries, `entries` also the boundaries of a break beside them. */
 function indexApplication(stored: TimeEntry[], entries: TimeEntry[], intervals: HistoryIntervals) {
   let from = 0;
+  const storedTypeOf = new Map(stored.map(({ id, entryType }) => [id, entryType]));
   for (const [index, entry] of entries.entries()) {
     if (entry.entryType !== 'clock_out') continue;
     const session = entries.slice(from, index + 1);
@@ -164,6 +168,7 @@ function indexApplication(stored: TimeEntry[], entries: TimeEntry[], intervals: 
         end,
         canDelete: isWhole && canDeleteSessionActivity(session, i),
         canReassign: isWhole && session.length === entries.length,
+        besideBreak: storedTypeOf.get(start.id) !== 'clock_in' || storedTypeOf.get(end.id) !== 'clock_out',
       };
       intervals.set(start.id, interval);
       if (end.entryType === 'clock_out') intervals.set(end.id, interval);
@@ -249,16 +254,16 @@ const holdsClosedMonth = (rows: readonly TimeEntry[], { closedPeriods = [] }: Hi
 
 /**
  * Whether the dialog can name a time to the minute that splits the interval into two pieces the
- * server accepts (`isOpenTooLong`): the first full minute, or for a long interval the last one that
- * the first piece may run to.
+ * server accepts (`canSplitAt`, `isOpenTooLong`): the last full minute that leaves a second piece and
+ * that the first piece may run to.
  */
 const canSplit = ({ start, end }: SplitInterval): boolean => {
   const from = new Date(start.timestamp);
+  const until = new Date(end.timestamp);
   const longest = Math.max(from.getTime() + UNUSUALLY_LONG_SESSION_MS, getLocalDayEnd(from).getTime() + 1);
-  const isLong = longest < Date.parse(end.timestamp);
-  const minute = Math.floor((isLong ? longest : from.getTime() + 60_000) / 60_000) * 60_000;
-  const second = { entryType: 'clock_in' as const, timestamp: new Date(minute).toISOString() };
-  return minute < Date.parse(end.timestamp) && !isOpenTooLong(second, end);
+  const at = new Date(Math.floor(Math.min(longest, until.getTime() - 60_000) / 60_000) * 60_000);
+  const second = { entryType: 'clock_in' as const, timestamp: at.toISOString() };
+  return canSplitAt(from, at, until) && !isOpenTooLong(second, end);
 };
 
 /** Whether two entries are boundaries of one source: one segment, one correction, or the entry itself. */

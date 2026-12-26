@@ -1,6 +1,7 @@
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
-import { getLocalDayStart } from '@werkflow/domain/berlin';
+import { isMomentary } from '@werkflow/domain/activity-intervals';
+import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { TimeCorrectionFact } from './types';
 
 // The shape of a shift, how long its time may stay open and where a deletion may end it: the server
@@ -19,6 +20,17 @@ export const atMidnight = ({ timestamp }: Pick<Boundary, 'timestamp'>): boolean 
 export const isOpenTooLong = (open: Boundary, close: Boundary): boolean =>
   Date.parse(close.timestamp) - Date.parse(open.timestamp) > UNUSUALLY_LONG_SESSION_MS &&
   entryBusinessDate(open) !== entryBusinessDate(close);
+
+/**
+ * Whether time from `start` to `end` can be split at `at`: it lies between them, and the pieces beside
+ * it, cut at midnight as they are stored, are long enough for a job to count them (`isMomentary`).
+ */
+export function canSplitAt(start: Date, at: Date, end: Date): boolean {
+  const from = Math.max(start.getTime(), getLocalDayStart(new Date(at.getTime() - 1)).getTime());
+  const to = Math.min(end.getTime(), getLocalDayEnd(at).getTime() + 1);
+  const split = at.toISOString();
+  return !isMomentary(new Date(from).toISOString(), split) && !isMomentary(split, new Date(to).toISOString());
+}
 
 /** A whole session: a clock-in, breaks that start and end inside it, and its clock-out. */
 export function isSession(facts: readonly Pick<Boundary, 'entryType'>[]): boolean {

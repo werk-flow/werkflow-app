@@ -4,6 +4,7 @@
 // each half then gives another job; and further corrections of a split shift.
 import assert from 'node:assert/strict';
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
+import { calendarCorrectionBoundaries } from '@/lib/time-corrections/calendar-draft';
 import {
   canChooseEntryCorrectionKind,
   entryCorrectionTarget,
@@ -18,6 +19,7 @@ import {
   adminRecordId,
   approveLatest,
   approveRequest,
+  approveTogether,
   as,
   at,
   boundary,
@@ -37,6 +39,7 @@ import {
   text,
   weekEntries,
   workerId,
+  workerRecordId,
   world,
   type Submission,
 } from './running-time-correction-world';
@@ -380,6 +383,123 @@ async function breakMovedWhileSplitWaits() {
   };
 }
 
+const OTHER_WORK = { kind: 'work', allocationKind: 'job', jobId: otherJobId } as const;
+
+/**
+ * One correction of the whole shift in which only the break from 12:00 to 12:30 moves, sent by a calendar
+ * that does not show a waiting split yet.
+ */
+async function movedBreak(from: string, until: string): Promise<Submission> {
+  const sourceEntries = (await weekEntries()).map((row) => ({
+    ...row,
+    pendingCorrectionRequestId: undefined,
+  }));
+  const times: Record<string, string> = { '12:00': from, '12:30': until };
+  const updates = sourceEntries.flatMap(({ id, timestamp }) => {
+    const time = times[wallTime(timestamp)];
+    return time ? [{ entryId: id, newTimestamp: at(time) }] : [];
+  });
+  const people = [{ userId: workerId, employeeRecordId: workerRecordId }];
+  const calendarAdjustment = calendarCorrectionBoundaries({ sourceEntries, updates }, people);
+  assert.ok(calendarAdjustment);
+  return { kind: 'edit', source: null, proposedFacts: [], calendarAdjustment };
+}
+
+type Change = () => Promise<Submission>;
+
+/**
+ * The morning on one job splits at 10:00, and the break after it moves with the start of the other job's
+ * work: what the last decision answers in each order, with the minutes of both jobs then.
+ */
+async function splitAndMovedBreak([from, until]: readonly [string, string], ...later: [string, Activity][]) {
+  const split: Change = () => splitOf(['08:00', '10:00', '12:00']);
+  const inOne: Change = () => movedBreak(from, until);
+  const edit =
+    (index: number, type: 'break_start' | 'break_end', time: string): Change =>
+    async () => ({ kind: 'edit', source: segment(index), proposedFacts: [boundary(type, time)] });
+  const [start, end] = [edit(1, 'break_start', from), edit(2, 'break_end', until)];
+  const file = async (change: Change) => {
+    const submission = await change();
+    as('employee');
+    assert.equal(await onTheWeb(submission), 'accepted');
+  };
+  const answerOf = async (waiting: Change[], first: Change[], last: () => Promise<string>) => {
+    startCase();
+    await shift('16:00', ['08:00', WORK], ['12:00', 'break'], ['12:30', OTHER_WORK], ...later);
+    goTo('18:00');
+    for (const change of waiting) await file(change);
+    for (const change of first) assert.equal(await decide(await change()), 'approved');
+    // `approveLatest` decides on the last one.
+    const requests = rowsOf('time_correction_requests');
+    requests.push(...requests.splice(0, waiting.length));
+    const applications = rowsOf('time_correction_applications');
+    const [before, stored] = [await counted(), structuredClone(applications)];
+    const answer = await last();
+    const after = await counted();
+    if (answer !== 'approved') assert.deepEqual([applications, after], [stored, before], 'it stores nothing');
+    return { answer, job: after.job, otherJob: after.otherJob };
+  };
+  return {
+    'the split waits': await answerOf([split], [start, end], approveLatest),
+    'the split waits with the break end': await answerOf([split], [start], async () => {
+      await file(end);
+      return approveTogether();
+    }),
+    'the split counts': await answerOf([], [split], async () => decide(await start())),
+    'the split waits, one correction': await answerOf([split], [inOne], approveLatest),
+    'the split waits with one correction': await answerOf([split, inOne], [], approveTogether),
+    'the split counts, one correction': await answerOf([], [split], async () => decide(await inOne())),
+  };
+}
+
+/** Splits that leave a piece no job would count, and the first ones that do not. */
+async function shortPieces() {
+  const answers: Record<string, unknown> = {};
+  for (const [name, end, middle] of [
+    ['45 seconds on both sides', '08:01:45', '08:01'],
+    ['45 seconds, then hours', '12:00', '08:01'],
+    ['hours, then 45 seconds', '11:59:45', '11:59'],
+    ['a minute and 45 seconds, then hours', '12:00', '08:02'],
+  ] as const) {
+    startCase();
+    await shift('16:00', ['08:00:15', WORK], [end, 'break'], ['12:30', OTHER_WORK]);
+    goTo('18:00');
+    const offered = await offersSplit('08:00:15');
+    const before = (await counted()).job;
+    const answer = await decide(await splitOf(['08:00:15', middle, end]));
+    assert.deepEqual((await counted()).job, before);
+    answers[name] = [offered, answer];
+  }
+  return answers;
+}
+
+/** For each activity of a shift with splits: whether its dialog offers „Pause“, and what the server answers. */
+async function madeBreaks() {
+  const choices: Record<string, unknown> = {};
+  for (const from of ['08:00', '10:00', '12:30', '13:00', '14:30']) {
+    startCase();
+    await dayWithTwoBreaks();
+    goTo('18:00');
+    for (const split of [['08:00', '10:00', '12:00'] as const, ['12:30', '13:00', '14:00'] as const])
+      assert.equal(await decide(await splitOf(split)), 'approved');
+    const { entries, entry, source } = await rowAt(from);
+    const interval = entrySplitIntervals(entries, range).get(entry.id);
+    const proposedFacts = [boundary(recordedTypeOf(entry), from, { activityKind: 'break' })];
+    choices[from] = [!interval?.besideBreak, await decide({ kind: 'reclassify', source, proposedFacts })];
+  }
+  return choices;
+}
+
+/** Work before a break that a correction made a break: a split of it, with its dialog's offer. */
+async function splitOfCorrectedBreak() {
+  startCase();
+  await dayWithTwoBreaks();
+  goTo('18:00');
+  const proposedFacts = [boundary('clock_in', '08:00', { activityKind: 'break' })];
+  assert.equal(await decide({ kind: 'reclassify', source: segment(0), proposedFacts }), 'approved');
+  return [await offersSplit('08:00'), await decide(await splitOf(['08:00', '10:00', '12:00']))];
+}
+
 /** A split and a new job for the whole morning, both sent from one reading of the history. */
 async function twoCorrectionsOfOneMorning() {
   const answers: Record<string, unknown> = {};
@@ -478,6 +598,21 @@ process.stdout.write(
     threeParts: await threeParts(),
     breakAfterSplit: await breakAfterSplit(),
     breakMovedWhileSplitWaits: await breakMovedWhileSplitWaits(),
+    movedBreak: {
+      'before the split time': await splitAndMovedBreak(['09:00', '09:30']),
+      'up to the split time': await splitAndMovedBreak(['09:00', '10:00']),
+      'over the split time': await splitAndMovedBreak(['09:30', '10:30']),
+      'from the split time': await splitAndMovedBreak(['10:00', '10:30']),
+      'before the split time, with a second break': await splitAndMovedBreak(
+        ['09:00', '09:30'],
+        ['14:00', 'break'],
+        ['14:30', OTHER_WORK],
+      ),
+      'after the split time': await splitAndMovedBreak(['10:30', '11:00']),
+    },
+    shortPieces: await shortPieces(),
+    madeBreaks: await madeBreaks(),
+    splitOfCorrectedBreak: await splitOfCorrectedBreak(),
     twoCorrections: await twoCorrectionsOfOneMorning(),
     refusals: await refusals(),
     otherWays: await otherWays(),

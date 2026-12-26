@@ -200,8 +200,9 @@ function accepted(time: RecordedTime, entry: TimeEntry, kind: Kind, interval: Sp
 }
 
 /**
- * The times to try a split at, to the minute as the dialog names them: the first one, which fits when
- * any does, and for time over 24 hours the last one a day after the start and each midnight.
+ * The times to try a split at, to the minute as the dialog names them: the first one that leaves a
+ * whole minute before it, which fits when any does, and for time over 24 hours the last one a day
+ * after the start and each midnight.
  */
 function splitTimes(start: number, end: number): number[] {
   const minuteOf = (instant: number) => Math.floor(instant / MINUTE_MS) * MINUTE_MS;
@@ -209,7 +210,7 @@ function splitTimes(start: number, end: number): number[] {
   for (let at = start; at < end; at = midnights.at(-1) ?? end)
     midnights.push(getLocalDayEnd(new Date(at)).getTime() + 1);
   const later = end - start > 1440 * MINUTE_MS ? [minuteOf(start + 1440 * MINUTE_MS), ...midnights] : [];
-  return [minuteOf(start) + MINUTE_MS, ...later].filter((at) => start < at && at < end);
+  return [minuteOf(start + 2 * MINUTE_MS - 1), ...later].filter((at) => start < at && at < end);
 }
 
 /** The entry moved by a minute: a correction of any part of a shift, made before the next one. */

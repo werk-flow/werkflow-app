@@ -36,12 +36,12 @@ const DAY = '2026-11-04';
 
 /** The instant of a Berlin wall time; hours from 24 on belong to the next day. */
 export function at(time: string): string {
-  const [hours = 0, minutes = 0] = time.split(':').map(Number);
+  const [hours = 0, minutes = 0, seconds = 0] = time.split(':').map(Number);
   const date = addLocalDays(DAY, Math.floor(hours / 24));
   const wall = `${String(hours % 24).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
   const resolved = resolveBerlinWallTime(`${date}T${wall}`);
   assert.ok(resolved);
-  return resolved.instant.toISOString();
+  return new Date(resolved.instant.getTime() + seconds * 1000).toISOString();
 }
 
 const people = [
@@ -339,6 +339,11 @@ world.rpc = ({ name, args }) => {
       : { data: transition(args), error: null };
   if (name === 'create_time_correction_request') return answerOf(() => fileRequest(args));
   if (name === 'decide_time_correction') return answerOf(() => approveRequest(args));
+  if (name === 'decide_time_correction_batch') {
+    const requestIds = args.p_request_ids;
+    assert.ok(Array.isArray(requestIds));
+    return answerOf(() => ({ decided: requestIds.map((p_request_id) => approveRequest({ p_request_id })) }));
+  }
   throw new Error(`${name} is outside this fixture`);
 };
 
@@ -372,7 +377,9 @@ mock.module('@/lib/personnel/school-day-server', () => ({
   loadSchoolDaySpansByRecord: async () => new Map(),
 }));
 
-const { submitTimeCorrection, reviewTimeCorrection } = await import('@/lib/time-corrections/actions');
+const { submitTimeCorrection, reviewTimeCorrection, reviewTimeCorrectionsBatch } = await import(
+  '@/lib/time-corrections/actions'
+);
 const { recordTimeTransition } = await import('@/lib/time-tracking/transition-core');
 const { readTimeEntriesWindow } = await import('@/lib/time-tracking/entry-window-read');
 const { buildTimePeriodPreparation } = await import('@/lib/time-accounts/period-preparation');
@@ -543,6 +550,18 @@ export async function approveLatest(): Promise<string> {
     decision: 'approve',
     comment: null,
     operationId: newId(),
+  });
+  return review.success ? 'approved' : review.error;
+}
+
+/** The office decides on every waiting request in one batch. */
+export async function approveTogether(): Promise<string> {
+  as('admin');
+  const waiting = rowsOf('time_correction_requests').filter(({ status }) => status === 'submitted');
+  const review = await reviewTimeCorrectionsBatch({
+    requests: waiting.map((request) => ({ requestId: text(request.id), expectedRevision: 1 })),
+    decision: 'approve',
+    comment: null,
   });
   return review.success ? 'approved' : review.error;
 }

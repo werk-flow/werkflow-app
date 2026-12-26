@@ -5,6 +5,7 @@ import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import {
   atMidnight,
   canEndAtLastBreak,
+  canSplitAt,
   isOpenTooLong,
   isSession,
   partsOfShiftEnd,
@@ -33,7 +34,8 @@ const minuteOf = (timestamp: string) => Math.floor(Date.parse(timestamp) / 60_00
 /**
  * The split time of a proposal, for every kind of source: the two pieces meet there, inside the
  * activity, and the activity keeps its recorded start and end, which the proposal names to the
- * minute. A split that ended the activity earlier, or left a gap, would drop recorded time.
+ * minute. A split that ended the activity earlier, or left a gap, would drop recorded time, and so
+ * would a piece too short to count (`canSplitAt`). Time that counts as a break is no job's to share.
  */
 function splitTimeOf(
   opening: TimeCorrectionFact,
@@ -51,11 +53,11 @@ function splitTimeOf(
   ) {
     return { success: false, error: 'invalid_shape' };
   }
+  if (countedKindOf(opening) === 'break') return REACHES_PAST_INTERVAL;
   const keepsBounds =
     minuteOf(first.timestamp) === minuteOf(opening.timestamp) &&
     minuteOf(secondEnd.timestamp) === minuteOf(closing.timestamp) &&
-    Date.parse(opening.timestamp) < Date.parse(at) &&
-    Date.parse(at) < Date.parse(closing.timestamp);
+    canSplitAt(new Date(opening.timestamp), new Date(at), new Date(closing.timestamp));
   if (!keepsBounds) return { success: false, error: 'time_correction_split_keeps_session_bounds' };
   return isOpenTooLong(opening, firstEnd) || isOpenTooLong(second, closing)
     ? { success: false, error: 'correction_open_time_too_long' }

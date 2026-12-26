@@ -4,7 +4,7 @@ import type { RunningActivity } from '@/lib/time-tracking/segments';
 import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import { applyCorrectionFacts, openFactOf, replacedSegmentIds } from './projection';
-import { isOpenTooLong } from './shift-end';
+import { atMidnight, isOpenTooLong } from './shift-end';
 import {
   correctionFactIdOf,
   type TimeCorrectionApplicationProjection,
@@ -330,6 +330,48 @@ function stopsRunningActivity(
 }
 
 /**
+ * Whether a candidate parts a split from the activity it splits: other time then starts between the
+ * activity's opening and the split time, or there. Work beside a break stores no end, so once the break
+ * lies before the split time, its later piece would run on in the time after the break. An added break
+ * goes with none of that time, and time with an end of its own keeps it.
+ */
+function partsSplit(input: {
+  entries: readonly TimeEntry[];
+  applications: readonly TimeCorrectionApplicationProjection[];
+  candidates: readonly TimeCorrectionApplicationProjection[];
+}): boolean {
+  const applicationById = new Map(
+    [...input.applications, ...input.candidates].map((entry) => [entry.applicationId, entry]),
+  );
+  const candidateIds = new Set(input.candidates.map(({ applicationId }) => applicationId));
+  const isCandidate = ({ correctionApplicationId: id = '' }: TimeEntry) => candidateIds.has(id);
+  const counted = input.entries.filter(({ status }) => status !== 'rejected' && status !== 'pending_delete');
+  return [...Map.groupBy(counted, ({ userId }) => userId).values()].some((timeline) =>
+    [...Map.groupBy(timeline, (entry) => entry.correctionApplicationId)].some(([id, own]) => {
+      if (id === undefined || own.at(-1)?.entryType === 'clock_out') return false;
+      return own.some((close, index) => {
+        const [opening, next] = [own[index - 1], own[index + 1]];
+        const at = Date.parse(close.timestamp);
+        if (!opening || close.entryType !== 'clock_out' || !next || Date.parse(next.timestamp) !== at)
+          return false;
+        // At midnight a day closes, and the break of the next one may start there.
+        const until = atMidnight(close)
+          ? timeline.indexOf(close)
+          : timeline.findLastIndex(({ timestamp }) => Date.parse(timestamp) === at) + 1;
+        return timeline
+          .slice(timeline.indexOf(opening) + 1, until)
+          .some(
+            (other) =>
+              other.correctionApplicationId !== id &&
+              (isCandidate(close) || isCandidate(other)) &&
+              !onlyAddsTime(other.correctionApplicationId, applicationById),
+          );
+      });
+    }),
+  );
+}
+
+/**
  * Whether a kept entry is the recorded start of running time that a candidate corrected. At a Berlin
  * midnight it looks like time that goes on (`recordedAfterOpenFact`), but the candidate replaced it.
  */
@@ -343,7 +385,8 @@ function isReplacedStart(
 
 /**
  * Validate the composed result, including both employees of a reassignment. Null when every affected
- * day keeps a valid sequence, no shift loses its end and running time runs on, else the rule it breaks.
+ * day keeps a valid sequence, no shift loses its end, a split stays in its activity and running time
+ * runs on, else the rule it breaks.
  */
 export function validateCorrectionTimeline(input: {
   entries: readonly TimeEntry[];
@@ -372,7 +415,8 @@ export function validateCorrectionTimeline(input: {
   const affected = [...entriesByDay(entries)].filter(([key]) => input.affectedDays.has(key));
   const daysAfter = affected.map(([, day]) => day);
   if (affected.every(([key, day]) => validateDayEntrySequence(day, daysBefore.get(key)).valid)) {
-    return reopensEndedShift({ before, applications, daysAfter, candidates, organizationId })
+    return reopensEndedShift({ before, applications, daysAfter, candidates, organizationId }) ||
+      partsSplit({ entries, applications, candidates })
       ? 'correction_timeline_conflict'
       : null;
   }
