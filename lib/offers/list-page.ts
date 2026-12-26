@@ -29,7 +29,8 @@ export function parseOfferListQuery(params: Record<string, string | string[] | u
   return {
     status: offerStatusSchema.safeParse(single('status')).data ?? null,
     search: (single('q') ?? '').trim().slice(0, 250),
-    clientId: clientId && isUuid(clientId) ? clientId : null,
+    // The database and the picker write ids in lowercase, and the list compares them with this one.
+    clientId: clientId && isUuid(clientId) ? clientId.toLowerCase() : null,
     page: parseListPage(single('page')),
   };
 }
