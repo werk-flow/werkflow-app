@@ -330,8 +330,14 @@ for (const from of ['the end', 'an earlier entry'] as const)
     await expect.poll(() => heldReads(page)).toBe(1);
   });
 
-for (const change of ['narrower', 'wider', 'two entries grow', 'jump back to the end'] as const)
-  test(`the chat keeps following the end when entries reflow: ${change}`, async ({ page }) => {
+for (const change of [
+  'narrower',
+  'wider',
+  'two entries grow',
+  'jump back to the end',
+  'scroll into new text',
+] as const)
+  test(`the chat respects the chosen position when entries reflow: ${change}`, async ({ page }) => {
     const wide = { width: 1280, height: 900 };
     const narrow = { width: 780, height: 900 };
     await page.setViewportSize(change === 'wider' ? narrow : wide);
@@ -344,6 +350,19 @@ for (const change of ['narrower', 'wider', 'two entries grow', 'jump back to the
     await expect.poll(distance).toBe(0);
 
     const answer = timeline(page).locator(':scope > li').filter({ hasText: 'Antwort 139, Absatz 1' });
+    if (change === 'scroll into new text') {
+      await answer.evaluate(async (entry) => {
+        const body = entry.closest<HTMLElement>('[data-page-body]');
+        if (!body) throw new Error('The timeline needs a scroll region.');
+        await new Promise(requestAnimationFrame);
+        const oldEnd = body.scrollTop;
+        entry.style.paddingBottom = '320px';
+        body.scrollTop = oldEnd + 40;
+        await new Promise(requestAnimationFrame);
+      });
+      expect(await distance(), 'the reader still has 280 px of new text below the view').toBe(280);
+      return;
+    }
     const height = () => answer.evaluate((entry) => entry.getBoundingClientRect().height);
     const before = await height();
     if (change === 'two entries grow') {
@@ -379,7 +398,11 @@ for (const change of ['narrower', 'wider', 'two entries grow', 'jump back to the
     await expect.poll(distance, 'the growing answer is still followed').toBe(0);
   });
 
-for (const movement of ['rounding during reflow', 'slow scrolling'] as const)
+for (const movement of [
+  'rounding during reflow',
+  'rounding at the follow threshold',
+  'slow scrolling',
+] as const)
   test(`the chat follows fractional movement correctly: ${movement}`, async ({ page }) => {
     await openChat(page);
     // Double scale gives Chromium half-pixel scroll steps. Scale the boxes back so the
@@ -395,9 +418,13 @@ for (const movement of ['rounding during reflow', 'slow scrolling'] as const)
     const result = await timeline(page).evaluate(async (list, kind) => {
       const body = list.closest<HTMLElement>('[data-page-body]');
       if (!body) throw new Error('The timeline needs a scroll region.');
+      if (kind === 'rounding at the follow threshold') {
+        body.scrollTop = body.scrollHeight - body.clientHeight - 8;
+      }
       await new Promise(requestAnimationFrame);
       const start = body.scrollTop;
       const height = body.scrollHeight;
+      const initialGap = height - body.clientHeight - start;
       body.scrollTop -= 0.5;
       const step = start - body.scrollTop;
       if (kind === 'slow scrolling') {
@@ -410,12 +437,14 @@ for (const movement of ['rounding during reflow', 'slow scrolling'] as const)
       list.style.width = '70%';
       await new Promise(requestAnimationFrame);
       return {
+        initialGap,
         step,
         growth: body.scrollHeight - height,
         moved: start - body.scrollTop,
         gap: body.scrollHeight - body.clientHeight - body.scrollTop,
       };
     }, movement);
+    if (movement === 'rounding at the follow threshold') expect(result.initialGap).toBe(8);
     expect(result.step).toBe(0.5);
     expect(result.growth).toBeGreaterThan(0);
     if (movement === 'slow scrolling') expect(result.moved).toBe(10);

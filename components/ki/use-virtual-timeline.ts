@@ -21,10 +21,12 @@ type Tracking = {
   heights: ReadonlyMap<string, number>;
   start: number;
   threadId: string | null;
-  /** The end before the latest resize, or null until this thread opens. */
+  /** The view follows the latest entry until the reader scrolls away. */
+  follow: boolean;
+  /** The actual position after the last placement or recognized scroll, even while following. */
+  lastTop: number | null;
+  /** The end at the previous sync, or null until this thread opens. */
   lastEnd: number | null;
-  /** The last scroll or anchor placement away from the end. Null follows the latest entry. */
-  readingTop: number | null;
   /** The entry at the top of the view and its distance from the top of the body. */
   anchor: { key: string; offset: number } | null;
   /** Reads the history before the oldest entry; taken once it ran, until the next render brings one. */
@@ -132,19 +134,24 @@ function syncTimeline(
   const end = body.scrollHeight - body.clientHeight;
   // Zoom can round the position by a fraction of a pixel. Compare with the last placement
   // so small scrolls add up, even when a resize or commit runs before the scroll event.
-  if (state.lastEnd !== null && Math.abs(scrollTop - (state.readingTop ?? state.lastEnd)) >= 1) {
-    // A scroll to the old end still counts if the answer has grown since the scroll.
-    state.readingTop = Math.min(state.lastEnd, end) - scrollTop <= AT_END ? null : scrollTop;
+  if (state.lastTop !== null && Math.abs(scrollTop - state.lastTop) >= 1) {
+    // A jump to the old end still counts after growth, but a scroll into the new text does not.
+    state.follow =
+      end - scrollTop <= AT_END || (state.lastEnd !== null && Math.abs(state.lastEnd - scrollTop) <= AT_END);
+    state.lastTop = scrollTop;
     state.anchor = null;
   }
-  if (state.readingTop === null) {
-    if (end !== state.lastEnd) body.scrollTop = body.scrollHeight;
+  if (state.follow) {
+    if (end !== state.lastEnd) {
+      body.scrollTop = body.scrollHeight;
+      state.lastTop = body.scrollTop;
+    }
   } else if (state.anchor) {
     // An anchor outside the rendered entries, as after older entries came in above it, stands where the list says.
     const top = anchorTop(list, state, { bodyTop, listTop: listTop - scrollTop, gap });
     if (top !== null && Math.abs(top - state.anchor.offset) >= 1) {
       body.scrollTop += top - state.anchor.offset;
-      state.readingTop = body.scrollTop;
+      state.lastTop = body.scrollTop;
     }
   } else state.anchor = anchorOf(list, body, state);
   state.lastEnd = end;
@@ -183,8 +190,9 @@ export function useVirtualTimeline({
     heights,
     start: 0,
     threadId: null,
+    follow: true,
+    lastTop: null,
     lastEnd: null,
-    readingTop: null,
     anchor: null,
     onNearTop: null,
     nested,
@@ -193,7 +201,8 @@ export function useVirtualTimeline({
   useLayoutEffect(() => {
     const state = tracking.current;
     // Another thread opens at its latest entry.
-    if (state.threadId !== threadId) Object.assign(state, { readingTop: null, anchor: null, lastEnd: null });
+    if (state.threadId !== threadId)
+      Object.assign(state, { follow: true, anchor: null, lastTop: null, lastEnd: null });
     Object.assign(state, { keys, heights, start: range.start, threadId, onNearTop, nested });
     syncTimeline(listRef.current, state, setHeights, setViewport);
   }, [keys, nested, heights, range.start, range.before, threadId, onNearTop]);
