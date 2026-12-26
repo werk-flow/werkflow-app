@@ -1,19 +1,17 @@
 import type { ActionFailure } from '@/lib/action-result';
 import type { FieldExtraState } from '@/lib/orders/extra-types';
-import {
-  WORK_ARTIFACT_KINDS as CONTRACT_KINDS,
-  type WorkArtifactContentInput,
-  type WorkArtifactKind,
-  type WorkArtifactMeasurementUnit,
-  type WorkArtifactVisibility,
+import type {
+  WorkArtifactContentInput,
+  WorkArtifactKind,
+  WorkArtifactVisibility,
 } from '@werkflow/contracts/work-artifact-types';
 import type { Database, Json } from '@werkflow/database-types';
 
-// For the components only: all three go once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
-// The kinds are a constant, because lib/ui/select-registry.test.ts counts a Select's options by it and
-// follows no re-export.
-export const WORK_ARTIFACT_KINDS = CONTRACT_KINDS;
-export { WORK_ARTIFACT_DRAFT_PHOTO_LIMIT } from '@werkflow/contracts/work-artifact-types';
+// For the components only: all of these go once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
+export {
+  WORK_ARTIFACT_DRAFT_PHOTO_LIMIT,
+  WORK_ARTIFACT_KINDS,
+} from '@werkflow/contracts/work-artifact-types';
 export type {
   MeasurementLineInput,
   WorkArtifactContentInput,
@@ -21,6 +19,13 @@ export type {
   WorkArtifactMeasurementUnit,
   WorkArtifactVisibility,
 } from '@werkflow/contracts/work-artifact-types';
+
+export {
+  DEFECT_SEVERITY_LABELS,
+  DEFECT_STATE_LABELS,
+  WORK_ARTIFACT_KIND_LABELS,
+  WORK_ARTIFACT_UNIT_LABELS,
+} from '@werkflow/copy/work-artifacts';
 
 export type WorkArtifactStatus = Database['public']['Enums']['work_artifact_status'];
 export type WorkArtifactActionType = Database['public']['Enums']['work_artifact_action_type'];
@@ -129,14 +134,6 @@ export const WORK_ARTIFACT_STATUSES = [
   'voided',
 ] as const satisfies readonly WorkArtifactStatus[];
 
-export const WORK_ARTIFACT_KIND_LABELS: Record<WorkArtifactKind, string> = {
-  site_diary: 'Bautagebuch',
-  work_report: 'Arbeitsbericht',
-  measurement: 'Aufmaß',
-  defect: 'Mangel',
-  change_work: 'Regie-/Änderungsnachweis',
-};
-
 export const WORK_ARTIFACT_STATUS_LABELS: Record<WorkArtifactStatus, string> = {
   draft: 'Entwurf',
   submitted: 'Zur Prüfung',
@@ -144,29 +141,6 @@ export const WORK_ARTIFACT_STATUS_LABELS: Record<WorkArtifactStatus, string> = {
   rejected: 'Abgelehnt',
   correction_requested: 'Korrektur angefordert',
   voided: 'Ungültig',
-};
-
-// The defect labels of the editor, the read view and the field history. They sit here, not
-// in the editor's content module, so the field history's chunk shares no editor code.
-export const DEFECT_SEVERITY_LABELS: Record<
-  NonNullable<WorkArtifactContentInput['defectSeverity']>,
-  string
-> = { low: 'Niedrig', medium: 'Mittel', high: 'Hoch', critical: 'Kritisch' };
-export const DEFECT_STATE_LABELS: Record<NonNullable<WorkArtifactContentInput['defectState']>, string> = {
-  open: 'Offen',
-  in_progress: 'In Bearbeitung',
-  resolved: 'Behoben',
-};
-
-export const WORK_ARTIFACT_UNIT_LABELS: Record<WorkArtifactMeasurementUnit, string> = {
-  piece: 'Stk.',
-  meter: 'm',
-  square_meter: 'm²',
-  cubic_meter: 'm³',
-  liter: 'l',
-  kilogram: 'kg',
-  hour: 'Std.',
-  flat_rate: 'Pauschale',
 };
 
 export const WORK_ARTIFACT_LEGAL_NOTICE =

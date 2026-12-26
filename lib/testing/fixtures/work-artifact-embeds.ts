@@ -15,9 +15,11 @@ export function embedWorkAccess(world: ActionWorld): void {
       (row) =>
         row.job_id === job.id && row.organization_id === job.organization_id && row.user_id === CALLER_ID,
     );
-  const jobAccess = (job: Row | null) => job && { assigned: assignmentsOn(job) };
+  const jobAccess = (job: Row | null) =>
+    job && { organization_id: job.organization_id, assigned: assignmentsOn(job) };
   const projectAccess = (project: Row | null) =>
     project && {
+      organization_id: project.organization_id,
       assigned: tableRows(world, 'jobs')
         .filter((job) => job.project_id === project.id && job.organization_id === project.organization_id)
         .filter((job) => assignmentsOn(job).length > 0)

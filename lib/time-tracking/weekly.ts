@@ -7,7 +7,7 @@ import {
   groupEntriesByDate,
   sessionActivityMinutes,
 } from './helpers';
-import { getEffectiveTimeEntries } from './effective-entries';
+import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
 import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   computeDayBreakdown,

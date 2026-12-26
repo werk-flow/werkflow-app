@@ -40,10 +40,6 @@ const LOG_CALL = /^(logError|logReadFailure|logReadErrors|console\.\w+)$/;
 // may continue. A pre-check read inside a write action returns the module's
 // load-failure code instead; it has no entry here. A stale entry fails the test.
 const ALLOWED_BEST_EFFORT: Readonly<Record<string, string>> = {
-  'lib/documents/write-support.ts::getAvailableDisplayName::data':
-    'Best effort: the suffix only avoids a duplicate display name; a duplicate is legal and visible.',
-  'lib/documents/write-support.ts::getAvailableFolderName::data':
-    'Best effort: the suffix only avoids a duplicate folder name; a duplicate is legal and visible.',
   'lib/time-tracking/open-session-orgs.ts::getOpenSessionOrgsForUserOnDay::orgs':
     'The open sessions themselves are read strictly; only their organization names fall back to „Unbekannte Organisation“.',
   'lib/time-tracking/canonical-clock-state.ts::readClockJobInfo::projectData':

@@ -41,7 +41,7 @@ async function launchChangedCheck(
 test('dispatch uses every Fast gate script with only the changed paths for format and lint', () => {
   const formatted = ['package.json', 'components/view.tsx'];
   const linted = ['components/view.tsx'];
-  const steps = changedCheckSteps({ formatted, linted, unitTests: [] }, 'bun');
+  const steps = changedCheckSteps({ formatted, linted, auditsDependencies: true, unitTests: [] }, 'bun');
   const gates = staticGates();
   expect(steps.filter(({ name }) => name.startsWith('static:')).map(({ name }) => name)).toEqual(
     gates.map(({ id }) => id),
@@ -52,17 +52,20 @@ test('dispatch uses every Fast gate script with only the changed paths for forma
     if (id === 'static:lint') command.push('--no-warn-ignored', './components/view.tsx');
     expect(steps.find(({ name }) => name === id)?.command).toEqual(command);
   }
-  const empty = changedCheckSteps({ formatted: [], linted: [], unitTests: [] });
+  const empty = changedCheckSteps({ formatted: [], linted: [], auditsDependencies: false, unitTests: [] });
   expect(empty.map(({ name }) => name)).not.toContain('static:format');
   expect(empty.map(({ name }) => name)).not.toContain('static:lint');
+  // An advisory published overnight stops no push that did not bring it in.
+  expect(empty.map(({ name }) => name)).not.toContain('static:dependencies');
 });
 
 test('a unit selection too large for this machine runs the whole suite through test:verify, which sends it to Boat', () => {
   const unitTests = (count: number) => Array.from({ length: count }, (_, index) => `./lib/t${index}.test.ts`);
   const unitStep = (count: number) =>
-    changedCheckSteps({ formatted: [], linted: [], unitTests: unitTests(count) }, 'bun').find(({ name }) =>
-      name.startsWith('unit'),
-    );
+    changedCheckSteps(
+      { formatted: [], linted: [], auditsDependencies: false, unitTests: unitTests(count) },
+      'bun',
+    ).find(({ name }) => name.startsWith('unit'));
   expect(unitStep(300)?.command).toEqual(['bun', 'scripts/run-unit-tests.ts', ...unitTests(300)]);
   expect(unitStep(301)).toEqual({
     name: 'unit:all',
@@ -82,7 +85,7 @@ test('a failed unused-code gate fails check:changed', async () => {
   const result = await launchChangedCheck(
     repositoryRoot,
     `
-    const steps = changedCheckSteps({ formatted: [], linted: [], unitTests: [] });
+    const steps = changedCheckSteps({ formatted: [], linted: [], auditsDependencies: false, unitTests: [] });
     process.exitCode = await runChangedCheck(steps.filter(({ name }) => name === 'static:unused'), repositoryRoot);
   `,
   );
@@ -214,7 +217,7 @@ test('Ctrl-C in check:changed lets the verification step delete its Boat machine
   const result = await launchChangedCheck(
     root,
     `
-    const steps = changedCheckSteps({ formatted: [], linted: [], unitTests: Array(301) }, './fake-bun');
+    const steps = changedCheckSteps({ formatted: [], linted: [], auditsDependencies: false, unitTests: Array(301) }, './fake-bun');
     await runChangedCheck(steps.filter(step => step.name === 'unit:all'), repositoryRoot);
   `,
   );
