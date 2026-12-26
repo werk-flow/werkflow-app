@@ -3,7 +3,7 @@ import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkfl
 import type { RunningActivity } from '@/lib/time-tracking/segments';
 import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
-import { applyApprovedTimeCorrections, openFactOf, replacedSegmentIds } from './projection';
+import { applyCorrectionFacts, openFactOf, replacedSegmentIds } from './projection';
 import { isOpenTooLong } from './shift-end';
 import {
   correctionFactIdOf,
@@ -260,7 +260,7 @@ function reopensEndedShift(input: {
   const origins = new Map(
     candidates.flatMap((candidate) => {
       const removal = { ...candidate, snapshot: { ...candidate.snapshot, facts: [] } };
-      const kept = new Set(applyApprovedTimeCorrections(before, [removal], organizationId));
+      const kept = new Set(applyCorrectionFacts(before, [removal], organizationId));
       const replaced = before.filter((entry) => !kept.has(entry));
       // In the order of the facts, which `compareTimeEntries` changes for equal times.
       const place = new Map(candidate.snapshot.facts.map(({ factId }, index) => [factId, index]));
@@ -359,10 +359,10 @@ export function validateCorrectionTimeline(input: {
   const { applications, candidates, organizationId, running, correctedOpenTime } = input;
   if (running?.size && stopsRunningActivity(running, applications, candidates))
     return 'correction_ends_running_time';
-  const before = applyApprovedTimeCorrections(input.entries, applications, organizationId);
+  const before = applyCorrectionFacts(input.entries, applications, organizationId);
   // The candidates replace entries of `before` itself, so an entry they leave alone stays the same object.
   const candidateIds = new Set(candidates.map((candidate) => candidate.applicationId));
-  const entries = applyApprovedTimeCorrections(
+  const entries = applyCorrectionFacts(
     before,
     candidates,
     organizationId,

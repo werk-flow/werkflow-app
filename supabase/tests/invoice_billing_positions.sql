@@ -1,12 +1,14 @@
 -- An invoice draft from a frozen billing step: its lines name the step's
 -- billable positions; no two non-cancelled invoices bill one position, except
 -- a Schlussrechnung beside an Abschlagsrechnung of its buyer, which it
--- deducts; a save keeps or drops only the draft's own positions; a line
+-- deducts, also one issued after it was drafted or submitted; a save keeps or
+-- drops only the draft's own positions; a line
 -- removed from a draft and a cancelled invoice free it; a correction keeps its
 -- original's positions; a Schlussrechnung is refused once a step was frozen
 -- after the server counted the work's steps; a field worker and another
--- organization draft nothing
--- (migration 20271003100000_draft_an_invoice_from_a_billing_step.sql).
+-- organization draft nothing; a draft submitted for release says so
+-- (migrations 20271003100000_draft_an_invoice_from_a_billing_step.sql and
+-- 20271222120062_name_a_waiting_invoice_on_its_billing_positions.sql).
 begin;
 
 insert into auth.users (
@@ -186,17 +188,21 @@ returns integer language sql as $$
     pg_temp.totals(p_lines));
 $$;
 grant execute on function pg_temp.save(text, integer, jsonb, boolean) to service_role;
-create function pg_temp.issue(p_name text, p_version integer) returns jsonb language sql as $$
-  select public.issue_invoice('46200000-0000-4000-8000-000000000002', '46200000-0000-4000-8000-000000000010',
-    pg_temp.id(p_name), p_version, gen_random_uuid(),
-    '{"organizationName":"Haustechnik Sonnenberg","profile":{"companyName":"Haustechnik Sonnenberg GmbH"},
+create function pg_temp.snapshot() returns jsonb language sql as $$
+  select '{"organizationName":"Haustechnik Sonnenberg","profile":{"companyName":"Haustechnik Sonnenberg GmbH"},
     "files":{"logo":null,"stationery_first":null,"stationery_following":null},
     "buyer":{"name":"Hausverwaltung Lindenhof GmbH","address":{"lines":["Hofweg 1"],"postalCode":"10117",
-    "city":"Berlin","countryCode":"DE"}}}',
+    "city":"Berlin","countryCode":"DE"}}}'::jsonb
+$$;
+grant execute on function pg_temp.snapshot() to service_role;
+create function pg_temp.issue(p_name text, p_version integer,
+  p_actor uuid default '46200000-0000-4000-8000-000000000002') returns jsonb language sql as $$
+  select public.issue_invoice(p_actor, '46200000-0000-4000-8000-000000000010',
+    pg_temp.id(p_name), p_version, gen_random_uuid(), pg_temp.snapshot(),
     public.get_invoice_settings('46200000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
     (now() at time zone 'Europe/Berlin')::date)
 $$;
-grant execute on function pg_temp.issue(text, integer) to service_role;
+grant execute on function pg_temp.issue(text, integer, uuid) to service_role;
 -- Which invoices hold the position, by name, in name order.
 create function pg_temp.holders(p_position text) returns text[] language sql as $$
   select coalesce(array_agg(ids.name order by ids.name), '{}')
@@ -494,6 +500,40 @@ begin
 end;
 $$;
 
+-- A draft of job 51 waits for the Admin's release once Büro submitted it, and no longer once the
+-- Admin issued it, which keeps its submitted_at.
+create function pg_temp.expect_waiting(p_label text, p_status text, p_submitted boolean) returns void
+language plpgsql as $$
+declare
+  v_held jsonb;
+begin
+  select held into v_held
+  from jsonb_array_elements(public.get_work_invoiced_billing_positions('46200000-0000-4000-8000-000000000010',
+    'job', '46200000-0000-4000-8000-000000000051')) held
+  where held ->> 'invoiceId' = pg_temp.id('one_step')::text;
+  if (v_held ->> 'status', v_held -> 'submitted') is distinct from (p_status, to_jsonb(p_submitted)) then
+    raise exception '% must answer status % and submitted %, got %', p_label, p_status, p_submitted, v_held;
+  end if;
+end;
+$$;
+grant execute on function pg_temp.expect_waiting(text, text, boolean) to service_role;
+select public.set_invoice_release_required('46200000-0000-4000-8000-000000000001',
+  '46200000-0000-4000-8000-000000000010', true);
+select pg_temp.save('one_step', 1, pg_temp.lines('84'));
+select pg_temp.expect_waiting('a draft', 'entwurf', false);
+select public.submit_invoice('46200000-0000-4000-8000-000000000002', '46200000-0000-4000-8000-000000000010',
+  pg_temp.id('one_step'), 2, gen_random_uuid());
+select pg_temp.expect_waiting('a submitted draft', 'entwurf', true);
+select pg_temp.issue('one_step', 3, '46200000-0000-4000-8000-000000000001');
+do $$
+begin
+  if (select submitted_at from public.invoices where id = pg_temp.id('one_step')) is null then
+    raise exception 'the issued invoice must keep when it was submitted, or the next check proves nothing';
+  end if;
+end;
+$$;
+select pg_temp.expect_waiting('a released invoice', 'ausgestellt', false);
+
 -- A fresh original on job 51, returned in two parts. Different people on one job are distinct
 -- private sources; the reader must return only correction ids, original ids and quantities.
 reset role;
@@ -560,6 +600,128 @@ begin
   end if;
 end;
 $$;
+
+-- An Abschlagsrechnung drafted and issued after the Schlussrechnung that holds the same position: the
+-- Schlussrechnung is never issued at the amount from before it, and then deducts it, so both together bill
+-- the work once. Job 52's Schlussrechnung is a draft meanwhile; job 53's waits for the Admin's release.
+reset role;
+insert into public.jobs (id, organization_id, title, job_number, client_id, status, created_by)
+select ('46200000-0000-4000-8000-0000000000' || job)::uuid, '46200000-0000-4000-8000-000000000010',
+  'Bad Hofweg ' || job, 'W-' || job, '46200000-0000-4000-8000-000000000020', 'nicht_bearbeitet',
+  '46200000-0000-4000-8000-000000000002'
+from unnest(array['52', '53']) as job;
+set local session_replication_role = replica;
+insert into public.billing_steps (id, organization_id, job_id, number, attempt_key, created_by)
+select ('46200000-0000-4000-8000-0000000000' || step)::uuid, '46200000-0000-4000-8000-000000000010',
+  ('46200000-0000-4000-8000-0000000000' || job)::uuid, number, gen_random_uuid(),
+  '46200000-0000-4000-8000-000000000002'
+from (values ('60', '52', 1), ('61', '52', 2), ('64', '52', 3), ('62', '53', 1), ('63', '53', 2))
+  seed(step, job, number);
+insert into public.billing_step_positions (id, organization_id, step_id, position, source_kind, order_line_id,
+  name, unit, unit_label, quantity, decision, unit_price_cents, price_quantity, tax_rate_basis_points, amount_cents)
+select ('46200000-0000-4000-8000-0000000000' || suffix)::uuid, '46200000-0000-4000-8000-000000000010',
+  ('46200000-0000-4000-8000-0000000000' || step)::uuid, 1, 'auftragsumfang', gen_random_uuid(), name, 'flat_rate',
+  'psch', 1.000, 'billable', amount, 1, 1900, amount
+from (values
+  ('30', '60', 'Rohbau', 100000), ('31', '61', 'Fertigmontage', 50000), ('34', '64', 'Nacharbeit', 20000),
+  ('32', '62', 'Rohbau', 100000), ('33', '63', 'Fertigmontage', 50000)
+) seed(suffix, step, name, amount);
+set local session_replication_role = origin;
+set local role service_role;
+
+-- The totals of p_net at 19 %.
+create function pg_temp.taxed(p_net bigint) returns jsonb language sql as $$
+  select jsonb_build_object('lineNetCents', p_net, 'taxCents', p_net * 19 / 100, 'grossCents', p_net * 119 / 100);
+$$;
+-- A draft of p_net from the step, saved with its Leistungszeitraum; submitted by Büro when p_submit.
+create function pg_temp.ready(p_name text, p_step text, p_kind text, p_lines jsonb, p_net bigint, p_submit boolean)
+returns void language plpgsql as $$
+declare
+  v_org constant uuid := '46200000-0000-4000-8000-000000000010';
+  v_buero constant uuid := '46200000-0000-4000-8000-000000000002';
+begin
+  insert into ids values (p_name, pg_temp.from_step(p_step, p_kind, p_lines));
+  perform public.save_invoice_draft(v_buero, v_org, pg_temp.id(p_name), 1, gen_random_uuid(),
+    '{"serviceStart":"2037-11-02","serviceEnd":"2037-11-30","paymentDueDays":14,"discountDays":null,
+      "discountBasisPoints":null,"orderReference":"","buyerReference":"","openingText":"","closingText":""}',
+    p_lines, pg_temp.taxed(p_net));
+  if p_submit then
+    perform public.submit_invoice(v_buero, v_org, pg_temp.id(p_name), 2, gen_random_uuid());
+  end if;
+end;
+$$;
+-- „Ausstellen“ or „Freigeben“ on a Schlussrechnung, with the deductions and totals the server computed.
+create function pg_temp.issue_final(p_name text, p_version integer, p_actor uuid, p_deductions jsonb, p_net bigint)
+returns jsonb language sql as $$
+  select public.issue_final_invoice_with_work_skonto(p_actor, '46200000-0000-4000-8000-000000000010',
+    pg_temp.id(p_name), p_version, gen_random_uuid(), pg_temp.snapshot(),
+    public.get_invoice_settings('46200000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+    (now() at time zone 'Europe/Berlin')::date, p_deductions, pg_temp.taxed(p_net), '[]', false, '[]')
+$$;
+create function pg_temp.instalment_beside_final(p_first text, p_second text, p_rough text, p_finish text,
+  p_submit boolean)
+returns void language plpgsql as $$
+declare
+  v_org constant uuid := '46200000-0000-4000-8000-000000000010';
+  v_admin constant uuid := '46200000-0000-4000-8000-000000000001';
+  v_case constant text := case when p_submit then 'submitted' else 'draft' end;
+  v_final constant text := v_case || '_final';
+  v_instalment constant text := v_case || '_instalment';
+  v_late constant text := v_case || '_late';
+  v_version constant integer := case when p_submit then 3 else 2 end;
+  v_actor constant uuid := case when p_submit then v_admin else '46200000-0000-4000-8000-000000000002' end;
+  v_answer jsonb;
+  v_billed jsonb;
+begin
+  perform public.set_invoice_release_required(v_admin, v_org, p_submit);
+  perform pg_temp.ready(v_final, p_first, 'schlussrechnung', pg_temp.lines(p_rough, p_finish), 150000, p_submit);
+  -- Another draft holds the position already, and the Abschlagsrechnung still takes it and is issued.
+  perform pg_temp.ready(v_instalment, p_first, 'abschlagsrechnung', pg_temp.lines(p_rough), 100000, p_submit);
+  perform pg_temp.issue(v_instalment, v_version, v_actor);
+
+  -- What was read before the Abschlagsrechnung: no deduction, the whole work's amount.
+  perform pg_temp.expect_refusal('the ' || v_case || ' Schlussrechnung at its amount from before the Abschlagsrechnung',
+    format('select pg_temp.issue_final(%L, %s, %L, ''[]'', 150000)', v_final, v_version, v_actor),
+    'invoice_deductions_moved');
+
+  -- The unchanged draft reads the Abschlagsrechnung as deductible now.
+  v_answer := public.get_invoice_with_billing_positions(v_org, pg_temp.id(v_final));
+  if (v_answer ->> 'version')::integer is distinct from v_version
+    or (select jsonb_agg(jsonb_build_array(entry ->> 'invoiceId', entry -> 'rates'))
+        from jsonb_array_elements(v_answer -> 'deductible') entry)
+      is distinct from jsonb_build_array(jsonb_build_array(pg_temp.id(v_instalment),
+        '[{"netCents":100000,"taxRateBasisPoints":1900}]'::jsonb)) then
+    raise exception 'the % Schlussrechnung must read the later Abschlagsrechnung as deductible, got %', v_case,
+      v_answer -> 'deductible';
+  end if;
+
+  perform pg_temp.issue_final(v_final, v_version, v_actor, jsonb_build_array(jsonb_build_object(
+    'invoiceId', pg_temp.id(v_instalment), 'taxCategory', 'S', 'taxRateBasisPoints', 1900,
+    'netCents', 100000, 'taxCents', 19000)), 50000);
+  select jsonb_object_agg(invoice.kind, invoice.gross_cents) into v_billed
+  from public.invoices invoice
+  where invoice.organization_id = v_org and invoice.status = 'ausgestellt'
+    and invoice.id in (pg_temp.id(v_final), pg_temp.id(v_instalment));
+  if v_billed is distinct from '{"abschlagsrechnung":119000,"schlussrechnung":59500}'::jsonb then
+    raise exception 'the % Schlussrechnung and the later Abschlagsrechnung must bill the work once, 178500 cents, got %',
+      v_case, v_billed;
+  end if;
+
+  -- Once the Schlussrechnung is issued, its position still takes an Abschlags draft, which is never issued.
+  perform pg_temp.ready(v_late, p_second, 'abschlagsrechnung', pg_temp.lines(p_finish), 50000, false);
+  perform pg_temp.expect_refusal('an Abschlagsrechnung issued after the ' || v_case || ' Schlussrechnung was',
+    format('select pg_temp.issue(%L, 2, %L)', v_late, v_actor), 'invoice_final_issued');
+end;
+$$;
+select pg_temp.instalment_beside_final('60', '61', '30', '31', false);
+select pg_temp.instalment_beside_final('62', '63', '32', '33', true);
+-- Work the issued Schlussrechnung does not hold still goes out on a plain Rechnung.
+select pg_temp.ready('after_final', '64', 'rechnung', pg_temp.lines('34'), 20000, false);
+select pg_temp.issue('after_final', 2, '46200000-0000-4000-8000-000000000001');
+-- The deferred checks of the frozen deductions run at commit, which this file never reaches.
+reset role;
+set constraints invoice_deduction_issued immediate;
+
 -- Client roles, an employee included, cannot call the correction reader at all.
 set local role authenticated;
 select pg_temp.expect_refusal('an employee correction read',

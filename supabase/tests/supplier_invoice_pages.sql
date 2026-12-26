@@ -94,7 +94,7 @@ declare
   answer jsonb;
 begin
   answer := pg_temp.page('to_check');
-  if answer is distinct from '{"total":0,"has_any":false,"to_check_count":0,"disputed_count":0,"rows":[]}'::jsonb then
+  if answer is distinct from '{"total":0,"has_any":false,"to_check_count":0,"disputed_count":0,"credit_expected_count":0,"rows":[]}'::jsonb then
     raise exception 'an organization without an invoice must read an empty page: %', answer;
   end if;
   perform pg_temp.register(101, pg_temp.values_of('GUTSCHRIFT', 1, '{"kind":"credit_note"}'));
@@ -144,13 +144,13 @@ begin
   perform pg_temp.decide(approved, 1, 'approve');
   answer := pg_temp.page('disputed');
   if pg_temp.named(answer) is distinct from 'FÄLLIG' or pg_temp.named(pg_temp.page('approved')) is distinct from 'SKONTO'
-    or answer - 'rows' is distinct from '{"total":1,"has_any":true,"to_check_count":7,"disputed_count":1}'::jsonb
+    or answer - 'rows' is distinct from '{"total":1,"has_any":true,"to_check_count":7,"disputed_count":1,"credit_expected_count":0}'::jsonb
     or (pg_temp.page() ->> 'total')::integer is distinct from 9 then
     raise exception 'a state must hold its invoices, beside the counts of all: %', answer;
   end if;
   answer := pg_temp.page('to_check', 'fällig');
   if pg_temp.named(answer) is distinct from 'ÜBERFÄLLIG, FÄLLIG-SPÄTER-DA'
-    or answer - 'rows' is distinct from '{"total":2,"has_any":true,"to_check_count":7,"disputed_count":1}'::jsonb
+    or answer - 'rows' is distinct from '{"total":2,"has_any":true,"to_check_count":7,"disputed_count":1,"credit_expected_count":0}'::jsonb
     or pg_temp.named(pg_temp.page('to_check', 'beleg 109')) is distinct from 'Beleg 109'
     or pg_temp.named(pg_temp.page('to_check', 'muster gmbh', size => 1)) is distinct from 'OHNE-TAG'
     or (pg_temp.page('to_check', '%') ->> 'total')::integer is distinct from 0 then

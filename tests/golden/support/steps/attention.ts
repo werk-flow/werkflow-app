@@ -104,6 +104,7 @@ const ATTENTION_TASK_GROUPS = {
   workHandovers: 'attention-work-handover-tasks',
   time: 'attention-time-tasks',
   vacation: 'attention-vacation-tasks',
+  refusedPhoneWork: 'attention-refused-phone-tasks',
 } as const;
 
 type AttentionTaskGroup = keyof typeof ATTENTION_TASK_GROUPS;
@@ -145,6 +146,25 @@ export function challengeTaskLink(scope: Page | Locator, personName: string, tit
 /** The task link of a due Parkplatz review (P1-12). */
 export function parkingReviewTaskLink(scope: Page | Locator, title: string): Locator {
   return attentionTaskLink(scope, `Wiedervorlage für ${title} öffnen`);
+}
+
+/** One person's phone work of this kind that the server refused, on /aufgaben. */
+export function refusedPhoneWorkEntry(page: Page, workName: string, personName: string): Locator {
+  return confirmed(
+    attentionTaskGroup(page, 'refusedPhoneWork').getByRole('button', {
+      name: new RegExp(`^${workName} von ${personName} öffnen`),
+    }),
+  );
+}
+
+/** The opened entry of refused phone work, with its reason and its ways on. */
+export function refusedPhoneWorkDialog(page: Page, workName: string, personName: string): Locator {
+  return page.getByRole('dialog', { name: `${workName} von ${personName}`, exact: true });
+}
+
+/** The office's step that takes the opened entry off the list. */
+export function settleRefusedPhoneWorkButton(dialog: Locator): Locator {
+  return dialog.getByRole('button', { name: 'Als erledigt markieren', exact: true });
 }
 
 /** The derived age on a task row, worded as the row words it. */

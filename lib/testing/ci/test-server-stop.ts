@@ -82,10 +82,8 @@ function observeListener(port: number): ListenerGroup | undefined {
 /**
  * The stop of a started test server, awaited once however often it is called. `observe`, called once
  * the server answers, records the app listener's group: the port was proven free before the server
- * started, so its listener is the server's. SIGTERM and SIGINT, the executor's cancellation, stop it
- * too, and the process then exits 1: a cancelled job never passes. A server this stop never reached
- * still holds the app port, which the process executor finds free or refuses the host
- * (scripts/ci/process-executor.ts).
+ * started, so its listener is the server's. SIGTERM and SIGINT, the runner's cancellation, stop it
+ * too, and the process then exits 1: a cancelled job never passes.
  */
 export function guardTestServer(
   groupId: number | undefined,

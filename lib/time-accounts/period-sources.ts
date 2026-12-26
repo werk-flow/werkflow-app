@@ -17,6 +17,7 @@ import { readCompleteRows } from '@/lib/supabase/query-batches';
 import { readCorrectedSessions } from '@/lib/time-corrections/corrected-sessions';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import {
+  boundaryOf,
   correctionFactToEntry,
   isTimeCorrectionSnapshot,
   type TimeCorrectionApplicationProjection,
@@ -493,7 +494,7 @@ function groupRecordedTimeByEmployee(
       entry.canonicalSegmentId
         ? recordBySegment.get(entry.canonicalSegmentId)
         : entry.correctionApplicationId
-          ? recordByFact.get(entry.id)
+          ? recordByFact.get(boundaryOf(entry).id)
           : recordByUser.get(entry.userId),
     ),
     segmentsByEmployee: Map.groupBy(

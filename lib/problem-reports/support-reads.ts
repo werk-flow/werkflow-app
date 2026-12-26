@@ -1,14 +1,19 @@
 import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
-import { loggedRead } from '@/lib/data/read-request-cache';
+import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { createSignedDownloadUrl } from '@/lib/storage/r2';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { Json } from '@werkflow/database-types';
-import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import {
+  LIST_ROW_CAP,
+  RANGE_NOT_SATISFIABLE,
+  readCompleteRows,
+  readInBatches,
+} from '@/lib/supabase/query-batches';
 import { otherSupportUserIds, supportUserIds } from '@/lib/support/allowlist';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { constrainedValue } from '@/lib/validation/constrained-value';
@@ -150,27 +155,57 @@ function toQueueEntry(
   };
 }
 
-/** One page of every organization's reports, oldest first, under the status and bucket filters. */
+/** Narrows the reports of every organization to the queue's status and bucket. */
+function narrowQueue<
+  Query extends {
+    eq: (column: string, value: string) => Query;
+    in: (column: string, values: readonly string[]) => Query;
+    is: (column: string, value: null) => Query;
+  },
+>(query: Query, { status, bucket }: SupportQueueQuery): Query {
+  let narrowed = query;
+  if (status === 'offen') narrowed = narrowed.in('status', ['eingegangen', 'in_bearbeitung']);
+  else if (status !== 'alle') narrowed = narrowed.eq('status', status);
+  if (bucket === 'ohne') narrowed = narrowed.is('bucket', null);
+  else if (bucket !== 'alle') narrowed = narrowed.eq('bucket', bucket);
+  return narrowed;
+}
+
+/**
+ * One page of every organization's reports, oldest first, under the status and bucket filters.
+ * A page past the end, as after reports left the filter, answers no rows with the total.
+ */
 export async function readSupportQueuePage(
   admin: AdminClient,
   query: SupportQueueQuery,
 ): Promise<SupportQueueResult> {
   const from = (query.page - 1) * LIST_PAGE_SIZE;
-  let page = admin
-    // tenant-scope: cross-organization-by-design — WerkFlow support triages the reports of every organization in one queue
-    .from('problem_reports')
-    .select(QUEUE_COLUMNS, { count: 'exact' });
-  if (query.status === 'offen') page = page.in('status', ['eingegangen', 'in_bearbeitung']);
-  else if (query.status !== 'alle') page = page.eq('status', query.status);
-  if (query.bucket === 'ohne') page = page.is('bucket', null);
-  else if (query.bucket !== 'alle') page = page.eq('bucket', query.bucket);
-  const { data, error, count } = await loggedRead(
-    'readSupportQueuePage: report read failed',
-    page
+  const { data, error, count } = await narrowQueue(
+    admin
+      // tenant-scope: cross-organization-by-design — WerkFlow support triages the reports of every organization in one queue
+      .from('problem_reports')
+      .select(QUEUE_COLUMNS, { count: 'exact' })
       .order('created_at')
       .order('id')
       .range(from, from + LIST_PAGE_SIZE - 1),
+    query,
   );
+  if (error?.code === RANGE_NOT_SATISFIABLE) {
+    const counted = await loggedRead(
+      'readSupportQueuePage: report count failed',
+      narrowQueue(
+        admin
+          // tenant-scope: cross-organization-by-design — the count of the same queue
+          .from('problem_reports')
+          .select('id', { count: 'exact' })
+          .limit(1),
+        query,
+      ),
+    );
+    if (counted.error || counted.count === null) return LOAD_FAILED;
+    return { success: true, page: { total: counted.count, entries: [] } };
+  }
+  logReadErrors('readSupportQueuePage: report read failed', error);
   if (error || count === null) return LOAD_FAILED;
 
   const [organizationNames, profileNames] = await Promise.all([

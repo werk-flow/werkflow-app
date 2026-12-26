@@ -13518,6 +13518,7 @@ export type Database = {
       };
       photo_cases: {
         Row: {
+          answers: Json | null;
           attempt_key: string;
           checked_at: string | null;
           created_at: string;
@@ -13531,10 +13532,12 @@ export type Database = {
           photos_at: string | null;
           received_at: string | null;
           request_id: string | null;
+          topic: string | null;
           updated_at: string;
         };
         ComputedFields: never;
         Insert: {
+          answers?: Json | null;
           attempt_key: string;
           checked_at?: string | null;
           created_at?: string;
@@ -13548,9 +13551,11 @@ export type Database = {
           photos_at?: string | null;
           received_at?: string | null;
           request_id?: string | null;
+          topic?: string | null;
           updated_at?: string;
         };
         Update: {
+          answers?: Json | null;
           attempt_key?: string;
           checked_at?: string | null;
           created_at?: string;
@@ -13564,6 +13569,7 @@ export type Database = {
           photos_at?: string | null;
           received_at?: string | null;
           request_id?: string | null;
+          topic?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -14806,6 +14812,7 @@ export type Database = {
           first_name: string | null;
           id: string;
           last_name: string | null;
+          login_deleted_at: string | null;
           updated_at: string | null;
         };
         ComputedFields: never;
@@ -14816,6 +14823,7 @@ export type Database = {
           first_name?: string | null;
           id: string;
           last_name?: string | null;
+          login_deleted_at?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -14825,6 +14833,7 @@ export type Database = {
           first_name?: string | null;
           id?: string;
           last_name?: string | null;
+          login_deleted_at?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];
@@ -24567,6 +24576,14 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      decides_time_corrections: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_subject_user_id: string;
+        };
+        Returns: boolean;
+      };
       delete_document_folder: {
         Args: {
           p_actor_id: string;
@@ -26336,6 +26353,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_unfinished_login_deletions: {
+        Args: { p_limit: number };
+        Returns: string[];
+      };
       mark_attention_notifications_read: {
         Args: {
           p_actor_id: string;
@@ -26453,6 +26474,7 @@ export type Database = {
         };
         Returns: string;
       };
+      open_photo_case: { Args: { p_link_hash: string }; Returns: boolean };
       open_supplier_catalog_batch: {
         Args: {
           p_actor_id: string;
@@ -26891,6 +26913,10 @@ export type Database = {
       read_inventory_stock_count: {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
+      };
+      read_login_deletion_rule: {
+        Args: { p_user_id: string };
+        Returns: string;
       };
       read_maintenance_billing_page: {
         Args: {
@@ -27404,6 +27430,10 @@ export type Database = {
           org_id: string;
           org_name: string;
         }[];
+      };
+      redeem_photo_case_code: {
+        Args: { p_code_hash: string; p_link_hash: string };
+        Returns: undefined;
       };
       register_ai_thread_file: {
         Args: {
@@ -28786,6 +28816,18 @@ export type Database = {
         };
         Returns: Json;
       };
+      send_photo_case: {
+        Args: {
+          p_address: string;
+          p_answers: Json;
+          p_details: string;
+          p_link_hash: string;
+          p_phone: string;
+          p_summary: string;
+          p_topic: string;
+        };
+        Returns: boolean;
+      };
       set_ai_organization_enabled: {
         Args: {
           p_actor_id: string;
@@ -29424,6 +29466,14 @@ export type Database = {
           p_provider_message_id?: string;
         };
         Returns: boolean;
+      };
+      settle_field_sync_refusal: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_refusal_id: string;
+        };
+        Returns: string;
       };
       settle_werkflow_billing_mail: {
         Args: {
