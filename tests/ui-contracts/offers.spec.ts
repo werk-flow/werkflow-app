@@ -793,6 +793,32 @@ const releaseDigests = (page: Page) =>
     for (const release of window.uiContractPdfUrls.held.splice(0)) release();
   });
 
+test('a blocked phone preview scrolls by keyboard and offers only the saved PDF after a retry', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  let failed = true;
+  await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+    route.fulfill(failed ? { status: 500 } : { contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+  );
+  await openContractFixture(page, 'offers', { stylesheet: true });
+  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  const region = dialog.getByRole('region', { name: 'Vorschau ANG-2026-001' });
+  const link = dialog.getByRole('link', { name: 'In neuem Tab öffnen' });
+  await expect(region.getByRole('alert')).toBeVisible();
+  await expect(link).toHaveCount(0);
+  failed = false;
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(link).toHaveAttribute('href', /^blob:/);
+  await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
+  await region.focus();
+  await page.keyboard.press('End');
+  await expect.poll(() => region.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Als gesendet festhalten' })).toHaveCount(0);
+});
+
 // The preview reads the PDF as bytes and shows it through a blob: URL. Closed
 // while the bytes' digest is still computed, it allocates no URL that stays;
 // closed after the PDF showed, it revokes the one it made.
@@ -1208,6 +1234,20 @@ const OFFER_CHANGES: Record<string, OfferChange> = {
 test.describe('an offer change confirms only on its page', () => {
   const STALE =
     'Die Änderung wurde gespeichert, die Ansicht aber noch nicht aktualisiert. Bitte aktualisiere die Seite.';
+
+  test('a refused preview keeps its channel and shows the reason above the actions', async ({ page }) => {
+    const change = OFFER_CHANGES['„Als gesendet festhalten“'];
+    if (!change) throw new Error('Missing send step');
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await change.hold(page);
+    const dialog = change.dialog(page);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await answerHeldWrite(page, 'preview_outdated');
+    await expect(dialog.getByRole('alert')).toBeInViewport();
+    await expect(dialog.getByRole('combobox', { name: 'Gesendet per' })).toHaveText('Heruntergeladen');
+    await expect(dialog.getByRole('link', { name: 'In neuem Tab öffnen' })).toBeVisible();
+  });
 
   test.beforeEach(async ({ page }) => {
     // Before the draft's „Gültig bis“; the settle wait runs on this clock.
