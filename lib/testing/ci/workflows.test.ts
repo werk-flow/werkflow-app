@@ -1,0 +1,187 @@
+// What starts each GitHub workflow and which jobs it has. A trigger or a job removed by accident
+// fails here, before a check silently stops running.
+// check:changed scans .github/workflows/*.{yml,yaml} .github/scripts/*.sh
+import { expect, test } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { z } from 'zod';
+import { readWorkflow, WORKFLOWS_FOLDER } from '../ci-workflow';
+
+const repositoryRoot = resolve(import.meta.dir, '../../..');
+
+/** An event without filters; the inputs of a dispatch or a call are that workflow's own matter. */
+const ANY = 'any';
+const completed = (workflow: string, ...branches: string[]) => ({
+  workflow_run: { workflows: [workflow], types: ['completed'], ...(branches.length > 0 && { branches }) },
+});
+
+/**
+ * Every workflow with its events and jobs. nightly.yml, release.yml and main-full-run.yml have no
+ * cron: the ci-alert Edge Function's timer dispatches them (lib/testing/ci-schedule.test.ts).
+ */
+const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: readonly string[] }>> = {
+  'ci.yml': {
+    on: {
+      pull_request: { types: ['opened', 'synchronize'] },
+      merge_group: { types: ['checks_requested'] },
+      push: { branches: ['main'] },
+      workflow_call: ANY,
+      workflow_dispatch: ANY,
+    },
+    jobs: ['plan', 'lint', 'fast', 'components', 'invoices', 'android', 'ios', 'sql', 'browser', 'check'],
+  },
+  'date-lookahead.yml': {
+    on: { workflow_dispatch: ANY },
+    jobs: ['plan', 'build', 'leg', 'dependencies', 'alert'],
+  },
+  'dependency-advisories.yml': { on: { workflow_call: ANY }, jobs: ['audit', 'alert'] },
+  'health.yml': {
+    on: { schedule: [{ cron: '0 5 * * 1' }], workflow_dispatch: ANY },
+    jobs: ['repository', 'ci-queue', 'production', 'report'],
+  },
+  'list-growth.yml': { on: { pull_request: { types: ['labeled', 'unlabeled'] } }, jobs: ['rerun'] },
+  'main-full-run.yml': { on: { workflow_dispatch: ANY }, jobs: ['decide', 'full', 'alert'] },
+  'main-green-notice.yml': { on: completed('CI', 'main'), jobs: ['notice'] },
+  'merge-queue-cleanup.yml': {
+    on: {
+      workflow_run: { workflows: ['CI'], types: ['requested'], branches: ['gh-readonly-queue/**'] },
+    },
+    jobs: ['cleanup'],
+  },
+  'merge-queue-notice.yml': { on: completed('CI', 'gh-readonly-queue/**'), jobs: ['notice'] },
+  'mobile.yml': { on: { workflow_call: ANY }, jobs: ['android', 'ios'] },
+  'mustang-cache.yml': { on: { push: { branches: ['main'] }, workflow_dispatch: ANY }, jobs: ['seed'] },
+  'native-change-label.yml': { on: completed('Native fingerprint'), jobs: ['label'] },
+  'native-fingerprint.yml': {
+    on: { pull_request: { types: ['opened', 'synchronize', 'reopened'] } },
+    jobs: ['scope', 'fingerprint', 'result'],
+  },
+  'nightly.yml': {
+    on: { workflow_dispatch: ANY },
+    jobs: ['decide', 'full', 'quarantine', 'mobile', 'dependencies', 'staging', 'proof', 'alert'],
+  },
+  'pr-screenshots.yml': { on: { pull_request: { types: ['closed'] } }, jobs: ['delete'] },
+  'prod-inspect.yml': {
+    on: { schedule: [{ cron: '0 6 * * *' }], workflow_dispatch: ANY },
+    jobs: ['inspect', 'auth', 'report'],
+  },
+  'prod-watch.yml': {
+    on: { schedule: [{ cron: '*/10 * * * *' }], workflow_dispatch: ANY },
+    jobs: ['watch'],
+  },
+  'production-alert.yml': { on: { workflow_dispatch: ANY }, jobs: ['alert'] },
+  'release.yml': {
+    on: { workflow_dispatch: ANY },
+    jobs: ['candidate', 'full', 'dev', 'audit', 'release', 'smoke', 'proof', 'alert'],
+  },
+  'retarget-notice.yml': { on: { pull_request: { types: ['edited'] } }, jobs: ['notice'] },
+  'rollback.yml': { on: { workflow_dispatch: ANY }, jobs: ['plan', 'rollback', 'alert'] },
+  'rulesets.yml': {
+    on: { schedule: [{ cron: '20 6 * * *' }], workflow_dispatch: ANY },
+    jobs: ['watch'],
+  },
+  'staging.yml': {
+    on: { push: { branches: ['main'] }, workflow_dispatch: ANY },
+    jobs: ['migrate', 'deploy', 'security', 'alert'],
+  },
+};
+
+const recordSchema = z.record(z.string(), z.unknown());
+const INPUT_EVENTS: readonly string[] = ['workflow_call', 'workflow_dispatch'];
+
+test('each workflow has exactly its listed events and jobs', () => {
+  const actual: typeof WORKFLOWS = Object.fromEntries(
+    readdirSync(join(repositoryRoot, WORKFLOWS_FOLDER)).map((file) => {
+      const workflow = readWorkflow(file);
+      const events = Object.entries(recordSchema.parse(workflow.at('on')));
+      return [
+        file,
+        {
+          on: Object.fromEntries(
+            events.map(([event, filters]) => [event, INPUT_EVENTS.includes(event) ? ANY : (filters ?? ANY)]),
+          ),
+          jobs: Object.keys(recordSchema.parse(workflow.at('jobs'))),
+        },
+      ];
+    }),
+  );
+  expect(actual).toEqual(WORKFLOWS);
+});
+
+test('every workflow that calls the CI asks for the full tier', () => {
+  const calls = Object.keys(WORKFLOWS).flatMap((file) =>
+    Object.entries(recordSchema.parse(readWorkflow(file).at('jobs'))).flatMap(([job, value]) => {
+      const { uses, with: inputs } = recordSchema.parse(value);
+      return uses === `./${WORKFLOWS_FOLDER}/ci.yml`
+        ? [{ call: `${file}#${job}`, full: recordSchema.parse(inputs).full }]
+        : [];
+    }),
+  );
+  expect(calls.map(({ call }) => call)).toEqual([
+    'main-full-run.yml#full',
+    'nightly.yml#full',
+    'release.yml#full',
+  ]);
+  for (const { call, full } of calls) expect(full, call).toMatch(/\S/);
+});
+
+/** Each check of health.yml by its job; a keyed one must read a secret, or it passes without a login. */
+const HEALTH_CHECKS: Readonly<Record<string, { job: string; keyed: boolean }>> = {
+  'supabase-access-token-dev': { job: 'repository', keyed: true },
+  'supabase-access-token-prod': { job: 'repository', keyed: true },
+  'dev-database-url': { job: 'repository', keyed: true },
+  'supabase-dev-read-token': { job: 'repository', keyed: true },
+  'vercel-token': { job: 'repository', keyed: true },
+  'vercel-build-step': { job: 'repository', keyed: true },
+  'pr-asset-branches': { job: 'repository', keyed: false },
+  'sibling-repositories-token': { job: 'repository', keyed: true },
+  'app-staging': { job: 'repository', keyed: true },
+  'app-production': { job: 'repository', keyed: true },
+  'supabase-function-dev': { job: 'repository', keyed: true },
+  'supabase-function-prod': { job: 'repository', keyed: true },
+  'ci-queue': { job: 'ci-queue', keyed: false },
+  'prod-watch-vercel-token': { job: 'production', keyed: true },
+  'prod-database-url': { job: 'production', keyed: true },
+  'production-deploy-key': { job: 'production', keyed: true },
+};
+
+/** The secrets that a job or a step maps into its environment. */
+const secretNames = (env: unknown): string[] =>
+  Object.entries(z.record(z.string(), z.string()).optional().default({}).parse(env)).flatMap(
+    ([name, value]) => (value.includes('secrets.') ? [name] : []),
+  );
+
+const stepSchema = z.object({
+  id: z.string().optional(),
+  run: z.string().optional(),
+  env: z.unknown().optional(),
+});
+
+test('each health check can be proven, runs in its job, and reads a secret when it checks one', () => {
+  const health = readWorkflow('health.yml');
+  // A proof run breaks one check by its id.
+  const options = z
+    .array(z.string())
+    .parse(health.at('on', 'workflow_dispatch', 'inputs', 'break_check', 'options'));
+  expect(options.filter((id) => id !== 'none').toSorted()).toEqual(Object.keys(HEALTH_CHECKS).toSorted());
+  for (const [id, { job, keyed }] of Object.entries(HEALTH_CHECKS)) {
+    const step = z
+      .array(stepSchema)
+      .parse(health.at('jobs', job, 'steps'))
+      .find((candidate) => candidate.id === id || candidate.run?.includes(`.github/scripts/${id}.sh`));
+    if (!step?.run) throw new Error(`health.yml#${job} has no step of ${id}.`);
+    const script = /\.github\/scripts\/[\w-]+\.sh/.exec(step.run)?.[0];
+    const reads = `${step.run}\n${script ? readFileSync(join(repositoryRoot, script), 'utf8') : ''}`;
+    const secrets = [...secretNames(health.at('jobs', job, 'env')), ...secretNames(step.env)];
+    expect(
+      secrets.some((secret) => new RegExp(`\\b${secret}\\b`).test(reads)),
+      `${id} reads a secret`,
+    ).toBe(keyed);
+  }
+});
+
+test("the queue's health check reads the runs of the CI workflow", () => {
+  expect(readFileSync(join(repositoryRoot, '.github/scripts/ci-queue.sh'), 'utf8')).toContain(
+    'actions/workflows/ci.yml/runs',
+  );
+});

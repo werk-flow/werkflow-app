@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 
+import { FormPair } from '@/components/shared/form-pair';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -71,7 +73,7 @@ function VacationRequestPeriodFields({
 }: VacationRequestPeriodFieldsProps) {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
+      <FormPair>
         <Field label="Von" htmlFor="vacation-start-date" required error={dateErrors.start}>
           <DatePicker
             ariaLabel="Von"
@@ -100,7 +102,7 @@ function VacationRequestPeriodFields({
             disabled={isSaving}
           />
         </Field>
-      </div>
+      </FormPair>
 
       <div className="flex items-center gap-2">
         <Checkbox
@@ -293,8 +295,8 @@ export function OwnVacationRequestDialog({
             Arbeitszeitmodell kosten keine Urlaubstage.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="grid gap-4 py-4">
+        <form onSubmit={handleSubmit} className="contents" noValidate>
+          <DialogBody className="grid gap-4 pt-5">
             <VacationRequestPeriodFields
               startDate={startDate}
               setStartDate={setStartDate}
@@ -314,9 +316,8 @@ export function OwnVacationRequestDialog({
             <VacationRequestCommentField comment={comment} setComment={setComment} isSaving={isSaving} />
 
             {!hasEntitlement && <VacationNoEntitlementHint />}
-
-            <ErrorText>{error}</ErrorText>
-          </div>
+          </DialogBody>
+          <ErrorText>{error}</ErrorText>
           <VacationRequestFooter isSaving={isSaving} isPreviewing={isPreviewing} onClose={onClose} />
         </form>
       </DialogContent>

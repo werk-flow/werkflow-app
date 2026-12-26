@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { readWorkflow, workflowsFolder } from './ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 import { temporaryDirectory } from './temporary-directory';
 
 const inspection = readWorkflow('prod-inspect.yml');
@@ -58,7 +58,7 @@ test('the tokens stay in the production environment, on main, in the steps that 
       "${{ inputs.auth == 'apply' && secrets.DEV_AUTH_SYNC_SUPABASE_TOKEN || '' }}",
     AUTH: '${{ inputs.auth }}',
   });
-  const workflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'prod-inspect.yml'), 'utf8');
+  const workflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'prod-inspect.yml'), 'utf8');
   expect(workflow.match(/secrets\.PROD_INSPECT_SUPABASE_TOKEN/g)).toHaveLength(2);
   expect(workflow).not.toContain('secrets.SUPABASE_ACCESS_TOKEN');
   for (const step of [...steps('inspect'), ...steps('auth'), ...steps('report')])

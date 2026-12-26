@@ -14,6 +14,14 @@ export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'handover_time_warning.sql',
 ];
 
+/** Asking to join, asking for the account's deletion, and deleting the login against either at the same moment (`sql:join-requests`). */
+export const JOIN_REQUEST_SQL_FILES: readonly string[] = [
+  'organization_join_requests.sql',
+  'account_deletion.sql',
+  'account_login_deletion.sql',
+  'account_login_deletion_concurrency.sql',
+];
+
 /** Service boundaries, the assigned technician's Anlagen search and the Wartungsverträge (`sql:service`). */
 export const SERVICE_SQL_FILES: readonly string[] = [
   'service_boundaries.sql',
@@ -148,6 +156,7 @@ export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
   'supplier_invoice_comparison_concurrency.sql',
   'supplier_invoice_comparison_credits.sql',
   'supplier_invoice_comparison_volume.sql',
+  'supplier_invoice_credit_assignment.sql',
   'supplier_invoice_pages.sql',
   'supplier_invoice_pages_volume.sql',
   'supplier_invoice_writes.sql',

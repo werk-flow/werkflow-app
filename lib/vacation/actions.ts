@@ -430,7 +430,7 @@ async function loadRequestWithTarget(
 
   const { data: record, error: recordError } = await admin
     .from('employee_records')
-    .select('user_id, entry_date, exit_date')
+    .select(`user_id, ${VACATION_COUNTING_RECORD_COLUMNS}`)
     .eq('organization_id', orgId)
     .eq('id', request.employee_record_id)
     .maybeSingle();
@@ -457,11 +457,7 @@ async function loadRequestWithTarget(
   return {
     success: true,
     request,
-    countingRecord: {
-      id: request.employee_record_id,
-      entry_date: record.entry_date,
-      exit_date: record.exit_date,
-    },
+    countingRecord: record,
     targetUserId: record.user_id,
     targetRole: membership.role,
   };

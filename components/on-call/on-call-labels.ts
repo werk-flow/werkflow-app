@@ -44,8 +44,3 @@ export function shiftSpanLabel(shift: { startsAt: string; endsAt: string }): str
 export function memberNames(members: readonly OnCallMember[]): string {
   return members.map((member) => member.name).join(', ');
 }
-
-/** A phone number as a `tel:` link target: its digits and plus signs. */
-export function phoneHref(phone: string): string {
-  return `tel:${phone.replace(/[^\d+]/g, '')}`;
-}

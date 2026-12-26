@@ -37,6 +37,8 @@ type WorldEmployee = {
   userId: string | null;
   entryDate: string | null;
   exitDate: string | null;
+  /** The employment a return closed, when there was one. */
+  earlier?: { firstDay: string | null; lastDay: string } | null;
   accountOpenedOn: string | null;
   events: AccountEvent[];
   assignments: Assignment[];
@@ -127,16 +129,22 @@ const employeeArbitrary = (
     .record({
       hasLogin: fc.boolean(),
       employment: fc.array(fc.option(dateAround(month), { nil: null }), { minLength: 2, maxLength: 2 }),
+      daysAway: fc.option(fc.integer({ min: 0, max: 45 }), { nil: null }),
       accountOpenedOn: fc.option(dateAround(month), { nil: null }),
       events: fc.array(eventArbitrary(month), { maxLength: 5 }),
       assignments: assignmentsArbitrary(month),
     })
-    .map(({ hasLogin, employment: [first = null, second = null], accountOpenedOn, events, assignments }) => {
+    .map(({ hasLogin, employment, daysAway, accountOpenedOn, events, assignments }) => {
+      const [first = null, second = null] = employment;
       const [entryDate, exitDate] = first && second && second < first ? [second, first] : [first, second];
       return {
         hasLogin,
         entryDate,
         exitDate,
+        earlier:
+          entryDate !== null && daysAway !== null
+            ? { firstDay: null, lastDay: addDays(entryDate, -1 - daysAway) }
+            : null,
         accountOpenedOn,
         // Account events exist only on an opened account.
         events: accountOpenedOn ? events : [],
@@ -177,8 +185,9 @@ function versionStartsOf(world: PeriodWorld, policyId: string): string[] {
 export function workforceOf(world: PeriodWorld): WorldEmployee[] {
   return world.employees.filter(
     (employee) =>
-      (employee.entryDate === null || employee.entryDate <= world.month.end) &&
-      (employee.exitDate === null || employee.exitDate >= world.month.start),
+      ((employee.entryDate === null || employee.entryDate <= world.month.end) &&
+        (employee.exitDate === null || employee.exitDate >= world.month.start)) ||
+      (employee.earlier != null && employee.earlier.lastDay >= world.month.start),
   );
 }
 
@@ -215,8 +224,11 @@ function peopleTablesOf(world: PeriodWorld): InMemoryTables {
         user_id: employee.userId,
         entry_date: employee.entryDate,
         exit_date: employee.exitDate,
+        employee_earlier_employments: employee.earlier
+          ? [{ first_day: employee.earlier.firstDay, last_day: employee.earlier.lastDay }]
+          : [],
       })),
-      { ...foreign, user_id: null, entry_date: null, exit_date: null },
+      { ...foreign, user_id: null, entry_date: null, exit_date: null, employee_earlier_employments: [] },
     ],
     time_accounts: [
       ...world.employees.flatMap((employee) =>

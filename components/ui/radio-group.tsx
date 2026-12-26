@@ -11,11 +11,14 @@ export function RadioGroup<Value extends string>({
   value,
   onChange,
   disabled = false,
+  stacked,
 }: {
   options: readonly { value: Value; label: string; disabled?: boolean }[];
   value: NoInfer<Value>;
   onChange: (value: Value) => void;
   disabled?: boolean;
+  /** 'phone': one option below the other there, for more choices than fit on one line. */
+  stacked?: 'phone';
 }) {
   const field = useFieldContext();
   const name = useId();
@@ -29,7 +32,10 @@ export function RadioGroup<Value extends string>({
       aria-describedby={field?.describedBy}
       aria-required={field?.required || undefined}
       aria-invalid={field?.invalid || undefined}
-      className="flex min-w-0 flex-wrap items-center gap-x-4.5 gap-y-1"
+      className={cn(
+        'flex min-w-0 flex-wrap items-center gap-x-4.5 gap-y-1',
+        stacked === 'phone' && 'max-md:flex-col max-md:items-stretch',
+      )}
     >
       {options.map((option) => {
         const selected = value === option.value;

@@ -102,6 +102,7 @@ function admin(): AdminClient {
       organization_id: 'org',
       entry_date: null,
       exit_date: null,
+      employee_earlier_employments: [],
     })),
     work_schedules: [
       { ...SCHEDULE, id: 'schedule-other', employee_record_id: OTHER_APPRENTICE },

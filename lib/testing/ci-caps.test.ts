@@ -1,12 +1,12 @@
 // The caps that keep GitHub Actions lean, since merges slow down past a line of job-minutes, and
 // well under the account's 60 concurrent jobs (docs/technical/testing.md, "CI"). Each assertion names
 // the cap a later edit of a workflow would remove.
-// check:changed scans .github/{workflows,held-workflows}/*.{yml,yaml}
+// check:changed scans .github/workflows/*.{yml,yaml}
 import { expect, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MAX_SHARDS } from './selection/ci-plan';
-import { readWorkflow, workflowsFolder } from './ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -72,7 +72,7 @@ test('nightly properties fail the existing alert dependency without adding a job
 });
 
 test('every job of every workflow (.yml or .yaml) that runs on a runner has its own timeout, so a hung job never runs for 6 hours unnoticed', () => {
-  const folder = resolve(import.meta.dir, '../..', workflowsFolder());
+  const folder = resolve(import.meta.dir, '../..', WORKFLOWS_FOLDER);
   const files = readdirSync(folder).filter((file) => /\.ya?ml$/.test(file));
   expect(files.length).toBeGreaterThan(0);
   for (const file of files) {
