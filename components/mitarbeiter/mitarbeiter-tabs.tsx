@@ -24,6 +24,7 @@ import {
   REFRESH,
 } from './directory-frame';
 import { useDirectoryFilters } from './directory-filters';
+import { usePersonnelPreview } from './personnel-preview';
 import { TeamManagementSection } from './team-management-section';
 import { QualificationManagementSection } from './qualification-management-section';
 import { MembersTable, memberRow, type OrgMember } from './members-table';
@@ -275,6 +276,7 @@ function useDirectoryResults(
           matches(row.name, row.number),
         )
       : [];
+  const { preview, detail } = usePersonnelPreview([...visible, ...extra], JSON.stringify([tab, query]));
   function results(qualifications?: React.ReactNode) {
     switch (tab) {
       case 'members':
@@ -285,6 +287,7 @@ function useDirectoryResults(
             {(visible.length > 0 || !extra.length) && (
               <MembersTable
                 rows={visible}
+                preview={preview}
                 members={table.members}
                 currentUserId={table.currentUserId}
                 currentUserRole={table.currentUserRole}
@@ -298,7 +301,7 @@ function useDirectoryResults(
                 removalBlockedByUserId={table.removalBlockedByUserId}
               />
             )}
-            <PersonnelRecordsSection rows={extra} />
+            <PersonnelRecordsSection rows={extra} preview={preview} />
           </>
         );
       case 'invitations':
@@ -326,7 +329,7 @@ function useDirectoryResults(
         return qualifications ?? <RegionLoadError title="Die Qualifikationen konnten nicht geladen werden" />;
     }
   }
-  return results;
+  return { results, detail };
 }
 function Directory({ data: props }: { data: MitarbeiterTabsProps }) {
   const { membersFailed, members, failedRegions, breakPolicy, joinRequests, qualificationWorkspace } = props;
@@ -334,7 +337,7 @@ function Directory({ data: props }: { data: MitarbeiterTabsProps }) {
   const { totals, status, onRefresh } = data;
   const filters = useDirectoryFilters();
   const { tab } = filters;
-  const results = useDirectoryResults(props, data, filters);
+  const { results, detail } = useDirectoryResults(props, data, filters);
   return (
     <DirectoryPage
       members={membersFailed ? null : members.length}
@@ -359,7 +362,7 @@ function Directory({ data: props }: { data: MitarbeiterTabsProps }) {
     </DirectoryPage>
   );
   function frame(qualifications?: React.ReactNode, grant?: React.ReactElement) {
-    const pane = tab === 'qualifications' ? grant : undefined;
+    const pane = tab === 'qualifications' ? grant : detail;
     return (
       <DirectoryContent
         tab={tab}

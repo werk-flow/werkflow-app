@@ -173,8 +173,6 @@ describe('skeleton pairing (design canon, Loading states)', () => {
   const NO_LOADING_STATE: Record<string, string> = {
     INVENTORY_MOVEMENT_COLUMNS:
       'the movements tab renders from the inventory page payload; the route skeleton mirrors the items tab',
-    INVITATION_COLUMNS:
-      'the invitations tab renders from the members page payload; the route skeleton mirrors the members tab (its unused skeleton was removed 2026-09-14)',
   };
 
   for (const [identifier, path] of declared) {

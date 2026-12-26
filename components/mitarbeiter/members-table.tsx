@@ -18,6 +18,7 @@ import type { DailyTarget } from '@/lib/personnel/targets';
 import { getEmploymentState } from '@/lib/personnel/types';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import type { MemberStatus } from '@/lib/time-tracking/member-day';
+import { PreviewTrigger, type PersonPreview } from './personnel-preview';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { formatBerlin } from '@/lib/utils';
@@ -39,6 +40,7 @@ type RoleChangeHandler = (
 
 interface MembersTableProps {
   members: OrgMember[];
+  preview?: PersonPreview;
   rows?: MemberRow[];
   currentUserId: string;
   currentUserRole: OrgRole;
@@ -165,13 +167,22 @@ function MemberPhoneRow({ row, showActions }: { row: MemberRow; showActions: boo
   );
 }
 
-function MemberTableRow({ row, showActions }: { row: MemberRow; showActions: boolean }) {
+function MemberTableRow({
+  row,
+  showActions,
+  preview,
+}: {
+  row: MemberRow;
+  showActions: boolean;
+  preview: PersonPreview | undefined;
+}) {
   const router = useRouter();
   const { href } = row;
   return (
     <TableRow
       interactive
-      onClick={() => router.push(href)}
+      open={preview?.id === row.id}
+      onClick={() => (preview ? preview.choose(row.id) : router.push(href))}
       {...rowIntentPrefetch(() => router.prefetch(href))}
     >
       <TableCell identity className="max-w-0">
@@ -187,7 +198,9 @@ function MemberTableRow({ row, showActions }: { row: MemberRow; showActions: boo
           <InlinePending active={row.isBusy} />
         </div>
         <div title={row.email} className="truncate text-xs text-muted-foreground">
-          {row.email}
+          <PreviewTrigger row={row} preview={preview}>
+            {row.email}
+          </PreviewTrigger>
         </div>
       </TableCell>
       <TableCell>
@@ -234,7 +247,7 @@ export function MembersTable(props: MembersTableProps) {
           <ColumnsTableHeader columns={memberColumns(showActions)} />
           <TableBody>
             {rows.map((row) => (
-              <MemberTableRow key={row.id} row={row} showActions={showActions} />
+              <MemberTableRow preview={props.preview} key={row.id} row={row} showActions={showActions} />
             ))}
           </TableBody>
         </Table>

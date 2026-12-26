@@ -63,6 +63,7 @@ const PAIRS = [
   ['components/inventar/order-list-view.tsx', 'components/inventar/order-list-skeleton.tsx'],
   ['components/inventar/order-detail-view.tsx', 'components/loading-states/purchase-order-page-skeleton.tsx'],
   ['components/kunden/clients-table.tsx', 'components/kunden/clients-table-frame.tsx'],
+  ['components/mitarbeiter/invitations-table.tsx', 'components/mitarbeiter/invitations-table-columns.tsx'],
   ['components/mitarbeiter/members-table.tsx', 'components/mitarbeiter/members-table-columns.tsx'],
   ['components/mitarbeiter/own-qualification-rows.tsx'],
   [
@@ -90,8 +91,6 @@ const SYNCHRONOUS_TABLES = [
   // list's skeleton fills the same frame from the same columns.
   'components/service/maintenance-rows.tsx',
   'components/mitarbeiter/personnel-records-section.tsx',
-  // Renders from the members page payload; its unused skeleton was removed on 2026-09-14.
-  'components/mitarbeiter/invitations-table.tsx',
   // Per-person forms of the time rules page, rendered from its page payload;
   // the route's loading.tsx owns the skeleton of the whole page.
   'components/zeiterfassung/time-account-person-table.tsx',

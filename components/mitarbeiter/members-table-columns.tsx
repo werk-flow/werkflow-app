@@ -1,4 +1,4 @@
-import { ListResultRow } from '@/components/shared/list-rows';
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   ColumnsTableHeader,
@@ -61,10 +61,8 @@ export function MembersTableSkeleton({ count, showActions }: { count: number; sh
     <>
       <div className="divide-y md:hidden">
         {Array.from({ length: count }, (_, index) => (
-          <ListResultRow
+          <ListResultSkeleton
             key={index}
-            loading
-            title=""
             status={STATUS_SKELETON}
             subtitle="E-Mail"
             meta="Beigetreten"

@@ -34,17 +34,19 @@ export function useDirectoryFilters() {
   const [queries, setQueries] = useState<Partial<Record<DirectoryTab, typeof EMPTY>>>({});
   const query = queries[tab] ?? EMPTY;
   // The phone action wraps the list on two tabs. Crossing that boundary remounts the strip.
-  const restoreTab = useRef(false);
+  const restoreTab = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    if (restoreTab.current && document.activeElement === document.body)
-      document
-        .querySelector<HTMLElement>('main [role="tab"][aria-selected="true"]')
-        ?.focus({ preventScroll: true });
-    restoreTab.current = false;
+    const main = restoreTab.current;
+    restoreTab.current = null;
+    if (!main || document.activeElement !== document.body) return;
+    const selected = main.querySelector<HTMLElement>(
+      '[role="tablist"][aria-label="Mitarbeiter"] [aria-selected="true"]',
+    );
+    if (selected?.dataset.value === tab) selected.focus({ preventScroll: true });
   }, [tab]);
   function changeTab(next: DirectoryTab) {
     if (next === tab) return;
-    restoreTab.current = document.activeElement?.getAttribute('role') === 'tab';
+    restoreTab.current = document.activeElement?.closest('[role="tab"]')?.closest('main') ?? null;
     const url = new URL(window.location.href);
     url.searchParams.set('tab', next);
     window.history.pushState(null, '', url);

@@ -1,5 +1,6 @@
 'use client';
 
+import { PreviewTrigger, type PersonPreview } from './personnel-preview';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -20,6 +21,7 @@ import { formatBerlin, formatGermanDate } from '@/lib/utils';
 
 interface PersonnelRecordsSectionProps {
   rows: PersonnelRow[];
+  preview: PersonPreview;
 }
 
 /** Planned first, then active, then exited; by name within a state. */
@@ -81,13 +83,14 @@ function PersonnelPhoneRow({ row }: { row: PersonnelRow }) {
   );
 }
 
-function PersonnelTableRow({ row }: { row: PersonnelRow }) {
+function PersonnelTableRow({ row, preview }: { row: PersonnelRow; preview: PersonPreview }) {
   const router = useRouter();
   const { href } = row;
   return (
     <TableRow
       interactive
-      onClick={() => router.push(href)}
+      open={preview?.id === row.id}
+      onClick={() => (preview ? preview.choose(row.id) : router.push(href))}
       {...rowIntentPrefetch(() => router.prefetch(href))}
     >
       <TableCell identity className="max-w-0">
@@ -100,7 +103,11 @@ function PersonnelTableRow({ row }: { row: PersonnelRow }) {
         >
           {row.name}
         </Link>
-        <div className="truncate text-xs tabular-nums text-muted-foreground">{row.number || '—'}</div>
+        <div className="truncate text-xs tabular-nums text-muted-foreground">
+          <PreviewTrigger row={row} preview={preview}>
+            {row.number || '—'}
+          </PreviewTrigger>
+        </div>
       </TableCell>
       <TableCell>{row.state}</TableCell>
       <TableCell>{row.access}</TableCell>
@@ -116,7 +123,7 @@ function PersonnelTableRow({ row }: { row: PersonnelRow }) {
  * without app access, plus exited people whose membership was removed. Active
  * members stay in the members table above.
  */
-export function PersonnelRecordsSection({ rows }: PersonnelRecordsSectionProps) {
+export function PersonnelRecordsSection({ rows, preview }: PersonnelRecordsSectionProps) {
   // Hidden while empty: everybody is an active member and stands in the table above.
   if (rows.length === 0) return null;
 
@@ -151,7 +158,7 @@ export function PersonnelRecordsSection({ rows }: PersonnelRecordsSectionProps) 
           </TableHeader>
           <TableBody>
             {rows.map((row) => (
-              <PersonnelTableRow key={row.id} row={row} />
+              <PersonnelTableRow preview={preview} key={row.id} row={row} />
             ))}
           </TableBody>
         </Table>

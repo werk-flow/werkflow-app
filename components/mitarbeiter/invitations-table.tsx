@@ -8,7 +8,8 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { PendingRow } from '@/components/ui/pending-row';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ColumnsTableHeader, hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { INVITATION_COLUMNS } from './invitations-table-columns';
+import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import type { OptimisticListItem } from '@/hooks/use-optimistic-list';
@@ -36,16 +37,6 @@ export const INVITE_STATUS_LABELS = {
   expired: 'Abgelaufen',
   cancelled: 'Storniert',
 } as const;
-
-// Invitation rows do nothing on click, so they do not hover.
-const INVITATION_COLUMNS: readonly SkeletonColumn[] = [
-  { id: 'email', header: 'E-Mail', className: 'min-w-56' },
-  { id: 'role', header: 'Rolle', className: 'w-32' },
-  { id: 'status', header: 'Status', className: 'w-36' },
-  { id: 'invitedAt', header: 'Eingeladen am', className: 'w-32' },
-  { id: 'expiresAt', header: 'Läuft ab am', className: 'w-32' },
-  { id: 'actions', header: hiddenHeader('Aktionen'), action: true },
-];
 
 /** Reads the clock, so a row resolves it once for its pill and its menu. */
 export function displayStatusFor(invite: Invite): Invite['status'] {
@@ -114,7 +105,7 @@ function InviteTableRow(props: InviteRowProps) {
   const { invite, busy } = props;
   const status = displayStatusFor(invite);
   return (
-    <TableRow>
+    <TableRow key={invite.id}>
       <TableCell identity className="font-semibold wrap-anywhere">
         <span className="flex items-center gap-2">
           {mailAddress(invite.email)}

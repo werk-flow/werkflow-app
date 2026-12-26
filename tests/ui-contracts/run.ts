@@ -332,6 +332,16 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/vendor\/wholesaler-reader\/src\/index$/ }, () => ({
               path: join(import.meta.dir, 'wholesaler-reader-boundaries.ts'),
             }));
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(?:lib\/(?:invites\/(?:actions|cancel-action|delete-action)|personnel\/actions)|hooks\/use-(?:suggested-record-number|member-status|realtime-router-refresh)|components\/realtime\/attention-count-provider)$/,
+              },
+              (args) => {
+                if (args.importer.includes('/components/mitarbeiter/'))
+                  return { path: join(import.meta.dir, 'member-role-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/members\/actions$/ }, () => ({
               path: join(import.meta.dir, 'member-role-service-boundaries.ts'),
             }));
@@ -392,6 +402,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^(next\/link|next\/navigation)$/ }, (args) => {
               if (
                 args.importer.endsWith('sidebar-link.tsx') ||
+                args.importer.endsWith('members-table.tsx') ||
+                args.importer.endsWith('personnel-records-section.tsx') ||
                 args.importer.endsWith('document-work-context-row-parts.tsx')
               )
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
