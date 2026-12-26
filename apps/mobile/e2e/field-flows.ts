@@ -74,4 +74,10 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     screens: { '(app)/mehr/zeitkorrektur.tsx': 'screen-zeitkorrektur' },
     flows: ['time-correction.yaml'],
   },
+  'E16-F07': {
+    does: 'Opens an Einsatz and its instructions with or without signal',
+    platforms: BOTH,
+    screens: { '(app)/(heute)/einsatz/[jobId].tsx': 'screen-einsatz' },
+    flows: ['visit.yaml'],
+  },
 };

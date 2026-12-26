@@ -55,11 +55,12 @@ export function createDayStore(device: DeviceStore) {
       return { day, confirmedAt };
     });
 
-  /** Deletes what the phone keeps only to show it: every stored day, and each clock no unsent time stands on. */
+  /** Deletes what the phone keeps only to show it: every stored day and work pack, and each clock no unsent time stands on. */
   const wipe = (): Promise<void> =>
     device.wipe((database) =>
       inTransaction(database, async () => {
         await database.exec('DELETE FROM day_snapshots');
+        await database.exec('DELETE FROM work_packs');
         await database.exec(
           'DELETE FROM time_clocks WHERE (user_id, organization_id) NOT IN (SELECT user_id, organization_id FROM time_events)',
         );

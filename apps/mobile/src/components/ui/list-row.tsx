@@ -3,9 +3,25 @@ import { Icon, type SymbolName } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 
 /** A row that leads to another screen. It spans the screen, so the whole width takes the tap. */
-export function ListRow({ label, onPress }: { label: string; onPress: () => void }) {
+export function ListRow({
+  label,
+  busy = false,
+  onPress,
+}: {
+  label: string;
+  /** What it opens is on its way: dimmed, and no second tap counts. */
+  busy?: boolean;
+  onPress: () => void;
+}) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} className="active:bg-muted">
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy, disabled: busy }}
+      disabled={busy}
+      onPress={onPress}
+      className={`active:bg-muted ${busy ? 'opacity-50' : ''}`}
+    >
       <View className="border-b border-border" style={styles.row}>
         <View style={styles.label}>
           <Text weight="semibold" tone="link">
