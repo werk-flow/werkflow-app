@@ -4,10 +4,12 @@
 
 import type { useBanner } from '@/components/ui/banner';
 import { describeBatchRefusal } from '@werkflow/copy/action-messages';
-import { deleteEntriesBatch, deleteEntry, updateEntry } from '@/lib/time-tracking/entry-write-actions';
+import { deleteEntry } from '@/lib/time-tracking/entry-block-actions';
 import { reviewEntries } from '@/lib/time-tracking/review-actions';
 import type { TimeEntry } from '@/lib/time-tracking/types';
+import { isUuid } from '@/lib/validation/uuid';
 import { formatActionError } from './entry-details-labels';
+import type { EntryDetailsDraft } from './use-entry-details-draft';
 import type { EntryDetailsSnapshot } from './use-entry-details-session';
 
 export type EntryDetailsActionId = 'save' | 'delete' | 'approve' | 'reject';
@@ -20,82 +22,26 @@ export type EntryDetailsCommandContext = {
   onRefresh: () => void;
 };
 
-/** A submitted request closes the dialog at once; the banner confirms it. */
-function closeEntryDetailsWithRequest(
-  { onOpenChange, showBanner, onRefresh }: EntryDetailsCommandContext,
-  message: string,
-): void {
-  onOpenChange(false);
-  showBanner({ variant: 'success', message });
-  onRefresh();
-}
-
+/** Deletes the block as the dialog opened it: one that changed since is refused. */
 export function deleteEntryDetailsBlock(
-  context: EntryDetailsCommandContext,
-  snapshot: EntryDetailsSnapshot,
+  { runAction, showBanner, onOpenChange, onRefresh }: EntryDetailsCommandContext,
+  { entryOrganizationId, entryUserId }: EntryDetailsSnapshot,
+  { readOpenedEntries }: Pick<EntryDetailsDraft, 'readOpenedEntries'>,
 ): Promise<string | null> {
-  const { runAction, showBanner, onOpenChange, onRefresh } = context;
-  const { isActiveBlock, startEntry, sessionEntriesForReview } = snapshot;
-
   return runAction('delete', async (): Promise<string | null> => {
+    if (!entryOrganizationId || !entryUserId) return formatActionError('invalid_input');
     try {
-      let requestCreated = false;
-      const shouldConvertActiveBreakBoundaryToClockOut =
-        isActiveBlock && startEntry?.entryType === 'break_end' && sessionEntriesForReview.length === 1;
-
-      if (shouldConvertActiveBreakBoundaryToClockOut && startEntry) {
-        const result = await updateEntry(startEntry.id, {
-          entryType: 'clock_out',
-          jobId: null,
-        });
-
-        if (!result.success) return formatActionError(result);
-
-        if ('request' in result) {
-          requestCreated = true;
-        }
-
-        if (requestCreated) {
-          closeEntryDetailsWithRequest(context, 'Änderungsantrag wurde zur Genehmigung eingereicht.');
-          return null;
-        }
-
-        onOpenChange(false);
-        showBanner({
-          variant: 'success',
-          message: 'Arbeitsblock wurde gelöscht.',
-        });
-        onRefresh();
-        return null;
-      }
-
-      const entryIds = [...new Set(sessionEntriesForReview.map((entry) => entry.id))];
-
-      if (entryIds.length > 1) {
-        const result = await deleteEntriesBatch(entryIds);
-        if (!result.success) return describeBatchRefusal(result.error, formatActionError(result.error));
-      } else {
-        for (const entry of [...sessionEntriesForReview].reverse()) {
-          const result = await deleteEntry(entry.id);
-
-          if (!result.success) return formatActionError(result.error);
-
-          if ('request' in result) {
-            requestCreated = true;
-          }
-        }
-      }
-
-      if (requestCreated) {
-        closeEntryDetailsWithRequest(context, 'Löschantrag wurde zur Genehmigung eingereicht.');
-        return null;
-      }
-
-      onOpenChange(false);
-      showBanner({
-        variant: 'success',
-        message: 'Arbeitsblock wurde gelöscht.',
+      const result = await deleteEntry({
+        organizationId: entryOrganizationId,
+        userId: entryUserId,
+        // The calendar closes a block nobody clocked out of with an end of its own, which is no recorded entry.
+        entries: readOpenedEntries()
+          .filter(({ id }) => isUuid(id))
+          .map(({ id, updatedAt }) => ({ id, version: updatedAt })),
       });
+      if (!result.success) return describeBatchRefusal(result.error, formatActionError(result));
+      onOpenChange(false);
+      showBanner({ variant: 'success', message: 'Arbeitsblock wurde gelöscht.' });
       onRefresh();
       return null;
     } catch {

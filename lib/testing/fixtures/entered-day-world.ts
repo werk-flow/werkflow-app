@@ -1,5 +1,5 @@
 // Entered time in the world of running-time-correction-world.ts, its approved corrections, and the
-// calendar's block save through the real action over the in-memory database.
+// calendar's save and deletion of a block through the real actions over the in-memory database.
 import assert from 'node:assert/strict';
 import type { TimeEntryType } from '@/lib/time-tracking/types';
 import { ORGANIZATION_A } from './action-boundary-world';
@@ -13,8 +13,12 @@ import {
   boundary,
   fileRequest,
   goTo,
+  jobId,
+  minutes,
   newId,
+  now,
   onTheWeb,
+  otherJobId,
   rowsOf,
   text,
   workerId,
@@ -23,12 +27,14 @@ import {
   type Submission,
 } from './running-time-correction-world';
 
-const { saveEntryBlock } = await import('@/lib/time-tracking/entry-block-actions');
+const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
+const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
+const { deleteEntry, saveEntryBlock } = await import('@/lib/time-tracking/entry-block-actions');
+const { readCorrectedJobTime } = await import('@/lib/time-tracking/job-entry-read');
 
 const correctionFunctions = world.rpc;
 world.rpc = async (call) => {
-  if (call.name !== 'save_time_entry_block' && call.name !== 'update_time_entry')
-    return correctionFunctions(call);
+  if (call.name !== 'save_time_entry_block') return correctionFunctions(call);
   const { data, error } = await createInMemoryAdmin(world.tables).rpc(call.name, call.args);
   // The table's default for a new break.
   for (const row of rowsOf('time_entries')) row.operation_id ??= null;
@@ -76,6 +82,23 @@ export const move = (entry: string, entryType: TimeEntryType, to: string) =>
 
 type Edit = Parameters<typeof saveEntryBlock>[0];
 
+/** The entries as the calendar showed them. */
+const named = (ids: readonly string[]) => ({
+  organizationId: ORGANIZATION_A,
+  userId: workerId,
+  entries: ids.map((id) => ({
+    id,
+    version: text(rowsOf('time_entries').find((row) => row.id === id)?.updated_at),
+  })),
+});
+
+/** The office deletes a block, in the calendar's details. */
+export async function remove(ids: readonly string[]): Promise<string> {
+  as('admin');
+  const result = await deleteEntry(named(ids));
+  return result.success ? 'deleted' : result.error;
+}
+
 /** The office saves a block, in the calendar's details. */
 export async function save(
   ids: readonly string[],
@@ -83,12 +106,7 @@ export async function save(
 ): Promise<string> {
   as('admin');
   const result = await saveEntryBlock({
-    organizationId: ORGANIZATION_A,
-    userId: workerId,
-    entries: ids.map((id) => ({
-      id,
-      version: text(rowsOf('time_entries').find((row) => row.id === id)?.updated_at),
-    })),
+    ...named(ids),
     changes: [],
     addedBreaks: [],
     removedIds: [],
@@ -116,4 +134,22 @@ export function storeForBlock(
     p_sources: [start, end].map((id) => ({ kind: 'legacy_entry', id, version: 'v1' })),
   });
   approveRequest({ p_request_id: requestId });
+}
+
+/** What the week, the Zeitkonto and each job's billing count of the entered time, the next evening. */
+export async function countedNow() {
+  goTo('42:00');
+  const { week, zeitkonto } = await minutes();
+  const read = await readCorrectedJobTime(createSupabaseAdminClient(), {
+    organizationId: ORGANIZATION_A,
+    jobIds: [jobId, otherJobId],
+    onlyUserId: null,
+  });
+  assert.ok(read);
+  const billed = read.map(({ jobId: job, entries }) => {
+    const sources = approvedTimeOfJob(job, entries, new Date(now()));
+    const of = (kind: string) => sources.find((source) => source.kind === kind)?.thousandths ?? 0;
+    return [job, { work: of('time'), travel: of('travel') }] as const;
+  });
+  return { week, zeitkonto, billed: Object.fromEntries(billed) };
 }

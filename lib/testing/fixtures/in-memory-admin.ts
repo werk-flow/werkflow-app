@@ -479,22 +479,17 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   }
 }
 
-// A direct change of an entry an approved correction replaced is stale, and a
-// block save also when it leaves that entry as it is. In SQL:
+// A block save that names an entry an approved correction replaced is stale,
+// also when it leaves that entry as it is. In SQL:
 // supabase/tests/corrected_entry_direct_changes.sql.
-function refuseCorrectedEntries(tables: InMemoryTables, name: string, args: Row): QueryResult | null {
-  const entryIds: Record<string, unknown[]> = {
-    update_time_entry: [args.p_entry_id],
-    delete_time_entries: Array.isArray(args.p_entry_ids) ? args.p_entry_ids : [],
-    save_time_entry_block: rowsOf(args.p_versions).map((version) => version.id),
-  };
-  const isCorrected = (tables.time_correction_applied_sources ?? []).some(
+function namesCorrectedEntry(tables: InMemoryTables, args: Row): boolean {
+  const entryIds = rowsOf(args.p_versions).map((version) => version.id);
+  return (tables.time_correction_applied_sources ?? []).some(
     (source) =>
       source.organization_id === args.p_organization_id &&
       source.source_kind === 'legacy_entry' &&
-      (entryIds[name] ?? []).includes(source.source_id),
+      entryIds.includes(source.source_id),
   );
-  return isCorrected ? { data: null, error: { code: 'P0001', message: 'stale_version' }, count: null } : null;
 }
 
 // The batched time-entry functions write every named entry of the
@@ -515,24 +510,6 @@ async function runTimeEntryBatch(tables: InMemoryTables, name: string, args: Row
   return { data: count, error: null, count: null };
 }
 
-// update_time_entry applies the named fields of one entry of the
-// organization. Its permission check and its audit event run in SQL:
-// supabase/tests/own_time_entry_changes.sql.
-async function updateTimeEntry(tables: InMemoryTables, args: Row): Promise<QueryResult> {
-  const changes = typeof args.p_changes === 'object' && args.p_changes !== null ? args.p_changes : {};
-  const fields = Object.fromEntries(
-    Object.entries(changes).filter(([key]) => ['timestamp', 'entry_type', 'job_id'].includes(key)),
-  );
-  const { data } = await new InMemoryQuery(tables, 'time_entries', () => ({}))
-    .update(fields)
-    .eq('organization_id', args.p_organization_id)
-    .eq('id', args.p_entry_id)
-    .select()
-    .maybeSingle();
-  if (!data) return { data: null, error: { code: 'P0001', message: 'entry_not_found' }, count: null };
-  return { data, error: null, count: null };
-}
-
 const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value : []);
 
 // save_time_entry_block applies the changes, removals and new breaks of one
@@ -547,6 +524,8 @@ function saveTimeEntryBlock(tables: InMemoryTables, args: Row): QueryResult {
   );
   if ((revision?.revision ?? 0) !== args.p_timeline_revision)
     return { data: null, error: { code: 'P0001', message: 'timeline_changed' }, count: null };
+  if (namesCorrectedEntry(tables, args))
+    return { data: null, error: { code: 'P0001', message: 'stale_version' }, count: null };
   const block = entries.filter(
     (row) => row.organization_id === args.p_organization_id && row.user_id === args.p_user_id,
   );
@@ -678,16 +657,9 @@ export function createInMemoryAdmin(
     visitsInPeriod: (args) => visitsInPeriod(tables, args),
     rpc: (name, args = {}) => {
       if (name === 'list_planning_occurrences_in_period') return visitsInPeriod(tables, args);
-      const correctedRefusal = refuseCorrectedEntries(tables, name, args);
-      if (correctedRefusal) return Promise.resolve(correctedRefusal);
-      if (
-        name === 'review_time_entries' ||
-        name === 'delete_time_entries' ||
-        name === 'withdraw_pending_time_entries'
-      )
+      if (name === 'review_time_entries' || name === 'withdraw_pending_time_entries')
         return runTimeEntryBatch(tables, name, args);
       if (name === 'decide_entry_change_request') return decideEntryChangeRequest(tables, args);
-      if (name === 'update_time_entry') return updateTimeEntry(tables, args);
       if (name === 'save_time_entry_block') return Promise.resolve(saveTimeEntryBlock(tables, args));
       // Any other function reads like an unseeded table of its name: no rows, and it
       // chains `order` and `range` as a set-returning function does.

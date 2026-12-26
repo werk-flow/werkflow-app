@@ -1,14 +1,14 @@
 'use server';
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { resolveActionContextFor, type ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { readCorrectionTimelineRevision } from '@/lib/time-corrections/timeline-server';
 import type { z } from '@/lib/zod';
-import { saveEntryBlockInputSchema } from './action-schemas';
+import { deleteEntryBlockInputSchema, saveEntryBlockInputSchema } from './action-schemas';
 import { timeEntryBatchFailure, touchesClosedTimePeriod } from './closed-periods';
-import { readEditedBlock, refuseBlockEdit, type BlockRefusal } from './entry-block-checks';
+import { planBlockDeletion, readEditedBlock, refuseBlockEdit, type BlockRefusal } from './entry-block-checks';
 import type { BlockEdit } from './entry-block-rules';
 import { canManageEntries } from './helpers';
 import { readOrganizationSettings } from './organization-settings-read';
@@ -19,6 +19,25 @@ import type { BreakPolicy } from './settings';
  * was written between its check and its write.
  */
 const SAVE_TRIES = 4;
+
+/** The checked change of a block as `save_time_entry_block` takes it. */
+const blockWrite = (
+  { entries, changes, removedIds }: Pick<BlockEdit, 'entries' | 'changes' | 'removedIds'>,
+  addedBreaks: BlockEdit['addedBreaks'] = [],
+) => ({
+  p_versions: entries.map(({ id, version }) => ({ id, updated_at: version })),
+  p_changes: changes.map(({ id, timestamp, entryType, jobId }) => ({
+    id,
+    ...(timestamp === undefined ? {} : { timestamp }),
+    ...(entryType === undefined ? {} : { entry_type: entryType }),
+    ...(jobId === undefined ? {} : { job_id: jobId }),
+  })),
+  p_added: addedBreaks.flatMap(({ start, end }) => [
+    { entry_type: 'break_start', timestamp: start },
+    { entry_type: 'break_end', timestamp: end },
+  ]),
+  p_removed_ids: removedIds,
+});
 
 /** Checks the edit against the time recorded now and writes it whole, or changes nothing. */
 async function checkAndSaveBlock(
@@ -48,24 +67,35 @@ async function checkAndSaveBlock(
       p_organization_id: orgId,
       p_user_id: edit.userId,
       p_timeline_revision: timeline.revision,
-      p_versions: edit.entries.map(({ id, version }) => ({ id, updated_at: version })),
-      p_changes: edit.changes.map(({ id, timestamp, entryType, jobId }) => ({
-        id,
-        ...(timestamp === undefined ? {} : { timestamp }),
-        ...(entryType === undefined ? {} : { entry_type: entryType }),
-        ...(jobId === undefined ? {} : { job_id: jobId }),
-      })),
-      p_added: edit.addedBreaks.flatMap(({ start, end }) => [
-        { entry_type: 'break_start', timestamp: start },
-        { entry_type: 'break_end', timestamp: end },
-      ]),
-      p_removed_ids: edit.removedIds,
+      ...blockWrite(edit, edit.addedBreaks),
     });
     if (!error) return { success: true };
     if (error.message !== 'timeline_changed')
       return timeEntryBatchFailure('Error saving a recorded block:', error, 'update_failed');
   }
   return { success: false, error: 'update_failed' };
+}
+
+/** Why the caller may not write a person's blocks, or null when they may. */
+async function refuseBlockWriter(
+  admin: AdminClient,
+  { userId, orgId, role }: ActionContext,
+  personId: string,
+): Promise<ActionFailure | null> {
+  const target = await loggedRead(
+    'refuseBlockWriter: organization_members read failed',
+    admin
+      .from('organization_members')
+      .select('role')
+      .eq('user_id', personId)
+      .eq('organization_id', orgId)
+      .maybeSingle(),
+  );
+  if (target.error) return { success: false, error: 'load_failed' };
+  if (!target.data) return { success: false, error: 'target_not_found' };
+  return canManageEntries(role, target.data.role, personId === userId)
+    ? null
+    : { success: false, error: 'not_authorized' };
 }
 
 /**
@@ -83,29 +113,69 @@ export async function saveEntryBlock(
     const edit = parsed.data;
     const caller = await resolveActionContextFor(edit.organizationId);
     if (!caller.success) return caller;
-    const { userId, orgId, role } = caller.context;
 
     const admin = createSupabaseAdminClient();
-    const [target, settings] = await Promise.all([
-      loggedRead(
-        'saveEntryBlock: organization_members read failed',
-        admin
-          .from('organization_members')
-          .select('role')
-          .eq('user_id', edit.userId)
-          .eq('organization_id', orgId)
-          .maybeSingle(),
-      ),
-      readOrganizationSettings(orgId),
+    const [refusal, settings] = await Promise.all([
+      refuseBlockWriter(admin, caller.context, edit.userId),
+      readOrganizationSettings(caller.context.orgId),
     ]);
-    if (target.error || !settings) return { success: false, error: 'load_failed' };
-    if (!target.data) return { success: false, error: 'target_not_found' };
-    if (!canManageEntries(role, target.data.role, edit.userId === userId))
-      return { success: false, error: 'not_authorized' };
-
+    if (refusal) return refusal;
+    if (!settings) return { success: false, error: 'load_failed' };
     return await checkAndSaveBlock(admin, caller.context, edit, settings);
   } catch (error) {
     logError('Unexpected error in saveEntryBlock:', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
+
+/**
+ * Deletes one recorded block of the calendar, and nothing another block needs: a break end that the
+ * next block starts with stays as its clock-in. Admin deletes any block, Büro an employee's;
+ * `entries` names every recorded entry of the block with the version the person saw, and a block that
+ * changed since is refused. It keeps the name pending-only-writes.json reviewed this write under.
+ */
+export async function deleteEntry(
+  rawInput: z.input<typeof deleteEntryBlockInputSchema>,
+): Promise<ActionResult> {
+  try {
+    const parsed = deleteEntryBlockInputSchema.safeParse(rawInput);
+    if (!parsed.success) return { success: false, error: 'invalid_input' };
+    const named = parsed.data;
+    const caller = await resolveActionContextFor(named.organizationId);
+    if (!caller.success) return caller;
+    const { userId, orgId } = caller.context;
+
+    const admin = createSupabaseAdminClient();
+    const refusal = await refuseBlockWriter(admin, caller.context, named.userId);
+    if (refusal) return refusal;
+
+    // Read before the time it stands for, so the function refuses a write that landed in between.
+    const timeline = await readCorrectionTimelineRevision(orgId);
+    if (!timeline.success) return { success: false, error: 'load_failed' };
+    const deletion = await planBlockDeletion(admin, named);
+    if (!deletion.success) return deletion;
+    const { edit, written } = deletion;
+    if (
+      await touchesClosedTimePeriod(
+        admin,
+        orgId,
+        written.map(({ timestamp }) => timestamp),
+      )
+    )
+      return { success: false, error: 'period_closed' };
+    const { error } = await admin.rpc('save_time_entry_block', {
+      p_actor_id: userId,
+      p_organization_id: orgId,
+      p_user_id: named.userId,
+      p_timeline_revision: timeline.revision,
+      ...blockWrite(edit),
+    });
+    if (!error) return { success: true };
+    // Other time of the organization was written in between: nothing is deleted, and a new try checks it.
+    if (error.message === 'timeline_changed') return { success: false, error: 'delete_failed' };
+    return timeEntryBatchFailure('Error deleting a recorded block:', error, 'delete_failed');
+  } catch (error) {
+    logError('Unexpected error in deleteEntry:', error);
     return { success: false, error: 'unexpected_error' };
   }
 }

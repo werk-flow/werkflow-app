@@ -6,6 +6,7 @@ import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks
 import type { TimeEntryType } from '@/lib/time-tracking/types';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { ORGANIZATION_A } from './action-boundary-world';
+import { remove } from './entered-day-world';
 import {
   adminId,
   adminRecordId,
@@ -31,7 +32,7 @@ import {
   type Submission,
 } from './running-time-correction-world';
 
-const { addManualEntry, deleteEntriesBatch } = await import('@/lib/time-tracking/entry-write-actions');
+const { addManualEntry } = await import('@/lib/time-tracking/entry-write-actions');
 const { reviewEntries } = await import('@/lib/time-tracking/review-actions');
 
 /** The table's defaults for what an insert leaves out. */
@@ -48,16 +49,13 @@ let beforeReview: (() => Promise<void>) | null = null;
 const correctionFunctions = world.rpc;
 world.rpc = async (call) => {
   const named = call.args.p_entry_ids;
-  if (call.name !== 'review_time_entries' && call.name !== 'delete_time_entries')
-    return correctionFunctions(call);
+  if (call.name !== 'review_time_entries') return correctionFunctions(call);
   assert.ok(Array.isArray(named));
   const meanwhile = beforeReview;
   beforeReview = null;
   await meanwhile?.();
-  if (call.name === 'review_time_entries')
-    for (const row of rowsOf('time_entries').filter(({ id }) => named.includes(id)))
-      row.status = call.args.p_decision;
-  else world.tables.time_entries = rowsOf('time_entries').filter(({ id }) => !named.includes(id));
+  for (const row of rowsOf('time_entries').filter(({ id }) => named.includes(id)))
+    row.status = call.args.p_decision;
   return { data: named.length, error: null };
 };
 
@@ -171,9 +169,7 @@ async function deleteBlock(index: number): Promise<string> {
   goTo('34:00');
   const block = calculateCalendarWorkBlocks(await weekEntries())[index];
   assert.ok(block);
-  as('admin');
-  const result = await deleteEntriesBatch(block.sourceEntries.map(({ id }) => id));
-  return result.success ? 'deleted' : result.error;
+  return remove(block.sourceEntries.map(({ id }) => id));
 }
 
 const shiftSince = async (start: string): Promise<void> => {

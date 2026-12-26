@@ -27,6 +27,8 @@ const RULE_SENTENCES = {
     'Ein manueller Arbeitsblock kann nur beginnen, wenn zu diesem Zeitpunkt keine laufende Arbeitszeit besteht.',
   break_start_not_before_end: 'Der Pausenbeginn muss vor dem Pausenende liegen.',
   break_in_corrected_time: CHANGES_BY_CORRECTION_ONLY,
+  start_without_end_moved:
+    'Diesem Arbeitsblock fehlt das Ende. Du kannst seinen Beginn nur am selben Tag und vor der nächsten erfassten Zeit ändern. Für einen anderen Tag lösche den Block und trage die Zeit dort neu ein.',
   manual_entries_missing: 'Mindestens ein Eintrag ist erforderlich.',
   manual_timestamp_invalid: 'Ungültiges Datum oder Uhrzeit.',
   manual_entry_in_future: 'Manuelle Einträge können nicht in der Zukunft liegen.',

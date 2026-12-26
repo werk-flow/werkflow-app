@@ -394,7 +394,6 @@ const FAILED_READS_ANSWERED_AS_ABSENCE: readonly string[] = [
   'lib/planning/series-sources.ts::loadSeriesExtensionSource::series',
   'lib/problem-reports/handout.ts::readCurrentState::data',
   'lib/requests/actions.ts::requireManagerAndRequest::data',
-  'lib/time-tracking/entry-write-actions.ts::deleteEntriesBatch::memberRows',
   'lib/time-tracking/settings-actions.ts::updateTimeTrackingSettings::organization',
   'lib/vacation/actions.ts::loadRequestWithTarget::membership',
   'lib/vacation/actions.ts::loadRequestWithTarget::record',

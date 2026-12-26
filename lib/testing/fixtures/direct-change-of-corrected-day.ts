@@ -1,12 +1,11 @@
 // Direct changes of entered time on a day that approved corrections changed
 // (werk-flow/werkflow-planning#1188 and #1227), in the world of running-time-correction-world.ts: the
-// calendar's block save and the edit of one entry, through the real actions. Prints the answer and
+// calendar's save and deletion of a block, through the real actions. Prints the answer and
 // the minutes of every case as JSON.
 import assert from 'node:assert/strict';
-import { correct, enter, move, save, storeForBlock, work } from './entered-day-world';
+import { correct, enter, move, remove, save, storeForBlock, work } from './entered-day-world';
 import {
   adminRecordId,
-  as,
   at,
   boundary,
   clock,
@@ -16,8 +15,6 @@ import {
   otherJobId,
   startCase,
 } from './running-time-correction-world';
-
-const { updateEntry } = await import('@/lib/time-tracking/entry-write-actions');
 
 const saveTime = (id: string, time: string) => save([id], { changes: [{ id, timestamp: at(time) }] });
 const saveBlock = ([start, end]: [string, string], from: string, until: string) =>
@@ -29,15 +26,6 @@ const saveBlock = ([start, end]: [string, string], from: string, until: string) 
   });
 const addBreak = (id: string, from: string, until: string) =>
   save([id], { addedBreaks: [{ start: at(from), end: at(until) }] });
-
-/** The office changes the type or the job of one entry. */
-async function edit(id: string, fields: Parameters<typeof updateEntry>[1]): Promise<string> {
-  as('admin');
-  const result = await updateEntry(id, fields);
-  return result.success ? 'saved' : result.error;
-}
-/** What the details do with a running block that starts where a break ended: its deletion ends the work there. */
-const endAtBreakEnd = (breakEnd: string) => edit(breakEnd, { entryType: 'clock_out', jobId: null });
 
 /** Work from 08:00 to 12:00 whose start a correction moved to 09:00. */
 const startCorrected = async () => {
@@ -84,6 +72,14 @@ const endAdded = async () => {
     kind: 'missed_clock',
     proposedFacts: [boundary('clock_out', '12:00', { activityKind: 'work' })],
   });
+  return start;
+};
+
+/** Work from 04:00 to 06:00 and from 12:00 to 16:00, and between them a start at 08:00 that lacks its end. */
+const startWithoutEnd = () => {
+  work('04:00', '06:00');
+  const start = enter('clock_in', '08:00');
+  work('12:00', '16:00');
   return start;
 };
 
@@ -144,31 +140,43 @@ const cases: Record<string, () => Promise<string>> = {
   'missing end added, the start after it': async () => saveTime(await endAdded(), '12:30'),
   'the end moved to midnight': async () => saveTime(work('20:00', '23:00')[1], '24:00'),
   'the end moved from midnight': async () => saveTime(work('20:00', '24:00')[1], '23:00'),
+  // The break end starts work on another job, which the calendar shows as a block of its own.
   'running work deleted at its break end': async () => {
     goTo('14:00');
     enter('clock_in', '08:00');
     enter('break_start', '12:00');
-    return endAtBreakEnd(enter('break_end', '12:30'));
+    return remove([enter('break_end', '12:30', jobId)]);
   },
   'running work deleted at its break end, its start corrected': async () => {
     const start = enter('clock_in', '08:00');
     enter('break_start', '12:00');
-    const breakEnd = enter('break_end', '12:30');
+    const breakEnd = enter('break_end', '12:30', jobId);
     await move(start, 'clock_in', '09:00');
-    return endAtBreakEnd(breakEnd);
+    return remove([breakEnd]);
   },
   'running work deleted at its break end, its start added': async () => {
     enter('break_start', '12:00');
-    const breakEnd = enter('break_end', '12:30');
+    const breakEnd = enter('break_end', '12:30', jobId);
     await correct(null, {
       kind: 'missed_clock',
       proposedFacts: [boundary('clock_in', '09:00', { activityKind: 'work' })],
     });
-    return endAtBreakEnd(breakEnd);
+    return remove([breakEnd]);
   },
-  'an end made the end of a break': async () =>
-    edit((await startCorrected()).end, { entryType: 'break_end' }),
-  'the job of a corrected start': async () => edit((await startCorrected()).start, { jobId }),
+  ...Object.fromEntries(
+    ['07:00', '11:00', '12:00', '13:00', '05:00', '31:00'].map((time) => [
+      `a start without an end moved to ${time}`,
+      async () => saveTime(startWithoutEnd(), time),
+    ]),
+  ),
+  'an end made the end of a break': async () => {
+    const { end } = await startCorrected();
+    return save([end], { changes: [{ id: end, entryType: 'break_end' }] });
+  },
+  'the job of a corrected start': async () => {
+    const { start } = await startCorrected();
+    return save([start], { changes: [{ id: start, jobId }] });
+  },
 };
 for (const [evening, enterEvening] of Object.entries(evenings)) {
   cases[`${evening}, the next day's start earlier`] = async () =>
@@ -177,8 +185,6 @@ for (const [evening, enterEvening] of Object.entries(evenings)) {
     const [start, end] = await enterEvening();
     return save([start, end], { changes: [{ id: start, jobId: otherJobId }] });
   };
-  cases[`${evening}, only the next day's job, of one entry`] = async () =>
-    edit((await enterEvening())[0], { jobId: otherJobId });
   cases[`${evening}, a new break on the next day`] = async () =>
     addBreak((await enterEvening())[0], '31:30', '31:45');
   cases[`${evening}, the next day's end before its start`] = async () =>

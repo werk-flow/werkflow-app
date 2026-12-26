@@ -1,5 +1,5 @@
-// saveEntryBlock saves a recorded block whole or not at all
-// (docs/features/time-tracking.md, "Calendar edits"). The real action runs; only identity,
+// saveEntryBlock saves a recorded block whole or not at all, and deleteEntry deletes one
+// (docs/features/time-tracking.md, "Calendar edits"). The real actions run; only identity,
 // membership, the settings and the database are replaced. What the database function refuses on
 // its own runs in SQL: supabase/tests/time_entry_block_saves.sql. The file spawns itself: module
 // mocks stay in the child.
@@ -157,7 +157,7 @@ async function runFixture(): Promise<void> {
     }),
     getCachedOrganizationCalendar: async () => null,
   }));
-  const { saveEntryBlock } = await import('./entry-block-actions');
+  const { deleteEntry, saveEntryBlock } = await import('./entry-block-actions');
   const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
   const { readCorrectedJobTime } = await import('./job-entry-read');
   const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
@@ -523,19 +523,16 @@ async function runFixture(): Promise<void> {
     { changes: [{ id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' }] },
     'sequence_clock_out_while_clocked_out',
   );
-  await expectRefusal({ removedIds: [breakStart] }, 'sequence_break_end_not_on_break');
-  // Without its clock-out the block runs to the next one, over the stamped time in between.
-  tables.time_segments = [segment('2026-07-15T14:10:00.000Z', '2026-07-15T14:50:00.000Z')];
-  await expectRefusal({ removedIds: [clockOut] }, 'overlapping_time_block');
-  tables.time_segments = [];
-  await expectRefusal({ removedIds: [clockIn] }, 'sequence_break_start_not_working');
+  // A save removes whole breaks and nothing else.
+  for (const removedIds of [[breakStart], [breakEnd], [clockOut], [clockIn], [clockIn, clockOut]])
+    await expectRefusal({ removedIds }, 'invalid_input');
   assert.deepEqual(await save({ removedIds: [breakStart, breakEnd] }), { success: true });
   // A break start and the break end of the next day are no whole break.
   reset();
   for (const row of tables.time_entries ?? [])
     if (row.id === breakEnd || row.id === clockOut)
       row.timestamp = String(row.timestamp).replace('2026-07-15', '2026-07-16');
-  await expectRefusal({ removedIds: [breakStart, breakEnd] }, 'sequence_clock_out_while_clocked_out');
+  await expectRefusal({ removedIds: [breakStart, breakEnd] }, 'invalid_input');
 
   // Stamped time on the day: no save adds work on it, and an overlap from before may stay or shrink.
   reset();
@@ -687,6 +684,67 @@ async function runFixture(): Promise<void> {
   await expectRefusal(withoutBreak, 'overlapping_time_block');
   tables.time_segments = [segment('2026-07-15T14:00:00.000Z', '2026-07-15T15:00:00.000Z')];
   assert.deepEqual(await save(withoutBreak), { success: true });
+
+  // A deletion takes the block as the person saw it, by the same people as a save.
+  type Named = Parameters<typeof deleteEntry>[0];
+  const remove = (named: Partial<Named> = {}) =>
+    deleteEntry({
+      organizationId: organization,
+      userId: employee,
+      entries: blockIds.map((id) => ({ id, version: VERSION })),
+      ...named,
+    });
+  const expectNotDeleted = async (error: string, named: Partial<Named> = {}) => {
+    const before = structuredClone(tables.time_entries);
+    assert.deepEqual(await remove(named), { success: false, error });
+    assert.deepEqual(tables.time_entries, before);
+  };
+  for (const role of ['admin', 'buero'] as const) {
+    reset(role);
+    assert.deepEqual(await remove(), { success: true });
+    assert.deepEqual(recorded(), []);
+    assert.equal(tables.time_entries?.length, 2);
+  }
+  reset('employee');
+  await expectNotDeleted('not_authorized');
+  reset('buero');
+  await expectNotDeleted('not_authorized', callerBlock);
+  await expectNotDeleted('not_authorized', { userId: colleague });
+  for (const role of ['buero', 'admin'] as const) {
+    suspendColleague(role);
+    await expectNotDeleted('not_authorized', { userId: colleague });
+  }
+
+  // The block changed between opening and deleting it: a time of it, a break that came or went, or
+  // work that starts inside it. Nothing is deleted.
+  reset();
+  for (const row of tables.time_entries ?? [])
+    if (row.id === breakEnd) row.updated_at = '2026-07-15T18:00:00.123457+00:00';
+  await expectNotDeleted('stale_version');
+  reset();
+  await expectNotDeleted('stale_version', {
+    entries: [clockIn, clockOut].map((id) => ({ id, version: VERSION })),
+  });
+  reset();
+  tables.time_entries = (tables.time_entries ?? []).filter(({ id }) => id !== breakStart);
+  await expectNotDeleted('entry_not_found');
+  reset();
+  tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_in', '2026-07-15T12:00:00.000Z'));
+  await expectNotDeleted('stale_version');
+  assert.equal(calls, 0);
+  // Or between the check and the write, which also sees time of other people. It is not tried again.
+  reset();
+  writesInBetween = 1;
+  await expectNotDeleted('delete_failed');
+  assert.equal(calls, 1);
+
+  // A correction replaced a time of the block since.
+  reset();
+  storeCorrection(
+    { entryType: 'clock_in', timestamp: '2026-07-15T06:00:00.000Z' },
+    { source_kind: 'legacy_entry', time_entry_id: clockIn },
+  );
+  await expectNotDeleted('stale_version');
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {
