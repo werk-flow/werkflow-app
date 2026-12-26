@@ -367,7 +367,7 @@ begin
   from public.planning_series
   where id = p_series_id
     and organization_id = p_organization_id
-  for update;
+  for no key update;
 
   if not found then
     raise exception 'planning_series_not_found';
@@ -379,7 +379,9 @@ begin
 
   -- A reschedule locks its selected visit first, then the series, then the other
   -- visits. Take the series before the source here so a reschedule from another
-  -- visit cannot hold the series while waiting for our source lock.
+  -- visit cannot hold the series while waiting for our source lock. NO KEY
+  -- UPDATE lets a single edit holding the source take KEY SHARE for its
+  -- event's foreign key while still serializing extensions and reschedules.
   if v_expected is not null then
     select * into v_source
     from public.planning_occurrences

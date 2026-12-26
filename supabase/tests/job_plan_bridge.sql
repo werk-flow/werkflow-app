@@ -1604,6 +1604,20 @@ begin
   perform pg_temp.assert_bridge('visit saves around team changes');
 end;
 $$;
+
+-- A single edit must still be able to check its event's series foreign key.
+do $$
+declare
+  body text;
+begin
+  select prosrc into strict body from pg_proc
+  where oid = 'public.extend_planning_series_materialization(uuid, uuid, uuid, timestamp without time zone, jsonb, jsonb, jsonb, text, jsonb, text, text)'::regprocedure;
+  if split_part(body, 'for no key update', 1) !~ 'from public\.planning_series[^;]*$'
+     or split_part(split_part(body, 'for update', 1), 'for no key update', 2) !~ 'into v_source\s+from public\.planning_occurrences[^;]*$'
+  then raise exception 'extension must lock the series with NO KEY UPDATE before its source visit'; end if;
+end;
+$$;
+
 do $$
 declare
   v_anna constant uuid := 'b1d9e000-0000-4000-8000-000000000001';
