@@ -1,3 +1,4 @@
+import type { Tables } from '@werkflow/database-types';
 import type { ClientRequest } from '@/lib/requests/types';
 import { formatGermanDate } from '@/lib/utils';
 import type { PhotoTopic } from './customer-form';
@@ -12,6 +13,8 @@ export type CasePhoto = {
   title: string;
   /** What the office reads under the title: what the check said, or when a photo came that nothing checks. */
   note: string | null;
+  /** What the check copied, or a sentence when it found nothing to copy. */
+  reading: { label: string; value: string }[] | string | null;
   /** The office moved the photo to the trash or replaced it, so the page shows no picture. */
   gone: 'trash' | 'replaced' | null;
   /** Where the browser loads the original for a short time; null when that address could not be made. */
@@ -74,6 +77,29 @@ export function photoCheckWords(readability: PhotoReadability | null, wanted: st
   if (readability !== 'nicht_zu_sehen') return CHECK_WORDS[readability];
   const thing = wanted ?? 'das Motiv';
   return `${thing.charAt(0).toUpperCase()}${thing.slice(1)} ist nicht zu sehen`;
+}
+
+type CheckedPhoto = Pick<
+  Tables<'photo_case_files'>,
+  'slot' | 'readability' | 'manufacturer' | 'model' | 'built_year' | 'error_code'
+>;
+
+/** Only a readable original can carry values. The display motif also accepts a wet spot. */
+export function photoReading(
+  file: CheckedPhoto,
+  gone: CasePhoto['gone'],
+  expectsValues: boolean,
+): CasePhoto['reading'] {
+  if (gone || file.readability !== 'lesbar') return null;
+  const values = [
+    { label: 'Hersteller', value: file.manufacturer },
+    { label: 'Modell', value: file.model },
+    { label: 'Baujahr', value: file.built_year },
+    { label: 'Angezeigter Code', value: file.error_code },
+  ].flatMap(({ label, value }) => (value === null ? [] : [{ label, value: String(value) }]));
+  if (values.length) return values;
+  if (!expectsValues) return null;
+  return file.slot === 'anzeige' ? 'Kein Code abgelesen' : 'Keine Angaben abgelesen';
 }
 
 /** The titles of the topic's motifs without a photo, in the order the customer was asked. */

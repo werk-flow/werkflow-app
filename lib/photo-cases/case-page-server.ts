@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { photoCheckCopiesValues } from '@/lib/ai/extract/customer-photo';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { getDocumentViewSignedUrl } from '@/lib/documents/actions';
 import {
@@ -23,6 +24,7 @@ import {
   concernOf,
   missingMotifs,
   photoCheckWords,
+  photoReading,
   type CasePhoto,
   type AnsweredRequest,
   type PhotoCaseDetail,
@@ -62,8 +64,7 @@ async function readLinkExpired(admin: AdminClient, row: PhotoCaseProgress, readA
   return !data.some((link) => Date.parse(link.expires_at) > readAt.getTime());
 }
 
-const FILE_COLUMNS =
-  'slot, title, readability, document_id, created_at, documents(deleted_at, current_version_number)';
+const FILE_COLUMNS = 'title, document_id, created_at, documents(deleted_at, current_version_number)';
 
 /** Every photo of the first round, also one of a motif the app no longer asks for. */
 const readFiles = (admin: AdminClient, row: PhotoCaseProgress) =>
@@ -71,7 +72,7 @@ const readFiles = (admin: AdminClient, row: PhotoCaseProgress) =>
     (from, to) =>
       admin
         .from('photo_case_files')
-        .select(FILE_COLUMNS)
+        .select(`${FILE_COLUMNS}, slot, readability, manufacturer, model, built_year, error_code`)
         .eq('organization_id', row.organization_id)
         .eq('case_id', row.id)
         .is('round_id', null)
@@ -109,9 +110,9 @@ function goneFrom(document: CaseFile['documents']): CasePhoto['gone'] {
 }
 
 /** The sent photos among `files`, each with its address from the document access. */
-const withAddresses = (
-  files: readonly CaseFile[],
-  noteOf: (file: CaseFile) => string | null,
+const withAddresses = <File extends Pick<CaseFile, 'document_id' | 'documents' | 'title'>>(
+  files: readonly File[],
+  caption: (file: File, gone: CasePhoto['gone']) => Pick<CasePhoto, 'note' | 'reading'>,
 ): Promise<CasePhoto[]> =>
   Promise.all(
     files
@@ -122,7 +123,7 @@ const withAddresses = (
         return {
           documentId,
           title: file.title,
-          note: noteOf(file),
+          ...caption(file, gone),
           gone,
           url: access?.success ? access.signedUrl : null,
         };
@@ -138,11 +139,13 @@ function readPhotos(row: PhotoCaseProgress, files: readonly CaseFile[]): Promise
   };
   return withAddresses(
     files.toSorted((one, other) => position(one) - position(other)),
-    ({ readability, slot }) =>
-      photoCheckWords(
-        z.enum(PHOTO_READABILITIES).nullable().parse(readability),
-        motifs.find((motif) => motif.slot === slot)?.wanted,
+    (file, gone) => ({
+      note: photoCheckWords(
+        z.enum(PHOTO_READABILITIES).nullable().parse(file.readability),
+        motifs.find((motif) => motif.slot === file.slot)?.wanted,
       ),
+      reading: photoReading(file, gone, photoCheckCopiesValues(file.slot)),
+    }),
   );
 }
 
@@ -159,7 +162,7 @@ function readAnswers(rounds: readonly CaseRound[]): Promise<AnsweredRequest[]> {
           // The section names the day everything was sent; a photo may have come before.
           ({ created_at }) => {
             const came = formatGermanDate(created_at);
-            return came === day ? null : `Vom ${came}`;
+            return { note: came === day ? null : `Vom ${came}`, reading: null };
           },
         );
         return { id, wanted, askedAt, answeredAt, text: answer, photos };

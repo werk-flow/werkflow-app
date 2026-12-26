@@ -92,6 +92,21 @@ const GONE_WORDS: Readonly<Record<NonNullable<CasePhoto['gone']>, string>> = {
   replaced: 'Dieses Foto wurde ersetzt. Die neue Version liegt bei der Anfrage.',
 };
 
+function PhotoReading({ reading }: Pick<CasePhoto, 'reading'>) {
+  if (!reading) return null;
+  if (typeof reading === 'string') return <p className="mt-1 text-action text-muted-foreground">{reading}</p>;
+  return (
+    <dl className="mt-2 grid gap-1.5 wrap-anywhere">
+      {reading.map(({ label, value }) => (
+        <div key={label}>
+          <dt className="mb-1 text-xs font-medium text-muted-foreground">{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function CasePhotoTile({ organizationId, photo }: { organizationId: string; photo: CasePhoto }) {
   const { address, failed, retry, retrying } = usePhotoAddress(organizationId, photo);
   // The full screen of a photo that failed gives the focus back to its tile, which holds the retry by then.
@@ -123,6 +138,7 @@ function CasePhotoTile({ organizationId, photo }: { organizationId: string; phot
       )}
       <p className="mt-2 font-semibold">{photo.title}</p>
       {photo.note && <p className="mt-0.5 text-action text-muted-foreground">{photo.note}</p>}
+      <PhotoReading reading={photo.reading} />
     </li>
   );
 }
