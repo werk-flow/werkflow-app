@@ -334,15 +334,17 @@ function blockSegments(
 }
 
 /**
- * The activity a block is named by, for the segments its view shows: a break when they hold nothing
- * else, otherwise the first work that starts in the block. Under the automatic rule a recorded break
- * can be all there is of the shown work; such presence is plain work.
+ * The activity a block is named by, for the segments its view shows: a break when neither they nor the
+ * recorded ones hold anything else, otherwise the first work that starts in the block. Under the
+ * automatic rule a recorded break can be all there is of the shown work, which is plain work then, and
+ * the rule's break can cover a whole short block of work.
  */
 export function shownActivityKind(
   block: CalendarWorkBlock,
   segments: readonly Pick<CalendarBlockSegment, 'type'>[],
 ): TimeSegmentKind {
-  if (block.isOnBreak || (segments.length > 0 && segments.every(({ type }) => type === 'break')))
+  const shownAndRecorded = [...segments, ...getCalendarBlockDisplaySegments(block)];
+  if (block.isOnBreak || (segments.length > 0 && shownAndRecorded.every(({ type }) => type === 'break')))
     return 'break';
   const firstWork = block.sourceEntries.find(
     (entry) =>

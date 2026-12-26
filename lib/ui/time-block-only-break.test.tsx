@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { DayViewList } from '@/components/kalender/day-view/day-view-list';
 import { TimeBlock } from '@/components/kalender/day-view/time-block';
-import { breakActivity } from '@/lib/testing/break-activity-arbitraries';
+import { breakActivity, travelActivity } from '@/lib/testing/break-activity-arbitraries';
 import { approvedEntriesOf } from '@/lib/testing/fixtures/shift-ended-in-break';
 import { MINUTE_MS, correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import type { TimeCorrectionFact } from '@/lib/time-corrections/types';
@@ -21,9 +22,9 @@ const DAY = Date.parse('2025-06-10T00:00:00+02:00');
 const WIDE_HOUR = 100;
 const NARROW_HOUR = 99;
 
-type Row = [entryType: TimeCorrectionFact['entryType'], hour: number];
+type Row = [entryType: TimeCorrectionFact['entryType'], hour: number, activity?: 'travel'];
 
-/** The block of a morning, its first fact carrying work or a break, as the day view draws it. */
+/** One block of a day, whose first fact carries work or a break, as the day view and the phone's list draw it. */
 function drawn(
   rows: readonly Row[],
   startsInBreak: boolean,
@@ -31,33 +32,68 @@ function drawn(
   {
     isPending = false,
     breakMode = 'manual',
-  }: { isPending?: boolean; breakMode?: 'manual' | 'automatic' } = {},
+    blockIndex = 0,
+  }: { isPending?: boolean; breakMode?: 'manual' | 'automatic'; blockIndex?: number } = {},
 ) {
-  const facts = rows.map(([entryType, hour], index) =>
+  const facts = rows.map(([entryType, hour, activity], index) =>
     correctionFact(
       `fact-${index}`,
       entryType,
       DAY + hour * 60 * MINUTE_MS,
-      startsInBreak && index === 0 ? breakActivity : {},
+      startsInBreak && index === 0 ? breakActivity : activity ? travelActivity : {},
     ),
   );
-  const [block] = calculateCalendarWorkBlocks(approvedEntriesOf(facts));
-  if (!block) throw new Error('no block');
+  const recorded = calculateCalendarWorkBlocks(approvedEntriesOf(facts))[blockIndex];
+  if (!recorded) throw new Error('no block');
+  const block = { ...recorded, isPending };
   const minuteOf = (timestamp: string | null) => (Date.parse(timestamp ?? '') - DAY) / MINUTE_MS;
-  const markup = renderToStaticMarkup(
-    createElement(TimeBlock, {
-      block: { ...block, isPending },
-      segments: getCalendarBlockDisplaySegments(block, new Date(DAY), {
-        ...getDefaultTimeTrackingSettings('org'),
-        breakMode,
-      }).map(({ id, type, start, end }) => ({
+  const organizationSettings = { ...getDefaultTimeTrackingSettings('org'), breakMode };
+  const drawnBlock = {
+    block,
+    segments: getCalendarBlockDisplaySegments(block, new Date(DAY), organizationSettings).map(
+      ({ id, type, start, end }) => ({
         id,
         type,
         startMinutes: minuteOf(start),
         endMinutes: minuteOf(end),
-      })),
-      startMinutes: minuteOf(block.start),
-      endMinutes: minuteOf(block.end),
+      }),
+    ),
+    startMinutes: minuteOf(block.start),
+    endMinutes: minuteOf(block.end),
+  };
+  const phoneList = renderToStaticMarkup(
+    createElement(DayViewList, {
+      dateIso: '2025-06-10',
+      headerLabel: null,
+      rows: [
+        {
+          model: { key: 'jana', userId: 'person', name: 'Jana Beispiel', row: null, blocks: [block] },
+          boardDay: undefined,
+          role: undefined,
+          items: [{ kind: 'block', key: block.id, ...drawnBlock }],
+          untimed: [],
+          laneCount: 1,
+          lanes: [],
+        },
+      ],
+      nowTick: DAY,
+      actions: {
+        isManager: false,
+        onOpenCard: () => {},
+        onAddEntry: () => {},
+        onPark: () => {},
+        closedPeriods: [],
+        approvalHolder: null,
+      },
+      organizationSettings,
+      changeRequestMap: {},
+      onSessionClick: () => {},
+      onResetFilters: () => {},
+    }),
+  );
+  const markup = renderToStaticMarkup(
+    createElement(TimeBlock, {
+      ...drawnBlock,
       hourWidth,
       laneTop: '0',
       laneHeight: '40px',
@@ -74,6 +110,7 @@ function drawn(
     tooltip: markup.match(/title="([^"]*)"/)?.[1],
     hasCup: markup.includes('lucide-coffee'),
     texts: [...markup.matchAll(/>([^<>]+)</g)].map(([, text]) => text),
+    phoneName: phoneList.match(/font-medium">([^<]+)</)?.[1],
   };
 }
 
@@ -96,12 +133,14 @@ describe('A recorded block in the day view', () => {
       tooltip: spoken,
       hasCup: false,
       texts: ['08:00–10:00', 'Pause 2 Std.'],
+      phoneName: 'Pause',
     });
     expect(drawn(onlyBreak, true, NARROW_HOUR)).toEqual({
       spoken,
       tooltip: spoken,
       hasCup: false,
       texts: ['Pause', '2 Std.'],
+      phoneName: 'Pause',
     });
     expect(drawn(onlyBreak, true, WIDE_HOUR, { isPending: true }).spoken).toBe(
       `${spoken}, Freigabe ausstehend`,
@@ -123,9 +162,35 @@ describe('A recorded block in the day view', () => {
     expect(drawn(morning, true, 40, automatic)).toMatchObject({
       spoken: 'Jana Beispiel, Arbeitszeit 08:00 bis 10:00, Arbeit, 2 Std.',
       texts: ['Arbeit', '2 Std.'],
+      phoneName: 'Arbeit',
     });
     // The rule deducts nothing from two hours: a changed break alone is presence, so plain work.
     expect(drawn(onlyBreak, true, 40, automatic).texts).toEqual(['Arbeit', '2 Std.']);
+  });
+
+  test('of travel that the automatic break covers whole keeps its name', () => {
+    // 30 minutes from six hours: 15 of them fall on the travel between the two blocks of work.
+    const day: Row[] = [
+      ['clock_in', 8],
+      ['clock_in', 13 + 35 / 60, 'travel'],
+      ['clock_in', 13 + 50 / 60],
+      ['clock_out', 16.5],
+    ];
+    expect(drawn(day, false, 40, { breakMode: 'automatic', blockIndex: 1 })).toMatchObject({
+      spoken: 'Jana Beispiel, Arbeitszeit 13:35 bis 13:50, Fahrt, 0 Min., Pause 15 Min.',
+      texts: ['Fahrt', '0 Min.'],
+      phoneName: 'Fahrt',
+    });
+  });
+
+  test('that is only a break never takes the name of the travel that ends it', () => {
+    const breakThenTravel: Row[] = [
+      ['clock_in', 8],
+      ['clock_in', 10, 'travel'],
+      ['clock_out', 11],
+    ];
+    expect(drawn(breakThenTravel, true, 40).phoneName).toBe('Pause');
+    expect(drawn(breakThenTravel, true, 40, { breakMode: 'automatic' }).phoneName).toBe('Arbeit');
   });
 
   test('with work keeps its work figure, its words and its cup', () => {
@@ -135,6 +200,7 @@ describe('A recorded block in the day view', () => {
       tooltip: spoken,
       hasCup: true,
       texts: ['08:00–12:00', '3 Std.'],
+      phoneName: 'Arbeit',
     });
     expect(drawn(workWithBreak, false, 20).texts).toEqual(['Arbeit', '3 Std.']);
   });

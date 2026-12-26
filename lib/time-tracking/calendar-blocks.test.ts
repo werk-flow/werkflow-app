@@ -2,7 +2,12 @@
 // which it would read as „Arbeit 08:16–08:16“.
 import { expect, test } from 'bun:test';
 import { actualMinutesByUserDate } from '@/lib/calendar/board-model';
-import { calculateCalendarWorkBlocks, getCalendarBlockDisplaySegments } from './calendar-blocks';
+import {
+  calculateCalendarWorkBlocks,
+  createSessionFromCalendarBlock,
+  getCalendarBlockDisplaySegments,
+  shownActivityKind,
+} from './calendar-blocks';
 import type { TimeEntry, TimeEntryType } from './types';
 
 const NOW = new Date('2026-09-18T10:00:00.000Z');
@@ -61,4 +66,31 @@ test("the board's actual-time strip leaves out a block shorter than a minute, so
     NOW,
   );
   expect([...totals.values()]).toEqual([{ minutes: 120, pending: false }]);
+});
+
+test('a break start during a break leaves the entry details one break, from the first start', () => {
+  const [block] = calculateCalendarWorkBlocks([
+    entry('in', 'clock_in', '2026-09-17T06:00:00.000Z'),
+    entry('pause', 'break_start', '2026-09-17T07:00:00.000Z'),
+    entry('pause-again', 'break_start', '2026-09-17T07:20:00.000Z'),
+    entry('resume', 'break_end', '2026-09-17T07:30:00.000Z'),
+    entry('out', 'clock_out', '2026-09-17T09:00:00.000Z'),
+  ]);
+  if (!block) throw new Error('The day keeps its block.');
+  expect(
+    createSessionFromCalendarBlock(block, NOW).breaks?.map(({ breakStart, breakEnd }) => [
+      breakStart.id,
+      breakEnd?.id,
+    ]),
+  ).toEqual([['pause', 'resume']]);
+});
+
+test('work shorter than a minute before a break does not name the block', () => {
+  const [block] = calculateCalendarWorkBlocks([
+    entry('in', 'clock_in', '2026-09-17T06:16:00.000Z'),
+    entry('pause', 'break_start', '2026-09-17T06:16:20.000Z'),
+    entry('out', 'clock_out', '2026-09-17T08:00:00.000Z'),
+  ]);
+  if (!block) throw new Error('The day keeps its block.');
+  expect(shownActivityKind(block, getCalendarBlockDisplaySegments(block, NOW))).toBe('break');
 });

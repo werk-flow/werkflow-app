@@ -179,8 +179,8 @@ export function deriveCurrentClockState(entries: TimeEntry[], referenceDate = ne
         status = wentOnAsBreak ? 'on_break' : 'working';
         statusStartedAt = entry.timestamp;
         breakStartTime = wentOnAsBreak ? entry.timestamp : null;
-        activeJobId = wentOnAsBreak ? null : (entry.jobId ?? null);
-        if (!wentOnAsBreak) resumeJobId = activeJobId;
+        activeJobId = entry.jobId ?? null;
+        resumeJobId = activeJobId;
         break;
       case 'break_start':
         if (status === 'working' || wentOnAsBreak) {

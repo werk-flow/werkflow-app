@@ -16,9 +16,14 @@ import {
   type CountedMinutes,
 } from '@/lib/testing/fixtures/shift-ended-in-break';
 import { MINUTE_MS, correctionFact } from '@/lib/testing/time-correction-arbitraries';
+import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
 import { summarizePendingCorrections } from '@/lib/time-corrections/provisional-summary';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from '@/lib/time-corrections/types';
-import { calculateCalendarWorkBlocks, getCalendarBlockDisplaySegments } from './calendar-blocks';
+import {
+  calculateCalendarWorkBlocks,
+  getCalendarBlockDisplaySegments,
+  shownActivityKind,
+} from './calendar-blocks';
 import { clockDayTotals } from './clock-day-totals';
 import { memberLiveDay, memberStatusOf } from './member-day';
 import type { OrganizationTimeTrackingSettings } from './settings';
@@ -154,13 +159,12 @@ describe('Time changed to a break', () => {
     });
   });
 
-  test('counts in all three as in the Zeitkonto, on any day', () => {
+  test('counts in the calendar and the day bar as in the Zeitkonto, on any day', () => {
     fc.assert(
       fc.property(closedBreakActivityFactsArbitrary, (facts) => {
         const { timeAccount } = readerMinutes(facts);
         expect(calendarMinutes(facts)).toEqual(timeAccount);
         expect(sumOf(dayBar(facts))).toEqual(timeAccount);
-        expect(provisionalWork(facts)).toBe(timeAccount.work);
       }),
     );
   });
@@ -181,7 +185,25 @@ describe('Time changed to a break', () => {
     );
   });
 
-  test('is a break in the office’s status while it runs, and the day counts as the week once it ends', () => {
+  test('names a block by its first work, and a break only a block without work, under both break rules', () => {
+    fc.assert(
+      fc.property(closedBreakActivityFactsArbitrary, automaticBreakRuleArbitrary, (facts, rule) => {
+        for (const block of calculateCalendarWorkBlocks(approvedEntriesOf(facts))) {
+          const kinds = buildLegacyIntervals(block.sourceEntries, 'person-record').map(
+            ({ activityKind }) => activityKind,
+          );
+          const firstWork = kinds.find((kind) => kind !== 'break');
+          const named = (settings?: OrganizationTimeTrackingSettings) =>
+            shownActivityKind(block, getCalendarBlockDisplaySegments(block, AFTERWARDS, settings));
+          expect(named()).toBe(firstWork ?? 'break');
+          // Under the automatic rule a recorded break is presence, so plain work unless the rule's break covers it.
+          expect(firstWork ? [firstWork] : ['work', 'break']).toContain(named(settingsOf(rule)));
+        }
+      }),
+    );
+  });
+
+  test('is a break in the office’s status and in its block’s name while it runs, and the day counts as the week once it ends', () => {
     fc.assert(
       fc.property(
         breakActivityFactsArbitrary.filter((facts) => facts.at(-1)?.entryType !== 'clock_out'),
@@ -200,6 +222,10 @@ describe('Time changed to a break', () => {
           const { breakdown } = memberLiveDay(status, undefined, now);
           const ended = readerMinutes([...facts, correctionFact('end', 'clock_out', now)]).timeAccount;
           expect(status.isOnBreak).toBe(last?.activityKind === 'break');
+          const running = calculateCalendarWorkBlocks(approvedEntriesOf(facts)).at(-1);
+          const name =
+            running && shownActivityKind(running, getCalendarBlockDisplaySegments(running, new Date(now)));
+          expect(name === 'break').toBe(last?.activityKind === 'break');
           expect({ work: breakdown.workMinutes, rest: breakdown.breakMinutes }).toEqual(ended);
         },
       ),

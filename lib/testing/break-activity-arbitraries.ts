@@ -25,43 +25,54 @@ export const breakActivity = {
   activityKind: 'break',
   activity: createActivitySelection('break'),
 } as const satisfies Partial<TimeCorrectionFact>;
+/** A fact that starts or continues travel, which is work under another name. */
+export const travelActivity = {
+  activityKind: 'travel',
+  activity: createActivitySelection('travel'),
+} as const satisfies Partial<TimeCorrectionFact>;
+const activityArbitrary = fc.constantFrom<Partial<TimeCorrectionFact>[]>(
+  breakActivity,
+  breakActivity,
+  travelActivity,
+  {},
+);
 
 const goesOnInBreak = (fact: TimeCorrectionFact | undefined): boolean =>
   fact?.activityKind === 'break' && (fact.entryType === 'clock_in' || fact.entryType === 'break_end');
 
 /**
  * Time of one day from 00:00 on, closed or still open, each fact that starts or continues time
- * carrying work or a break: days that start or end in such a break and several in a row included.
+ * carrying work, travel or a break: days that start or end in such a break and several in a row included.
  */
 function dayFactsArbitrary(openArbitrary: fc.Arbitrary<boolean>): fc.Arbitrary<TimeCorrectionFact[]> {
   return fc
     .tuple(
       pastDateArbitrary,
-      fc.array(fc.record({ pick: fc.nat(), minutes: activityMinutesArbitrary, onBreak: fc.boolean() }), {
-        minLength: 2,
-        maxLength: 9,
-      }),
+      fc.array(
+        fc.record({ pick: fc.nat(), minutes: activityMinutesArbitrary, activity: activityArbitrary }),
+        { minLength: 2, maxLength: 9 },
+      ),
       openArbitrary,
     )
     .map(([localDate, draws, open]) => {
       let instant = berlinMidnightMs(localDate);
       const facts: TimeCorrectionFact[] = [];
-      const add = (entryType: FactType, onBreak: boolean) =>
+      const add = (entryType: FactType, activity: Partial<TimeCorrectionFact>) =>
         facts.push(
           correctionFact(
             `fact-${facts.length}`,
             entryType,
             instant,
-            onBreak || entryType === 'break_start' ? breakActivity : {},
+            entryType === 'break_start' ? breakActivity : activity,
           ),
         );
-      for (const { pick, minutes, onBreak } of draws) {
+      for (const { pick, minutes, activity } of draws) {
         const last = facts.at(-1);
         const followers = goesOnInBreak(last) ? BREAK_FOLLOWERS : FOLLOWERS[last?.entryType ?? 'clock_out'];
-        add(followers[pick % followers.length] ?? 'clock_in', onBreak);
+        add(followers[pick % followers.length] ?? 'clock_in', activity);
         instant += minutes * MINUTE_MS;
       }
-      if (!open && facts.at(-1)?.entryType !== 'clock_out') add('clock_out', false);
+      if (!open && facts.at(-1)?.entryType !== 'clock_out') add('clock_out', {});
       return facts;
     });
 }

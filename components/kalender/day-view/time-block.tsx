@@ -170,11 +170,12 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
   const width = Math.max(DAY_MIN_ITEM_WIDTH, recordedWidth);
   const durationMinutes = segmentMinutes(segments, 'work');
   const breakMinutes = segmentMinutes(segments, 'break');
-  const isOnlyBreak = !block.isOpen && durationMinutes === 0 && breakMinutes > 0;
+  const activityKind = shownActivityKind(block, segments);
+  const isOnlyBreak = !block.isOpen && activityKind === 'break';
   // „08:00–10:00 Pause 2 Std.“ needs more room than a work figure.
   const compact = width < (isOnlyBreak ? 200 : 90);
   const duration = formatDuration(isOnlyBreak ? breakMinutes : durationMinutes);
-  const activityLabel = TIME_ACTIVITY_LABELS[shownActivityKind(block, segments)];
+  const activityLabel = TIME_ACTIVITY_LABELS[activityKind];
   // A short block has a readable hit area; the bottom rule retains its true time extent.
   const recordedEndMinutes = segments.reduce(
     (latest, segment) => Math.max(latest, segment.endMinutes),
