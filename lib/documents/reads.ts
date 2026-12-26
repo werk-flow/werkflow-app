@@ -6,9 +6,9 @@ import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import type { AuthorizedDocumentContext } from './access';
 import { fieldWorkDocumentFilter } from './field-access';
-import { documentRowsFromOrdinaryView, hydrateDocuments, type OrdinaryDocumentViewRow } from './hydration';
+import { hydrateDocuments } from './hydration';
 import { newestDocumentsFirst } from './ordering';
-import { toDocumentFolder, type DocumentFolder, type DocumentListResult } from './types';
+import { toDocumentFolder, type DocumentFolder, type DocumentListResult, type DocumentRow } from './types';
 
 // Server reads of the document actions. They take the context of a caller
 // whose access to the target the action has already checked.
@@ -68,10 +68,7 @@ export async function readLinkedDocuments(
   try {
     return {
       success: true,
-      documents: await hydrateDocuments(
-        context,
-        newestDocumentsFirst(documentRowsFromOrdinaryView(documents ?? [])),
-      ),
+      documents: await hydrateDocuments(context, newestDocumentsFirst(documents ?? [])),
     };
   } catch (error) {
     logError(`readLinkedDocuments: ${column} hydration failed`, error);
@@ -87,7 +84,7 @@ export async function readOrdinaryDocumentsInOrder(
   context: AuthorizedDocumentContext,
   documentIds: readonly string[],
   failureLabel: string,
-): Promise<OrdinaryDocumentViewRow[] | null> {
+): Promise<DocumentRow[] | null> {
   const documentsResult = await readInBatches(documentIds, (ids) =>
     context.admin
       .from('ordinary_documents')

@@ -3,6 +3,8 @@ import { mapTradeUnitCode, tradeUnitCodeTable, tradeUnitOf } from './trade-unit-
 
 test.each([
   ['PCE', 'piece'],
+  ['H87', 'piece'],
+  ['C62', 'piece'],
   ['MTR', 'meter'],
   ['KGM', 'kilogram'],
   ['LTR', 'liter'],
@@ -24,7 +26,8 @@ test.each(['DZN', 'GRM', 'HLT', 'TNE', 'MMT', 'CMT', 'CMK', 'CMQ', 'unknown', '_
 
 test('a mapped code counts in its unit under the unit list label', () => {
   expect(tradeUnitOf('MTR')).toEqual({ unit: 'meter', label: 'Meter' });
-  expect(tradeUnitOf('PCE')).toEqual({ unit: 'piece', label: 'Stück' });
+  for (const code of ['PCE', 'H87', 'C62'])
+    expect(tradeUnitOf(code)).toEqual({ unit: 'piece', label: 'Stück' });
 });
 
 test('an unmapped code keeps its German label and counts in no unit, never Stück', () => {
@@ -40,6 +43,8 @@ test('the table the database reads holds every named code and agrees with the ma
   expect(Object.keys(table).sort()).toEqual(
     [
       'PCE',
+      'H87',
+      'C62',
       'MTR',
       'KGM',
       'LTR',
