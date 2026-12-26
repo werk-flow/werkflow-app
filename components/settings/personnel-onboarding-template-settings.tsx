@@ -50,33 +50,23 @@ const FIRST_TEMPLATE: TemplateDraft = {
   blocksAccess: false,
 };
 
-type TemplateFieldErrors = {
-  name?: string | undefined;
-  itemTitle?: string | undefined;
-};
-
-function templateFieldErrors(name: string, itemTitle: string): TemplateFieldErrors {
-  return {
-    name: name.trim() ? undefined : 'Bitte gib einen Namen an.',
-    itemTitle: itemTitle.trim() ? undefined : 'Bitte gib den ersten Punkt an.',
-  };
-}
-
 /** Form state and publish submit of the dialog. A dismissed draft stays; its errors do not. */
 function useOnboardingTemplateForm(onOpenChange: (open: boolean) => void) {
   const { showBanner } = useBanner();
   const { draft, edit, saved } = useFormDraft<TemplateDraft>(() => FIRST_TEMPLATE);
   const { name, itemTitle, requirementType, required, blocksAccess } = draft;
   const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<TemplateFieldErrors>({});
+  const [attempted, setAttempted] = useState(false);
   const { run, isPending } = useServerAction(publishPersonnelOnboardingTemplate);
+  const errors = {
+    'template-name': name.trim() ? undefined : 'Bitte gib einen Namen an.',
+    'template-item-title': itemTitle.trim() ? undefined : 'Bitte gib den ersten Punkt an.',
+  };
 
   async function submit(): Promise<void> {
+    setAttempted(true);
     setError(null);
-    const errors = templateFieldErrors(name, itemTitle);
-    setFieldErrors(errors);
-    const templateErrors = { 'template-name': errors.name, 'template-item-title': errors.itemTitle };
-    if (focusFirstInvalidField(templateErrors)) return;
+    if (focusFirstInvalidField(errors)) return;
     const sent = draft;
     try {
       const result = await run({
@@ -104,7 +94,7 @@ function useOnboardingTemplateForm(onOpenChange: (open: boolean) => void) {
         );
         return;
       }
-      onOpenChange(false);
+      handleOpenChange(false);
       // The next template starts with this one's kind and flags; text typed while it was published stays.
       saved(sent, { ...sent, name: '', itemTitle: '' });
       showBanner({ variant: 'success', message: 'Onboardingvorlage wurde veröffentlicht.' });
@@ -115,7 +105,7 @@ function useOnboardingTemplateForm(onOpenChange: (open: boolean) => void) {
 
   function handleOpenChange(open: boolean): void {
     setError(null);
-    setFieldErrors({});
+    setAttempted(false);
     onOpenChange(open);
   }
 
@@ -137,7 +127,7 @@ function useOnboardingTemplateForm(onOpenChange: (open: boolean) => void) {
     blocksAccess,
     setBlocksAccess: (next: boolean) => edit({ blocksAccess: next }),
     error,
-    fieldErrors,
+    fieldErrors: attempted ? errors : null,
     isPending,
     submit,
   };
@@ -178,7 +168,13 @@ function OnboardingTemplateFields({ form }: { form: ReturnType<typeof useOnboard
   const { fieldErrors } = form;
   return (
     <>
-      <Field density="form" label="Name" htmlFor="template-name" required error={fieldErrors.name}>
+      <Field
+        density="form"
+        label="Name"
+        htmlFor="template-name"
+        required
+        error={fieldErrors?.['template-name']}
+      >
         <Input value={form.name} onChange={(event) => form.setName(event.target.value)} />
       </Field>
       <FormPair>
@@ -195,7 +191,7 @@ function OnboardingTemplateFields({ form }: { form: ReturnType<typeof useOnboard
           label="Erster Punkt"
           htmlFor="template-item-title"
           required
-          error={fieldErrors.itemTitle}
+          error={fieldErrors?.['template-item-title']}
         >
           <Input value={form.itemTitle} onChange={(event) => form.setItemTitle(event.target.value)} />
         </Field>

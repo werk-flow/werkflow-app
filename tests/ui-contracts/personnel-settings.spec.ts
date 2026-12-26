@@ -235,6 +235,7 @@ test('a template needs its name and first point, and the next one starts with it
   expect(await inputs(page)).toEqual([]);
 
   await name.fill('Neu im Kundendienst');
+  await expect(name).not.toHaveAccessibleDescription(/Bitte gib einen Namen an\./);
   await selectFromSearchable(page, dialog.getByRole('combobox', { name: 'Art des ersten Punkts' }), 'Team');
   await dialog.getByRole('checkbox', { name: 'Blockiert die Zugangsaktivierung' }).check();
   await item.fill('Team zuordnen');
