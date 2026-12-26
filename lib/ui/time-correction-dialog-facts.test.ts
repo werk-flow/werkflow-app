@@ -5,7 +5,10 @@ import {
   validateTimeCorrectionTimes,
 } from '@/components/zeiterfassung/time-correction-dialog-facts';
 import {
+  approved,
+  boundary,
   candidateFor,
+  effectiveEntries,
   liveShift,
   olderShift,
   refusalOf,
@@ -29,6 +32,7 @@ import {
 import {
   canChooseEntryCorrectionKind,
   correctionSource,
+  entryCorrectionTarget,
   entrySplitIntervals,
 } from '@/lib/time-corrections/entry-source';
 import {
@@ -159,6 +163,55 @@ test('a split with no interior minute asks for a valid split without extending t
   expect(validateTimeCorrectionTimes('split', start, times, end)).toEqual({
     splitAt: 'Die Trennzeit muss zwischen Beginn und Ende liegen.',
   });
+});
+
+test('a split asks for another time where a piece would be too short for a job to count it', () => {
+  const refused = { splitAt: 'Die Trennzeit muss zwischen Beginn und Ende liegen.' };
+  const split = (end: string, splitAt: string) => {
+    const start = '2026-10-14T06:00:15Z';
+    const times = { ...initialCorrectionTimes(start, end), splitAt };
+    return validateTimeCorrectionTimes('split', start, times, end);
+  };
+  expect(split('2026-10-14T06:01:45Z', '2026-10-14T08:01')).toEqual(refused);
+  expect(split('2026-10-14T10:00:00Z', '2026-10-14T08:01')).toEqual(refused);
+  expect(split('2026-10-14T10:00:00Z', '2026-10-14T08:02')).toEqual({});
+  expect(split('2026-10-14T10:00:00Z', '2026-10-14T11:59')).toEqual({});
+  expect(split('2026-10-14T09:59:45Z', '2026-10-14T11:59')).toEqual(refused);
+});
+
+// The corrected hour and the work after it share one recorded boundary, which stays the end of a break.
+test('the end of a break that a correction made work can be corrected, and so can the start after it', () => {
+  const at = (time: string) => Date.parse(`2026-09-08T${time}:00Z`);
+  const recorded = liveShift('shift', at('06:00'), [
+    { kind: 'work', until: at('10:00') },
+    { kind: 'break', until: at('11:00') },
+    { kind: 'work', until: at('12:00') },
+  ]);
+  const proposed = [boundary('break_start', at('10:00'), { activityKind: 'work' })];
+  const wasWork = candidateFor(recorded, { kind: 'reclassify', source: 'shift-1', proposed });
+  if (!wasWork) throw new Error('The first correction was refused');
+  const time = approved(recorded, wasWork);
+  const shown = effectiveEntries(time).filter(({ timestamp }) => Date.parse(timestamp) === at('11:00'));
+  expect(shown.map(({ entryType }) => entryType)).toEqual(['clock_out', 'clock_in']);
+  for (const row of shown) {
+    const changed = buildTimeCorrectionProposedFacts({
+      kind: 'edit',
+      entry: row,
+      baseEmployeeRecordId: 'person-record',
+      jobId: 'none',
+      activityKind: 'work',
+      ...initialCorrectionTimes(row.timestamp),
+      startAt: '2026-09-08T12:45',
+    }).map((fact) => ({ ...fact, userId: 'person', isManual: false }));
+    const source = entryCorrectionTarget(row)?.id ?? null;
+    const candidate = candidateFor(time, { kind: 'edit', source, proposed: changed });
+    if (!candidate) throw new Error(`The correction of the ${row.entryType} was refused`);
+    expect(refusalOf(time, candidate), row.entryType).toBeNull();
+    expect(
+      effectiveEntries(approved(time, candidate)).map(({ timestamp }) => timestamp.slice(11, 16)),
+      row.entryType,
+    ).toEqual(['06:00', '10:00', '10:00', '10:45', '10:45', '12:00']);
+  }
 });
 
 const range = { from: '2026-09-07T22:00:00Z', to: '2026-09-09T21:59:59.999Z' };
@@ -312,7 +365,7 @@ test('all four rows split the entire 23:00–01:00 segment and keep both hours a
     const bounds = intervals.get(row.id);
     if (!bounds) throw new Error('No split on ' + row.id);
     const proposed = splitFacts(bounds.start, bounds.end);
-    const merged = splitSource(before, { schemaVersion: 1, facts: proposed });
+    const merged = splitSource(before, { schemaVersion: 1, facts: proposed }, null, 'new');
     if (!merged.success) throw new Error('Server refused split: ' + merged.error);
     const after = splitCorrectionFactsAtMidnight(merged.snapshot.facts);
     expect(minutes(after)).toBe(minutes(before.facts));
@@ -330,7 +383,7 @@ test('a canonical pair clipped by either end of the read window cannot replace i
   expect(entrySplitIntervals(rows, { ...range, to: '2026-09-08T07:00Z' }).size).toBe(0);
 });
 
-test('the server refuses a split of a single legacy boundary or of a canonical activity next to a break', () => {
+test('a split is refused on a single legacy boundary and accepted beside a break, which keeps its boundary', () => {
   for (const legacy of [true, false]) {
     const session = legacy
       ? facts(['clock_in', 'clock_out'])
@@ -349,11 +402,19 @@ test('the server refuses a split of a single legacy boundary or of a canonical a
       const end = rows[offset + 1];
       if (!source || !start || !end) throw new Error('Missing source');
       const before = session.filter((_, i) => correctionSource(rows[i])?.id === source.id);
-      expect(
-        splitSource({ schemaVersion: 1, facts: before }, { schemaVersion: 1, facts: splitFacts(start, end) }),
-      ).toEqual({ success: false, error: 'calendar_incomplete_source' });
+      const proposed = { schemaVersion: 1 as const, facts: splitFacts(start, end) };
+      // Only the break holds where the work before it ends.
+      const endAtBreak = !legacy && offset === 0 ? end.timestamp : null;
+      const split = splitSource({ schemaVersion: 1, facts: before }, proposed, endAtBreak, 'new');
+      if (legacy) expect(split).toEqual({ success: false, error: 'calendar_incomplete_source' });
+      else {
+        if (!split.success) throw new Error('Server refused split: ' + split.error);
+        const kept = split.snapshot.facts.filter(({ factId }) => !factId.startsWith('new:'));
+        expect(kept).toEqual(before);
+        expect(split.snapshot.facts).toHaveLength(before.length + 2);
+      }
       const interval = entrySplitIntervals(rows, range).get(row.id) ?? null;
-      expect(canChooseEntryCorrectionKind(row, interval, true, 'split')).toBe(false);
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'split')).toBe(!legacy);
       expect(canChooseEntryCorrectionKind(row, interval, true, 'edit')).toBe(true);
     }
   }
@@ -466,7 +527,9 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
       for (const kind of ['edit', 'reclassify', 'reallocate'] as const) {
         expect(canChooseEntryCorrectionKind(row, interval, true, kind, history)).toBe(true);
       }
-      expect(canChooseEntryCorrectionKind(row, interval, true, 'split', history)).toBe(kinds === 'WW');
+      // Work with both ends in view, that no midnight hides; beside a break too.
+      const hasBothEnds = kinds === 'WW' || ['first work', 'middle work', 'last work'].includes(label);
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'split', history)).toBe(hasBothEnds);
       expect(canChooseEntryCorrectionKind(row, interval, true, 'reassign', history)).toBe(kinds === 'WW');
     }
   });

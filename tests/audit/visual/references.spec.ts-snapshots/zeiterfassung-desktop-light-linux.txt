@@ -43,7 +43,6 @@ Gesamtzeit
 Du bist nicht eingestempelt.
 Tagesziel:
 8 Std.
-Arbeitszeit
 (
 0
 % erreicht)
@@ -56,6 +55,8 @@ Pause
 Diese Woche (12.01.–18.01.)
 Soll: 40 Std.
 KW 3
+4
+h
 6
 h
 8

@@ -65,9 +65,19 @@ const UNSCOPED_FUNCTIONS: Readonly<Record<string, string>> = {
     'Global account lookup by email for the invite flow; returns no organization data.',
   create_organization_from_subscription:
     "Creates the organization the verified user's own paid Checkout reserved, with that user as its first admin.",
+  read_login_deletion_rule:
+    'Answers for the verified user alone whether their own login may go; the rule spans every organization of theirs.',
+  list_unfinished_login_deletions:
+    'The scheduled run has no caller; it lists only logins that their own person deleted, which belong to no organization.',
   consume_rate_limit: 'Counts attempts per keyed subject hash; the limits are global, not per organization.',
   receive_ids_basket:
     "Takes the organization, user and target from the one-time token's row; a shop's post names no organization.",
+  open_photo_case:
+    "Takes the organization and the case from the photo link's token row; its caller has no account.",
+  redeem_photo_case_code:
+    "Takes the organization and the case from the code's token row; its caller has no account.",
+  send_photo_case:
+    "Takes the organization and the case from the photo link's token row; its caller has no account.",
   transition_email_change:
     "Changes the verified user's own email-change state, which belongs to no organization.",
   withdraw_time_correction:

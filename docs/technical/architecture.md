@@ -106,12 +106,12 @@ netcup has no `/dev/kvm` and is no Mac, so it runs neither emulator. There, run 
 - **Permissions (Tier 2).** The job fails when the built app asks for an Android permission or holds an iOS usage description that `apps/mobile/e2e/permissions.ts` does not name with a reason, and when the list names one the app lost.
 - **Logs** are in `.agent-logs/mobile/<platform>/`, and in the job's evidence when it fails.
 
-CI runs both platforms once per landing, in the integration run, as the jobs `android` and `ios`. `Check` fails closed on them.
+The merge queue runs `android` in `ci.yml` when a change reaches the app. If the selected job fails, skips, or gives no result, `Check` fails.
 
-- **What selects them** (`lib/testing/selection/device-selection.ts`): the app, a workspace package it imports, a `bun.lock` change in its installed tree, and the jobs' own workflows, actions and scripts. `app/api/field-sync/**`, `lib/field-sync/**`, `lib/org/action-context.ts` and `supabase/migrations/**` do not select them, because the flows talk to the stand-in: what both sides promise lies in the contracts package.
-- **A phone failure never blocks a web release.** The full run leaves both jobs out. The nightly's `Phone app` job runs them on `main` instead and reaches its alert (`.github/workflows/mobile.yml`). Only that job saves the compiler caches a landing restores.
-- **A runner without a phone** (the stand-in and the mirror) fails a run that selects them. It never reports them passed.
-- To prove a change on a phone before it lands, push a temporary branch whose workflow calls `mobile.yml`, and delete the branch afterwards. While you diagnose, pass `platform: android` or `platform: ios`. For pictures of a passed run pass `keep_evidence: true`, never a second job that builds the app again. Run both phones once, on the finished head.
+- **What selects Android.** `lib/testing/selection/device-selection.ts` checks the app, workspace packages it imports, its installed dependencies in `bun.lock`, and the job's workflows, actions, and scripts. Changes to `app/api/field-sync/**`, `lib/field-sync/**`, `lib/org/action-context.ts`, or `supabase/migrations/**` alone skip Android. The flows use the stand-in server and the shared contracts.
+- **Every night on `main`**, `nightly.yml` calls `mobile.yml` for Android and iPhone. A failure triggers the nightly alert. Only the nightly saves the compiler caches. The web release waits for the full run, which skips both phones.
+- **Before merge**, a PR that changes a screen or anything specific to iPhone runs the iPhone job itself. A failure that the log proves to be the simulator's does not hold it. Push a temporary branch whose workflow calls `mobile.yml`. While you diagnose, pass `platform: android` or `platform: ios`. To keep screenshots without a second build, pass `keep_evidence: true`. Run once on the finished head, then delete the branch.
+- **Before the app reaches a customer's iPhone**, the iPhone job must pass on the exact commit you ship.
 
 ### Native changes
 

@@ -174,3 +174,23 @@ The owner decided on 25 December that the queue builds 6 entries at once instead
 ## Amendment 2026-12-26: No approval for integration cost
 
 The owner decided on 26 December to remove the cost gate (werk-flow/werkflow-planning#1274). This withdraws both amendments of 2026-12-03 on integration cost: Plan compares no selection with a limit, and a PR needs no `CI cost:` line and no `approved: ci cost` label. The approval was never refused, so it only made PRs wait. The gate also failed at random, because GitHub cannot always name the PR of a queue commit right after a merge, and PRs with nothing wrong left the queue. The weekly cost report, the selection of tests and the approvals for growing lists stay.
+
+## Amendment 2026-12-26: Deploy staging daily or by hand
+
+Rule 24 now sends every merge to DEV and builds staging only on dispatch, after DEV migrations. The scheduled nightly dispatches staging if `main` has moved since the last successful dispatch or none succeeded. This also amends "Vercel previews of PR branches". To try a merged change before the daily build, [deploy staging by hand](../technical/environments.md#vercel).
+
+## Amendment 2026-12-26: No fallback beside GitHub Actions
+
+The owner decided on 2026-12-26 to remove the fallback CI from `main` (werk-flow/werkflow-planning#1274), because no workflow reached it and changes to the live CI still had to edit it. Rule 6 now reads: GitHub Actions runs CI. The revisit trigger "GitHub Actions fails for the organization again" no longer names a switch: the owner decides then, and the tag `archive/ci-fallback-2026-12-26` holds the removed code and its guide. [Decision 0011](0011-ci-profiles.md#amendment-2026-12-26-the-fallback-is-withdrawn) has the details.
+
+Rule 10 named the ledger's reuse. On GitHub Actions a push reuses the merge queue's green run of the same commit (`lib/testing/ci/actions-reuse.ts`). The behavior is unchanged.
+
+## Amendment 2026-12-26: The order of the queue follows the benefit
+
+The owner expects the queue's order to follow what helps most, without a question each time (werk-flow/werkflow-planning#1274). This widens "A repair of main goes first" of 2026-12-25. A PR that meets the merge gate may go to the front when one of these holds:
+
+- Waiting costs money.
+- `main` or the queue is broken, and the PR repairs it.
+- It blocks a release or many other finished PRs.
+
+Being wanted sooner is no reason, because a jump restarts every running entry. The CI lead or the lead of werk-flow/werkflow-planning#1274 moves it, best right after a batch landed, and `scripts/ci/queue-text.ts --reason` posts the reason on the PR. Only the order changes: `Check`, the reviews and the queue's own tests stay the same.
