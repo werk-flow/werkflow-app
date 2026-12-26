@@ -101,7 +101,12 @@ test('a supplier row names the next deadline and the expected credit, and neithe
     '01.01.2027Skontofrist, fällig 17.01.2027',
     '1.487,50 €',
   ]);
-  await expect(rowOf(page, '2026-4410')).toContainText('5 Tage überfällig');
+  await expect(rowOf(page, '2026-4410').getByRole('cell')).toHaveText([
+    'Kältebedarf Sonnwald GmbH',
+    '2026-4410',
+    '23.12.20265 Tage überfällig',
+    '412,93 €',
+  ]);
   await expect(rowOf(page, 'GS-30098').getByRole('cell')).toHaveText([
     'Nordlicht Haustechnik-Großhandel GmbH',
     'GS-30098Gutschrift',
@@ -116,7 +121,7 @@ test('a supplier row names the next deadline and the expected credit, and neithe
   await expect(rowOf(page, 'NL-204377')).not.toHaveCSS('cursor', 'pointer');
   expect(await request(page)).toBeUndefined();
 
-  // An overdue rejected invoice counts from its due day, also while a Skonto day is known.
+  // A payment on a rejected invoice is due back, with no deadline.
   await change(page, {
     suppliers: await page.evaluate(() =>
       window.uiContractOpenItems.suppliers.slice(0, 1).map((item) => ({
@@ -124,15 +129,19 @@ test('a supplier row names the next deadline and the expected credit, and neithe
         supplierName: null,
         number: null,
         status: 'rejected',
-        deadline: '2027-01-02',
+        deadline: null,
+        daysOverdue: 0,
+        owedCents: 0,
+        openCents: 0,
+        creditCents: item.openCents,
       })),
     ),
   });
   await expect(rowOf(page, 'Ohne Nummer').getByRole('cell')).toHaveText([
     'Unbekannter Lieferant',
     'Ohne NummerAbgelehnt',
-    '23.12.20265 Tage überfällig',
-    '412,93 €',
+    'Guthaben',
+    '-412,93 €',
   ]);
   await expectNoAxeViolations(page, 'open items of suppliers', { include: 'main' });
 });
@@ -189,14 +198,19 @@ test('a figure, a filter and the search show at once, combine in the address and
   await commit(page);
   const search = page.getByRole('textbox', { name: 'Offene Posten durchsuchen' });
   await expect(search).toHaveAttribute('placeholder', 'Nummer, Kunde…');
-  await search.fill('petersen');
+  await search.fill('Familie ');
+  await expect.poll(() => request(page)).toBe('/ui-contracts?q=Familie+');
+  await commit(page);
+  await expect(page.getByRole('row')).toHaveCount(3);
+  await expect(search).toHaveValue('Familie ');
+  await search.pressSequentially('petersen');
   await figure(page, 'Kunden, überfällig').focus();
-  await expect.poll(() => request(page)).toBe('/ui-contracts?q=petersen');
+  await expect.poll(() => request(page)).toBe('/ui-contracts?q=Familie+petersen');
   await filter(page, 'Frist: Alle').click();
   await page.getByRole('dialog').getByRole('radio', { name: 'Überfällig' }).click();
   await page.keyboard.press('Escape');
-  await expect(search).toHaveValue('petersen');
-  expect(await request(page)).toBe('/ui-contracts?q=petersen&frist=ueberfaellig');
+  await expect(search).toHaveValue('Familie petersen');
+  expect(await request(page)).toBe('/ui-contracts?q=Familie+petersen&frist=ueberfaellig');
   await commit(page);
   await expect(page.getByRole('row')).toHaveCount(2);
   await expect(rowOf(page, 'RE-2026-0136')).toBeVisible();
@@ -238,10 +252,10 @@ test('an empty list says why it is empty and offers only what helps', async ({ p
   const none = { openCents: 0, overdueCents: 0, itemCount: 0, overdueCount: 0 };
   await change(page, { customers: [], suppliers: [], figures: { customer: none, supplier: none } });
   await expect(results).toContainText('Keine offenen Posten');
-  await expect(results).toContainText('Alle Rechnungen an Kunden sind bezahlt.');
+  await expect(results).toContainText('Bei Rechnungen an Kunden ist nichts mehr offen.');
   await expect(results.getByRole('button')).toHaveCount(0);
   await commit(page, '/ui-contracts?bei=lieferanten');
-  await expect(results).toContainText('Alle freigegebenen Rechnungen von Lieferanten sind bezahlt.');
+  await expect(results).toContainText('Bei freigegebenen Lieferantenrechnungen ist nichts mehr offen.');
 
   await commit(page, '/ui-contracts?frist=ueberfaellig');
   await expect(results).toContainText('Nichts überfällig');

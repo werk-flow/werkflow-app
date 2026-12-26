@@ -69,7 +69,7 @@ function emptyStateOf(
   change: OpenItemsChange,
 ): EmptyStateProps {
   const customer = page.side === 'customer';
-  if (query.search)
+  if (query.search.trim())
     return {
       title: 'Keine offenen Posten gefunden',
       reason: 'Zu Suche und Filtern passt kein offener Posten.',
@@ -100,8 +100,8 @@ function emptyStateOf(
   return {
     title: 'Keine offenen Posten',
     reason: customer
-      ? 'Alle Rechnungen an Kunden sind bezahlt.'
-      : 'Alle freigegebenen Rechnungen von Lieferanten sind bezahlt.',
+      ? 'Bei Rechnungen an Kunden ist nichts mehr offen.'
+      : 'Bei freigegebenen Lieferantenrechnungen ist nichts mehr offen.',
     done: true,
   };
 }

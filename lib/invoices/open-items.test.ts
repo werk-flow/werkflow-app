@@ -7,11 +7,11 @@ import { openItemListParams, openItemSummary, parseOpenItemListQuery } from './o
 const OPENS_WITH = { side: 'customer', overdueOnly: false, search: '', page: 1 } as const;
 
 test('the address keeps the side, the deadline, the search and the page, and an unknown value opens the customers', () => {
-  const query = { side: 'supplier', overdueOnly: true, search: 'GS-30098', page: 3 } as const;
+  const query = { side: 'supplier', overdueOnly: true, search: 'GS-30098 ', page: 3 } as const;
   const address = Object.fromEntries(
     Object.entries(openItemListParams(query)).map(([key, value]) => [key, String(value)]),
   );
-  expect(address).toEqual({ bei: 'lieferanten', frist: 'ueberfaellig', q: 'GS-30098', page: '3' });
+  expect(address).toEqual({ bei: 'lieferanten', frist: 'ueberfaellig', q: 'GS-30098 ', page: '3' });
   expect(parseOpenItemListQuery(address)).toEqual(query);
 
   expect(Object.values(openItemListParams(OPENS_WITH))).toEqual([null, null, null, null]);

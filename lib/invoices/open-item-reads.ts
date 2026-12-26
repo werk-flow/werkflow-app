@@ -70,7 +70,7 @@ export async function readOpenItemPage(
     p_organization_id: organizationId,
     p_side: query.side,
     p_overdue_only: query.overdueOnly,
-    p_search: query.search,
+    p_search: query.search.trim(),
     p_page: query.page,
     p_page_size: LIST_PAGE_SIZE,
   });

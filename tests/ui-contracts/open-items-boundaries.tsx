@@ -141,7 +141,10 @@ window.uiContractOpenItems = {
     }),
   ],
   suppliers: [
-    supplier('Kältebedarf Sonnwald GmbH', '2026-4410', '2026-12-23', 41293, { daysOverdue: 5 }),
+    supplier('Kältebedarf Sonnwald GmbH', '2026-4410', '2026-12-29', 41293, {
+      dueDate: '2026-12-23',
+      daysOverdue: 5,
+    }),
     supplier('Rohr & Ventil Kontor KG', '2026/11702', '2026-12-30', 214081, { dueDate: '2027-01-15' }),
     supplier('Nordlicht Haustechnik-Großhandel GmbH', 'NL-204377', '2026-12-31', 68400),
     supplier('Nordlicht Haustechnik-Großhandel GmbH', 'NL-204518', '2027-01-01', 148750, {
@@ -170,7 +173,7 @@ function pageOfWorld(query: OpenItemListQuery): OpenItemPage {
     [item.number, 'customerName' in item ? item.customerName : item.supplierName]
       .join(' ')
       .toLowerCase()
-      .includes(query.search.toLowerCase());
+      .includes(query.search.trim().toLowerCase());
   const answer = { page: query.page, hasAny };
   if (query.side === 'customer') {
     const items = customers.filter(matches);

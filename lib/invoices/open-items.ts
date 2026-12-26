@@ -71,7 +71,7 @@ export function parseOpenItemListQuery(
   return {
     side: params.bei === 'lieferanten' ? 'supplier' : 'customer',
     overdueOnly: params.frist === 'ueberfaellig',
-    search: (typeof search === 'string' ? search : '').trim().slice(0, 250),
+    search: typeof search === 'string' ? search.slice(0, 250) : '',
     page: parseListPage(typeof page === 'string' ? page : undefined),
   };
 }
