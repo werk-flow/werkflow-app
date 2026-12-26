@@ -5,7 +5,7 @@ import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import 'server-only';
-import { loadEntityOptions, loadOwnOwnerOption } from './options';
+import { loadOwnerOptions, loadOwnOwnerOption } from './options';
 import { knownWorkError } from './read-errors';
 import { parseWorkLifecycleSnapshot, type WorkLifecycleSnapshot, type WorkTargetType } from './types';
 
@@ -25,7 +25,7 @@ export async function readWorkLifecycleSnapshot(
       p_target_id: input.targetId,
     }),
     context.isManagerOrAbove
-      ? loadEntityOptions(context.orgId, context.userId)
+      ? loadOwnerOptions(context.orgId, context.userId)
       : loadOwnOwnerOption(context.orgId, context.userId),
     input.targetType === 'job'
       ? composeReadinessForTarget({

@@ -1,12 +1,9 @@
 /**
  * The dependency advisory check (`static:dependencies`, scripts/check-dependency-security.ts) asks
- * the registry which installed versions have published advisories. Until 2026-10-23 a change plan
- * ran it only when its inputs changed, so an advisory published later surfaced only on release.
- * Every automatic change plan now selects it and copies a pass only while that pass is under 24 hours
- * old, and the publication gate refuses a push whose newest report holds no such pass. A registry
- * failure stays a failed, unverified check: it never counts as a pass.
+ * the registry which installed versions have published advisories, so its answer ages without a change
+ * here. An automatic change plan that selects it copies a pass only while that pass is under 24 hours
+ * old. A registry failure stays a failed, unverified check: it never counts as a pass.
  */
-import { z } from 'zod';
 import type { GroupResult } from './group-evidence';
 
 export const ADVISORY_GROUP_ID = 'static:dependencies';
@@ -23,25 +20,4 @@ export function freshAdvisoryPass(reusable: GroupResult | undefined, now: Date):
   return reusable?.status === 'passed' && completedWithinMaxAge(reusable.completedAt, now)
     ? reusable
     : undefined;
-}
-
-/** The part of a verification report the gate reads for the advisory check. */
-export const advisoryReportSchema = z.object({
-  id: z.string(),
-  results: z.array(z.object({ groupId: z.string(), status: z.string(), completedAt: z.string() })),
-});
-
-/** Why the newest report cannot publish for want of a fresh advisory pass; undefined when it can. */
-export function advisoryFreshnessProblem(
-  report: z.infer<typeof advisoryReportSchema>,
-  now: Date,
-): string | undefined {
-  const result = report.results.find((candidate) => candidate.groupId === ADVISORY_GROUP_ID);
-  if (result?.status === 'passed' && completedWithinMaxAge(result.completedAt, now)) return undefined;
-  const found = !result
-    ? 'holds no result of it'
-    : result.status === 'passed'
-      ? `holds a pass from ${result.completedAt}`
-      : `holds a ${result.status} result: the advisories are unverified`;
-  return `A push needs a passing ${ADVISORY_GROUP_ID} check from the last 24 hours; verification report ${report.id} ${found}. Run: bun run test:verify (the plan runs the check when its pass is older).`;
 }

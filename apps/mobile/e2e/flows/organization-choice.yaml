@@ -1,5 +1,6 @@
 # A person in two organizations changes to the other one. Without signal the change does not happen and
-# the app says so. The choice outlives a restart, also one without signal.
+# the app says so. The choice outlives a restart, also one without signal, and so does the new organization's
+# day, which takes the place of the old one's.
 appId: ${APP_ID}
 name: Choose the organization
 tags:
@@ -11,6 +12,7 @@ tags:
     env:
       PERSON: zweibetriebe
 - runFlow: ../steps/signed-in.yaml
+- assertVisible: 3 Einsätze
 - tapOn: Mehr
 - tapOn: Profil
 - assertVisible: Toni Beispiel
@@ -30,12 +32,15 @@ tags:
     id: screen-profil
 - assertVisible: Bäder Muster
 - assertNotVisible: Haustechnik Muster
+- tapOn: Heute
+- assertVisible: Heute ist nichts für dich geplant.
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - stopApp
 - launchApp
 - extendedWaitUntil:
     visible: Gerade kein Netz
     timeout: 60000
+- assertVisible: Heute ist nichts für dich geplant.
 - tapOn: Mehr
 - tapOn: Profil
 - assertVisible: Toni Beispiel

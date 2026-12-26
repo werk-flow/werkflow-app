@@ -97,6 +97,7 @@ describe('customer relationship action schemas', () => {
       contactId: null,
       channel: 'phone',
       purpose: 'appointment_service',
+      attemptKey: '10000000-0000-4000-8000-000000000001',
     } as const;
     expect(communicationExceptionInputSchema.safeParse({ ...base, reason: '  ' }).success).toBe(false);
     expect(

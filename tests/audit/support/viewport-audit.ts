@@ -5,6 +5,7 @@ import { expect } from './fixtures';
 import { installShiftRecorder, shiftsAfterUsable } from './layout-shifts';
 import { expectNoSidewaysOverflow, expectPhoneMeasures } from './layout-measure';
 import { areaHeaderTitle, areaNavigation, areaSubpageHeading, dateTimeFieldGrid } from './layout-fixtures';
+import { pressKey } from '../../golden/support/steps/interaction';
 import { inventoryLocationCard, inventoryTab } from '../../golden/support/steps/inventory';
 import {
   requestCaptureButton,
@@ -44,15 +45,25 @@ export async function expectWarehouseCardsFit(page: Page, world: TestWorld, labe
   await expectNoSidewaysOverflow(page, `${label}, warehouse cards`);
 }
 
-export async function expectWideLayout(page: Page, route: string, world: TestWorld): Promise<void> {
-  await page.setViewportSize(WIDE_VIEWPORTS[0]);
+/**
+ * Opens a page and waits for its content. The "not found" page keeps the address and fits every width, so it must not
+ * stand in for the page.
+ */
+async function openAuditedPage(page: Page, route: string): Promise<void> {
   await page.goto(route);
   await expect(page).toHaveURL((url) => decodeURIComponent(url.pathname) === route);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const content = page.getByRole('main').locator('[data-page-body]');
   await expect(content).toBeVisible();
+  // Area/settings headings can arrive before their streamed content.
   await expect(content.locator('[data-slot="skeleton"]:visible')).toHaveCount(0);
   await expect(content).not.toHaveText('');
+  await expect(page.getByRole('heading', { level: 1, name: 'Seite nicht gefunden' })).toHaveCount(0);
+}
+
+export async function expectWideLayout(page: Page, route: string, world: TestWorld): Promise<void> {
+  await page.setViewportSize(WIDE_VIEWPORTS[0]);
+  await openAuditedPage(page, route);
   for (const viewport of WIDE_VIEWPORTS) {
     await page.setViewportSize(viewport);
     await expectNoSidewaysOverflow(page, `${route} at ${viewport.width} px`);
@@ -72,14 +83,7 @@ export async function expectPhoneLayout(
 ): Promise<void> {
   await page.setViewportSize(PHONE);
   await installShiftRecorder(page);
-  await page.goto(route);
-  await expect(page).toHaveURL((url) => decodeURIComponent(url.pathname) === route);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  const content = page.getByRole('main').locator('[data-page-body]');
-  await expect(content).toBeVisible();
-  // Area/settings headings can arrive before their streamed content.
-  await expect(content.locator('[data-slot="skeleton"]:visible')).toHaveCount(0);
-  await expect(content).not.toHaveText('');
+  await openAuditedPage(page, route);
   if (heading) await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
   await showAppFonts(page);
   await testInfo.attach('phone-layout', { body: await page.screenshot(), contentType: 'image/png' });
@@ -297,6 +301,25 @@ export async function expectAreaHeader(page: Page, route: string): Promise<void>
   expect(await header.evaluate((node, original) => node === original, headerNode)).toBe(true);
   expect(await navigation.evaluate((node, original) => node === original, navigationNode)).toBe(true);
   await expect(areaHeaderTitle(header, area)).toBeVisible();
+  if (!isTimeArea) return;
+
+  // The time rules are a form, not a list, in the same area: the pressed tab keeps the keyboard's place there and back.
+  for (const [next, content] of [
+    [
+      '/zeiterfassung/einstellungen',
+      page.getByRole('heading', { level: 2, name: 'Zeitregeln & Lohnexport' }),
+    ],
+    ['/zeiterfassung', page.getByRole('tablist', { name: 'Zeitansichten' })],
+  ] as const) {
+    const tab = navigation.locator(`a[href="${next}"]`);
+    await pressKey(page, 'Enter', { into: tab });
+    await expect(page).toHaveURL(new RegExp(`${next}$`));
+    await expect(tab).toHaveAttribute('aria-current', 'page');
+    await expect(content).toBeVisible();
+    await expect(tab).toBeFocused();
+    expect(await header.evaluate((node, original) => node === original, headerNode)).toBe(true);
+    expect(await navigation.evaluate((node, original) => node === original, navigationNode)).toBe(true);
+  }
 }
 
 export async function expectRequestControlsOnPhone(page: Page): Promise<void> {

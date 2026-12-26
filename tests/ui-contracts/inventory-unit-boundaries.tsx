@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import { StockAdjustmentDialog } from '@/components/inventar/inventory-stock-adjustment-dialog';
 import type { StockDialogState } from '@/components/inventar/inventory-form-state';
 import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
 import type { ArticleTermWrites } from '@/components/inventar/use-article-terms';
 import { itemToForm } from '@/components/inventar/inventory-form-state';
+import { InventoryContent } from '@/components/inventar/inventory-content';
 import { InventoryItemCardBody, InventoryItemCells } from '@/components/inventar/inventory-item-row-parts';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableRow } from '@/components/ui/table';
-import type { InventoryOverviewItem } from '@/lib/inventory/types';
+import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
+import type { InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 // An article saved before the unit list with a unit outside it, beside one
 // with a listed unit: the catalog card and row mark only the first, and its
@@ -17,6 +20,7 @@ declare global {
   interface Window {
     uiContractInventorySaves: string[];
     uiContractAdjustment: StockDialogState;
+    uiContractAnswerInventoryRead: (answer: 'loaded' | 'failed' | 'other-query-failed') => void;
   }
 }
 
@@ -148,4 +152,69 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
       />
     </main>
   );
+}
+
+type OfficeRead = { readKey: string; overview: InventoryOverview | null };
+
+/** The office's page, whose next refresh fails, succeeds again or answers for another query. */
+export function InventoryRefreshContractFixture(): React.JSX.Element {
+  const [read, setRead] = useState<OfficeRead | Promise<OfficeRead>>(() => ({
+    readKey: 'all',
+    overview: officeOverview(),
+  }));
+  // The dialog covers the page, so the spec answers the reads from outside it.
+  useEffect(() => {
+    let settle: ((read: OfficeRead) => void) | null = null;
+    window.uiContractAnswerInventoryRead = (answer) => {
+      const next = {
+        readKey: answer === 'other-query-failed' ? 'planned' : 'all',
+        overview: answer === 'loaded' ? officeOverview() : null,
+      };
+      if (settle) settle(next);
+      else setRead(next);
+      settle = null;
+    };
+    // As in Next, a refresh the page asked for stays open until its read answers.
+    const hold = () => setRead(new Promise((resolve) => (settle = resolve)));
+    window.addEventListener(ROUTE_REFRESH_EVENT, hold);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, hold);
+  }, []);
+  const { readKey, overview } = read instanceof Promise ? use(read) : read;
+  return (
+    <InventoryContent
+      readKey={readKey}
+      overview={overview}
+      history={null}
+      orders={null}
+      waitingBaskets={null}
+    />
+  );
+}
+
+function officeOverview(): InventoryOverview {
+  return {
+    page: {
+      query: inventoryPageQuerySchema.parse({}),
+      ids: [listedItem.id],
+      total: 1,
+      locationIds: [],
+      locationCounts: {},
+    },
+    categories: [],
+    locations: [],
+    suppliers: [],
+    items: [listedItem],
+    articleTerms: { status: 'loaded', priceDate: '2026-11-13', byItem: {} },
+    omdOffered: false,
+    summary: {
+      totalItems: 1,
+      stockedItems: 1,
+      plannedItems: 0,
+      shortfallItems: 0,
+      lowStockItems: 0,
+      outOfStockItems: 0,
+      plannedQuantity: 0,
+      totalOnHand: 4,
+    },
+  };
 }

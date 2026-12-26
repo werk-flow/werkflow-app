@@ -19,8 +19,8 @@ export function InvoiceDeliverySkeleton() {
       title="Versand"
       count={null}
       actions={[
-        { label: 'Als manuell versendet markieren', icon: Stamp, variant: 'outline', loading: true },
-        { label: 'Per E-Mail senden', icon: Mail, variant: 'outline', loading: true },
+        { label: 'Als manuell versendet markieren', icon: Stamp, outline: true, loading: true },
+        { label: 'Per E-Mail senden', icon: Mail, outline: true, loading: true },
       ]}
       state={{
         kind: 'ready',

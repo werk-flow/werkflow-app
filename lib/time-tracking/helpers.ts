@@ -4,8 +4,7 @@ import type { BreakSession, TimeEntry, TimeEntryStatus, WorkSession } from './ty
 import { formatDuration } from '@werkflow/copy/time-entries';
 import { DEFAULT_DAILY_TARGET_MINUTES } from '@/lib/personnel/targets';
 import { MANAGED_ROLES } from './types';
-import { getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
-import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
+import { getEffectiveTimeEntries, goesOnAsBreak } from '@werkflow/domain/time-entries';
 import { entryBusinessDate } from './closed-period-dates';
 import {
   canHolderApproveTarget,
@@ -33,97 +32,6 @@ interface RingSegment {
 export interface RingData {
   segments: RingSegment[];
   overtimeFraction: number; // 0-1, how full the outer overtime ring is
-}
-
-type ClockTimelineOptions = {
-  sameLocalDayOnly?: boolean;
-  includeOpenSegment?: boolean;
-};
-
-function pushTimelineSegment(
-  segments: ClockTimelineSegment[],
-  type: 'work' | 'break',
-  startMs: number,
-  endMs: number,
-) {
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
-    return;
-  }
-
-  segments.push({
-    type,
-    minutes: (endMs - startMs) / 60000,
-  });
-}
-
-export function buildClockTimelineSegments(
-  entries: TimeEntry[],
-  referenceDate = new Date(),
-  options?: ClockTimelineOptions,
-): ClockTimelineSegment[] {
-  const effectiveEntries = getEffectiveTimeEntries(entries, {
-    referenceDate,
-    sameLocalDayOnly: options?.sameLocalDayOnly ?? true,
-  });
-  const includeOpenSegment = options?.includeOpenSegment ?? false;
-
-  const segments: ClockTimelineSegment[] = [];
-  let activeType: 'work' | 'break' | null = null;
-  let activeStartMs: number | null = null;
-  let activeStartDate: Date | null = null;
-
-  for (const entry of effectiveEntries) {
-    const entryDate = new Date(entry.timestamp);
-    const entryMs = entryDate.getTime();
-
-    switch (entry.entryType) {
-      case 'clock_in':
-        if (activeType && activeStartMs !== null) {
-          pushTimelineSegment(segments, activeType, activeStartMs, entryMs);
-        }
-        activeType = 'work';
-        activeStartMs = entryMs;
-        activeStartDate = entryDate;
-        break;
-      case 'break_start':
-        if (activeType === 'work' && activeStartMs !== null) {
-          pushTimelineSegment(segments, 'work', activeStartMs, entryMs);
-          activeType = 'break';
-          activeStartMs = entryMs;
-          activeStartDate = entryDate;
-        }
-        break;
-      case 'break_end':
-        if (activeType === 'break' && activeStartMs !== null) {
-          pushTimelineSegment(segments, 'break', activeStartMs, entryMs);
-          activeType = 'work';
-          activeStartMs = entryMs;
-          activeStartDate = entryDate;
-        } else {
-          activeType = 'work';
-          activeStartMs = entryMs;
-          activeStartDate = entryDate;
-        }
-        break;
-      case 'clock_out':
-        if (activeType && activeStartMs !== null) {
-          pushTimelineSegment(segments, activeType, activeStartMs, entryMs);
-        }
-        activeType = null;
-        activeStartMs = null;
-        activeStartDate = null;
-        break;
-    }
-  }
-
-  if (includeOpenSegment && activeType && activeStartMs !== null && activeStartDate) {
-    const openSegmentEndMs = isSameLocalDay(activeStartDate, referenceDate)
-      ? referenceDate.getTime()
-      : getLocalDayEnd(activeStartDate).getTime();
-    pushTimelineSegment(segments, activeType, activeStartMs, openSegmentEndMs);
-  }
-
-  return segments;
 }
 
 /**
@@ -258,36 +166,33 @@ export function deriveCurrentClockState(entries: TimeEntry[], referenceDate = ne
   let breakStartTime: string | null = null;
   let activeJobId: string | null = null;
   let resumeJobId: string | null = null;
+  // The week closes a break that went on without a break start at the next entry, a break start included.
+  let wentOnAsBreak = false;
 
   for (const entry of todayEntries) {
     switch (entry.entryType) {
       case 'clock_in':
-        status = 'working';
-        clockInTime = entry.timestamp;
+      case 'break_end':
+        if (entry.entryType === 'clock_in') clockInTime = entry.timestamp;
+        else if (status === 'clocked_out') break;
+        wentOnAsBreak = goesOnAsBreak(entry);
+        status = wentOnAsBreak ? 'on_break' : 'working';
         statusStartedAt = entry.timestamp;
-        breakStartTime = null;
+        breakStartTime = wentOnAsBreak ? entry.timestamp : null;
         activeJobId = entry.jobId ?? null;
         resumeJobId = activeJobId;
         break;
       case 'break_start':
-        if (status === 'working') {
+        if (status === 'working' || wentOnAsBreak) {
+          wentOnAsBreak = false;
           status = 'on_break';
           statusStartedAt = entry.timestamp;
           breakStartTime = entry.timestamp;
-          resumeJobId = activeJobId;
           activeJobId = null;
         }
         break;
-      case 'break_end':
-        if (status !== 'clocked_out') {
-          status = 'working';
-          statusStartedAt = entry.timestamp;
-          breakStartTime = null;
-          activeJobId = entry.jobId ?? null;
-          resumeJobId = activeJobId;
-        }
-        break;
       case 'clock_out':
+        wentOnAsBreak = false;
         status = 'clocked_out';
         clockInTime = null;
         statusStartedAt = null;

@@ -1,4 +1,6 @@
-import { formatDayRange, formatLocalCalendarDay } from '@/lib/utils';
+import { formatDayRange, formatLocalCalendarDay, toLocalDateString } from '@/lib/utils';
+import { WEEKDAY_SHORT } from './board-layout';
+import { formatRefusalDate } from './messages';
 import { calendarAnchorDate, type CalendarNavigationView } from './navigation';
 
 /**
@@ -56,7 +58,10 @@ export function formatDateDisplay(
   compact = false,
 ): string {
   if (view === 'day') {
-    if (compact) return formatLocalCalendarDay(date, 'compactDate');
+    if (compact) {
+      const weekday = WEEKDAY_SHORT[(date.getDay() + 6) % 7];
+      return `${weekday} ${formatRefusalDate(toLocalDateString(date))} · KW ${getISOWeekNumber(date)}`;
+    }
     return `${DAY_NAMES[date.getDay()]}, ${date.getDate()}. ${
       MONTH_NAMES[date.getMonth()]
     } ${date.getFullYear()}`;
@@ -66,11 +71,12 @@ export function formatDateDisplay(
     const startOfWeek = getStartOfWeek(date);
     const endOfWeek = new Date(startOfWeek);
     endOfWeek.setDate(startOfWeek.getDate() + 7 * horizonWeeks - 1);
-    if (compact) return formatCompactCalendarRange(startOfWeek, endOfWeek);
+
     const firstWeek = getISOWeekNumber(startOfWeek);
     const lastWeek = getISOWeekNumber(endOfWeek);
     const kw = firstWeek === lastWeek ? `KW ${firstWeek}` : `KW ${firstWeek}–${lastWeek}`;
 
+    if (compact) return `${formatCompactCalendarRange(startOfWeek, endOfWeek)} · ${kw}`;
     const range = formatDayRange(
       { day: startOfWeek.getDate(), month: MONTH_NAMES[startOfWeek.getMonth()] ?? '' },
       { day: endOfWeek.getDate(), month: MONTH_NAMES[endOfWeek.getMonth()] ?? '' },
@@ -93,13 +99,14 @@ function getStartOfWeek(date: Date): Date {
   return d;
 }
 
-/** What „Heute" says on the desktop for the view. */
-export function todayButtonLabel(view: CalendarNavigationView, horizonWeeks: number): string {
-  return view === 'day'
-    ? 'Heute'
-    : view === 'week'
-      ? horizonWeeks > 1
-        ? 'Aktueller Zeitraum'
-        : 'Diese Woche'
-      : 'Dieser Monat';
+export function calendarStepLabel(view: CalendarNavigationView, weeks: number, direction: -1 | 1): string {
+  const back = direction === -1;
+  if (view === 'day') return back ? 'Vorheriger Tag' : 'Nächster Tag';
+  if (view === 'month') return back ? 'Vorheriger Monat' : 'Nächster Monat';
+  if (weeks === 1) return back ? 'Vorherige Woche' : 'Nächste Woche';
+  return `${weeks} Wochen ${back ? 'zurück' : 'weiter'}`;
+}
+
+export function calendarActionLabel(office: boolean): string {
+  return office ? 'Einsatz planen' : 'Zeit nachtragen';
 }

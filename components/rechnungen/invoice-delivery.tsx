@@ -134,7 +134,7 @@ export function InvoiceDeliverySection({
           {...(actions && {
             actions: [actions.manual, actions.preferred].map((step) => ({
               ...step,
-              variant: 'outline' as const,
+              outline: true as const,
             })),
           })}
           state={{

@@ -11,6 +11,7 @@ export function MetadataValueRow({
   compact,
   loading,
   isEditable,
+  preload,
   isPending,
   onStartEditing,
 }: {
@@ -18,6 +19,7 @@ export function MetadataValueRow({
   compact: boolean;
   loading: boolean;
   isEditable: boolean;
+  preload?: (() => void) | undefined;
   isPending?: boolean;
   onStartEditing?: () => void;
 }) {
@@ -46,7 +48,13 @@ export function MetadataValueRow({
         {!loading && canEdit && (
           <PlainButton
             type="button"
-            onClick={onStartEditing}
+            onPointerEnter={preload}
+            onPointerDown={preload}
+            onFocus={preload}
+            onClick={() => {
+              preload?.();
+              onStartEditing?.();
+            }}
             aria-label={`${field.label} bearbeiten`}
             disabled={isPending}
             className={

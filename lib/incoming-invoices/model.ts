@@ -84,7 +84,14 @@ export type InvoiceFinding =
   /** Stated in the document, but WerkFlow has no place for it yet. */
   | {
       kind: 'not_kept';
-      code: 'price_in_another_unit' | 'several_due_dates' | 'several_delivery_dates';
+      code:
+        | 'price_in_another_unit'
+        | 'several_due_dates'
+        | 'several_delivery_dates'
+        /** BT-114: the document asks for its total with this amount added. */
+        | 'rounding_amount'
+        /** The payment terms grant a discount for early payment; its rate and day are not read. */
+        | 'skonto_terms';
     };
 
 /**

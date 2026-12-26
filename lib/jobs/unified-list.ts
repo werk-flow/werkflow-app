@@ -1,11 +1,12 @@
 import { WORK_EXECUTION_LABELS, type WorkExecutionState } from '@/lib/work-lifecycle/types';
 import {
-  getEffectiveProjectStatusFromCounts,
   getJobDisplayTitle,
   getProjectDisplayTitle,
+  projectStatusByJobs,
   type Job,
   type ProjectWithDetails,
 } from './types';
+import { shownDays, type NextVisits } from './shown-date';
 
 // The Aufträge list model: standalone jobs and projects as one list, split
 // into active, parked and archived, searched, sorted and filtered.
@@ -49,7 +50,7 @@ function getJobUnifiedStatus(job: Pick<Job, 'status' | 'executionState'>): Unifi
 function getProjectUnifiedStatus(project: ProjectWithDetails): UnifiedStatus {
   if (project.statusOverride === 'geparkt') return 'parked';
   if (project.executionStateOverride) return project.executionStateOverride;
-  const effective = project.statusOverride ?? getEffectiveProjectStatusFromCounts(project);
+  const effective = project.statusOverride ?? projectStatusByJobs(project);
   switch (effective) {
     case 'nicht_begonnen':
       return 'not_started';
@@ -59,6 +60,8 @@ function getProjectUnifiedStatus(project: ProjectWithDetails): UnifiedStatus {
       return 'execution_complete';
     case 'geparkt':
       return 'parked';
+    case 'cancelled':
+      return 'cancelled';
     default:
       throw new Error(`Unexpected project status: ${String(effective)}`);
   }
@@ -205,18 +208,20 @@ export function matchesSearch(
 
 export type SortColumn = 'nr' | 'bezeichnung' | 'kunde' | 'status' | 'prioritaet' | 'datum';
 
+/** By one column; by date, a job stands where the day its row shows puts it. */
 export function sortUnifiedEntries(
   entries: UnifiedListEntry[],
   column: SortColumn,
   direction: 'asc' | 'desc',
   clientMap: Record<string, string>,
+  visits?: NextVisits,
 ): UnifiedListEntry[] {
   const sorted = [...entries];
   const dir = direction === 'asc' ? 1 : -1;
 
   sorted.sort((a, b) => {
-    const valA = getSortValue(a, column, clientMap);
-    const valB = getSortValue(b, column, clientMap);
+    const valA = getSortValue(a, column, clientMap, visits);
+    const valB = getSortValue(b, column, clientMap, visits);
 
     if (valA === valB) return 0;
     if (valA === null || valA === undefined) return 1;
@@ -240,6 +245,7 @@ const STATUS_SORT_ORDER: Record<string, number> = {
   in_bearbeitung: 1,
   fertig: 2,
   abgeschlossen: 2,
+  cancelled: 2,
   geparkt: 3,
 };
 
@@ -253,6 +259,7 @@ function getSortValue(
   entry: UnifiedListEntry,
   column: SortColumn,
   clientMap: Record<string, string>,
+  visits: NextVisits | undefined,
 ): string | number | null {
   if (entry.type === 'standalone-job') {
     const j = entry.job;
@@ -268,7 +275,7 @@ function getSortValue(
       case 'prioritaet':
         return PRIORITY_SORT_ORDER[j.priority] ?? 0;
       case 'datum':
-        return j.plannedDate ?? null;
+        return shownDays(j, visits)?.first ?? null;
     }
   }
   const p = entry.project;
@@ -280,7 +287,7 @@ function getSortValue(
     case 'kunde':
       return p.clientId ? (clientMap[p.clientId] ?? '') : '';
     case 'status': {
-      const eff = p.statusOverride ?? getEffectiveProjectStatusFromCounts(p);
+      const eff = p.statusOverride ?? projectStatusByJobs(p);
       return STATUS_SORT_ORDER[eff] ?? 0;
     }
     case 'prioritaet':

@@ -47,4 +47,10 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
       'handover.yaml',
     ],
   },
+  'E16-F04': {
+    does: 'Sees how many visits they have today, also without signal and after a restart',
+    platforms: BOTH,
+    screens: { '(heute)/index.tsx': 'screen-heute' },
+    flows: ['today-offline.yaml'],
+  },
 };

@@ -41,7 +41,7 @@ const snapshotOf = (side: Side, prefix: string): TimeCorrectionSnapshot => ({
 const requestArbitrary = fc.record({ before: sideArbitrary, proposed: sideArbitrary });
 type Drawn = { before: Side; proposed: Side };
 
-function pendingRequest(drawn: Drawn, index: number): Pick<TimeCorrectionRequest, 'revision'> {
+function pendingRequest(drawn: Drawn, index: number): Pick<TimeCorrectionRequest, 'kind' | 'revision'> {
   const revision: Revision = {
     revision: 1,
     reason: 'Vergessen',
@@ -50,7 +50,7 @@ function pendingRequest(drawn: Drawn, index: number): Pick<TimeCorrectionRequest
     createdBy: 'person',
     createdAt: '2026-11-22T10:00:00Z',
   };
-  return { revision };
+  return { kind: 'edit', revision };
 }
 
 /** The Berlin days open time touches, from its start's day to its last minute's. */
@@ -177,8 +177,8 @@ describe('„Vorgemerkte Zeit“', () => {
             return { start, end: cursor, minutes: draw.minutes, submission: draw.submission };
           });
           const factsOf = (time: { start: number; end: number }): PendingSubmissionFact[] => [
-            { entryType: 'clock_in', timestamp: new Date(time.start).toISOString() },
-            { entryType: 'clock_out', timestamp: new Date(time.end).toISOString() },
+            { entryType: 'clock_in', timestamp: new Date(time.start).toISOString(), activityKind: null },
+            { entryType: 'clock_out', timestamp: new Date(time.end).toISOString(), activityKind: null },
           ];
           const accepted = times.filter((time) => time.submission < 0);
           const submitted = times.filter((time) => time.submission >= 0);

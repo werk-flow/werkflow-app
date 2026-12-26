@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import ts from 'typescript';
 import { z } from 'zod';
 
@@ -208,6 +208,12 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'lib/conventions/read-error-visibility.test.ts',
     'EXISTING_CLIENT_VISIBILITY_BREACHES',
   ),
+  variable(
+    'failed reads answered as absence',
+    'lib/conventions/read-error-visibility.test.ts',
+    'FAILED_READS_ANSWERED_AS_ABSENCE',
+  ),
+  variable('reads without a body', 'lib/conventions/read-error-visibility.test.ts', 'BODYLESS_READS'),
   variable('reviewed unpaged reads', 'lib/conventions/unpaged-reads.test.ts', 'REVIEWED_UNPAGED_READS'),
   variable(
     'reviewed unpaged function reads',
@@ -548,6 +554,15 @@ function lossProblems(
   return [...base.keys()]
     .filter((key) => !current.has(key))
     .map((key) => `${list.id} (${list.file}) lost "${key}"`);
+}
+
+/** The merge base with main, the branch every pull request merges into: what the change adds to. */
+export function publicationBase(repositoryRoot: string): string {
+  return execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], {
+    cwd: repositoryRoot,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
 }
 
 /** A folder's JSON files as one JSON text: each one's content by its path. Null for a folder without any. */

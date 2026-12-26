@@ -45,7 +45,6 @@ import {
 } from './action-schemas';
 import { fileDocumentOriginal } from './filing';
 import {
-  documentRowsFromOrdinaryView,
   hydrateDocumentAuditEvents,
   hydrateDocumentsOrNull,
   hydrateDocumentVersions,
@@ -161,7 +160,7 @@ export async function getAttachableDocuments(
   }
 
   // One row beyond the page tells the dialog that a search can find more.
-  const rows = documentRowsFromOrdinaryView(data ?? []);
+  const rows = data ?? [];
   const documents = await hydrateDocumentsOrNull(
     auth.context,
     rows.slice(0, ATTACHABLE_DOCUMENT_PAGE_SIZE),

@@ -1,5 +1,5 @@
 import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
-import { DEPENDENCY_GATE_INPUTS } from '../publication/dependency-audit';
+import { changedDependencyInputs } from '../publication/dependency-audit';
 import { reportsOnBase } from './branch-changes';
 import type { ChangeTrigger } from './change-triggers';
 import { scopeEntryOwns, TEST_SCOPE_PREFIXES, type TestGroup } from './test-groups';
@@ -51,7 +51,8 @@ const ORCHESTRATION_INPUTS =
 
 /**
  * What a changed auth or dependency file selects in change mode besides the
- * critical journeys, which every row also selects. Every matching row applies.
+ * critical journeys, which every row also selects. Every matching row applies,
+ * whatever the group's `changeTrigger`.
  * Decision 0007, amendments 2026-10-01 and 2026-10-29.
  */
 export const CORE_SELECTION: readonly { name: string; pattern: RegExp; groups: readonly string[] }[] = [
@@ -62,10 +63,18 @@ export const CORE_SELECTION: readonly { name: string; pattern: RegExp; groups: r
     groups: ['audit:security:account'],
   },
   {
+    // What tests/audit/support/caller-identity-live.ts drives. #1402 changed the server client, its queue run
+    // did not select the group, and the nightly turned red.
+    name: 'Caller identity',
+    pattern:
+      /^(lib\/auth\/identity-errors\.ts$|lib\/supabase\/(server|session-guard|fetch-with-timeout|admin)\.ts$|lib\/security\/same-origin\.ts$|lib\/data\/(cached|read-request-cache)\.ts$|lib\/org\/(action|page)-context\.ts$|lib\/field-sync\/caller\.ts$)/,
+    groups: ['audit:security:caller-identity'],
+  },
+  {
     name: 'Dependencies or backend environment',
     // A patch under patches/ rewrites a dependency at install (package.json, patchedDependencies).
     pattern: /^(package\.json|bun\.lock|patches\/.+|<environment>)$/,
-    groups: ['audit:security:account'],
+    groups: ['audit:security:account', 'audit:security:caller-identity'],
   },
 ];
 
@@ -277,19 +286,11 @@ function selectGroups(
       else if (surfaceChanges.length)
         selections.set(group.id, { reason: 'Audited surface changed', changedFiles: surfaceChanges });
     } else if (group.id === ADVISORY_GROUP_ID) {
-      // Every change plan carries an advisory result; the plan reuses a pass under 24 hours old
-      // (lib/testing/evidence/advisory-freshness.ts), so a new advisory surfaces within a day.
-      const changedFiles = input.changedFiles.filter((file) =>
-        DEPENDENCY_GATE_INPUTS.some((dependency) => dependency === file),
-      );
-      selections.set(
-        group.id,
-        changedFiles.length
-          ? { reason: 'Dependency inputs changed', changedFiles }
-          : input.unresolvedGroupIds.includes(group.id)
-            ? { reason: 'Unresolved result', changedFiles: [] }
-            : { reason: 'Advisory check; a pass stays reusable for 24 hours', changedFiles: [] },
-      );
+      const changedFiles = changedDependencyInputs(input.changedFiles);
+      if (changedFiles.length)
+        selections.set(group.id, { reason: 'Dependency inputs changed', changedFiles });
+      else if (input.unresolvedGroupIds.includes(group.id))
+        selections.set(group.id, { reason: 'Unresolved result', changedFiles: [] });
     } else if (group.kind === 'static') {
       selections.set(group.id, { reason: 'Current policy check', changedFiles: [] });
     } else if (!isBrowser(group)) {

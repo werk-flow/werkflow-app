@@ -9,6 +9,10 @@ import { formatBerlin, formatBerlinTime } from '@/lib/utils';
 
 const OPEN_END = 'offen';
 
+/** Said for time that a correction changed, by a refusal and by the entry details that offer no edit. */
+export const CHANGES_BY_CORRECTION_ONLY =
+  'Für diese Zeit gibt es schon eine Zeitkorrektur. Weitere Änderungen gehen nur mit einer neuen Zeitkorrektur.';
+
 /** Codes whose sentence names nothing but the rule. */
 const RULE_SENTENCES = {
   clock_in_during_break:
@@ -22,6 +26,11 @@ const RULE_SENTENCES = {
   pair_start_while_working:
     'Ein manueller Arbeitsblock kann nur beginnen, wenn zu diesem Zeitpunkt keine laufende Arbeitszeit besteht.',
   break_start_not_before_end: 'Der Pausenbeginn muss vor dem Pausenende liegen.',
+  break_in_corrected_time: CHANGES_BY_CORRECTION_ONLY,
+  hidden_block_without_end:
+    'Einem früheren Arbeitsblock an diesem Tag fehlt das Ende. Trage es zuerst nach oder lösche den früheren Block. Danach kannst du diesen Block löschen.',
+  start_without_end_moved:
+    'Diesem Arbeitsblock fehlt das Ende. Du kannst seinen Beginn nur am selben Tag und vor der nächsten erfassten Zeit ändern. Für einen anderen Tag lösche den Block und trage die Zeit dort neu ein.',
   manual_entries_missing: 'Mindestens ein Eintrag ist erforderlich.',
   manual_timestamp_invalid: 'Ungültiges Datum oder Uhrzeit.',
   manual_entry_in_future: 'Manuelle Einträge können nicht in der Zukunft liegen.',
@@ -33,6 +42,8 @@ const RULE_SENTENCES = {
 
 /** Codes whose sentence names one instant (`at`, an ISO timestamp). */
 const INSTANT_SENTENCES = {
+  earlier_block_without_end: (at: string) =>
+    `Dem Arbeitsblock ab ${formatBerlinTime(at)} Uhr fehlt das Ende. Trage es zuerst nach oder lösche ihn. Danach kannst du diesen Block löschen.`,
   entry_minute_taken: (at: string) =>
     `Ein Eintrag existiert bereits um ${formatBerlinTime(at)}. Der früheste verfügbare Zeitpunkt ist eine Minute später.`,
   sequence_clock_in_while_open: (at: string) =>

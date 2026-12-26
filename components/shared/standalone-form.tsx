@@ -3,7 +3,8 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { FormPair } from '@/components/shared/form-layout';
 import { Section } from '@/components/shared/section';
 import { StandaloneTitle } from '@/components/shared/standalone-screen';
-import { ErrorText } from '@/components/ui/error-text';
+
+export { StandaloneActions } from '@/components/shared/standalone-actions';
 
 /** The route owns the native form, its POST method and validation mode. */
 export function StandaloneForm({
@@ -52,20 +53,5 @@ export function StandaloneFields({
         }}
       />
     </div>
-  );
-}
-
-export function StandaloneActions({ children, error }: { children: ReactNode; error?: string | null }) {
-  return (
-    <>
-      {error && (
-        <div data-pattern-region="feedback" className="mt-4">
-          <ErrorText>{error}</ErrorText>
-        </div>
-      )}
-      <div data-pattern-region="actions" className="mt-6 grid grid-cols-1">
-        {children}
-      </div>
-    </>
   );
 }

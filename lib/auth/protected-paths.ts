@@ -25,6 +25,7 @@ const PROTECTED_PREFIXES = [
   '/upgrade',
   '/kennzahlen',
   '/ki',
+  '/automationen',
 ];
 
 /** Whether the path lies in an authenticated area: what needs a session, and where a sign-in may return to. */

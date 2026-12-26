@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { cacheSignal } from 'react';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { toClientContact, toClientSite } from '@/lib/clients/relation-rows';
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
@@ -19,7 +18,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { JOB_ORDERS_EMBED, type JobOrderPresence } from '@/lib/orders/types';
 import { JOB_WORK_LEADS_EMBED, type WorkLeadHoldingRow } from '@/lib/projects/work-lead-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
-import { readJobAssignmentOfUser, readOrganizationJob } from './job-access-reads';
+import { establishJobAccess } from './job-access-reads';
 import { projectFieldJobDetails } from './field-work-pack';
 import {
   toClient,
@@ -295,8 +294,11 @@ async function loadJobDetails(
   }
   // The team read alone decides an employee's access, so an assignment removed
   // between two reads can never let the job through.
-  if (!isManagerOrAbove && !assignmentRowsResult.data.some((row) => row.user_id === userId)) {
-    return { success: false, error: 'not_authorized' };
+  if (!isManagerOrAbove) {
+    const ownAssignment = assignmentRowsResult.data.find((row) => row.user_id === userId);
+    if (!ownAssignment) return { success: false, error: 'not_authorized' };
+    // The field page's readers check the same two facts; a later GET or action reads them afresh.
+    establishJobAccess(orgId, userId, jobData, ownAssignment);
   }
   if (projectResult.error) {
     logReadFailure(`${input.operation}: project failed`, projectResult.error);
@@ -304,15 +306,10 @@ async function loadJobDetails(
   }
   const { data: projectData } = projectResult;
   const effectiveClientId = projectData ? projectData.client_id : jobData.client_id;
-  // Warm the work pack's own access checks only in the field page render. Its
-  // readers still check both answers. A later GET or action must read afresh.
-  const fieldPage = !isManagerOrAbove && cacheSignal();
   const [assignments, client, loadedRelations] = await Promise.all([
     readJobAssigneeProfiles(admin, assignmentRowsResult.data, input.operation),
     readJobClient(admin, orgId, effectiveClientId, input.operation),
     loadJobDetailRelations(admin, orgId, jobData),
-    fieldPage ? readOrganizationJob(orgId, jobData.id) : null,
-    fieldPage ? readJobAssignmentOfUser(orgId, jobData.id, userId) : null,
   ]);
   if (!assignments || client === undefined || !loadedRelations)
     return { success: false, error: 'load_failed' };

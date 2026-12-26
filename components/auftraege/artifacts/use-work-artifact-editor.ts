@@ -7,7 +7,7 @@ import { useClientRead } from '@/hooks/use-client-read';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
 import { readInBackground } from '@/lib/data/background-read-client';
-import { requiredWorkArtifactFields, workArtifactFieldIssues } from '@/lib/work-artifacts/field-rules';
+import { requiredWorkArtifactFields } from '@/lib/work-artifacts/field-rules';
 import type {
   RecordedVisitWindow,
   WorkArtifactDetail,
@@ -16,14 +16,18 @@ import type {
   WorkArtifactVisibility,
 } from '@/lib/work-artifacts/types';
 import {
-  contentForKind,
   contentFromDetail,
   EMPTY_CONTENT,
   localDateTime,
   type WorkArtifactContentDraft,
 } from './work-artifact-content';
 import type { RestoredDraft } from './use-device-drafts';
-import { WORK_ARTIFACT_CONTROL_IDS, workArtifactFieldErrors } from './work-artifact-field-errors';
+import {
+  WORK_ARTIFACT_CONTROL_IDS,
+  workArtifactDraftErrors,
+  type WorkArtifactDraft,
+  type WorkArtifactFieldErrors,
+} from './work-artifact-field-errors';
 
 type WorkArtifactEditorOptions = {
   artifactId: string | null;
@@ -99,7 +103,7 @@ export function useWorkArtifactEditor({
   }
 
   const handleMutationFailure = mutationFailureHandler({ detail, load, setError });
-  const fieldMarks = useWorkArtifactFieldMarks(kind, title, content);
+  const fieldMarks = useWorkArtifactFieldMarks({ kind, title, capturedAt, content });
 
   return {
     detail,
@@ -156,19 +160,12 @@ function initialContent(
 }
 
 /** The last save attempt and, from then on, the draft's broken rules at their fields as the user edits. */
-function useWorkArtifactFieldMarks(kind: WorkArtifactKind, title: string, content: WorkArtifactContentDraft) {
+function useWorkArtifactFieldMarks(draft: WorkArtifactDraft) {
   const [attemptedSave, setAttemptedSave] = useState<{ submit: boolean } | null>(null);
-  const fieldErrors = attemptedSave
-    ? workArtifactFieldErrors(
-        workArtifactFieldIssues({
-          kind,
-          title,
-          submit: attemptedSave.submit,
-          content: contentForKind(kind, content),
-        }),
-      )
+  const fieldErrors: WorkArtifactFieldErrors = attemptedSave
+    ? workArtifactDraftErrors(draft, attemptedSave.submit)
     : {};
-  const requiredFields = requiredWorkArtifactFields(kind);
+  const requiredFields: ReadonlySet<string> = requiredWorkArtifactFields(draft.kind);
   const fieldState: WorkArtifactFieldState = (field) => {
     const id = WORK_ARTIFACT_CONTROL_IDS[field];
     return { id, required: requiredFields.has(field), error: fieldErrors[id] };

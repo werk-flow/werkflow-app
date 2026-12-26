@@ -3,12 +3,17 @@ import { logReadErrors } from '@/lib/data/read-request-cache';
 import 'server-only';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import { getCanonicalTimeEntries } from '@/lib/time-tracking/canonical-entries';
-import { toTimeEntries } from '@/lib/time-tracking/types';
-import { loadApprovedCorrectionProjection } from './approved-projection';
-import { openFactOf } from './projection';
+import { correctionSource } from './entry-source';
+import { applyCorrectionFacts, openFactOf } from './projection';
+import { readRecordedTimeWindow, setsFutureTime } from './recorded-time';
+import { breakThatEnds } from './shift-end';
 import { correctionTimelineWindow, validateCorrectionTimeline } from './timeline-validation';
-import { isTimeCorrectionSnapshot, type TimeCorrectionSnapshot, type TimeCorrectionSource } from './types';
+import {
+  isTimeCorrectionSnapshot,
+  type TimeCorrectionFact,
+  type TimeCorrectionSnapshot,
+  type TimeCorrectionSource,
+} from './types';
 
 type TimelineCheck = ActionResult<{ revision: number }>;
 
@@ -49,12 +54,35 @@ export async function readCorrectionTimelineRevision(organizationId: string): Pr
   return { success: true, revision: revision.data?.revision ?? 0 };
 }
 
+/**
+ * Where the last activity of a source ends when a break beside it holds that end (`breakThatEnds`), with
+ * the corrections of that break approved so far. Null when the activity has an end of its own or runs.
+ * Refused when an approved correction replaced the source.
+ */
+export async function readEndAtBreak(
+  organizationId: string,
+  source: TimeCorrectionSource,
+  facts: readonly TimeCorrectionFact[],
+): Promise<ActionResult<{ end: string | null }>> {
+  const window = correctionTimelineWindow(facts);
+  if (!window) return { success: true, end: null };
+  const recorded = await readRecordedTimeWindow(createSupabaseAdminClient(), { organizationId, ...window });
+  if (!recorded) return { success: false, error: 'correction_timeline_unavailable' };
+  // A correction that gave their time to somebody else brings that person's entries along.
+  const entries = applyCorrectionFacts(recorded.entries, recorded.applications, organizationId).filter(
+    ({ status, userId }) => status === 'approved' && window.userIds.includes(userId),
+  );
+  const last = entries.findLast((entry) => correctionSource(entry)?.id === source.id);
+  // Another approved correction holds this time now.
+  if (!last) return { success: false, error: 'time_correction_stale_source' };
+  return { success: true, end: breakThatEnds(entries, last)?.timestamp ?? null };
+}
+
 export async function checkCorrectionTimeline(
   organizationId: string,
   candidates: readonly CorrectionCandidate[],
   expectedRevision?: number,
 ): Promise<TimelineCheck> {
-  const admin = createSupabaseAdminClient();
   const revision = await readCorrectionTimelineRevision(organizationId);
   if (!revision.success) return revision;
   if (expectedRevision !== undefined && expectedRevision !== revision.revision)
@@ -64,39 +92,22 @@ export async function checkCorrectionTimeline(
   // A correction that names no time cannot be checked, and no reader would find it.
   if (!window || candidates.some((candidate) => factsOf(candidate).length === 0))
     return { success: false, error: 'correction_timeline_conflict' };
+  if (candidates.some(({ before, proposed }) => setsFutureTime(before.facts, proposed.facts)))
+    return { success: false, error: 'future_timestamp' };
   const { affectedDays, from, to, userIds } = window;
-  const [legacy, canonical, applications] = await Promise.all([
-    // One user sits in exactly one batch, so each user's entries keep their timestamp order.
-    readInBatches(userIds, (batch) =>
-      readCompleteRows(
-        (offset, end) =>
-          admin
-            .from('time_entries')
-            .select('*')
-            .eq('organization_id', organizationId)
-            .in('user_id', [...batch])
-            .gte('timestamp', from)
-            .lte('timestamp', to)
-            .order('timestamp')
-            .order('created_at')
-            .order('id')
-            .range(offset, end),
-        LIST_ROW_CAP,
-      ),
-    ),
-    // Time that still runs is checked as if it ended now, so nothing is accepted that its end would break.
-    getCanonicalTimeEntries({ organizationId, userIds, from, to, endRunningAt: new Date() }),
-    // eslint-disable-next-line no-restricted-syntax -- the null is refused together with the two other reads on the next line
-    loadApprovedCorrectionProjection(admin, { organizationId, userIds, from, to }).catch(() => null),
-  ]);
-  if (legacy.error || !canonical.success || !applications)
-    return { success: false, error: 'correction_timeline_unavailable' };
+  const recorded = await readRecordedTimeWindow(createSupabaseAdminClient(), {
+    organizationId,
+    userIds,
+    from,
+    to,
+  });
+  if (!recorded) return { success: false, error: 'correction_timeline_unavailable' };
   const candidateId = (index: number) => `candidate-${index}`;
   const refusal = validateCorrectionTimeline({
     organizationId,
     affectedDays,
-    entries: [...toTimeEntries(legacy.data), ...canonical.entries],
-    applications,
+    entries: recorded.entries,
+    applications: recorded.applications,
     candidates: candidates.map((candidate, index) => ({
       applicationId: candidateId(index),
       requestId: candidateId(index),
@@ -104,9 +115,10 @@ export async function checkCorrectionTimeline(
       appliedBy: '',
       sourceFingerprint: '',
       snapshot: candidate.proposed,
+      before: candidate.before,
       sources: candidate.sources,
     })),
-    running: canonical.runningSegments,
+    running: recorded.running,
     correctedOpenTime: new Set(
       candidates.flatMap(({ before }, index) => (openFactOf(before.facts) ? [candidateId(index)] : [])),
     ),

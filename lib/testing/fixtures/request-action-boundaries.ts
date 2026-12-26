@@ -115,6 +115,7 @@ const world = installActionWorld(
   },
 );
 const actions = await import('@/lib/requests/actions');
+const { getOpenRequestsForClient } = await import('@/lib/requests/open-client-requests');
 
 // find_client_request_caller_matches as supabase/tests/request_caller_matches.sql
 // proves it, reduced to the name: a request outside the passed organization is
@@ -154,6 +155,7 @@ const everyAction = (requestId: string): Array<Promise<{ success: boolean; error
   actions.convertRequestToJob(requestId, { title: 'Auftrag', clientId }),
   actions.convertRequestToProject(requestId, { name: 'Projekt', clientId, projectNumber: 'P-1' }),
   actions.getNextRequestNumber(),
+  getOpenRequestsForClient(clientId),
 ];
 world.callerId = null;
 for (const result of await Promise.all(everyAction(openRequestId)))
@@ -177,6 +179,38 @@ const foreignResults = await Promise.all([
   actions.convertRequestToProject(foreignRequestId, { name: 'Projekt', clientId, projectNumber: 'P-1' }),
 ]);
 for (const result of foreignResults) assert.deepEqual(result, { success: false, error: 'request_not_found' });
+
+// The customer page lists only its own customer's open requests, and none through another organization's customer.
+for (const [id, client_id] of [
+  [openRequestId, clientId],
+  [closedRequestId, clientId],
+  [anonymousRequestId, secondClientId],
+  [foreignRequestId, foreignClientId],
+] as const)
+  Object.assign(requestById(id), { client_id });
+assert.deepEqual(await getOpenRequestsForClient(clientId), {
+  success: true,
+  requests: [
+    {
+      id: openRequestId,
+      requestNumber: 'AN-0001',
+      summary: 'Heizung fällt aus',
+      status: 'offen',
+      receivedAt: now,
+      callbackDueAt: null,
+      callbackOverdue: false,
+    },
+  ],
+});
+assert.deepEqual(await getOpenRequestsForClient(foreignClientId), {
+  success: false,
+  error: 'client_not_found',
+});
+world.failingTables.add('client_requests');
+assert.deepEqual(await getOpenRequestsForClient(clientId), { success: false, error: 'load_failed' });
+world.failingTables.clear();
+for (const id of [openRequestId, closedRequestId, anonymousRequestId, foreignRequestId])
+  Object.assign(requestById(id), { client_id: null });
 
 // The caller match lookup lists only customers of the caller's organization,
 // never the other organization's customer with the same name, and asks the
@@ -632,6 +666,7 @@ assert.equal(tableRows(world, 'clients').length, 8);
 const convertedProjectId = '90000000-0000-4000-8000-0000000000c1';
 const conversionKey = '61000000-0000-4000-8000-000000000003';
 world.rpcCalls.length = 0;
+world.revalidations.length = 0;
 world.rpc = ({ name, args }) => {
   if (name !== 'convert_client_request_to_project')
     return { data: null, error: { message: 'unexpected call' } };
@@ -686,11 +721,15 @@ assert.deepEqual(world.rpcCalls, [
     },
   },
 ]);
+// The page waits for the render each conversion brings, also when a retry only repeats the answer.
+assert.equal(world.revalidations.length, 1);
+world.revalidations.length = 0;
 const retriedConversion = { name: 'Heizungstausch', clientId: secondClientId, projectNumber: 'P-2026-002' };
 assert.deepEqual(
   await actions.convertRequestToProject(openRequestId, retriedConversion, conversionKey),
   converted,
 );
+assert.deepEqual(world.revalidations, [`/anfragen/${openRequestId}`]);
 for (const refused of [
   actions.convertRequestToProject(openRequestId, retriedConversion),
   actions.convertRequestToProject(openRequestId, retriedConversion, '61000000-0000-4000-8000-000000000009'),
@@ -702,6 +741,7 @@ for (const refused of [
 ])
   assert.deepEqual(await refused, { success: false, error: 'already_converted' });
 assert.equal(world.rpcCalls.length, 1);
+assert.equal(world.revalidations.length, 1);
 assert.deepEqual(await actions.updateClientRequest(openRequestId, { summary: 'Nachtrag' }), {
   success: false,
   error: 'request_not_editable',

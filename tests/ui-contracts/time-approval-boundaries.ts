@@ -8,9 +8,13 @@ import type {
   PendingSession,
   ReviewEntryResult,
   TimeEntry,
-  WorkSession,
 } from '@/lib/time-tracking/types';
-import type { saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
+import { calculateCalendarWorkBlocks, type CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
+import {
+  getDefaultTimeTrackingSettings,
+  type OrganizationTimeTrackingSettings,
+} from '@/lib/time-tracking/settings';
+import type { deleteEntry, saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
 import type { TimeCorrectionRequest, TimeCorrectionResult } from '@/lib/time-corrections/types';
 import { holdWrite } from './held-write-boundary';
 
@@ -59,6 +63,7 @@ const pendingSession: PendingSession = {
   lastName: 'Sommer',
   clockIn: sessionClockIn,
   clockOut: sessionClockOut,
+  breaks: [],
   entryIds: [sessionClockIn.id, sessionClockOut.id],
   date: '2026-10-01',
   createdAt,
@@ -116,7 +121,16 @@ const correctionRequest: TimeCorrectionRequest = {
 };
 
 /** The recorded instants of the work block the entry details dialog edits. */
-export type RecordedWorkBlock = Record<'clock_in' | 'break_start' | 'break_end' | 'clock_out', string> & {
+export type RecordedWorkBlock = {
+  clock_in: string;
+  /** Absent while the block runs. */
+  clock_out?: string;
+  break_start?: string;
+  break_end?: string;
+  /** The break ends on another job, so the block ends with it. */
+  jobAfterBreak?: string;
+  /** The organization deducts the automatic break instead of recorded ones. */
+  automaticBreak?: boolean;
   /** The version of its entries once somebody changed the block. */
   version?: string;
 };
@@ -127,6 +141,7 @@ const WORK_BLOCK_IDS = {
   break_end: '40000000-0000-4000-8000-000000000003',
   clock_out: '40000000-0000-4000-8000-000000000004',
 } as const;
+const WORK_ENTRY_TYPES = ['clock_in', 'break_start', 'break_end', 'clock_out'] as const;
 const WORK_BLOCK_TYPES: ReadonlyMap<string, string> = new Map(
   Object.entries(WORK_BLOCK_IDS).map(([entryType, id]) => [id, entryType]),
 );
@@ -221,23 +236,22 @@ export async function reviewTimeCorrectionContract(input: {
   };
 }
 
-/** The scripted work block as the calendar's session. */
-export function workBlockSession(block: RecordedWorkBlock): WorkSession & { sourceEntries: TimeEntry[] } {
-  const entry = (entryType: TimeEntry['entryType']) => ({
-    ...contractEntry(WORK_BLOCK_IDS[entryType], entryType, block[entryType], 'approved'),
-    updatedAt: block.version ?? createdAt,
+/** The scripted work block as the calendar builds it, with the organization's break rule. */
+export function calendarWorkBlock(recorded: RecordedWorkBlock): {
+  block: CalendarWorkBlock;
+  settings: OrganizationTimeTrackingSettings;
+} {
+  const entries = WORK_ENTRY_TYPES.flatMap((entryType) => {
+    const timestamp = recorded[entryType];
+    if (!timestamp) return [];
+    const entry = contractEntry(WORK_BLOCK_IDS[entryType], entryType, timestamp, 'approved');
+    const jobId = entryType === 'break_end' ? (recorded.jobAfterBreak ?? null) : null;
+    return [{ ...entry, jobId, updatedAt: recorded.version ?? createdAt }];
   });
-  const clockIn = entry('clock_in');
-  const clockOut = entry('clock_out');
-  return {
-    clockIn,
-    clockOut,
-    sourceEntries: [clockIn, entry('break_start'), entry('break_end'), clockOut],
-    durationMinutes: null,
-    jobId: null,
-    isOrphan: false,
-    pendingState: 'none',
-  };
+  const [block] = calculateCalendarWorkBlocks(entries);
+  if (!block) throw new Error('The recorded instants make no block.');
+  const settings = getDefaultTimeTrackingSettings(organizationId);
+  return { block, settings: recorded.automaticBreak ? { ...settings, breakMode: 'automatic' } : settings };
 }
 
 /** The dialog's save of the block: refused as the server does when a named entry has a later version. */
@@ -254,20 +268,10 @@ export async function saveEntryBlockContract(
   return { success: true };
 }
 
-/** A deletion the server turns into a change request for the office to approve. */
-export async function deleteEntryContract(
-  entryId: string,
-): Promise<{ success: true; request: ChangeRequest } | { success: false; error: string }> {
-  const refusal = await holdWrite('delete-entry', { entryId });
-  if (refusal) return { success: false, error: refusal };
-  return {
-    success: true,
-    request: {
-      ...changeRequest,
-      id: 'contract-delete-request',
-      entryId,
-      changeType: 'delete',
-      proposedTimestamp: null,
-    },
-  };
+/** The dialog's deletion of the block. */
+export async function deleteEntryBlockContract(
+  block: Parameters<typeof deleteEntry>[0],
+): ReturnType<typeof deleteEntry> {
+  const refusal = await holdWrite('delete-entry-block', block);
+  return refusal ? { success: false, error: refusal } : { success: true };
 }

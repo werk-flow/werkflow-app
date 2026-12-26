@@ -67,7 +67,7 @@ Sanierung Wohnanlage Uferweg
 Beschreibung
 Keine Beschreibung
 Status
-Nicht begonnen
+Nicht begonnen · automatisch
 Geplanter Beginn
 —
 Geplantes Ende

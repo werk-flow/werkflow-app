@@ -22,6 +22,8 @@ export type DatasetState<TData> = {
   /** Newest request generation that may still commit. */
   generation: number;
   read: DatasetRead;
+  /** A failed refresh locks the retained rows until a successful read replaces them. */
+  stale: boolean;
   /**
    * True from an optimistic local edit until a committed read replaces the
    * data. The server may have accepted the edit already; only the read
@@ -58,7 +60,7 @@ export function createDatasetState<TData>(
   data: TData,
   coverage: CalendarFetchRange | null = null,
 ): DatasetState<TData> {
-  return { data, coverage, generation: 0, read: { kind: 'idle' }, unconfirmed: false };
+  return { data, coverage, generation: 0, read: { kind: 'idle' }, stale: false, unconfirmed: false };
 }
 
 function reduceDataset<TData>(state: DatasetState<TData>, action: DatasetAction<TData>): DatasetState<TData> {
@@ -77,18 +79,17 @@ function reduceDataset<TData>(state: DatasetState<TData>, action: DatasetAction<
         coverage: action.range,
         generation: state.generation,
         read: { kind: 'idle' },
+        stale: false,
         unconfirmed: false,
       };
     case 'read-failed':
       if (action.generation !== state.generation) return state;
-      return { ...state, read: { kind: 'failed', range: action.range } };
+      return { ...state, read: { kind: 'failed', range: action.range }, stale: state.coverage !== null };
     case 'reads-invalidated':
       return {
         ...state,
         generation: Math.max(state.generation, action.generation),
-        // A mutation supersedes the last outcome: an in-flight response can no
-        // longer commit and a failure is no longer current, so the next read
-        // (the settlement's catch-up) decides the presentation.
+        // Cancellation retires the request. It says nothing about the retained rows.
         read: { kind: 'idle' },
       };
     case 'data-updated':
@@ -113,6 +114,7 @@ export function reduceCalendarRange<TData extends DatasetMap>(
         // Every in-flight response predates the new scope: move past it.
         generation: state.datasets[key].generation + 1,
         read: { kind: 'idle' },
+        stale: false,
         unconfirmed: false,
       };
     }
@@ -144,9 +146,8 @@ export function presentDataset(
 ): DatasetPresentation {
   const covered = state.coverage !== null && rangeCovers(state.coverage, needed);
   if (covered) {
-    if (state.read.kind === 'in-flight') return 'refreshing';
-    if (state.read.kind === 'failed') return 'stale';
-    return 'ready';
+    if (state.stale) return 'stale';
+    return state.read.kind === 'in-flight' ? 'refreshing' : 'ready';
   }
   if (state.read.kind === 'failed' && rangeCovers(state.read.range, needed)) {
     return 'unavailable';

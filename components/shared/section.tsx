@@ -42,12 +42,13 @@ type SectionAction = {
   /** The accessible name, where the label alone names several buttons on the page. It contains the label. */
   name?: string;
   /** Outlined where it stands above outlined row buttons; a quiet button otherwise. */
-  variant?: 'outline';
+  outline?: true;
 } & (
   | { href: string }
   | {
       onClick: () => void;
       pending?: boolean;
+      disabled?: boolean;
       /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
       focusKey?: string;
     }
@@ -56,7 +57,7 @@ type SectionAction = {
 
 /** One step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
-  const look = { variant: action.variant ?? 'ghost', size: 'sm' } as const;
+  const look = { variant: action.outline ? 'outline' : 'ghost', size: 'sm' } as const;
   const words = (
     <>
       <action.icon aria-hidden />
@@ -79,6 +80,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       aria-label={action.name}
       data-focus-key={action.focusKey}
       pending={action.pending ?? false}
+      disabled={action.disabled}
       onClick={action.onClick}
     >
       {words}
@@ -122,9 +124,14 @@ export function Section({ title, count, action, actions, note, density = 'regula
           data-pattern-region="heading"
           className={cn(!form && (density === 'regular' ? 'mb-2.5' : 'mb-1'))}
         >
-          {/* Where the action does not fit beside the title and the count, it takes a row of its own. */}
+          {/* Where the action does not fit beside the title and the count, it takes a row of its own. An outline
+              shows its edge, so it keeps a distance there. */}
           <div
-            className={cn('flex flex-wrap items-center gap-x-2.5', form && 'mb-3.5', actions && 'gap-y-2')}
+            className={cn(
+              'flex flex-wrap items-center gap-x-2.5',
+              (action?.outline || actions) && 'gap-y-2',
+              form && 'mb-3.5',
+            )}
           >
             <div className="flex min-w-0 items-baseline gap-2.5 wrap-anywhere">
               {/* The real heading, unseen: the placeholder is as wide and high as the title, wraps included. */}

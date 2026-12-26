@@ -1,6 +1,6 @@
-// Rule test: a plan and a push carry a dependency advisory pass under 24 hours old.
+// Rule test: a plan copies a dependency advisory pass only while it is under 24 hours old.
 import { expect, test } from 'bun:test';
-import { ADVISORY_GROUP_ID, advisoryFreshnessProblem, freshAdvisoryPass } from './advisory-freshness';
+import { ADVISORY_GROUP_ID, freshAdvisoryPass } from './advisory-freshness';
 import type { GroupResult } from './group-evidence';
 
 const now = new Date('2026-10-23T12:00:00.000Z');
@@ -26,23 +26,4 @@ test('probe: a plan copies an advisory pass under 24 hours old and asks the regi
   expect(freshAdvisoryPass(undefined, now)).toBeUndefined();
   expect(freshAdvisoryPass({ ...pass(hoursBefore(1)), status: 'failed' }, now)).toBeUndefined();
   expect(freshAdvisoryPass(pass(new Date(now.getTime() + 60_000).toISOString()), now)).toBeUndefined();
-});
-
-test('probe: the gate refuses a report without a passing advisory check under 24 hours old', () => {
-  const report = (results: { groupId: string; status: string; completedAt: string }[]) => ({
-    id: 'report-1',
-    results,
-  });
-  const result = (status: string, hours: number) => ({
-    groupId: ADVISORY_GROUP_ID,
-    status,
-    completedAt: hoursBefore(hours),
-  });
-  expect(advisoryFreshnessProblem(report([result('passed', 2)]), now)).toBeUndefined();
-  expect(advisoryFreshnessProblem(report([result('passed', 25)]), now)).toContain('holds a pass from');
-  expect(advisoryFreshnessProblem(report([result('failed', 1)]), now)).toContain('unverified');
-  expect(advisoryFreshnessProblem(report([]), now)).toContain('holds no result of it');
-  expect(
-    advisoryFreshnessProblem(report([{ ...result('passed', 1), groupId: 'static:docs' }]), now),
-  ).toContain('holds no result of it');
 });

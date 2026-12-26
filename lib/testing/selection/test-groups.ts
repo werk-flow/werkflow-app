@@ -158,6 +158,7 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
     'components/clock-fab.tsx',
     'components/clock-state-context.ts',
     'components/clock-state-provider.tsx',
+    'components/manual-entry-copy.ts',
     'components/manual-entry-dialog.tsx',
     'components/manual-entry-form-content.tsx',
     'components/time-activity-dialog.tsx',
@@ -319,15 +320,16 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['security:offline-shell', 'security/offline-shell.spec.ts', ['standalone', 'work']],
   ['security:offline-today', 'security/offline-today.spec.ts', ['standalone', 'work', 'planning']],
   ['security:offline-clock', 'security/offline-clock.spec.ts', ['standalone', 'time']],
+  ['security:phone-outbox', 'security/phone-outbox.spec.ts', ['time']],
   // No browser request reaches PostHog while a counted workflow step runs (usage statistics).
   ['security:usage-statistics', 'security/usage-statistics.spec.ts', ['time']],
   ['security:offline-drafts', 'security/offline-drafts.spec.ts', ['standalone', 'work', 'documents']],
   ['security:offer-prices', 'security/offer-prices.spec.ts', ['commercial', 'work', 'documents']],
-  // The no-signal visit end to end, and the office's refusals of a replay (decision record 0010).
+  // The no-signal visit end to end, the office's settlement of its conflict, and refusals of a replay (decision record 0010).
   [
     'security:offline-visit',
     'security/offline-visit.spec.ts',
-    ['standalone', 'work', 'time', 'documents', 'planning'],
+    ['standalone', 'work', 'time', 'documents', 'planning', 'attention'],
   ],
   // Problem reports: the screenshot redraw (problem-report-scrubbing.md), a redacted report, support's queue.
   ['problem-reports:redraw', 'problem-reports/screenshot-redraw.spec.ts', ['customers', 'work']],
@@ -366,12 +368,13 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'time_account_opening_correction.sql',
       'time_account_bulk_opening.sql',
       'payroll_mapping_confirmation.sql',
+      'earlier_employments.sql',
     ],
     ['time', 'personnel', 'work'],
   ],
   ['p1-24', ['p1_24_people_lifecycle.sql'], ['personnel', 'documents', 'time', 'work']],
   ['people', ['people_boundaries.sql', 'employment_target_signals.sql'], ['personnel', 'attention', 'time']],
-  ['join-requests', ['organization_join_requests.sql'], ['personnel', 'attention']],
+  ['join-requests', sql.JOIN_REQUEST_SQL_FILES, ['personnel', 'attention']],
   ['attention-read-writes', ['attention_read_writes.sql'], ['attention', 'personnel']],
   ['attention-pending-sets', ['attention_pending_sets.sql'], ['attention', 'planning', 'work']],
   ['visit-outcome', ['job_visit_outcome.sql'], ['work', 'attention', 'planning']],
@@ -391,6 +394,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     ['customers', 'work', 'service', 'commercial'],
   ],
   ['request-attach-to-work', ['request_attach_to_work.sql'], ['customers', 'work', 'service', 'documents']],
+  ['photo-cases', ['photo_cases.sql'], ['customers']],
   ['client-duplicates', ['client_duplicates.sql'], ['customers']],
   ['client-archive-history', ['client_archive_history.sql'], ['customers']],
   ['client-site-roles', ['client_site_roles.sql'], ['customers', 'service']],
@@ -434,6 +438,8 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'document_retention.sql',
       'document_origin.sql',
       'document_registration_after_deletion.sql',
+      'document_names.sql',
+      'document_names_concurrency.sql',
     ],
     ['documents', 'work'],
   ],
@@ -474,6 +480,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     'list-pagination',
     [
       'operational_list_pages.sql',
+      'project_state_in_lists.sql',
       'inventory_pagination.sql',
       'service_list_pages.sql',
       'maintenance_list_pages.sql',
@@ -607,7 +614,7 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
   return groups;
 }
 
-/** Static gates run in every plan; each runs its package script. */
+/** Static gates run in every plan, `dependencies` only with changed inputs; each runs its package script. */
 export function staticGates(): (TestGroup & { script: string })[] {
   const gate = (id: string, files: readonly string[], script: string): TestGroup & { script: string } => ({
     id: `static:${id}`,

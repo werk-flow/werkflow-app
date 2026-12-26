@@ -35,6 +35,7 @@ import { useClock } from './surface/use-now-tick';
 import { checkOccurrenceMovable, checkParkable } from '@/lib/calendar/refusal-checks';
 import { PLANNING_OCCURRENCE_STATUS_LABELS } from '@/lib/planning/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { lazyParkingContextDialog } from './parking-context-dialog-lazy';
 import { PlanningOccurrenceEditDialog } from './planning-occurrence-edit-dialog';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
 import { moveSuccessMessage } from './board/board-surface-drop';
@@ -198,7 +199,13 @@ function CardPopoverActions({
         </Button>
       )}
       {parkable && (
-        <Button variant="outline" size="sm" onClick={onPark}>
+        <Button
+          variant="outline"
+          size="sm"
+          onPointerEnter={lazyParkingContextDialog.preload}
+          onFocus={lazyParkingContextDialog.preload}
+          onClick={onPark}
+        >
           <ParkingSquare className="mr-2 size-3.5" aria-hidden="true" />
           Parken
         </Button>
@@ -287,16 +294,42 @@ function CardPopover({
             onOpenDetails={(url) => openDetails(url, onClose, router)}
           />
         )}
-        {job.occurrenceId && (
-          <PlanningOccurrenceEditDialog
-            job={job}
-            open={editOpen}
-            onOpenChange={setEditOpen}
-            onSuccess={close}
-          />
-        )}
+        <CardEditDialog
+          job={job}
+          mutations={mutations}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          onClose={close}
+        />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The visit's edit form. Closed after a refusal because the visit had changed, it closes the old card and reads the plan. */
+function CardEditDialog({
+  job,
+  mutations,
+  open,
+  onOpenChange,
+  onClose,
+}: Pick<JobEventPopoverProps, 'mutations' | 'onClose'> & {
+  job: CalendarJob;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}): React.JSX.Element | null {
+  if (!job.occurrenceId) return null;
+  return (
+    <PlanningOccurrenceEditDialog
+      job={job}
+      open={open}
+      onOpenChange={onOpenChange}
+      onSuccess={onClose}
+      onOutdated={() => {
+        onClose();
+        mutations?.refresh();
+      }}
+    />
   );
 }
 

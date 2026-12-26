@@ -2,6 +2,13 @@ import 'server-only';
 
 import type { ActionFailure } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
+import {
+  EMPLOYMENT_COLUMNS,
+  employmentDatesBetween,
+  type EmploymentInterval,
+  employmentOf,
+  isEmployedBetween,
+} from '@/lib/personnel/employment';
 import { accessEndDatesByRecord, type AvailabilityRecord } from '@/lib/planning/availability';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';
@@ -18,13 +25,13 @@ export function boardLoadFailed(read: string, code: string | null | undefined): 
 }
 
 export type BoardRecord = Pick<Tables<'employee_records'>, 'user_id' | 'first_name' | 'last_name'> &
-  AvailabilityRecord;
+  AvailabilityRecord & { employment: EmploymentInterval };
 export type BoardTeam = { id: string; name: string };
 
 type ProfileName = Pick<Tables<'profiles'>, 'first_name' | 'last_name'>;
 
 /** A person's board name: the profile's name for a login, the record's otherwise. */
-export function boardDisplayName(record: BoardRecord, profile: ProfileName | undefined): string {
+export function boardDisplayName(record: ProfileName, profile: ProfileName | undefined): string {
   return (
     [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
     [record.first_name, record.last_name].filter(Boolean).join(' ') ||
@@ -34,13 +41,15 @@ export function boardDisplayName(record: BoardRecord, profile: ProfileName | und
 
 // The record columns every board person carries, with the access lifecycle that ends app access.
 const BOARD_RECORD_SELECT =
-  'id, user_id, first_name, last_name, entry_date, exit_date, personnel_access_lifecycles!personnel_access_lifecycles_employee_org_fkey(state, state_effective_at, scheduled_state, scheduled_for)';
+  `id, user_id, first_name, last_name, ${EMPLOYMENT_COLUMNS}, personnel_access_lifecycles!personnel_access_lifecycles_employee_org_fkey(state, state_effective_at, scheduled_state, scheduled_for)` as const;
 
 /**
- * The board's rows: employee records employed inside the window; an employee gets their own
- * record only. Read in pages: one response holds at most 1,000 records.
+ * The board's rows: employee records employed inside the window, with the entry and exit date of
+ * the employment in it; an employee gets their own record only. Someone whose current employment
+ * starts after the window is read too, because an earlier one may lie in it. Read in pages: one
+ * response holds at most 1,000 records.
  */
-export function loadBoardRecords(input: {
+export async function loadBoardRecords(input: {
   admin: AdminClient;
   orgId: string;
   userId: string;
@@ -48,18 +57,26 @@ export function loadBoardRecords(input: {
   dates: { from: string; to: string };
 }): Promise<{ data: BoardRecord[]; error: { message: string; code: string } | null }> {
   const { admin, dates } = input;
-  return readCompleteRows((from, to) => {
+  const { data, error } = await readCompleteRows((from, to) => {
     const recordsQuery = admin
       .from('employee_records')
       .select(BOARD_RECORD_SELECT)
       .eq('organization_id', input.orgId)
       .or(`exit_date.is.null,exit_date.gte.${dates.from}`)
-      .or(`entry_date.is.null,entry_date.lte.${dates.to}`)
       .order('last_name')
       .order('first_name')
       .order('id');
     return (input.isManagerOrAbove ? recordsQuery : recordsQuery.eq('user_id', input.userId)).range(from, to);
   }, LIST_ROW_CAP);
+  return {
+    data: data.flatMap((record) => {
+      const employment = employmentOf(record);
+      if (!isEmployedBetween(employment, dates.from, dates.to)) return [];
+      const { entryDate, exitDate } = employmentDatesBetween(employment, dates.from, dates.to);
+      return [{ ...record, entry_date: entryDate, exit_date: exitDate, employment }];
+    }),
+    error,
+  };
 }
 
 /** The team memberships valid on the window's first day, newest first, for `loadTeamByRecord`. */

@@ -1,13 +1,17 @@
 import { formatRefusalDate } from '@/lib/calendar/messages';
-import { shiftedBlockUpdates } from '@/lib/calendar/day-layout';
 import type { CalendarDragPayload, CalendarDragTarget } from '../drag-engine/payload';
 import { sessionSourceEntries } from '../day-view/day-surface-drop';
-import { dayDelta } from './month-surface-rules';
+import { monthBlockUpdates } from './month-surface-rules';
+import type { CalendarMutations } from '../mutations/use-calendar-mutations';
 import type { MonthSurfaceInput } from './use-month-surface';
+
+type MonthDropInput = Pick<MonthSurfaceInput, 'parkingContexts' | 'onPark' | 'onParkedContextMissing'> & {
+  mutations: Pick<CalendarMutations, 'moveJob' | 'unparkJob' | 'moveTimeBlock'>;
+};
 
 /** A drop on the month, routed to the mutation owner: it changes the date only, the person stays. */
 export function applyMonthDrop(
-  input: MonthSurfaceInput,
+  input: MonthDropInput,
   target: CalendarDragTarget,
   payload: CalendarDragPayload,
 ): void {
@@ -45,15 +49,11 @@ export function applyMonthDrop(
   }
   if (payload.kind === 'timeBlock') {
     const { session } = payload;
-    if (!session.clockIn || target.date === payload.sourceDate) return;
-    const sourceEntries = sessionSourceEntries(session, session.clockIn);
+    const updates = monthBlockUpdates(payload, target.date);
+    if (!session.clockIn || updates.length === 0) return;
     void mutations.moveTimeBlock({
-      sourceEntries,
-      updates: shiftedBlockUpdates(
-        sourceEntries,
-        dayDelta(payload.sourceDate, target.date) * 86_400_000,
-        payload.sourceUserId,
-      ),
+      sourceEntries: sessionSourceEntries(session, session.clockIn),
+      updates,
     });
   }
 }

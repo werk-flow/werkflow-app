@@ -21,6 +21,9 @@ import { assertRefused } from './operations-boundary-refusals';
 const ownJob = '95300000-0000-4000-8000-000000000201';
 const foreignJob = '95300000-0000-4000-8000-000000000209';
 const malformedJob = '95300000-0000-4000-8000-000000000202';
+const foreignCustomerJob = '95300000-0000-4000-8000-000000000203';
+const ownCustomer = '95300000-0000-4000-8000-000000000021';
+const foreignCustomer = '95300000-0000-4000-8000-000000000029';
 const orderLine = '95300000-0000-4000-8000-000000000301';
 const changeLine = '95300000-0000-4000-8000-000000000302';
 /** A change line of a Nachtrag disputed since: the review no longer lists it. */
@@ -32,7 +35,7 @@ const pipeItem = '95300000-0000-4000-8000-000000000701';
 
 const world = installActionWorld({
   jobs: [
-    // job_project: the embed of the header read, which the in-memory database does not resolve.
+    // job_project and client: the embeds of the header read, which the in-memory database does not resolve.
     {
       id: ownJob,
       organization_id: ORGANIZATION_A,
@@ -40,6 +43,17 @@ const world = installActionWorld({
       job_number: 'AUF-1',
       title: 'Heizung',
       job_project: null,
+      client: { id: ownCustomer, name: 'Max Mustermann', organization_id: ORGANIZATION_A },
+    },
+    // A row that points at another organization's customer.
+    {
+      id: foreignCustomerJob,
+      organization_id: ORGANIZATION_A,
+      project_id: null,
+      job_number: 'AUF-3',
+      title: 'Bad',
+      job_project: null,
+      client: { id: foreignCustomer, name: 'Fremder Kunde', organization_id: ORGANIZATION_B },
     },
     {
       id: foreignJob,
@@ -48,6 +62,7 @@ const world = installActionWorld({
       job_number: 'AUF-9',
       title: 'Fremd',
       job_project: null,
+      client: null,
     },
     // A row the header schema refuses: a number where the title belongs.
     {
@@ -57,6 +72,7 @@ const world = installActionWorld({
       job_number: 'AUF-2',
       title: 42,
       job_project: null,
+      client: null,
     },
   ],
   projects: [],
@@ -228,7 +244,10 @@ world.rpc = ({ name, args }) => {
       : { data: [], error: null };
   if (name === 'get_offer_price_condition') return { data: { condition: null }, error: null };
   if (name === 'get_billing_review') {
-    if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
+    if (
+      args.p_organization_id !== ORGANIZATION_A ||
+      (args.p_work_id !== ownJob && args.p_work_id !== foreignCustomerJob)
+    )
       return {
         data: {
           projectOrdered: false,
@@ -444,6 +463,14 @@ for (const role of ['admin', 'buero'] as const) {
   // 2,5 m at 8 € per meter.
   const review = await readBillingReview(own, { material: false, time: false });
   assert.ok(review.success);
+  // The page names the work's own customer, never another organization's.
+  assert.deepEqual(review.review.work.customer, { id: ownCustomer, name: 'Max Mustermann' });
+  const foreignCustomerReview = await readBillingReview(
+    { targetType: 'job', targetId: foreignCustomerJob },
+    { material: false, time: false },
+  );
+  assert.ok(foreignCustomerReview.success);
+  assert.equal(foreignCustomerReview.review.work.customer, null);
   assert.deepEqual(
     review.review.steps[0]?.positions.map(({ costCents, costBasis }) => ({ costCents, costBasis })),
     [
