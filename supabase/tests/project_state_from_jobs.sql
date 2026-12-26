@@ -399,6 +399,7 @@ $$;
 do $$
 declare
   v_org constant uuid := '12550000-0000-4000-8000-000000000010';
+  v_admin constant uuid := '12550000-0000-4000-8000-000000000001';
   v_foreign_org constant uuid := '12550000-0000-4000-8000-000000000011';
   v_outsider constant uuid := '12550000-0000-4000-8000-000000000002';
   v_foreign_supplier constant uuid := '12550000-0000-4000-8000-000000000061';
@@ -428,6 +429,10 @@ begin
     'select pg_temp.apply_template(%L, %L, %L, %L, null)', v_foreign_org, v_outsider,
     pg_temp.make_template(v_foreign_org, v_outsider, 'job'), v_job)),
     'work_template_target_complete_or_missing');
+  perform pg_temp.expect('outsider template', pg_temp.refusal(format(
+    'select pg_temp.apply_template(%L, %L, %L, null, %L)', v_org, v_outsider,
+    pg_temp.make_template(v_org, v_admin, 'project'), v_project)),
+    'work_template_not_authorized');
   if exists (select 1 from public.job_instruction_items where project_id = v_project or job_id = v_job)
   then raise exception 'a foreign template reached the work'; end if;
   if exists (select 1 from public.projects where id = v_project
