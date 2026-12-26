@@ -3,8 +3,9 @@
 import { Download, ExternalLink, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { usePdfRead } from '@/components/shared/pdf-frame';
-import { Button } from '@/components/ui/button';
+import { Button, BUTTON_VARIANTS } from '@/components/ui/button';
 import { SectionError } from '@/components/ui/section-error';
+import { cn } from '@/lib/utils';
 import { casePdfName, type PhotoCaseDetail } from '@/lib/photo-cases/case-page';
 
 /** Prepare the file in place. Opening a new window still takes a direct tap on the finished link on iOS. */
@@ -30,12 +31,18 @@ export function useCasePdf(data: PhotoCaseDetail, disabled: boolean) {
   });
   if (!sent) return {};
   const name = casePdfName(sent.request.requestNumber);
-  const utility = pdf.failure ? (
-    <SectionError className="mt-3" failure={pdf.failure} />
-  ) : pdf.loading ? (
-    <p role="status" className="mt-3 text-sm text-muted-foreground">
+  const utility = pdf.loading ? (
+    <p
+      role="status"
+      className={cn(
+        BUTTON_VARIANTS.size.default,
+        'mt-3 flex items-center px-0 text-sm text-muted-foreground',
+      )}
+    >
       PDF wird erstellt…
     </p>
+  ) : pdf.failure ? (
+    <SectionError className="mt-3" failure={pdf.failure} />
   ) : pdf.data ? (
     <div className="mt-3 flex flex-wrap gap-2">
       <Button variant="outline" asChild>

@@ -1,7 +1,7 @@
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { BusinessDocument, DocumentBlock } from '@/lib/document-rendering/model';
 import { formatGermanDate } from '@/lib/utils';
-import type { CasePhoto, SentPhotoCase } from './case-page';
+import { GONE_WORDS, PHOTO_CHECK_NOTE, type CasePhoto, type SentPhotoCase } from './case-page';
 
 const PHOTO_BUDGET = 48 * 1024 * 1024;
 export type CaseOriginal = { size: number; read: () => Promise<Uint8Array> };
@@ -32,18 +32,14 @@ export async function photoCaseDocument(
   name: string,
   sent: PrintableCase,
   { sender, footerColumns, stationery }: Pick<BusinessDocument, 'sender' | 'footerColumns' | 'stationery'>,
-  checkNote: string,
   source: (id: string) => Promise<CaseOriginal>,
 ): Promise<BusinessDocument> {
   const { request } = sent;
+  const day = formatGermanDate(sent.sentAt);
   const blocks: DocumentBlock[] = [
     {
       heading: name,
-      text: [
-        sent.siteAddress ?? request.callerAddress,
-        request.callerPhone,
-        `Abgeschickt am ${formatGermanDate(sent.sentAt)}`,
-      ]
+      text: [sent.siteAddress ?? request.callerAddress, request.callerPhone, `Abgeschickt am ${day}`]
         .filter(Boolean)
         .join('\n'),
     },
@@ -52,7 +48,10 @@ export async function photoCaseDocument(
   let remaining = PHOTO_BUDGET;
   async function appendPhotos(photos: CasePhoto[]) {
     for (const photo of photos) {
-      if (photo.gone) continue;
+      if (photo.gone) {
+        blocks.push({ heading: photo.title, text: GONE_WORDS[photo.gone] });
+        continue;
+      }
       const file = remaining > 0 ? await source(photo.documentId) : null;
       const block = { heading: photo.title, text: caption(photo) };
       if (!file || file.size > remaining) {
@@ -67,7 +66,7 @@ export async function photoCaseDocument(
       }
     }
   }
-  if (sent.checked) blocks.push({ text: checkNote });
+  if (sent.checked) blocks.push({ text: PHOTO_CHECK_NOTE });
   await appendPhotos(sent.photos);
   if (sent.missingMotifs.length) blocks.push({ text: `Ohne Foto: ${sent.missingMotifs.join(', ')}.` });
   for (const answer of sent.answers) {
@@ -89,6 +88,10 @@ export async function photoCaseDocument(
     stationery,
     title: ['Fotos vor der Fahrt', request.requestNumber].filter(Boolean).join(' · '),
     blocks,
+    followingPageHead: [
+      ...(request.requestNumber ? [{ label: 'Anfrage', value: request.requestNumber }] : []),
+      { label: 'Abgeschickt am', value: day },
+    ],
     recipientLines: [],
     metaRows: [],
     openingText: '',

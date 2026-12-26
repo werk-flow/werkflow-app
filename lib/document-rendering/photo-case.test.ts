@@ -8,7 +8,7 @@ import {
   JPEG_END,
 } from '@/lib/testing/fixtures/synthetic-jpeg';
 import { PHOTO_MAX_BYTES } from '@/lib/photo-cases/customer-motifs';
-import type { CasePhoto } from '@/lib/photo-cases/case-page';
+import { PHOTO_CHECK_NOTE, type CasePhoto } from '@/lib/photo-cases/case-page';
 import { photoCaseDocument } from '@/lib/photo-cases/case-pdf';
 import { renderBusinessDocument } from './render';
 
@@ -53,7 +53,7 @@ const source = async (id: string) => ({
   read: async () => (id === '1' ? jpeg(8, 16) : jpeg(16, 8)),
 });
 const render = async (data: Parameters<typeof photoCaseDocument>[1], load = source) =>
-  renderBusinessDocument(await photoCaseDocument('Erika', data, letter, 'KI-Hinweis', load));
+  renderBusinessDocument(await photoCaseDocument('Erika', data, letter, load));
 
 async function pages(bytes: Uint8Array) {
   const pdf = await getDocumentProxy(bytes.slice());
@@ -108,7 +108,7 @@ test('the first sending and later answers print in order with the check, date an
     'Musterweg 1',
     'Heizung',
     'Unten links.',
-    'KI-Hinweis',
+    PHOTO_CHECK_NOTE,
     'Modell',
     'MW 320',
     'Gut zu erkennen',
@@ -138,7 +138,7 @@ for (const [note, checked] of [
       .map((s) => s.text)
       .join(' ');
     expect(text).toContain(note);
-    expect(text.includes('KI-Hinweis')).toBe(checked);
+    expect(text.includes(PHOTO_CHECK_NOTE)).toBe(checked);
     expect(text).not.toContain('Modell');
   });
 for (const [name, value] of [
@@ -172,6 +172,11 @@ test('after the first photo that exceeds the budget no bytes load, even for a sm
     })),
   );
   expect(reads).toBe(8);
+  expect(sheets.length).toBeGreaterThan(1);
+  for (const sheet of sheets.slice(1)) {
+    expect(sheet.text).toContain('Anfrage ANF-7 · Abgeschickt am 25.12.2026');
+    expect(sheet.text).not.toContain('Erika');
+  }
   const text = sheets.map((s) => s.text).join(' ');
   expect(text).toContain('Bild 9');
   expect(text).toContain('Bild 10');

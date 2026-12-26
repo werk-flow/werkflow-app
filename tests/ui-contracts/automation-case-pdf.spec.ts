@@ -40,29 +40,41 @@ for (const width of [375, 1280]) {
     const response = Promise.withResolvers<void>();
     let calls = 0;
     await page.route('**/api/automationen/12790000-0000-4000-8000-000000000001/pdf', async (route) => {
-      if (++calls === 1) {
-        await response.promise;
-        await route.fulfill({ status: 500 });
-      } else await route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.6' });
+      calls++;
+      if (calls === 1) await response.promise;
+      if (calls === 2) await route.fulfill({ status: 500 });
+      else await route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.6' });
     });
-    if (width === 375) await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+
     const action = page.getByRole(width === 375 ? 'menuitem' : 'button', { name: 'Als PDF', exact: true });
-    await expect(action).toBeVisible();
-    await capture(page, width, 'rest');
-    await action.press('Enter');
+    const start = async (first: boolean) => {
+      if (width === 375) await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+      await expect(action).toBeVisible();
+      if (first) await capture(page, width, 'rest');
+      await action.press('Enter');
+    };
+    const convertTop = () =>
+      page
+        .getByRole('button', { name: 'Umwandeln', exact: true })
+        .evaluate((node) => node.getBoundingClientRect().top);
+    const link = page.getByRole('link', { name: 'PDF öffnen', exact: true });
+    await start(true);
     await expect(visibleText(page, 'PDF wird erstellt…', true)).toBeVisible();
     await capture(page, width, 'working');
+    const workingTop = await convertTop();
     response.resolve();
+    await expect(link).toBeVisible();
+    expect(await convertTop()).toBe(workingTop);
+    await capture(page, width, 'ready');
+    await start(false);
     await expect(page.getByRole('alert')).toContainText('PDF konnte nicht erstellt werden');
     await capture(page, width, 'failed');
     await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-    const link = page.getByRole('link', { name: 'PDF öffnen', exact: true });
     await expect(link).toHaveAttribute('href', /^blob:/);
     const download = page.getByRole('link', { name: 'Herunterladen', exact: true });
     await expect(download).toHaveAttribute('download', 'ANF-2026-0007.pdf');
     expect(await download.getAttribute('href')).toEqual(await link.getAttribute('href'));
     await expect(page.getByRole('alert')).toHaveCount(0);
-    expect(calls).toBe(2);
-    await capture(page, width, 'ready');
+    expect(calls).toBe(3);
   });
 }

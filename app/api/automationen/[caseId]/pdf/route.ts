@@ -1,4 +1,3 @@
-import { PHOTO_CHECK_NOTE } from '@/components/automationen/case-frame';
 import { readOfferLetterhead } from '@/lib/company-profile/reads';
 import { getCachedMemberships } from '@/lib/data/cached';
 import { renderBusinessDocument } from '@/lib/document-rendering/render';
@@ -29,12 +28,8 @@ export async function GET(
     if (!organization) throw new Error('case_organization_missing');
     const profile = await readOfferLetterhead(admin, context, organization.name);
     if (!profile.success) throw new Error('case_letterhead_failed');
-    const model = await photoCaseDocument(
-      data.customerName,
-      data.sent,
-      profile.letterhead,
-      PHOTO_CHECK_NOTE,
-      (id) => readCaseOriginal({ ...context, admin }, id, request.signal),
+    const model = await photoCaseDocument(data.customerName, data.sent, profile.letterhead, (id) =>
+      readCaseOriginal({ ...context, admin }, id, request.signal),
     );
     const bytes = await renderBusinessDocument(model);
     // Finish every read before committing the status. Stream views of the saved bytes without a second file-sized copy.

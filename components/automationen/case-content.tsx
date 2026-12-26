@@ -20,6 +20,7 @@ import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { loadDocument } from '@/lib/navigation/document-load';
 import {
   openCaseWords,
+  PHOTO_CHECK_NOTE,
   type AnsweredRequest,
   type PhotoCaseDetail,
   type SentPhotoCase,
@@ -30,14 +31,7 @@ import { requestDetailHref } from '@/lib/requests/types';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import {
-  ASK_CUSTOMER,
-  CALL_CUSTOMER,
-  caseBack,
-  CLOSE_CASE,
-  CONVERT_CASE,
-  PHOTO_CHECK_NOTE,
-} from './case-frame';
+import { ASK_CUSTOMER, CALL_CUSTOMER, caseBack, CLOSE_CASE, CONVERT_CASE } from './case-frame';
 import { CaseFailed } from './case-failed';
 import { OPEN_REQUEST_FOCUS, OpenRequest, useOpenRequest } from './case-open-request';
 import { caseOutcome } from './case-outcome';

@@ -45,7 +45,8 @@ const world = installActionWorld({
     document_id: id(index + 5),
     slot: ['geraet', 'typenschild', 'anzeige'][index],
     title: `Foto ${index}`,
-    readability: null,
+    readability: index === 0 ? null : 'lesbar',
+    model: index === 0 ? null : 'Altmodell',
     documents,
   })),
   documents: [
@@ -116,6 +117,8 @@ for (const role of ['admin', 'buero'] as const) {
   });
   assert.match(text, /Im Keller\./);
   assert.match(text, /Foto 0/);
-  assert.doesNotMatch(text, /Foto [12]/);
+  assert.match(text, /Foto 1\s+Dieses Foto liegt im Papierkorb\./);
+  assert.match(text, /Foto 2\s+Dieses Foto wurde ersetzt\. Die neue Version liegt bei der Anfrage\./);
+  assert.doesNotMatch(text, /Gut zu erkennen|Altmodell/);
 }
 assert.equal(reads, 4);
