@@ -2,6 +2,7 @@
 // filters a query really sends, so a write that omits an ownership filter
 // changes the rows it would change in Postgres. Only the builder calls the
 // boundary fixtures use are implemented.
+import { isJsonRecord } from '@/lib/supabase/json';
 import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 
@@ -58,6 +59,32 @@ function fieldTest(column: string, test: (field: unknown) => boolean): (row: Row
   };
 }
 
+const isEmptyEmbed = (embed: unknown): boolean =>
+  (embed ?? null) === null || (Array.isArray(embed) && embed.length === 0);
+
+/** An embed under filters that keep, narrow or refuse one row: a list loses refused items, a single row reads null (PostgREST). */
+function narrowEmbed(embed: unknown, narrow: (row: Row) => Row | null): unknown {
+  if (Array.isArray(embed)) return embed.flatMap((item: Row) => narrow(item) ?? []);
+  return isJsonRecord(embed) ? narrow(embed) : embed;
+}
+
+/**
+ * One embedded row under a filter on `field`. A deeper `embed.column` filters only the inner embed; the row
+ * itself goes only when that one is `!inner` and ends up empty. A seed may also carry the dotted name flat.
+ */
+function narrowRow(
+  row: Row,
+  field: string,
+  test: (value: unknown) => boolean,
+  inner: ReadonlySet<string>,
+): Row | null {
+  const dot = field.split('->>', 1)[0]?.indexOf('.') ?? -1;
+  if (dot === -1 || field in row) return fieldTest(field, test)(row) ? row : null;
+  const name = field.slice(0, dot);
+  const embed = narrowEmbed(row[name], (item) => narrowRow(item, field.slice(dot + 1), test, inner));
+  return inner.has(name) && isEmptyEmbed(embed) ? null : { ...row, [name]: embed };
+}
+
 /** SQL `ilike` with `%` as its only wildcard: case-insensitive, anchored at both ends. */
 function ilikeMatcher(pattern: string): (text: string) => boolean {
   const escaped = pattern
@@ -80,7 +107,7 @@ function orTerm(term: string): (row: Row) => boolean {
   }
   const compare = comparators[operator];
   if (!compare) throw new Error(`The in-memory admin does not implement the "${operator}" or-filter.`);
-  return (row) => compare(...comparable(row[column], value));
+  return (row) => row[column] != null && compare(...comparable(row[column], value));
 }
 
 /** The comma-separated terms of a PostgREST filter list, keeping each `and(…)` group whole. */
@@ -124,8 +151,8 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   private readonly innerEmbeds = new Set<string>();
   /** Embeds the select names without `!inner`: a filter on one never drops its parent row (PostgREST). */
   private readonly outerEmbeds = new Set<string>();
-  /** Filters on a seeded embedded array: they drop its items, never its parent row (PostgREST). */
-  private readonly embedFilters = new Map<string, Array<(item: Row) => boolean>>();
+  /** Filters on a seeded embed: they drop or narrow its rows, never its parent row (PostgREST). */
+  private readonly embedFilters = new Map<string, Array<(item: Row) => Row | null>>();
   private readonly embedOrders = new Map<string, Array<{ column: string; ascending: boolean }>>();
   /** Limits on embedded arrays, by embed name. */
   private readonly embedLimits = new Map<string, number>();
@@ -175,7 +202,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this.compare(column, (field) => field === value);
   }
   neq(column: string, value: unknown): this {
-    return this.compare(column, (field) => field !== value);
+    return this.compare(column, (field) => field != null && field !== value);
   }
   is(column: string, value: unknown): this {
     return this.where((row) => (row[column] ?? null) === value);
@@ -183,12 +210,12 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   in(column: string, values: readonly unknown[]): this {
     return this.compare(column, (field) => values.includes(field));
   }
-  /** A null column fails the comparison, as in SQL; as text, `null` would sort after every date. */
+  /** A null column fails this and every other comparison, as in SQL; as text, `null` would sort after every date. */
   gte(column: string, value: string): this {
-    return this.compare(column, (field) => (field ?? null) !== null && String(field) >= value);
+    return this.compare(column, (field) => field != null && String(field) >= value);
   }
   lte(column: string, value: string): this {
-    return this.compare(column, (field) => String(field) <= value);
+    return this.compare(column, (field) => field != null && String(field) <= value);
   }
   /**
    * A dotted column filters the items of a seeded embedded array; it drops a parent row only when
@@ -200,21 +227,26 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     const arrow = column.indexOf('->>');
     if (dot !== -1 && (arrow === -1 || dot < arrow)) {
       const embedded = column.slice(0, dot);
-      this.filterEmbed(embedded, fieldTest(column.slice(dot + 1), test));
+      const field = column.slice(dot + 1);
+      this.filterEmbed(embedded, (item) => narrowRow(item, field, test, this.innerEmbeds));
       return this.where(
-        (row) => Array.isArray(row[embedded]) || this.outerEmbeds.has(embedded) || test(row[column]),
+        (row) =>
+          Array.isArray(row[embedded]) ||
+          this.outerEmbeds.has(embedded) ||
+          (this.innerEmbeds.has(embedded) && isJsonRecord(row[embedded])) ||
+          test(row[column]),
       );
     }
     return this.where(fieldTest(column, test));
   }
-  private filterEmbed(embedded: string, keep: (item: Row) => boolean): void {
-    this.embedFilters.set(embedded, [...(this.embedFilters.get(embedded) ?? []), keep]);
+  private filterEmbed(embedded: string, narrow: (item: Row) => Row | null): void {
+    this.embedFilters.set(embedded, [...(this.embedFilters.get(embedded) ?? []), narrow]);
   }
   lt(column: string, value: string): this {
-    return this.where((row) => String(row[column]) < value);
+    return this.where((row) => row[column] != null && String(row[column]) < value);
   }
   gt(column: string, value: string): this {
-    return this.where((row) => String(row[column]) > value);
+    return this.where((row) => row[column] != null && String(row[column]) > value);
   }
   /**
    * PostgREST's `match`, Postgres `~`, for patterns that read the same in JavaScript, and `ilike` with `%` as
@@ -276,8 +308,13 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     this.page = { from, to };
     return this;
   }
-  not(): this {
-    return this;
+  /** `not … is null`, and `not … in (…)` over plain values, which a null column fails, as in SQL. */
+  not(column: string, operator: string, value: string | null): this {
+    if (operator === 'is' && value === null) return this.compare(column, (field) => field != null);
+    if (operator !== 'in' || !/^\([^"()]*\)$/.test(value ?? ''))
+      throw new Error(`in-memory admin: not ${operator} ${value} is not modeled`);
+    const excluded = value?.slice(1, -1).split(',') ?? [];
+    return this.compare(column, (field) => field != null && !excluded.includes(String(field)));
   }
   /**
    * Comparison terms, `is.null`, `not.is.null` and `and(…)` groups of them
@@ -286,7 +323,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   or(filter: string, options?: { referencedTable?: string }): this {
     const terms = topLevelTerms(filter).map(orGroupTerm);
     if (options?.referencedTable) {
-      this.filterEmbed(options.referencedTable, (item) => terms.some((term) => term(item)));
+      this.filterEmbed(options.referencedTable, (item) => (terms.some((term) => term(item)) ? item : null));
       return this;
     }
     return this.where((row) => terms.some((term) => term(row)));
@@ -388,20 +425,22 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
 
   /** A `!inner` embed keeps its parent only while one embedded row passes every filter on it (PostgREST). */
   private keepsInnerEmbeds(row: Row): boolean {
-    return [...this.innerEmbeds].every((embedded) => {
-      const items = row[embedded];
-      return !Array.isArray(items) || items.length > 0;
-    });
+    return [...this.innerEmbeds].every(
+      (embedded) => row[embedded] === undefined || !isEmptyEmbed(row[embedded]),
+    );
   }
 
-  /** A copy of a selected row whose embedded arrays keep only the items every embed filter keeps, up to each limit. */
+  /**
+   * A copy of a selected row whose embedded arrays keep only the items every embed filter keeps, up to each
+   * limit. A seeded single embedded row that fails a filter reads as null, as a to-one embed does (PostgREST).
+   */
   private withFilteredEmbeds(row: Row): Row {
     const copy: Row = { ...row };
-    for (const [embedded, filters] of this.embedFilters) {
-      const items = row[embedded];
-      if (Array.isArray(items))
-        copy[embedded] = items.filter((item: Row) => filters.every((keep) => keep(item)));
-    }
+    for (const [embedded, filters] of this.embedFilters)
+      if (embedded in row)
+        copy[embedded] = narrowEmbed(row[embedded], (item) =>
+          filters.reduce<Row | null>((kept, narrow) => kept && narrow(kept), item),
+        );
     for (const [embedded, keys] of this.embedOrders) {
       const items = copy[embedded];
       if (!Array.isArray(items)) continue;
@@ -454,7 +493,7 @@ async function runTimeEntryBatch(tables: InMemoryTables, name: string, args: Row
 }
 
 // update_time_entry applies the named fields of one entry of the
-// organization. Its own-entry refusal and its audit event run in SQL:
+// organization. Its permission check and its audit event run in SQL:
 // supabase/tests/own_time_entry_changes.sql.
 async function updateTimeEntry(tables: InMemoryTables, args: Row): Promise<QueryResult> {
   const changes = typeof args.p_changes === 'object' && args.p_changes !== null ? args.p_changes : {};
@@ -475,8 +514,9 @@ const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value : []);
 
 // save_time_entry_block applies the changes, removals and new breaks of one
 // person's recorded block, unless other time of the organization was written
-// since the caller read it. Its other refusals, its locks and its audit events
-// run in SQL: supabase/tests/time_entry_block_saves.sql.
+// since the caller read it. A new break's end takes the job of the work before
+// it. Its other refusals, its locks and its audit events run in SQL:
+// supabase/tests/time_entry_block_saves.sql.
 function saveTimeEntryBlock(tables: InMemoryTables, args: Row): QueryResult {
   const entries = (tables.time_entries ??= []);
   const revision = (tables.time_timeline_revisions ?? []).find(
@@ -493,13 +533,28 @@ function saveTimeEntryBlock(tables: InMemoryTables, args: Row): QueryResult {
   }
   const removed = Array.isArray(args.p_removed_ids) ? args.p_removed_ids : [];
   tables.time_entries = entries.filter((row) => !(block.includes(row) && removed.includes(row.id)));
+  const interruptedJob = (breakEnd: unknown): unknown =>
+    block
+      .filter(
+        (row) =>
+          ['clock_in', 'break_end'].includes(String(row.entry_type)) &&
+          !removed.includes(row.id) &&
+          !['rejected', 'pending_delete'].includes(String(row.status)) &&
+          Date.parse(String(row.timestamp)) < Date.parse(String(breakEnd)),
+      )
+      .sort(
+        (left, right) =>
+          Date.parse(String(left.timestamp)) - Date.parse(String(right.timestamp)) ||
+          Number(left.entry_type === 'clock_in') - Number(right.entry_type === 'clock_in'),
+      )
+      .at(-1)?.job_id ?? null;
   tables.time_entries.push(
     ...rowsOf(args.p_added).map((added) => ({
       id: crypto.randomUUID(),
       organization_id: args.p_organization_id,
       user_id: args.p_user_id,
       ...added,
-      job_id: null,
+      job_id: added.entry_type === 'break_end' ? interruptedJob(added.timestamp) : null,
       is_manual: true,
       status: 'approved',
       reviewed_by: args.p_actor_id,

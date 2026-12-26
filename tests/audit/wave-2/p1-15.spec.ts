@@ -27,7 +27,7 @@ import {
   typeIntoDateTimeField,
   textInDom,
 } from '../../golden/support/steps/shared';
-import { clockInOnJob, clockOut } from '../../golden/support/steps/time-tracking';
+import { clockInOnJob, clockOut } from '../../golden/support/steps/time-clock';
 import {
   addDeclaredWorkDependency,
   createAndPublishWorkTemplate,

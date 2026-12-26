@@ -29,6 +29,7 @@ export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'closed_month_absence_concurrency.sql',
   'first_period_close_concurrency.sql',
   'period_close_pending_corrections.sql',
+  'period_close_left_out_people.sql',
   'standby_working_time_rules.sql',
   'standby_allowance_rules.sql',
 ];
@@ -226,6 +227,7 @@ export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
   'open_session_past_day_addition.sql',
   'late_chain_replacement.sql',
   'time_correction_shift_end.sql',
+  'clock_switch_after_correction.sql',
   'job_delete_recorded_time.sql',
   'job_delete_recorded_time_concurrency.sql',
 ];
