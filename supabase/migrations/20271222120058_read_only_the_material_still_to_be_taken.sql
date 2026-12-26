@@ -16,13 +16,14 @@ create index job_material_lines_open_idx on public.job_material_lines (organizat
   where planned_quantity > taken_quantity and status <> 'cancelled';
 create index jobs_cancelled_idx on public.jobs (organization_id, id) where execution_state = 'cancelled';
 
--- Same signature, security and grants.
+-- Same signature, security and grants. The reservations are the only join. A nested loop would compare each
+-- open line with each reservation, and the planner chose it whenever it expected few lines.
 create or replace function public.read_inventory_open_material_demand(
   p_organization_id uuid,
   p_item_ids uuid[] default null
 )
 returns table(item_id uuid, quantity numeric, unreserved_quantity numeric)
-language sql stable security invoker set search_path = '' as $$
+language sql stable security invoker set search_path = '' set enable_nestloop = off as $$
   select line.item_id, sum(line.planned_quantity - line.taken_quantity),
     sum(greatest(0, line.planned_quantity - line.taken_quantity - coalesce(held.quantity, 0)))
   from public.job_material_lines line
@@ -37,8 +38,10 @@ language sql stable security invoker set search_path = '' as $$
     and (p_item_ids is null or line.item_id = any(p_item_ids))
     -- A line without a job belongs to its project, whose state decides.
     and case when line.job_id is null
-      then app_private.resolve_project_execution_state(line.project_id)
-        is distinct from 'cancelled'::public.work_execution_state
+      then app_private.resolve_project_execution_state((
+        select project.id from public.projects project
+        where project.id = line.project_id and project.organization_id = p_organization_id
+      )) is distinct from 'cancelled'::public.work_execution_state
       else line.job_id not in (
         select job.id from public.jobs job
         where job.organization_id = p_organization_id and job.execution_state = 'cancelled'

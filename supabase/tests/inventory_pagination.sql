@@ -332,17 +332,20 @@ end $$;
 -- its own item, so a difference names its combination; in the second fifty items share the same lines.
 create temp table demand_company on commit drop as select o as company, gen_random_uuid() as id from generate_series(1,2) o;
 create temp table demand_line on commit drop as
-select row_number() over (partition by company order by target, job_state, project_state, child_states::text, status, planned, taken, held)::int as n,
-  gen_random_uuid() as id, gen_random_uuid() as item_id, gen_random_uuid() as job_id, gen_random_uuid() as project_id, combination.*
+select row_number() over (partition by company order by target, job_state, project_state, child_states::text, owner, status, planned, taken, held)::int as n,
+  gen_random_uuid() as id, gen_random_uuid() as item_id, gen_random_uuid() as job_id, gen_random_uuid() as project_id, combination.*,
+  -- No path moves work to another company, but a function that forgets the company would obey its state.
+  case when owner = 'foreign' then (select id from demand_company other where other.company <> combination.company) else organization_id end as work_organization_id
 from (
-  select distinct company.company, company.id as organization_id, target, job_state, project_state, child_states, status, planned, taken, held
+  select distinct company.company, company.id as organization_id, target, job_state, project_state, child_states, owner, status, planned, taken, held
   from demand_company company,
-    (select 'job' as target, job_state, project_state, null::text[] as child_states
+    (select 'job' as target, job_state, project_state, null::text[] as child_states, 'own' as owner
       from unnest(array[null]::text[]||enum_range(null::public.work_execution_state)::text[]) job_state,
         unnest(array['no project',null,'not_started','cancelled']) project_state
-     union all select 'project', null, project_state, null from unnest(enum_range(null::public.work_execution_state)::text[]) project_state
-     union all select 'project', null, null, children from (values (null::text[]),(array['cancelled','cancelled']),(array['cancelled','not_started'])) derived(children)
-     union all select 'project', null, 'not_started', array['cancelled']) work,
+     union all select 'project', null, project_state, null, 'own' from unnest(enum_range(null::public.work_execution_state)::text[]) project_state
+     union all select 'project', null, null, children, 'own' from (values (null::text[]),(array['cancelled','cancelled']),(array['cancelled','not_started'])) derived(children)
+     union all select 'project', null, 'not_started', array['cancelled'], 'own'
+     union all values ('job','cancelled','no project',null::text[],'foreign'), ('project',null,'cancelled',null,'foreign')) work,
     unnest(array['planned','partially_taken','taken','returned','cancelled']) status,
     (values (5,0),(5,3),(5,5),(5,8),(0,0)) quantities(planned,taken),
     lateral unnest(array[0,1,greatest(planned-taken,0),greatest(planned-taken,0)+2]) held
@@ -353,10 +356,10 @@ set local session_replication_role = replica;
 insert into public.organizations(id,name,admin_id,unique_code)
 select id,'Offenes Material '||company,'97000000-0000-4000-8000-000000000001',id::text from demand_company;
 insert into public.projects(id,organization_id,name,execution_state_override,created_by)
-select project_id,organization_id,'Projekt '||n,project_state::public.work_execution_state,'97000000-0000-4000-8000-000000000001'
+select project_id,work_organization_id,'Projekt '||n,project_state::public.work_execution_state,'97000000-0000-4000-8000-000000000001'
 from demand_line where project_state is distinct from 'no project';
 insert into public.jobs(id,organization_id,project_id,title,execution_state,created_by)
-select job_id,organization_id,case when project_state is distinct from 'no project' then project_id end,'Auftrag '||n,
+select job_id,work_organization_id,case when project_state is distinct from 'no project' then project_id end,'Auftrag '||n,
   job_state::public.work_execution_state,'97000000-0000-4000-8000-000000000001'::uuid from demand_line where target = 'job'
 union all select gen_random_uuid(),organization_id,project_id,'Teil '||n,child_state::public.work_execution_state,'97000000-0000-4000-8000-000000000001'::uuid
 from demand_line, unnest(child_states) child_state;
@@ -429,7 +432,7 @@ begin
   from demand_now n full join demand_then t using (company, question) where n.answer is distinct from t.answer;
   if wrong is not null then
     raise exception 'the open material differs from the function before it: %; lines: %', wrong, (
-      select string_agg(concat_ws(' ', target, coalesce(job_state,'-'), coalesce(project_state,'-'), child_states::text, status, planned, taken, held), '; ')
+      select string_agg(concat_ws(' ', target, coalesce(job_state,'-'), coalesce(project_state,'-'), child_states::text, owner, status, planned, taken, held), '; ')
       from (select line.* from demand_line line, demand_now n, demand_then t where line.company=1 and n.company=1 and t.company=1
         and n.question='items all' and t.question='items all' and n.answer->line.item_id::text is distinct from t.answer->line.item_id::text order by line.n limit 5) line);
   end if;

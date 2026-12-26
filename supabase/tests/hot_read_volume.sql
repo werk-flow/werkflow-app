@@ -22,7 +22,9 @@
 begin;
 -- Until the rollback, no other session writes these tables, no autovacuum or ANALYZE runs on them,
 -- and a concurrent run of this file waits. Another worktree's writes to them wait about a second.
-lock table public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
+-- inventory_pagination.sql writes items before projects and jobs, so items come first here too: no deadlock.
+lock table public.inventory_items, public.job_material_lines, public.inventory_reservations,
+  public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
   public.personnel_documents, public.time_entries, public.planning_occurrences,
   public.planning_occurrence_assignments, public.maintenance_due_work,
   public.time_correction_requests, public.time_correction_applications, public.time_correction_application_spans,
@@ -588,7 +590,6 @@ end $$;
 -- companies have a hundred active jobs with material, two lines of five taken in full. The large one also
 -- finished 1,900 jobs and 98 projects: one job in 33 was cancelled with its whole plan untaken, and of the others'
 -- lines 2 in 100 keep a rest that nobody took. The past costs exactly those lines and the cancelled jobs.
-lock table public.job_material_lines, public.inventory_items, public.inventory_reservations in share row exclusive mode;
 set local session_replication_role = replica;
 update public.jobs set execution_state = 'cancelled' where id in (select pg_temp.id('job',1,j) from generate_series(33,1900,33) j);
 insert into public.inventory_items(id,organization_id,name,item_type,unit)
