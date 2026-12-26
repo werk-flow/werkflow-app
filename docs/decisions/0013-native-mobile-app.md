@@ -323,3 +323,19 @@ Decided for werk-flow/werkflow-planning#700, with the phone's time outbox. It re
 - **A network that returns.** The app sends at its start, at each return, after a confirmed check and when the phone reports a network again. `expo-network` reports it. It brings two Android permissions that ask the person nothing: the app holds `ACCESS_NETWORK_STATE` and blocks `ACCESS_WIFI_STATE`, which only the package's manifest names.
 - **A wrong clock over a sleep.** `performance.now()` stands still on both platforms while the phone sleeps. So a `device_clock_wrong` counts as a slow connection once the person left the app during the send, and the event is sent again.
 - **Not detected.** A phone whose clock was wrong at the tap and right at the send stays undetected, as in decision 0010. Comparing the clock with `performance.now()` cannot tell a clock set forward from a phone that slept, and the clock that runs through a sleep needs a native module.
+
+## Amendment 2026-12-25: leaving with unsent time
+
+Decided for werk-flow/werkflow-planning#700. Sign-out, handover and a change of organization first say what is not sent yet. The person may send it, stay, or leave it. What they leave stays on the phone, and the app sends it once they sign in there again and work in its organization. The app does not offer to discard it there: a tap is recorded work, and a hurried handover is a bad moment to delete it. The sign-in says that unsent time waits, without a name.
+
+**An exception to the deletion at a sign-out.** [Decision 0010](0010-offline-field-sync-contract.md#device-data) deletes the stored day at a sign-out and at a change of organization. In a store that is damaged, the day stays on the phone, encrypted, with its key and without a time limit, until a person taps „Löschen und neu anfangen“. Deleting it would delete the whole store, in which unsent work may lie, and the app shows nobody anything of it.
+
+## Amendment 2026-12-24: the phone's clock
+
+Decided for werk-flow/werkflow-planning#700. The raised button opens the clock as a sheet over the open screen, as on the web. Both apps take the actions, their words and their order from `@werkflow/copy/clock-actions`, and what the clock shows from `@werkflow/domain/shown-clock-rule`. The phone differs in five points:
+
+- **Every tap goes through the outbox**, with signal too: the phone stores it, then sends it. So behind time that stopped, a new tap waits until its person settles the stop, and every screen says that time stopped. The web records such a tap online beside the stop.
+- **A wrong phone clock takes no tap with signal.** The server refuses such a tap, and it would then block every later one until its person deletes it. So the actions, the job picker, „Erneut versuchen“ for a tap that is not saved, and „Erfassung beenden“ before a sign-out wait until an answer of the server finds the clock right. The app asks at each return, so setting the clock right needs no further tap. Without signal they stay live, because the phone cannot learn that its clock was set right. The web records a tap with signal by the server's time.
+- **The last clock stays on the phone**, so a start without signal shows it and goes on from it. With bad signal the buttons wait at most 3 seconds for the server's clock.
+- **A sign-out never ends the clock by itself.** The web ends the session at the sign-out. The phone asks first and offers „Erfassung beenden“, because a phone that changes hands signs its person out in the middle of a shift. A tap that the phone's store did not take lives only in the open app, so the phone asks about it too before a sign-out, a handover or a change of organization.
+- **What needs a list or a form stays on the web for now**: a job outside today's visits, the rarer activities, a `Zeitkorrektur` and an unusually long session. The phone opens the browser for the last two.

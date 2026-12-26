@@ -13,6 +13,7 @@
     "./clock-state": "./src/clock-state.ts",
     "./draft-limits": "./src/draft-limits.ts",
     "./dst-resolution": "./src/dst-resolution.ts",
+    "./kept-clock": "./src/kept-clock.ts",
     "./live-minutes": "./src/live-minutes.ts",
     "./shown-clock-rule": "./src/shown-clock-rule.ts",
     "./standby-working-time": "./src/standby-working-time.ts",

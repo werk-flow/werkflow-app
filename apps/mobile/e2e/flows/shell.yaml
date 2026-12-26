@@ -15,11 +15,15 @@ tags:
 - assertVisible:
     text: Heute
     selected: true
-- tapOn: Zeiterfassung öffnen
+# The clock opens over the screen and leads back to it.
+- tapOn: Zeiterfassung starten
 - assertVisible:
-    id: screen-zeit
+    id: screen-uhr
+- tapOn: Schließen
+- assertNotVisible:
+    id: screen-uhr
 - assertVisible:
-    text: Zeiterfassung öffnen
+    text: Heute
     selected: true
 - tapOn: Mehr
 - assertVisible:
@@ -64,6 +68,12 @@ tags:
     when:
       platform: Android
     commands:
+      - back
+      - assertVisible:
+          id: screen-mehr
+      - tapOn: Zeiterfassung starten
+      - assertVisible:
+          id: screen-uhr
       - back
       - assertVisible:
           id: screen-mehr
