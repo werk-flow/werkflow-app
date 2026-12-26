@@ -1,3 +1,5 @@
+import { seedOpenPair } from '../../../golden/support/db/open-items';
+import { offsetLayer, offsetTrigger, openItemRow } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import { randomUUID } from 'node:crypto';
@@ -501,8 +503,29 @@ async function offerDecisionButton(
   return button;
 }
 
-/** The Angebote openers; their acceptance captures run with the inventory group. */
+/** Both payment dialogs use one approved pair in the audit world. */
+async function openPair({ world, page }: SurfaceContext) {
+  const suffix = await surfaceFixture(world, 'commercial.open-items', async () =>
+    seedOpenPair(world.orgId, world.users.buero.id),
+  );
+  await page.goto('/rechnungen/offene-posten?bei=lieferanten&q=' + suffix);
+  return suffix;
+}
 export const COMMERCIAL_OPENERS = {
+  'commercial.offset': {
+    trigger: async (context) => offsetTrigger(context.page, await openPair(context)),
+    layer: offsetLayer,
+    prepareLayer: async (layer) => {
+      await expect(layer.getByRole('radio')).toBeVisible();
+    },
+  },
+  'commercial.payment': {
+    trigger: async (context) =>
+      openItemRow(context.page, 'RE-' + (await openPair(context))).getByRole('button', {
+        name: 'Zahlung erfassen',
+      }),
+    layer: (page) => page.getByRole('dialog', { name: 'Zahlung erfassen' }),
+  },
   'commercial.offer': {
     trigger: async ({ page }) =>
       page.getByRole('main').getByRole('button', { name: 'Angebot anlegen', exact: true }),

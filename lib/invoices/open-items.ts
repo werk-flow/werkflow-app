@@ -13,7 +13,11 @@ export type OpenItemListQuery = {
   page: number;
 };
 
+export type OpenItem = CustomerOpenItem | SupplierOpenItem;
+
 type OpenItemFacts = {
+  agreedSkonto: { until: string; basisPoints: number | null; amountCents: number | null } | null;
+  setOffInvoiceCount: number;
   id: string;
   number: string | null;
   phone: string | null;

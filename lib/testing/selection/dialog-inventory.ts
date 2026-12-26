@@ -1,3 +1,4 @@
+import { INVOICE_DIALOG_INVENTORY } from './invoice-dialog-inventory';
 import { SERVICE_DIALOG_INVENTORY } from './service-dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
 
@@ -85,39 +86,7 @@ export const DIALOG_INVENTORY = {
   'components/angebote/offer-conversion-dialog.tsx#OfferConversionDialog|In Arbeit übernehmen': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-conversion' }],
   },
-  'components/rechnungen/create-invoice-dialog.tsx#CreateInvoiceDialog|Rechnung erstellen': {
-    audits: [{ route: '/rechnungen', role: 'admin', opener: 'commercial.invoice' }],
-  },
-  'components/rechnungen/invoice-header.tsx#DeleteInvoiceDraftButton|{`Entwurf für „${invoice.client.name}“ löschen?`}':
-    {
-      audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-delete' }],
-    },
-  'components/rechnungen/invoice-delivery-dialogs.tsx#SendInvoiceEmailDialog|Rechnung per E-Mail senden': {
-    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-send' }],
-  },
-  'components/rechnungen/invoice-delivery-dialogs.tsx#ManualDeliveryDialog|Als manuell versendet markieren': {
-    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-sent-manually' }],
-  },
-  'components/rechnungen/invoice-cancel.tsx#CancelInvoiceDialog|{copy.title(invoice.invoiceNumber)}': {
-    audits: [
-      { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-cancel' },
-      { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-correct' },
-    ],
-  },
-  "components/rechnungen/invoice-issue.tsx#IssueInvoiceButton|{releasing ? 'Rechnung freigeben und ausstellen?' : 'Rechnung ausstellen?'}":
-    {
-      audits: [
-        { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-issue' },
-        { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-release' },
-      ],
-    },
-  'components/rechnungen/invoice-release.tsx#ReturnInvoiceDialog|Rechnung zurückgeben?': {
-    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-return' }],
-  },
-  "components/rechnungen/release-queue.tsx#BatchReleaseButton|{batch.length === 1 ? 'Eine Rechnung freigeben?' : `${batch.length} Rechnungen freigeben?`}":
-    {
-      audits: [{ route: '/rechnungen/freigabe', role: 'admin', opener: 'commercial.invoice-batch-release' }],
-    },
+  ...INVOICE_DIALOG_INVENTORY,
   "components/angebote/leistungen/leistung-dialog.tsx#LeistungDialog|{entry ? 'Leistung bearbeiten' : 'Leistung anlegen'}":
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung' }],

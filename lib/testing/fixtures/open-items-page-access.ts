@@ -2,6 +2,7 @@
 // left when one of its two reads fails. That the database refuses an employee and a foreign organization by itself
 // is supabase/tests/open_items.sql.
 import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree } from './page-render';
 
@@ -38,6 +39,8 @@ world.rpc = ({ name, args }) => {
   return { data: { total: 60, has_any: true, rows: Number(args.p_page) > 2 ? [] : [ROW] }, error: null };
 };
 
+const refreshed: string[] = [];
+mock.module('next/cache', () => ({ revalidatePath: (path: string) => refreshed.push(path) }));
 const { default: OpenItemsPage } = await import('@/app/(app)/rechnungen/offene-posten/page');
 const { OpenItemsContent } = await import('@/components/rechnungen/open-items-content');
 const { readOpenItemFigures, readOpenItemPage } = await import('@/lib/invoices/open-item-reads');
@@ -107,3 +110,80 @@ broken.add('get_open_item_figures');
 const query = { side: 'customer', overdueOnly: false, search: '', page: 1 } as const;
 await assert.rejects(readOpenItemPage(CALLER_ID, ORGANIZATION_B, query), /open_item_page_read_failed/);
 await assert.rejects(readOpenItemFigures(CALLER_ID, ORGANIZATION_B), /open_item_figures_read_failed/);
+
+const { recordOpenItemPayment, setOffCredit, listSetOffInvoices } = await import(
+  '@/lib/invoices/open-item-actions'
+);
+const payment = {
+  invoiceId: ROW.id,
+  side: 'customer',
+  kind: 'payment',
+  day: '2026-12-28',
+  amountCents: 100,
+  attemptKey: ORGANIZATION_A,
+} as const;
+const offset = {
+  creditNoteId: ROW.id,
+  invoiceId: ORGANIZATION_B,
+  amountCents: 100,
+  attemptKey: ORGANIZATION_A,
+};
+const writes = [
+  ['record_invoice_payment', () => recordOpenItemPayment(payment)],
+  [
+    'record_supplier_invoice_payment',
+    () => recordOpenItemPayment({ ...payment, side: 'supplier', kind: 'refund' }),
+  ],
+  [
+    'record_payment_with_rest',
+    () => recordOpenItemPayment({ ...payment, kind: 'skonto', expectedOpenCents: 102 }),
+  ],
+  ['set_off_supplier_credit', () => setOffCredit(offset)],
+  [
+    'set_off_supplier_credit',
+    () => setOffCredit({ ...offset, invoiceId: ROW.id, creditNoteId: ORGANIZATION_B }),
+  ],
+] as const;
+signInAs(world, 'employee');
+world.adminClientRequests = 0;
+for (const [, write] of writes) assert.deepEqual(await write(), { success: false, error: 'not_authorized' });
+assert.deepEqual(await listSetOffInvoices(ROW.id), { success: false, error: 'not_authorized' });
+assert.equal(world.adminClientRequests, 0);
+
+for (const role of ['buero', 'admin'] as const) {
+  signInAs(world, role);
+  world.rpc = ({ name, args }) => {
+    assert.equal(args.p_actor_id, CALLER_ID);
+    assert.equal(args.p_organization_id, ORGANIZATION_A);
+    assert.ok([args.p_invoice_id, args.p_supplier_invoice_id, args.p_credit_note_id].includes(ROW.id));
+    if (name === 'list_set_off_invoices') return { data: [], error: null };
+    return {
+      data: null,
+      error: {
+        code: 'P0001',
+        message: args.p_invoice_id ? 'invoice_not_found' : 'supplier_invoice_not_found',
+      },
+    };
+  };
+  for (const [name, write] of writes) {
+    const result = await write();
+    assert.deepEqual(result, {
+      success: false,
+      error:
+        name === 'record_invoice_payment' || name === 'record_payment_with_rest'
+          ? 'invoice_not_found'
+          : 'supplier_invoice_not_found',
+    });
+    assert.equal(world.rpcCalls.at(-1)?.name, name);
+  }
+  assert.deepEqual(await listSetOffInvoices(ROW.id), { success: false, error: 'set_off_not_found' });
+  assert.equal(world.rpcCalls.at(-1)?.name, 'list_set_off_invoices');
+}
+
+assert.deepEqual(refreshed, []);
+world.rpc = () => ({ data: ROW.id, error: null });
+for (const [, write] of writes) {
+  refreshed.length = 0;
+  assert.deepEqual(await write(), { success: true });
+  assert.deepEqual(refreshed, ['/rechnungen/offene-posten']);
+}

@@ -91,7 +91,7 @@ create function pg_temp.item(page jsonb, id uuid) returns jsonb language sql as 
 $$;
 create function pg_temp.pay_with_rest(invoice uuid, bill uuid, cents bigint, expected bigint, kind text,
   note text default null, key uuid default gen_random_uuid()) returns uuid language sql as $$
-  select app_private.record_payment_with_rest('13332000-0000-4000-8000-000000000002',
+  select public.record_payment_with_rest('13332000-0000-4000-8000-000000000002',
     '13332000-0000-4000-8000-000000000010', key, invoice, bill, cents, pg_temp.today(), expected, kind, note);
 $$;
 grant execute on all functions in schema pg_temp to service_role;
@@ -113,7 +113,7 @@ begin
       '{"organizationName":"Heizung Nord","profile":{},"files":{},"buyer":{}}',
       public.get_invoice_next_number(org, pg_temp.id(n)) ->> 'nextInvoiceNumber', pg_temp.today());
   end loop;
-  perform app_private.record_invoice_payment(office, org, pg_temp.id(104), gen_random_uuid(), 'payment', 1000, pg_temp.today());
+  perform public.record_invoice_payment(office, org, pg_temp.id(104), gen_random_uuid(), 'payment', 1000, pg_temp.today());
   perform public.cancel_invoice(admin_id, org, pg_temp.id(104), gen_random_uuid(), 'Doppelt', false,
     public.get_invoice_next_number(org, pg_temp.id(104)) ->> 'nextInvoiceNumber', pg_temp.today());
   -- L-201 grants Skonto for 7 days, that of L-203 has passed on the fifth, L-207 states no due day, L-205 and L-206
@@ -133,7 +133,7 @@ begin
           'net_cents', given.net, 'tax_cents', given.net * 19 / 100))));
     if given.decision is not null then perform pg_temp.decide(given.n, given.decision); end if;
     if given.n = 208 then
-      perform app_private.record_supplier_invoice_payment(office, org, pg_temp.bill(208), gen_random_uuid(), 'payment', 500,
+      perform public.record_supplier_invoice_payment(office, org, pg_temp.bill(208), gen_random_uuid(), 'payment', 500,
         pg_temp.today());
       perform pg_temp.decide(208, 'reopen');
       perform pg_temp.decide(208, 'reject');
@@ -224,7 +224,7 @@ declare
   org constant uuid := '13332000-0000-4000-8000-000000000010';
   choices jsonb;
   read constant text := format($q$select coalesce(jsonb_agg(jsonb_build_array(c.invoice_number, c.open_cents, c.is_linked)),
-    '[]') from app_private.list_set_off_invoices(%L, %L, $1) c$q$, office, org);
+    '[]') from public.list_set_off_invoices(%L, %L, $1) c$q$, office, org);
 begin
   execute read into choices using pg_temp.bill(204);
   perform pg_temp.expect('the open invoices of the supplier', choices,
@@ -261,7 +261,7 @@ begin
     'invalid_input');
   perform pg_temp.refused('no kind of rest', format('select pg_temp.pay_with_rest(%L, null, 23324, 23800, null)', invoice),
     'invalid_input');
-  perform pg_temp.refused('a day without end', format($q$select app_private.record_payment_with_rest(%L, %L, gen_random_uuid(),
+  perform pg_temp.refused('a day without end', format($q$select public.record_payment_with_rest(%L, %L, gen_random_uuid(),
     %L, null, 23324, 'infinity', 23800, 'skonto')$q$, office, org, invoice), 'invalid_input');
   perform pg_temp.refused('no invoice', 'select pg_temp.pay_with_rest(null, null, 23324, 23800, ''skonto'')', 'invalid_input');
   perform pg_temp.refused('two invoices', format('select pg_temp.pay_with_rest(%L, %L, 23324, 23800, ''skonto'')', invoice,
@@ -309,8 +309,8 @@ begin
   end if;
 
   -- The payment of 200.00 bounced after 80.75 of it were refunded, so 200.00 are open on an invoice over 119.25.
-  payment := app_private.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(), 'payment', 20000, pg_temp.today());
-  perform app_private.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(), 'refund', 8075, pg_temp.today());
+  payment := public.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(), 'payment', 20000, pg_temp.today());
+  perform public.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(), 'refund', 8075, pg_temp.today());
   perform app_private.reverse_invoice_payment(office, org, payment, gen_random_uuid(), pg_temp.today(), 'Rücklastschrift');
   perform pg_temp.refused('a rest above the invoice', format('select pg_temp.pay_with_rest(%L, null, 8074, 20000, ''skonto'')',
     pg_temp.id(101)), 'invalid_input');
@@ -337,8 +337,8 @@ declare
 begin
   foreach step in array array['public.list_open_item_page(%L, %L, ''customer'')',
     'public.list_open_item_page(%L, %L, ''supplier'', true)', 'public.get_open_item_figures(%L, %L)',
-    format('app_private.list_set_off_invoices(%%L, %%L, %L)', pg_temp.bill(204)),
-    format('app_private.record_payment_with_rest(%%L, %%L, gen_random_uuid(), %L, null, 1, ''2037-01-01'', 2, ''skonto'')', pg_temp.id(101))] loop
+    format('public.list_set_off_invoices(%%L, %%L, %L)', pg_temp.bill(204)),
+    format('public.record_payment_with_rest(%%L, %%L, gen_random_uuid(), %L, null, 1, ''2037-01-01'', 2, ''skonto'')', pg_temp.id(101))] loop
     foreach person in array array['13332000-0000-4000-8000-000000000003', foreign_admin] loop
       perform pg_temp.refused(step, format('select * from ' || step, person, org), 'not_authorized');
     end loop;
@@ -350,14 +350,14 @@ begin
   end loop;
   perform pg_temp.expect('a foreign page', public.list_open_item_page(foreign_admin,
     '13332000-0000-4000-8000-000000000011', 'customer'), '{"total":0,"has_any":false,"rows":[]}');
-  if exists (select 1 from app_private.list_set_off_invoices(foreign_admin, '13332000-0000-4000-8000-000000000011',
+  if exists (select 1 from public.list_set_off_invoices(foreign_admin, '13332000-0000-4000-8000-000000000011',
     pg_temp.bill(204))) then
     raise exception 'a foreign credit note must offer no invoice';
   end if;
-  perform pg_temp.refused('a foreign invoice', format($q$select app_private.record_payment_with_rest(%L,
+  perform pg_temp.refused('a foreign invoice', format($q$select public.record_payment_with_rest(%L,
     '13332000-0000-4000-8000-000000000011', gen_random_uuid(), %L, null, 1, '2037-01-01', 11925, 'skonto')$q$,
     foreign_admin, pg_temp.id(101)), 'invoice_not_found');
-  perform pg_temp.refused('a foreign supplier invoice', format($q$select app_private.record_payment_with_rest(%L,
+  perform pg_temp.refused('a foreign supplier invoice', format($q$select public.record_payment_with_rest(%L,
     '13332000-0000-4000-8000-000000000011', gen_random_uuid(), null, %L, 1, '2037-01-01', 11900, 'skonto')$q$,
     foreign_admin, pg_temp.bill(201)), 'supplier_invoice_not_found');
 end $$;
@@ -376,14 +376,16 @@ begin
   end loop;
 end $$;
 
--- The server calls the page's two functions, and nothing else of the open items is exposed.
+-- The server calls the page's functions, and nothing else of the open items is exposed.
 do $$
 begin
   if (select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace
       and proname in ('open_items', 'list_open_item_page', 'get_open_item_figures', 'list_set_off_invoices',
-        'record_payment_with_rest') and has_function_privilege('service_role', oid, 'EXECUTE'))
-    is distinct from array['get_open_item_figures', 'list_open_item_page'] then
-    raise exception 'the server must reach exactly the two functions the page calls';
+        'record_payment_with_rest', 'record_invoice_payment', 'record_supplier_invoice_payment', 'set_off_supplier_credit',
+        'reverse_supplier_credit_set_off', 'reverse_invoice_payment') and has_function_privilege('service_role', oid, 'EXECUTE'))
+    is distinct from array['get_open_item_figures', 'list_open_item_page', 'list_set_off_invoices',
+      'record_invoice_payment', 'record_payment_with_rest', 'record_supplier_invoice_payment', 'set_off_supplier_credit'] then
+    raise exception 'the server must reach exactly the functions the page calls';
   end if;
 end $$;
 
@@ -399,9 +401,9 @@ begin
   foreach step in array array['payment', 'set-off', 'decision', 'expected credit', 'entry'] loop
     delete from public.open_item_signals where organization_id = org;
     case step
-      when 'payment' then perform app_private.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(),
+      when 'payment' then perform public.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(),
         'payment', 100, pg_temp.today());
-      when 'set-off' then perform app_private.set_off_supplier_credit(office, org, gen_random_uuid(), pg_temp.bill(204),
+      when 'set-off' then perform public.set_off_supplier_credit(office, org, gen_random_uuid(), pg_temp.bill(204),
         pg_temp.bill(201), 100);
       when 'decision' then perform pg_temp.decide(205, 'approve');
       when 'expected credit' then perform app_private.expect_supplier_credit(office, org, gen_random_uuid(),
@@ -418,7 +420,7 @@ begin
   alter table public.open_item_signals disable trigger open_item_signals_updated_at;
   update public.open_item_signals set updated_at = now() - interval '1 day' where organization_id = org;
   alter table public.open_item_signals enable trigger open_item_signals_updated_at;
-  perform app_private.record_invoice_payment(admin_id, org, pg_temp.id(101), gen_random_uuid(), 'payment', 100, pg_temp.today());
+  perform public.record_invoice_payment(admin_id, org, pg_temp.id(101), gen_random_uuid(), 'payment', 100, pg_temp.today());
   if (select updated_at from public.open_item_signals where organization_id = org) is distinct from now() then
     raise exception 'a later change must stamp the signal with its transaction';
   end if;
@@ -450,6 +452,36 @@ begin
   if has_table_privilege('anon', 'public.open_item_signals', 'SELECT')
     or has_table_privilege('authenticated', 'public.open_item_signals', 'INSERT, UPDATE, DELETE') then
     raise exception 'no client may write a signal, and anon may read none';
+  end if;
+end $$;
+-- The signal test has already applied 100 cents to L-201 from L-204. Close the pair through
+-- the same calls as the office, and check the page and its figures independently.
+set local role service_role;
+do $$
+declare
+  admin_id constant uuid := '13332000-0000-4000-8000-000000000001';
+  office constant uuid := '13332000-0000-4000-8000-000000000002';
+  org constant uuid := '13332000-0000-4000-8000-000000000010';
+  credit constant uuid := pg_temp.bill(204);
+  invoice constant uuid := pg_temp.bill(201);
+  key constant uuid := gen_random_uuid();
+  entry uuid;
+  before_sum bigint;
+  items jsonb;
+begin
+  perform public.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'payment', 7140, pg_temp.today());
+  before_sum := (public.get_open_item_figures(office, org) #>> '{supplier,open_cents}')::bigint;
+  perform pg_temp.refused('a cent above the remaining credit', format(
+    'select public.set_off_supplier_credit(%L, %L, %L, %L, %L, 4661)', admin_id, org, key, credit, invoice),
+    'set_off_exceeds_open');
+  entry := public.set_off_supplier_credit(admin_id, org, key, credit, invoice, 4660);
+  if entry is null or public.set_off_supplier_credit(admin_id, org, key, credit, invoice, 4660) is distinct from entry then
+    raise exception 'retrying an accepted set-off must return its original entry';
+  end if;
+  items := pg_temp.page('supplier', 0);
+  if pg_temp.item(items, invoice) is not null or pg_temp.item(items, credit) is not null
+    or (public.get_open_item_figures(office, org) #>> '{supplier,open_cents}')::bigint is distinct from before_sum - 4660 then
+    raise exception 'an equal set-off must remove both documents and lower the open sum once';
   end if;
 end $$;
 rollback;

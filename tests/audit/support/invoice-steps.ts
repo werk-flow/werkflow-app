@@ -1,3 +1,4 @@
+import { confirmed } from '../../golden/support/steps/shared';
 import type { Locator, Page } from '@playwright/test';
 
 import { INVOICE_STATUS_LABELS, type InvoiceStatus } from '../../../lib/invoices/types';
@@ -76,3 +77,18 @@ export const STORNO_CHAIN_LABEL = /^Stornorechnung \S+$/;
 
 /** The label of a correction draft's chain link. */
 export const CORRECTION_DRAFT_CHAIN_LABEL = 'Korrektur ohne Nummer';
+
+export function openItemRow(page: Page, number: string): Locator {
+  return confirmed(page.getByRole('row')).filter({ hasText: number });
+}
+export function offsetTrigger(page: Page, suffix: string): Locator {
+  return openItemRow(page, 'GS-' + suffix).getByRole('button', { name: 'Verrechnen' });
+}
+export function offsetLayer(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Gutschrift verrechnen' });
+}
+export function confirmOffset(page: Page): Locator {
+  return offsetLayer(page).getByRole('button', { name: 'Verrechnen', exact: true });
+}
+
+export const NO_MATCHING_ITEMS = 'Keine offenen Posten gefunden';

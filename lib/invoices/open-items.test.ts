@@ -39,7 +39,7 @@ test('a figure rounds to the nearest euro', () => {
   ]);
 });
 
-test('the page is for Admin and Büro of the organization, and each of its reads fails alone', async () => {
+test('only the office reads or pays its own items, reads fail independently and a successful write refreshes the page', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/open-items-page-access.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },

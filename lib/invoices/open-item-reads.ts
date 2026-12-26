@@ -23,6 +23,10 @@ const facts = {
   open_cents: cents,
   credit_cents: cents,
   expected_credit_cents: cents,
+  set_off_invoice_count: count,
+  agreed_skonto: z
+    .object({ until: z.iso.date(), basis_points: count.nullable(), amount_cents: cents.nullable() })
+    .nullable(),
 };
 const customerRow = z.object({
   ...facts,
@@ -47,6 +51,12 @@ function openItemFactsOf(
 ) {
   return {
     id: row.id,
+    setOffInvoiceCount: row.set_off_invoice_count,
+    agreedSkonto: row.agreed_skonto && {
+      until: row.agreed_skonto.until,
+      basisPoints: row.agreed_skonto.basis_points,
+      amountCents: row.agreed_skonto.amount_cents,
+    },
     number: row.number,
     phone: row.phone,
     dueDate: row.due_date,

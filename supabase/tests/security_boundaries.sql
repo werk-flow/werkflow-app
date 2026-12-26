@@ -1681,7 +1681,7 @@ begin
     '{"organizationName":"Payment ledger SQL","profile":{},"files":{},"buyer":{}}',
     public.get_invoice_next_number(org, invoice) ->> 'nextInvoiceNumber',
     (clock_timestamp() at time zone 'Europe/Berlin')::date);
-  perform app_private.record_invoice_payment(actor, org, invoice, gen_random_uuid(), 'payment', 77, '2037-01-20');
+  perform public.record_invoice_payment(actor, org, invoice, gen_random_uuid(), 'payment', 77, '2037-01-20');
   begin
     update public.invoice_payments set amount_cents = 1 where organization_id = org;
     raise exception 'service-role payment update was accepted';

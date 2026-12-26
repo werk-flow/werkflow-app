@@ -78,7 +78,7 @@ declare
       "gross_cents":119,"taxes":[{"tax_category":"S","tax_rate_basis_points":1900,"net_cents":100,"tax_cents":19}]}')::text$q$;
   decide constant text := $q$select app_private.decide_supplier_invoice('10631000-0000-4000-8000-000000000001',
     '10631000-0000-4000-8000-000000000010', %L, 1, gen_random_uuid(), %L, 'Grund')::text$q$;
-  pay constant text := $q$select app_private.record_supplier_invoice_payment('10631000-0000-4000-8000-000000000001',
+  pay constant text := $q$select public.record_supplier_invoice_payment('10631000-0000-4000-8000-000000000001',
     '10631000-0000-4000-8000-000000000010', %L, gen_random_uuid(), %L, %s, '2037-01-15')::text$q$;
   link constant text := $q$insert into public.document_links (organization_id, document_id, job_id, created_by)
     values ('10631000-0000-4000-8000-000000000010', '10631000-0000-4000-8000-000000000%s',

@@ -77,6 +77,8 @@ function customer(
     daysOverdue: 0,
     creditCents: 0,
     expectedCreditCents: 0,
+    agreedSkonto: null,
+    setOffInvoiceCount: 0,
     ...more,
   };
 }
@@ -102,6 +104,8 @@ function supplier(
     daysOverdue: 0,
     creditCents: 0,
     expectedCreditCents: 0,
+    agreedSkonto: null,
+    setOffInvoiceCount: 0,
     ...more,
   };
 }
@@ -131,6 +135,7 @@ window.uiContractOpenItems = {
     customer('Hausverwaltung Lindenhof', 'RE-2026-0147', '2027-01-01', 595000, {
       recipientName: 'WEG Lindenhof 4 bis 12',
       kind: 'abschlagsrechnung',
+      agreedSkonto: { until: '2026-12-29', basisPoints: 200, amountCents: 11900 },
     }),
     customer('Bäckerei Möhring', 'RE-2026-0148', '2027-01-04', 80325),
     customer('Familie Öztürk', 'RE-2026-0139', '2026-12-20', 0, {
@@ -145,7 +150,10 @@ window.uiContractOpenItems = {
       dueDate: '2026-12-23',
       daysOverdue: 5,
     }),
-    supplier('Rohr & Ventil Kontor KG', '2026/11702', '2026-12-30', 214081, { dueDate: '2027-01-15' }),
+    supplier('Rohr & Ventil Kontor KG', '2026/11702', '2026-12-30', 214081, {
+      dueDate: '2027-01-15',
+      agreedSkonto: { until: '2026-12-30', amountCents: null, basisPoints: null },
+    }),
     supplier('Nordlicht Haustechnik-Großhandel GmbH', 'NL-204377', '2026-12-31', 68400),
     supplier('Nordlicht Haustechnik-Großhandel GmbH', 'NL-204518', '2027-01-01', 148750, {
       dueDate: '2027-01-17',
@@ -156,6 +164,7 @@ window.uiContractOpenItems = {
       ...credit,
       kind: 'credit_note',
       owedCents: -21420,
+      setOffInvoiceCount: 2,
       creditCents: 21420,
     }),
   ],

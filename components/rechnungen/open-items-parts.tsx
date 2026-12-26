@@ -10,7 +10,12 @@ import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-fr
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import {
+  hiddenHeader,
+  ColumnsTableHeader,
+  SkeletonRows,
+  type SkeletonColumn,
+} from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
 import { formatWholeEuros } from '@/lib/document-rendering/format';
 import {
@@ -57,19 +62,24 @@ function openItemColumns(side: OpenItemSide): readonly SkeletonColumn[] {
     {
       id: 'number',
       header: 'Rechnungsnummer',
-      className: 'w-40 lg:w-48',
+      className: 'w-36 lg:w-44',
       skeleton: <Skeleton className="h-4 w-24" />,
     },
-    { id: 'deadline', header: 'Frist', className: 'w-52', skeleton: twoLines('w-20', 'w-28') },
-    { id: 'open', header: 'Offen', className: 'w-32 lg:w-40', numeric: true },
+    { id: 'deadline', header: 'Frist', className: 'w-32 lg:w-44', skeleton: twoLines('w-20', 'w-28') },
+    { id: 'open', header: 'Offen', className: 'w-28 lg:w-40', numeric: true },
+    {
+      id: 'action',
+      header: hiddenHeader('Aktion'),
+      className: 'w-44',
+      skeleton: <ButtonSkeleton size="sm">Zahlung erfassen</ButtonSkeleton>,
+    },
   ];
 }
 
 export function OpenItemTable({ side, children }: { side: OpenItemSide; children: ReactNode }): ReactElement {
   return (
     <div className="hidden md:block">
-      {/* A supplier's rows hold no control, so the table itself takes the focus where it has to scroll. */}
-      <Table list {...(side === 'supplier' && { scrollLabel: 'Offene Posten' })}>
+      <Table list>
         <ColumnsTableHeader columns={openItemColumns(side)} />
         <TableBody>{children}</TableBody>
       </Table>

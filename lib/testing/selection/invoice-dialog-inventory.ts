@@ -1,0 +1,42 @@
+import type { DialogInventoryEntry } from './dialog-inventory';
+export const INVOICE_DIALOG_INVENTORY = {
+  'components/rechnungen/open-item-offset.tsx#OffsetDialog|Gutschrift verrechnen': {
+    audits: [{ route: '/rechnungen/offene-posten', role: 'admin', opener: 'commercial.offset' }],
+  },
+  'components/rechnungen/open-item-payment.tsx#PaymentDialog|{title}': {
+    audits: [{ route: '/rechnungen/offene-posten', role: 'admin', opener: 'commercial.payment' }],
+  },
+  'components/rechnungen/create-invoice-dialog.tsx#CreateInvoiceDialog|Rechnung erstellen': {
+    audits: [{ route: '/rechnungen', role: 'admin', opener: 'commercial.invoice' }],
+  },
+  'components/rechnungen/invoice-header.tsx#DeleteInvoiceDraftButton|{`Entwurf für „${invoice.client.name}“ löschen?`}':
+    {
+      audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-delete' }],
+    },
+  'components/rechnungen/invoice-delivery-dialogs.tsx#SendInvoiceEmailDialog|Rechnung per E-Mail senden': {
+    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-send' }],
+  },
+  'components/rechnungen/invoice-delivery-dialogs.tsx#ManualDeliveryDialog|Als manuell versendet markieren': {
+    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-sent-manually' }],
+  },
+  'components/rechnungen/invoice-cancel.tsx#CancelInvoiceDialog|{copy.title(invoice.invoiceNumber)}': {
+    audits: [
+      { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-cancel' },
+      { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-correct' },
+    ],
+  },
+  "components/rechnungen/invoice-issue.tsx#IssueInvoiceButton|{releasing ? 'Rechnung freigeben und ausstellen?' : 'Rechnung ausstellen?'}":
+    {
+      audits: [
+        { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-issue' },
+        { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-release' },
+      ],
+    },
+  'components/rechnungen/invoice-release.tsx#ReturnInvoiceDialog|Rechnung zurückgeben?': {
+    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-return' }],
+  },
+  "components/rechnungen/release-queue.tsx#BatchReleaseButton|{batch.length === 1 ? 'Eine Rechnung freigeben?' : `${batch.length} Rechnungen freigeben?`}":
+    {
+      audits: [{ route: '/rechnungen/freigabe', role: 'admin', opener: 'commercial.invoice-batch-release' }],
+    },
+} as const satisfies Record<string, DialogInventoryEntry>;

@@ -142,11 +142,11 @@ begin
   if actual is distinct from expected then raise exception '%: expected %, not %', label, expected, actual; end if;
 end $$;
 create function pg_temp.pay(invoice uuid, kind text, cents bigint, day date default pg_temp.today()) returns uuid language sql as $$
-  select app_private.record_invoice_payment('10670000-0000-4000-8000-000000000002',
+  select public.record_invoice_payment('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', invoice, gen_random_uuid(), kind, cents, day, 'Notiz');
 $$;
 create function pg_temp.pay_supplier(invoice uuid, kind text, cents bigint, day date default pg_temp.today()) returns uuid language sql as $$
-  select app_private.record_supplier_invoice_payment('10670000-0000-4000-8000-000000000002',
+  select public.record_supplier_invoice_payment('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', invoice, gen_random_uuid(), kind, cents, day, 'Notiz');
 $$;
 create function pg_temp.undo(payment uuid) returns uuid language sql as $$
