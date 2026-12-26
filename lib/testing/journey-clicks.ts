@@ -71,9 +71,10 @@ const JOURNEY_CLICK_REFERENCES: Readonly<Record<string, number>> = references;
 function installScreenRead({ key, control }: ProbeInput): void {
   const BACK_CONTROL = '[data-slot$="-close"], nav[aria-label="Pfad"] a';
   const BACK_NAME = /^(?:zurück|schließen|abbrechen)(?:\s|$)/i;
-  const shown = (element: Element): boolean =>
-    !element.closest('[hidden], [inert], [aria-hidden="true"]') &&
+  const visible = (element: Element): boolean =>
+    !element.closest('[hidden], [inert]') &&
     element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const shown = (element: Element): boolean => !element.closest('[aria-hidden="true"]') && visible(element);
   const label = (element: Element): string =>
     [element.getAttribute('aria-label'), element.getAttribute('title'), element.textContent]
       .map((text) => (text ?? '').replace(/\s+/g, ' ').trim())
@@ -90,7 +91,8 @@ function installScreenRead({ key, control }: ProbeInput): void {
       (candidate) =>
         !candidate.matches(':disabled, [aria-disabled="true"]') && shown(candidate) && !leadsBack(candidate),
     );
-    const loading = Array.from(scope?.querySelectorAll('[data-slot="skeleton"]') ?? []).some(shown);
+    // `Skeleton` is always `aria-hidden`, so `shown` would miss it.
+    const loading = Array.from(scope?.querySelectorAll('[data-slot="skeleton"]') ?? []).some(visible);
     if (forward || loading) return null;
     const titleId = dialog?.getAttribute('aria-labelledby');
     const title = titleId ? document.getElementById(titleId) : null;

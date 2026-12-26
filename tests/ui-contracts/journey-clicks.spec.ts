@@ -169,7 +169,7 @@ for (const actions of [[], ['Bearbeiten']]) {
 test('a page whose only control leads back is a dead end where the journey ends', async ({ page }) => {
   await serve(page, {
     '/start': `<main><a href="/end">Abschließen</a></main>`,
-    '/end': `<main><nav aria-label="Pfad"><a href="/start">Aufträge</a></nav><p>Erledigt.</p><button disabled>Senden</button><div data-slot="skeleton" hidden></div></main>`,
+    '/end': `<main><nav aria-label="Pfad"><a href="/start">Aufträge</a></nav><p>Erledigt.</p><button disabled>Senden</button><div data-slot="skeleton" aria-hidden="true" hidden></div></main>`,
   });
   await page.goto(`${ORIGIN}/start`);
   const tally = await startJourneyTally(page);
@@ -181,7 +181,7 @@ test('a page whose only control leads back is a dead end where the journey ends'
 test('a browser back that reaches the loading skeleton of the next page is no dead end', async ({ page }) => {
   await serve(page, {
     '/list': `<main>
-      <div id="loading" data-slot="skeleton" hidden></div>
+      <div id="loading" data-slot="skeleton" aria-hidden="true" hidden></div>
       <div id="list"><button onclick="history.pushState({}, '', '/job')">Auftrag</button></div>
     </main>`,
   });
