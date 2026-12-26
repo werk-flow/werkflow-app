@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { CalendarLayers } from '@/components/kalender/calendar-filters';
 import { CalendarViewTabs } from '@/components/kalender/calendar-view-tabs';
 import type { CalendarView } from '@/components/kalender/calendar-container';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -37,12 +38,10 @@ function CalendarReader({
   const parking = useParkedJobs({
     isScopeActive: scopeAlwaysActive,
     isAdminOrManager: true,
-    reportReadFailure,
   });
   const { parkingContexts, readParkingContexts } = useParkingContexts({
     isScopeActive: scopeAlwaysActive,
     isAdminOrManager: true,
-    reportReadFailure,
     organizationId: organization,
   });
   // The calendar's live view of parking blockers (use-calendar-data.ts), on the real reader.
@@ -159,13 +158,8 @@ export function CalendarContractFixture(): React.JSX.Element {
       <Input aria-label="Notiz" />
       {/* Typing here holds nothing: the list it filters stays live. */}
       <SearchInput aria-label="Liste durchsuchen" value={search} onValueChange={setSearch} />
-      <CalendarViewTabs
-        view={activeView}
-        onViewChange={setActiveView}
-        members={[]}
-        selectedMemberIds={null}
-        onSelectedMemberIdsChange={() => {}}
-        isAdminOrManager={false}
+      <CalendarViewTabs value={activeView} onChange={setActiveView} />
+      <CalendarLayers
         showWorkingHours={showWorkingHours}
         onShowWorkingHoursChange={setShowWorkingHours}
         showJobs={showJobs}
