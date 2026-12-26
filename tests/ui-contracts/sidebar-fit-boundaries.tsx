@@ -12,6 +12,7 @@ import { OrganizationProvider, useOrganization } from '@/components/organization
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
+import { automationsNavEntry } from '@/components/sidebar/automations-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
 import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
@@ -124,8 +125,8 @@ function SwitchButton(): ReactElement {
 }
 
 /**
- * The real app shell of one member, with the most a sidebar shows: the WerkFlow KI entry of a
- * released organization. The page column holds only the fixture heading.
+ * The real app shell of one member, with the most a sidebar shows: the entries of WerkFlow KI and
+ * „Automationen“ of a released organization, which the shell itself keeps from a field worker. The page column holds only the fixture heading.
  */
 export function SidebarFitContractFixture(): ReactElement {
   return (
@@ -162,7 +163,7 @@ export function SidebarFitContractFixture(): ReactElement {
               approvalsCount: 0,
               unreadNotificationCount: 0,
             }}
-            serverNavEntry={aiNavEntry([ORGANIZATION])}
+            serverNavEntries={[aiNavEntry([ORGANIZATION]), automationsNavEntry([ORGANIZATION])]}
           >
             {window.sidebarSettings ? <SettingsFixture /> : <h1>Komponentenverträge</h1>}
             {window.sidebarJobsLoading && <AuftraegePageSkeleton />}

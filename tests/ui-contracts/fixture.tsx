@@ -8,6 +8,7 @@ import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
 import { PhotoViewerContractFixture } from './photo-viewer-boundaries';
 import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
+import { AutomationsContractFixture } from './automations-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { OfficeJobRefreshFixture, RouteRefreshFixture } from './route-refresh-boundaries';
@@ -837,6 +838,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'leistungen-packages' ? (
     <BannerProvider>
       <PackagesContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'automations' ? (
+    <BannerProvider>
+      <AutomationsContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'textbausteine' ? (
     <BannerProvider>
