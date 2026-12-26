@@ -24,6 +24,7 @@ import {
   type FlowItem,
   type Fonts,
 } from './flow';
+import { blockFlow } from './blocks';
 import { formatAlternativeMark, formatEuroCents, formatQuantity, formatTaxRate } from './format';
 import type {
   BusinessDocument,
@@ -338,10 +339,12 @@ function paginate(items: FlowItem[], boxOf: (pageIndex: number) => Box, runningS
     const box = boxOf(pages.length);
     let top = box.top;
     let header: number | null = null;
+    let photos = 0;
     let end = start;
     for (; end < items.length; end += 1) {
       const item = items[end];
       if (!item) break;
+      if (item.photo && ++photos > 2) break;
       const carryIn = end === start && carriesAt(start) ? CARRY_OVER_HEIGHT : 0;
       const headerHeight = item.inTable && header === null ? TABLE_HEADER_HEIGHT + carryIn : 0;
       // Room for the foot's carry-over, should the page end after this item.
@@ -426,6 +429,15 @@ function drawUnderlay(page: PDFPage, underlay: Underlay) {
   else page.drawImage(underlay.image, full);
 }
 
+function letterheadLayout(document: BusinessDocument, fonts: Fonts, box: Box) {
+  // A long firm name wraps beside the logo; the address lines follow below it.
+  const nameWidth = box.right - box.left - (document.sender.logo ? LOGO_MAX_WIDTH_MM * MM + 5 * MM : 0);
+  const nameLines = wrap(document.sender.name, fonts.bold, 13, nameWidth);
+  const addressTop = 15 * MM + nameLines.length * 16 + 3;
+  const bottom = addressTop + document.sender.addressLines.length * 10.5;
+  return { nameLines, addressTop, contentTop: Math.max(45 * MM, bottom + 5 * MM) };
+}
+
 /** The plain letterhead: sender name and address top left, the logo top right. */
 function drawLetterhead(
   page: PDFPage,
@@ -433,12 +445,9 @@ function drawLetterhead(
   fonts: Fonts,
   logo: PDFImage | null,
   box: Box,
+  { nameLines, addressTop }: ReturnType<typeof letterheadLayout>,
 ) {
-  // A long firm name wraps beside the logo; the address lines follow below it.
-  const nameWidth = box.right - box.left - (logo ? LOGO_MAX_WIDTH_MM * MM + 5 * MM : 0);
-  const nameLines = wrap(document.sender.name, fonts.bold, 13, nameWidth);
   nameLines.forEach((line, index) => drawLeft(page, line, box.left, 15 * MM + index * 16, fonts.bold, 13));
-  const addressTop = 15 * MM + nameLines.length * 16 + 3;
   document.sender.addressLines.forEach((line, index) =>
     drawLeft(page, line, box.left, addressTop + index * 10.5, fonts.regular, 8, MUTED),
   );
@@ -675,9 +684,12 @@ export async function drawBusinessDocument(document: BusinessDocument): Promise<
     },
     footer.heightMm,
   );
+  const letterhead = stationery ? null : letterheadLayout(document, fonts, plannedFirstBox);
   const firstBox = {
     ...plannedFirstBox,
-    top: Math.max(plannedFirstBox.top, headBottom(document, fonts, plannedFirstBox, addressShift)),
+    top: document.blocks
+      ? (letterhead?.contentTop ?? (stationery?.firstPage.margins.topMm ?? 0) * MM)
+      : Math.max(plannedFirstBox.top, headBottom(document, fonts, plannedFirstBox, addressShift)),
   };
   // The head is drawn on the first page only; one that leaves too little room is refused, never clipped.
   if (firstBox.bottom - firstBox.top < MIN_FIRST_PAGE_CONTENT_MM * MM)
@@ -697,6 +709,10 @@ export async function drawBusinessDocument(document: BusinessDocument): Promise<
   const logo = !stationery && document.sender.logo ? await embedImage(pdf, document.sender.logo) : null;
 
   const flow = documentFlow(document, fonts, firstBox, followingBox);
+  if (document.blocks) {
+    const blocks = await blockFlow(pdf, document.blocks, fonts, firstBox, followingBox);
+    for (const block of blocks) flow.push(block);
+  }
   const pages = paginate(flow, boxOf, document.runningSums === true);
   pages.forEach((placed, pageIndex) => {
     const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
@@ -704,8 +720,8 @@ export async function drawBusinessDocument(document: BusinessDocument): Promise<
     const underlay = pageIndex === 0 ? firstUnderlay : followingUnderlay;
     if (underlay) drawUnderlay(page, underlay);
     if (pageIndex === 0) {
-      if (!stationery) drawLetterhead(page, document, fonts, logo, box);
-      drawAddressAndInfo(page, document, fonts, box, addressShift);
+      if (letterhead) drawLetterhead(page, document, fonts, logo, box, letterhead);
+      if (!document.blocks) drawAddressAndInfo(page, document, fonts, box, addressShift);
     } else if (pageHead.lines.length) {
       drawPageHead(page, pageHead.lines, plannedFollowingBox, fonts);
     }

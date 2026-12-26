@@ -90,6 +90,7 @@ const request = {
 const FORMER = Array.from({ length: 12 }, (_, index) => id(String(60 + index)));
 
 const world = installActionWorld({
+  automation_releases: [ORGANIZATION_A, ORGANIZATION_B].map((organization_id) => ({ organization_id })),
   photo_case_progress: [
     photoCaseRow(OPEN_CASE, ORGANIZATION_A, { link_opened_at: AT, photos_at: AT }),
     photoCaseRow(SENT_CASE, ORGANIZATION_A, { received_at: AT, request_id: REQUEST, topic: 'heizung' }),
@@ -178,7 +179,9 @@ mock.module('@/lib/storage/r2', () => ({
     return `https://storage.example.test/${path}`;
   },
 }));
-const { readPhotoCaseDetail } = await import('@/lib/photo-cases/case-page-server');
+const { readOfficeCase } = await import('@/lib/photo-cases/case-page-server');
+const readPhotoCaseDetail = (orgId: string, caseId: string) =>
+  readOfficeCase({ orgId, role: 'buero' }, caseId, 'page');
 const { readPhotoCasePage } = await import('@/lib/photo-cases/list-page-server');
 signInAs(world, 'buero');
 

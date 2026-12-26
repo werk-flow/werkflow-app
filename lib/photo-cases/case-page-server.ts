@@ -3,6 +3,8 @@ import 'server-only';
 import { photoCheckCopiesValues } from '@/lib/ai/extract/customer-photo';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { getDocumentViewSignedUrl } from '@/lib/documents/actions';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import type { ActionContext } from '@/lib/org/action-context';
 import {
   anyLabelReadFailed,
   readLabelWave,
@@ -19,6 +21,7 @@ import {
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { formatGermanDate } from '@/lib/utils';
+import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import {
   concernOf,
@@ -40,6 +43,7 @@ import {
   type PhotoCaseProgress,
 } from './list-page-server';
 import { PHOTO_READABILITIES } from './photo-check';
+import { isAutomationReleasedFor } from './release-gate';
 import { stageOf } from './stages';
 
 /**
@@ -109,8 +113,11 @@ function goneFrom(document: CaseFile['documents']): CasePhoto['gone'] {
   return document && document.current_version_number > 1 ? 'replaced' : null;
 }
 
-/** The sent photos among `files`, each with its address from the document access. */
+type Destination = 'page' | 'pdf';
+
+/** Only the browser needs signed URLs. The PDF checks document access when it reads an original. */
 const withAddresses = <File extends Pick<CaseFile, 'document_id' | 'documents' | 'title'>>(
+  destination: Destination,
   files: readonly File[],
   caption: (file: File, gone: CasePhoto['gone']) => Pick<CasePhoto, 'note' | 'reading'>,
 ): Promise<CasePhoto[]> =>
@@ -119,7 +126,7 @@ const withAddresses = <File extends Pick<CaseFile, 'document_id' | 'documents' |
       .flatMap((file) => (file.document_id ? [{ file, documentId: file.document_id }] : []))
       .map(async ({ file, documentId }) => {
         const gone = goneFrom(file.documents);
-        const access = gone ? null : await getDocumentViewSignedUrl(documentId);
+        const access = gone || destination === 'pdf' ? null : await getDocumentViewSignedUrl(documentId);
         return {
           documentId,
           title: file.title,
@@ -131,13 +138,18 @@ const withAddresses = <File extends Pick<CaseFile, 'document_id' | 'documents' |
   );
 
 /** The photos of the first round in the order the customer was asked for them. */
-function readPhotos(row: PhotoCaseProgress, files: readonly CaseFile[]): Promise<CasePhoto[]> {
+function readPhotos(
+  row: PhotoCaseProgress,
+  files: readonly CaseFile[],
+  destination: Destination,
+): Promise<CasePhoto[]> {
   const motifs = PHOTO_MOTIFS[storedTopic(row)];
   const position = (file: CaseFile) => {
     const index = motifs.findIndex(({ slot }) => slot === file.slot);
     return index < 0 ? motifs.length : index;
   };
   return withAddresses(
+    destination,
     files.toSorted((one, other) => position(one) - position(other)),
     (file, gone) => ({
       note: photoCheckWords(
@@ -150,7 +162,7 @@ function readPhotos(row: PhotoCaseProgress, files: readonly CaseFile[]): Promise
 }
 
 /** What the customer sent for each further request, also for one that was replaced while they answered. */
-function readAnswers(rounds: readonly CaseRound[]): Promise<AnsweredRequest[]> {
+function readAnswers(rounds: readonly CaseRound[], destination: Destination): Promise<AnsweredRequest[]> {
   return Promise.all(
     rounds
       .flatMap(({ answered_at: answeredAt, ...round }) => (answeredAt ? [{ ...round, answeredAt }] : []))
@@ -158,6 +170,7 @@ function readAnswers(rounds: readonly CaseRound[]): Promise<AnsweredRequest[]> {
       .map(async ({ id, wanted, asked_at: askedAt, answeredAt, answer, photo_case_files: files }) => {
         const day = formatGermanDate(answeredAt);
         const photos = await withAddresses(
+          destination,
           files.toSorted((one, other) => one.title.localeCompare(other.title, 'de', { numeric: true })),
           // The section names the day everything was sent; a photo may have come before.
           ({ created_at }) => {
@@ -212,6 +225,7 @@ function workOf(
 async function readSent(
   admin: AdminClient,
   row: PhotoCaseProgress,
+  destination: Destination,
   { requestId, sentAt }: { requestId: string; sentAt: string },
 ): Promise<SentPhotoCase> {
   const organizationId = row.organization_id;
@@ -226,8 +240,8 @@ async function readSent(
     throw new Error('sent_photo_case_read_failed');
   const request = toClientRequest(stored.data);
   const [photos, answers, labels] = await Promise.all([
-    readPhotos(row, files.data),
-    readAnswers(rounds.data),
+    readPhotos(row, files.data, destination),
+    readAnswers(rounds.data, destination),
     readLabelWave(admin, organizationId, request, []),
   ]);
   if (anyLabelReadFailed(labels, furtherWork[0])) throw new Error('photo_case_request_labels_failed');
@@ -262,15 +276,16 @@ async function readSent(
   };
 }
 
-/**
- * One customer's case, or null when the organization has none under this id. Internal reader: the page established
- * Admin or Büro of the released organization. A failed read throws, except for the address of a photo, which the
- * page can ask for again.
- */
-export async function readPhotoCaseDetail(
-  organizationId: string,
+/** The page redirects a non-office member. The PDF answers every refusal like an unknown case. */
+export async function readOfficeCase(
+  membership: Pick<ActionContext, 'role' | 'orgId'>,
   caseId: string,
+  destination: Destination,
 ): Promise<PhotoCaseDetail | null> {
+  if (!canDoOfficeWork(membership.role)) return null;
+  if (!uuidSchema.safeParse(caseId).success || !(await isAutomationReleasedFor(membership.orgId)))
+    return null;
+  const organizationId = membership.orgId;
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('photo_case_progress')
@@ -281,6 +296,7 @@ export async function readPhotoCaseDetail(
   if (error) throw new Error('photo_case_read_failed');
   if (!data) return null;
   const row = photoCaseProgressSchema.parse(data);
+  if (destination === 'pdf' && row.sent_at === null) return null;
   if (row.sent_at !== null && row.request_id === null) throw new Error('sent_photo_case_without_request');
   const readAt = new Date();
   const stage = stageOf(row);
@@ -289,7 +305,7 @@ export async function readPhotoCaseDetail(
     awaits ? countUnsentPhotos(admin, organizationId, [row.id]) : null,
     awaits && readLinkExpired(admin, row, readAt),
     row.request_id !== null && row.sent_at !== null
-      ? readSent(admin, row, { requestId: row.request_id, sentAt: row.sent_at })
+      ? readSent(admin, row, destination, { requestId: row.request_id, sentAt: row.sent_at })
       : null,
   ]);
   return {

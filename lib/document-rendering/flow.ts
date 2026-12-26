@@ -33,6 +33,7 @@ export type FlowItem = {
   bindsNext?: boolean;
   /** A table row: a page that holds one starts its table part with the column header. */
   inTable: boolean;
+  photo?: boolean;
   /** On a line's first item: the line, whose amount a carry-over adds once the item is on an earlier page. */
   line?: DocumentPosition | DocumentTextLine | DocumentAdjustmentLine;
   draw: (page: PDFPage, top: number, box: Box) => void;
@@ -109,8 +110,13 @@ export function wrap(text: string, font: PDFFont, size: number, width: number): 
       let rest = word;
       // Each cut takes at least one character, so a width narrower than a glyph still ends.
       while (rest.length > 1 && font.widthOfTextAtSize(rest, size) > width) {
-        let cut = rest.length - 1;
-        while (cut > 1 && font.widthOfTextAtSize(rest.slice(0, cut), size) > width) cut -= 1;
+        let cut = 1;
+        let high = rest.length;
+        while (high - cut > 1) {
+          const mid = Math.floor((cut + high) / 2);
+          if (font.widthOfTextAtSize(rest.slice(0, mid), size) <= width) cut = mid;
+          else high = mid;
+        }
         lines.push(rest.slice(0, cut));
         rest = rest.slice(cut);
       }
