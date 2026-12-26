@@ -15,10 +15,11 @@ import {
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
-import { ListRow } from '@/components/ui/list-row';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useReportPending } from '@/hooks/use-report-pending';
+import { describeFailure } from '@werkflow/copy/action-messages';
+import type { ActionFailure } from '@/lib/action-result';
 import {
   fetchOmdArticlePrice,
   fetchOmdPriceRefreshPart,
@@ -26,18 +27,19 @@ import {
 } from '@/lib/inventory/omd-actions';
 import { OMD_FAILURE_REASONS, type OmdPartOutcome, type OmdStop } from '@/lib/inventory/omd-schemas';
 import type { InventorySupplier } from '@/lib/inventory/types';
-import type { WholesalerImportResult } from '@/lib/inventory/wholesaler-import-schemas';
-import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { RevealedImportRows } from './inventory-import-outcomes';
+import { isInventoryUnitCode, type InventoryUnitCode } from '@/lib/inventory/units';
 import {
-  abandonOmdDraft,
-  confirmBatch,
-  FETCH_FAILED,
-  omdFailureText,
-  previewOmdBatch,
-  unitMapping,
-  type OmdPreview,
-} from './omd-draft';
+  confirmWholesalerImport,
+  previewWholesalerImport,
+  previewWholesalerPrices,
+} from '@/lib/inventory/wholesaler-import-actions';
+import type {
+  WholesalerImportResult,
+  WholesalerPricePreview,
+} from '@/lib/inventory/wholesaler-import-schemas';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { abandonOmdDraft } from './omd-draft';
+import { OmdRefusedArticles, OmdStopNote } from './omd-fetch-notes';
 import { WholesalerPriceChanges } from './wholesaler-price-changes';
 
 // Prices from a wholesaler's Open Masterdata service (werk-flow/werkflow-planning#770):
@@ -47,41 +49,86 @@ import { WholesalerPriceChanges } from './wholesaler-price-changes';
 // preview and confirm show and write the price changes. Nothing changes
 // before „Übernehmen“.
 
-const STOP_MESSAGES: Readonly<Record<OmdStop, string>> = {
-  access_denied: OMD_FAILURE_REASONS.access_denied,
-  throttled: OMD_FAILURE_REASONS.throttled,
-  timeout: 'Der Großhandel hat mehrmals nicht geantwortet.',
+/** A fetched batch as the office checks it before „Übernehmen“. */
+export type OmdPreview = {
+  importId: string;
+  /** The unit codes of the staged answers; OMD names standard units, so each maps to itself. */
+  units: string[];
+  prices: WholesalerPricePreview;
+  surcharged: string[];
+  refused: OmdPartOutcome['refused'];
+  stopped: OmdStop | null;
 };
 
-/** Why a fetch stopped before its last article. */
-export function OmdStopNote({ stopped }: { stopped: OmdStop | null }) {
-  if (!stopped) return null;
-  return (
-    <p className="text-sm text-warning-text">
-      {STOP_MESSAGES[stopped]} Die weiteren Artikel wurden nicht abgefragt; ihre Preise bleiben unverändert.
-    </p>
-  );
+export const OMD_FAILURE_MESSAGES: Readonly<Partial<Record<string, string>>> = {
+  ...OMD_FAILURE_REASONS,
+  not_connected:
+    'Für diesen Großhändler ist kein Zugang für Preisabfragen eingerichtet. Ein Admin richtet ihn in den Einstellungen ein.',
+  no_reference: 'Dieser Artikel hat keinen bevorzugten Lieferanten mit Artikelnummer.',
+  no_articles: 'Kein aktiver Artikel hat diesen Großhändler als bevorzugten Lieferanten mit Artikelnummer.',
+  supplier_not_found: 'Diesen Lieferanten gibt es nicht mehr. Wähle einen anderen.',
+  import_not_found: 'Diese Abfrage gilt nicht mehr. Hol die Preise noch einmal.',
+};
+export const FETCH_FAILED =
+  'Die Preise konnten nicht abgefragt werden. Es wurde nichts geändert. Versuch es noch einmal.';
+const CONFIRM_FAILED = 'Die Preise konnten nicht übernommen werden. Versuch es noch einmal.';
+
+function omdFailureText(result: ActionFailure | null, fallback: string): string {
+  return result ? describeFailure(result.error, OMD_FAILURE_MESSAGES, fallback) : fallback;
 }
 
-/** The articles a fetch asked for and the wholesaler refused, each with its reason. */
-export function OmdRefusedArticles({ refused }: Pick<OmdPreview, 'refused'>) {
-  // Hidden while empty: the wholesaler answered for every article.
-  if (refused.length === 0) return null;
-  return (
-    <section aria-label="Nicht abgefragte Artikel" className="space-y-3">
-      <p className="text-sm font-medium">Artikel ohne neuen Preis</p>
-      <RevealedImportRows
-        rows={refused}
-        rowKey={(row) => row.articleNumber}
-        renderRow={(row) => (
-          <ListRow variant="plain" rowId={`omd-refused-${row.articleNumber}`}>
-            <p className="text-xs text-muted-foreground">Nr. {row.articleNumber}</p>
-            <p className="text-sm text-destructive">{row.reason}</p>
-          </ListRow>
-        )}
-      />
-    </section>
-  );
+function unitMapping(units: readonly string[]): Record<string, InventoryUnitCode | null> {
+  return Object.fromEntries(units.map((unit) => [unit, isInventoryUnitCode(unit) ? unit : null]));
+}
+
+/** Ends the staging of a fetched batch and prices the own articles; drops the batch on a failure. */
+export async function previewOmdBatch(
+  importId: string,
+  extras: Pick<OmdPreview, 'surcharged' | 'refused' | 'stopped'>,
+): Promise<{ preview: OmdPreview } | { error: string }> {
+  const previewed = await previewWholesalerImport({ importId }).catch(() => null);
+  if (!previewed?.success) {
+    abandonOmdDraft(importId);
+    return { error: omdFailureText(previewed, FETCH_FAILED) };
+  }
+  const priced = await previewWholesalerPrices({ importId, rebates: null }).catch(() => null);
+  if (!priced?.success) {
+    abandonOmdDraft(importId);
+    return { error: omdFailureText(priced, FETCH_FAILED) };
+  }
+  return {
+    preview: {
+      importId,
+      units: previewed.effects.units.map((unit) => unit.unitText),
+      prices: priced.prices,
+      ...extras,
+    },
+  };
+}
+
+/** Writes the shown changes. Prices or references another session changed since the preview
+ *  price the articles again for the office to check. */
+export async function confirmBatch(
+  preview: OmdPreview,
+): Promise<{ result: WholesalerImportResult } | { preview: OmdPreview; error: string } | { error: string }> {
+  const confirmed = await confirmWholesalerImport({
+    importId: preview.importId,
+    unitMapping: unitMapping(preview.units),
+    rebates: preview.prices.rebates,
+    priceFingerprint: preview.prices.fingerprint,
+  }).catch(() => null);
+  if (confirmed?.success) return { result: confirmed.result };
+  if (confirmed?.error !== 'prices_changed') return { error: omdFailureText(confirmed, CONFIRM_FAILED) };
+  const priced = await previewWholesalerPrices({
+    importId: preview.importId,
+    rebates: preview.prices.rebates,
+  }).catch(() => null);
+  if (!priced?.success) return { error: CONFIRM_FAILED };
+  return {
+    preview: { ...preview, prices: priced.prices },
+    error:
+      'Preise oder Lieferanten eigener Artikel haben sich seit der Abfrage geändert. Prüfe die Preise und übernimm dann.',
+  };
 }
 
 /** The price changes of a fetched batch, the surcharge notes and the refused articles. */
