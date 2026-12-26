@@ -39,6 +39,7 @@ const held = (id: string, kind: HeldBillingPosition['kind']): HeldBillingPositio
   invoiceNumber: null,
   kind,
   status: 'entwurf',
+  submitted: false,
 });
 
 describe('a reviewed position becomes a draft line with its frozen values', () => {
@@ -331,6 +332,15 @@ describe('the review names each step’s invoices and offers the kinds a draft t
     expect(invoiced.steps[0]?.invoices.map(({ invoiceNumber }) => invoiceNumber)).toEqual(numbers);
     expect(invoiced.steps[0]?.draftKinds).toEqual([...kinds]);
     expect(invoiced.finalInvoiceStepId).toBe(finalStep);
+  });
+
+  test('a draft that waits for its release says so', () => {
+    const waiting = { ...held('80', 'rechnung'), submitted: true };
+    const [step] = withStepInvoices(review(steps), [waiting, issued('81', 'rechnung')]).steps;
+    expect(step?.invoices.map(({ status, submitted }) => [status, submitted])).toEqual([
+      ['ausgestellt', false],
+      ['entwurf', true],
+    ]);
   });
 
   test('two drafts stand in the order they are billed, whatever order they were read in', () => {

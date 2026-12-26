@@ -44,7 +44,7 @@ function toHydratedItem(
   };
 }
 
-const UNNAMED_PREDECESSOR = 'Früherer Eintrag';
+const UNNAMED_PREDECESSOR = 'Früherer Schritt';
 
 /**
  * The people, which of them are still members, the evidence requirements and

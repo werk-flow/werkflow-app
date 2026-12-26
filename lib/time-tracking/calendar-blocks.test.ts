@@ -1,6 +1,7 @@
 // The calendar's day never shows a block or a segment shorter than a minute,
-// which it would read as „Arbeit 08:16–08:16“.
-import { expect, test } from 'bun:test';
+// which it would read as „Arbeit 08:16–08:16“. A block that ends at midnight
+// belongs to the day it closes and ends with its recorded entry.
+import { describe, expect, test } from 'bun:test';
 import { actualMinutesByUserDate } from '@/lib/calendar/board-model';
 import {
   calculateCalendarWorkBlocks,
@@ -66,6 +67,90 @@ test("the board's actual-time strip leaves out a block shorter than a minute, so
     NOW,
   );
   expect([...totals.values()]).toEqual([{ minutes: 120, pending: false }]);
+});
+
+describe('a block that ends at midnight', () => {
+  /** 17 September 2026, 24:00 in Berlin. */
+  const MIDNIGHT = '2026-09-17T22:00:00.000Z';
+  const evening = [
+    entry('in', 'clock_in', '2026-09-17T18:00:00.000Z'),
+    entry('out', 'clock_out', MIDNIGHT),
+  ] as const;
+
+  test('ends with its recorded clock-out, once, for its whole length', () => {
+    expect(
+      calculateCalendarWorkBlocks([...evening]).map(({ end, endEntry, sourceEntries }) => ({
+        end,
+        endId: endEntry?.id,
+        sources: sourceEntries.map((source) => source.id),
+      })),
+    ).toEqual([{ end: MIDNIGHT, endId: 'out', sources: ['in', 'out'] }]);
+  });
+
+  test.each([
+    ['without a job', null],
+    ['on a job, which the live break does not carry', '40000000-0000-4000-8000-000000000001'],
+  ])('ends with its clock-out when a break ends there too: %s', (_name, jobId) => {
+    const blocks = calculateCalendarWorkBlocks([
+      { ...entry('in', 'clock_in', '2026-09-17T18:00:00.000Z'), jobId },
+      { ...entry('pause', 'break_start', '2026-09-17T21:30:00.000Z'), jobId: null },
+      { ...entry('resume', 'break_end', MIDNIGHT), jobId: null },
+      { ...entry('out', 'clock_out', MIDNIGHT), jobId: null },
+    ]);
+    expect(
+      blocks.map(({ endEntry, sourceEntries }) => [endEntry?.id, sourceEntries.map((source) => source.id)]),
+    ).toEqual([['out', ['in', 'pause', 'resume', 'out']]]);
+  });
+
+  test('shows the last minute of the day', () => {
+    const blocks = calculateCalendarWorkBlocks([
+      entry('late-in', 'clock_in', '2026-09-17T21:59:00.000Z'),
+      entry('late-out', 'clock_out', MIDNIGHT),
+    ]);
+    expect(blocks.map((block) => block.startEntry.id)).toEqual(['late-in']);
+  });
+
+  test('ends with a break that ends there, and the next day shows no work without a start', () => {
+    const blocks = calculateCalendarWorkBlocks([
+      entry('in', 'clock_in', '2026-09-17T18:00:00.000Z'),
+      entry('pause', 'break_start', '2026-09-17T21:00:00.000Z'),
+      entry('resume', 'break_end', MIDNIGHT),
+      entry('out', 'clock_out', '2026-09-18T00:00:00.000Z'),
+    ]);
+    expect(
+      blocks.map((block) => block.segments.map((segment) => [segment.type, segment.start, segment.end])),
+    ).toEqual([
+      [
+        ['work', '2026-09-17T18:00:00.000Z', '2026-09-17T21:00:00.000Z'],
+        ['break', '2026-09-17T21:00:00.000Z', MIDNIGHT],
+      ],
+    ]);
+  });
+
+  test('ends with a break and its clock-out there, and a break of the next day starts its own block', () => {
+    const blocks = calculateCalendarWorkBlocks([
+      entry('in', 'clock_in', '2026-09-17T18:00:00.000Z'),
+      { ...entry('pause', 'break_start', '2026-09-17T21:30:00.000Z'), activityKind: 'break' },
+      { ...entry('resume', 'break_end', MIDNIGHT), activityKind: 'break' },
+      { ...entry('out', 'clock_out', MIDNIGHT), activityKind: 'break' },
+      { ...entry('next-in', 'clock_in', MIDNIGHT), activityKind: 'break' },
+      { ...entry('next-out', 'clock_out', '2026-09-17T22:30:00.000Z'), activityKind: 'break' },
+    ]);
+    expect(blocks.map(({ sourceEntries }) => sourceEntries.map((source) => source.id))).toEqual([
+      ['in', 'pause', 'resume', 'out'],
+      ['next-in', 'next-out'],
+    ]);
+  });
+
+  test('ends with a changed break that lasts until then without a clock-out', () => {
+    const blocks = calculateCalendarWorkBlocks([
+      { ...entry('in', 'clock_in', '2026-09-17T18:00:00.000Z'), activityKind: 'break' },
+      { ...entry('resume', 'break_end', MIDNIGHT), activityKind: 'break' },
+    ]);
+    expect(blocks.map(({ end, segments }) => [end, segments.map(({ type }) => type)])).toEqual([
+      [MIDNIGHT, ['break']],
+    ]);
+  });
 });
 
 test('a break start during a break leaves the entry details one break, from the first start', () => {

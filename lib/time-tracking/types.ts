@@ -124,6 +124,11 @@ export type TimeEntry = {
   pendingCorrectionRequestId?: string | undefined;
   pendingCorrectionKind?: Database['public']['Enums']['time_correction_kind'] | undefined;
   isProvisionalCorrection?: boolean | undefined;
+  /**
+   * Beside a corrected break (`withCorrectedBreaks`): the entries this one stands for, as their
+   * sources hold them. A further correction changes those. Absent when the entry is stored as it is.
+   */
+  recorded?: TimeEntry[] | undefined;
 };
 
 /**
@@ -179,10 +184,11 @@ export type BreakSession = {
 };
 
 /**
- * Input for adding a manual entry
+ * Input for adding a manual entry. A break is none: its end starts the work after it, so it needs
+ * that work's job, which `saveEntryBlock` gives it.
  */
 export type ManualEntryInput = {
-  entryType: TimeEntryType;
+  entryType: Extract<TimeEntryType, 'clock_in' | 'clock_out'>;
   timestamp: string; // ISO timestamp
 };
 

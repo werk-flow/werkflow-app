@@ -8,6 +8,7 @@ import { openFactOf, replacedSegmentIds } from '@/lib/time-corrections/projectio
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import {
   correctionFactIdOf,
+  isAddedEnd,
   type TimeCorrectionApplicationProjection,
   type TimeCorrectionFact,
 } from '@/lib/time-corrections/types';
@@ -373,6 +374,9 @@ export async function readCorrectedJobDays(
           // A segment over midnight has the same entry ids on each of its days.
           entries: entries.flatMap((entry) => {
             if (personDayKey(entry) !== day.key) return [];
+            // It ends the time before the activity whose start or end it shares, which may still run.
+            if (isAddedEnd(entry))
+              return [{ ...entry, id: `${entry.id}@${day.from}`, canonicalSegmentId: undefined }];
             if (entry.canonicalSegmentId) return [{ ...entry, id: `${entry.id}@${day.from}` }];
             const open = running.get(entry.correctionApplicationId ?? '');
             return open?.factIds.has(correctionFactIdOf(entry) ?? '')
