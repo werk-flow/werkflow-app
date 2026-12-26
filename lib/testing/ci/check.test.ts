@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { checkRun, parseScheduler, planIdentityOf, runPlanOf } from './check';
 import { type CiJob, DEVICE_STEPS } from './dag';
-import type { CiResult, RunPlan } from './results';
+import { type CiResult, parseResult, type RunPlan } from './results';
 import { jobShards, plannedGroups } from './run-plan';
 
 const TREE = 'a'.repeat(40);
@@ -390,6 +390,15 @@ test('a job takes a plan only of its own run and event, completed, passed and wi
   // A workstation run takes a workstation plan; its results never count.
   const workstation = { ...CI_RUN, runUrl: null, producer: null };
   expect(runPlanOf(workstation, { ...ciPlan, runUrl: null, producer: null })).toHaveProperty('plan');
+});
+
+test('the orchestrator takes the plan of a commit from before the midnight job ended, with the identity its jobs name', () => {
+  const plan: RunPlan = { ...RUN_PLAN, skips: { ...RUN_PLAN.skips, midnight: 'No browser shard waits.' } };
+  const older = parseResult(JSON.stringify({ ...ciPlan, plan }));
+  expect(runPlanOf(CI_RUN, older ?? { unreadable: 'no valid result' })).toHaveProperty(
+    'identity',
+    planIdentityOf(ciPlan, plan),
+  );
 });
 
 test('Check refuses a stale plan of the same tree from another run', () => {
