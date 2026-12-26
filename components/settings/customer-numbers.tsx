@@ -9,7 +9,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SearchInput } from '@/components/ui/search-input';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useClientRead } from '@/hooks/use-client-read';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { useLiveView } from '@/hooks/use-live-view';
 import { useOptimisticList, type OptimisticList } from '@/hooks/use-optimistic-list';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -17,7 +18,13 @@ import type { ActionFailure } from '@/lib/action-result';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { saveCustomerNumber } from '@/lib/settings/customer-number-actions';
 import type { AccountingCustomer } from '@/lib/settings/customer-number-read';
-import { changedDetails, countryError, type NumberDraft } from '@/lib/settings/customer-number';
+import {
+  changedDetails,
+  countryError,
+  customerDetail,
+  accountHolderLabel,
+  type NumberDraft,
+} from '@/lib/settings/customer-number';
 import { CustomerNumberDialog } from './customer-number-dialog';
 
 const group = { id: 'debitorennummern', title: 'Debitorennummern' };
@@ -49,21 +56,48 @@ function description(count: number): string {
   );
 }
 
-export function useCustomerNumbers(organizationId: string, length: number, enabled: boolean): FormGroupProps {
+function useNumberSearch(organizationId: string, search: string, enabled: boolean) {
+  return useLiveView({
+    // The reader rechecks membership and office access on every read.
+    tables: [
+      'clients',
+      'employee_records',
+      'organization_members',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+    ],
+    enabled,
+    resetKey: search,
+    read: async ({ signal }) => {
+      const result = await readInBackground('accounting-customers', { organizationId, search }, signal);
+      return result.success
+        ? { ok: true as const, data: { ...result, search } }
+        : { ok: false as const, error: result.error };
+    },
+  });
+}
+
+export function useCustomerNumbers(
+  organizationId: string,
+  length: number | null,
+  enabled: boolean,
+): FormGroupProps {
   const [query, setQuery] = useState('');
   const search = query.trim();
-  const { data, loading, failure, reload } = useClientRead({
-    enabled,
-    deps: [organizationId, search],
-    read: (signal) => readInBackground('accounting-customers', { organizationId, search }, signal),
-    failureMessage: 'Die Angaben konnten nicht geladen werden.',
-  });
-  const [count, setCount] = useState<number>();
-  if (data && data.numbered_count !== count) setCount(data.numbered_count);
-  if (count === undefined && loading) return customerNumberSkeleton;
+  const live = useNumberSearch(organizationId, search, enabled);
+  const data = live.data?.search === search ? live.data : undefined;
+  // undefined before the first answer, null if even the first count failed.
+  const [count, setCount] = useState<number | null>();
+  const next = data?.numbered_count ?? count;
+  if (next !== count) setCount(next);
+  if (count === undefined && !data) {
+    if (live.isLoading) return customerNumberSkeleton;
+    setCount(null);
+  }
+  const message = 'Die Angaben konnten nicht geladen werden.';
   return {
     ...group,
-    ...(count !== undefined && { description: description(count) }),
+    ...(typeof next === 'number' && { description: description(next) }),
     state: {
       kind: 'read',
       content: (
@@ -73,28 +107,38 @@ export function useCustomerNumbers(organizationId: string, length: number, enabl
             placeholder={label}
             value={query}
             onValueChange={setQuery}
-            pending={loading}
+            pending={live.isRefreshing}
           />
-          {failure && <SectionError failure={failure} />}
-          {search &&
-            data &&
-            !failure &&
-            (data.rows.length ? (
-              <CustomerResults
-                rows={data.rows}
-                total={data.total}
-                length={length}
-                organizationId={organizationId}
-                reload={reload}
-              />
-            ) : (
-              <EmptyState
-                title="Kein Kunde gefunden"
-                reason="Prüfe die Schreibweise."
-                onReset={() => setQuery('')}
-                resetLabel="Suche leeren"
-              />
-            ))}
+          {!live.data && !live.isLoading && (
+            <SectionError
+              title={describeFailure(live.error ?? 'load_failed', { load_failed: message }, message)}
+              onRetry={live.replace}
+            />
+          )}
+          {data && (search || live.isStale) && (
+            <StaleRegion stale={live.isStale} onRetry={live.replace}>
+              {data.rows.length ? (
+                <NumberResults
+                  rows={data.rows}
+                  total={data.total}
+                  length={length}
+                  organizationId={organizationId}
+                  refreshing={live.isRefreshing}
+                  invalidate={live.invalidate}
+                  reload={live.refresh}
+                />
+              ) : (
+                search && (
+                  <EmptyState
+                    title="Kein Kunde gefunden"
+                    reason="Prüfe die Schreibweise."
+                    onReset={() => setQuery('')}
+                    resetLabel="Suche leeren"
+                  />
+                )
+              )}
+            </StaleRegion>
+          )}
         </>
       ),
     },
@@ -153,16 +197,20 @@ function useNumberSave(list: Pick<OptimisticList<Row>, 'update' | 'revert' | 'se
   return { attempt, run, isPending };
 }
 
-function CustomerResults({
+function NumberResults({
   rows,
   total,
   length,
   organizationId,
+  refreshing,
+  invalidate,
   reload,
 }: {
   rows: Row[];
   total: number;
-  length: number;
+  length: number | null;
+  refreshing: boolean;
+  invalidate: () => void;
   organizationId: string;
   reload: () => void;
 }) {
@@ -177,7 +225,8 @@ function CustomerResults({
     reload();
   });
   async function save(draft: NumberDraft, refused: Refused) {
-    if (!customer) return;
+    if (!customer || length === null) return;
+    invalidate();
     const payload = {
       organizationId,
       clientId: customer.client_id,
@@ -196,10 +245,17 @@ function CustomerResults({
       )}
       <div className="divide-y">
         {list.items.map(({ item, isOptimistic }) => (
-          <CustomerRow key={item.client_id} row={item} pending={isOptimistic} open={() => select(item)} />
+          <div key={item.client_id} role="group" aria-label={accountHolderLabel(item)}>
+            <CustomerRow
+              row={item}
+              pending={isOptimistic}
+              disabled={refreshing || length === null}
+              open={() => select(item)}
+            />
+          </div>
         ))}
       </div>
-      {customer && (
+      {customer && length !== null && (
         <CustomerNumberDialog
           customer={customer}
           length={length}
@@ -212,7 +268,17 @@ function CustomerResults({
   );
 }
 
-function CustomerRow({ row, pending, open }: { row: Row; pending: boolean; open: () => void }) {
+function CustomerRow({
+  row,
+  pending,
+  disabled,
+  open,
+}: {
+  row: Row;
+  pending: boolean;
+  disabled: boolean;
+  open: () => void;
+}) {
   const { account, documents } = row;
   return (
     <ListResultRow
@@ -220,6 +286,7 @@ function CustomerRow({ row, pending, open }: { row: Row; pending: boolean; open:
       pending={pending}
       meta={
         <>
+          {customerDetail(row) && <span>{customerDetail(row)}</span>}
           <span>{account ? 'Debitorennummer ' + account.account_number : 'Noch keine Debitorennummer'}</span>
           {documents > 0 && (
             <span>
@@ -230,11 +297,15 @@ function CustomerRow({ row, pending, open }: { row: Row; pending: boolean; open:
         </>
       }
     >
-      <div className="pb-3">
-        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={open}>
-          {account ? 'Ändern' : 'Nummer eintragen'}
-        </Button>
-      </div>
+      {row.ambiguous ? (
+        <p className="pb-3 text-sm">Vergib zuerst eine eindeutige Kundennummer unter Kunden.</p>
+      ) : (
+        <div className="pb-3">
+          <Button type="button" variant="outline" size="sm" disabled={pending || disabled} onClick={open}>
+            {account ? 'Ändern' : 'Nummer eintragen'}
+          </Button>
+        </div>
+      )}
     </ListResultRow>
   );
 }

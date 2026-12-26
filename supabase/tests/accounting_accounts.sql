@@ -343,10 +343,30 @@ begin
   end if;
 end $$;
 
+reset role;
+insert into public.clients (id, organization_id, name, client_type, customer_number, address)
+values (pg_temp.id(40), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', 'K-25', null),
+       (pg_temp.id(41), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', null, 'Wiesenweg 12'),
+       (pg_temp.id(42), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', null, 'Wiesenweg 12');
+-- Give the transaction's later root touch a distinguishable stamp.
+set local session_replication_role = replica;
+update public.clients set updated_at = now() - interval '1 day' where id = pg_temp.id(28);
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+begin
+  perform pg_temp.expect('namesakes beyond the first page count', pg_temp.search('Nordwind', 1) #> '{rows,0,customer_number}', '"K-25"');
+  perform pg_temp.expect('same address with no identifying number',
+    pg_temp.search('Nordwind') #> '{rows,1,ambiguous}', 'true');
+end $$;
+
 -- The admin can use both writers and read the changed record, just like the office.
 do $$
 begin
   perform pg_temp.save(pg_temp.number(28, 0, '10040'), gen_random_uuid(), 1);
+  if not exists (select 1 from public.clients where id = pg_temp.id(28) and updated_at >= now()) then
+    raise exception 'the customer number must signal other office sessions';
+  end if;
   perform public.save_accounting_partner_account(pg_temp.id(1), pg_temp.id(10), pg_temp.id(28), null, 1,
     gen_random_uuid(), '{"account_number":"10041","holder_kind":"company","name":"Muster GmbH"}');
   perform pg_temp.expect('admin sees the new DATEV name by number',

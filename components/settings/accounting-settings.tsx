@@ -31,7 +31,7 @@ export function AccountingSettings({
   const { activeOrg } = useOrganization();
   const [first, setFirst] = useState(mapping);
   const allowed = activeOrg?.orgId === organizationId && canDoOfficeWork(activeOrg.role);
-  const numbers = useCustomerNumbers(organizationId, Number(mapping?.draft.length ?? 0), allowed);
+  const numbers = useCustomerNumbers(organizationId, mapping ? Number(mapping.draft.length) : null, allowed);
   if (!allowed) return null;
   // The page is keyed by organization. Once opened, keep this editor through a failed refresh.
   if (!first && mapping) setFirst(mapping);

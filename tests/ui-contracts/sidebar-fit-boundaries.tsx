@@ -1,3 +1,4 @@
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
@@ -204,10 +205,12 @@ function AccountingFixture() {
     invoice_cases: empty ? [] : [invoiceCases[4]],
   });
   return (
-    <AccountingSettings
-      organizationId={ORGANIZATION}
-      mapping={(read ?? window.accountingState) === 'failed' ? null : mapping}
-    />
+    <RealtimeProvider>
+      <AccountingSettings
+        organizationId={ORGANIZATION}
+        mapping={(read ?? window.accountingState) === 'failed' ? null : mapping}
+      />
+    </RealtimeProvider>
   );
 }
 

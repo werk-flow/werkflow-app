@@ -20,6 +20,9 @@ export const datevDetails = z.object({
 });
 const customer = z.object({
   client_id: uuidSchema,
+  customer_number: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  ambiguous: z.boolean().optional(),
   name: z.string(),
   documents: z.number().int().nonnegative(),
   account: datevDetails

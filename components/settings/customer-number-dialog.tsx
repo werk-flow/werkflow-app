@@ -11,6 +11,7 @@ import { useFormDraft } from '@/hooks/use-form-draft';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import type { AccountingCustomer } from '@/lib/settings/customer-number-read';
 import {
+  accountHolderLabel,
   numberDraft,
   numberProblem,
   numberHint,
@@ -200,7 +201,7 @@ export function CustomerNumberDialog({ customer, length, pending, close, save }:
         if (!open) close();
       }}
       title={title}
-      description={customer.name}
+      description={accountHolderLabel(customer)}
       state={{
         kind: 'form',
         form: {

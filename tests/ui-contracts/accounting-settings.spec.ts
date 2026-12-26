@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { switchScheme } from '@/lib/testing/scheme';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -393,3 +393,126 @@ for (const width of [375, 1280]) {
     });
   }
 }
+
+async function captureNumberReview(page: Page, info: TestInfo, state: string) {
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 800 });
+    for (const scheme of ['light', 'dark'] as const) {
+      await switchScheme(page, scheme);
+      await page.screenshot({
+        path: info.outputPath(`review-${state}-${width}-${scheme}.png`),
+        animations: 'disabled',
+      });
+    }
+  }
+}
+
+const numberSearch = (page: Page) => page.getByRole('textbox', { name: 'Kunde oder Debitorennummer' });
+
+test('a failed mapping keeps search readable and prevents editing without the saved range', async ({
+  page,
+}, info) => {
+  await open(page, 'failed');
+  await numberSearch(page).fill('10007');
+  await expect(page.getByRole('main').getByText('Debitorennummer 10007')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ändern' })).toBeDisabled();
+  await captureNumberReview(page, info, 'mapping-failed');
+  await refresh(page);
+  await expect(page.getByRole('button', { name: 'Ändern' })).toBeEnabled();
+});
+
+test('a failed count leaves the search focused while typing the first term', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.failCustomerSearch = true;
+  });
+  await open(page, 'saved');
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await page.evaluate(() => {
+    window.failCustomerSearch = false;
+  });
+  await numberSearch(page).focus();
+  await page.keyboard.type('hafen');
+  await expect(numberSearch(page)).toBeFocused();
+  await expect(numberSearch(page)).toHaveValue('hafen');
+  await expect(page.getByRole('main').getByText('Gasthaus Am Hafen')).toBeVisible();
+});
+
+test('a failed post-save refresh keeps the rows and prevents a second edit until retry', async ({
+  page,
+}, info) => {
+  await open(page, 'saved');
+  await numberSearch(page).fill('hafen');
+  const edit = (name: string) =>
+    page.getByRole('group', { name, exact: true }).getByRole('button', { name: 'Ändern' });
+  await edit('Gasthaus Am Hafen').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Debitorennummer', exact: true }).fill('10107');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'number');
+  await page.evaluate(() => {
+    window.holdNumberRead = true;
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+  await expect(edit('Hafenkontor Nord GmbH')).toBeDisabled();
+  await page.evaluate(() => {
+    window.failCustomerSearch = true;
+    window.releaseNumberRead?.();
+  });
+  const stale = page.getByRole('main').locator('[data-stale=true]');
+  await expect(stale.getByText('Hafenkontor Nord GmbH')).toBeVisible();
+  await expect(stale.locator('[inert]')).toBeVisible();
+  await stale
+    .getByRole('button', { name: 'Erneut versuchen' })
+    .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await captureNumberReview(page, info, 'stale');
+  await page.evaluate(() => {
+    window.failCustomerSearch = false;
+  });
+  await stale.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(page.getByRole('main').getByText('Debitorennummer 10107')).toBeVisible();
+  await expect(edit('Hafenkontor Nord GmbH')).toBeEnabled();
+});
+
+test('a second office save refreshes the count and account through the customer signal', async ({ page }) => {
+  await open(page, 'saved');
+  await numberSearch(page).fill('Segelclub');
+  await expect(page.getByRole('main').getByText('Noch keine Debitorennummer')).toBeVisible();
+  await page.evaluate(() => {
+    window.otherOfficeNumber = '10079';
+    window.calendarContract.emit('clients');
+  });
+  await expect(page.getByRole('main').getByText('Debitorennummer 10079')).toBeVisible();
+  await expect(page.getByRole('main').getByText(/^185 Kunden/)).toBeVisible();
+});
+
+test('namesakes keep their identifying detail from the row to the dialog', async ({ page }, info) => {
+  await open(page, 'saved');
+  await numberSearch(page).fill('Nordwind');
+  await expect(page.getByRole('main').getByText('Nordwind GmbH', { exact: true })).toHaveCount(2);
+  await expect(page.getByRole('main').getByText('Kundennummer K-25')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Wiesenweg 12')).toBeVisible();
+  await page
+    .getByRole('main')
+    .getByText('Wiesenweg 12')
+    .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await captureNumberReview(page, info, 'namesakes');
+  await page
+    .getByRole('group', { name: /Wiesenweg 12/ })
+    .getByRole('button', { name: 'Nummer eintragen' })
+    .click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleDescription(/Nordwind GmbH.*Wiesenweg 12/);
+  await captureNumberReview(page, info, 'namesake-dialog');
+});
+
+test('identical unnumbered customers need a distinguishing customer number before assignment', async ({
+  page,
+}, info) => {
+  await open(page, 'saved');
+  await numberSearch(page).fill('Seeblick');
+  const main = page.getByRole('main');
+  await expect(main.getByText('Vergib zuerst eine eindeutige Kundennummer unter Kunden.')).toHaveCount(2);
+  await expect(main.getByRole('button', { name: 'Nummer eintragen' })).toHaveCount(0);
+  await numberSearch(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await captureNumberReview(page, info, 'identical');
+});

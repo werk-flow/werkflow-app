@@ -7,6 +7,14 @@ export type NumberDraft = { number: string } & {
   [K in Exclude<keyof Details, 'vat_id'>]: NonNullable<Details[K]>;
 };
 
+export function customerDetail(customer: AccountingCustomer): string | null | undefined {
+  return customer.customer_number ? 'Kundennummer ' + customer.customer_number : customer.address;
+}
+
+export function accountHolderLabel(customer: AccountingCustomer): string {
+  return [customer.name, customerDetail(customer)].filter(Boolean).join(' · ');
+}
+
 export function numberDraft({ account }: AccountingCustomer): NumberDraft {
   return {
     number: account?.account_number ?? '',

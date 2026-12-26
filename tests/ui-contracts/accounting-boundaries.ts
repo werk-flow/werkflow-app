@@ -7,21 +7,32 @@ export async function saveAccounting(input: { version: number }) {
 declare global {
   interface Window {
     failCustomerSearch?: boolean;
+    holdNumberRead?: boolean;
+    releaseNumberRead?: () => void;
+    otherOfficeNumber?: string;
   }
 }
 let savedNumber = '10007';
-export function customerSearch(input: unknown) {
+export async function customerSearch(input: unknown) {
+  if (window.holdNumberRead) {
+    window.holdNumberRead = false;
+    await new Promise<void>((resolve) => {
+      window.releaseNumberRead = resolve;
+    });
+  }
   if (window.failCustomerSearch) return { success: false, error: 'load_failed' };
   const search =
     input && typeof input === 'object' && 'search' in input ? String(input.search).toLowerCase() : '';
   const rows = [
     { name: 'Gasthaus Am Hafen', number: savedNumber, documents: savedNumber === '10007' ? 4 : 0 },
     { name: 'Hafenkontor Nord GmbH', number: '10031', documents: 1 },
-    { name: 'Segelclub Hafenblick', number: null, documents: 0 },
+    { name: 'Segelclub Hafenblick', number: window.otherOfficeNumber ?? null, documents: 0 },
+    ...[1, 2].map(() => ({ name: 'Seeblick GmbH', number: null, documents: 0, ambiguous: true })),
+    { name: 'Nordwind GmbH', number: null, documents: 0, customer_number: 'K-25' },
+    { name: 'Nordwind GmbH', number: null, documents: 0, address: 'Wiesenweg 12' },
   ]
-    .map(({ name, number, documents }, index) => ({
-      name,
-      documents,
+    .map(({ number, ...customer }, index) => ({
+      ...customer,
       client_id: String(index),
       account: number
         ? {
@@ -45,7 +56,7 @@ export function customerSearch(input: unknown) {
     );
   return {
     success: true,
-    numbered_count: window.accountingState === 'empty' ? 0 : 184,
+    numbered_count: window.accountingState === 'empty' ? 0 : window.otherOfficeNumber ? 185 : 184,
     total: rows.length,
     rows,
   };
