@@ -102,6 +102,7 @@ const counts = {
   completedJobCount: z.number().int().nonnegative(),
   inProgressJobCount: z.number().int().nonnegative(),
   parkedJobCount: z.number().int().nonnegative(),
+  cancelledJobCount: z.number().int().nonnegative(),
 };
 const jobEntryPageSchema = z.object({
   entries: z.array(

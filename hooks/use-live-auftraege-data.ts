@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import { type Job, type Project, type ProjectWithDetails } from '@/lib/jobs/types';
+import { countProjectJobs, type Job, type Project, type ProjectWithDetails } from '@/lib/jobs/types';
 
 type JobAssignmentMap = Record<string, string[]>;
 
@@ -37,51 +37,20 @@ function stripProjectDetails(project: ProjectWithDetails): Project {
 }
 
 function deriveProjects(rawProjects: Project[], jobs: Job[]): ProjectWithDetails[] {
-  const countsByProject = new Map<
-    string,
-    {
-      total: number;
-      completed: number;
-      inProgress: number;
-      parked: number;
-    }
-  >();
-
+  const jobsByProject = new Map<string, Job[]>();
   for (const job of jobs) {
     if (!job.projectId) continue;
-    const counts = countsByProject.get(job.projectId) ?? {
-      total: 0,
-      completed: 0,
-      inProgress: 0,
-      parked: 0,
-    };
-
-    counts.total += 1;
-    if (job.status === 'fertig') counts.completed += 1;
-    if (job.status === 'in_bearbeitung') counts.inProgress += 1;
-    if (job.status === 'geparkt') counts.parked += 1;
-
-    countsByProject.set(job.projectId, counts);
+    const projectJobs = jobsByProject.get(job.projectId);
+    if (projectJobs) projectJobs.push(job);
+    else jobsByProject.set(job.projectId, [job]);
   }
 
-  return rawProjects.map((project) => {
-    const counts = countsByProject.get(project.id) ?? {
-      total: 0,
-      completed: 0,
-      inProgress: 0,
-      parked: 0,
-    };
-
-    return {
-      ...project,
-      // No list view prints this object; the customer name comes from the client map.
-      client: null,
-      jobCount: counts.total,
-      completedJobCount: counts.completed,
-      inProgressJobCount: counts.inProgress,
-      parkedJobCount: counts.parked,
-    };
-  });
+  return rawProjects.map((project) => ({
+    ...project,
+    // No list view prints this object; the customer name comes from the client map.
+    client: null,
+    ...countProjectJobs(jobsByProject.get(project.id) ?? []),
+  }));
 }
 
 export function useLiveAuftraegeData({

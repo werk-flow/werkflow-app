@@ -3,6 +3,7 @@ import {
   getEffectiveProjectStatusFromCounts,
   getJobDisplayTitle,
   getProjectDisplayTitle,
+  isCancelledByItsJobs,
   type Job,
   type ProjectWithDetails,
 } from './types';
@@ -49,6 +50,7 @@ function getJobUnifiedStatus(job: Pick<Job, 'status' | 'executionState'>): Unifi
 function getProjectUnifiedStatus(project: ProjectWithDetails): UnifiedStatus {
   if (project.statusOverride === 'geparkt') return 'parked';
   if (project.executionStateOverride) return project.executionStateOverride;
+  if (isCancelledByItsJobs(project)) return 'cancelled';
   const effective = project.statusOverride ?? getEffectiveProjectStatusFromCounts(project);
   switch (effective) {
     case 'nicht_begonnen':

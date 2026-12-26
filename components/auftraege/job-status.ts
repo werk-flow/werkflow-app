@@ -2,6 +2,7 @@ import {
   JOB_STATUS_LABELS,
   PROJECT_STATUS_LABELS,
   getEffectiveProjectStatusFromCounts,
+  isCancelledByItsJobs,
   type Job,
   type ProjectWithDetails,
 } from '@/lib/jobs/types';
@@ -21,14 +22,14 @@ export function jobStatusPill(
 export function projectStatusPill(
   project: ProjectWithDetails,
 ): StatusPillProps<'work' | 'project'> & { children: string } {
-  if (project.executionStateOverride) {
-    const state = project.executionStateOverride;
+  const state = project.executionStateOverride ?? (isCancelledByItsJobs(project) ? 'cancelled' : null);
+  if (state) {
     return { domain: 'work', state, children: WORK_EXECUTION_LABELS[state] };
   }
-  const state = project.statusOverride ?? getEffectiveProjectStatusFromCounts(project);
+  const status = project.statusOverride ?? getEffectiveProjectStatusFromCounts(project);
   return {
     domain: 'project',
-    state,
-    children: `${PROJECT_STATUS_LABELS[state]} · ${project.statusOverride ? 'Altbestand' : 'automatisch'}`,
+    state: status,
+    children: `${PROJECT_STATUS_LABELS[status]} · ${project.statusOverride ? 'Altbestand' : 'automatisch'}`,
   };
 }
