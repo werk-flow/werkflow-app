@@ -506,7 +506,7 @@ export async function promoteCallerToClient(
       return { success: false, error: 'request_changed' };
 
     const name = input?.name?.trim() || request.callerName?.trim() || '';
-    if (!name) {
+    if (!mayRetryPromotion && !name) {
       return { success: false, error: 'caller_name_required' };
     }
 
