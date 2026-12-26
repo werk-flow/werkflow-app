@@ -34,10 +34,21 @@ function endPress() {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('mousedown', () => (waiting ??= []), true);
-  // A press that turns into a drag ends without a `mouseup`. A key ends one whose end the page never saw.
-  for (const end of ['mouseup', 'dragend', 'keydown']) document.addEventListener(end, endPress, true);
-  // Nor does a disabled field send a `mouseup`. The timer runs after the click of an ordinary press.
-  document.addEventListener('pointerup', () => setTimeout(endPress), true);
+  // A press that turns into a drag ends without a `mouseup`, one that opens a menu may do so too.
+  for (const end of ['mouseup', 'dragend', 'contextmenu']) document.addEventListener(end, endPress, true);
+  // Nor does a disabled field send a `mouseup`. The timer runs after the click of an ordinary press, and
+  // ends only the press it was set for. A finger's `pointerup` comes before its `mousedown`, so it ends none.
+  document.addEventListener(
+    'pointerup',
+    ({ pointerType }) => {
+      const press = waiting;
+      if (pointerType === 'touch') return;
+      setTimeout(() => {
+        if (waiting === press) endPress();
+      });
+    },
+    true,
+  );
 }
 
 /**

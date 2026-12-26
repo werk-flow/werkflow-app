@@ -110,6 +110,42 @@ test.describe('a press that leaves a wrong field', () => {
       await expect(phone).toHaveAttribute('aria-invalid', 'true');
     });
   }
+
+  for (const { during, act, answer } of [
+    { during: 'a key', act: (page: Page) => page.keyboard.down('Shift'), answer: 'Abgelehnt' },
+    {
+      during: 'a finger elsewhere',
+      act: async (page: Page) => {
+        const { x, y } = await pointAt(bankForm(page).getByRole('textbox', { name: 'Bank' }));
+        await page.touchscreen.tap(x, y);
+      },
+      // The browser itself sends no click for a press with a tap in between.
+      answer: '',
+    },
+  ]) {
+    test(`neither the click before nor ${during} ends a press`, async ({ page }) => {
+      // Paused, or what the click before left to run has run before the press.
+      await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+      await page.clock.pauseAt(new Date('2026-12-11T09:00:01Z'));
+      await save(page).scrollIntoViewIfNeeded();
+      const field = await pointAt(account(page));
+      const button = await pointAt(save(page));
+      await page.mouse.click(field.x, field.y);
+      await page.keyboard.insertText(WRONG_IBAN);
+      await page.mouse.move(button.x, button.y);
+      await page.mouse.down();
+      await expect(account(page)).not.toBeFocused();
+      await page.clock.runFor(1);
+      await expect(problem(page)).toHaveCount(0);
+      await act(page);
+      await page.clock.runFor(1);
+      await expect(problem(page)).toHaveCount(0);
+
+      await page.mouse.up();
+      await expect(problem(page)).toBeVisible();
+      await expect(bankForm(page).getByLabel('Antworten')).toHaveText(answer);
+    });
+  }
 });
 
 const dateForm = (page: Page): Locator => page.getByRole('region', { name: 'Termin', exact: true });
