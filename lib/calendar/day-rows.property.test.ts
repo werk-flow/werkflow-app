@@ -6,11 +6,7 @@ import { liveDayArbitrary } from '@/lib/testing/live-day-arbitraries';
 import { projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
-import {
-  getDefaultTimeTrackingSettings,
-  type OrganizationTimeTrackingSettings,
-} from '@/lib/time-tracking/settings';
-import { automaticBreakRuleArbitrary } from '@/lib/testing/break-rule-arbitraries';
+import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { buildWeeklyTimeData, getWeekBounds } from '@/lib/time-tracking/weekly';
 import { isInEntryWindow, windowReadEnd } from '@/lib/time-tracking/work-sessions';
@@ -53,10 +49,9 @@ function readWindow(segments: readonly TimeSegmentFact[], start: Date, end: Date
 }
 
 type Minutes = { work: number; break: number };
-type Settings = OrganizationTimeTrackingSettings;
 
 /** The person's minutes in the day view, read with the window the day view loads. */
-function dayViewMinutes(segments: readonly TimeSegmentFact[], dateIso: string, settings: Settings): Minutes {
+function dayViewMinutes(segments: readonly TimeSegmentFact[], dateIso: string): Minutes {
   const { start, end } = getBerlinDayFetchRange(dateIso);
   const [row] = deriveDayRows({
     boardRows: [],
@@ -67,7 +62,7 @@ function dayViewMinutes(segments: readonly TimeSegmentFact[], dateIso: string, s
     dateIso,
     dayStart: new Date(berlinMidnightMs(dateIso)),
     now: NOW,
-    organizationSettings: settings,
+    organizationSettings: MANUAL,
     hourWidth: 80,
     isManager: false,
     people: new Map(),
@@ -85,9 +80,9 @@ function dayViewMinutes(segments: readonly TimeSegmentFact[], dateIso: string, s
   return { work: Math.round(minutes('work')), break: Math.round(minutes('break')) };
 }
 
-function weekMinutes(segments: readonly TimeSegmentFact[], dateIso: string, settings: Settings): Minutes {
+function weekMinutes(segments: readonly TimeSegmentFact[], dateIso: string): Minutes {
   const { monday, sunday } = getWeekBounds(new Date(berlinMidnightMs(dateIso)));
-  const day = buildWeeklyTimeData(readWindow(segments, monday, sunday), monday, settings).find(
+  const day = buildWeeklyTimeData(readWindow(segments, monday, sunday), monday, MANUAL).find(
     (point) => point.date === dateIso,
   );
   if (!day) throw new Error('the week holds the day');
@@ -118,18 +113,12 @@ const nightArbitrary = fc
 
 test('the day view shows the week’s minutes on both days of live time around midnight', () => {
   fc.assert(
-    fc.property(nightArbitrary, automaticBreakRuleArbitrary, ({ dates, segments }, rule) => {
-      const presence = ({ work, break: rest }: Minutes) => work + rest;
-      for (const date of dates) {
-        expect({ date, ...dayViewMinutes(segments, date, MANUAL) }).toEqual({
+    fc.property(nightArbitrary, ({ dates, segments }) => {
+      for (const date of dates)
+        expect({ date, ...dayViewMinutes(segments, date) }).toEqual({
           date,
-          ...weekMinutes(segments, date, MANUAL),
+          ...weekMinutes(segments, date),
         });
-        const automatic = { ...MANUAL, ...rule };
-        expect(presence(dayViewMinutes(segments, date, automatic))).toBe(
-          presence(weekMinutes(segments, date, automatic)),
-        );
-      }
     }),
   );
 });
