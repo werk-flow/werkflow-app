@@ -42,6 +42,16 @@ export function deviceStates(): string {
 export const driverErrors = (logs: readonly string[]): string[] =>
   logs.flatMap((log) => [...log.matchAll(/: error: .*? : (.+)$/gm)].flatMap((match) => match[1] ?? []));
 
+/**
+ * When the iPhone simulator lost a tap, from its log. Each tap brings a touch device of its own. Sometimes that
+ * device goes while the finger is still down, so iOS cancels the touch and the button does nothing.
+ */
+export const lostTaps = (log: string): string[] =>
+  [...log.matchAll(/digitizer did disappear:.*contacts: \[pathIndex: /g)].map(({ index }) => {
+    const line = log.lastIndexOf('\n', index) + 1;
+    return log.slice(line, line + '2026-12-26 08:56:51'.length);
+  });
+
 /** The ids `adb devices` lists as ready. */
 const attachedDevices = (): string[] =>
   [...adb('devices').matchAll(/^(\S+)\tdevice$/gm)].flatMap((match) => match[1] ?? []);

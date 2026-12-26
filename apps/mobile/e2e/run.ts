@@ -20,6 +20,7 @@ import {
   deviceStates,
   driverErrors,
   iosSimulator,
+  lostTaps,
   output,
   setButtonBar,
   waitForIos,
@@ -245,6 +246,11 @@ try {
     const checks = checkKeyboard;
     checkKeyboard = false;
     const says = (): string => readFileSync(join(logs, `${name}.log`), 'utf8');
+    // Maestro may have ended before it wrote anything.
+    const deviceLogs = (kind: string): string[] =>
+      (existsSync(results) ? readdirSync(results, { encoding: 'utf8', recursive: true }) : []).filter(
+        (file) => file.endsWith(`device-${kind}.log`),
+      );
     try {
       await logged(
         name,
@@ -259,12 +265,15 @@ try {
       );
     } catch (error) {
       const driver = driverErrors(
-        // Maestro may have ended before it wrote anything.
-        (existsSync(results) ? readdirSync(results, { encoding: 'utf8', recursive: true }) : [])
-          .filter((file) => file.endsWith('device-xctest.log'))
-          .map((file) => readFileSync(join(results, file), 'utf8')),
+        deviceLogs('xctest').map((file) => readFileSync(join(results, file), 'utf8')),
       );
       if (driver.length) console.error(`[mobile] Maestro's driver on the iPhone failed: ${driver.join(' ')}`);
+      // One log at a time, because each can hold over 100 MB.
+      for (const file of deviceLogs('simulator'))
+        for (const time of lostTaps(readFileSync(join(results, file), 'utf8')))
+          console.error(
+            `[mobile] The iPhone simulator lost the tap of ${time}, which is no fault of the app: ${file}`,
+          );
       if (!checks || !KEYBOARD_FAILED.test(says())) throw error;
       throw new Error(
         'The new device is not ready, so no flow ran: its keyboard did not deliver what was typed, or the app did not start. The log above names the step.',
