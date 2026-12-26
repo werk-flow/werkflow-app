@@ -1,9 +1,9 @@
 // Rule test: every spec file is a registered group with its scopes.
-// check:changed scans tests/{ui-contracts,golden,audit}/**/*.spec.ts {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
+// check:changed scans tests/**/*.ts {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CONVERTED_SCREENS } from '../drift/screen-table';
+import { createGroupQualification } from '../evidence/group-qualification';
 import { componentAreaOwns, expandGroupAliases } from './component-areas';
 import {
   getGroupTimingRequirements,
@@ -50,7 +50,7 @@ describe('independent group registry', () => {
     expect(visual.files).toEqual(['tests/audit/visual/references.spec.ts']);
     expect(visual.changeTrigger).toBe('release-only');
     expect(visual.files.some(isPerformanceSpec)).toBe(false);
-    expect(visual.timing.exclusive).toBe(CONVERTED_SCREENS.length > 0);
+    expect(visual.timing.exclusive).toBe(false);
     for (const performance of groups.filter((candidate) => candidate.id.startsWith('audit:performance:')))
       expect([performance.id, performance.changeTrigger]).toEqual([performance.id, 'release-only']);
     const releaseOnly = groups.filter((candidate) => candidate.changeTrigger === 'release-only');
@@ -133,18 +133,36 @@ describe('independent group registry', () => {
     expect(groups.some((entry) => entry.id === 'golden:integrated')).toBe(false);
   });
 
-  test('the company captures run alone, because a neighbour that uses WerkFlow KI replaces their organization', () => {
+  test('the registry follows imports through company helpers and directory-loaded acceptance sets', () => {
     const root = resolve(import.meta.dir, '../../..');
-    const company = expectDefined(
-      getTestGroups(root).find((entry) => entry.id === 'audit:visual:acceptance:company'),
+    const groups = getTestGroups(root).filter((entry) => entry.isolation === 'group-world');
+    const files = listTestFiles(root, 'tests', /\.ts$/);
+    const qualification = createGroupQualification(root, groups, {
+      version: 1,
+      environment: 'local',
+      files: Object.fromEntries(files.map((file) => [file, 'fixture'])),
+    });
+    const qualified = groups.map((entry) => ({ ...entry, ...qualification.qualify(entry) }));
+    const ki = qualified.filter((entry) => entry.sharedFixtures.includes('tests/golden/support/db/ki.ts'));
+    expect(ki.map((entry) => entry.id).sort()).toEqual([
+      'audit:visual',
+      'audit:visual:acceptance:company',
+      'audit:visual:acceptance:sets',
+      'golden:e5',
+    ]);
+    const reports = qualified.filter((entry) =>
+      entry.sharedFixtures.includes('tests/golden/support/db/problem-reports.ts'),
     );
-    expect(getGroupTimingRequirements(company, root).exclusive).toBe(true);
-  });
-
-  test('the visual references run alone once they hold a converted company screen, which lives in the KI organization', () => {
-    const root = resolve(import.meta.dir, '../../..');
-    const visual = expectDefined(getTestGroups(root).find((entry) => entry.id === 'audit:visual'));
-    expect(getGroupTimingRequirements(visual, root).exclusive).toBe(CONVERTED_SCREENS.length > 0);
+    expect(reports.map((entry) => entry.id).sort()).toEqual([
+      'audit:layout:standalone',
+      'audit:problem-reports:report',
+      'audit:problem-reports:support',
+      'audit:visual',
+      'audit:visual:acceptance:company',
+      'audit:visual:acceptance:sets',
+      'audit:visual:acceptance:standalone',
+    ]);
+    for (const entry of ki) expect(getGroupTimingRequirements(entry, root).exclusive, entry.id).toBe(false);
   });
 
   test('a lab group runs alone, a change plan selects it for any product change or its own spec, and it must record each of its steps', () => {

@@ -59,11 +59,11 @@ export function dayCount(visits: number): string {
 const NOT_READABLE = 'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.';
 /** New words, for the notice and for the question before a sign-out (werk-flow/werkflow-planning#700). */
 const TIME_MAY_BE_LOST = 'Zeiten, die noch nicht übertragen sind, können verloren gehen.';
-export const STORE_UNREADABLE = `${NOT_READABLE} Mit „Löschen und neu anfangen“ löschst du es endgültig. ${TIME_MAY_BE_LOST}`;
+export const STORE_UNREADABLE = `${NOT_READABLE} ${TIME_MAY_BE_LOST}`;
 export const START_NEW_STORE = 'Löschen und neu anfangen';
 
-// Unsent time. „Noch nicht übertragen“, „Abbrechen“, „Jetzt senden“, the sentence after a send that left something
-// and the one before the next sign-in are the web's (components/shared/unsent-work-prompt.tsx,
+// Unsent time. „Noch nicht übertragen“, „Abbrechen“, „Jetzt senden“, the advice after a send that left something and
+// the sentence before the next sign-in are the web's (components/shared/unsent-work-prompt.tsx,
 // components/auth/unsent-work-landing-notice.tsx), „Endgültig löschen“ is from components/clock-unsent-events.tsx and
 // „Erneut versuchen“ from app/offline/retry-button.tsx. The rest is new (werk-flow/werkflow-planning#700), also the
 // „Trotzdem …“ buttons: on the phone, unsent time stays with its person instead of being discarded.
@@ -79,9 +79,9 @@ export const LEAVE_ANYWAY: Record<LeavingWay, string> = {
   changeOrganization: 'Trotzdem wechseln',
 };
 const SENT_LATER: Record<LeavingWay, string> = {
-  signOut: 'Sie werden erst gesendet, wenn du dich hier wieder anmeldest.',
-  handOver: 'Sie werden erst gesendet, wenn du dich hier wieder anmeldest.',
-  changeOrganization: 'Sie werden erst gesendet, wenn du wieder in dieser Organisation arbeitest.',
+  signOut: 'wenn du dich hier wieder anmeldest',
+  handOver: 'wenn du dich hier wieder anmeldest',
+  changeOrganization: 'wenn du wieder in dieser Organisation arbeitest',
 };
 
 /** A question before somebody leaves. `propose` is the step that settles it, or null where none can help. */
@@ -116,13 +116,6 @@ export function leavingWords(way: LeavingWay, { counts, stopped, tried }: Leavin
       propose: 'Erneut versuchen',
     };
   const title = 'Noch nicht übertragen';
-  if (stopped)
-    return {
-      title,
-      message:
-        'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden. Öffne die Uhr, um sie zu klären.',
-      propose: null,
-    };
   if (counts.here === 0)
     return {
       title,
@@ -130,10 +123,24 @@ export function leavingWords(way: LeavingWay, { counts, stopped, tried }: Leavin
         'Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
       propose: null,
     };
-  const waiting = tried
-    ? 'Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.'
-    : 'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben.';
-  return { title, message: `${waiting} ${SENT_LATER[way]}`, propose: 'Jetzt senden' };
+  // Those stay behind also when everything of this organization goes out.
+  const elsewhere =
+    counts.elsewhere > 0
+      ? ' Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin, um sie zu senden.'
+      : '';
+  if (stopped)
+    return {
+      title,
+      message: `Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden. Öffne die Uhr, um sie zu klären.${elsewhere}`,
+      propose: null,
+    };
+  return {
+    title,
+    message: tried
+      ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${SENT_LATER[way]}.${elsewhere}`
+      : `Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben. Sie werden erst gesendet, ${SENT_LATER[way]}.${elsewhere}`,
+    propose: 'Jetzt senden',
+  };
 }
 
 /** New words: what „Löschen und neu anfangen“ also costs. */

@@ -34,7 +34,7 @@ Before writing code, decide whether it needs to exist. If so, first reuse repo c
 | Return a result | `ActionResult` or `ActionFailure` in `lib/action-result.ts`. A failure names a snake_case code; extra facts are typed fields beside it. |
 | Say a failure in German | `describeFailure` in `packages/copy/src/action-messages.ts`. A shared code has its one sentence there; a surface lists only its own codes. A failure that names facts uses a `FailureSentence`, as `lib/time-tracking/validation-messages.ts` does. |
 | "Today", zone, date arithmetic | `packages/domain/src/berlin.ts`; `getBusinessTodayIso` for a business decision. |
-| A date or time label | `formatBerlin` and its siblings in `lib/utils.ts`; `formatLocalCalendarDay` for a picker's local day. |
+| A date or time label | `formatBerlin` and its siblings in `lib/utils.ts`, in a package `formatBerlin` from `packages/copy/src/berlin-labels.ts`; `formatLocalCalendarDay` for a picker's local day. |
 | Running minutes, a render tick | `liveMinutes` and, for today's, `todayRunningSince` in `packages/domain/src/live-minutes.ts`; `useWallClockTick` in `hooks/use-wall-clock-tick.ts`. |
 | Pages and id lists | `lib/supabase/query-batches.ts`. |
 | Database shapes | `packages/database-types/database.types.ts`. |
@@ -73,7 +73,7 @@ Wrong turn: consecutive writes with a compensating delete on failure. The delete
 
 ### Show every failure
 
-A failed read shows a retry (`SectionError`, `RegionLoadError`), never empty data. After mount, a failed refresh keeps the region, its retry and open editors mounted (`lib/conventions/read-error-visibility.test.ts`). A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only. A page redirects or picks another view only on a code that names an absence or a refusal (`isWorkAbsent`); any other code is its failed state. A `catch` that only logs names its best-effort reason. A tooling catch that returns success or only logs fails `tooling/no-fail-open-catch` in `eslint-rules/tooling-catch-rules.mjs`. Rethrow, return failure or exit nonzero; a safe fallback carries a `-- reason` comment inside its handler.
+A failed read shows a retry (`SectionError`, `RegionLoadError`), never empty data. After mount, a failed refresh keeps the region, its retry and open editors mounted (`lib/conventions/read-error-visibility.test.ts`). A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only; the same test refuses a branch on a read's error that answers absence. No read uses `head: true`: its answer has no body, so a failed count reads as none. Read one row with the count and refuse a missing count. A page redirects or picks another view only on a code that names an absence or a refusal (`isWorkAbsent`); any other code is its failed state. A `catch` that only logs names its best-effort reason. A tooling catch that returns success or only logs fails `tooling/no-fail-open-catch` in `eslint-rules/tooling-catch-rules.mjs`. Rethrow, return failure or exit nonzero; a safe fallback carries a `-- reason` comment inside its handler.
 
 ### Finish the change
 
@@ -104,13 +104,13 @@ Wrong turn: code kept for possible future scope. Every later agent reads, mainta
 
 ## Verify your work
 
-Run `bun run check:changed`: every static gate, where a lint warning fails like an error, and the unit tests the change selects. Then do the deletion pass and the review below.
+The draft's `Check` runs every static gate, where a lint warning fails like an error, and all unit tests ([testing.md](testing.md#run-checks-while-you-work)). Then do the deletion pass and the review below.
 
 ## Deletion pass and review
 
-Both happen after `bun run check:changed` passes and before the PR is [finished](boat-budget.md). The PR template records the deletion pass. The review findings and their dispositions live in the PR.
+Both happen before the PR is [finished](boat-budget.md). The PR template records the deletion pass. The review findings and their dispositions live in the PR.
 
-1. **Deletion pass, by the session that wrote the code.** Walk the diff file by file (`git diff --stat HEAD` plus untracked files). For every added file, export, function, branch, state variable, effect, wrapper and dependency, ask whether the outcome survives without it. Delete what does not earn its place. Fold a one-caller helper into its caller. Replace a copy with an import. Run `bun run check:changed` again. Record the `git diff --shortstat` line before and after and what the pass removed, in the PR and in the commit's `Deletion pass:` line.
+1. **Deletion pass, by the session that wrote the code.** Walk the diff file by file (`git diff --stat HEAD` plus untracked files). For every added file, export, function, branch, state variable, effect, wrapper and dependency, ask whether the outcome survives without it. Delete what does not earn its place. Fold a one-caller helper into its caller. Replace a copy with an import. Record the `git diff --shortstat` line before and after and what the pass removed, in the PR and in the commit's `Deletion pass:` line.
 2. **Review, by the PR's [review level](coderabbit.md#choose-the-review-level).** The level sets the review. At levels 1 and 2, `astra-loop` runs in a different session and is the independent review; level 2 adds the external review the broker assigns. Each finding gets one row: the finding, its disposition (repaired, declined with the reason, deferred with its owner) and, for a kept finding, the tier where its prevention landed.
 
 A failed reviewer launch is no review; record it as missing.

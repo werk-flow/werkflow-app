@@ -1,33 +1,33 @@
 'use client';
 
 import { useEffect, type RefObject } from 'react';
+import { isKeyboardReachable, KEYBOARD_CONTROL } from '@/components/ui/keyboard-controls';
 
-const FOCUSABLE =
-  'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
-
-/** A control the keyboard can reach: rendered, visible and outside an inert subtree. */
+/** Whether the body holds a control the keyboard can reach. */
 function holdsKeyboardControl(body: HTMLElement): boolean {
-  return Array.from(body.querySelectorAll<HTMLElement>(FOCUSABLE)).some(
-    (control) => control.checkVisibility({ visibilityProperty: true }) && !control.closest('[inert]'),
-  );
+  return Array.from(body.querySelectorAll<HTMLElement>(KEYBOARD_CONTROL)).some(isKeyboardReachable);
 }
 
 /** Keeps one page body a focusable region exactly while it needs to be one; returns the cleanup. */
 function followPageBody(body: HTMLElement): () => void {
   let frame = 0;
+  let isRegion = false;
+  const endRegion = (): void => {
+    if (!isRegion) return;
+    isRegion = false;
+    body.removeAttribute('tabindex');
+    body.removeAttribute('role');
+    body.removeAttribute('aria-label');
+  };
   const update = (): void => {
     frame = 0;
     const needsFocus = body.scrollHeight > body.clientHeight + 1 && !holdsKeyboardControl(body);
-    if (needsFocus === body.hasAttribute('tabindex')) return;
-    if (needsFocus) {
-      body.setAttribute('tabindex', '0');
-      body.setAttribute('role', 'region');
-      body.setAttribute('aria-label', 'Seiteninhalt');
-    } else {
-      body.removeAttribute('tabindex');
-      body.removeAttribute('role');
-      body.removeAttribute('aria-label');
-    }
+    if (!needsFocus) return endRegion();
+    if (isRegion) return;
+    isRegion = true;
+    body.setAttribute('tabindex', '0');
+    body.setAttribute('role', 'region');
+    body.setAttribute('aria-label', 'Seiteninhalt');
   };
   const schedule = (): void => {
     if (frame === 0) frame = requestAnimationFrame(update);
@@ -47,6 +47,8 @@ function followPageBody(body: HTMLElement): () => void {
     cancelAnimationFrame(frame);
     resizeObserver.disconnect();
     mutationObserver.disconnect();
+    // The element can stay on the page as something other than a page body (`PageBody passThrough`).
+    endRegion();
   };
 }
 
@@ -85,7 +87,7 @@ export function usePageBodyKeyboardScroll(main: RefObject<HTMLElement | null>): 
       if (frame === 0) frame = requestAnimationFrame(sync);
     };
     const observer = new MutationObserver(schedule);
-    observer.observe(root, { childList: true, subtree: true });
+    observer.observe(root, { childList: true, subtree: true, attributeFilter: ['data-page-body'] });
     sync();
     return () => {
       cancelAnimationFrame(frame);

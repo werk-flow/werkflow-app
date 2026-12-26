@@ -70,7 +70,7 @@ export const REQUEST_DETAIL_TEXT = {
   callerFacts: 'Erfasste Anruferdaten',
   /** The history entry of the creation. */
   captured: 'Anfrage erfasst',
-  closedWithoutWork: 'Ohne Auftrag geschlossen:',
+  closedWithoutWork: 'Ohne Auftrag geschlossen',
   converted: 'Diese Anfrage wurde umgewandelt',
   /** The conversion dialog's promise that it plans nothing by itself. */
   noAutomaticScheduling: 'Nichts wird automatisch terminiert.',

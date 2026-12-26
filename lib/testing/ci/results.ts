@@ -8,12 +8,19 @@ import { CI_EVENTS, CI_JOBS, type CiJob } from './dag';
 const shardSchema = z.object({ shard: z.number().int().positive(), groups: z.string().min(1) });
 export type CiShard = z.infer<typeof shardSchema>;
 
+/**
+ * A job CI no longer has. The orchestrator still runs commits from before its end, whose plans skip
+ * it, and the runners' ledgers hold its receipts.
+ */
+const RETIRED_JOB = 'midnight';
+const olderJobSchema = z.enum([...CI_JOBS, RETIRED_JOB]);
+
 /** What the plan decided for the run; only the plan's own result carries it. */
 const runPlanSchema = z.object({
   /** The jobs this run executes. */
   jobs: z.array(z.enum(CI_JOBS)),
   /** Why each other job does not run. `Check` passes a skipped job only with its reason here. */
-  skips: z.partialRecord(z.enum(CI_JOBS), z.string().min(1)),
+  skips: z.partialRecord(olderJobSchema, z.string().min(1)),
   /** The browser shards this run executes. */
   shards: z.array(shardSchema),
   /** The planner's outputs, `$GITHUB_OUTPUT` keys of scripts/ci-plan.ts with the run's changes. */
@@ -103,7 +110,6 @@ const ciResultSchema = z.object({
   startedAt: z.string().datetime(),
   completedAt: z.string().datetime().nullable(),
   plan: runPlanSchema.optional(),
-  costDenial: z.string().min(1).optional(),
   /**
    * Check's own: when the Plan it verified the run by started. A push reuses the run only by that
    * Plan's receipt in the ledger (lib/testing/ci/reuse.ts). Absent on older Checks, which no push reuses.
@@ -160,6 +166,12 @@ export function readResult(path: string): CiResult | { unreadable: string } {
   }
 }
 
+/** A ledger's receipt, which may be the retired job's own or hold a plan that ran it. */
+const ledgerReceiptSchema = ciResultSchema.extend({
+  job: olderJobSchema,
+  plan: runPlanSchema.extend({ jobs: z.array(olderJobSchema) }).optional(),
+});
+
 /** The runner's ledger as `readLedger` returns it. */
 export type Ledger = readonly CiResult[] | { unreadable: string };
 
@@ -181,9 +193,13 @@ export function readLedger(path: string): CiResult[] | { unreadable: string } {
   for (const [index, line] of lines.entries()) {
     if (!line.trim()) continue;
     try {
-      const parsed = ciResultSchema.safeParse(JSON.parse(line));
+      const parsed = ledgerReceiptSchema.safeParse(JSON.parse(line));
       if (!parsed.success) return { unreadable: `${path}:${index + 1} is no valid receipt` };
-      receipts.push(parsed.data);
+      const { job, plan, ...receipt } = parsed.data;
+      // The retired job ran no group, so its receipt says nothing about another's.
+      if (job === RETIRED_JOB) continue;
+      const jobs = plan?.jobs.filter((planned) => planned !== RETIRED_JOB);
+      receipts.push({ ...receipt, job, ...(plan && jobs && { plan: { ...plan, jobs } }) });
     } catch {
       return { unreadable: `${path}:${index + 1} is no JSON` };
     }

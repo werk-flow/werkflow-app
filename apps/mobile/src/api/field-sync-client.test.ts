@@ -310,6 +310,27 @@ describe('the way to the server', () => {
     expect([refused.sent.length, refused.heard.offline]).toEqual([1, 1]);
   });
 
+  test('a request that waits for the open app does not count as no signal, one that finds no server does', async () => {
+    let fails = false;
+    const { session, client, sent, heard } = await annaWith((request) => {
+      if (fails) throw new TypeError('Network request failed');
+      return me(request);
+    });
+    await client.checkAccess();
+    const binding = session.binding();
+    if (!binding) throw new Error('No session.');
+    const ask = () =>
+      client.request(binding, { path: '/api/field-sync/v1/operations', onlyOpen: true }, z.unknown());
+    session.setForeground(false);
+    expect(await ask()).toEqual({ kind: 'offline' });
+    expect([sent.length, heard.offline]).toEqual([1, 0]);
+
+    session.setForeground(true);
+    fails = true;
+    expect(await ask()).toEqual({ kind: 'offline' });
+    expect([sent.length, heard.offline]).toEqual([2, 1]);
+  });
+
   test('no signal, a fault or an answer that is not the server’s keeps the session and says so', async () => {
     const page = (status: number) => new Response('<html>Anmelden</html>', { status });
     for (const [answer, check] of [

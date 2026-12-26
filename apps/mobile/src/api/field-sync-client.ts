@@ -14,7 +14,13 @@ export type Answer<T> =
 export type ChoiceResult = 'chosen' | 'replaced' | NoAnswer;
 
 /** The path starts with the API's own, so none can name another server, as `//other.example` would. */
-type FieldSyncRequest = { path: `/api/field-sync/v1/${string}`; method?: 'GET' | 'POST'; body?: string };
+type FieldSyncRequest = {
+  path: `/api/field-sync/v1/${string}`;
+  method?: 'GET' | 'POST';
+  body?: string;
+  /** Starts only while the app is open, also when the app is left during the wait for a new token. */
+  onlyOpen?: boolean;
+};
 
 const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
 type Verdict = z.infer<typeof verdictSchema>;
@@ -61,10 +67,10 @@ export function createFieldSyncClient({
     token: string,
     binding: Binding,
     organizationId: string | null,
-    { path, method = 'GET', body }: FieldSyncRequest,
+    { path, method = 'GET', body, onlyOpen = false }: FieldSyncRequest,
   ) {
-    // The session may have ended since its token was handed out.
-    if (!session.isLive(binding)) return null;
+    // The session may have ended, or the app been left, since the token was handed out.
+    if (!session.isLive(binding) || (onlyOpen && session.visit() === null)) return null;
     const stopped = new AbortController();
     const stop = () => stopped.abort();
     const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
@@ -87,6 +93,7 @@ export function createFieldSyncClient({
       return { status: response.status, ok: response.ok, json, verdict };
     } catch {
       // No signal, no answer in time, or the session ended.
+      if (session.isLive(binding)) onOffline?.();
       return null;
     } finally {
       clearTimeout(timer);
@@ -118,10 +125,7 @@ export function createFieldSyncClient({
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
     }
     if (!session.isLive(binding)) return { kind: 'ended' };
-    if (!answer) {
-      onOffline?.();
-      return { kind: 'offline' };
-    }
+    if (!answer) return { kind: 'offline' };
     if (answer.ok) {
       const value = schema.safeParse(answer.json);
       return value.success ? { kind: 'ok', value: value.data } : { kind: 'failed' };

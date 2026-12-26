@@ -1,7 +1,9 @@
 import { redirect } from 'next/navigation';
 
-import { EmployeeInventoryContent } from '@/components/inventar/employee-inventory-content';
-import { EmployeeInventoryFrame } from '@/components/inventar/inventory-parts';
+import {
+  EmployeeInventoryContent,
+  EmployeeInventoryFrame,
+} from '@/components/inventar/employee-inventory-content';
 import { ListPageContent } from '@/components/shared/list-page';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -71,8 +73,6 @@ export default async function InventoryPage({
     if (result.error === 'not_authorized') {
       redirect('/dashboard');
     }
-
-    throw new Error(`Failed to load inventory: ${result.error}`);
   }
 
   // A failed history read, or a Lager that is not the organization's, fails
@@ -92,7 +92,8 @@ export default async function InventoryPage({
 
   return (
     <InventoryContent
-      overview={result.overview}
+      readKey={JSON.stringify([auth.context.orgId, auth.context.userId, query])}
+      overview={result.success ? result.overview : null}
       history={history}
       orders={orders}
       waitingBaskets={waitingBaskets}

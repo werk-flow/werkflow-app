@@ -661,11 +661,13 @@ describe('a damaged store, in which unsent time may lie', () => {
     expect(await store.holdsAny()).toBe(false);
   });
 
-  test('a change of organization leaves it too, and asks nothing', async () => {
-    const { leaving, ask, questions, expectKept } = await damagedPhone();
+  test('a change of organization asks too, and leaves it as it is', async () => {
+    const { leaving, ask, questions, expectKept } = await damagedPhone('leave', 'stay');
     const change = { scope: 'organization', to: OTHER_ORGANIZATION } as const;
     expect(await leaving({ ...change, ask, askUnsaved, leave: () => undefined })).toBe(true);
-    expect(questions).toEqual([]);
+    expect(await leaving({ ...change, ask, askUnsaved, leave: () => undefined })).toBe(false);
+    const question = { counts: 'unreadable', stopped: false, tried: false } as const;
+    expect(questions).toEqual([question, question]);
     await expectKept();
   });
 });

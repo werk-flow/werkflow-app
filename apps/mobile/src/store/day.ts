@@ -109,8 +109,8 @@ export function createDay({
     dropEnded();
     if (state.day) {
       show(state.day);
-      // What the phone could not store yet it tries again, also without signal.
-      if (state.storage === 'failed') await keep(state.day, binding);
+      // What the phone does not hold yet it tries to store again, also without signal.
+      if (state.storage !== 'ok') await keep(state.day, binding);
       if (!current()) return;
     } else
       try {

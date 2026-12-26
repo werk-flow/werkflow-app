@@ -51,8 +51,10 @@ const ROW_DRAG_CLASS = {
 
 // A mouse sees the row menu on hover or keyboard focus; touch always sees it. A selected row keeps it, so it
 // stays while its menu is open.
-const ROW_MENU_REVEAL_CLASS =
+export const ROW_MENU_REVEAL_CLASS =
   'sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-has-focus-visible:opacity-100';
+
+const ROW_NAME_CLASS = 'flex max-w-full items-center gap-2 text-left text-sm font-semibold';
 
 /** What a folder row and a document row share: selection, pending and drag wiring. */
 export type DocumentLibraryTableRowProps = {
@@ -133,57 +135,74 @@ function RowCheckbox({
   );
 }
 
-/** The icon and name that open the row, with its second line and the item's own lines below. */
-function RowIdentity({
+/**
+ * A row's name with its glyph, its second line and the item's own lines below. The name opens the item;
+ * a row that opens nothing passes no `onOpen`.
+ */
+export function RowIdentity({
   icon,
   name,
   summary,
+  wideSummary,
   detail,
-  isItemPending,
+  isItemPending = false,
   onOpen,
-}: Pick<
-  DocumentLibraryTableRowShellProps,
-  'icon' | 'name' | 'summary' | 'detail' | 'isItemPending' | 'onOpen'
->): ReactElement {
+}: Pick<DocumentLibraryTableRowShellProps, 'name' | 'summary' | 'detail'> & {
+  icon?: ReactNode;
+  /** The second line once the type and links have their own columns, where something is left to say. */
+  wideSummary?: string;
+  isItemPending?: boolean;
+  onOpen?: () => void;
+}): ReactElement {
+  const title = (
+    <>
+      {icon}
+      <span className="truncate" title={name}>
+        {name}
+      </span>
+      <InlinePending active={isItemPending} />
+    </>
+  );
   return (
     <>
-      <PlainButton
-        type="button"
-        data-table-interactive="true"
-        className="flex max-w-full items-center gap-2 text-left text-sm font-semibold hover:underline"
-        onClick={(event) => {
-          event.stopPropagation();
-          onOpen();
-        }}
-      >
-        {icon}
-        <span className="truncate" title={name}>
-          {name}
-        </span>
-        <InlinePending active={isItemPending} />
-      </PlainButton>
-      <div className="space-y-0.5 pl-6 text-xs text-muted-foreground">
+      {onOpen ? (
+        <PlainButton
+          type="button"
+          data-table-interactive="true"
+          className={cn(ROW_NAME_CLASS, 'hover:underline')}
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpen();
+          }}
+        >
+          {title}
+        </PlainButton>
+      ) : (
+        <div className={ROW_NAME_CLASS}>{title}</div>
+      )}
+      <div className={cn('space-y-0.5 text-xs text-muted-foreground', icon && 'pl-6')}>
         <p className="truncate 2xl:hidden" title={summary}>
           {summary}
         </p>
+        {wideSummary && (
+          <p className="hidden truncate 2xl:block" title={wideSummary}>
+            {wideSummary}
+          </p>
+        )}
         {detail}
       </div>
     </>
   );
 }
 
-function RowFacts({
-  uploadedBy,
+/** The cells every list of the library's files shares. */
+export function DateSizeAndType({
   date,
   size,
   type,
-  links,
-}: Pick<DocumentLibraryTableRowShellProps, 'uploadedBy' | 'date' | 'size' | 'type' | 'links'>): ReactElement {
+}: Pick<DocumentLibraryTableRowShellProps, 'date' | 'size' | 'type'>): ReactElement {
   return (
     <>
-      <TableCell className="hidden truncate lg:table-cell" title={uploadedBy}>
-        {uploadedBy}
-      </TableCell>
       <TableCell>
         <span className="tabular-nums whitespace-nowrap">{date}</span>
       </TableCell>
@@ -191,6 +210,21 @@ function RowFacts({
         {size}
       </TableCell>
       <TableCell className="hidden 2xl:table-cell">{type}</TableCell>
+    </>
+  );
+}
+
+function RowFacts({
+  uploadedBy,
+  links,
+  ...facts
+}: Pick<DocumentLibraryTableRowShellProps, 'uploadedBy' | 'date' | 'size' | 'type' | 'links'>): ReactElement {
+  return (
+    <>
+      <TableCell className="hidden truncate lg:table-cell" title={uploadedBy}>
+        {uploadedBy}
+      </TableCell>
+      <DateSizeAndType {...facts} />
       <TableCell className="hidden 2xl:table-cell">{links}</TableCell>
     </>
   );

@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
-import { logReadFailure, logReadErrors } from '@/lib/data/read-request-cache';
+import { logReadFailure } from '@/lib/data/read-request-cache';
 import { toJob, type UpdateJobResult } from '@/lib/jobs/types';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { jobPlanWriteFailure } from '@/lib/jobs/write-refusals';
@@ -16,7 +16,7 @@ import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { formatBerlin } from '@/lib/utils';
 
-import { predecessorOptionsSchema, toPredecessorOption } from './options';
+import { predecessorQuerySchema, readPredecessorOptions } from './options';
 import { prepareUnparkIntoSchedule, unparkScheduleInputSchema } from './unpark-schedule-preparation';
 
 import {
@@ -146,57 +146,13 @@ export async function getWorkLifecycleSnapshot(input: {
 export async function searchWorkPredecessors(input: {
   type: 'job' | 'project' | 'instruction';
   query: string;
-}): Promise<
-  { success: true; options: { value: string; label: string; description?: string }[] } | ActionFailure
-> {
-  const parsed = z
-    .object({
-      type: z.enum(['job', 'project', 'instruction']),
-      query: z.string().trim().min(2).max(100),
-    })
-    .safeParse(input);
+}): Promise<ActionResult<{ options: WorkEntityOption[] }>> {
+  const parsed = predecessorQuerySchema.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  if (!auth.context.isManagerOrAbove) {
-    return { success: false, error: 'not_authorized' };
-  }
-  const admin = createSupabaseAdminClient();
-  if (parsed.data.type !== 'instruction') {
-    // The database selects the 50 matches in natural number order; a window
-    // cut in text order and sorted afterwards skipped lower numbers.
-    const result = await admin.rpc('search_work_predecessor_options', {
-      p_organization_id: auth.context.orgId,
-      p_kind: parsed.data.type,
-      p_search: parsed.data.query,
-      p_limit: 50,
-    });
-    const options = predecessorOptionsSchema.safeParse(result.data);
-    if (result.error || !options.success) {
-      logReadErrors('searchWorkPredecessors: read failed', result.error);
-      return { success: false, error: 'work_options_load_failed' };
-    }
-    return { success: true, options: options.data.map(toPredecessorOption) };
-  }
-  const { data, error } = await admin
-    .from('job_instruction_items')
-    .select('id, content, job_id')
-    .eq('organization_id', auth.context.orgId)
-    .ilike('content', `%${parsed.data.query}%`)
-    .order('created_at')
-    .limit(50);
-  if (error) {
-    logReadErrors('searchWorkPredecessors: read failed', error);
-    return { success: false, error: 'work_options_load_failed' };
-  }
-  return {
-    success: true,
-    options: data.map((instruction) => ({
-      value: instruction.id,
-      label: instruction.content,
-      description: instruction.job_id ? 'Auftragseintrag' : 'Projekteintrag',
-    })),
-  };
+  if (!auth.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+  return readPredecessorOptions(auth.context.orgId, parsed.data);
 }
 
 export async function transitionWorkExecution(input: {

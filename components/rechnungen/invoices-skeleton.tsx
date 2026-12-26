@@ -2,34 +2,10 @@
 
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { INVOICE_COLUMNS } from './invoices-columns';
-
-/** The list page's subtitle, which its route skeleton shows too. */
-export const INVOICES_SUBTITLE = 'Jede Rechnung mit Kunde, Rechnungsempfänger und Betrag.';
-
-export function InvoicesListSkeleton() {
-  return <SearchableListSkeleton label="Rechnungen werden geladen." columns={INVOICE_COLUMNS} />;
-}
-
-export function InvoicesPageSkeleton() {
-  return (
-    <PageShell>
-      <PageHeader
-        title="Rechnungen"
-        subtitle={INVOICES_SUBTITLE}
-        actions={<Skeleton className="h-11 w-44 sm:h-9" />}
-      />
-      <PageBody>
-        <InvoicesListSkeleton />
-      </PageBody>
-    </PageShell>
-  );
-}
 
 /** The draft's facts, two lines and the totals. */
-export function InvoiceEditorSkeleton() {
+function InvoiceEditorSkeleton() {
   return (
     <div className="space-y-8" role="status" aria-label="Rechnung wird geladen">
       <span className="sr-only">Rechnung wird geladen.</span>

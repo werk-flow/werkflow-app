@@ -4,8 +4,10 @@ import type {
   CommunicationChannel,
   CommunicationGuidance,
   CommunicationPreference,
+  CommunicationPreferenceInput,
   CommunicationPurpose,
   CommunicationSettings,
+  CommunicationSettingsInput,
   TimelineItem,
   TimelineKind,
   TimelinePage,
@@ -166,4 +168,39 @@ export function resolveCommunicationGuidance(input: {
     source: contactRule ? 'contact' : customerRule ? 'customer' : 'unconfigured',
     warnings: [...new Set(warnings)],
   };
+}
+
+/** Whether this person's last save of the settings holds exactly these values: a repeat of it changes nothing. */
+export function isStoredSettings(
+  stored: CommunicationSettings | null,
+  input: CommunicationSettingsInput,
+  userId: string,
+): boolean {
+  return (
+    stored?.updatedBy === userId &&
+    stored.preferredContactId === (input.preferredContactId ?? null) &&
+    stored.preferredChannel === (input.preferredChannel ?? null) &&
+    stored.doNotContactInstruction === (input.doNotContactInstruction ?? null) &&
+    stored.contactTimeNote === (input.contactTimeNote ?? null) &&
+    stored.languageNote === (input.languageNote ?? null) &&
+    stored.accessibilityNote === (input.accessibilityNote ?? null) &&
+    stored.sourceNote === (input.sourceNote ?? null)
+  );
+}
+
+/** The same for one preference, among the customer's stored ones. */
+export function isStoredPreference(
+  stored: readonly CommunicationPreference[],
+  input: CommunicationPreferenceInput,
+  userId: string,
+): boolean {
+  return stored.some(
+    (preference) =>
+      preference.updatedBy === userId &&
+      preference.contactId === (input.contactId ?? null) &&
+      preference.channel === input.channel &&
+      preference.purpose === input.purpose &&
+      preference.state === input.state &&
+      preference.sourceNote === (input.sourceNote ?? null),
+  );
 }
