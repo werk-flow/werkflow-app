@@ -29,7 +29,6 @@
   "app_private.validate_client_follow_up_org()",
   "app_private.validate_document_link_org()",
   "app_private.validate_job_qualification_assessment_org()",
-  "app_private.work_artifact_actor_can_approve(uuid, uuid)",
   "public.add_admin_membership()",
   "public.agree_order_extra_time_and_material(uuid, uuid, uuid, integer, uuid, jsonb)",
   "public.apply_responsibility_configuration(uuid, organization_responsibility, responsibility_configuration_mode, uuid[], uuid, uuid)",
