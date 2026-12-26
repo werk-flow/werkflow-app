@@ -167,6 +167,22 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('attach-request-dialog.tsx'))
                 return { path: join(import.meta.dir, 'request-attach-boundaries.tsx') };
             });
+            // The request page's own changes and its dialogs' writes wait at the write gate; its documents and
+            // realtime are outside the contract.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:@\/lib\/(?:requests\/(?:offer-conversion-)?|service-cases\/)actions|next\/navigation|@\/hooks\/use-realtime-router-refresh|@\/components\/dokumente\/contextual-documents-section)$/,
+              },
+              (args) => {
+                if (
+                  /\/components\/anfragen\/(?:use-request-detail-actions|use-(?:edit|convert)-request-form|(?:close|convert)-request(?:-to-service)?-dialog|request-detail-content|request-documents)\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'request-record-boundaries.tsx') };
+              },
+            );
             // The shop dialog reads the caller's role from its contract.
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
               if (args.importer.endsWith('ids-shop-dialog.tsx'))
@@ -178,6 +194,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               (args) => {
                 if (args.importer.endsWith('ki-page-skeleton.tsx'))
                   return { path: join(import.meta.dir, 'ki-loading-boundaries.ts') };
+              },
+            );
+            // Exercise the real embedded calendar, leaving its closed dialogs and preference writes out.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:\.\/calendar-(?:dialogs|entry-dialog)|@\/components\/manual-entry-dialog|@\/lib\/calendar\/preferences-actions)$/,
+              },
+              (args) => {
+                if (/\/(calendar-(container|header)\.tsx|use-calendar-preferences\.ts)$/.test(args.importer))
+                  return { path: join(import.meta.dir, 'calendar-service-boundaries.tsx') };
               },
             );
             // The office start page's calendar placeholder reads the role from its contract.
@@ -197,6 +224,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
               if (
                 args.importer.endsWith('use-suggested-record-number.ts') ||
+                args.importer.endsWith('use-client-option.ts') ||
                 args.importer.endsWith('use-request-work-targets.ts') ||
                 args.importer.endsWith('use-work-billing-parties.ts') ||
                 args.importer.endsWith('use-work-lifecycle-dependency-form.ts')
@@ -225,10 +253,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/vacation\/actions$/ }, () => ({
               path: join(import.meta.dir, 'approval-service-boundaries.ts'),
             }));
-            builder.onResolve({ filter: /^@\/lib\/sickness\/actions$/ }, (args) => {
-              if (args.importer.endsWith('use-sickness-report-record-form.ts'))
-                return { path: join(import.meta.dir, 'absence-service-boundaries.ts') };
-            });
+            builder.onResolve({ filter: /^@\/lib\/sickness\/actions$/ }, () => ({
+              path: join(import.meta.dir, 'absence-service-boundaries.ts'),
+            }));
             // The CSV import dialog's repeat check, preview and booking answer through its contract's stand-ins.
             builder.onResolve({ filter: /^@\/lib\/inventory\/import-actions$/ }, () => ({
               path: join(import.meta.dir, 'inventory-import-boundaries.tsx'),
@@ -402,6 +429,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('record-rows.tsx') ||
                 args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||
+                args.importer.endsWith('request-customer-card.tsx') ||
                 args.importer.endsWith('client-sites-card.tsx') ||
                 args.importer.endsWith('login-form.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
@@ -463,11 +491,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (/on-call-(?:shift|handover)-dialog\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'on-call-service-boundaries.ts') };
             });
-            // The Anlage's page writes through held stand-ins; its documents and its edit and replace forms are outside this contract.
+            // The Anlage's page writes through held stand-ins; its documents and its replace form are outside this contract.
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/installed-equipment\/actions|@\/components\/(?:dokumente\/contextual-documents-section|organization\/organization-context)|\.\/equipment-(?:form-dialog|carry-over))$/,
+                  /^(?:@\/lib\/installed-equipment\/actions|@\/components\/(?:dokumente\/contextual-documents-section|organization\/organization-context)|next\/navigation|\.\/equipment-carry-over)$/,
               },
               (args) => {
                 if (/\/components\/service\/(?:use-)?equipment-/.test(args.importer))
@@ -587,17 +615,20 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               (args) => {
                 if (
                   /maintenance-billing(?:-dialog)?\.tsx$/.test(args.importer) ||
-                  args.importer.endsWith('use-maintenance-billing.ts')
+                  /\/(?:use-maintenance-billing|use-client-option)\.ts$/.test(args.importer)
                 )
                   return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
               },
             );
-            // A due item's actions and a contract's follow-up wait at the write gate.
+            // A due item's actions, a contract's follow-up, a new plan and a new contract wait at the write gate.
             builder.onResolve(
               { filter: /^@\/lib\/(?:maintenance|customer-relationships)\/actions$/ },
               (args) => {
                 if (
                   args.importer.endsWith('maintenance-due-action-state.ts') ||
+                  /(?:use-maintenance-(?:coverage|plan)-form\.ts|maintenance-plan-contract-dialog\.tsx)$/.test(
+                    args.importer,
+                  ) ||
                   args.importer.endsWith('maintenance-coverage-follow-up-dialog.tsx')
                 )
                   return { path: join(import.meta.dir, 'maintenance-dialog-boundaries.tsx') };
@@ -838,6 +869,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   args.importer.endsWith('realtime-provider.tsx') ||
                   args.importer.endsWith('attention-count-provider.tsx') ||
                   args.importer.endsWith('use-calendar-range-data.ts') ||
+                  args.importer.endsWith('use-calendar-overlays.ts') ||
                   args.importer.endsWith('use-document-link-employees.ts') ||
                   args.importer.endsWith('use-job-entity-options.ts') ||
                   args.importer.endsWith('use-planning-options.ts')

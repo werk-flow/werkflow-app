@@ -1,19 +1,14 @@
 Kalender
 Aufgaben
 Kalender
-12.01.–18.01.
-Heute
 Einsätze
-Parkplatz
-Kalendereintrag
+0 geparkt
 Tag
-Plantafel
+Woche
 Monat
-Arbeitszeiten
-Termine
-Mitarbeiter (
-4
-)
+12.01.–18.01. · KW 3
+Heute
+Alle
 Mo
 12.01.
 Keine Termine.
