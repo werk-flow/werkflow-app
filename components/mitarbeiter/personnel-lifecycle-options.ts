@@ -33,7 +33,7 @@ const EMPLOYMENT_STEP_EFFECTS: Record<PersonnelEmploymentTransitionKind, string>
   reverse:
     'Korrigiert einen irrtümlich erfassten Übergang: Die Person ist wieder aktiv beschäftigt, ohne Austrittsdatum.',
   reactivate:
-    'Die Person kehrt zurück und ist sofort wieder aktiv beschäftigt, ein Austrittsdatum wird gelöscht.',
+    'Die Person ist sofort wieder aktiv beschäftigt. Liegt ihr Austritt vor dem gewählten Datum, gilt dieses als neues Eintrittsdatum, und für die Zeit dazwischen entstehen keine Fehlstunden. Sonst bleibt das Eintrittsdatum, wie es ist.',
 };
 
 export type LifecycleStepOption<Kind extends string> = { value: Kind; label: string; description: string };

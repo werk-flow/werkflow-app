@@ -19,7 +19,7 @@ import { listProductSources, parseProductSource, repositoryRoot } from './produc
 //      same element.
 
 const OPTIMISTIC_FLAG = /\bisOptimistic\b|\bpendingIds\b|\btempId\s*!==\s*null\b/;
-const MARKER_PRIMITIVES = new Set(['InlinePending', 'PendingRow', 'SettlingIndicator']);
+const MARKER_PRIMITIVES = new Set(['InlinePending', 'PendingRow']);
 /** Props through which a surface hands the flag to the component that renders the record. */
 const FORWARDING_PROPS = /^(isOptimistic|isPending|isPendingRow|isBusy|isSettling|pending|rowFeedback|rows)$/;
 

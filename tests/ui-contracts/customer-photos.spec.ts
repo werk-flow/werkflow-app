@@ -8,6 +8,9 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 // The page behind a photo link (docs/features/automations.md): the gas warning never waits, every step can be passed
 // without an answer, and nothing a customer typed is lost when a call fails.
 
+// A pressed button stands 2 px lower and takes 100 ms to come back up, which a measurement of its place would catch.
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 const photoStep = (page: Page, photo: number) =>

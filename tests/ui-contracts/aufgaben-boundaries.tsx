@@ -1,6 +1,7 @@
 import { AufgabenContent } from '@/components/aufgaben/aufgaben-content';
 import { BannerProvider } from '@/components/ui/banner';
-import type { AttentionOverview } from '@/lib/attention/types';
+import type { AttentionOverview, AttentionTask } from '@/lib/attention/types';
+import { holdWrite } from './held-write-boundary';
 
 declare global {
   interface Window {
@@ -10,6 +11,8 @@ declare global {
       /** Answers the held overview read; null until the page asked for it. */
       releaseOverview: (() => void) | null;
     };
+    /** What the overview read answers at once. Without it, the read waits for `releaseOverview` and is empty. */
+    uiContractAttentionRead?: { rejectRead: boolean; tasks: AttentionTask[] };
   }
 }
 
@@ -22,11 +25,13 @@ const EMPTY_OVERVIEW: AttentionOverview = {
   ownRequests: [],
 };
 
-/** The overview read waits until the spec releases it, so the page shows its loading state first. */
-export async function readAttentionOverviewContract(): Promise<{
-  success: true;
-  overview: AttentionOverview;
-}> {
+/** The spec's own answer, or an empty one once the spec releases it, so the page shows its loading state first. */
+export async function readAttentionOverviewContract(): Promise<
+  { success: true; overview: AttentionOverview } | { success: false; error: string }
+> {
+  const answer = window.uiContractAttentionRead;
+  if (answer?.rejectRead) return { success: false, error: 'fetch_failed' };
+  if (answer) return { success: true, overview: { ...EMPTY_OVERVIEW, tasks: answer.tasks } };
   await new Promise<void>((resolve) => {
     window.uiContractAufgaben.releaseOverview = resolve;
   });
@@ -41,6 +46,17 @@ export async function markAttentionNotificationRead(): Promise<{ success: true }
   return { success: true };
 }
 export async function markAllAttentionNotificationsRead(): Promise<{ success: true }> {
+  return { success: true };
+}
+
+/** Settles refused phone work once the spec answers the held write; an accepted one leaves the next read. */
+export async function settleRefusedPhoneWork(
+  refusalId: string,
+): Promise<{ success: true } | { success: false; error: string }> {
+  const refusal = await holdWrite('settle-refused-phone-work', refusalId);
+  if (refusal !== null) return { success: false, error: refusal };
+  const answer = window.uiContractAttentionRead;
+  if (answer) answer.tasks = answer.tasks.filter((task) => task.sourceId !== refusalId);
   return { success: true };
 }
 

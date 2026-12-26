@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
-import { openContractFixture } from './open-fixture';
+import { expect, test, type Page } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
+import { openContractFixture, openHydrationFixture } from './open-fixture';
 
 // The URL owns the request list. A tab change shows the chosen tab and the
 // loading state in the first frame, keeps the current rows until the new URL
@@ -33,6 +34,162 @@ test('a status tab echoes at once and the list follows the committed URL', async
   await expect(closedTab).toHaveAttribute('aria-selected', 'true');
   await expect(table.getByRole('link', { name: 'Rückruf zur Abrechnung', exact: true })).toBeVisible();
   await expect(table.getByRole('link', { name: 'Heizung fällt aus', exact: true })).toHaveCount(0);
+});
+
+test('wide rows preview the current request while the title links straight to it', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const pane = page.getByRole('complementary');
+  const table = page.getByRole('table');
+  const second = table.getByRole('row', { name: /Wartung bestätigen/ });
+  const preview = second.getByRole('button', {
+    name: 'Vorschau: Wartung bestätigen, — · Ines Imhof (neu) · Wartung',
+    exact: true,
+  });
+  await expect(pane.getByRole('heading', { name: 'Heizung fällt aus' })).toBeVisible();
+  await second.getByText('Normal').click();
+  await expect(preview).toHaveAttribute('aria-pressed', 'true');
+  await expect(pane.getByRole('link', { name: 'Öffnen' })).toHaveAttribute(
+    'href',
+    '/anfragen/contract-request-due',
+  );
+  await expect(second.getByRole('link')).toHaveAttribute('href', '/anfragen/contract-request-due');
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await expect(preview).toBeFocused();
+  await expect(pane).toHaveCount(0);
+  await preview.press('Enter');
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Geschlossen' }).click();
+  await page.evaluate(() => {
+    const [url] = window.listNavigationContract.requests;
+    if (!url) throw new Error('expected a status navigation');
+    window.listNavigationContract.commit(url);
+  });
+  await expect(pane.getByRole('heading', { name: 'Rückruf zur Abrechnung' })).toBeVisible();
+  await expect(pane.getByText('Wartung bestätigen')).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(table.getByRole('button', { name: /Vorschau/ })).toHaveCount(0);
+  await expect(pane).toHaveCount(0);
+});
+
+test('a newer request joins the list without replacing the previewed one', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const open = page.getByRole('complementary').getByRole('link', { name: 'Öffnen' });
+  await open.focus();
+  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
+  await expect(page.getByRole('table').getByRole('link')).toHaveText([
+    'Therme tropft',
+    'Heizung fällt aus',
+    'Wartung bestätigen',
+  ]);
+  await expect(open).toBeFocused();
+  await expect(open).toHaveAttribute('href', '/anfragen/contract-request-open');
+});
+
+test('a previewed request that leaves the list hands over to the one that takes its place', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const pane = page.getByRole('complementary');
+  const show = (url: string) => page.evaluate((next) => window.listNavigationContract.commit(next), url);
+  await show('?neu=1');
+  await expect(pane.getByRole('heading', { name: 'Heizung fällt aus' })).toBeVisible();
+  await show('?neu=1&ohne=contract-request-open');
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  // The last request has no successor, so the one before it follows.
+  await show('?neu=1&ohne=contract-request-open&ohne=contract-request-due');
+  await expect(pane.getByRole('heading', { name: 'Therme tropft' })).toBeVisible();
+  // A closed preview stays closed when its request leaves.
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await show('?ohne=contract-request-open');
+  await expect(page.getByRole('table').getByRole('link')).toHaveText(['Wartung bestätigen']);
+  await expect(pane).toHaveCount(0);
+});
+
+for (const { read, url, shown } of [
+  {
+    read: 'an empty',
+    url: '?ohne=contract-request-open&ohne=contract-request-due',
+    shown: 'Keine Anfragen gefunden',
+  },
+  { read: 'a failed', url: '?fehler=1', shown: 'Die Anfragen konnten nicht geladen werden' },
+])
+  test(`a closed preview stays closed over ${read} refresh`, async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openContractFixture(page, 'request-list', { stylesheet: true });
+    const pane = page.getByRole('complementary');
+    const show = (next: string) => page.evaluate((to) => window.listNavigationContract.commit(to), next);
+    await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+    await show(url);
+    await expect(visibleText(page, shown)).toBeVisible();
+    await show('?neu=1');
+    await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
+    await expect(pane).toHaveCount(0);
+  });
+
+async function openServerList(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await openHydrationFixture(page, 'request-list-hydration');
+  const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+  if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  await page.addStyleTag({ path: css });
+}
+
+for (const width of [1440, 1920])
+  for (const target of ['row', 'Vorschau'])
+    test(`a ${target} click during hydration ${width === 1440 ? 'opens' : 'previews'} the request at ${width} px`, async ({
+      page,
+    }) => {
+      await openServerList(page, width);
+      const row = page.getByRole('row', { name: /Wartung bestätigen/ });
+      const control =
+        target === 'row' ? row.getByText('Normal') : row.getByRole('button', { name: /^Vorschau:/ });
+      await control.evaluate((element) => {
+        if (!(element instanceof HTMLElement)) throw new Error('Expected a clickable request target');
+        window.hydrationContract.clickOnLayout = element;
+        window.hydrationContract.change();
+      });
+      await expect(page).toHaveTitle('Anfragen sind bedienbar');
+      const requests = await page.evaluate(() => window.uiContractServices.navigation);
+      if (width === 1440) {
+        expect(requests).toEqual(['/anfragen/contract-request-due']);
+      } else {
+        expect(requests).toEqual([]);
+        await expect(
+          page.getByRole('complementary').getByRole('heading', { name: 'Wartung bestätigen' }),
+        ).toBeVisible();
+      }
+    });
+
+for (const width of [1280, 1920])
+  test(`the server draws the first column as wide as the live list at ${width} px`, async ({ page }) => {
+    await openServerList(page, width);
+    const heading = page.getByRole('columnheader', { name: 'Anliegen' });
+    const columnWidth = () => heading.evaluate((cell) => cell.getBoundingClientRect().width);
+    const served = await columnWidth();
+    await page.evaluate(() => window.hydrationContract.change());
+    await expect(page).toHaveTitle('Anfragen sind bedienbar');
+    // Only the wide list has a preview to open.
+    const pane = page.getByRole('complementary');
+    await expect(page.getByRole('button', { name: /^Vorschau:/ })).toHaveCount(width === 1920 ? 2 : 0);
+    await expect(pane).toHaveCount(width === 1920 ? 1 : 0);
+    expect(await columnWidth()).toBe(served);
+  });
+
+test('phone links keep the caller, category, received time and callback warning together', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-10-01T11:58:00.000Z'));
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const link = page.getByRole('link', { name: 'Anfrage öffnen: Heizung fällt aus' });
+  await expect(link).toHaveAttribute('href', '/anfragen/contract-request-open');
+  await expect(link).toContainText('Ines Imhof (neu) · Wartung');
+  await expect(link).toContainText('—·01.10.2026, 10:00·Normal');
+  await expect(link).toContainText('Erika Musterfrau·Rückruf überfällig');
+  await expect(page.getByRole('table')).toHaveCount(0);
 });
 
 // An open request whose promised callback has passed says so in its list row,

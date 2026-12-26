@@ -40,6 +40,16 @@ test('an organization without movements says so and offers no reset; a search wi
   expect(await page.evaluate(() => window.uiContractInventoryHistoryResets)).toBe(1);
 });
 
+test('past the last page the movements and the orders show only their pager, never an empty list', async ({
+  page,
+}) => {
+  await openMovementsFixture(page);
+  const past = page.getByRole('region', { name: 'Hinter der letzten Seite' });
+  await expect(past.getByText('Seite nicht mehr vorhanden')).toHaveCount(2);
+  for (const claim of [NO_HISTORY, NO_MATCH, 'Noch keine Bestellungen', 'Keine Bestellungen gefunden'])
+    await expect(past.getByText(claim)).toHaveCount(0);
+});
+
 test('a stock row gives the article its full first line on a phone and one line on the desktop', async ({
   page,
 }) => {

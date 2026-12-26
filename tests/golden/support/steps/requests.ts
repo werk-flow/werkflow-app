@@ -72,7 +72,7 @@ export const REQUEST_DETAIL_TEXT = {
   captured: 'Anfrage erfasst',
   /** The history entry of an Anfrage a customer sent through a photo link. */
   sentByCustomer: 'Vom Kunden geschickt',
-  closedWithoutWork: 'Ohne Auftrag geschlossen:',
+  closedWithoutWork: 'Ohne Auftrag geschlossen',
   converted: 'Diese Anfrage wurde umgewandelt',
   /** The conversion dialog's promise that it plans nothing by itself. */
   noAutomaticScheduling: 'Nichts wird automatisch terminiert.',

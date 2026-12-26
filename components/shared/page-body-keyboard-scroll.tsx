@@ -2,6 +2,7 @@
 
 import { useEffect, type RefObject } from 'react';
 import { isKeyboardReachable, KEYBOARD_CONTROL } from '@/components/ui/keyboard-controls';
+import { keepPlace } from './page-body-place';
 
 /** Whether the body holds a control the keyboard can reach. */
 function holdsKeyboardControl(body: HTMLElement): boolean {
@@ -11,19 +12,23 @@ function holdsKeyboardControl(body: HTMLElement): boolean {
 /** Keeps one page body a focusable region exactly while it needs to be one; returns the cleanup. */
 function followPageBody(body: HTMLElement): () => void {
   let frame = 0;
+  let isRegion = false;
+  const endRegion = (): void => {
+    if (!isRegion) return;
+    isRegion = false;
+    body.removeAttribute('tabindex');
+    body.removeAttribute('role');
+    body.removeAttribute('aria-label');
+  };
   const update = (): void => {
     frame = 0;
     const needsFocus = body.scrollHeight > body.clientHeight + 1 && !holdsKeyboardControl(body);
-    if (needsFocus === body.hasAttribute('tabindex')) return;
-    if (needsFocus) {
-      body.setAttribute('tabindex', '0');
-      body.setAttribute('role', 'region');
-      body.setAttribute('aria-label', 'Seiteninhalt');
-    } else {
-      body.removeAttribute('tabindex');
-      body.removeAttribute('role');
-      body.removeAttribute('aria-label');
-    }
+    if (!needsFocus) return endRegion();
+    if (isRegion) return;
+    isRegion = true;
+    body.setAttribute('tabindex', '0');
+    body.setAttribute('role', 'region');
+    body.setAttribute('aria-label', 'Seiteninhalt');
   };
   const schedule = (): void => {
     if (frame === 0) frame = requestAnimationFrame(update);
@@ -43,6 +48,8 @@ function followPageBody(body: HTMLElement): () => void {
     cancelAnimationFrame(frame);
     resizeObserver.disconnect();
     mutationObserver.disconnect();
+    // The element can stay on the page as something other than a page body (`PageBody passThrough`).
+    endRegion();
   };
 }
 
@@ -54,13 +61,15 @@ function followPageBody(body: HTMLElement): () => void {
  * content fits, it is a plain container again, so no page gains a tab stop
  * it does not need.
  *
+ * Every body also keeps the person's scroll position (`keepPlace`).
+ *
  * The app shell runs this once for every `PageBody` inside its `<main>`. A
  * client component inside the server-rendered `PageBody` put its client
  * reference, with the route's whole chunk list, into every route payload
  * (about 1.3 KB each) and pushed the job detail's segment past the prefetch
  * inlining size (docs/technical/performance.md).
  */
-export function usePageBodyKeyboardScroll(main: RefObject<HTMLElement | null>): void {
+export function usePageBodies(main: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const root = main.current;
     if (!root) return undefined;
@@ -70,18 +79,22 @@ export function usePageBodyKeyboardScroll(main: RefObject<HTMLElement | null>): 
     const sync = (): void => {
       frame = 0;
       const bodies = new Set(root.querySelectorAll<HTMLElement>('[data-page-body]'));
-      for (const [body, stop] of followed) {
-        if (bodies.has(body)) continue;
-        stop();
+      const gone = [...followed.keys()].filter((body) => !bodies.has(body));
+      for (const body of gone) {
+        followed.get(body)?.();
         followed.delete(body);
       }
-      for (const body of bodies) if (!followed.has(body)) followed.set(body, followPageBody(body));
+      for (const body of bodies) {
+        if (followed.has(body)) continue;
+        const stops = [followPageBody(body), keepPlace(body, gone)];
+        followed.set(body, () => stops.forEach((stop) => stop()));
+      }
     };
     const schedule = (): void => {
       if (frame === 0) frame = requestAnimationFrame(sync);
     };
     const observer = new MutationObserver(schedule);
-    observer.observe(root, { childList: true, subtree: true });
+    observer.observe(root, { childList: true, subtree: true, attributeFilter: ['data-page-body'] });
     sync();
     return () => {
       cancelAnimationFrame(frame);

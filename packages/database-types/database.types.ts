@@ -3646,6 +3646,49 @@ export type Database = {
           },
         ];
       };
+      employee_earlier_employments: {
+        Row: {
+          created_at: string;
+          employee_record_id: string;
+          first_day: string | null;
+          id: string;
+          last_day: string;
+          organization_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          employee_record_id: string;
+          first_day?: string | null;
+          id?: string;
+          last_day: string;
+          organization_id: string;
+        };
+        Update: {
+          created_at?: string;
+          employee_record_id?: string;
+          first_day?: string | null;
+          id?: string;
+          last_day?: string;
+          organization_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "employee_earlier_employments_employee_org_fkey";
+            columns: ["employee_record_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "employee_records";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "employee_earlier_employments_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       employee_record_events: {
         Row: {
           created_at: string;
@@ -14838,6 +14881,7 @@ export type Database = {
           first_name: string | null;
           id: string;
           last_name: string | null;
+          login_deleted_at: string | null;
           updated_at: string | null;
         };
         ComputedFields: never;
@@ -14848,6 +14892,7 @@ export type Database = {
           first_name?: string | null;
           id: string;
           last_name?: string | null;
+          login_deleted_at?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -14857,6 +14902,7 @@ export type Database = {
           first_name?: string | null;
           id?: string;
           last_name?: string | null;
+          login_deleted_at?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];
@@ -24599,6 +24645,14 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      decides_time_corrections: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_subject_user_id: string;
+        };
+        Returns: boolean;
+      };
       delete_document_folder: {
         Args: {
           p_actor_id: string;
@@ -26368,6 +26422,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_unfinished_login_deletions: {
+        Args: { p_limit: number };
+        Returns: string[];
+      };
       mark_attention_notifications_read: {
         Args: {
           p_actor_id: string;
@@ -26924,6 +26982,10 @@ export type Database = {
       read_inventory_stock_count: {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
+      };
+      read_login_deletion_rule: {
+        Args: { p_user_id: string };
+        Returns: string;
       };
       read_maintenance_billing_page: {
         Args: {
@@ -29490,6 +29552,14 @@ export type Database = {
           p_provider_message_id?: string;
         };
         Returns: boolean;
+      };
+      settle_field_sync_refusal: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_refusal_id: string;
+        };
+        Returns: string;
       };
       settle_werkflow_billing_mail: {
         Args: {

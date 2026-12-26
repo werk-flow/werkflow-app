@@ -154,15 +154,17 @@ for (const step of STEPS) {
     { 'Sec-Fetch-Site': 'cross-site' },
     { Origin: 'https://example.test' },
     { 'Content-Type': 'text/plain' },
-  ])
+  ]) {
     assert.deepEqual(await call(step, BODIES[step], headers), {
       status: 403,
       body: { error: 'forbidden_origin' },
     });
-  assert.deepEqual(world.rpcCalls, [], 'a foreign page uses up no limit');
-  for (const body of ['no json', {}, 'x'.repeat(40_000)])
+    assert.deepEqual(world.rpcCalls, [], 'a foreign page uses up no limit');
+  }
+  for (const body of ['no json', {}, 'x'.repeat(40_000)]) {
     assert.deepEqual(await call(step, body), { status: 400, body: { error: 'invalid_input' } });
-  assert.deepEqual(storeCalls(), []);
+    assert.deepEqual(storeCalls(), []);
+  }
 }
 for (const change of [{ topic: 'gas' }, { text: 'x'.repeat(2001) }, { answers: 'keine' }])
   assert.equal((await call('senden', { ...BODIES.senden, ...change })).status, 400);

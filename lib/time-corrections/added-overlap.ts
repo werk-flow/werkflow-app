@@ -2,7 +2,7 @@ import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { countsAsTime, sortTimeEntries } from '@werkflow/domain/time-entries';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { calculateWorkSessions, isInEntryWindow } from '@/lib/time-tracking/work-sessions';
-import { applyApprovedTimeCorrections } from './projection';
+import { applyCorrectionFacts, correctedBreaksAsTheyCount } from './projection';
 import type { TimeCorrectionApplicationProjection } from './types';
 
 type Correction = TimeCorrectionApplicationProjection;
@@ -60,6 +60,46 @@ function blocksOf(entries: readonly TimeEntry[]): TimeEntry[][] {
     else blocks.push([entry]);
   }
   return blocks;
+}
+
+/** How many blocks hold time whose clock-in is not among them. */
+const withoutStart = (blocks: readonly (readonly TimeEntry[])[]) =>
+  blocks.filter(([first]) => first?.entryType !== 'clock_in').length;
+
+/**
+ * The recorded entries split into blocks by the times they count with, so that an entry a correction
+ * moved away never parts the block that now lies in its old place. A replaced entry goes with the
+ * time that counts for it, or alone when none does. An end that an older correction put into the next
+ * block would part both blocks, so such a day is split as recorded.
+ */
+function enteredBlocks(
+  recorded: readonly TimeEntry[],
+  applications: readonly Correction[],
+  read: (corrections: readonly string[]) => TimeEntry[],
+): TimeEntry[][] {
+  const asRecorded = blocksOf(recorded);
+  const byId = new Map(applications.map((application) => [application.applicationId, application]));
+  const recordedIds = new Set(recorded.map(({ id }) => id));
+  const rootsOf = new Map(
+    applications.map((application) => [application.applicationId, new Set(rootIds(application, byId))]),
+  );
+  const ofRecorded = [...rootsOf].flatMap(([id, roots]) => (roots.isDisjointFrom(recordedIds) ? [] : [id]));
+  const counted = read(ofRecorded);
+  const countedIds = new Set(counted.map(({ id }) => id));
+  const asCounted = blocksOf(counted);
+  if (withoutStart(asCounted) > withoutStart(asRecorded)) return asRecorded;
+  const replaced = recorded.filter(({ id }) => !countedIds.has(id));
+  const standsFor = (fact: TimeEntry, { id }: TimeEntry) =>
+    rootsOf.get(fact.correctionApplicationId ?? '')?.has(id);
+  const blocks = asCounted.map((block) => [
+    ...block.filter(({ id }) => recordedIds.has(id)),
+    ...replaced.filter((entry) => block.some((fact) => standsFor(fact, entry))),
+  ]);
+  const placed = new Set(blocks.flat());
+  return [
+    ...blocks.filter((block) => block.length > 0),
+    ...blocksOf(replaced.filter((entry) => !placed.has(entry))),
+  ];
 }
 
 /** One piece of work: a recorded block or the stamped time, with the ids of the corrections that count in it. */
@@ -147,9 +187,10 @@ function editedPieces(pieces: readonly Piece[], after: readonly TimeEntry[], rea
   for (;;) {
     const otherIds = new Set(others.flatMap(({ recorded }) => recorded.map((entry) => entry.id)));
     const edited = blocksOf(after.filter((entry) => !otherIds.has(entry.id)));
-    const joined = others.findLastIndex(({ recorded }) => edited.some(([first]) => holds(recorded, first)));
-    if (joined < 0) return pieces.filter((piece) => !others.includes(piece));
-    others.splice(joined, 1);
+    // The later block, since one block may lie inside another's break.
+    const joined = others.findLast((piece) => edited.some(([first]) => holds(read(piece), first)));
+    if (!joined) return pieces.filter((piece) => !others.includes(piece));
+    others.splice(others.indexOf(joined), 1);
   }
 }
 
@@ -187,17 +228,20 @@ export function addsWorkOnStampedTime(day: {
 }): boolean {
   const read: ReadPiece = ({ recorded, corrections }) =>
     sortTimeEntries(
-      applyApprovedTimeCorrections(recorded, day.applications, day.organizationId).filter(
+      applyCorrectionFacts(recorded, day.applications, day.organizationId).filter(
         ({ userId, correctionApplicationId: id }) =>
           userId === day.userId && (!id || corrections.includes(id)),
       ),
     );
   const work = (piece: Piece) =>
     workSpans(
-      read(piece).filter((entry) => isInEntryWindow(entry, day.window)),
+      correctedBreaksAsTheyCount(read(piece)).filter((entry) => isInEntryWindow(entry, day.window)),
       day.now,
     );
-  const pieces = piecesOf([...blocksOf(day.before), day.stamped], day.applications, read);
+  const entered = enteredBlocks(day.before, day.applications, (corrections) =>
+    read({ recorded: day.before, corrections }),
+  );
+  const pieces = piecesOf([...entered, day.stamped], day.applications, read);
   const isEntered = ({ recorded }: Piece) => recorded.length > 0 && recorded !== day.stamped;
   const edited = editedPieces(pieces.filter(isEntered), day.after, read);
   const others = pieces.filter((piece) => !edited.includes(piece));

@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import { usePageBodyKeyboardScroll } from '@/components/shared/page-body-keyboard-scroll';
+import { usePageBodies } from '@/components/shared/page-body-keyboard-scroll';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -125,6 +125,26 @@ function LongConfirmation(): React.JSX.Element {
   );
 }
 
+/** A body without a control that, as in the settings, only switches between a frame of its own and none. */
+function SwitchedPageBody(): React.JSX.Element {
+  const [passThrough, setPassThrough] = useState(true);
+  const mainRef = useRef<HTMLDivElement>(null);
+  usePageBodies(mainRef);
+  return (
+    <section aria-label="Rahmenwechsel">
+      <Button onClick={() => setPassThrough((current) => !current)}>Rahmen umschalten</Button>
+      <div
+        ref={mainRef}
+        style={{ height: 160, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+      >
+        <PageBody passThrough={passThrough}>
+          <div style={{ height: 600 }} />
+        </PageBody>
+      </div>
+    </section>
+  );
+}
+
 function PresentationControls(): React.JSX.Element {
   const { showBanner, dismissBanner } = useBanner();
   const [open, setOpen] = useState(false);
@@ -134,7 +154,7 @@ function PresentationControls(): React.JSX.Element {
   const [soleControlDisabled, setSoleControlDisabled] = useState(false);
   // The app shell owns the page-body keyboard scroll; the fixture mounts the same hook around its PageBody.
   const mainRef = useRef<HTMLDivElement>(null);
-  usePageBodyKeyboardScroll(mainRef);
+  usePageBodies(mainRef);
   return (
     <main className="space-y-4 p-6" style={{ paddingTop: 96 }}>
       <section aria-label="Seitenkopf">
@@ -266,11 +286,12 @@ function PresentationControls(): React.JSX.Element {
           </PageBody>
         </div>
       </section>
+      <SwitchedPageBody />
       <section aria-label="Kurze Fahrt" className="relative" style={{ height: 64 }}>
         {shortBlock && (
           <TimeBlock
             block={shortBlock}
-            segments={[{ id: 'short', type: 'work', startMinutes: 0, endMinutes: 2 }]}
+            segments={[{ id: 'short', type: 'work', startMinutes: 0, endMinutes: 2, elapsedMs: 2 * 60_000 }]}
             startMinutes={0}
             endMinutes={2}
             hourWidth={60}

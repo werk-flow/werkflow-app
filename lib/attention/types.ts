@@ -13,8 +13,8 @@ import type { CalendarDispatchState } from '@/lib/calendar/board';
 // attention_read_states and attention_events (latest in migration
 // 20261201100004); a later slice extends this union plus the CHECK and never
 // adds parallel storage. The overdue job, due maintenance, KI approval,
-// visit review and account deletion kinds take no marker or event, so the CHECK leaves them out
-// until one does.
+// visit review, account deletion and refused phone work kinds take no marker or event, so the CHECK
+// leaves them out until one does.
 type AttentionSourceType =
   | 'time_session_approval'
   | 'time_change_request_approval'
@@ -44,7 +44,8 @@ type AttentionSourceType =
   | 'ki_approval'
   | 'order_extra_open'
   | 'job_visit_review'
-  | 'account_deletion_request';
+  | 'account_deletion_request'
+  | 'field_sync_refusal';
 
 export type AttentionItemIdentity = {
   sourceType: AttentionSourceType;
@@ -342,7 +343,27 @@ export type AttentionTask =
       userId: string;
       personName: string;
       requestedAt: string;
+    }
+  // Phone work the server refused. Admin and Büro get it; the refusal record is
+  // the identity. A later send that gets through or the office's settlement
+  // resolves it. The record holds no content, so the task says only what kind
+  // of work it was and why it was refused.
+  | {
+      sourceType: 'field_sync_refusal';
+      sourceId: string;
+      personName: string;
+      workName: string;
+      reason: string;
+      /** The device's own time, which can be wrong. */
+      capturedAt: string;
+      /** The job the work names; null without one. */
+      jobNumber: string | null;
+      jobTitle: string | null;
+      links: RefusedPhoneWorkLink[];
     };
+
+/** A page where the reader of refused phone work checks or adds what is missing. */
+export type RefusedPhoneWorkLink = { label: string; href: string };
 
 // Informational notices, deduplicated per source record: a domain state
 // change (approve → cancel, sickness correction) changes the state version of
