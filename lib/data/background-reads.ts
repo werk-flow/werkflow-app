@@ -181,7 +181,7 @@ export const BACKGROUND_READS = {
         ...(input.status !== undefined ? { status: input.status } : {}),
       }),
   ),
-  // The Verlauf's record of Admins' own direct edits and deletions, for Admin and Büro.
+  // Admin and Büro filter direct changes by the person whose time changed.
   'time-entry-audit-events': defineRead(
     z.object({
       organizationId: uuidSchema,

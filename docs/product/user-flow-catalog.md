@@ -21,7 +21,7 @@ This catalog lists the user flows that a test, a golden journey in `lib/testing/
 - `BASE-WORK-F02` — Ein Auftrag kann eigenständig sein oder zu genau einem Projekt gehören; Projektaufträge erben den Projektkunden. Ein Projekt kann leer starten und später Aufträge erhalten.
 - `BASE-WORK-F03` — Büro/Admin: können Aufträge bewusst mit Grund, Verantwortlichkeit und Wiedervorlage „parken“. Ein Auftrag ohne geplantes Datum bleibt dagegen ungeplante offene Arbeit; das Entfernen eines Termins parkt ihn nicht. Geparkte Aufträge erscheinen auf der Aufträge-Seite und im Kalender jeweils im „Parkplatz“ und tauchen nicht im Terminplan auf. Die zugewiesenen Mitarbeiter bleiben im geparkten Zustand erhalten, sehen den Auftrag aber nicht im Kalender. Das Verlassen des Parkplatzes und eine neue Einplanung sind getrennte bewusste Schritte.
 - `BASE-WORK-F05` — Büro/Admin: können einem Auftrag ein oder mehrere Mitglieder zuweisen oder sie entfernen. Handwerker sehen ausschließlich ihre zugewiesenen Aufträge.
-- `BASE-WORK-F06` — Büro/Admin: können am Auftrag eine sortierbare Checkliste (Arbeitsanweisungen) pflegen; zugewiesene Handwerker haken Punkte ab oder öffnen sie wieder — wer was wann zuletzt geändert hat, bleibt sichtbar.
+- `BASE-WORK-F06` — Büro/Admin: können am Auftrag sortierbare Arbeitsschritte pflegen; zugewiesene Handwerker haken Schritte ab oder öffnen sie wieder — wer was wann zuletzt geändert hat, bleibt sichtbar.
 - `BASE-WORK-F07` — Wird ein Auftrag auf „fertig“ gesetzt, wird das tatsächliche Fertigstellungsdatum festgehalten. Projektstatus, Fortschritt und eine Termin-Ampel werden aus den Aufträgen abgeleitet; ein Manager kann den Status manuell übersteuern.
 - `BASE-WORK-F08` — Alle: die `/auftraege`-Seite kombiniert Aufträge und Projekte, klappt Projektaufträge auf, trennt aktive Arbeit, Parkplatz und Archiv und bietet Suche, Status-/Typ-/Kunden-/Mitarbeiter-/Datumsfilter, Sortierung und pro Nutzer wählbare Spalten. Sie aktualisiert sich live.
 
@@ -124,9 +124,9 @@ This catalog lists the user flows that a test, a golden journey in `lib/testing/
 ### `P1-13` Versionierte Arbeitsvorlagen
 
 - `P1-13-F01` — Büro/Admin: öffnen **Arbeitsvorlagen**, sehen in einer Organisation ohne Vorlagen den leeren Zustand „Erste Arbeitsvorlage anlegen“ und erhalten keine automatisch angelegten Produktvorlagen.
-- `P1-13-F02` — Büro/Admin: legen einen Entwurf für Aufträge oder Projekte mit Name und optionaler Beschreibung an; zum Veröffentlichen ist mindestens ein gültiger Arbeits- oder Checklistenpunkt erforderlich.
+- `P1-13-F02` — Büro/Admin: legen einen Entwurf für Aufträge oder Projekte mit Name und optionaler Beschreibung an; zum Veröffentlichen ist mindestens ein gültiger Arbeitsschritt erforderlich.
 - `P1-13-F03` — Büro/Admin: suchen Vorlagen nach Name oder Beschreibung, filtern nach Zielart und Status und sehen archivierte Vorlagen erst nach bewusstem Einblenden.
-- `P1-13-F04` — Büro/Admin: ergänzen, bearbeiten, sortieren und entfernen Aufgaben oder Checklistenpunkte, kennzeichnen sie als erforderlich oder optional und gruppieren sie bei Bedarf.
+- `P1-13-F04` — Büro/Admin: ergänzen, bearbeiten, sortieren und entfernen Arbeitsschritte der Art „Aufgabe“ oder „Checkliste“, kennzeichnen sie als erforderlich oder optional und gruppieren sie bei Bedarf.
 - `P1-13-F05` — Büro/Admin: hinterlegen an einem Punkt erwartete Nachweise mit Dokumentkategorie und Beschreibung; dabei entstehen weder Datei, Freigabe noch Unterschrift.
 - `P1-13-F06` — Büro/Admin: planen Material mit Menge, optionalem Lager, Abrechenbarkeit und Notiz und können fehlendes Material oder Lager im Auswahlablauf anlegen; dadurch ändern sich weder Bestand noch Reservierung.
 - `P1-13-F07` — Büro/Admin: planen Fähigkeiten oder Zertifikate aus dem Organisationswortschatz, können fehlende Begriffe im Auswahlablauf anlegen und fordern bei Zertifikaten optional eine Bestätigung.
@@ -141,10 +141,10 @@ This catalog lists the user flows that a test, a golden journey in `lib/testing/
 - `P1-13-F16` — Büro/Admin: wählen bei der Anfrageumwandlung optional eine passende Vorlage; schlägt die Anwendung fehl, bleibt die Anfrage offen und es bleiben weder Teilauftrag noch Teilprojekt zurück.
 - `P1-13-F17` — Büro/Admin: wenden auf einen noch nicht abgeschlossenen Auftrag oder ein noch nicht abgeschlossenes Projekt eine Vorlage nachträglich an und sehen vorher Version sowie Anzahlen der erzeugten Inhalte.
 - `P1-13-F18` — Büro/Admin: können eine andere Vorlage oder neuere Version nach einer deutlichen Doppelungswarnung additiv anwenden; dieselbe Version auf demselben Ziel wird als Duplikat abgewiesen.
-- `P1-13-F19` — Die Anwendung erzeugt normale Arbeits- und Checklistenpunkte, Nachweiserwartungen, Materialzeilen und Qualifikationsanforderungen mit Herkunft; sie reserviert keinen Bestand und erzeugt weder Termin, Planungsvorkommen, Zuweisung, Versand, Ist-Zeit, Dokument, Nachricht noch Freigabe.
+- `P1-13-F19` — Die Anwendung erzeugt normale Arbeitsschritte, Nachweiserwartungen, Materialzeilen und Qualifikationsanforderungen mit Herkunft; sie reserviert keinen Bestand und erzeugt weder Termin, Planungsvorkommen, Zuweisung, Versand, Ist-Zeit, Dokument, Nachricht noch Freigabe.
 - `P1-13-F20` — Büro/Admin: bearbeiten alle erzeugten Inhalte später in den bestehenden Auftrags- oder Projektbereichen; spätere Änderungen an der Vorlage überschreiben diese Inhalte nicht.
 - `P1-13-F21` — Bei einem Auftrag mit zugewiesenen Personen bewertet die Anwendung die resultierenden Qualifikationsanforderungen; eine Lücke verlangt den bestehenden begründeten und versionsgebundenen Übersteuerungsablauf.
-- `P1-13-F22` — Zugewiesene Handwerker sehen erzeugte Auftragspunkte in derselben einfachen Checkliste wie bisher, mit kompakten Hinweisen zu erforderlich oder optional, Nachweisen und Abhängigkeiten; der Abschluss bleibt personell und zeitlich zugeordnet.
+- `P1-13-F22` — Zugewiesene Handwerker sehen erzeugte Arbeitsschritte in derselben einfachen Liste wie bisher, mit kompakten Hinweisen zu erforderlich oder optional, Nachweisen und Abhängigkeiten; der Abschluss bleibt personell und zeitlich zugeordnet.
 - `P1-13-F23` — Eine Projektvorlage erzeugt Punkte, Material und Qualifikationsanforderungen direkt am Projekt; sie erzeugt keine Unteraufträge und vererbt nichts automatisch an spätere Unteraufträge.
 - `P1-13-F24` — Gibt es keine passende veröffentlichte Vorlage, zeigt die Auswahl einen erklärenden leeren Zustand und bietet Managern den Weg zur Vorlagenverwaltung; Entwürfe, Archive und fremde Organisationen erscheinen nie.
 - `P1-13-F25` — Wurde ein referenziertes Material, Lager oder eine Fähigkeit stillgelegt, bricht die Anwendung vollständig ab, nennt die zu korrigierende Referenz und lässt Ziel und Wiederholungsversuch sauber bestehen.
@@ -163,7 +163,7 @@ This catalog lists the user flows that a test, a golden journey in `lib/testing/
 ### `P1-16` Fokussierter Arbeitspack für zugewiesene Handwerker
 
 - `P1-16-F01` — Ein zugewiesener Handwerker öffnet am Auftrag einen fokussierten Arbeitspack mit den für den Einsatz nötigen Informationen und Aktionen.
-- `P1-16-F45` — Ein zugewiesener Handwerker markiert eine erlaubte Anweisung erledigt oder wieder offen; Akteur und Zeitpunkt bleiben im vorhandenen Datensatz.
+- `P1-16-F45` — Ein zugewiesener Handwerker markiert einen Arbeitsschritt, den er bearbeiten darf, als erledigt oder wieder offen; Akteur und Zeitpunkt bleiben im vorhandenen Datensatz.
 - `P1-16-F49` — Zugewiesene Handwerker erfassen die fünf vorhandenen strukturierten Arbeitsnachweisarten in der bestehenden P1-15-Oberfläche.
 
 ### `P1-21` Explizite Zeitsegmente
@@ -200,4 +200,4 @@ This catalog lists the user flows that a test, a golden journey in `lib/testing/
 
 ### `E7` Arbeit ohne Netz
 
-- `E7-F01` — Handwerker: lädt mit Netz den heutigen Einsatz aufs Handy. Ohne Netz, auch nach einem Neustart, zeigt das Handy den Einsatz mit „Stand“, nimmt Stempelzeiten an („Wartet auf Netz“) und behält einen Arbeitsnachweis mit zwei Fotos. Ändert das Büro inzwischen die Anweisung und lässt den Auftrag erst nach einer Lieferung beginnen, kommt mit Netz alles, was der Server annimmt, genau einmal an: ein Zeitabschnitt je erfasster Stempelzeit, eine Fassung des Arbeitsnachweises mit beiden Fotos. Die geänderte Anweisung erscheint, und der Wechsel auf den Auftrag bleibt als „Konflikt“ mit Grund auf dem Handy. Eine Stempelzeit in einem abgeschlossenen Monat oder nach entzogenem Zugang lehnt der Server ab: Sie bleibt als „Nicht übertragen“ mit Grund auf dem Handy, und nichts wird erfasst.
+- `E7-F01` — Handwerker: lädt mit Netz den heutigen Einsatz aufs Handy. Ohne Netz, auch nach einem Neustart, zeigt das Handy den Einsatz mit „Stand“, nimmt Stempelzeiten an („Wartet auf Netz“) und behält einen Arbeitsnachweis mit zwei Fotos. Ändert das Büro inzwischen einen Arbeitsschritt und lässt den Auftrag erst nach einer Lieferung beginnen, kommt mit Netz alles, was der Server annimmt, genau einmal an: ein Zeitabschnitt je erfasster Stempelzeit, eine Fassung des Arbeitsnachweises mit beiden Fotos. Der geänderte Arbeitsschritt erscheint, und der Wechsel auf den Auftrag bleibt als „Konflikt“ mit Grund auf dem Handy. Eine Stempelzeit in einem abgeschlossenen Monat oder nach entzogenem Zugang lehnt der Server ab: Sie bleibt als „Nicht übertragen“ mit Grund auf dem Handy, und nichts wird erfasst.

@@ -14,7 +14,7 @@ import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entry';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
 import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
-import { AiSettingsCard } from '@/components/settings/ai-settings-card';
+import { AiSettings } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
 import {
@@ -129,7 +129,7 @@ function AiSettingsHost(): React.JSX.Element {
   const state = useRouteProps(readAiSwitch);
   return (
     <BannerProvider>
-      <AiSettingsCard organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
+      <AiSettings organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
     </BannerProvider>
   );
 }

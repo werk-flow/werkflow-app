@@ -12,7 +12,7 @@
 @source not '../lib/ai';
 @source not '../**/*.test.{ts,tsx,mjs}';
 /* Words and identifiers in our code that Tailwind also reads as utilities. No element uses them. */
-@source not inline('{collapse,container,invert,ordinal,ring,static,transform}');
+@source not inline('{!filter,collapse,container,invert,ordinal,ring,static,transform}');
 
 /* `theme(inline)` writes Tailwind's constants (container widths, transition timing) into the rules that use
    them: as a variable each costs every rule its long name. The ones below stay variables. The Grundlagen

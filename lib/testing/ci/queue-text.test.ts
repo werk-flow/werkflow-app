@@ -1,4 +1,4 @@
-// Only a text-only pull request may jump the merge queue: a jump restarts every running entry.
+// Only a text-only pull request, or one with a stated reason, may jump the merge queue: a jump restarts every running entry.
 import { expect, test } from 'bun:test';
 import { jumpRefusal, type QueueCandidate } from './queue-text';
 
@@ -11,7 +11,8 @@ const pull = (files: QueueCandidate['files'], change: Partial<QueueCandidate> = 
   files,
   ...change,
 });
-const NOT_TEXT = 'its diff is not text alone; queue it the ordinary way';
+const NOT_TEXT =
+  'its diff is not text alone; queue it the ordinary way, or let the CI lead move it with --reason';
 const doc = { filename: 'docs/technical/testing.md' };
 
 test('a ready pull request of text alone may jump', () => {
@@ -30,6 +31,18 @@ test.each([
   ['no file', pull([])],
 ])('%s may not jump', (_name, candidate) => {
   expect(jumpRefusal(candidate, scans)).toBe(NOT_TEXT);
+});
+
+test('a stated reason lets code jump, and lifts no other refusal', () => {
+  const code = [{ filename: 'lib/time/clock.ts' }];
+  expect(jumpRefusal(pull(code), scans, 'It repairs main, run 1.')).toBeUndefined();
+  expect(jumpRefusal(pull(code), scans, ' ')).toBe(NOT_TEXT);
+  expect(jumpRefusal(pull(code, { isDraft: true }), scans, 'It repairs main.')).toBe(
+    'it is not open and ready for review',
+  );
+  expect(jumpRefusal(pull([{ filename: 'AGENTS.md' }]), scans, 'It repairs main.')).toBe(
+    'the owner merges a change to AGENTS.md',
+  );
 });
 
 test('an unknown Tailwind scan, a cut file list, a draft and a closed pull request may not jump', () => {
