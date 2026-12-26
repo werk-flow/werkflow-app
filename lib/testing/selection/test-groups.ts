@@ -95,6 +95,8 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
     'packages/contracts/src/work-artifact-draft.ts',
     'packages/contracts/src/work-artifact-field-rules.ts',
     'packages/contracts/src/work-artifact-types.ts',
+    'packages/domain/src/contact-customer-line.ts',
+    'packages/domain/src/own-job-clock.ts',
     'lib/work-handover/',
     'lib/parking/',
     'components/auftraege/',
@@ -170,6 +172,7 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
   ],
   documents: [
     'lib/documents/',
+    'packages/contracts/src/document-limits.ts',
     'lib/storage/',
     'components/dokumente/',
     'app/(app)/dokumente/',
@@ -177,6 +180,8 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
   ],
   inventory: [
     'lib/inventory/',
+    'packages/copy/src/inventory-units.ts',
+    'packages/domain/src/material-line.ts',
     'components/inventar/',
     'app/(app)/inventar/',
     'components/loading-states/inventar-page-skeleton.tsx',
@@ -214,6 +219,7 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
   ],
   attention: [
     'lib/attention/',
+    'packages/copy/src/visit-outcome.ts',
     'components/aufgaben/',
     'app/(app)/aufgaben/',
     'app/api/attention-counts/',
