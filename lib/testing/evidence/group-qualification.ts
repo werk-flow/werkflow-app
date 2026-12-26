@@ -8,7 +8,8 @@ import {
   type EvidenceGroup,
   type InputSnapshot,
 } from './group-evidence';
-import { TEST_SCOPE_PREFIXES, type TestGroup } from '../selection/test-groups';
+import type { TestGroup } from '../selection/test-groups';
+import { TEST_SCOPE_PREFIXES } from '../selection/test-scope-prefixes';
 import { isTestInput, RUNTIME_LOADED_SUPPORT, runnerPilotInputs } from '../selection/group-selection';
 import type { PlaywrightTarget } from '../runner/run-policy';
 import { BROWSER_INPUT_DRIFT_MESSAGE } from './test-evidence';
