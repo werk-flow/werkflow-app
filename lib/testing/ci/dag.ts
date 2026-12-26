@@ -63,7 +63,7 @@ export const PREPARE_STEPS = [
 export type PrepareStep = (typeof PREPARE_STEPS)[number];
 
 /** The tools CI pins: scripts/ci/prepare.ts refuses others, and the actions' versions and cache keys name the same. */
-export const CI_TOOLS = { bun: '1.4.4', nodeMajor: 22, supabaseCli: '2.121.0' } as const;
+export const CI_TOOLS = { bun: '1.4.4', nodeMajor: 22, supabaseCli: '2.122.1' } as const;
 
 type CiJobSpec = {
   /** The job's name in ci.yml; a browser shard's name adds its number. */
@@ -219,9 +219,14 @@ const SPLIT_GROUP = 'unit:all';
 
 /**
  * The unit test files that read the repository's history or the run's list growth approval: the
- * shrink-only lists compare with the merge base with origin/main, which a parentless commit lacks. They run in Fast's host part; every other unit test file runs on the mirror.
+ * shrink-only lists and the reasons for new dependencies compare with the merge base with
+ * origin/main (`publicationBase`), which a parentless commit lacks. They run in Fast's host part;
+ * every other unit test file runs on the mirror. mirror.test.ts fails when one is missing here.
  */
-const HOST_UNIT_TESTS: readonly string[] = ['lib/testing/publication/shrink-only-lists.test.ts'];
+const HOST_UNIT_TESTS: readonly string[] = [
+  'lib/security/dependency-reasons.test.ts',
+  'lib/testing/publication/shrink-only-lists.test.ts',
+];
 
 /**
  * The part a runner gives (CI_PART), undefined for the whole job. Only Fast has a host part;

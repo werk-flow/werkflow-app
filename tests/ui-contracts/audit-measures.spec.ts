@@ -385,6 +385,7 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
   const reach = async (point: RefreshAt): Promise<void> => {
     if (reached || point !== refreshAt) return;
     reached = true;
+    const activityBefore = network.activity();
     // Returns once the refresh is counted, before its request leaves.
     await page.evaluate(() => {
       const counted = new Promise<void>((done) =>
@@ -395,6 +396,8 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
     });
     if (!point.startsWith('slow')) return;
     await expect.poll(() => reads(gateway).length).toBe(2);
+    // The browser may report the request after the gateway has answered it.
+    await expect.poll(() => network.activity()).toBeGreaterThan(activityBefore);
     await expect.poll(() => network.inFlight()).toEqual([]);
   };
   const cdp = await page.context().newCDPSession(page);

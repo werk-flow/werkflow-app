@@ -22,12 +22,13 @@ export const SERVICE_SQL_FILES: readonly string[] = [
 ];
 
 /**
- * Writes into a closed month, against its first close, the absences it misses, and the rules a
+ * Writes into a closed month, against its first close, the changes it misses, and the rules a
  * closed month freezes (`sql:closed-period-writes`).
  */
 export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'closed_period_writes.sql',
   'closed_months_missing_absences.sql',
+  'closed_month_changes.sql',
   'closed_month_absence_concurrency.sql',
   'first_period_close_concurrency.sql',
   'period_close_pending_corrections.sql',
@@ -108,11 +109,17 @@ export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
   'invoice_number_series_rollback.sql',
 ];
 
-/** Payments on issued invoices and on supplier invoices, and what they leave open (`sql:invoice-payments`). */
+/**
+ * Payments on issued invoices and on supplier invoices, set-offs of credit notes, and the list of what they leave
+ * open, also with two sessions at once (`sql:invoice-payments`).
+ */
 export const INVOICE_PAYMENT_SQL_FILES: readonly string[] = [
   'invoice_payments.sql',
   'invoice_payments_concurrency.sql',
+  'open_items.sql',
+  'open_items_concurrency.sql',
   'supplier_invoice_payments.sql',
+  'supplier_invoice_payments_set_off.sql',
 ];
 
 /** Prices of a Leistung and what an offer draws from the catalog (`sql:leistung-prices`). */
@@ -125,19 +132,25 @@ export const LEISTUNG_PRICE_SQL_FILES: readonly string[] = [
 
 /** The account mapping and the fixed batches for the accountant, also with two sessions at once (`sql:accounting-exports`). */
 export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
+  'accounting_accounts.sql',
+  'accounting_accounts_concurrency.sql',
   'accounting_exports.sql',
   'accounting_exports_concurrency.sql',
+  'accounting_months.sql',
 ];
 
 /**
- * A supplier invoice's record, its comparison with orders and receipts, and its expected credits, alone and
- * with two sessions at once (`sql:supplier-invoices`).
+ * A supplier invoice's record, what its pages read and write, its comparison with orders and receipts, and its expected
+ * credits, alone and with two sessions at once (`sql:supplier-invoices`).
  */
 export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
   'supplier_invoice_comparison.sql',
   'supplier_invoice_comparison_concurrency.sql',
   'supplier_invoice_comparison_credits.sql',
   'supplier_invoice_comparison_volume.sql',
+  'supplier_invoice_pages.sql',
+  'supplier_invoice_pages_volume.sql',
+  'supplier_invoice_writes.sql',
   'supplier_invoices.sql',
   'supplier_invoices_concurrency.sql',
 ];

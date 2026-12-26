@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { clickedSegment } from '@/components/ui/clicked-segment';
+import { clickedSegment, segmentClassName } from '@/components/ui/clicked-segment';
 import { formControlClass, useFieldContext } from '@/components/ui/field';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import {
@@ -26,10 +26,6 @@ function EmptySegmentLine() {
   return <span aria-hidden className="inline-block h-px w-4 rounded-full bg-muted-foreground align-middle" />;
 }
 
-const segmentBaseClass = 'px-1.5 py-1 rounded-sm cursor-pointer transition-colors select-none';
-const segmentActiveClass = 'bg-foreground text-background';
-const segmentInactiveClass = 'hover:bg-hover';
-
 function TimeInputSegment({
   segment,
   activeSegment,
@@ -42,10 +38,7 @@ function TimeInputSegment({
   amount: number;
 }) {
   return (
-    <span
-      data-segment={segment}
-      className={cn(segmentBaseClass, activeSegment === segment ? segmentActiveClass : segmentInactiveClass)}
-    >
+    <span data-segment={segment} className={cn(segmentClassName(activeSegment === segment), 'px-1.5')}>
       {!hasValue && activeSegment !== segment ? <EmptySegmentLine /> : padTimeSegment(amount)}
     </span>
   );
@@ -90,11 +83,8 @@ function timeInputClassName(
     'inline-flex h-9 w-full items-center gap-0.5 rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
     'focus-field',
     FIELD_WORKER_TARGET_CLASS,
-    field?.form && [
-      'h-11 md:h-9',
-      formControlClass(disabled, field.invalid),
-      field.invalid && 'border-destructive',
-    ],
+    field?.invalid && 'border-destructive',
+    field?.form && ['h-11 md:h-9', formControlClass(disabled, field.invalid)],
     disabled && ['pointer-events-none cursor-not-allowed', !field?.form && 'opacity-50'],
     className,
   );

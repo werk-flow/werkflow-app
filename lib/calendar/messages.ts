@@ -193,7 +193,7 @@ const CALENDAR_MESSAGES = {
   client_not_found: 'Der Kunde wurde nicht gefunden. Öffne den Auftrag und prüfe den Kunden.',
   invalid_client: 'Der Kunde passt nicht zum Projekt. Öffne den Auftrag und prüfe den Kunden.',
   // Changed meanwhile
-  stale_occurrence: CHANGED_MEANWHILE,
+  stale_occurrence: 'Der Termin wurde inzwischen geändert. Die aktuelle Ansicht wurde geladen.',
   stale_version: CHANGED_MEANWHILE,
   stale_evaluation: CHANGED_MEANWHILE,
   stale_assessment:

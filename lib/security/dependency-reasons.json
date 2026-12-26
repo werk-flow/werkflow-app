@@ -1,0 +1,7 @@
+{
+  "packages": {
+    "expo-sqlite": "The phone keeps today's visits for work without signal, and only encrypted. Expo's own SQLite module builds with SQLCipher and follows the Expo SDK we use."
+  },
+  "trustedDependencies": {},
+  "ageExceptions": {}
+}

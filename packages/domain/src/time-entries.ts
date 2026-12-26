@@ -81,6 +81,16 @@ export function getEffectiveTimeEntries<Entry extends RecordedTimeEntry>(
 }
 
 /**
+ * Whether the time an entry starts or continues is a break: a clock-in or break end that carries the
+ * activity "break". Corrections store such time without a break start.
+ */
+export function goesOnAsBreak(entry: Pick<RecordedTimeEntry, 'entryType' | 'activityKind'>): boolean {
+  return (
+    entry.activityKind === 'break' && (entry.entryType === 'clock_in' || entry.entryType === 'break_end')
+  );
+}
+
+/**
  * Whether a clock-in goes on with the work a break end resumed, instead of starting new time: it
  * lies at the break end or less than a minute after it, also across midnight. The former clock wrote
  * it a millisecond after the break end. Any later clock-in leaves the work before it without an end.

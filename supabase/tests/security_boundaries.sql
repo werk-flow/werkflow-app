@@ -1759,6 +1759,9 @@ insert into public.supplier_expected_credit_entries (organization_id, expected_c
   recorded_by, attempt_key)
 select organization_id, id, 'given_up', 7, 'Kulanz', recorded_by, gen_random_uuid()
 from public.supplier_expected_credits where organization_id = '10632000-0000-4000-8000-000000000010';
+insert into public.supplier_credit_set_offs (organization_id, credit_note_id, supplier_invoice_id, amount_cents, recorded_by, attempt_key)
+select organization_id, id, id, 7, created_by, gen_random_uuid()
+from public.supplier_invoices where organization_id = '10632000-0000-4000-8000-000000000010';
 do $$
 declare
   v_role text;
@@ -1769,7 +1772,7 @@ declare
 begin
   foreach v_table in array array['supplier_invoice_events', 'supplier_invoice_revisions', 'supplier_invoice_taxes',
     'supplier_invoice_lines', 'supplier_invoice_orders', 'supplier_expected_credits',
-    'supplier_expected_credit_entries'] loop
+    'supplier_expected_credit_entries', 'supplier_credit_set_offs'] loop
     execute format('select jsonb_agg(to_jsonb(t)) from public.%I t where organization_id = %L', v_table,
       '10632000-0000-4000-8000-000000000010') into v_before;
     if v_before is null then raise exception '% has no row to protect', v_table; end if;
