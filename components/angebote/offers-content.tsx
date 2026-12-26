@@ -53,7 +53,7 @@ function useOfferFilters(
   narrow: (change: Partial<Narrowing>) => void,
   entries: OfferPage['entries'],
 ) {
-  // The list names its customer, so a link to one customer's offers never shows an unnamed filter.
+  // The list names its customer, and its name is newer than the picker's after a rename.
   const clientName = entries.find((entry) => entry.clientId === clientId)?.clientName;
   const known = useMemo(
     () => (clientId && clientName ? [{ value: clientId, label: clientName }] : []),
@@ -65,7 +65,8 @@ function useOfferFilters(
     known,
   );
   const client =
-    clientId && (clients.options.find((option) => option.value === clientId)?.label ?? clientName ?? '…');
+    clientId &&
+    (clientName ?? clients.options.find((option) => option.value === clientId)?.label ?? '1 Kunde');
   return [
     {
       ...OFFER_FILTERS.status,
@@ -99,6 +100,7 @@ function useOfferFilters(
             allowNone
             noneLabel={ALL_CLIENTS}
             placeholder={ALL_CLIENTS}
+            readOnlyLabel={client || undefined}
             searchPlaceholder="Kunde suchen…"
           />
         </Field>
@@ -108,7 +110,7 @@ function useOfferFilters(
   ];
 }
 
-function emptyResults(hasAnyOffer: boolean, clientId: string | null, reset: () => void): RegionState {
+function emptyOfferResults(hasAnyOffer: boolean, clientId: string | null, reset: () => void): RegionState {
   return {
     kind: 'empty',
     empty: hasAnyOffer
@@ -143,7 +145,7 @@ export function OffersContent({ page, query }: { page: OfferPage | null; query: 
   const filters = useOfferFilters(shown, narrow, entries);
   const { activeOrgId } = useOrganization();
   const { current, opener, preview, close } = useRowPreview(
-    entries,
+    page && entries,
     (entry) => entry.id,
     JSON.stringify([activeOrgId, query]),
   );
@@ -155,7 +157,7 @@ export function OffersContent({ page, query }: { page: OfferPage | null; query: 
           kind: 'ready',
           content: <OfferRows entries={entries} current={current} opener={opener} preview={preview} />,
         }
-      : emptyResults(page.hasAnyOffer, query.clientId, () =>
+      : emptyOfferResults(page.hasAnyOffer, query.clientId, () =>
           narrow({ search: '', status: null, clientId: null }),
         );
   const search = {

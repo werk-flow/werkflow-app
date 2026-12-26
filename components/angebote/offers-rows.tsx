@@ -8,12 +8,13 @@ import { ListPageRows } from '@/components/shared/list-page';
 import type { useRowPreview } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { PlainButton } from '@/components/ui/plain-button';
+import { ListTableFrame } from '@/components/ui/skeleton-table';
 import { TableCell, TableRow } from '@/components/ui/table';
 import type { OfferListEntry } from '@/lib/offers/types';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatGermanDate } from '@/lib/utils';
 import { OfferStatusBadge } from './offers-list';
-import { OfferTableFrame } from './offers-columns';
+import { OFFER_COLUMNS } from './offers-columns';
 
 export const offerPath = (entry: OfferListEntry) => `/angebote/${entry.id}`;
 
@@ -110,11 +111,11 @@ export function OfferRows({
           <OfferPhoneRow key={entry.id} entry={entry} />
         ))}
       </ListPageRows>
-      <OfferTableFrame>
+      <ListTableFrame columns={OFFER_COLUMNS}>
         {entries.map((entry) => (
           <OfferTableRow key={entry.id} entry={entry} current={current} opener={opener} preview={preview} />
         ))}
-      </OfferTableFrame>
+      </ListTableFrame>
     </>
   );
 }

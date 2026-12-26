@@ -5,8 +5,10 @@ import { AngeboteNav } from '@/components/angebote/angebote-nav';
 import { OFFER_LIST } from '@/components/angebote/angebote-subpages';
 import { OffersContent } from '@/components/angebote/offers-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { ListPage } from '@/components/shared/list-page';
 import { BannerProvider } from '@/components/ui/banner';
+import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import type { ActionResult } from '@/lib/action-result';
 import { parseOfferListQuery } from '@/lib/offers/list-page';
 import type { OfferListEntry, OfferPreview } from '@/lib/offers/types';
@@ -14,8 +16,9 @@ import { z } from '@/lib/zod';
 import { useSearchParams } from './list-navigation-service-boundaries';
 
 // The offer list as its page mounts it: the URL selects the rows, and each preview read waits until
-// the spec answers it. `?neu=1` puts a newer offer first, `?fehler=1` fails the page's read, and a
-// path below `/angebote/` shows the frame the catalogs share.
+// the spec answers it. `?neu=1` puts a newer offer first, `?umbenannt=1` renames the first customer,
+// `?fehler=1` fails the page's read, and a path below `/angebote/` shows the frame the catalogs share.
+// Row changes come from `window.calendarContract.emit` (calendar-service-boundaries.tsx).
 type PreviewResult = ActionResult<{ preview: OfferPreview }>;
 declare global {
   interface Window {
@@ -93,7 +96,11 @@ function OfferList(): React.JSX.Element {
             (!query.clientId || offer.clientId === query.clientId) &&
             offer.title.toLocaleLowerCase('de').includes(query.search.toLocaleLowerCase('de')),
         )
-        .map((offer) => ({ ...offer })),
+        .map((offer) => ({
+          ...offer,
+          ...(params.umbenannt &&
+            offer.clientId === BERGER.clientId && { clientName: 'Familie Berger-Lang' }),
+        })),
     });
   return (
     <ListPage
@@ -127,13 +134,17 @@ export function OfferListContractFixture(): React.JSX.Element {
         initialActiveOrgId={ORGANIZATION_ID}
         initialActiveOrgCookieNeedsSync={false}
       >
-        {catalog ? (
-          <AngeboteAreaFrame>
-            <p>Katalog</p>
-          </AngeboteAreaFrame>
-        ) : (
-          <OfferList />
-        )}
+        <OpenDialogProvider>
+          <RealtimeProvider>
+            {catalog ? (
+              <AngeboteAreaFrame>
+                <p>Katalog</p>
+              </AngeboteAreaFrame>
+            ) : (
+              <OfferList />
+            )}
+          </RealtimeProvider>
+        </OpenDialogProvider>
       </OrganizationProvider>
     </BannerProvider>
   );

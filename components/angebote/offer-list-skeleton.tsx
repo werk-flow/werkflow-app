@@ -5,10 +5,10 @@ import type { ReactElement } from 'react';
 import { ListFilterSheetSkeleton, ListFiltersSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/list-result-frame';
-import { SkeletonRows } from '@/components/ui/skeleton-table';
+import { ListTableFrame, SkeletonRows } from '@/components/ui/skeleton-table';
 import { AngeboteNav } from './angebote-nav';
 import { OFFER_LIST } from './angebote-subpages';
-import { OFFER_COLUMNS, OFFER_FILTERS, OfferTableFrame, UNFILTERED } from './offers-columns';
+import { OFFER_COLUMNS, OFFER_FILTERS, UNFILTERED } from './offers-columns';
 import { OfferStatusBadge } from './offers-list';
 
 const ROWS = 5;
@@ -39,9 +39,9 @@ export function OffersContentSkeleton() {
                 />
               ))}
             </ListPageRows>
-            <OfferTableFrame>
+            <ListTableFrame columns={OFFER_COLUMNS}>
               <SkeletonRows columns={OFFER_COLUMNS} rows={ROWS} interactive />
-            </OfferTableFrame>
+            </ListTableFrame>
           </>
         ),
       }}

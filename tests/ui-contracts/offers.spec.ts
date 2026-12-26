@@ -129,16 +129,28 @@ test('a wide list previews one offer, reads only that offer and keeps the direct
   await expect(opener).toBeFocused();
 });
 
-test('a refreshed list keeps the previewed offer and reads its site again', async ({ page }) => {
+const PREVIEW_TABLES = ['offers', 'client_sites', 'profiles'] as const;
+const previewReads = (page: Page) => page.evaluate(() => window.offerPreviewContract.requests);
+const answerPreview = (page: Page, index: number, ownerName: string) =>
+  page.evaluate(
+    ([read, name]) =>
+      window.offerPreviewContract.answer(read, { success: true, preview: { site: null, ownerName: name } }),
+    [index, ownerName] as const,
+  );
+/** Another session's change, with the shared debounce passed. */
+async function changeElsewhere(page: Page, table: (typeof PREVIEW_TABLES)[number]): Promise<void> {
+  await page.evaluate((changed) => window.calendarContract.emit(changed), table);
+  await page.clock.runFor(1_100);
+}
+
+test('an open preview keeps its offer and reads its facts again after a change elsewhere', async ({
+  page,
+}) => {
+  await page.clock.install();
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openOfferList(page);
   const pane = page.getByRole('complementary');
-  await page.evaluate(() =>
-    window.offerPreviewContract.answer(0, {
-      success: true,
-      preview: { site: null, ownerName: 'Konrad Vogt' },
-    }),
-  );
+  await answerPreview(page, 0, 'Konrad Vogt');
   await expect(pane.getByText('Konrad Vogt')).toBeVisible();
   // The same filters, read again with a newer offer on top.
   await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
@@ -148,22 +160,107 @@ test('a refreshed list keeps the previewed offer and reads its site again', asyn
     'Steigleitungen erneuern',
   ]);
   await expect(pane.getByRole('heading', { name: 'Austausch Gastherme' })).toBeVisible();
-  // The known facts stay while the second read runs.
-  await expect(pane.getByText('Konrad Vogt')).toBeVisible();
-  expect(await page.evaluate(() => window.offerPreviewContract.requests)).toEqual([
-    'offer-therme',
-    'offer-therme',
-  ]);
-  await page.evaluate(() =>
-    window.offerPreviewContract.answer(1, {
-      success: true,
-      preview: { site: null, ownerName: 'Karla Berg' },
-    }),
-  );
-  await expect(pane.getByText('Karla Berg')).toBeVisible();
+  let shown = 'Konrad Vogt';
+  for (const [index, table] of PREVIEW_TABLES.entries()) {
+    await changeElsewhere(page, table);
+    expect(await previewReads(page)).toHaveLength(index + 2);
+    // The known facts stay while the next read runs.
+    await expect(pane.getByText(shown)).toBeVisible();
+    shown = `Stand ${table}`;
+    await answerPreview(page, index + 1, shown);
+    await expect(pane.getByText(shown)).toBeVisible();
+  }
+  expect(new Set(await previewReads(page))).toEqual(new Set(['offer-therme']));
+
+  // A later read that fails marks the facts as possibly outdated.
+  await changeElsewhere(page, 'client_sites');
+  await page.evaluate(() => window.offerPreviewContract.answer(4, { success: false, error: 'load_failed' }));
+  await expect(pane.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
+  await expect(pane.getByText(shown)).toBeVisible();
 });
 
-test('a failed preview read keeps the known facts and repeats alone', async ({ page }) => {
+test('a closed preview and a narrow list neither read nor listen', async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openOfferList(page);
+  const pane = page.getByRole('complementary');
+  await answerPreview(page, 0, 'Konrad Vogt');
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await expect(pane).toHaveCount(0);
+  for (const width of [1920, 1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole('button', { name: /^Vorschau:/ })).toHaveCount(width === 1920 ? 2 : 0);
+    for (const table of PREVIEW_TABLES) await changeElsewhere(page, table);
+    expect(await previewReads(page)).toEqual(['offer-therme']);
+  }
+});
+
+test('a closed offer preview stays closed when the window narrows and widens', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openOfferList(page);
+  const pane = page.getByRole('complementary');
+  const openers = page.getByRole('button', { name: /^Vorschau:/ });
+  await page.getByRole('button', { name: /^Vorschau: ANG-2026-0041/ }).click();
+  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
+  // The chosen offer survives the narrow window.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(openers).toHaveCount(0);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
+
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(openers).toHaveCount(0);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(openers).toHaveCount(2);
+  await expect(pane).toHaveCount(0);
+});
+
+test('a failed offer list read keeps the chosen offer for the next good one', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openOfferList(page);
+  const pane = page.getByRole('complementary');
+  await page.getByRole('button', { name: /^Vorschau: ANG-2026-0041/ }).click();
+  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
+  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
+  await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
+  await expect(pane).toHaveCount(0);
+  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
+  await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
+  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
+});
+
+test('the customer filter names its customer as the list does and never shows an id', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openOfferList(page);
+  const customer = '94000000-0000-4000-8000-000000000001';
+  const chip = (name: string) => page.getByRole('button', { name: `Kunde: ${name} entfernen` });
+  // No row names the customer, and the lookup is pending.
+  await page.evaluate((id) => window.listNavigationContract.commit(`?status=entwurf&kunde=${id}`), customer);
+  await expect(chip('1 Kunde')).toBeVisible();
+  await page.getByRole('button', { name: 'Kunde: 1 Kunde', exact: true }).click();
+  const field = page.getByRole('combobox', { name: 'Kunde' });
+  await expect(field).toHaveText('1 Kunde');
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+  await page.evaluate(() => window.optionContract.fail(0));
+  await field.click();
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(2);
+  await expect(field).toHaveText('1 Kunde');
+  await page.evaluate((id) => {
+    const berger = { value: id, label: 'Familie Berger' };
+    window.optionContract.resolve(1, [berger], [berger]);
+  }, customer);
+  await expect(field).toHaveText('Familie Berger');
+  await expect(chip('Familie Berger')).toBeVisible();
+
+  // A rename reaches the list first; the picker still holds the old name.
+  await page.evaluate((id) => window.listNavigationContract.commit(`?umbenannt=1&kunde=${id}`), customer);
+  await expect(page.getByRole('table').getByRole('link')).toHaveText(['Austausch Gastherme']);
+  await expect(chip('Familie Berger-Lang')).toBeVisible();
+  await expect(field).toHaveText('Familie Berger-Lang');
+});
+
+test('a failed first preview read keeps the row facts and repeats alone', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openOfferList(page);
   const pane = page.getByRole('complementary');

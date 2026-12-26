@@ -45,7 +45,7 @@ export function AnfragenContent(props: AnfragenContentProps) {
   const entries = props.failed ? [] : props.entries;
   const queryKey = JSON.stringify([query.status, query.search, query.page]);
   const { current, opener, preview, close } = useRowPreview(
-    entries,
+    props.failed ? null : entries,
     (entry) => entry.request.id,
     JSON.stringify([activeOrgId, queryKey]),
   );

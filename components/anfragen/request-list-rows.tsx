@@ -9,6 +9,7 @@ import { useRecordNavigation } from '@/components/shared/record-title';
 import { Section } from '@/components/shared/section';
 import { InitialsStack } from '@/components/ui/avatar';
 import { PlainButton } from '@/components/ui/plain-button';
+import { ListTableFrame } from '@/components/ui/skeleton-table';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { getInitials } from '@/lib/members/profile-name';
 import type { RequestListEntry } from '@/lib/requests/list-page';
@@ -21,7 +22,7 @@ import {
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { CallbackOverdueBadge, RequestStatusBadge, RequestUrgencyBadge } from './request-badges';
-import { RequestTable } from './request-list-frame';
+import { REQUEST_COLUMNS } from './request-list-frame';
 
 function caller({ clientName, request }: RequestListEntry) {
   if (clientName) return clientName;
@@ -183,7 +184,7 @@ export function RequestListRows({ entries, current, isOverdue, opener, preview }
           <RequestPhoneRow key={entry.request.id} entry={entry} overdue={isOverdue(entry)} />
         ))}
       </ListPageRows>
-      <RequestTable>
+      <ListTableFrame columns={REQUEST_COLUMNS}>
         {entries.map((entry) => (
           <DesktopRow
             key={entry.request.id}
@@ -194,7 +195,7 @@ export function RequestListRows({ entries, current, isOverdue, opener, preview }
             preview={preview}
           />
         ))}
-      </RequestTable>
+      </ListTableFrame>
     </>
   );
 }

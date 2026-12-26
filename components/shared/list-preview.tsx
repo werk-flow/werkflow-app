@@ -6,20 +6,21 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 /**
  * The row a preview shows: the first one from the start, kept by id while a refresh replaces or adds rows.
  * A row that leaves hands over to the one that takes its place, the last one to the row before it. A new
- * `scope` (tab, filter, search and page in one string) starts at the first row.
+ * `scope` (tab, filter, search and page in one string) starts at the first row. `rows` is null after a
+ * failed read, which says nothing about the row: the next successful read finds it again.
  */
-function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, scope: string) {
+function useKeptRow<T>(rows: readonly T[] | null, keyOf: (row: T) => string, scope: string) {
   const [selection, select] = useState<{ scope: string; id: string | undefined; index: number }>({
     scope,
     id: undefined,
     index: 0,
   });
   const kept = selection.scope === scope ? selection : { id: undefined, index: 0 };
-  const found = rows.findIndex((row) => keyOf(row) === kept.id);
-  const index = found >= 0 ? found : Math.max(0, Math.min(kept.index, rows.length - 1));
-  const current = rows[index];
+  const found = rows?.findIndex((row) => keyOf(row) === kept.id) ?? -1;
+  const index = found >= 0 ? found : Math.max(0, Math.min(kept.index, (rows?.length ?? 0) - 1));
+  const current = rows?.[index];
   const id = current === undefined ? undefined : keyOf(current);
-  if (selection.scope !== scope || selection.id !== id || selection.index !== index)
+  if (rows && (selection.scope !== scope || selection.id !== id || selection.index !== index))
     select({ scope, id, index });
   // One identity for the hook's lifetime, so an effect may depend on it.
   const choose = useCallback((next: string) => select((last) => ({ ...last, id: next })), []);
@@ -28,13 +29,13 @@ function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, scope: str
 
 /**
  * The row open beside a list that `ListContentFrame` draws, with a button to close it. Below its 2xl width
- * no row is open, and `preview` is missing: a row then opens its page.
+ * no row is open, and `preview` is missing: a row then opens its page. A window made narrow and wide again
+ * shows what it showed before. `rows` is null after a failed read, and `scope` as for `useKeptRow`.
  */
-export function useRowPreview<T>(rows: readonly T[], keyOf: (row: T) => string, list: string) {
+export function useRowPreview<T>(rows: readonly T[] | null, keyOf: (row: T) => string, scope: string) {
   // The server cannot know the width: it draws the preview, and CSS hides it until the page hydrates.
   const narrow = useMediaQuery('(width < 96rem)');
   const opener = useRef<HTMLButtonElement>(null);
-  const scope = JSON.stringify([list, narrow]);
   const { current, choose } = useKeptRow(rows, keyOf, scope);
   // A closed preview stays closed until the scope changes or a row is chosen.
   const [closed, setClosed] = useState<string>();
