@@ -46,7 +46,7 @@ import { LedJobsSection } from './led-project-overview';
 import { WorkLeadSection } from './work-lead-section';
 import { useProjectDetailDialogState } from './use-project-detail-dialog-state';
 import { useProjectDetailTime } from './use-project-detail-time';
-import { formatBerlinDateTime } from '@/lib/utils';
+import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
 
 interface ProjectDetailContentProps {
   project: Project;
@@ -146,15 +146,7 @@ function useProjectArtifactOptions(
   );
   const artifactTimeEntryOptions = useMemo(
     () =>
-      projectTimeEntries.flatMap((group) =>
-        group.entries
-          .filter((entry) => entry.entryType === 'clock_in')
-          .map((entry) => ({
-            id: entry.canonicalSegmentId ?? entry.id,
-            sourceType: entry.canonicalSegmentId ? ('time_segment' as const) : ('time_entry' as const),
-            label: `${group.jobTitle} · ${formatBerlinDateTime(entry.timestamp)}`,
-          })),
-      ),
+      projectTimeEntries.flatMap(({ entries, jobTitle }) => workArtifactTimeOptions(entries, { jobTitle })),
     [projectTimeEntries],
   );
   return { artifactEvidenceRequirements, artifactInstructionOptions, artifactTimeEntryOptions };
