@@ -10,7 +10,7 @@ import { DOCUMENT_CATEGORY_LABELS } from '@/lib/documents/types';
 import { findAssignedEquipment } from '@/lib/installed-equipment/assigned-equipment-reads';
 import { getInstalledEquipmentPage } from '@/lib/installed-equipment/list-page-server';
 import { fieldEquipmentAnchor } from '@/lib/installed-equipment/types';
-import { JOB_LIST_SECTIONS, type JobListQueries, type JobListQuery } from '@/lib/jobs/list-page';
+import { JOB_LIST_SECTIONS, jobListHref, type JobListQueries, type JobListQuery } from '@/lib/jobs/list-page';
 import { loadJobListPage } from '@/lib/jobs/list-server';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import { findMaintenanceContracts } from '@/lib/maintenance/contract-reads';
@@ -22,7 +22,6 @@ import {
   GLOBAL_SEARCH_LIMIT,
   hitDetail,
   SEARCH_SOURCE_GROUPS,
-  searchListHref,
   searchSourcesFor,
   type GlobalSearchInput,
   type GlobalSearchResult,
@@ -33,6 +32,31 @@ import {
 } from './global-search';
 
 type LoadedGroup = Extract<SearchGroup, { status: 'loaded' }>;
+
+/** The list a group's „Alle anzeigen“ opens, filtered by the query; null for the chats, which have none. */
+function searchListHref(source: SearchSource, query: string): string | null {
+  const q = encodeURIComponent(query);
+  switch (source) {
+    case 'kunden':
+      return `/kunden?q=${q}`;
+    case 'auftraege':
+      return jobListHref({
+        active: { search: query },
+        parked: { search: query },
+        archived: { search: query, open: true },
+      });
+    case 'anfragen':
+      return `/anfragen?status=alle&q=${q}`;
+    case 'anlagen':
+      return `/service/anlagen?q=${q}`;
+    case 'wartungsvertraege':
+      return `/service/wartung?q=${q}`;
+    case 'dokumente':
+      return `/dokumente?view=all&q=${q}`;
+    case 'chats':
+      return null;
+  }
+}
 
 function loaded(
   kind: SearchGroupKind,
