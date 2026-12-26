@@ -67,7 +67,7 @@ function drawn(
       headerLabel: null,
       rows: [
         {
-          model: { key: 'jana', userId: 'person', name: 'Jana Beispiel', row: null, blocks: [block] },
+          model: { key: 'jana', userId: 'person', name: 'Jana Beispiel', row: null, blocks: [] },
           boardDay: undefined,
           role: undefined,
           items: [{ kind: 'block', key: block.id, ...drawnBlock }],
