@@ -99,14 +99,55 @@ function PhotoRow({
   );
 }
 
+/** A photo the customer took back and the server still holds: it stays named, with the way to take it back again. */
+function UndeletedRow({
+  title,
+  isRemoving,
+  disabled,
+  onRetry,
+}: {
+  title: string;
+  isRemoving: boolean;
+  disabled: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <li className="grid gap-2 py-3 text-sm first:pt-0">
+      {isRemoving ? (
+        <p role="status" className="flex min-h-5 items-center gap-2">
+          <Spinner />
+          {title} wird noch entfernt.
+        </p>
+      ) : (
+        <ErrorText>{title} ist noch nicht entfernt, das holt die Seite beim Absenden nach.</ErrorText>
+      )}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="justify-self-start"
+        disabled={disabled || isRemoving}
+        onClick={onRetry}
+      >
+        <RotateCw aria-hidden="true" />
+        Noch einmal entfernen
+      </Button>
+    </li>
+  );
+}
+
 /** Any photos the customer likes, one after the other, without a motif to follow. */
 function FreePhotos({ photos, disabled }: { photos: PhotoWishes; disabled: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   /** The photo that another one replaces; without it the next free place is filled. */
   const replaced = useRef<string | null>(null);
-  const shown = photosOf(photos);
-  const free = FURTHER_SLOTS.find((slot) => !photos.photoOf(motifOf(slot))) ?? null;
-  const main = useFocusOnMain(shown.map(({ id, state }) => `${id}:${state}`).join());
+  const shown = FURTHER_SLOTS.map(motifOf).filter(
+    (motif) => photos.photoOf(motif) ?? photos.undeletedOf(motif),
+  );
+  const free = FURTHER_SLOTS.find((slot) => !shown.some((motif) => motif.slot === slot)) ?? null;
+  const main = useFocusOnMain(
+    shown.map((motif) => `${photos.photoOf(motif)?.id}:${photos.progressOf(motif)}`).join(),
+  );
   const pick = (slot: string | null) => {
     replaced.current = slot;
     input.current?.click();
@@ -115,17 +156,27 @@ function FreePhotos({ photos, disabled }: { photos: PhotoWishes; disabled: boole
     <>
       {shown.length > 0 && (
         <ul className="mb-3 divide-y">
-          {shown.map((photo, index) => (
-            <PhotoRow
-              key={photo.slot}
-              title={`Foto ${index + 1}`}
-              photo={photo}
-              disabled={disabled}
-              onRetry={() => photos.retry(photo)}
-              onReplace={() => pick(photo.slot)}
-              onRemove={() => photos.remove(photo)}
-            />
-          ))}
+          {shown.map((motif, index) => {
+            const photo = photos.photoOf(motif);
+            const row = { title: `Foto ${index + 1}`, disabled };
+            return photo ? (
+              <PhotoRow
+                key={motif.slot}
+                {...row}
+                photo={photo}
+                onRetry={() => photos.retry(photo)}
+                onReplace={() => pick(motif.slot)}
+                onRemove={() => photos.remove(motif)}
+              />
+            ) : (
+              <UndeletedRow
+                key={motif.slot}
+                {...row}
+                isRemoving={photos.progressOf(motif) === 'removing'}
+                onRetry={() => photos.remove(motif)}
+              />
+            );
+          })}
         </ul>
       )}
       <PhotoInput
@@ -229,7 +280,8 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
   const [draft] = useState(() => readCustomerDraft(token));
   const [text, setText] = useState(draft.text);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [attempted, setAttempted] = useState(false);
+  /** From the first press on the notice keeps its room, so the button stays where it was. */
+  const [hasNotice, setHasNotice] = useState(false);
   const { photos, unsettled } = useCustomerPhotos(token, stored, draft.unsettled, actions);
   const { error, isPending, send } = useAnswer(token, request.id, photos, actions.answer, setOutcome);
   const submit = useFocusOnMain(isPending);
@@ -251,7 +303,7 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
         className="space-y-6"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
-          setAttempted(true);
+          setHasNotice(true);
           void send(text);
         }}
       >
@@ -273,7 +325,7 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
           />
         </Field>
         <div aria-live="polite" className="empty:hidden">
-          {attempted && (
+          {hasNotice && (
             <SendNotice
               isPending={isPending}
               uploading={photosOf(photos).some(({ state }) => state === 'uploading')}

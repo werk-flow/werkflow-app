@@ -7,7 +7,7 @@
 --    follows from it, so no link of one round shows or changes the other's.
 -- 3. photo_case_files.round_id says which answer a sent photo belongs to. A slot holds one photo until it is sent.
 -- 4. photo_case_progress: where each case stands now. While a request is open, its times count and not the case's.
--- 5. ask_photo_case_customer for the office, send_photo_case_round for the customer.
+-- 5. ask_photo_case_customer for the office, open_photo_case_round and send_photo_case_round for the customer.
 --    Every function locks the case, then its Anfrage, then the documents, as the deletion does.
 --
 -- Expand-only: a new table, a view, nullable columns and new functions. The replaced functions do the same as before
@@ -151,6 +151,7 @@ grant execute on function app_private.photo_link_state(public.photo_cases, text)
 -- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that build does not know photo_cases, and the replacement keeps every parameter name and adds a trailing default, so each earlier call resolves to it
 drop function app_private.add_photo_case_tokens(uuid, uuid, text, text);
 -- As in 20271222120041_let_a_customer_send_a_case_through_the_link.sql, for the request the link is given for.
+-- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that build does not know photo_cases, and the new parameter has a default, so an earlier call resolves to this function
 create function app_private.add_photo_case_tokens(
   p_organization_id uuid, p_case_id uuid, p_link_hash text, p_code_hash text, p_round_id uuid default null
 )
@@ -215,11 +216,10 @@ returns void language sql security invoker set search_path = '' as $$
   where photo_case.organization_id = p_organization_id and photo_case.id = p_case_id;
 $$;
 
--- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that build does not know photo_cases and opens no link
-drop function public.open_photo_case(text);
--- What the page behind the link shows, by app_private.photo_link_state, with the office's text while it asks. Notes the
--- first opening of what is still to be sent. Refusal: photo_link_invalid.
-create function public.open_photo_case(p_link_hash text)
+-- What the page behind a link of a further request shows, by app_private.photo_link_state, with the office's text while
+-- it asks. Notes the first opening. open_photo_case stays as it is for the links of the first round, so a page of the
+-- build before this one reads the same answer. Refusal: photo_link_invalid, also for a link of the first round.
+create function public.open_photo_case_round(p_organization_id uuid, p_link_hash text)
 returns table (state text, round_id uuid, wanted text)
 language plpgsql security invoker set search_path = '' as $$
 declare
@@ -227,22 +227,22 @@ declare
   v_link record;
 begin
   v_link := app_private.photo_link_state(v_case, p_link_hash);
-  if v_link.state = 'ready' and v_case.link_opened_at is null then
-    update public.photo_cases photo_case set link_opened_at = now()
-    where photo_case.organization_id = v_case.organization_id and photo_case.id = v_case.id;
-  elsif v_link.state = 'asked' then
+  if v_case.organization_id is distinct from p_organization_id or v_link.round_id is null then
+    raise exception 'photo_link_invalid';
+  end if;
+  if v_link.state = 'asked' then
     update public.photo_case_rounds round set opened_at = now()
-    where round.organization_id = v_case.organization_id and round.id = v_link.round_id and round.opened_at is null;
-    if found then perform app_private.note_photo_case_files(v_case.organization_id, v_case.id); end if;
+    where round.organization_id = p_organization_id and round.id = v_link.round_id and round.opened_at is null;
+    if found then perform app_private.note_photo_case_files(p_organization_id, v_case.id); end if;
   end if;
   return query select v_link.state, v_link.round_id, (
     select round.wanted from public.photo_case_rounds round
-    where v_link.state = 'asked' and round.organization_id = v_case.organization_id and round.id = v_link.round_id
+    where v_link.state = 'asked' and round.organization_id = p_organization_id and round.id = v_link.round_id
   );
 end;
 $$;
-revoke all on function public.open_photo_case(text) from public, anon, authenticated;
-grant execute on function public.open_photo_case(text) to service_role;
+revoke all on function public.open_photo_case_round(uuid, text) from public, anon, authenticated;
+grant execute on function public.open_photo_case_round(uuid, text) to service_role;
 
 -- As in 20271222120045_let_a_customer_add_photos_to_a_case.sql, for the case or the further request that waits for the
 -- customer. Refusals: photo_link_invalid, photo_case_received, photo_case_withdrawn.
@@ -309,7 +309,8 @@ begin
 end;
 $$;
 
--- As in 20271222120045_let_a_customer_add_photos_to_a_case.sql, for the photos that are not sent yet.
+-- As in 20271222120045_let_a_customer_add_photos_to_a_case.sql, for the photos that are not sent yet. Of a further
+-- request it files the photos its answer named; others may wait for a newer request.
 create or replace function app_private.file_photo_case_photos(
   p_case public.photo_cases, p_topic text, p_request_id uuid, p_request_number text
 )
@@ -330,6 +331,7 @@ begin
   for v_file in
     select file.* from public.photo_case_files file
     where file.organization_id = p_case.organization_id and file.case_id = p_case.id and file.document_id is null
+      and (p_topic <> 'nachgereicht' or file.round_id is not null)
     order by file.created_at, file.id
   loop
     v_document_id := gen_random_uuid();
@@ -433,7 +435,9 @@ begin
   if not v_first then
     select round.* into strict v_round from public.photo_case_rounds round
     where round.organization_id = p_organization_id and round.attempt_key = p_attempt_key;
-    if v_round.answered_at is null and v_round.ended_at is not null then raise exception 'photo_case_changed'; end if;
+    -- The link would be one for whatever is open now, which another person may have asked for.
+    if v_round.answered_at is not null then raise exception 'photo_case_received'; end if;
+    if v_round.ended_at is not null then raise exception 'photo_case_changed'; end if;
     perform public.issue_photo_case_link(p_actor_id, p_organization_id, p_case_id, p_link_hash, p_code_hash);
     return;
   end if;
@@ -466,8 +470,10 @@ grant execute on function public.ask_photo_case_customer(uuid, uuid, uuid, uuid,
 -- that one: the text behind its description, the photos as documents, which also belong to the job, project or offer
 -- the Anfrage became and to the work it was added to. A conversion to a Servicefall links no document of an Anfrage, so
 -- neither does this. An answer to a request that was replaced meanwhile is kept under that request, and the newer one
--- stays open. p_photo_ids are the photos the page shows as arrived: one that is gone refuses, so none is lost unseen.
--- True tells the customer that this request was answered before and nothing changed.
+-- stays open. A link answers the request it was given for and, until that one is answered, those that took its place.
+-- p_photo_ids are the photos the page shows as arrived: one that is gone refuses, so none is lost unseen. Any other
+-- photo waits for the open request, and goes when none is open. True tells the customer that this request was answered
+-- before and nothing changed.
 -- Refusals: photo_link_invalid, photo_case_received, photo_case_withdrawn, photo_missing.
 create function public.send_photo_case_round(
   p_organization_id uuid, p_link_hash text, p_round_id uuid, p_answer text, p_photo_ids uuid[]
@@ -475,20 +481,29 @@ create function public.send_photo_case_round(
 returns boolean language plpgsql security invoker set search_path = '' as $$
 declare
   v_case public.photo_cases := app_private.lock_photo_case_by_link(p_link_hash);
-  v_link record;
+  v_own public.photo_case_rounds;
   v_round public.photo_case_rounds;
   v_request public.client_requests;
   v_entry public.work_request_entries;
   v_sent integer;
 begin
   if v_case.organization_id is distinct from p_organization_id then raise exception 'photo_link_invalid'; end if;
-  v_link := app_private.photo_link_state(v_case, p_link_hash);
-  if v_link.round_id is null then raise exception 'photo_case_received'; end if;
+  select round.* into v_own from public.photo_case_rounds round
+  join public.photo_case_tokens token on token.round_id = round.id and token.organization_id = round.organization_id
+  where round.organization_id = p_organization_id and round.case_id = v_case.id
+    and token.token_hash = p_link_hash and token.kind = 'link';
+  if not found then raise exception 'photo_case_received'; end if;
   select round.* into v_round from public.photo_case_rounds round
   where round.organization_id = p_organization_id and round.case_id = v_case.id and round.id = p_round_id;
   if not found then raise exception 'photo_link_invalid'; end if;
+  if v_round.id is distinct from v_own.id then
+    if v_own.answered_at is not null then raise exception 'photo_case_received'; end if;
+    if v_round.asked_at < v_own.asked_at then raise exception 'photo_link_invalid'; end if;
+  end if;
   if v_round.answered_at is not null then return true; end if;
-  if v_round.ended_at is not null and v_link.state = 'withdrawn' then raise exception 'photo_case_withdrawn'; end if;
+  if v_round.ended_at is not null and (app_private.photo_link_state(v_case, p_link_hash)).state = 'withdrawn' then
+    raise exception 'photo_case_withdrawn';
+  end if;
 
   select request.* into strict v_request from public.client_requests request
   where request.organization_id = p_organization_id and request.id = v_case.request_id
@@ -509,10 +524,19 @@ begin
     select waiting.id, row_number() over (order by waiting.created_at, waiting.id) as position
     from public.photo_case_files waiting
     where waiting.organization_id = p_organization_id and waiting.case_id = v_case.id and waiting.document_id is null
+      and waiting.id = any (p_photo_ids)
   ) unsent
   where file.organization_id = p_organization_id and file.case_id = v_case.id and file.id = unsent.id;
   update public.photo_case_rounds round set answered_at = now(), answer = p_answer
   where round.organization_id = p_organization_id and round.id = p_round_id;
+  delete from public.photo_case_files file
+  where file.organization_id = p_organization_id and file.case_id = v_case.id
+    and file.document_id is null and file.round_id is null
+    and not exists (
+      select 1 from public.photo_case_rounds round
+      where round.organization_id = p_organization_id and round.case_id = v_case.id
+        and round.ended_at is null and round.answered_at is null
+    );
   perform app_private.file_photo_case_photos(v_case, 'nachgereicht', v_request.id, v_request.request_number);
 
   select entry.* into v_entry from public.work_request_entries entry
@@ -559,6 +583,7 @@ drop function public.delete_photo_case(uuid, uuid, uuid, boolean);
 -- caller saw, so one that came while the office confirmed is not deleted unread.
 -- Refusals: not_authorized, automation_not_released, photo_case_not_found, photo_case_has_request,
 -- photo_case_has_work, photo_case_in_use.
+-- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that build does not know photo_cases, and the new parameter has a default, so an earlier call resolves to this function
 create function public.delete_photo_case(
   p_actor_id uuid,
   p_organization_id uuid,

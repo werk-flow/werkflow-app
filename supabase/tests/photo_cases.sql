@@ -274,9 +274,9 @@ $$;
 -- The first opening is noted, a later one leaves it.
 do $$
 declare
-  v_state text := (select opened.state from public.open_photo_case(pg_temp.hash('kunde')) opened);
+  v_sent boolean := public.open_photo_case(pg_temp.hash('kunde'));
 begin
-  if v_state is distinct from 'ready' or (pg_temp.customer_case()).link_opened_at is distinct from now() then
+  if v_sent or (pg_temp.customer_case()).link_opened_at is distinct from now() then
     raise exception 'the first opening is not noted, or an unsent case counts as sent';
   end if;
   update public.photo_cases photo_case set link_opened_at = now() - interval '1 hour'
@@ -579,7 +579,7 @@ begin
       is distinct from jsonb_build_array(jsonb_build_array('sent_by_customer', jsonb_build_object('photoCaseId', v_case.id))) then
     raise exception 'the Anfrage does not say once that its customer sent it';
   end if;
-  if (select opened.state from public.open_photo_case(pg_temp.hash('kunde')) opened) is distinct from 'received' then
+  if not public.open_photo_case(pg_temp.hash('kunde')) then
     raise exception 'the link of a sent case does not say so';
   end if;
 end;

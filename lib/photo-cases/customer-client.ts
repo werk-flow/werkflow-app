@@ -98,7 +98,7 @@ async function putPhoto(uploadUrl: string, picture: Blob): Promise<boolean> {
 }
 
 /** Both sendings: the server tells them apart by what they carry. */
-async function send(
+async function postSending(
   token: string,
   sent: CustomerEntry | FurtherAnswer,
 ): Promise<ActionResult<{ repeated: boolean }>> {
@@ -116,8 +116,8 @@ export const customerActions: CustomerActions = {
     const answer = await post('code', { code, attemptKey }, z.object({ token: z.string().min(1) }));
     return answer.success ? { success: true, token: answer.data.token } : answer;
   },
-  send,
-  answer: send,
+  send: postSending,
+  answer: postSending,
   storePhoto: async (token, photo, picture) => {
     const ticket = await post(
       'foto-ticket',

@@ -88,7 +88,7 @@ world.rpc = ({ name, args }) => {
   }
   const state = LINKS.get(args.p_link_hash);
   if (!state) return invalid;
-  if (name === 'open_photo_case')
+  if (name === 'open_photo_case_round')
     return {
       data: [{ state, round_id: ROUND, wanted: state === 'asked' ? 'Ein <b>Foto</b>' : null }],
       error: null,
@@ -253,6 +253,12 @@ assert.deepEqual(await withToken('oeffnen', TOKENS.asked), {
     request: { id: ROUND, text: 'Ein <b>Foto</b>' },
   },
 });
+assert.deepEqual(storeCalls(), [
+  {
+    name: 'open_photo_case_round',
+    args: { p_organization_id: ORGANIZATION_A, p_link_hash: hash(TOKENS.asked) },
+  },
+]);
 for (const [token, state] of [
   [TOKENS.answered, 'received'],
   [TOKENS.withdrawn, 'withdrawn'],

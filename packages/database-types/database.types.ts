@@ -13458,6 +13458,13 @@ export type Database = {
             foreignKeyName: "photo_case_files_case_id_organization_id_fkey";
             columns: ["case_id", "organization_id"];
             isOneToOne: false;
+            referencedRelation: "photo_case_progress";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "photo_case_files_case_id_organization_id_fkey";
+            columns: ["case_id", "organization_id"];
+            isOneToOne: false;
             referencedRelation: "photo_cases";
             referencedColumns: ["id", "organization_id"];
           },
@@ -13543,6 +13550,13 @@ export type Database = {
             foreignKeyName: "photo_case_rounds_case_id_organization_id_fkey";
             columns: ["case_id", "organization_id"];
             isOneToOne: false;
+            referencedRelation: "photo_case_progress";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "photo_case_rounds_case_id_organization_id_fkey";
+            columns: ["case_id", "organization_id"];
+            isOneToOne: false;
             referencedRelation: "photo_cases";
             referencedColumns: ["id", "organization_id"];
           },
@@ -13588,6 +13602,13 @@ export type Database = {
           token_hash?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "photo_case_tokens_case_id_organization_id_fkey";
+            columns: ["case_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "photo_case_progress";
+            referencedColumns: ["id", "organization_id"];
+          },
           {
             foreignKeyName: "photo_case_tokens_case_id_organization_id_fkey";
             columns: ["case_id", "organization_id"];
@@ -22215,6 +22236,13 @@ export type Database = {
             referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "photo_cases_request_fk";
+            columns: ["request_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "client_requests";
+            referencedColumns: ["id", "organization_id"];
+          },
         ];
       };
     };
@@ -26487,8 +26515,9 @@ export type Database = {
         };
         Returns: string;
       };
-      open_photo_case: {
-        Args: { p_link_hash: string };
+      open_photo_case: { Args: { p_link_hash: string }; Returns: boolean };
+      open_photo_case_round: {
+        Args: { p_link_hash: string; p_organization_id: string };
         Returns: {
           round_id: string;
           state: string;

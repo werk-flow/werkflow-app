@@ -112,7 +112,8 @@ begin
   perform * from dblink_get_result('round_race_second', false) as answer(value text);
   v_error := dblink_error_message('round_race_second');
   perform * from dblink_get_result('round_race_second', false) as answer(value text);
-  if (p_refusal is null and v_error <> 'OK') or v_error not like '%' || coalesce(p_refusal, '') || '%' then
+  if (p_refusal is null and v_error is distinct from 'OK')
+    or (p_refusal is not null and coalesce(position(p_refusal in v_error), 0) = 0) then
     raise exception '%: the second call answered %', p_label, v_error;
   end if;
 end;

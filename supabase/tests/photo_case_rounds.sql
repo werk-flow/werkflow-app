@@ -26,6 +26,9 @@ insert into public.organization_members (organization_id, user_id, role) values
 ('12810000-0000-4000-8000-000000000010', '12810000-0000-4000-8000-000000000003', 'employee');
 insert into public.clients (id, organization_id, name) values
 ('12810000-0000-4000-8000-000000000301', '12810000-0000-4000-8000-000000000010', 'Rita Sommer');
+insert into public.client_sites (id, organization_id, client_id, name) values
+('12810000-0000-4000-8000-000000000303', '12810000-0000-4000-8000-000000000010', '12810000-0000-4000-8000-000000000301',
+ 'Musterweg 5');
 
 create function pg_temp.expect_refusal(p_label text, p_statement text, p_refusal text) returns void
 language plpgsql as $$
@@ -50,6 +53,9 @@ begin
 end;
 $$;
 
+grant execute on function pg_temp.expect_refusal(text, text, text), pg_temp.expect(text, anyelement, anyelement)
+  to service_role;
+
 -- Grants: no client role reaches a round, the view or a function, and nobody deletes a round on its own.
 do $$
 declare
@@ -64,6 +70,7 @@ begin
     end if;
     foreach v_function in array array[
       'public.ask_photo_case_customer(uuid,uuid,uuid,uuid,text,uuid,text,text)',
+      'public.open_photo_case_round(uuid,text)',
       'public.send_photo_case_round(uuid,text,uuid,text,uuid[])',
       'app_private.photo_link_state(public.photo_cases,text)',
       'app_private.add_photo_case_tokens(uuid,uuid,text,text,uuid)'
@@ -107,8 +114,14 @@ create function pg_temp.round_of(p_wanted text) returns public.photo_case_rounds
   select round.* from public.photo_case_rounds round
   where round.organization_id = '12810000-0000-4000-8000-000000000010' and round.wanted = p_wanted;
 $$;
+-- What the page behind a link shows: the server asks the function of the round the link was given for.
 create function pg_temp.state_of(p_link text) returns text language sql as $$
-  select concat_ws(': ', opened.state, opened.wanted) from public.open_photo_case(pg_temp.hash(p_link)) opened;
+  select coalesce(
+    (select concat_ws(': ', opened.state, opened.wanted) from public.photo_case_tokens token
+      cross join lateral public.open_photo_case_round(token.organization_id, token.token_hash) opened
+      where token.organization_id = '12810000-0000-4000-8000-000000000010' and token.token_hash = pg_temp.hash(p_link)
+        and token.round_id is not null),
+    case when public.open_photo_case(pg_temp.hash(p_link)) then 'received' else 'ready' end);
 $$;
 create function pg_temp.photo_id(p_photo integer) returns uuid language sql as $$
   select ('12820000-0000-4000-8000-' || lpad(p_photo::text, 12, '0'))::uuid;
@@ -225,6 +238,8 @@ select pg_temp.expect('the repeated link', pg_temp.state_of('zweiter-wieder'), '
 select pg_temp.expect('the opening', (pg_temp.progress('rita')).link_opened_at, now());
 
 -- No link does the other round's work.
+select pg_temp.expect_refusal('the request through the first link', format(
+  'select public.open_photo_case_round(%L, %L)', '12810000-0000-4000-8000-000000000010', pg_temp.hash('rita')), 'photo_link_invalid');
 select pg_temp.expect_refusal('a further photo through the first link',
   $sql$select pg_temp.store_photo('rita', 'rita', 2, 'eins')$sql$, 'photo_case_received');
 select pg_temp.expect_refusal('an answer through the first link',
@@ -241,6 +256,8 @@ returns void language plpgsql as $$
 begin
   perform pg_temp.expect_refusal(p_label || ' answered', format(
     'select pg_temp.answer(%L, ''Typenschild'', ''Hier'', ''{}'', %L)', p_link, p_organization), 'photo_link_invalid');
+  perform pg_temp.expect_refusal(p_label || ' opened', format(
+    'select public.open_photo_case_round(%L, %L)', p_organization, pg_temp.hash(p_link)), 'photo_link_invalid');
   perform pg_temp.expect_refusal(p_label || ' stored a photo', format(
     'select pg_temp.store_photo(''rita'', %L, 2, ''eins'', ''nachgereicht'', %L)', p_link, p_organization), 'photo_link_invalid');
 end;
@@ -336,20 +353,33 @@ select pg_temp.expect_refusal('a second request beside the open one',
   $sql$select pg_temp.ask('rita', 'daneben', 'Heizkörper')$sql$, 'photo_case_changed');
 select pg_temp.expect_refusal('a request in the place of an answered one',
   $sql$select pg_temp.ask('rita', 'daneben', 'Heizkörper', 'Typenschild')$sql$, 'photo_case_changed');
+select pg_temp.expect_refusal('a repeated question while another one is open', $sql$select pg_temp.ask('rita', 'spaet',
+  ' Typenschild ', null, '12810000-0000-4000-8000-000000000101')$sql$, 'photo_case_received');
 select pg_temp.store_photo('rita', 'dritter', 6, 'eins');
 select pg_temp.ask('rita', 'vierter', 'Heizkörper', 'Zählerstand');
 select pg_temp.expect('the link of the replaced request', pg_temp.state_of('dritter'), 'asked: Heizkörper');
 
--- The customer still answers the old one: it is kept under that request, and the new one stays open.
+-- The customer still answers the old one: it is kept under that request, and the new one stays open with its own photo.
+select pg_temp.store_photo('rita', 'vierter', 9, 'zwei');
 select pg_temp.expect('an answer to the replaced request', pg_temp.answer('dritter', 'Zählerstand', '4711', '{6}'), false);
 select pg_temp.expect('its photo', (select file.round_id from public.photo_case_files file
   where file.organization_id = '12810000-0000-4000-8000-000000000010' and file.id = pg_temp.photo_id(6)),
   (pg_temp.round_of('Zählerstand')).id);
-select pg_temp.expect('its photo has the next number', pg_temp.photos('rita'),
-  'Foto 01, Nachgereicht 1 02, Nachgereicht 2 04, Nachgereicht 3 06');
+select pg_temp.expect('its photo has the next number, the newer request''s still waits', pg_temp.photos('rita'),
+  'Foto 01, Nachgereicht 1 02, Nachgereicht 2 04, Nachgereicht 3 06, Foto 09 offen');
 select pg_temp.expect('the answered link', pg_temp.state_of('dritter'), 'received');
 select pg_temp.expect('the new link', pg_temp.state_of('vierter'), 'asked: Heizkörper');
 select pg_temp.expect('something is still missing', (pg_temp.progress('rita')).received_at, null);
+select pg_temp.expect('and its photo came', (pg_temp.progress('rita')).photos_at is not null, true);
+
+-- A used link answers no later request, and no link an earlier one.
+select pg_temp.expect_refusal('a later request through a used link',
+  $sql$select pg_temp.answer('dritter', 'Heizkörper', 'Hier')$sql$, 'photo_case_received');
+select pg_temp.expect_refusal('a later request through the first used link',
+  $sql$select pg_temp.answer('zweiter', 'Heizkörper', 'Hier')$sql$, 'photo_case_received');
+select pg_temp.expect_refusal('an earlier request through a later link',
+  $sql$select pg_temp.answer('vierter', 'Zählerstand', 'Hier')$sql$, 'photo_link_invalid');
+select pg_temp.expect('the new request is untouched', pg_temp.state_of('vierter'), 'asked: Heizkörper');
 
 -- Taken back: nothing is missing, and what was uploaded and never sent goes.
 select pg_temp.store_photo('rita', 'vierter', 7, 'eins');
@@ -367,6 +397,19 @@ select pg_temp.expect('nothing of it reached the Anfrage', (pg_temp.request_of('
 -- The office asks again: the old link leads to what is missing now.
 select pg_temp.ask('rita', 'fuenfter', 'Ganzer Raum');
 select pg_temp.expect('the withdrawn link follows', pg_temp.state_of('vierter'), 'asked: Ganzer Raum');
+
+-- A link follows its request through every replacement until that one is answered, and a photo the answer does not name
+-- is not sent: it waits for the open request, and goes when none is open.
+select pg_temp.ask('jan', 'jan-dritter', 'Seriennummer', 'Absperrhahn');
+select pg_temp.ask('jan', 'jan-vierter', 'Kellertür', 'Seriennummer');
+select pg_temp.store_photo('jan', 'jan-zweiter', 21, 'eins');
+select pg_temp.store_photo('jan', 'jan-zweiter', 22, 'zwei');
+select pg_temp.expect('a request between two others', pg_temp.answer('jan-zweiter', 'Seriennummer', 'A-17'), false);
+select pg_temp.expect('no photo went with the words', pg_temp.photos('jan'), 'Foto 21 offen, Foto 22 offen');
+select pg_temp.expect('the followed request', pg_temp.answer('jan-zweiter', 'Kellertür', null, '{21}'), false);
+select pg_temp.expect('its repeat', pg_temp.answer('jan-zweiter', 'Kellertür', null, '{21}'), true);
+select pg_temp.expect('the named photo alone was sent', pg_temp.photos('jan'), 'Nachgereicht 1 21');
+select pg_temp.expect('the other one waits for the purge', pg_temp.is_queued(pg_temp.photo_path('jan', 22)), true);
 
 -- The deletion names how many answers its caller saw, and takes every round and photo along.
 create function pg_temp.delete_case(p_name text, p_answers integer) returns void language sql as $$
@@ -442,8 +485,10 @@ select pg_temp.expect('after it was added to work', pg_temp.answered_after('arbe
     %L, '12810000-0000-4000-8000-000000000302', null, null, gen_random_uuid())$sql$), 'hinzugefuegt Anfrage+Auftrag');
 -- A Servicefall takes no document of its Anfrage, neither of the first round nor of a later one.
 select pg_temp.expect('after the conversion into a Servicefall', pg_temp.answered_after('servicefall', $sql$
-  update public.client_requests set status = 'umgewandelt'
-  where organization_id = '12810000-0000-4000-8000-000000000010' and id = %L$sql$), 'umgewandelt Anfrage');
+  update public.client_requests set site_id = '12810000-0000-4000-8000-000000000303'
+  where organization_id = '12810000-0000-4000-8000-000000000010' and id = %1$L;
+  select public.create_service_case('12810000-0000-4000-8000-000000000010', gen_random_uuid(),
+    jsonb_build_object('sourceRequestId', %1$L), '12810000-0000-4000-8000-000000000001', gen_random_uuid())$sql$), 'umgewandelt Anfrage');
 select pg_temp.expect('after the closing', pg_temp.answered_after('geschlossen', $sql$
   select public.close_client_request('12810000-0000-4000-8000-000000000002', '12810000-0000-4000-8000-000000000010',
     %L, 'kein_bedarf', null)$sql$), 'geschlossen Anfrage');

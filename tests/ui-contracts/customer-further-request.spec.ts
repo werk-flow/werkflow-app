@@ -98,6 +98,28 @@ test('a photo that did not arrive holds everything back until it is sent again o
   expect(await lastWrite(page)).toMatchObject({ photoIds: [] });
 });
 
+test('a photo that could not be removed stays named until it is, and its place is not used again', async ({
+  page,
+}) => {
+  await openLink(page, 'asked_photo');
+  await button(page, 'Foto 1 entfernen').click();
+  await expectHeldWrite(page, 'open', 'removePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  await expect(page.getByRole('alert')).toContainText('Foto 1 ist noch nicht entfernt');
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'removePhoto', 'storePhoto');
+  await answerHeldWrite(page, null);
+  // The kept photo is in the second place, so the new one stands before it.
+  await expect(visibleText(page, 'Foto 1 ist da.')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Foto 2 ist noch nicht entfernt');
+  await button(page, 'Noch einmal entfernen').click();
+  await expectHeldWrite(page, 'open', 'removePhoto', 'storePhoto', 'removePhoto');
+  await expect(visibleText(page, 'Foto 2 wird noch entfernt.')).toBeVisible();
+  await answerHeldWrite(page, null);
+  await expect(button(page, 'Noch einmal entfernen')).toHaveCount(0);
+  await expect(visibleText(page, 'Foto 1 ist da.')).toBeVisible();
+});
+
 test('a photo that is gone on the server is asked for again before anything is sent', async ({ page }) => {
   await openLink(page, 'asked_photo');
   await expect(visibleText(page, 'Foto 1 ist da.')).toBeVisible();
