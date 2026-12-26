@@ -23,6 +23,18 @@ test('it runs after the migration, on main only, and the deploy never waits for 
   expect(staging.at('jobs', 'deploy', 'needs')).toBe('migrate');
 });
 
+test('only a dispatch builds staging, after its DEV migration succeeds', () => {
+  expect(staging.at('jobs', 'deploy', 'if')).toBe("github.event_name == 'workflow_dispatch'");
+  expect(staging.at('jobs', 'deploy', 'name')).toBe('Deploy staging');
+  expect(staging.step('deploy', 'Deploy this commit to staging').run).toBe(
+    'bash .github/scripts/staging-deploy.sh "$GITHUB_SHA"',
+  );
+});
+
+test('a merge queues behind a waiting deploy and DEV migrations never overlap', () => {
+  expect(staging.at('concurrency')).toEqual({ group: 'staging', queue: 'max' });
+});
+
 test('a problem turns the job red', () => {
   expect(staging.at('jobs', 'security', 'continue-on-error')).toBeUndefined();
   expect(staging.step('security', CHECK)['continue-on-error']).toBeUndefined();
@@ -42,7 +54,7 @@ test('the job holds one secret, the read-only DEV token, in the environment of t
   expect(workflow.match(/secrets\.SUPABASE_DEV_READ_TOKEN/g)).toHaveLength(1);
 });
 
-test('a last job reports a red run and closes the alert on a green one, never for a cancelled run or off main', () => {
+test('the DEV alert reports only migration and security results, never a cancelled run or off main', () => {
   expect(staging.at('jobs', 'alert', 'needs')).toEqual(['migrate', 'deploy', 'security']);
   // Without a status function, a failed or skipped need would skip the report.
   expect(staging.at('jobs', 'alert', 'if')).toBe("${{ !cancelled() && github.ref == 'refs/heads/main' }}");
@@ -53,7 +65,21 @@ test('a last job reports a red run and closes the alert on a green one, never fo
     GH_TOKEN: '${{ github.token }}',
     GH_REPO: '${{ github.repository }}',
     TITLE: 'CI alert: staging',
-    RESULTS: "${{ join(needs.*.result, ' ') }}",
+    RESULTS: '${{ needs.migrate.result }} ${{ needs.security.result }}',
+  });
+});
+
+test('only a dispatch that ran the deploy can open or close its alert', () => {
+  const report = staging.step('alert', 'Report the staging deploy');
+  expect(report.if).toBe(
+    "${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.deploy.result != 'skipped' }}",
+  );
+  expect(report.run).toBe('bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS"');
+  expect(report.env).toEqual({
+    GH_TOKEN: '${{ github.token }}',
+    GH_REPO: '${{ github.repository }}',
+    TITLE: 'CI alert: staging deploy',
+    RESULTS: '${{ needs.deploy.result }}',
   });
 });
 

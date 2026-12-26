@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 
 /**
- * The heading of `Section` (components/shared/section.tsx) for the job page: title, count and one quiet
- * step. `Section` itself would bring the field cold start one more script file, because the bundler keeps
- * it beside invoice code, and `lab.field.cold-start` has no room for a request.
+ * The heading of `Section` (components/shared/section.tsx) for the job page: title, count, one quiet
+ * step and a note. `Section` itself would bring the field cold start one more script file, because the
+ * bundler keeps it beside invoice code, and `lab.field.cold-start` has no room for a request.
  */
 export function JobSectionHeading({
   title,
@@ -16,10 +16,11 @@ export function JobSectionHeading({
   refreshing = false,
   action,
   focusKey,
+  note,
 }: {
   title: string;
-  /** Zero shows nothing: the empty state below says it in words. */
-  count: number;
+  /** A number, or a count in words („2 von 4“). Zero shows nothing: the empty state below says it in words. */
+  count: number | string;
   /**
    * What reads again in the background. The sign's negative margin is its width and one gap, so it takes
    * no room: neither the action nor the sections below move. Where it reaches the action, a tap goes
@@ -31,6 +32,8 @@ export function JobSectionHeading({
     | undefined;
   /** Names the heading as the place focus goes to when the last entry below it is gone. */
   focusKey?: string;
+  /** One muted sentence under the title. */
+  note?: string | null;
 }): ReactElement {
   return (
     <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5">
@@ -41,7 +44,7 @@ export function JobSectionHeading({
       >
         {title}
       </h2>
-      {count > 0 && <span className="text-action tabular-nums text-muted-foreground">{count}</span>}
+      {count !== 0 && <span className="text-action tabular-nums text-muted-foreground">{count}</span>}
       {refreshing && <InlinePending active label={refreshing} className="pointer-events-none -mr-6.5" />}
       {action && (
         <Button
@@ -57,6 +60,7 @@ export function JobSectionHeading({
           {action.label}
         </Button>
       )}
+      {note && <p className="w-full text-action text-muted-foreground">{note}</p>}
     </div>
   );
 }
