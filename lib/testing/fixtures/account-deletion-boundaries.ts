@@ -1,8 +1,8 @@
 // The actual account deletion action over the in-memory database, Auth and
 // Storage: what the database's rule refuses ends before anything changes, the
-// person's files go before the login, a person with a personnel record is
-// deleted softly and anyone else completely, and a repeat after a lost answer
-// succeeds. supabase/tests/account_login_deletion.sql owns the rule and what
+// person's files go before the login, everyone is deleted softly first because
+// only that asks the rule again, a person without a personnel record then goes
+// completely, and a repeat after a lost answer succeeds. supabase/tests/account_login_deletion.sql owns the rule and what
 // the database erases.
 import assert from 'node:assert/strict';
 import { AuthApiError, AuthSessionMissingError } from '@supabase/supabase-js';
@@ -71,14 +71,26 @@ assert.deepEqual(await deleteAccount(), { success: true });
 assert.deepEqual(steps, ['soft with 0 files']);
 assert.deepEqual(world.files['profile-avatars'], [`${colleagueId}/picture.png`]);
 
-// Nobody's records name the person: the Auth user goes completely.
+// Nobody's records name the person: the Auth user goes completely, after the soft deletion.
 rule = { data: 'erase', error: null };
+steps.length = 0;
 assert.deepEqual(await deleteAccount(), { success: true });
-assert.equal(steps.at(-1), 'hard with 0 files');
+assert.deepEqual(steps, ['soft with 0 files', 'hard with 0 files']);
 
-// Auth's refusal, as when access came back at the same moment, is a failure.
-world.deleteUser = () => ({ error: { message: 'login_deletion_refused' } });
+// An emptied row that stays is logged: the person's login is gone, and they cannot try again.
+errors.length = 0;
+world.deleteUser = (_userId, softly) => ({ error: softly ? null : { message: 'unavailable' } });
+assert.deepEqual(await deleteAccount(), { success: true });
+assert.equal(errors.length, 1);
+
+// An approved join after the rule was read: the soft deletion refuses, and nothing goes completely.
+steps.length = 0;
+world.deleteUser = (_userId, softly) => {
+  steps.push(softly ? 'soft' : 'hard');
+  return { error: { message: 'login_deletion_refused' } };
+};
 assert.deepEqual(await deleteAccount(), { success: false, error: 'delete_failed' });
+assert.deepEqual(steps, ['soft']);
 
 // The answer of a finished deletion was lost: Auth rejects the session, and the repeat succeeds.
 const tokenOf = (sub: string): string =>

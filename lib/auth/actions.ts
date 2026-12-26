@@ -47,8 +47,8 @@ export type DeleteAccountResult = ActionResult;
  * personnel record names keeps an emptied Auth row and their name in the
  * profile, because the company's records point at them; anyone else goes
  * completely. The database checks the rule again and erases the personal rows
- * inside Auth's transaction (`app_private.erase_deleted_login`), so a refusal
- * leaves the login as it was.
+ * inside the transaction of Auth's soft deletion
+ * (`app_private.erase_deleted_login`), so a refusal leaves the login as it was.
  */
 export async function deleteAccount(): Promise<DeleteAccountResult> {
   // Read first: checking a session that is gone clears it.
@@ -86,11 +86,18 @@ export async function deleteAccount(): Promise<DeleteAccountResult> {
 
   // Pending invitations for this email stay: admins keep the full invitation
   // history of their organization, and open invites expire or are revoked.
-  const { error: deleteError } = await admin.auth.admin.deleteUser(user.id, rule === 'keep_record');
+  // Softly first for everyone: only that way asks the rule again, and it keeps new access out afterwards.
+  const { error: deleteError } = await admin.auth.admin.deleteUser(user.id, true);
 
   if (deleteError) {
     logError('deleteAccount: Auth user deletion failed', deleteError);
     return { success: false, error: 'delete_failed' };
+  }
+
+  if (rule === 'erase') {
+    // The login and everything personal is gone already; a failure leaves an empty row the person cannot retry.
+    const { error: rowError } = await admin.auth.admin.deleteUser(user.id);
+    if (rowError) logError('deleteAccount: the emptied Auth row could not be removed', rowError);
   }
 
   return { success: true };
