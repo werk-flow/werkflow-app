@@ -15,7 +15,7 @@ const PROMOTE_ERROR_MESSAGES = {
   caller_matches_customer:
     'Inzwischen passt ein vorhandener Kunde zur Anruferin / zum Anrufer. Prüf die Treffer oder leg trotzdem neu an.',
   request_changed:
-    'Die Angaben der Anruferin / des Anrufers haben sich gerade geändert. Prüfe sie und versuche es erneut.',
+    'Die Kontaktdaten der Anfrage haben sich gerade geändert. Prüfe sie und versuche es erneut.',
 } satisfies Record<string, string>;
 
 export type RequestCustomer = { clientId: string; siteId?: string | null; contactId?: string | null };

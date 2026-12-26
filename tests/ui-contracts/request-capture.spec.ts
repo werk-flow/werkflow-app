@@ -203,7 +203,7 @@ test('a second press for a caller who changed meanwhile creates nothing and show
   await expect(page.getByRole('main')).toContainText('Bernd Beispiel');
   await expect(create).toBeVisible();
   await expect(
-    page.getByRole('main').getByText('Die Angaben der Anruferin / des Anrufers haben sich gerade geändert.'),
+    page.getByRole('main').getByText('Die Kontaktdaten der Anfrage haben sich gerade geändert.'),
   ).toBeVisible();
 });
 
