@@ -68,6 +68,8 @@ export type ListPageToolbarProps<Value extends string> = {
   chips?: ReactNode;
   count?: ReactNode;
   notice?: ReactNode;
+  /** Only for a list without a search; `search.refresh` owns it beside one. */
+  refresh?: { label: string; loading?: boolean };
 };
 
 // When refresh always sits beside search, both controls share the original half-row limit.
@@ -120,27 +122,34 @@ export function ListPageToolbar<Value extends string>({
   chips,
   count,
   notice,
+  refresh,
 }: ListPageToolbarProps<Value>) {
+  const ownRefresh = search ? undefined : refresh;
   return (
     <>
-      {(search || tabs || phoneFilter || jump) && (
+      {(search || tabs || phoneFilter || jump || ownRefresh) && (
         <div
           className={cn(
             'mb-1 flex flex-col sm:mb-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6',
             phoneFilter ? 'list-tools gap-1' : 'gap-2.5',
           )}
         >
-          {(search || phoneFilter) && (
+          {(search || phoneFilter || ownRefresh) && (
             <div
               data-pattern-region="tools"
               className={cn(
                 'min-w-0 items-center gap-2',
-                search ? 'flex' : 'flex md:hidden',
+                search || ownRefresh ? 'flex' : 'flex md:hidden',
                 hasInlineRefresh(search, phoneFilter) && 'sm:w-82 sm:max-w-1/2',
               )}
             >
               {search && <SearchTools search={search} phoneFilter={Boolean(phoneFilter)} />}
               {phoneFilter && <div className="md:hidden">{phoneFilter}</div>}
+              {ownRefresh && (
+                <div className="ml-auto">
+                  {ownRefresh.loading ? <IconButtonSkeleton /> : <RefreshButton label={ownRefresh.label} />}
+                </div>
+              )}
             </div>
           )}
           {(tabs || jump) && (

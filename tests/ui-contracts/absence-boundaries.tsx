@@ -147,9 +147,10 @@ export function ScheduleParkedPickerContractFixture(): React.JSX.Element {
         </Button>
         {open && (
           <ScheduleParkedDialog
+            open
+            onOpenChange={setOpen}
             job={contractJob('Heizungswartung Familie Berger')}
             rows={WINDOW_ROWS}
-            onClose={() => setOpen(false)}
             onSchedule={() => setOpen(false)}
           />
         )}

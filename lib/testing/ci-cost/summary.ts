@@ -1,11 +1,10 @@
-// What CI costs per merged pull request (scripts/ci-cost.ts), from a runner's ledger or its results
-// folders: job-minutes, machine starts, setup share, reuse rate and ready-to-merge time, and beside
+// What CI costs per merged pull request (scripts/ci-cost.ts), from the results its runs keep: job-minutes, machine starts, setup share, reuse rate and ready-to-merge time, and beside
 // them the Boat verification runs of the agents' checkouts (lib/testing/boat/boat-runs.ts). It reads
 // synthetic metadata only: run addresses, trees, commits, PR numbers, groups, machine ids, times and
 // dollars. It lives outside lib/testing/ci/, so a change to the report alone is no CI tooling change.
 import { type BoatRun, boatRunDollars } from '../boat/boat-runs';
 import type { CiJob } from '../ci/dag';
-import type { CiResult, FailureClass } from '../ci/results';
+import type { CiResult } from '../ci/results';
 import { jobShards } from '../ci/run-plan';
 
 /** One job process: the newest receipt of one start of a job or shard. */
@@ -18,9 +17,8 @@ const attemptOf = (entry: JobProcess): number | null => (entry.attempt === undef
 
 /**
  * The job processes in `receipts`, in the order each first appears. A process is one start of a
- * job or shard in a run, named by its start time: a ledger holds its start and its end, a results
- * folder its newest receipt, and the same receipt may come from both. Its completed receipt wins;
- * one left `running` was cancelled.
+ * job or shard in a run, named by its start time, so a receipt read twice counts once. Its completed
+ * receipt wins; one left `running` was cancelled.
  */
 function jobProcesses(receipts: readonly CiResult[]): JobProcess[] {
   const processes = new Map<string, JobProcess>();
@@ -38,7 +36,7 @@ type Tally = {
   jobMs: number;
   machineStarts: number;
   setupMs: number;
-  /** Jobs and shards a passed result of another run stood for. */
+  /** Jobs and shards a passed run of the merge queue stood for. */
   reuseHits: number;
   /** Job processes between Plan and Check, a rerun's included. */
   executed: number;
@@ -61,14 +59,12 @@ type RunCost = Tally & {
   plannedAt: number | null;
   /** When the run's Check passed, or null. */
   passedAt: number | null;
-  /** The jobs and shards between Plan and Check the run covered, by running or reusing them, each once. */
+  /** The jobs and shards between Plan and Check the run ran, each once. */
   units: number;
   reusedFrom: string | null;
   cancelled: number;
   neverStarted: number;
-  firstAttemptFailures: (FailureClass | 'unclassified')[];
-  /** A full run's selection misses as its final Check recorded them, or undefined when it recorded none. */
-  unselectedFailures: string[] | undefined;
+  firstAttemptFailures: number;
 };
 
 /** The jobs and shards the plan runs, or an empty list when its shards cannot be read. */
@@ -87,45 +83,34 @@ function plannedUnits(plan: CiResult['plan']): UnitKey[] {
 
 /**
  * A process's job time. A cancelled one counts up to its attempt's last receipt; when it ended is
- * unknown. A runner clock ahead of the body counts from the body's start, as jobCost does.
+ * unknown.
  */
 function processMs(entry: JobProcess, attemptEnd: number): number {
   const recorded = entry.cost?.wallMs;
   if (typeof recorded === 'number') return recorded;
-  const bodyStarted = Date.parse(entry.startedAt);
-  const began = Math.min(Date.parse(entry.cost?.runnerStartedAt ?? entry.startedAt), bodyStarted);
   const ended = entry.completedAt === null ? attemptEnd : Date.parse(entry.completedAt);
-  return Math.max(0, ended - began);
+  return Math.max(0, ended - Date.parse(entry.startedAt));
 }
 
 /**
- * The failure class of each job or shard whose first attempt failed, once: a later attempt names it,
- * and a results folder may hold only that later attempt. A failed first-attempt Check counts only
+ * How many jobs and shards failed in the first attempt. A failed first-attempt Check counts only
  * when every other first-attempt job passed and every job the plan held started in the first attempt: then it is a failure
  * of its own (for example a checkout that changed), not the echo of a failed, cancelled or unstarted job.
  */
-function firstAttemptFailures(
-  processes: readonly JobProcess[],
-  planned: readonly UnitKey[],
-): RunCost['firstAttemptFailures'] {
-  const failures = new Map<UnitKey, FailureClass | 'unclassified'>();
-  for (const entry of processes) {
-    if (entry.job === 'check') continue;
-    const key = unitKey(entry.job, entry.shard);
-    const attempt = attemptOf(entry);
-    if (attempt !== null && attempt > 1 && entry.firstAttemptClass)
-      failures.set(key, entry.firstAttemptClass);
-    else if (attempt === 1 && entry.status === 'failed' && !failures.has(key))
-      failures.set(key, 'unclassified');
-  }
+function firstAttemptFailures(processes: readonly JobProcess[], planned: readonly UnitKey[]): number {
   const firstAttempt = processes.filter((entry) => attemptOf(entry) === 1);
+  const others = firstAttempt.filter((entry) => entry.job !== 'check');
+  const failed = new Set(
+    others.filter((entry) => entry.status === 'failed').map((entry) => unitKey(entry.job, entry.shard)),
+  );
+  if (failed.size) return failed.size;
   const check = firstAttempt.find((entry) => entry.job === 'check');
-  const othersPassed = firstAttempt.every((entry) => entry.job === 'check' || entry.status === 'passed');
-  const firstStarted = new Set(firstAttempt.map((entry) => unitKey(entry.job, entry.shard)));
-  const missing = planned.some((unit) => !firstStarted.has(unit));
-  if (check?.status === 'failed' && othersPassed && !missing && !failures.size)
-    failures.set(unitKey('check', null), 'unclassified');
-  return [...failures.values()];
+  const started = new Set(firstAttempt.map((entry) => unitKey(entry.job, entry.shard)));
+  return check?.status === 'failed' &&
+    others.every((entry) => entry.status === 'passed') &&
+    planned.every((unit) => started.has(unit))
+    ? 1
+    : 0;
 }
 
 function runCost(runUrl: string, processes: readonly JobProcess[]): RunCost {
@@ -156,16 +141,12 @@ function runCost(runUrl: string, processes: readonly JobProcess[]): RunCost {
     jobMs: processes.reduce((sum, entry) => sum + processMs(entry, attemptEnd(attemptOf(entry))), 0),
     machineStarts: processes.filter((entry) => entry.cost?.machineStart ?? true).length,
     setupMs: processes.reduce((sum, entry) => sum + (entry.cost?.setupMs ?? 0), 0),
-    reuseHits: plan?.plan?.reused?.length ?? 0,
+    reuseHits: 0,
     executed: work.length,
-    units: new Set([
-      ...work.map((entry) => unitKey(entry.job, entry.shard)),
-      ...(plan?.plan?.reused ?? []).map((entry) => unitKey(entry.job, entry.shard)),
-    ]).size,
+    units: new Set(work.map((entry) => unitKey(entry.job, entry.shard))).size,
     cancelled: processes.filter((entry) => entry.status === 'running').length,
     neverStarted: planned.filter((unit) => !started.has(unit)).length,
     firstAttemptFailures: firstAttemptFailures(processes, plannedUnits(firstPlan?.plan)),
-    unselectedFailures: check?.unselectedFailures && [...new Set(check.unselectedFailures)],
   };
 }
 
@@ -187,9 +168,7 @@ export type CostSummary = {
   all: Tally;
   cancelled: number;
   neverStarted: number;
-  firstAttemptFailures: Partial<Record<FailureClass | 'unclassified', number>>;
-  /** The full runs' selection misses, or undefined when a full run's final Check recorded none: unknown. */
-  unselectedFailures: string[] | undefined;
+  firstAttemptFailures: number;
   /** Receipts that name no run: a workstation's, never CI's. */
   withoutRun: number;
   /** The Boat verification runs, when the input holds their records. */
@@ -312,21 +291,14 @@ export function summarizeCost(receipts: readonly CiResult[], boatRuns?: readonly
     all: emptyTally(),
     cancelled: 0,
     neverStarted: 0,
-    firstAttemptFailures: {},
-    unselectedFailures: [],
+    firstAttemptFailures: 0,
     withoutRun: receipts.filter((receipt) => receipt.runUrl === null).length,
   };
   for (const run of runs) {
     add(summary.all, run, 1);
     summary.cancelled += run.cancelled;
     summary.neverStarted += run.neverStarted;
-    for (const failure of run.firstAttemptFailures)
-      summary.firstAttemptFailures[failure] = (summary.firstAttemptFailures[failure] ?? 0) + 1;
-    if (run.event === 'full')
-      summary.unselectedFailures =
-        summary.unselectedFailures && run.unselectedFailures
-          ? [...summary.unselectedFailures, ...run.unselectedFailures]
-          : undefined;
+    summary.firstAttemptFailures += run.firstAttemptFailures;
     const prs = landedPrs.get(run) ?? run.prs;
     if (run.event === 'full') add(summary.full, run, 1);
     else if (!prs.length) add(summary.other, run, 1);
@@ -338,7 +310,6 @@ export function summarizeCost(receipts: readonly CiResult[], boatRuns?: readonly
     const unmerged = prs.filter((pr) => !perPr.has(pr)).length;
     if (unmerged) add(summary.unmerged, run, unmerged / prs.length);
   }
-  summary.unselectedFailures?.sort();
   summary.merged = [...perPr]
     .toSorted(([left], [right]) => left - right)
     .map(([pr, tally]) => {
@@ -391,13 +362,6 @@ function boatLines(boat: BoatSummary | undefined): string[] {
 
 /** The summary as a table and its notes. */
 export function formatCost(summary: CostSummary): string {
-  const failures = Object.entries(summary.firstAttemptFailures)
-    .map(([kind, count]) => `${kind} ${count}`)
-    .join(', ');
-  const unselected =
-    summary.unselectedFailures === undefined
-      ? 'unknown: a full run did not measure them'
-      : summary.unselectedFailures.join(', ') || 'none';
   return [
     `CI cost per merged pull request: ${summary.merged.length} merged, ${summary.all.runs} runs.`,
     `${'PR'.padEnd(14)}${'Runs'.padStart(5)}${'Job-min'.padStart(9)}${'Machine starts'.padStart(15)}${'Setup share'.padStart(12)}${'Reuse rate'.padStart(11)}${'Ready to merge'.padStart(15)}`,
@@ -413,8 +377,7 @@ export function formatCost(summary: CostSummary): string {
     row('Other runs', summary.other),
     row('All runs', summary.all),
     `Cancelled jobs: ${summary.cancelled} (counted to their attempt's last receipt; when they ended is unknown). Never started: ${summary.neverStarted}.`,
-    `First-attempt failures: ${failures || 'none'}.`,
-    `Failed groups of full runs that no plan selected: ${unselected}.`,
+    `First-attempt failures: ${summary.firstAttemptFailures}.`,
     `Receipts without a run, left out: ${summary.withoutRun}.`,
     ...boatLines(summary.boat),
   ].join('\n');

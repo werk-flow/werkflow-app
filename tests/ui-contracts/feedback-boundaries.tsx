@@ -2,6 +2,7 @@
 // surface over the isolated server state in the matching boundary module. A
 // route refresh re-reads that state as new props, as a server render would.
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { AreaNav } from '@/components/shared/area-nav';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { useEffect, useState } from 'react';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
@@ -30,6 +31,7 @@ import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-butto
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
+import { TimeAreaFrame } from '@/components/zeiterfassung/time-area-frame';
 import {
   EmployeeTimePolicyAssignmentCard,
   PendingTimeAccountAdjustments,
@@ -611,7 +613,17 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'manual-entry':
       return (
         <RealtimeProvider>
-          <ManualEntryButton currentUserId={CLOCK_USER_ID} />
+          {/* The area's tabs follow the button in the head, as in the layout. */}
+          <TimeAreaFrame
+            nav={
+              <AreaNav
+                items={[{ href: '/zeiterfassung/zeitkonto', label: 'Zeitkonto' }]}
+                ariaLabel="Arbeitszeitmanagement"
+              />
+            }
+          >
+            <ManualEntryButton currentUserId={CLOCK_USER_ID} />
+          </TimeAreaFrame>
         </RealtimeProvider>
       );
     case 'material-plan':

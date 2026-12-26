@@ -5,7 +5,10 @@ import {
   validateTimeCorrectionTimes,
 } from '@/components/zeiterfassung/time-correction-dialog-facts';
 import {
+  approved,
+  boundary,
   candidateFor,
+  effectiveEntries,
   liveShift,
   olderShift,
   refusalOf,
@@ -29,6 +32,7 @@ import {
 import {
   canChooseEntryCorrectionKind,
   correctionSource,
+  entryCorrectionTarget,
   entrySplitIntervals,
 } from '@/lib/time-corrections/entry-source';
 import {
@@ -159,6 +163,41 @@ test('a split with no interior minute asks for a valid split without extending t
   expect(validateTimeCorrectionTimes('split', start, times, end)).toEqual({
     splitAt: 'Die Trennzeit muss zwischen Beginn und Ende liegen.',
   });
+});
+
+// The corrected hour and the work after it share one recorded boundary, which stays the end of a break.
+test('the end of a break that a correction made work can be corrected, and so can the start after it', () => {
+  const at = (time: string) => Date.parse(`2026-09-08T${time}:00Z`);
+  const recorded = liveShift('shift', at('06:00'), [
+    { kind: 'work', until: at('10:00') },
+    { kind: 'break', until: at('11:00') },
+    { kind: 'work', until: at('12:00') },
+  ]);
+  const proposed = [boundary('break_start', at('10:00'), { activityKind: 'work' })];
+  const wasWork = candidateFor(recorded, { kind: 'reclassify', source: 'shift-1', proposed });
+  if (!wasWork) throw new Error('The first correction was refused');
+  const time = approved(recorded, wasWork);
+  const shown = effectiveEntries(time).filter(({ timestamp }) => Date.parse(timestamp) === at('11:00'));
+  expect(shown.map(({ entryType }) => entryType)).toEqual(['clock_out', 'clock_in']);
+  for (const row of shown) {
+    const changed = buildTimeCorrectionProposedFacts({
+      kind: 'edit',
+      entry: row,
+      baseEmployeeRecordId: 'person-record',
+      jobId: 'none',
+      activityKind: 'work',
+      ...initialCorrectionTimes(row.timestamp),
+      startAt: '2026-09-08T12:45',
+    }).map((fact) => ({ ...fact, userId: 'person', isManual: false }));
+    const source = entryCorrectionTarget(row)?.id ?? null;
+    const candidate = candidateFor(time, { kind: 'edit', source, proposed: changed });
+    if (!candidate) throw new Error(`The correction of the ${row.entryType} was refused`);
+    expect(refusalOf(time, candidate), row.entryType).toBeNull();
+    expect(
+      effectiveEntries(approved(time, candidate)).map(({ timestamp }) => timestamp.slice(11, 16)),
+      row.entryType,
+    ).toEqual(['06:00', '10:00', '10:00', '10:45', '10:45', '12:00']);
+  }
 });
 
 const range = { from: '2026-09-07T22:00:00Z', to: '2026-09-09T21:59:59.999Z' };

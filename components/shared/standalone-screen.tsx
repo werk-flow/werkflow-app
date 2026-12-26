@@ -14,7 +14,20 @@ import Link from 'next/link';
  * page body). The content sets its own width (`max-w-md` for a form card)
  * and takes its title from `StandaloneTitle`.
  */
-export function StandaloneScreen({ children }: { children: ReactNode }) {
+export function StandaloneScreen({
+  children,
+  guest = false,
+}: {
+  children: ReactNode;
+  /** A page for a business's customer: no WerkFlow logo, and it starts at the top, so its steps do not jump. */
+  guest?: boolean;
+}) {
+  if (guest)
+    return (
+      <main data-page-body className="flex min-h-dvh flex-col items-center bg-background px-4 py-6 md:py-12">
+        {children}
+      </main>
+    );
   return (
     <main
       data-page-body

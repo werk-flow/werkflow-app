@@ -104,11 +104,10 @@ After a failed release run, pass every failed group with `--group` before the ne
 
 - **Tiers.** A PR runs the fast tier: Lint, Fast, SQL and E-invoices, skipped on empty selections. Text alone (`isTextOnly`) runs two gates and its readers' unit tests. Integration adds Component contracts, browser shards and the [phone app](architecture.md#run-the-app-on-a-device).
 - **Selection.** `lib/testing/selection/ci-plan.ts` picks browser groups by change-mode rules against the run's base. A full run takes every group; an unreadable diff or an every-group input (`toolingClass`) all but the wall-clock ones; a tooling change a sample.
-- **Reuse and Check.** A push of an integration-tested landing skips jobs; a CI runner's pass stands for its job on an identical tree and base (`lib/testing/ci/reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`).
+- **Reuse and Check.** A push of a commit the merge queue passed runs no job again (`lib/testing/ci/actions-reuse.ts`). `Check` fails closed (`lib/testing/ci/check.ts`).
 - **Full run and release gate.** A full run (`ci.yml` with `full`) runs [nightly](recovery-and-incidents.md#monitoring), at release, and by day when `bun scripts/ci/full-run.ts due` finds work. `release.yml` ships a commit only after its newest `Full run / Check` passed, or runs one.
 - **Date look-ahead:** [cadence](recovery-and-incidents.md#monitoring).
 - **Caps.** `lib/testing/ci-caps.test.ts` checks PR cancelling, `max-parallel`, nightly skips, timeouts.
-- **Stand-in.** `scripts/ci/run-commit.ts` runs a commit (mirror: `CI_EXECUTOR=mirror`), `scripts/ci/queue.ts` the queue.
 - **Queue, Fast.** `health.yml`'s weekly `CI queue` job caps runner waits, `Fast`'s median and browser shards (`.github/scripts/ci-queue.sh`).
 - **Not in CI.** Timing ([only the steps run](performance.md#what-each-instrument-proves)) and the [full](security.md#verify-your-work) cloud canary stay local release checks. [Staging journeys](../../.claude/skills/staging-journey/SKILL.md) gate nothing.
 - **Evidence.** A failed job uploads `.agent-logs/` as `evidence-<job>`: `gh run download <run-id> -n evidence-<job>`.
@@ -133,7 +132,7 @@ bun run test:audit:focused --grep "@ACCEPT <set>"                # acceptance ca
 
 ## How a run executes
 
-A failed static gate or changed-spec tier, input drift, or interruption blocks later groups.
+Failed static gates, changed-spec tiers or merge-queue groups, input drift, or interruption block later groups.
 
 One worker keeps plan order. Multiple workers start each tier's longest groups first. SQL and measurements run alone afterward. Freshness, readiness, scenarios, and lab steps lock the stack. Groups sharing the KI organization or support queue never overlap.
 

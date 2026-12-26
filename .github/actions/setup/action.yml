@@ -1,7 +1,7 @@
 name: Setup
 description: >-
   Bun, Node and the locked dependencies, with the Bun package cache. The install is
-  scripts/ci/prepare.ts install, which every other runner takes too.
+  scripts/ci/prepare.ts install.
 runs:
   using: composite
   steps:

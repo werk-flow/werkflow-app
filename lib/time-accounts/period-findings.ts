@@ -4,6 +4,7 @@ import 'server-only';
 // employee's period, pushed in the order prepare_time_period stores them.
 
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { employmentOf, type EmploymentRow, isEmployedBetween } from '@/lib/personnel/employment';
 import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
 import { hasScheduleTargets, roundSecondsToMinutes } from './calculation';
 import type { UncomputedResultCause } from './period-results';
@@ -34,7 +35,7 @@ type FindingShared = Pick<PeriodShared, 'startInstant' | 'endInstant'> & {
 };
 
 type EmployeeFindingInput = {
-  employee: Pick<PeriodEmployee, 'id' | 'user_id' | 'entry_date' | 'exit_date'>;
+  employee: Pick<PeriodEmployee, 'id' | 'user_id'> & EmploymentRow;
   /** The gaps that kept the month from being calculated (`employeeSetupGaps`). */
   setupGaps: readonly UncomputedResultCause[];
   policiesByDate: PeriodPolicies;
@@ -387,26 +388,22 @@ function pushTimeOutsideEmploymentFinding(
   const recorded = partsInPeriod(input.intervals, shared).filter(
     ({ activityKind }) => activityKind !== 'break',
   );
-  const { entry_date: entry, exit_date: exit } = employee;
-  // Only days of the period become instants: an exit date like 9999-12-31 has no next day to convert.
-  const employed = shared.index.dates.filter(
-    (date) => (entry === null || entry <= date) && (exit === null || date <= exit),
+  const employment = employmentOf(employee);
+  // Days in a row read as one part. Only days of the period become instants: an exit date like
+  // 9999-12-31 has no next day to convert.
+  const spans: Array<{ start: string; endExclusive: string }> = [];
+  for (const date of shared.index.dates) {
+    if (isEmployedBetween(employment, date, date)) continue;
+    const last = spans.at(-1);
+    if (last?.endExclusive === date) last.endExclusive = addLocalDays(date, 1);
+    else spans.push({ start: date, endExclusive: addLocalDays(date, 1) });
+  }
+  const outside = spans.flatMap(({ start, endExclusive }) =>
+    partsInPeriod(recorded, {
+      startInstant: getBerlinInstant(`${start}T00:00`),
+      endInstant: getBerlinInstant(`${endExclusive}T00:00`),
+    }),
   );
-  const firstDay = employed.at(0);
-  const lastDay = employed.at(-1);
-  const outside =
-    firstDay === undefined || lastDay === undefined
-      ? recorded
-      : [
-          ...partsInPeriod(recorded, {
-            startInstant: shared.startInstant,
-            endInstant: getBerlinInstant(`${firstDay}T00:00`),
-          }),
-          ...partsInPeriod(recorded, {
-            startInstant: getBerlinInstant(`${addLocalDays(lastDay, 1)}T00:00`),
-            endInstant: shared.endInstant,
-          }),
-        ];
   if (outside.length === 0) return false;
   const explanation = describeRecordedTime(outside);
   shared.payloads.findingPayload.push({
