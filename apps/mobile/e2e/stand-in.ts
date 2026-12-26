@@ -1,11 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema } from '@werkflow/contracts/me';
 import { FORBIDDEN, UNAVAILABLE, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
+import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 
-// The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's read
-// of the person, as far as the app asks them. Only the `test` app knows it (src/variant.ts). It holds made-up
-// people, one for each answer a flow needs, and keeps their sessions in memory.
+// The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
+// of the person and of their day, as far as the app asks them. Only the `test` app knows it
+// (src/variant.ts). It holds made-up people, one for each answer a flow needs, and keeps their sessions in memory.
 // Usage: bun apps/mobile/e2e/stand-in.ts
 
 export const STAND_IN_PORT = 4698;
@@ -14,7 +15,7 @@ export const ELSEWHERE_PORT = 4699;
 export const PASSWORD = 'Richtig-2026';
 
 /**
- * What the read of the person answers; `asked` counts the reads of this session, from 1. `connected`
+ * What both reads answer; `asked` counts this session's reads of the person, from 1. `connected`
  * turns true when the flow asks for it: a phone repeats a read whose connection breaks by itself.
  */
 type Answers = (session: {
@@ -51,12 +52,45 @@ const userIdOf = (name: string): string =>
   `a0000000-0000-4000-8000-${String(Object.keys(ANSWERS).indexOf(name) + 1).padStart(12, '0')}`;
 const nameOf = (email: string): string => email.split('@')[0] ?? '';
 
+const HAUSTECHNIK = '10000000-0000-4000-8000-000000000001';
+const BAEDER = '20000000-0000-4000-8000-000000000002';
+/** Who has jobs today, and in which organization. Everybody else has none. */
+const JOBS_OF: Record<string, string> = { funkloch: HAUSTECHNIK, zweibetriebe: HAUSTECHNIK };
+
+/** A customer of the day the phone stores. e2e/stored-file.ts looks for the name in the phone's files. */
+export const STORED_CUSTOMER = 'Familie Musterhuber-Beispiel';
+/** Two jobs with three visits. */
+const JOBS = [
+  { title: 'Heizung warten', hours: [7, 13] },
+  { title: 'Waschbecken tauschen', hours: [10] },
+].map(({ title, hours }, index) => ({
+  jobId: `c0000000-0000-4000-8000-00000000000${index + 1}`,
+  jobNumber: `AUF-2026-${index + 1}`,
+  title,
+  requestedOutcome: null,
+  plannedWorkingMinutes: 60,
+  visits: hours.map((hour) => ({
+    startAt: new Date(Date.UTC(2026, 11, 23, hour)).toISOString(),
+    endAt: new Date(Date.UTC(2026, 11, 23, hour + 1)).toISOString(),
+  })),
+  customerName: STORED_CUSTOMER,
+  customerPhone: null,
+  siteName: null,
+  siteAddress: null,
+  accessNotes: null,
+  contactName: null,
+  contactRole: null,
+  contactPhone: null,
+  project: null,
+  instructions: [],
+}));
+
 // A changed contract stops the stand-in here, not a flow later.
 const meOf = (name: string, asked: string | string[] | undefined) => {
   const inBoth = name === 'zweibetriebe';
   const memberships = [
-    { organizationId: '10000000-0000-4000-8000-000000000001', name: 'Haustechnik Muster', role: 'employee' },
-    { organizationId: '20000000-0000-4000-8000-000000000002', name: 'Bäder Muster', role: 'employee' },
+    { organizationId: HAUSTECHNIK, name: 'Haustechnik Muster', role: 'employee' },
+    { organizationId: BAEDER, name: 'Bäder Muster', role: 'employee' },
   ].slice(0, inBoth ? 2 : 1);
   // As the server does: the header selects among the person's own, else it is the first.
   const selected = memberships.find(({ organizationId }) => organizationId === asked) ?? memberships[0];
@@ -65,6 +99,18 @@ const meOf = (name: string, asked: string | string[] | undefined) => {
     name: inBoth ? 'Toni Beispiel' : 'Kim Beispiel',
     organizationId: selected?.organizationId,
     memberships,
+  });
+};
+const dayOf = (name: string, asked: string | string[] | undefined) => {
+  const { userId, organizationId } = meOf(name, asked);
+  return fieldSyncTodaySchema.parse({
+    version: '1',
+    berlinDate: new Date().toISOString().slice(0, 10),
+    // Not midnight: a day must not end while a flow shows it.
+    validUntil: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
+    userId,
+    organizationId,
+    assignments: JOBS_OF[name] === organizationId ? JOBS : [],
   });
 };
 
@@ -136,15 +182,17 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       return json(response, 400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
     grant(response, id, session);
   }
-  function me(request: IncomingMessage, response: ServerResponse): void {
+  function read(path: string, request: IncomingMessage, response: ServerResponse): void {
     const [id = '', count] = (request.headers.authorization ?? '').replace('Bearer ', '').split('.');
     const session = sessions.get(id);
     const answers = session && ANSWERS[session.name];
     if (!answers) return json(response, 401, UNAUTHENTICATED.verdict);
-    session.asked += 1;
+    if (path === FIELD_SYNC_ME_PATH) session.asked += 1;
     const answer = answers({ asked: session.asked, renewed: Number(count) > 1, connected });
-    if (answer === 'person')
-      return json(response, 200, meOf(session.name, request.headers['x-werkflow-organization']));
+    if (answer === 'person') {
+      const answerOf = path === FIELD_SYNC_ME_PATH ? meOf : dayOf;
+      return json(response, 200, answerOf(session.name, request.headers['x-werkflow-organization']));
+    }
     if (answer === 'cut') return void request.socket.destroy();
     if (answer !== 'redirect') return json(response, answer.status, answer.verdict);
     redirects.sent += 1;
@@ -163,7 +211,8 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       );
     });
     const answered = async (): Promise<void> => {
-      if (pathname === FIELD_SYNC_ME_PATH) return me(request, response);
+      if (pathname === FIELD_SYNC_ME_PATH || pathname === FIELD_SYNC_TODAY_PATH)
+        return read(pathname, request, response);
       if (pathname === '/auth/v1/logout') return void response.writeHead(204).end();
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {

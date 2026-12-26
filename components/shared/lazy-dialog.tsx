@@ -16,6 +16,8 @@ const LOAD_FAILED_MESSAGE =
 export type LazyDialog<P extends DialogOpenProps> = {
   /** Starts the download on the opener's intent (hover, focus, press, an opened menu). */
   preload: () => void;
+  /** The download itself, for a step that needs the dialog to go on; a failed one rejects. */
+  load: () => Promise<unknown>;
   /** Shows a shell while open until the module arrives, then keeps the dialog mounted. */
   Dialog: (props: P) => ReactNode;
   /** True while an open dialog waits for its download. */
@@ -143,6 +145,7 @@ export function lazyDialog<P extends DialogOpenProps>(load: () => Promise<Compon
       // eslint-disable-next-line no-restricted-syntax -- an intent download that fails costs nothing yet: the open that needs the dialog retries it and reports the failure
       start().catch(() => undefined);
     },
+    load: start,
     Dialog,
     useWaiting,
   };

@@ -1,6 +1,6 @@
 // Actual personnel lifecycle writes, uploads and template actions over the
 // in-memory database: an employee manages no lifecycle and uploads only their
-// own health evidence, Büro neither changes access or employment nor exports
+// own health evidence, as Büro may for its own, Büro neither changes access or employment nor exports
 // or publishes, and an Admin of organization A reaches no employee record,
 // plan, template, requirement or document of organization B. A refused call
 // signs no storage URL, calls no write function and changes no row.
@@ -272,6 +272,35 @@ assert.deepEqual(await publishTemplate(ownTemplateId), notAuthorized);
 assert.deepEqual(await ticket(colleagueRecordId, 'admin_restricted'), notAuthorized);
 assert.deepEqual(await cleanup(colleagueRecordId, 'admin_restricted'), notAuthorized);
 assert.deepEqual(await finalize(colleagueRecordId, 'health_evidence'), notAuthorized);
+assert.deepEqual(await ticket(colleagueRecordId, 'health_evidence'), notAuthorized);
+// Their own Admin-only file is no exception.
+assert.deepEqual(await ticket(ownRecordId, 'admin_restricted'), notAuthorized);
+assert.deepEqual(await cleanup(ownRecordId, 'admin_restricted'), notAuthorized);
+assert.deepEqual(await finalize(ownRecordId, 'admin_restricted'), notAuthorized);
+
+// A failed read of the record is no refusal and no permission, also when only the first read fails.
+const loadFailed = { success: false, error: 'load_failed' };
+async function whileFirstRecordReadFails(read: () => Promise<unknown>): Promise<unknown> {
+  const { failingTables } = world;
+  let failed = false;
+  world.failingTables = new Set(failingTables);
+  world.failingTables.has = (table) => {
+    if (table !== 'employee_records' || failed) return failingTables.has(table);
+    failed = true;
+    return true;
+  };
+  const result = await read();
+  world.failingTables = failingTables;
+  assert.ok(failed, 'the action read no record');
+  return result;
+}
+assert.deepEqual(
+  await whileFirstRecordReadFails(() => ticket(colleagueRecordId, 'personnel_standard')),
+  loadFailed,
+);
+assert.deepEqual(await whileFirstRecordReadFails(() => ticket(ownRecordId, 'health_evidence')), loadFailed);
+signInAs(world, 'employee');
+assert.deepEqual(await whileFirstRecordReadFails(() => ticket(ownRecordId, 'health_evidence')), loadFailed);
 
 // An Admin of organization A reaches no record, plan or document of organization B.
 signInAs(world, 'admin');
@@ -417,6 +446,36 @@ assert.deepEqual(storageCalls, [
   `upload:${abandoned.path}`,
   `discard:${stagingOf(abandoned.path)}`,
 ]);
+
+// A person uploads their own health evidence whatever their role.
+for (const role of ['employee', 'buero', 'admin'] as const) {
+  signInAs(world, role);
+  const issued = await ticket(ownRecordId, 'health_evidence');
+  assert.ok(issued.success, `${role}: ${JSON.stringify(issued)}`);
+  const { documentId, cleanupToken } = issued.data;
+  world.rpc = (call) =>
+    call.name === 'finalize_personnel_document_metadata'
+      ? { data: documentId, error: null }
+      : rpcBeforeUploads(call);
+  const own = {
+    ...upload,
+    employeeRecordId: ownRecordId,
+    accessClass: 'health_evidence' as const,
+    documentId,
+    cleanupToken,
+  };
+  assert.deepEqual(
+    await finalizePersonnelDocumentUpload({
+      ...own,
+      documentType: 'Gesundheitsnachweis',
+      evidenceState: 'valid',
+      validUntil: null,
+    }),
+    { success: true, data: { documentId } },
+    role,
+  );
+}
+signInAs(world, 'admin');
 
 // A refused registration removes the finalize's own copy and the staged upload; an unknown outcome keeps both.
 for (const [error, kept] of [

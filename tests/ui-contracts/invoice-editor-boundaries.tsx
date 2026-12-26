@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
+import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { InvoiceDeliveries } from '@/components/rechnungen/invoice-delivery';
@@ -26,6 +27,8 @@ declare global {
     uiContractInvoiceSettingsNewYear: (() => void) | null;
     /** Renders the settings page again as after the Admin added an active series, „Kundendienst <n>“. */
     uiContractInvoiceSeriesAdded: (() => void) | null;
+    /** Puts the page's loading view in its place, as the route shows it before the page. */
+    uiContractInvoiceSettingsLoading: (() => void) | null;
     /** Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. */
     uiContractDeliveryRefresh: (() => void) | null;
     /** What React reported while it hydrated the server-rendered „Versand“, such as a mismatch. */
@@ -179,7 +182,9 @@ export function InvoiceListContractFixture(): React.JSX.Element {
 
 export function InvoiceSettingsContractFixture(): React.JSX.Element {
   const [numbering, setNumbering] = useState(NUMBERING);
+  const [loading, setLoading] = useState(false);
   useEffect(() => {
+    window.uiContractInvoiceSettingsLoading = () => setLoading(true);
     window.uiContractInvoiceSettingsNewYear = () =>
       setNumbering({
         ...NUMBERING,
@@ -222,7 +227,11 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
       >
         <main>
           <h1>Komponentenverträge</h1>
-          <InvoiceNumberSeriesSettings organizationId={ORGANIZATION_ID} numbering={numbering} canEdit />
+          {loading ? (
+            <InvoiceSettingsSkeleton canEdit />
+          ) : (
+            <InvoiceNumberSeriesSettings organizationId={ORGANIZATION_ID} numbering={numbering} canEdit />
+          )}
         </main>
       </OrganizationProvider>
     </BannerProvider>

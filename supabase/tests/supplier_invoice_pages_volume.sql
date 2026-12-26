@@ -1,0 +1,86 @@
+-- The list of incoming invoices past the 1,000 rows one answer of the API holds (werk-flow/werkflow-planning#1328):
+-- its pages hold every invoice once, and the hint of a duplicate costs a row the same, however many invoices
+-- the supplier has. Counted with the transaction's own function counters, so no clock and no plan decides.
+begin;
+set local track_functions = 'all';
+
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+values ('13281000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+  'invoice-pages-volume@example.test', '', now(), '{}', '{"first_name":"Erika","last_name":"Musterfrau"}', now(), now());
+insert into public.organizations (id, name, admin_id, unique_code) values
+  ('13281000-0000-4000-8000-000000000010', 'Heizung West', '13281000-0000-4000-8000-000000000001', 'SEITENV');
+insert into public.inventory_suppliers (id, organization_id, name) values
+  ('13281000-0000-4000-8000-000000000020', '13281000-0000-4000-8000-000000000010', 'Rohrhandel Muster');
+insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by)
+values ('13281000-0000-4000-8000-000000000100', '13281000-0000-4000-8000-000000000010',
+  '13281000-0000-4000-8000-000000000010/1', 'beleg.pdf', 'Beleg', 10, '13281000-0000-4000-8000-000000000001');
+
+-- Invoices `first` to `last` of one supplier, all registered at the same moment and due on one of seven days, as
+-- the registration leaves them.
+create function pg_temp.fill(first integer, last integer) returns void language plpgsql as $$
+begin
+  insert into public.supplier_invoices (id, organization_id, original_document_id, content_hash, created_by, created_at)
+  select ('13281000-0000-4000-8000-1' || lpad(n::text, 11, '0'))::uuid, '13281000-0000-4000-8000-000000000010',
+    '13281000-0000-4000-8000-000000000100', lpad(to_hex(n), 64, '0'), '13281000-0000-4000-8000-000000000001', '2026-02-02'
+  from generate_series(first, last) n;
+  insert into public.supplier_invoice_revisions (organization_id, supplier_invoice_id, version, value_source, kind,
+    supplier_id, invoice_number, issue_date, due_date, gross_cents, created_by)
+  select i.organization_id, i.id, 1, 'typed', 'invoice', '13281000-0000-4000-8000-000000000020', 'R ' || n, '2026-02-02',
+    date '2026-04-01' + n % 7, n, i.created_by
+  from generate_series(first, last) n
+  join public.supplier_invoices i on i.id = ('13281000-0000-4000-8000-1' || lpad(n::text, 11, '0'))::uuid;
+  insert into public.supplier_invoice_events (organization_id, supplier_invoice_id, event_type, state, version, actor_id,
+    attempt_key)
+  select i.organization_id, i.id, 'registered', 'to_check', 1, i.created_by, gen_random_uuid()
+  from public.supplier_invoices i where i.organization_id = '13281000-0000-4000-8000-000000000010' and i.version = 0;
+  update public.supplier_invoices set version = 1
+  where organization_id = '13281000-0000-4000-8000-000000000010' and version = 0;
+end $$;
+create function pg_temp.page(page integer, size integer) returns jsonb language sql as $$
+  select app_private.list_supplier_invoice_page('13281000-0000-4000-8000-000000000001', '13281000-0000-4000-8000-000000000010',
+    'to_check', '', page, size, '2026-03-10');
+$$;
+-- How many single invoices' current versions a page of ten rows reads.
+create function pg_temp.versions_read() returns bigint language plpgsql as $$
+declare
+  counted constant oid := 'app_private.current_supplier_invoice_revision(uuid, uuid)'::regprocedure;
+  earlier constant bigint := coalesce(pg_stat_get_xact_function_calls(counted), 0);
+begin
+  if jsonb_array_length(pg_temp.page(1, 10) -> 'rows') is distinct from 10 then
+    raise exception 'the page must hold ten rows';
+  end if;
+  return coalesce(pg_stat_get_xact_function_calls(counted), 0) - earlier;
+end $$;
+
+do $$
+declare
+  few bigint;
+  many bigint;
+  listed uuid[] := '{}';
+  answer jsonb;
+begin
+  perform pg_temp.fill(1, 20);
+  few := pg_temp.versions_read();
+  perform pg_temp.fill(21, 1050);
+  many := pg_temp.versions_read();
+  -- A plan may read a row's own version once more; the supplier's other invoices would add a thousand each.
+  if few < 10 or many > 2 * few then
+    raise exception 'a row must not cost more with 1050 invoices of its supplier than with 20: % after %', many, few;
+  end if;
+
+  for n in 1..11 loop
+    answer := pg_temp.page(n, 100);
+    if (answer ->> 'total')::integer is distinct from 1050 then
+      raise exception 'page % must say how many invoices there are: %', n, answer -> 'total';
+    end if;
+    listed := listed || array(select (value ->> 'id')::uuid
+      from jsonb_array_elements(answer -> 'rows') with ordinality order by ordinality);
+  end loop;
+  if listed is distinct from (select array_agg(r.supplier_invoice_id order by r.due_date, r.supplier_invoice_id)
+    from public.supplier_invoice_revisions r where r.organization_id = '13281000-0000-4000-8000-000000000010') then
+    raise exception 'eleven pages must hold all 1050 invoices once, by due day: % rows', cardinality(listed);
+  end if;
+end $$;
+
+rollback;

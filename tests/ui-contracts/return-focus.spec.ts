@@ -84,6 +84,26 @@ for (const [change, answer] of [
   });
 }
 
+test('a dialog opened after a tap ended the return to a deleted block does not take that return up', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await answerDialog(page, /08:00/, 'Sofort löschen');
+  const heading = page.getByRole('heading', { name: 'Komponentenverträge' });
+  await heading.click();
+  await page.clock.runFor(3_000);
+  await heading.dblclick();
+  const dialog = page.getByRole('dialog', { name: 'Zeile' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.clock.runFor(3_000);
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+    'The tapped page keeps the focus.',
+  ).toBe(true);
+});
+
 test('a list that turned from table to stacked rows behind a dialog returns the focus to the stacked row', async ({
   page,
 }) => {

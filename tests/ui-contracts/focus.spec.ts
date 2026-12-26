@@ -9,11 +9,16 @@ test.beforeEach(async ({ page }) => {
 
 function focusPaint(element: HTMLElement | SVGElement) {
   const style = getComputedStyle(element);
-  const probe = document.createElement('span');
-  probe.style.color = style.getPropertyValue('--ring');
-  document.body.append(probe);
-  const ring = getComputedStyle(probe).color;
-  probe.remove();
+  const color = (token: string) => {
+    const probe = document.createElement('span');
+    probe.style.color = style.getPropertyValue(token);
+    document.body.append(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+  };
+  const ring = color('--ring');
+  const refused = color('--destructive');
   return {
     visible: element.matches(':focus-visible'),
     opacity: Number(style.opacity),
@@ -22,6 +27,9 @@ function focusPaint(element: HTMLElement | SVGElement) {
     outlineColor: style.outlineColor,
     shadow: style.boxShadow,
     ring,
+    /** The edge of a field whose value was refused, and what it draws inside while it has the focus. */
+    refused,
+    refusedFrame: `${refused} 0px 0px 0px 1px inset, ${ring} 0px 0px 0px 3px inset`,
     /** What a focused field draws inside its frame, so that the frame reads 2 px wide. */
     frame: `${ring} 0px 0px 0px 1px inset`,
     width: element.getBoundingClientRect().width,
@@ -128,14 +136,14 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
         await page.keyboard.press('Tab');
         await expect(invalid).toBeFocused();
         const invalidKeyboard = await invalid.evaluate(focusPaint);
-        expect(invalidKeyboard.border).not.toBe(invalidBefore.border);
-        expect(invalidKeyboard.border).toBe(invalidKeyboard.ring);
+        expect(invalidBefore.border).toBe(invalidBefore.refused);
+        expect(invalidKeyboard.border).toBe(invalidKeyboard.refused);
+        expect(invalidKeyboard.shadow).toBe(invalidKeyboard.refusedFrame);
         await region.getByRole('button', { name: 'Fehler zeigen' }).click();
         await expect(invalid).toBeFocused();
         const invalidAfter = await invalid.evaluate(focusPaint);
-        expect(invalidAfter.border).not.toBe(invalidBefore.border);
-        expect(invalidAfter.border).toBe(invalidAfter.ring);
-        expect(invalidAfter.shadow).toBe(invalidAfter.frame);
+        expect(invalidAfter.border).toBe(invalidAfter.refused);
+        expect(invalidAfter.shadow).toBe(invalidAfter.refusedFrame);
         expect(invalidAfter.outline).toBe('none');
         await expect(region.getByText('Gib eine Bezeichnung ein.', { exact: true })).toBeVisible();
 
@@ -162,9 +170,9 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
           await expect(field).toBeFocused();
           expect(await field.evaluate((element) => element.matches(':focus-visible'))).toBe(false);
           const after = await field.evaluate(focusPaint);
-          expect(after.border).not.toBe(before.border);
-          expect(after.border).toBe(after.ring);
-          expect(after.shadow).toBe(after.frame);
+          expect(before.border).toBe(before.refused);
+          expect(after.border).toBe(after.refused);
+          expect(after.shadow).toBe(after.refusedFrame);
           expect(after.outline).toBe('none');
         }
         await region.getByRole('button', { name: 'Kalender öffnen' }).click();
@@ -220,6 +228,56 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
         expect(after.outline).toBe('solid');
         expect(after.outlineColor).toBe(after.ring);
       });
+      for (const layout of ['Formular', 'Kompakt']) {
+        test(`every refused field stays red at its edge and shows the focus inside it: ${layout}`, async ({
+          page,
+        }) => {
+          const region = page.getByRole('region', { name: `Abgelehnte Felder ${layout}` });
+          const frames = region.locator('.focus-field');
+          await expect(frames).toHaveCount(9);
+          await page.keyboard.press('Tab');
+          const { refused, refusedFrame } = await region.evaluate(focusPaint);
+          // One call for all fields: a call for each takes too long on a busy machine.
+          const fields = await frames.evaluateAll(async (elements) => {
+            const seen = [];
+            for (const element of elements) {
+              const rest = getComputedStyle(element).borderColor;
+              const inside = element.querySelector<HTMLElement>('input, [tabindex="0"]');
+              (inside ?? (element instanceof HTMLElement ? element : undefined))?.focus();
+              for (let frame = 0; frame < 2; frame += 1) await new Promise(requestAnimationFrame);
+              const { borderColor, boxShadow, outlineStyle } = getComputedStyle(element);
+              const { top, bottom } = element.getBoundingClientRect();
+              // Border and rings take 4 px. A marked segment or a hovered step button stays inside them.
+              const gaps = [...element.querySelectorAll('[data-segment], button')].flatMap((part) => {
+                const { backgroundClip, paddingTop, paddingBottom } = getComputedStyle(part);
+                const inset = backgroundClip === 'content-box';
+                const box = part.getBoundingClientRect();
+                return [
+                  box.top - top + (inset ? parseFloat(paddingTop) : 0),
+                  bottom - box.bottom + (inset ? parseFloat(paddingBottom) : 0),
+                ];
+              });
+              seen.push({
+                rest,
+                focused: borderColor,
+                inside: boxShadow,
+                outline: outlineStyle,
+                gap: Math.min(4, ...gaps),
+              });
+            }
+            return seen;
+          });
+          expect(fields).toEqual(
+            fields.map(() => ({
+              rest: refused,
+              focused: refused,
+              inside: refusedFrame,
+              outline: 'none',
+              gap: 4,
+            })),
+          );
+        });
+      }
       test('@ACCEPT e17-focus keyboard contrast', async ({ page }) => {
         const region = page.getByRole('region', { name: 'Fokusprüfung', includeHidden: true });
         await region.getByRole('button', { name: 'Fokus starten' }).click();

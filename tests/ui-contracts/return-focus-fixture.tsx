@@ -91,7 +91,8 @@ export function ReturnFocusFixture(): React.JSX.Element {
   );
   return (
     <main className="space-y-4 p-6">
-      <h1>Komponentenverträge</h1>
+      {/* Opens a dialog and takes no focus itself, as a drag over a calendar day does. */}
+      <h1 onDoubleClick={() => setPlainDialog('Zeile')}>Komponentenverträge</h1>
       <Button variant="outline">Davor</Button>
       <section aria-label="Liste">
         <div className="hidden md:block">
