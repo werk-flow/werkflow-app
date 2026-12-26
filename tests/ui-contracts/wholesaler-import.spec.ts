@@ -202,6 +202,25 @@ test('prices changed since the price preview are shown again before anything is 
   expect((await contract(page)).confirmations).toHaveLength(2);
 });
 
+for (const { name, role } of [
+  { name: 'Übernehmen', role: 'button' },
+  { name: 'Rabatt in % für „CU1“', role: 'textbox' },
+] as const) {
+  test(`a second Enter after „${name}“ accepts no price that changed meanwhile`, async ({ page }) => {
+    await page.evaluate(() => {
+      window.uiContractWholesalerImport.confirmError = 'prices_changed';
+    });
+    const dialog = await openPreview(page);
+    await dialog.getByRole(role, { name }).press('Enter');
+    await expect(dialog.getByText(/haben sich seit der Vorschau geändert/)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Übernehmen', exact: true })).toBeEnabled();
+    await expect(dialog).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).not.toHaveAttribute('aria-busy');
+    expect((await contract(page)).confirmations).toHaveLength(1);
+  });
+}
+
 test('a cleared rebate drops the purchase price from the list price', async ({ page }) => {
   const dialog = await openPreview(page);
   const rebate = dialog.getByRole('textbox', { name: /Rabatt in % für „CU1“/ });
