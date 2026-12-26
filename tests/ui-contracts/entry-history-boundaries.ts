@@ -59,6 +59,57 @@ function clockIn(userId: string, time: string, index: number): TimeEntry {
 
 export async function readInBackground(kind: string, input: { status?: string }) {
   switch (kind) {
+    case 'time-entry-audit-events': {
+      const before = {
+        entryType: 'clock_in',
+        timestamp: '2026-09-07T05:30:00Z',
+        jobId: null,
+        status: 'approved',
+      };
+      const edit = {
+        id: 'edit',
+        entryId: 'in',
+        action: 'edit',
+        userId: 'admin',
+        actorId: 'admin',
+        actorName: 'Robin Beispiel',
+        personName: 'Robin Beispiel',
+        createdAt: '2026-09-09T08:30:00Z',
+        before,
+        after: { ...before, timestamp: '2026-09-07T05:00:00Z' },
+      };
+      const employeeEdit = {
+        ...edit,
+        id: 'employee',
+        userId: 'worker',
+        personName: 'Alex Test',
+        createdAt: '2026-09-09T08:45:00Z',
+      };
+      const deletion = {
+        ...employeeEdit,
+        id: 'deletion',
+        userId: 'former',
+        personName: 'Kim Muster',
+        action: 'delete',
+        after: null,
+        createdAt: '2026-09-09T08:35:00Z',
+      };
+      const decision = {
+        ...edit,
+        id: 'decision',
+        before: { ...before, status: 'pending_delete' },
+        after: before,
+        createdAt: '2026-09-09T08:25:00Z',
+      };
+      const repeatedHour = {
+        ...edit,
+        id: 'repeated-hour',
+        before: { ...before, timestamp: '2026-10-25T00:30:00Z' },
+        after: { ...before, timestamp: '2026-10-25T01:30:00Z' },
+        createdAt: '2026-10-26T08:30:00Z',
+      };
+      return { success: true, events: [repeatedHour, employeeEdit, deletion, edit, decision] };
+    }
     case 'time-entries': {
       const finalBreak = fixture === 'entry-history-final-break';
       const lastKind = finalBreak ? 'break' : 'work';

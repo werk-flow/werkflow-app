@@ -27,6 +27,7 @@ const personnelRecord = (id: string, organizationId: string, userId: string | nu
   last_name: lastName,
   entry_date: '2026-01-01',
   exit_date: null,
+  employee_earlier_employments: [],
   employee_number: null,
   created_at: now,
   updated_at: now,

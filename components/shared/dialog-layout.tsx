@@ -1,6 +1,6 @@
 'use client';
 
-import type { ComponentProps, ReactElement } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { FormBody } from '@/components/shared/form-body';
 import type { EmbeddedFormState } from '@/components/shared/form-layout';
 import { RegionContent, type RegionState } from '@/components/shared/section';
@@ -44,7 +44,7 @@ export function DialogLayout({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description: string;
+  description: ReactNode;
   /** Keep consequential information visible even in a full-width form. */
   showDescriptionOnPhone?: boolean;
   state: DialogState;

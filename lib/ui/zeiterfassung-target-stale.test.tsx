@@ -76,7 +76,7 @@ const weekTargets = resolveDailyTargets(getBusinessWeekDates(), {
   schedules: [],
   conditions: [],
   calendar: EMPTY_HOLIDAY_CALENDAR,
-  employment: { entryDate: null, exitDate: null },
+  employment: { entryDate: null, exitDate: null, earlier: [] },
 });
 const todayIndex = getTodayIndex();
 const todayTarget = weekTargets[todayIndex];

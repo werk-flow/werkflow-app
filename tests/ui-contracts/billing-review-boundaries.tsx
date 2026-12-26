@@ -312,6 +312,7 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
 export function BillingReviewContractFixture(): React.JSX.Element {
   const [review, setReview] = useState(initial);
   const [held, setHeld] = useState<HeldBillingPosition[]>([]);
+  const [finalIssued, setFinalIssued] = useState(false);
   const [basisMode, setBasisMode] = useState(false);
   const [shown, setShown] = useState(true);
   const [readFails, setReadFails] = useState<'review' | 'invoices' | null>(null);
@@ -342,6 +343,10 @@ export function BillingReviewContractFixture(): React.JSX.Element {
           {label}
         </Button>
       ))}
+      {/* Written by hand, it holds no position of a step. */}
+      <Button variant="outline" onClick={() => setFinalIssued(!finalIssued)}>
+        {finalIssued ? 'Schlussrechnung stornieren' : 'Schlussrechnung ausstellen'}
+      </Button>
       <Button variant="outline" onClick={() => setReadFails('review')}>
         Abruf scheitern lassen
       </Button>
@@ -361,7 +366,7 @@ export function BillingReviewContractFixture(): React.JSX.Element {
           invoiced={
             readFails === 'invoices'
               ? { success: false, error: 'load_failed' }
-              : { success: true, positions: held }
+              : { success: true, positions: held, finalIssued }
           }
         />
       </Activity>

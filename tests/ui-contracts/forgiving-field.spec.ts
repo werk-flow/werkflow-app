@@ -1,6 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
+const WRONG_IBAN = 'DE88 3704 0044 0532 0130 00';
+const RIGHT_IBAN = 'DE89 3704 0044 0532 0130 00';
+
 test.beforeEach(async ({ page }) => {
   await openContractFixture(page, 'forgiving-field');
 });
@@ -19,7 +22,7 @@ test('a problem shows when the field is left, never while typing, and leaves onc
   page,
 }) => {
   const iban = page.getByRole('textbox', { name: 'IBAN' });
-  await iban.fill('DE88 3704 0044 0532 0130 00');
+  await iban.fill(WRONG_IBAN);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await iban.blur();
   await expect(page.getByRole('alert')).toHaveText('Diese IBAN stimmt nicht. Prüf sie bitte noch mal.');
@@ -28,6 +31,123 @@ test('a problem shows when the field is left, never while typing, and leaves onc
   await iban.fill('DE89 3704 0044 0532 0130 00');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(iban).not.toHaveAttribute('aria-invalid');
+});
+
+test.describe('a press that leaves a wrong field', () => {
+  test.use({ hasTouch: true });
+  const bankForm = (page: Page): Locator => page.getByRole('region', { name: 'Bankverbindung', exact: true });
+  const account = (page: Page): Locator => bankForm(page).getByRole('textbox', { name: 'Konto' });
+  const save = (page: Page): Locator =>
+    bankForm(page).getByRole('button', { name: 'Bankverbindung speichern' });
+  const problem = (page: Page): Locator => bankForm(page).getByRole('alert');
+  async function pointAt(target: Locator): Promise<{ x: number; y: number }> {
+    const box = await target.boundingBox();
+    if (!box) throw new Error('The target has no box.');
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await openContractFixture(page, 'forgiving-field', { stylesheet: true });
+  });
+
+  for (const width of [375, 1280]) {
+    for (const press of ['mouse', 'finger'] as const) {
+      test(`the ${press} reaches the button below it at ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await account(page).fill(WRONG_IBAN);
+        await save(page).scrollIntoViewIfNeeded();
+        const { x, y } = await pointAt(save(page));
+        if (press === 'mouse') await page.mouse.click(x, y);
+        else await page.touchscreen.tap(x, y);
+
+        await expect(bankForm(page).getByLabel('Antworten')).toHaveText('Abgelehnt');
+        await expect(account(page)).toBeFocused();
+        await expect(problem(page)).toHaveText('Diese IBAN stimmt nicht. Prüf sie bitte noch mal.');
+      });
+    }
+  }
+
+  test('a finger that scrolls from the button leaves the field alone', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 500 });
+    await account(page).fill(WRONG_IBAN);
+    await save(page).scrollIntoViewIfNeeded();
+    const { x, y } = await pointAt(save(page));
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (const moved of [40, 80, 120])
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + moved }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect((await pointAt(save(page))).y).toBeGreaterThan(y);
+    await expect(account(page)).toBeFocused();
+    await expect(problem(page)).toHaveCount(0);
+
+    await page.keyboard.press('Tab');
+    await expect(problem(page)).toHaveText('Diese IBAN stimmt nicht. Prüf sie bitte noch mal.');
+  });
+
+  for (const [place, target] of [
+    ['on the page', (page: Page) => bankForm(page).getByRole('heading')],
+    // The browser sends no `mouseup` there.
+    ['on a disabled field', (page: Page) => bankForm(page).getByRole('textbox', { name: 'Bank' })],
+  ] as const) {
+    test(`the problem waits for a release ${place}, and the next one does not wait`, async ({ page }) => {
+      await account(page).fill(WRONG_IBAN);
+      await save(page).scrollIntoViewIfNeeded();
+      const from = await pointAt(save(page));
+      const to = await pointAt(target(page));
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await expect(account(page)).not.toBeFocused();
+      await expect(problem(page)).toHaveCount(0);
+
+      await page.mouse.move(to.x, to.y);
+      await page.mouse.up();
+      await expect(problem(page)).toHaveText('Diese IBAN stimmt nicht. Prüf sie bitte noch mal.');
+      await expect(bankForm(page).getByLabel('Antworten')).toBeEmpty();
+
+      const phone = page.getByRole('textbox', { name: 'Telefon' });
+      await phone.fill('12');
+      await phone.blur();
+      await expect(phone).toHaveAttribute('aria-invalid', 'true');
+    });
+  }
+
+  test('neither the click before nor a key ends a press', async ({ page }) => {
+    // Paused, or what the click before left to run has run before the press.
+    await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-12-11T09:00:01Z'));
+    await save(page).scrollIntoViewIfNeeded();
+    const field = await pointAt(account(page));
+    const button = await pointAt(save(page));
+    await page.mouse.click(field.x, field.y);
+    await page.keyboard.insertText(WRONG_IBAN);
+    await page.mouse.move(button.x, button.y);
+    await page.mouse.down();
+    await expect(account(page)).not.toBeFocused();
+    await page.clock.runFor(1);
+    await page.keyboard.press('Shift');
+    await page.keyboard.press('ContextMenu');
+    await expect(problem(page)).toHaveCount(0);
+
+    await page.mouse.up();
+    await expect(bankForm(page).getByLabel('Antworten')).toHaveText('Abgelehnt');
+    await expect(problem(page)).toBeVisible();
+  });
+
+  test('a value corrected before the press ends stays right', async ({ page }) => {
+    await account(page).fill(WRONG_IBAN);
+    await save(page).scrollIntoViewIfNeeded();
+    const { x, y } = await pointAt(save(page));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await expect(account(page)).not.toBeFocused();
+    await account(page).fill(RIGHT_IBAN);
+    await page.mouse.move(x, 1);
+    await page.mouse.up();
+    await expect(account(page)).toBeFocused();
+    await expect(account(page)).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(problem(page)).toHaveCount(0);
+  });
 });
 
 const dateForm = (page: Page): Locator => page.getByRole('region', { name: 'Termin', exact: true });

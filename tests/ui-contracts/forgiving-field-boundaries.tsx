@@ -3,6 +3,7 @@
 // onChange received.
 import { useState } from 'react';
 
+import { FormLayout } from '@/components/shared/form-layout';
 import { Button } from '@/components/ui/button';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -11,6 +12,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { IBAN_KIND, PHONE_KIND } from '@/lib/ui/forgiving-input';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 
 const isoDay = (date: Date | undefined): string => (date ? toLocalDateString(date) : '');
@@ -111,6 +113,42 @@ function LateDateFilter() {
   );
 }
 
+/** The shared page form: its button stands right below a typed field and checks that field on submit. */
+function BankForm() {
+  const [iban, setIban] = useState('');
+  const [answers, setAnswers] = useState<string[]>([]);
+  return (
+    <section aria-label="Bankverbindung">
+      <FormLayout
+        header={{ title: 'Bankverbindung', back: { href: '/kunden', label: 'Kunden' } }}
+        state={{
+          kind: 'ready',
+          sections: [
+            {
+              fields: (
+                <>
+                  <Field density="form" label="Bank">
+                    <Textarea disabled value="Wird aus der IBAN gelesen" />
+                  </Field>
+                  <Field density="form" label="Konto" htmlFor="account">
+                    <Input kind={IBAN_KIND} value={iban} onChange={(event) => setIban(event.target.value)} />
+                  </Field>
+                </>
+              ),
+            },
+          ],
+          submit: { label: 'Bankverbindung speichern', pending: false },
+          onSubmit: () => {
+            const refused = focusFirstInvalidField({ account: IBAN_KIND.normalize(iban).invalid });
+            setAnswers([...answers, refused ? 'Abgelehnt' : 'Gespeichert']);
+          },
+        }}
+      />
+      <output aria-label="Antworten">{answers.join(', ')}</output>
+    </section>
+  );
+}
+
 /** The editable details, which save a date without a form. */
 function DateDetails({ title, variant }: { title: string; variant: 'card' | 'compact' }) {
   const [day, setDay] = useState('2026-12-10');
@@ -154,6 +192,7 @@ export function ForgivingFieldContractFixture() {
       <DateForm />
       <DateChoice />
       <LateDateFilter />
+      <BankForm />
       <DateDetails title="Angaben" variant="card" />
       <DateDetails title="Fakten" variant="compact" />
     </main>
