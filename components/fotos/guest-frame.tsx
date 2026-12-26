@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TextLink } from '@/components/ui/text-link';
 import type { CustomerBusiness } from '@/lib/photo-cases/customer-client';
 import { cn } from '@/lib/utils';
+import { useLinkToken } from './use-link-token';
 
 /** Opens the phone with the number, under words that name who answers. */
 function CallButton({ phone, children }: { phone: string; children: ReactNode }) {
@@ -81,9 +82,13 @@ export function GuestFrame({
   business?: CustomerBusiness | undefined;
   children: ReactNode;
 }) {
+  const token = useLinkToken();
   const step = useRef<HTMLDivElement>(null);
+  const shown = useRef<string | null>(null);
   useEffect(() => {
-    if (!moved) return;
+    // Coming back from „Datenschutz“ runs this again for the step that was already shown: it stays where it was.
+    if (!moved || shown.current === title) return;
+    shown.current = title;
     window.scrollTo(0, 0);
     step.current?.focus({ preventScroll: true });
   }, [moved, title]);
@@ -115,7 +120,10 @@ export function GuestFrame({
             </>
           )}
           <p>
-            <TextLink href="/fotos/datenschutz">Datenschutz</TextLink>
+            {/* The link's secret goes along after the `#`, so no server receives it there either. */}
+            <TextLink href={token ? `/fotos/datenschutz#${token}` : '/fotos/datenschutz'}>
+              Datenschutz
+            </TextLink>
           </p>
         </footer>
       </div>

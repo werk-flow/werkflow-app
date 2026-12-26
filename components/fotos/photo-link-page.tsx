@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -27,22 +27,10 @@ import { NothingMissing, Received } from './link-outcome';
 import { GuidedPhoto } from './photo-step';
 import { SendStep } from './send-step';
 import { useCustomerPhotos } from './use-customer-photos';
+import { useLinkToken } from './use-link-token';
 
 const START_TITLE = 'Was ist bei Ihnen los?';
 const BEGIN = 'Los geht’s';
-
-function subscribeToHash(listener: () => void): () => void {
-  window.addEventListener('hashchange', listener);
-  return () => window.removeEventListener('hashchange', listener);
-}
-
-/** The token after the `#`: null until the browser took over, because the server never sees it. */
-const useLinkToken = (): string | null =>
-  useSyncExternalStore(
-    subscribeToHash,
-    () => window.location.hash.slice(1),
-    () => null,
-  );
 
 /** The first screen while its link opens. The gas warning is part of the server's HTML and never waits. */
 export function PhotoLinkLoading() {
@@ -218,6 +206,33 @@ function CustomerSteps({
   );
 }
 
+/**
+ * Nothing is left to do behind this link. What this tab still holds is read when that turns out, not when the page
+ * opened: the page reads its link again each time the customer comes back from „Datenschutz“.
+ */
+function EndedLink({
+  token,
+  state,
+  business,
+}: {
+  token: string;
+  state: 'received' | 'withdrawn';
+  business: CustomerBusiness;
+}) {
+  const [draft] = useState(() => readCustomerDraft(token));
+  const received = state === 'received';
+  // Everything was sent, perhaps from another tab: what this one still holds goes too, and the page says so.
+  useEffect(() => {
+    if (received) writeCustomerDraft(token, null);
+  }, [received, token]);
+  const held = draft.step !== 'start' || draft.text !== '' || draft.unsettled.length > 0;
+  return received ? (
+    <Received business={business} repeated={held} />
+  ) : (
+    <NothingMissing business={business} unsent={draft.text} />
+  );
+}
+
 function OpenedLink({ token, actions }: { token: string; actions: CustomerActions }) {
   const { data, failure } = useClientRead({
     read: (signal) => actions.open(token, signal),
@@ -225,13 +240,6 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
     failureMessage: describeOpenFailure,
   });
   const link = data?.link;
-  // Everything was sent, perhaps from another tab: what this one still holds goes too, and the page says so.
-  const [draft] = useState(() => readCustomerDraft(token));
-  const held = draft.step !== 'start' || draft.text !== '' || draft.unsettled.length > 0;
-  const received = link?.state === 'received';
-  useEffect(() => {
-    if (received) writeCustomerDraft(token, null);
-  }, [received, token]);
   if (failure && !link)
     return (
       <GuestFrame title={START_TITLE} above={<GasWarning />}>
@@ -249,10 +257,11 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
         <CodeForm redeem={actions.redeem} />
       </GuestFrame>
     );
-  if (link.state === 'received') return <Received business={link.business} repeated={held} />;
-  if (link.state === 'withdrawn') return <NothingMissing business={link.business} unsent={draft.text} />;
+  if (link.state === 'received' || link.state === 'withdrawn')
+    return <EndedLink key={link.state} token={token} state={link.state} business={link.business} />;
   return link.state === 'asked' ? (
     <FurtherRequest
+      key={link.request.id}
       token={token}
       business={link.business}
       request={link.request}

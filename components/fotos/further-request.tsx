@@ -313,7 +313,7 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
       >
         <Section
           title="Fotos"
-          note={`Bitte ohne Personen. Bis zu ${FURTHER_SLOTS.length} Fotos.`}
+          note={`Bitte ohne Personen und ohne Papiere. Bis zu ${FURTHER_SLOTS.length} Fotos.`}
           state={{ kind: 'ready', content: <FreePhotos photos={photos} disabled={isPending} /> }}
         />
         <Field

@@ -229,8 +229,12 @@ for (const step of STEPS) {
 }
 limits.unavailable = false;
 
-// A valid link shows the business's name and phone number and nothing else of either side.
-const business = { name: 'Haustechnik Sonnenberg GmbH', phone: '0221 5550100' };
+// A valid link shows the business's name, address and phone number and nothing else of either side.
+const business = {
+  name: 'Haustechnik Sonnenberg GmbH',
+  address: ['Sonnenweg 1', '01234 Sonnenstadt'],
+  phone: '0221 5550100',
+};
 assert.deepEqual(await withToken('oeffnen', TOKENS.valid), {
   status: 200,
   // Of its photos, the page gets what it asked for, never a picture or a path, and none of another case.

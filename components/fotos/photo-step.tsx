@@ -110,7 +110,7 @@ function PhotoState({
           {!photo &&
             (undeleted
               ? 'Das Foto ist noch nicht entfernt, das holt die Seite beim Absenden nach.'
-              : 'Bitte ohne Personen. Ein Programm prüft gleich, ob alles zu erkennen ist.')}
+              : 'Bitte ohne Personen und ohne Papiere. Eine KI prüft gleich, ob alles zu erkennen ist.')}
         </p>
       )}
     </div>

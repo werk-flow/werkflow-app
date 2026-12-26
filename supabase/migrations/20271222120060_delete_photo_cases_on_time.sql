@@ -47,6 +47,7 @@ create function app_private.erase_photo_case(
 returns text language plpgsql security invoker set search_path = '' as $$
 declare
   v_document_ids uuid[];
+  v_paths text[];
   v_blocker text;
 begin
   -- The Anfrage, then its photos: whoever makes work of them or links them elsewhere waits here or came first.
@@ -76,7 +77,8 @@ begin
     )
     from deleted
   )
-  select public.queue_storage_purge(p_organization_id, array_agg(deleted.storage_path)) from deleted;
+  select array_agg(deleted.storage_path) into v_paths from deleted;
+  perform public.queue_storage_purge(p_organization_id, v_paths);
   delete from public.photo_cases photo_case
   where photo_case.organization_id = p_organization_id and photo_case.id = p_case_id;
   delete from public.client_requests request
