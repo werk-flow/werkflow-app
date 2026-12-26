@@ -63,7 +63,10 @@ function PhotoState({
         )}
       </ErrorText>
       {!failed && (
-        <p role="status" className="flex min-h-5 items-center gap-2 self-start text-sm">
+        <p
+          role="status"
+          className="flex min-h-5 items-start gap-2 self-start text-sm [&>svg]:mt-0.5 [&>svg]:shrink-0"
+        >
           {photo?.state === 'uploading' && (
             <>
               <Spinner />
@@ -72,7 +75,7 @@ function PhotoState({
           )}
           {photo?.state === 'stored' && (
             <>
-              <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
+              <Check aria-hidden="true" className="size-4 text-success" />
               Dieses Foto ist da.
             </>
           )}

@@ -104,7 +104,7 @@ function RoomFor({ texts, children }: { texts: ReactNode; children: ReactNode })
 
 function PhotoSentence({ title, progress }: { title: string; progress: PhotoProgress }) {
   return (
-    <p className={cn('flex items-center gap-2', progress === 'failed' && 'text-destructive')}>
+    <p className={cn('flex items-start gap-2 [&>svg]:mt-0.5', progress === 'failed' && 'text-destructive')}>
       {progress === 'stored' && <Check aria-hidden="true" className="size-4 shrink-0 text-success" />}
       {`Das Foto „${title}“ ${PHOTO_WORDS[progress]}`}
     </p>
