@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import { join } from 'node:path';
 import { app, CONFIRMED, quiet } from '../outbox/fixtures';
-import { memoryVault } from '../session/fixtures';
+import { memoryVault, meOf, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createSessionStore } from '../session/session-store';
 import { createDeviceStore } from './device-store';
 import { memoryDatabase } from './fixtures';
@@ -82,7 +82,7 @@ beforeEach(() => {
 afterEach(() => void setSystemTime());
 
 test('a session from before or after organization choice and profile storage keeps all its facts', async () => {
-  for (const session of sessions) {
+  for (const session of [...sessions.legacy, ...sessions.current]) {
     const key = storage.keys['session-key'];
     keys.set('session-key', key);
     files.set(storage.session, await vault.encrypt(JSON.stringify(session), key));
@@ -95,21 +95,26 @@ test('a session from before or after organization choice and profile storage kee
 });
 
 test('sign-in and access confirmation write exactly the golden session records', async () => {
-  const { session, client } = app({ database, vault: phoneVault });
-  const written: unknown[] = [];
-  await session.signIn('anna@example.test', 'x');
-  for (const confirmed of [false, true]) {
-    if (confirmed) {
-      await client.checkAccess();
-      await quiet();
-    }
+  const { session, client, server } = app({ database, vault: phoneVault });
+  async function savedSession(): Promise<unknown> {
+    await quiet();
     expect([...files.keys()]).toEqual([storage.session]);
     expect(Object.fromEntries(keys)).toEqual({ 'session-key': storage.keys['session-key'] });
     const file = files.get(storage.session);
     if (!file) throw new Error('No session file was written.');
-    written.push(JSON.parse(await vault.decrypt(file, storage.keys['session-key'])));
+    return JSON.parse(await vault.decrypt(file, storage.keys['session-key']));
   }
-  expect(written).toEqual(sessions.slice(-2));
+  await session.signIn('anna@example.test', 'x');
+  const entering = await savedSession();
+  await client.checkAccess();
+  const confirmed = await savedSession();
+  server.me = (userId) => Response.json({ ...meOf(userId, OTHER_ORGANIZATION), name: null });
+  expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+  const chosen = await savedSession();
+  expect(
+    [entering, confirmed, chosen],
+    'Append a new session sample and its digest. Never edit or remove an old sample. Keep the old reader.',
+  ).toEqual(sessions.current);
 });
 
 test('an interrupted database creation leaves its unfinished key, then the next start finishes with that key', async () => {
