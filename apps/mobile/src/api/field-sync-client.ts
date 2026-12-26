@@ -130,19 +130,7 @@ export function createFieldSyncClient({
     ask(binding, binding.organizationId, asked, schema);
 
   /** Waits until the app is open and names that stay in it; null when the session of `binding` is over. */
-  async function opened(binding: Binding): Promise<number | null> {
-    while (session.isLive(binding)) {
-      const visit = session.visit();
-      if (visit !== null) return visit;
-      await new Promise<void>((resolve) => {
-        const stop = session.subscribe(() => {
-          stop();
-          resolve();
-        });
-      });
-    }
-    return null;
-  }
+  const opened = (binding: Binding): Promise<number | null> => session.opened(() => session.isLive(binding));
 
   /**
    * An answer counts only in the stay in the app that asked for it. In the background nothing is renewed
