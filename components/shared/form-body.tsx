@@ -45,6 +45,8 @@ type SingleSubmit = Submit & {
   pendingLabel?: string;
   /** What this submit confirms, when a request can replace it under the same label (`useFocusAfterPending`). */
   value?: string;
+  /** A confirmation replacing a preview must not take the second click of the same gesture. */
+  requiresSeparateClick?: boolean;
   /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
   blockedReason?: string;
   choices?: never;
@@ -194,6 +196,9 @@ function FormActions({
           type="submit"
           variant={submit.variant}
           value={submit.value}
+          onClick={(event) => {
+            if (submit.requiresSeparateClick && event.detail > 1) event.preventDefault();
+          }}
           // The footer becomes a row at sm, but form actions still stack until md.
           className={
             secondaryAction && look.size === 'form-submit' ? 'sm:order-first md:order-last' : undefined

@@ -75,6 +75,7 @@ export function ConfigurationDialog({
           onSubmit: () => void (preview ? form.handleSave() : form.handlePreview()),
           submit: {
             label: preview ? 'Änderung bestätigen' : 'Wirkung prüfen',
+            requiresSeparateClick: preview !== null,
             pending: form.isSaving || form.isLoadingPreview,
           },
           error: form.error,

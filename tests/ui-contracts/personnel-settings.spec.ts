@@ -135,7 +135,9 @@ test('an empty holder selection focuses the group and names the error until a pe
   await expect(group).toHaveAccessibleDescription('');
 });
 
-test('a phone shows the effect before its button confirms, below a long list of people', async ({ page }) => {
+test('a phone shows the effect below a long list and a double click on preview cannot confirm it', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openContractFixture(page, 'personnel-settings', { stylesheet: true });
   await show(page, {
@@ -154,7 +156,13 @@ test('a phone shows the effect before its button confirms, below a long list of 
   await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
   await answerHeldWrite(page, null);
   await expect(dialog.getByTestId('effective-access-preview')).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole('button', { name: 'Änderung bestätigen' })).toBeInViewport({ ratio: 1 });
+  const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  // The preview resolved between clicks. The docked button is still under the pointer.
+  await confirm.dispatchEvent('click', { detail: 2 });
+  expect(await inputs(page)).toHaveLength(1);
+  await confirm.press('Enter');
+  await expectHeldWrite(page, 'previewResponsibilityConfiguration', 'applyResponsibilityConfiguration');
 });
 
 test('a dismissed change is forgotten, and focus returns to its button', async ({ page }) => {
