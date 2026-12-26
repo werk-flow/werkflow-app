@@ -62,6 +62,11 @@ const HISTORY_RESET = { search: '', location: 'all', kind: 'all', person: 'all',
 /** The item views' filters at their defaults. */
 const ITEMS_RESET = { search: '', type: 'all', stock: 'all', location: 'all' } as const;
 
+/** Whether these values leave out articles: the inputs' own, or those of a read. */
+export function filtersItems(values: Record<keyof typeof ITEMS_RESET, string>): boolean {
+  return values.search !== '' || values.type !== 'all' || values.stock !== 'all' || values.location !== 'all';
+}
+
 /**
  * The tab and the filter inputs of the inventory list and its movement history. The URL
  * query owns the server page; the inputs answer at once and take the query's
@@ -119,8 +124,7 @@ export function useInventoryFilters(
       setValues((previous) => ({ ...previous, ...HISTORY_RESET }));
       navigation.navigate({ ...HISTORY_RESET, page: 1 });
     },
-    itemsFiltered:
-      values.search !== '' || values.type !== 'all' || values.stock !== 'all' || values.location !== 'all',
+    itemsFiltered: filtersItems(values),
     resetItemFilters: () => {
       setValues((previous) => ({ ...previous, ...ITEMS_RESET }));
       navigation.navigate({ ...ITEMS_RESET, page: 1 });
