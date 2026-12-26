@@ -2,11 +2,12 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { skeletonProps } from '@/components/ui/skeleton';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useCalendarDrag } from './drag-engine/drag-engine';
 
 interface ParkplatzButtonProps {
-  count: number | null;
+  count: number | 'loading' | null;
   isOpen: boolean;
   onToggle: () => void;
 }
@@ -23,7 +24,7 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
     const hydrated = useHydrated();
     const buttonRef = useRef<HTMLButtonElement>(null);
     useImperativeHandle<HTMLButtonElement | null, HTMLButtonElement | null>(ref, () => buttonRef.current);
-    const available = count !== null;
+    const available = typeof count === 'number';
     useEffect(() => {
       const element = buttonRef.current;
       if (!element || !available) return;
@@ -44,9 +45,19 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
             : 'Parkplatz'
         }
         aria-pressed={isOpen}
+        aria-busy={count === 'loading'}
         data-parkplatz-zone=""
       >
-        {count === null ? 'Parkplatz' : `${count} geparkt`}
+        {count === 'loading' ? (
+          <>
+            <span {...skeletonProps('h-4 w-2')} />
+            geparkt
+          </>
+        ) : count === null ? (
+          'Parkplatz'
+        ) : (
+          `${count} geparkt`
+        )}
       </Button>
     );
   },

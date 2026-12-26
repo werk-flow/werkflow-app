@@ -323,7 +323,8 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
             members={members}
             isAdminOrManager={isAdminOrManager}
             phone={phone}
-            parkingUnavailable={data.parkingFailed || data.parkingLoading}
+            parkingFailed={data.parkingFailed}
+            parkingLoading={data.parkingLoading}
             parkplatzButtonRef={reads.parkplatzButtonRef}
             onManualEntrySuccess={handleManualEntrySuccess}
             onSilentRefresh={handleSilentRefresh}
