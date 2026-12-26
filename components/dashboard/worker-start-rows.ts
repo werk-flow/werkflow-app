@@ -3,7 +3,7 @@ import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { ClockStateContextValue } from '@/components/clock-state-context';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { phoneHref, routeHref } from '@/lib/ui/contact-links';
-import { formatBerlinTime } from '@/lib/utils';
+import { formatBerlin } from '@/lib/utils';
 
 export type StartClock = Pick<
   ClockStateContextValue,
@@ -34,10 +34,10 @@ export function currentAssignment(clock: StartClock, day: FieldSyncToday, today:
 }
 
 export function visitTime({ startAt, endAt }: FieldSyncTodayAssignment['visits'][number]) {
-  return {
-    start: startAt ? formatBerlinTime(startAt) : null,
-    end: startAt && endAt ? formatBerlinTime(endAt) : null,
-  };
+  if (!startAt) return { start: null, end: null };
+  const style =
+    endAt && formatBerlinLocalDate(startAt) !== formatBerlinLocalDate(endAt) ? 'dayMonthTime' : 'time';
+  return { start: formatBerlin(startAt, style), end: endAt ? formatBerlin(endAt, style) : null };
 }
 
 export function workerStartRow(assignment: FieldSyncTodayAssignment) {

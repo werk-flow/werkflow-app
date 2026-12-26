@@ -4,6 +4,7 @@ import { RUNNING_CLOCK_STATE } from '@/tests/ui-contracts/clock-state-fixture';
 import {
   currentAssignment,
   currentVisitDetails,
+  visitTime,
   type StartClock,
 } from '@/components/dashboard/worker-start-rows';
 
@@ -96,4 +97,17 @@ test('a visit window must be unique and shortcuts require an address or dialable
       visits: [{ startAt: null, endAt: null }],
     }),
   ).toEqual({ window: null, route: null, call: null });
+});
+
+test('visit rows and the current summary date both ends across Berlin midnight', () => {
+  const overnight = { startAt: '2026-11-17T22:00:00Z', endAt: '2026-11-17T23:30:00Z' };
+  const multiDay = { startAt: '2026-11-16T07:00:00Z', endAt: '2026-11-18T09:30:00Z' };
+  for (const [window, start, end] of [
+    [overnight, '17.11., 23:00', '18.11., 00:30'],
+    [multiDay, '16.11., 08:00', '18.11., 10:30'],
+    [{ ...multiDay, startAt: overnight.endAt }, '00:30', '10:30'],
+  ] as const) {
+    expect(visitTime(window)).toEqual({ start, end });
+    expect(currentVisitDetails({ ...job, visits: [window] }).window).toBe(`${start}–${end}`);
+  }
 });
