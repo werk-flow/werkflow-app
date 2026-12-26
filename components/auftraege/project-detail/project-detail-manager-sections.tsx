@@ -6,12 +6,15 @@ import { ApplyWorkTemplateCard } from '@/components/arbeitsvorlagen/apply-work-t
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { InventoryLocation, InventoryPickerOption, ProjectMaterialSummary } from '@/lib/inventory/types';
-import type { JobInstructionItemWithDetails, Project } from '@/lib/jobs/types';
+import type { Job, JobInstructionItemWithDetails, Project } from '@/lib/jobs/types';
+import { resolveProjectHandoverExecutionState } from '@/lib/work-handover/project-state';
+import { isTerminalWorkExecutionState } from '@/lib/work-lifecycle/types';
 import { JobInstructionItemsCard } from '../instructions/job-instruction-items-card';
 import { ProjectQualificationSection } from './project-qualification-section';
 
 type ProjectDetailManagerSectionsProps = {
   liveProject: Project;
+  liveJobs: Job[];
   // Null: the server read failed, and the region shows the failure.
   instructionItems: JobInstructionItemWithDetails[] | null;
   materialSummary: ProjectMaterialSummary | null;
@@ -22,12 +25,18 @@ type ProjectDetailManagerSectionsProps = {
 /** The manager-only planning sections: instructions, template, qualifications, materials. */
 export function ProjectDetailManagerSections({
   liveProject,
+  liveJobs,
   instructionItems,
   materialSummary,
   inventoryItems,
   inventoryLocations,
 }: ProjectDetailManagerSectionsProps) {
   const [instructionRefreshSignal, setInstructionRefreshSignal] = useState(0);
+  const executionState = resolveProjectHandoverExecutionState(
+    liveProject.executionStateOverride,
+    liveProject.statusOverride,
+    liveJobs,
+  );
 
   return (
     <>
@@ -42,11 +51,13 @@ export function ProjectDetailManagerSections({
       ) : (
         <RegionLoadError title="Arbeitsschritte konnten nicht geladen werden" />
       )}
-      <ApplyWorkTemplateCard
-        targetType="project"
-        targetId={liveProject.id}
-        onApplied={() => setInstructionRefreshSignal((value) => value + 1)}
-      />
+      {!isTerminalWorkExecutionState(executionState) && (
+        <ApplyWorkTemplateCard
+          targetType="project"
+          targetId={liveProject.id}
+          onApplied={() => setInstructionRefreshSignal((value) => value + 1)}
+        />
+      )}
       <ProjectQualificationSection projectId={liveProject.id} />
       {materialSummary && inventoryItems && inventoryLocations ? (
         <JobMaterialsSection
