@@ -16,6 +16,7 @@ import {
   getCalendarBlockDisplaySegments,
   type CalendarWorkBlock,
 } from '@/lib/time-tracking/calendar-blocks';
+import { getNonNegativeElapsedMs } from '@/lib/time-tracking/helpers';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
@@ -37,6 +38,8 @@ export type TimeBlockSegment = {
   type: 'work' | 'break';
   startMinutes: number;
   endMinutes: number;
+  /** The elapsed milliseconds. On a day with a clock change they are not the distance on the hour axis. */
+  elapsedMs: number;
 };
 
 export type DayRowModel = {
@@ -198,6 +201,10 @@ function buildDayRow(
         type: segment.type,
         startMinutes: minutesIntoDay(new Date(segment.start), dayStart),
         endMinutes: segment.end ? minutesIntoDay(new Date(segment.end), dayStart) : end,
+        elapsedMs: getNonNegativeElapsedMs(
+          segment.start,
+          segment.end ? Date.parse(segment.end) : now.getTime(),
+        ),
       }),
     );
     items.push({ kind: 'block', key: block.id, block, segments, startMinutes: start, endMinutes: end });
