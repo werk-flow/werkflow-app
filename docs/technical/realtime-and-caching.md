@@ -142,7 +142,7 @@ A picker receives its whole list only when the list is bounded by nature, such a
 
 - `lib/data/background-reads.ts` is the closed registry: each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a public read endpoint: follow [security](security.md#read-request-authorization-reuse) first.
 - Every such GET returns a private, non-cacheable response.
-- A registered or clock read whose connection breaks before an answer repeats once after a second, unless offline or aborted (`lib/data/fetch-read.ts`).
+- A registered or clock read whose connection breaks before an answer repeats once after a second, unless offline or aborted (`lib/data/repeat-broken-read.ts`).
 
 ### Live list pages
 

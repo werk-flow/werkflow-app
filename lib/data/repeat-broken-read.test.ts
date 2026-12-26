@@ -8,7 +8,7 @@ import { readInBackground } from './background-read-client';
 
 const PAUSE_MS = 1_000;
 
-/** The two background transports: each reads through fetchRead and turns a failure into its own code. */
+/** The two background transports: each sends through repeatBrokenRead and turns a failure into its own code. */
 const transports = [
   {
     name: 'a registered background read',
@@ -24,7 +24,7 @@ const transports = [
   },
 ];
 
-const restoreFetch = preserveTestProperties(globalThis, 'fetch');
+const restoreGlobals = preserveTestProperties(globalThis, 'fetch', 'window');
 const restoreOnline = preserveTestProperties(globalThis.navigator, 'onLine');
 let requests: { url: string; init: RequestInit | undefined }[] = [];
 
@@ -61,10 +61,11 @@ beforeEach(() => {
   jest.useFakeTimers();
   requests = [];
   setOnline(true);
+  Object.defineProperty(globalThis, 'window', { value: new EventTarget(), configurable: true });
 });
 afterEach(() => {
   jest.useRealTimers();
-  restoreFetch();
+  restoreGlobals();
   restoreOnline();
 });
 
@@ -112,6 +113,18 @@ describe.each(transports)('$name', ({ read, answer, failure }) => {
     jest.runAllTimers();
     await setImmediate();
     expect(requests).toHaveLength(1);
+  });
+
+  test('still repeats when the network goes and returns in the pause', async () => {
+    network(broken, async () => Response.json(answer));
+    const result = read();
+    await soFar(result);
+    setOnline(false);
+    window.dispatchEvent(new Event('offline'));
+    expect(await soFar(result)).toBe('waiting');
+    setOnline(true);
+    jest.advanceTimersByTime(PAUSE_MS);
+    expect(await soFar(result)).toMatchObject(answer);
   });
 
   test('never repeats a read its caller aborted', async () => {

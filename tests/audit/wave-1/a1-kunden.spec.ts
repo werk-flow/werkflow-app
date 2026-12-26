@@ -234,7 +234,8 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
       async (route) => {
         intercepted.resolve();
         await release.promise;
-        await route.abort();
+        // An answer of the server is final; a broken connection would be asked for once more.
+        await route.fulfill({ status: 500 });
         failed.resolve();
       },
       { times: 1 },
@@ -264,7 +265,7 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
 
     // On remount each draft still knows its own customer, even if neither lookup answers.
     await adminPage.route(options, (route) => route.abort());
-    // A read whose connection breaks is sent once more by itself (lib/data/fetch-read.ts), so both break.
+    // A read whose connection breaks is sent once more by itself (lib/data/repeat-broken-read.ts), so both break.
     await adminPage.route('**/api/background-read?kind=client-relations*', (route) => route.abort(), {
       times: 2,
     });

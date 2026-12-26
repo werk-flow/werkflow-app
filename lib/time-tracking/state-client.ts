@@ -1,6 +1,7 @@
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { z } from '@/lib/zod';
-import { fetchRead } from '@/lib/data/fetch-read';
+import { readCauseHeaders } from '@/lib/realtime/read-cause';
+import { repeatBrokenRead } from '@/lib/data/repeat-broken-read';
 import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import type {
@@ -93,8 +94,16 @@ async function readState<Result extends ActionResult>(
   signal?: AbortSignal,
 ): Promise<Result | ActionFailure> {
   try {
-    const query = new URLSearchParams({ organizationId, kind });
-    const response = await fetchRead(`/api/time-tracking-state?${query}`, signal);
+    const response = await repeatBrokenRead(
+      () =>
+        fetch(`/api/time-tracking-state?${new URLSearchParams({ organizationId, kind })}`, {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          headers: readCauseHeaders(signal),
+          signal: signal ?? null,
+        }),
+      signal,
+    );
     const parsed = schema.safeParse(await response.json());
     if (!parsed.success || (!response.ok && parsed.data.success))
       return { success: false, error: 'time_state_read_failed' };
