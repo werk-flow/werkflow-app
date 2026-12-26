@@ -347,15 +347,20 @@ describe('A split of live-recorded work beside a break', () => {
 
 const berlin = (hours: number) => Date.parse('2026-07-14T22:00:00Z') + hours * 3_600_000;
 const [SECOND, MINUTE] = [1 / 3600, 1 / 60];
-const splitOf = (time: RecordedTime, source: string, [from, middle, until]: [number, number, number]) =>
+const splitOf = (
+  time: RecordedTime,
+  source: string,
+  [from, middle, until]: [number, number, number],
+  activity: Parameters<typeof boundary>[2] = {},
+) =>
   candidateFor(time, {
     kind: 'split',
     source,
     proposed: [
-      boundary('clock_in', berlin(from)),
-      boundary('clock_out', berlin(middle)),
-      boundary('clock_in', berlin(middle)),
-      boundary('clock_out', berlin(until)),
+      boundary('clock_in', berlin(from), activity),
+      boundary('clock_out', berlin(middle), activity),
+      boundary('clock_in', berlin(middle), activity),
+      boundary('clock_out', berlin(until), activity),
     ],
   });
 /** What the timeline check answers for a correction that the submission builds. */
@@ -446,16 +451,16 @@ test('split work with an end of its own and an added break leave each other whol
   expect(breakFrom(14 + MINUTE)).toEqual([null, null, null]);
 });
 
-test('an added break before the split time resumes the job that the split leaves there, or is refused', () => {
+test('work on a job takes a split and an added break that resumes the job before the split time or at it', () => {
   const day = liveShift('day', berlin(8), [
-    { kind: 'work', until: berlin(12) },
+    { kind: 'work', until: berlin(12), jobId: 'job' },
     { kind: 'break', until: berlin(12.5) },
-    { kind: 'work', until: berlin(16) },
+    { kind: 'work', until: berlin(16), jobId: 'job' },
   ]);
-  const split = splitOf(day, 'day-0', [8, 10, 12]);
-  const conflict = 'correction_timeline_conflict';
-  expect(withAddedBreak(day, split, [9, 9.5], { jobId: 'job' })).toEqual([conflict, conflict, conflict]);
-  expect(withAddedBreak(day, split, [9, 9.5])).toEqual([null, null, null]);
+  const onTheJob = { jobId: 'job', activityKind: 'work' } as const;
+  const split = splitOf(day, 'day-0', [8, 10, 12], onTheJob);
+  expect(withAddedBreak(day, split, [9, 9.5], onTheJob)).toEqual([null, null, null]);
+  expect(withAddedBreak(day, split, [9.5, 10], onTheJob)).toEqual([null, null, null]);
 });
 
 test('a break moved before the split time is refused on one job too, or the second half would take the afternoon', () => {

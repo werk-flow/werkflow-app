@@ -39,7 +39,7 @@ import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 const ORGANIZATION = 'org';
 
 /** One activity of a shift and the instant it runs until; null while it runs. */
-export type Piece = { kind: 'work' | 'break'; until: number | null };
+export type Piece = { kind: 'work' | 'break'; until: number | null; jobId?: string };
 
 export type RecordedTime = {
   entries: TimeEntry[];
@@ -51,9 +51,9 @@ export type RecordedTime = {
 
 const segmentsOf = (id: string, start: number, pieces: readonly Piece[]): TimeSegmentFact[] => {
   let from = start;
-  return pieces.map(({ kind, until }, index) => {
+  return pieces.map(({ kind, until, jobId }, index) => {
     const segment: TimeSegmentFact = {
-      ...createActivitySelection(kind),
+      ...createActivitySelection(kind, jobId),
       id: `${id}-${index}`,
       sessionId: id,
       organizationId: ORGANIZATION,

@@ -332,8 +332,7 @@ function stopsRunningActivity(
 /**
  * Whether a split loses its activity or a piece that a job counts: it stands between its own opening and the
  * next boundary, with room on both sides (`canSplitAt`). A switch inside a correction is a split when that
- * correction adds its clock-out, or when a break ends the corrected time. An added break takes no piece
- * when the job of the split goes on after it.
+ * correction adds its clock-out, or when a break ends the corrected time.
  */
 function breaksSplit(input: {
   entries: readonly TimeEntry[];
@@ -364,7 +363,6 @@ function breaksSplit(input: {
     const addsIt = known.length > 0 && !known.includes(correctionFactIdOf(close) ?? '');
     const keepsPieces =
       isOwn(opening) &&
-      previous.jobId === close.jobId &&
       canSplitAt(new Date(previous.timestamp), new Date(close.timestamp), new Date(next.timestamp));
     return (
       !keepsPieces &&
