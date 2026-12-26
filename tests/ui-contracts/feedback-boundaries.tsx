@@ -14,6 +14,11 @@ import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
+import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
+import {
+  OwnQualificationRows,
+  OwnQualificationRowsSkeleton,
+} from '@/components/mitarbeiter/own-qualification-rows';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
 import { EquipmentDetailContent } from '@/components/service/equipment-detail-content';
@@ -24,6 +29,7 @@ import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { OpeningDateCorrections } from '@/components/zeiterfassung/time-account-opening-corrections';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
 import { AdjustmentRequestForms } from '@/components/zeiterfassung/time-account-settings-forms';
+import { EmployeeTimePolicyAssignmentCard } from '@/components/zeiterfassung/time-account-settings-sections';
 import { TimeCorrectionRequests } from '@/components/zeiterfassung/time-correction-requests';
 import { CorrectionTimelineFields } from '@/components/zeiterfassung/time-correction-dialog-timeline';
 import { useCorrectionTimeline } from '@/components/zeiterfassung/time-correction-dialog-timeline-state';
@@ -33,8 +39,10 @@ import {
   type RequestStatusFilter,
 } from '@/lib/requests/list-page';
 import type { ClientRequest } from '@/lib/requests/types';
+import type { OwnQualificationProfile } from '@/lib/qualifications/types';
 import type { ServiceCaseDetail } from '@/lib/service-cases/types';
 import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
+import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import type { StandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { clientRelationContractId } from './client-relation-boundaries';
@@ -57,12 +65,16 @@ const FEEDBACK_FIXTURES = [
   'request-list',
   'client-relations',
   'team-qualifications',
+  'own-qualifications',
+  'own-qualifications-unlinked',
+  'own-qualifications-columns',
   'service-evidence-link',
   'on-call-dialogs',
   'equipment-actions',
   'time-account-opening',
   'time-account-bulk-opening',
   'time-account-adjustment',
+  'time-account-individual-rule',
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
@@ -152,6 +164,25 @@ function TimeAccountAdjustmentHost(): React.JSX.Element {
   const accounts = useRouteProps(readTimeAccounts);
   return <AdjustmentRequestForms accounts={accounts} canOpenAccounts today="2026-11-02" />;
 }
+
+/** The organization's rule and one exception, so each person's row has a single rule button. */
+const ONE_EXCEPTION_RULE: TimeAccountSettingsData = {
+  policies: [
+    { id: 'contract-rule', name: 'Organisationsregel', isDefault: true, version: 1, versions: [] },
+    { id: 'contract-exception', name: 'Teilzeit', isDefault: false, version: 1, versions: [] },
+  ],
+  employeeCount: 1,
+  openAccountCount: 1,
+  payrollMapping: null,
+  payrollCodes: {},
+  suggestedStartDate: '2026-09-01',
+  missingAccounts: [],
+  employees: [
+    { employeeRecordId: 'contract-worker-record', employeeName: 'Kevin Kontrakt', assignedPolicyId: null },
+  ],
+  accounts: [],
+  pendingAdjustments: [],
+};
 
 const readOpeningSettings = () => ({
   missingAccounts: structuredClone(window.uiContractMissingAccounts),
@@ -373,6 +404,34 @@ function TeamQualificationHost(): React.JSX.Element {
   );
 }
 
+/** The boundary's one certificate under names longer than a phone is wide, one without a place to break. */
+function longOwnQualifications(): OwnQualificationProfile {
+  const { employees, capabilities, employeeCapabilities } = readQualifications();
+  const [employee] = employees;
+  const [definition] = capabilities;
+  const [record] = employeeCapabilities;
+  if (!employee || !definition || !record) throw new Error('The qualification boundary is empty.');
+  return {
+    employee,
+    teamNames: ['Kundendienst, Wartung und Notdienst für Großanlagen im Landkreis und in der Region'],
+    capabilities: [
+      'Sachkunde für die Prüfung von Rückflussverhinderern und Systemtrennern in Trinkwasseranlagen',
+      'Trinkwassererwärmungsanlagenwartungsbefähigungsnachweis',
+    ].map((name) => ({
+      definition: { ...definition, name },
+      record: { ...record, id: name, validUntil: '2040-12-31' },
+    })),
+  };
+}
+
+function OwnQualificationHost({ profile }: { profile: OwnQualificationProfile | null }): React.JSX.Element {
+  return (
+    <RealtimeProvider>
+      <OwnQualificationOverview profile={profile} />
+    </RealtimeProvider>
+  );
+}
+
 /** The service-case detail around the evidence link: its live read is the boundary state. */
 function ServiceEvidenceHost(): React.JSX.Element {
   const [evidence, setEvidence] = useState<ServiceCaseDetail['evidence']>([]);
@@ -470,6 +529,24 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <ClientRelationsHost />;
     case 'team-qualifications':
       return <TeamQualificationHost />;
+    case 'own-qualifications':
+      return <OwnQualificationHost profile={longOwnQualifications()} />;
+    case 'own-qualifications-unlinked':
+      return <OwnQualificationHost profile={null} />;
+    case 'own-qualifications-columns':
+      // The table while loading, with a valid entry and with one whose validity has not begun.
+      return (
+        <>
+          <OwnQualificationRowsSkeleton />
+          {['2026-06-01', '2025-12-31'].map((today) => (
+            <OwnQualificationRows
+              key={today}
+              capabilities={longOwnQualifications().capabilities}
+              today={today}
+            />
+          ))}
+        </>
+      );
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
     case 'on-call-dialogs':
@@ -491,6 +568,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <TimeAccountBulkOpeningHost />;
     case 'time-account-adjustment':
       return <TimeAccountAdjustmentHost />;
+    case 'time-account-individual-rule':
+      return <EmployeeTimePolicyAssignmentCard settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
     case 'correction-timeline':
       return <CorrectionTimelineHost />;
     case 'work-artifact-report':

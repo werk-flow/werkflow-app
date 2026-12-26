@@ -17,40 +17,86 @@ if (!number || !/^\d+$/.test(number))
 const read = (...args: string[]): unknown =>
   JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 
-const pull = z
+const { pullRequest: pull } = z
   .object({
-    id: z.string(),
-    state: z.string(),
-    isDraft: z.boolean(),
-    headRefOid: z.string(),
-    changedFiles: z.number(),
+    data: z.object({
+      repository: z.object({
+        pullRequest: z.object({
+          id: z.string(),
+          state: z.string(),
+          isDraft: z.boolean(),
+          headRefOid: z.string(),
+          changedFiles: z.number(),
+          mergeQueueEntry: z.object({ position: z.number() }).nullable(),
+        }),
+      }),
+    }),
   })
   .parse(
-    read('pr', 'view', number, '--repo', REPOSITORY, '--json', 'id,state,isDraft,headRefOid,changedFiles'),
-  );
+    read(
+      'api',
+      'graphql',
+      '-f',
+      `query=query($number: Int!) {
+        repository(owner: "werk-flow", name: "werkflow-app") {
+          pullRequest(number: $number) {
+            id state isDraft headRefOid changedFiles mergeQueueEntry { position }
+          }
+        }
+      }`,
+      '-F',
+      `number=${number}`,
+    ),
+  ).data.repository;
 const files = z
   .array(z.array(z.object({ filename: z.string(), previous_filename: z.string().optional() })))
   .parse(read('api', '--paginate', '--slurp', `repos/${REPOSITORY}/pulls/${number}/files?per_page=100`))
   .flat();
 const stylesheet = readFileSync(resolve(repositoryRoot, 'app/globals.css'), 'utf8');
-const refusal = jumpRefusal({ ...pull, files }, await tailwindScan(stylesheet, repositoryRoot));
+const queuePosition = pull.mergeQueueEntry?.position;
+const refusal = jumpRefusal(
+  { ...pull, files, queuePosition },
+  await tailwindScan(stylesheet, repositoryRoot),
+);
 if (refusal !== undefined) throw new Error(`#${number} cannot jump the queue: ${refusal}`);
+// GitHub refuses to enqueue a pull request that already stands in the queue, so it leaves first.
+if (queuePosition !== undefined)
+  execFileSync(
+    'gh',
+    [
+      'api',
+      'graphql',
+      '-f',
+      'query=mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } }',
+      '-f',
+      `id=${pull.id}`,
+    ],
+    { stdio: 'inherit' },
+  );
 // The head is pinned, so a push after the read above is refused.
-execFileSync(
-  'gh',
-  [
-    'api',
-    'graphql',
-    '-f',
-    `query=mutation($id: ID!, $head: GitObjectID!) {
+try {
+  execFileSync(
+    'gh',
+    [
+      'api',
+      'graphql',
+      '-f',
+      `query=mutation($id: ID!, $head: GitObjectID!) {
       enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head, jump: true }) {
         mergeQueueEntry { position state }
       }
     }`,
-    '-f',
-    `id=${pull.id}`,
-    '-f',
-    `head=${pull.headRefOid}`,
-  ],
-  { stdio: 'inherit' },
-);
+      '-f',
+      `id=${pull.id}`,
+      '-f',
+      `head=${pull.headRefOid}`,
+    ],
+    { stdio: 'inherit' },
+  );
+} catch (cause) {
+  if (queuePosition === undefined) throw cause;
+  throw new Error(
+    `#${number} left the queue and did not get back in. Clear GitHub's reason above, then run this again.`,
+    { cause },
+  );
+}

@@ -105,6 +105,7 @@ test('a directory replacing a tracked test is omitted from source reads and comm
   expect(changedCheckPlan([removed, kept], isFile, sources)).toEqual({
     formatted: [kept],
     linted: [kept],
+    auditsDependencies: false,
     unitTests: [`./${kept}`],
   });
 });
@@ -131,15 +132,28 @@ test('a changed offer component selects the EmptyState copy test that scans its 
     () => false,
     sources,
   );
-  expect(deleted).toEqual({ formatted: [], linted: [], unitTests: [`./${cacheTest}`, `./${copyTest}`] });
+  expect(deleted).toEqual({
+    formatted: [],
+    linted: [],
+    auditsDependencies: false,
+    unitTests: [`./${cacheTest}`, `./${copyTest}`],
+  });
 });
 
 test('a change without sources runs no unit test', () => {
   expect(changedCheckPlan(['docs/README.md'], () => true)).toEqual({
     formatted: [],
     linted: [],
+    auditsDependencies: false,
     unitTests: [],
   });
+});
+
+test('a change to the dependency inputs audits them, also a file no formatter reads', () => {
+  const audits = (file: string): boolean => changedCheckPlan([file], () => true).auditsDependencies;
+  for (const file of ['package.json', 'bun.lock', 'bunfig.toml', '.npmrc'])
+    expect(audits(file), file).toBe(true);
+  expect(audits('app/layout.tsx')).toBe(false);
 });
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
