@@ -106,6 +106,7 @@ export function IncomingContent({ page, query }: { page: IncomingPage | null; qu
   useRealtimeRouterRefresh({
     tables: [
       'open_item_signals',
+      'documents',
       'inventory_suppliers',
       'organization_members',
       'employee_records',

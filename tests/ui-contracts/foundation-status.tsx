@@ -25,6 +25,7 @@ import { ARTICLE_PRICE_STATE_LABELS } from '@/lib/inventory/article-terms-format
 import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
 import { INVENTORY_STOCK_STATUS_LABELS, JOB_MATERIAL_STATUS_LABELS } from '@/lib/inventory/types';
 import { INVOICE_STATUS_LABELS } from '@/lib/invoices/types';
+import { incomingLabels } from '@/lib/incoming-invoices/list';
 import { OFFER_STATUS_LABELS } from '@/lib/offers/types';
 import {
   ACCESS_STATE_LABELS,
@@ -141,6 +142,15 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
       submitted: INVOICE_STATUS_LABELS.zur_freigabe,
       ausgestellt: INVOICE_STATUS_LABELS.ausgestellt,
       storniert: INVOICE_STATUS_LABELS.storniert,
+    },
+  },
+  incomingInvoice: {
+    title: 'Eingangsrechnung',
+    words: {
+      to_check: incomingLabels.to_check,
+      approved: incomingLabels.approved,
+      disputed: incomingLabels.disputed,
+      rejected: incomingLabels.rejected,
     },
   },
   invoiceSource: { title: 'Quelle einer Rechnungszeile', words: { archived: 'Archiviert' } },
