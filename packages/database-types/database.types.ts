@@ -25086,6 +25086,14 @@ export type Database = {
         Args: { p_invoice_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_known_supplier_invoices: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_ids: string[];
+        };
+        Returns: Json;
+      };
       get_offer: {
         Args: { p_offer_id: string; p_organization_id: string };
         Returns: Json;
@@ -27226,6 +27234,7 @@ export type Database = {
           p_organization_id: string;
           p_reading?: Json;
           p_storage_path: string;
+          p_upload?: Json;
           p_value_source?: string;
           p_values?: Json;
         };
