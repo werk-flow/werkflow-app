@@ -65,6 +65,22 @@ test('a second try after a failed answer succeeds', async () => {
   }
 });
 
+test('a person in two organizations changes between them, and not without signal', async () => {
+  const [first, second] = ['10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002'];
+  await network(true);
+  const { session, client } = await phoneOf('zweibetriebe');
+  expect(session.me()?.memberships.map(({ organizationId }) => organizationId)).toEqual([first, second]);
+  expect(session.binding()?.organizationId).toBe(first);
+  await network(false);
+  expect(await client.chooseOrganization(second)).toBe('offline');
+  expect(session.binding()?.organizationId).toBe(first);
+  await network(true);
+  expect(await client.chooseOrganization(second)).toBe('chosen');
+  await client.checkAccess();
+  expect(session.binding()?.organizationId).toBe(second);
+  expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+});
+
 test('a wrong password and a sign-in without network stay signed out', async () => {
   const { session, result } = await phoneOf('offline');
   expect(result).toBe('offline');
