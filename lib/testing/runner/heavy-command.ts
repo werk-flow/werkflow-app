@@ -2,12 +2,13 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { plainName } from '../../security/launched-command';
 import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from '../../security/shell-words';
 
 /**
  * The rule of the heavy command guard (.claude/hooks/refuse-heavy-commands.ts):
- * a whole-repository type check, a type-aware lint and a Next build each
- * take gigabytes, so they run inside a machine-wide heavy slot
+ * a whole-repository type check, a type-aware lint, a Next build and a local
+ * speech-to-text model each take gigabytes, so they run inside a machine-wide heavy slot
  * (lib/testing/runner/heavy-slot.ts), on Boat, or, for a lint of a few files,
  * where the machine has room beside a heavy command. Run directly, several overlap
  * and stall the shared PC. The guard refuses the direct form and names the
@@ -58,6 +59,7 @@ const LAUNCHERS = new Set([
   'command',
   'time',
   'xargs',
+  'wsl',
 ]);
 /** Launcher flags that take the next word as their value. */
 const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -68,6 +70,7 @@ const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
   npx: new Set(['-p', '--package']),
   bunx: new Set(['-p', '--package']),
   node: new Set(['-r', '--require', '--import']),
+  wsl: new Set(['-d', '--distribution', '-u', '--user', '--cd']),
   xargs: new Set([
     '-I',
     '-J',
@@ -90,8 +93,8 @@ const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 /** tsc flags that print and exit without building the program. */
 const TSC_INFO = new Set(['-v', '--version', '-h', '--help', '--all', '--init', '--showConfig']);
 
-/** A program a simple command starts, or the script of a nested `sh -c`, which keeps its own folder. */
-type Started = { name: string; args: string[] } | { script: string };
+/** A program a simple command starts, or the script of a nested shell (`sh -c`, `sh file`), which keeps its own folder. */
+type Started = { name: string; args: string[] } | { script: string } | { scriptFile: string };
 
 /** The programs a simple command starts, through launchers, and the scripts of nested shells. */
 function startedPrograms(words: ShellWord[]): Started[] {
@@ -100,10 +103,14 @@ function startedPrograms(words: ShellWord[]): Started[] {
   let name = call.name;
   let args = call.args.map((arg) => arg.text);
   for (;;) {
+    // A Windows session starts its Linux commands through `wsl.exe`.
+    if (plainName(name) === 'wsl') name = 'wsl';
     if (SHELLS.has(name)) {
       const flag = args.findIndex((arg) => SCRIPT_FLAG.test(arg));
       const script = flag === -1 ? undefined : args[flag + 1];
-      return script ? [{ script }] : [];
+      if (script) return [{ script }];
+      const scriptFile = flag === -1 ? args.find((arg) => !arg.startsWith('-')) : undefined;
+      return scriptFile ? [{ scriptFile }] : [];
     }
     // `bun run tsc` and `bun x tsc` start the binary. `bun run typecheck` starts a package
     // script, whose wrapper takes the slot itself, so its name passes as a program.
@@ -126,6 +133,8 @@ function startedPrograms(words: ShellWord[]): Started[] {
     }
     const head = args[index];
     if (!head) return [{ name, args: [] }];
+    // `wsl "cd x && y"` hands its one word to a shell as a line.
+    if (name === 'wsl' && /\s/.test(head)) return [{ script: head }];
     name = basename(head).replace(/\.[cm]?js$/, '');
     args = args.slice(index + 1);
   }
@@ -280,6 +289,48 @@ const DELIBERATE =
  */
 export type StartedProgram = { name: string; args: string[]; folder: string; assignments: readonly string[] };
 
+/** The largest script the guard reads; an agent's own script is a few KiB. */
+const READABLE_SCRIPT_BYTES = 256 * 1024;
+
+/** The text of a script a command names, or undefined when it is no readable file of a script's size. */
+function scriptText(path: string, folder: string): string | undefined {
+  try {
+    const file = resolve(folder, expandHome(path));
+    const found = statSync(file);
+    return found.isFile() && found.size <= READABLE_SCRIPT_BYTES ? readFileSync(file, 'utf8') : undefined;
+  } catch {
+    // -- A script that is missing or unreadable passes, as the threat model of heavyCommandRefusal states.
+    return undefined;
+  }
+}
+
+const PYTHON = /^python(?:\d+(?:\.\d+)?)?$/;
+/** Python flags that take the next word as their value. */
+const PYTHON_VALUE_FLAGS = new Set(['-W', '-X']);
+/** Command-line programs that run a Whisper model on this machine. */
+const SPEECH_PROGRAMS = new Set(['whisper', 'whisper-ctranslate2', 'whisper-cli', 'whisperx']);
+const SPEECH_IMPORT = /(?:^|[\n;])\s*(?:import|from)\s+(?:faster_whisper|whisper|whisperx)\b/;
+
+/**
+ * Whether a program runs a speech-to-text model on this machine: a Whisper command, or Python with a
+ * module, code or script file that loads one. On 2026-12-26 two such scripts, 2.2 GB and up to 9
+ * threads each, ran on the PC beside a type check in its heavy slot, and the machine stalled for half
+ * an hour (werk-flow/werkflow-app#1644).
+ */
+function runsSpeechModel({ name, args, folder }: StartedProgram): boolean {
+  if (SPEECH_PROGRAMS.has(name)) return !args.some((arg) => arg === '--help' || arg === '-h');
+  if (!PYTHON.test(name)) return false;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? '';
+    const value = args[index + 1] ?? '';
+    if (arg === '-m') return SPEECH_PROGRAMS.has(value);
+    if (arg === '-c') return SPEECH_IMPORT.test(value);
+    if (PYTHON_VALUE_FLAGS.has(arg)) index++;
+    else if (!arg.startsWith('-')) return SPEECH_IMPORT.test(scriptText(arg, folder) ?? '');
+  }
+  return false;
+}
+
 /** The refusal of one started program, or undefined when it is light or sanctioned. */
 function programRefusal(started: StartedProgram): string | undefined {
   const cwd = started.folder;
@@ -314,27 +365,57 @@ function programRefusal(started: StartedProgram): string | undefined {
       `Refused: \`${shown}\` runs a Next production build ${SLOT}, and its output is not the recorded build the test server serves.`,
       'Run `bun run test:server` to build and serve, or `bun run build` to build alone; both take a heavy slot.',
     ].join(' ');
+  if (runsSpeechModel(started))
+    return [
+      `Refused: \`${shown}\` runs a speech-to-text model ${SLOT}. One takes over 2 GB and most cores for minutes.`,
+      'Run it on the VM, not on the PC or the Mac, whose one heavy slot it would hold against every check, and one recording at a time:',
+      '`bun ~/code/werkflow-app/scripts/heavy.ts -- <command>` waits for a slot from any folder.',
+    ].join(' ');
   return undefined;
 }
 
 /**
  * The refusal of a shell command, started in `cwd`, that runs a whole-repository
- * `tsc`, a type-aware eslint in a checkout, or `next build` directly, through any launcher, env prefix, chain or `sh -c`
- * script; or undefined. A `cd` moves the folder for the commands after it;
+ * `tsc`, a type-aware eslint in a checkout, `next build` or a speech-to-text model directly, through any launcher,
+ * env prefix, chain, `sh -c` script or shell script file; or undefined. A `cd` moves the folder for the commands after it;
  * with a subshell, every folder the shell may be in counts.
  * Package scripts and `bun scripts/heavy.ts` take a heavy slot and pass.
  *
  * Threat model: the guard stops habit, an agent typing the heavy command it
- * knows. Deliberate evasion (an alias, a script file, an interpreter) is a rule
- * violation it does not claim to catch, and a command it cannot read passes.
+ * knows. Deliberate evasion (an alias, an executable script, another interpreter)
+ * is a rule violation it does not claim to catch, and a command it cannot read
+ * passes, as does one sent to another machine through `ssh`.
  */
 export function heavyCommandRefusal(command: string, cwd: string): string | undefined {
   return startedProgramRefusal(command, cwd, programRefusal);
 }
 
+/** Runs a program with `input` on its stdin. */
+type RunWithInput = (
+  command: string,
+  args: readonly string[],
+  input: string,
+) => { readonly status: number | null; readonly stderr: string };
+
+/** Under the hook's own timeout in .claude/settings.json (20 s), so a WSL that does not answer lets the call pass. */
+const WSL_ANSWER_MILLISECONDS = 15_000;
+const runWithInput: RunWithInput = (command, args, input) =>
+  spawnSync(command, args, { input, encoding: 'utf8', timeout: WSL_ANSWER_MILLISECONDS });
+
+/**
+ * The refusal of a hook call from a Claude session on Windows, judged inside WSL by the hook of the
+ * checkout there. Such a session starts its work through `wsl.exe`, and only WSL can read the
+ * Linux paths its commands name. A WSL that gives no refusal passes the call.
+ */
+export function refusalInWsl(call: string, run: RunWithInput = runWithInput): string | undefined {
+  const hook = '"$HOME/code/werkflow-app/.claude/hooks/refuse-heavy-commands.ts"';
+  const judged = run('wsl.exe', ['-e', 'bash', '-c', `PATH="$HOME/.bun/bin:$PATH" exec bun ${hook}`], call);
+  return judged.status === 2 ? judged.stderr.trim() : undefined;
+}
+
 /**
  * The first refusal `judge` gives a program the shell command starts from `cwd`:
- * through any launcher, env prefix, chain or `sh -c` script, and from every
+ * through any launcher, env prefix, chain, `sh -c` script or shell script file, and from every
  * folder a `cd` may have reached. The walk of the heavy command guard, shared
  * with the second-stack guard (second-stack.ts). `inherited` are the
  * assignments of the shells around a nested script.
@@ -376,9 +457,11 @@ export function startedProgramRefusal(
       for (const folder of folders) {
         let reason: string | undefined;
         // A nested shell's script starts from this folder, and its own cd stays inside it.
-        if (!('script' in started)) reason = judge({ ...started, folder, assignments });
-        else if (depth < 4)
-          reason = startedProgramRefusal(started.script, folder, judge, assignments, depth + 1);
+        if ('name' in started) reason = judge({ ...started, folder, assignments });
+        else if (depth < 4) {
+          const script = 'script' in started ? started.script : scriptText(started.scriptFile, folder);
+          if (script) reason = startedProgramRefusal(script, folder, judge, assignments, depth + 1);
+        }
         if (reason) return reason;
       }
   }

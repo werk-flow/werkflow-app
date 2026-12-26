@@ -4,8 +4,8 @@
 // check:changed scans **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { ESLint } from 'eslint';
 import { z } from 'zod';
 import {
@@ -14,6 +14,7 @@ import {
   lintedFileCount,
   lintLanes,
   lintRuns,
+  refusalInWsl,
   WHOLE_LINT_PARTS,
   withHeavyNodeHeap,
 } from './heavy-command';
@@ -164,6 +165,68 @@ test('targeted type checks, information flags and mentions as data pass', () => 
     "cat > note.md <<'EOF'\ntsc --noEmit\nnext build\nEOF",
   ].filter((command) => refusal(command) !== undefined);
   expect(refused).toEqual([]);
+});
+
+// werk-flow/werkflow-app#1644: a session on Windows ran two of these beside a type check, and the PC
+// stalled for half an hour. The commands are the ones it sent.
+test('a speech-to-text model is refused outside a heavy slot, also through wsl.exe and a shell script file', () => {
+  const folder = temporaryDirectory('werkflow-speech-');
+  mkdirSync(join(folder, 'setup'));
+  writeFileSync(
+    join(folder, 'setup/tr.py'),
+    'import sys,time\nfrom faster_whisper import WhisperModel, BatchedInferencePipeline\n',
+  );
+  writeFileSync(join(folder, 'setup/cut.py'), 'import wave\n# faster_whisper reads the cut file\n');
+  const start = 'nice -n 12 venv/bin/python -I setup/tr.py dl/a.wav transcript 2>&1 | tail -5; wc transcript.txt';
+  writeFileSync(join(folder, 'job.sh'), `cd ${folder}\nHF_HUB_OFFLINE=1 ${start}\n`);
+  const passed = [
+    `cd ${folder} && ${start}`,
+    `MSYS_NO_PATHCONV=1 wsl.exe bash -lc 'cd ${folder} && ${start}'`,
+    `wsl.exe bash -l ${folder}/job.sh`,
+    `wsl -d Ubuntu -e bash ${folder}/job.sh`,
+    `wsl.exe "cd ${folder} && ${start}"`,
+    `bash ${folder}/job.sh`,
+    `python3 ${folder}/setup/tr.py a.wav`,
+    'python3 -c "import whisper; whisper.load_model(\'small\')"',
+    'python3 -m whisper a.wav',
+    'whisper-ctranslate2 a.wav --model small',
+  ].filter((command) => !refusal(command)?.includes('scripts/heavy.ts -- <command>'));
+  expect(passed).toEqual([]);
+  const refused = [
+    `cd ${folder} && bun ~/code/werkflow-app/scripts/heavy.ts -- ${start}`,
+    `python3 -I ${folder}/setup/cut.py`,
+    `python3 ${folder}/setup/missing.py`,
+    `bash ${folder}/missing.sh`,
+    'python3 -m venv venv',
+    'whisper --help',
+    'grep -rn faster_whisper setup/tr.py',
+  ].filter((command) => refusal(command) !== undefined);
+  expect(refused).toEqual([]);
+});
+
+test('a type check sent through wsl.exe or a shell script file is refused like a direct one', () => {
+  const script = join(temporaryDirectory('werkflow-heavy-script-'), 'check.sh');
+  writeFileSync(script, `cd ${repositoryRoot}\nbunx tsc --noEmit\n`);
+  const passed = [
+    `wsl.exe bash -lc 'cd ${repositoryRoot} && bunx tsc --noEmit'`,
+    `wsl.exe -e bash -l ${script}`,
+    `bash ${script}`,
+  ].filter((command) => !refusal(command)?.includes('bun run typecheck'));
+  expect(passed).toEqual([]);
+});
+
+test('on Windows the hook in WSL judges the call, and only its refusal counts', () => {
+  const asked: { command: string; input: string }[] = [];
+  const answer = (status: number | null, stderr: string) =>
+    refusalInWsl('{"tool_name":"Bash"}', (command, _args, input) => {
+      asked.push({ command, input });
+      return { status, stderr };
+    });
+  expect(answer(2, 'Refused: a reason\n')).toBe('Refused: a reason');
+  expect(answer(0, '')).toBeUndefined();
+  expect(answer(127, 'bun: not found')).toBeUndefined();
+  expect(answer(null, '')).toBeUndefined();
+  expect(asked[0]).toEqual({ command: 'wsl.exe', input: '{"tool_name":"Bash"}' });
 });
 
 test('outside a WerkFlow checkout a plain tsc and eslint pass', () => {
