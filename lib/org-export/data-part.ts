@@ -2,6 +2,7 @@ import 'server-only';
 
 import { ORGANIZATION_DOCUMENTS } from '@/lib/ai/memory/note';
 import { buildCsv } from '@/lib/format/csv-zip';
+import { clearFalseUploaders } from '@/lib/photo-cases/customer-document';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
 import { mapInWindows, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
@@ -266,6 +267,7 @@ export async function buildDataPartFiles(
     () => false,
   );
   const rowsByTable = new Map(read.map(({ table, rows }) => [table, rows]));
+  clearFalseUploaders(rowsByTable.get('documents') ?? [], rowsByTable.get('document_versions') ?? []);
 
   const files: Record<string, Uint8Array> = {};
   const dictionary: (readonly string[])[] = [];

@@ -189,6 +189,8 @@ const GENERATED_FILE_WRITERS: Record<string, string> = {
     "A sent offer revision's PDF, rendered from the caller organization's draft and company profile after the manager check, exactly as its preview.",
   'lib/org-export/build.ts':
     "The organization export's ZIP parts, packed from the Admin's own organization's rows and stored originals.",
+  'lib/photo-cases/photo-upload.ts':
+    "A customer's photo as cleanJpeg rebuilds it: the phone put it to a signed staging key, and only a whole JPEG without metadata is written, under the key of the token's own case, where none is.",
   'lib/service-reports/report-file.ts':
     'The Servicebericht PDF that renderServiceReport renders from the customer-safe facts of a completed visit after the manager check.',
   'lib/time-accounts/actions.ts':

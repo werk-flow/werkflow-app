@@ -337,7 +337,7 @@ function DocumentDetailsHistory({ details, isLoading }: DocumentDetailsHistoryPr
       ) : details?.auditEvents.length ? (
         <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-md border p-2">
           {details.auditEvents.map((event) => {
-            const actorLabel = getAuditActorLabel(event.actor);
+            const actorLabel = getAuditActorLabel(event);
             return (
               <div key={event.id} className="text-sm">
                 <p className="font-medium">{getAuditEventLabel(event.eventType)}</p>

@@ -38,7 +38,9 @@ type RateLimit = { maxAttempts: number; windowSeconds: number };
  * - the page behind a photo link has no account: a customer opens it a few
  *   times and sends once, and a mobile network shares one address among many
  *   customers. A code to read out is typed once or twice, so guessing one of
- *   its 8 signs stays hopeless.
+ *   its 8 signs stays hopeless;
+ * - a photo of that customer is a file somebody has to store: a case needs two
+ *   or three, a few more after a second try.
  */
 const RATE_LIMITS = {
   invite_send_per_organization: { maxAttempts: 100, windowSeconds: HOUR_SECONDS },
@@ -61,6 +63,9 @@ const RATE_LIMITS = {
   photo_page_per_link: { maxAttempts: 60, windowSeconds: HOUR_SECONDS },
   photo_page_per_organization: { maxAttempts: 5000, windowSeconds: DAY_SECONDS },
   photo_code_per_ip: { maxAttempts: 30, windowSeconds: HOUR_SECONDS },
+  photo_upload_per_link: { maxAttempts: 30, windowSeconds: HOUR_SECONDS },
+  photo_upload_per_case: { maxAttempts: 60, windowSeconds: DAY_SECONDS },
+  photo_upload_per_organization: { maxAttempts: 2000, windowSeconds: DAY_SECONDS },
 } as const satisfies Record<string, RateLimit>;
 
 type RateLimitAction = keyof typeof RATE_LIMITS;

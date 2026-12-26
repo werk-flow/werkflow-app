@@ -242,7 +242,7 @@ begin
 end;
 $$;
 
--- No role reaches the lookups: they answer whether a name exists, also a protected one.
+-- Only the service role may run the lookups directly, to file photos a customer sent.
 do $$
 declare
   v_function text;
@@ -252,8 +252,8 @@ begin
     'app_private.is_document_name_taken(uuid, uuid, text)', 'app_private.free_document_name(uuid, uuid, text)'
   ] loop
     foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
-      if has_function_privilege(v_role, v_function, 'execute') then
-        raise exception '% is executable by %', v_function, v_role;
+      if has_function_privilege(v_role, v_function, 'execute') is distinct from (v_role = 'service_role') then
+        raise exception 'unexpected execute privilege on % for %', v_function, v_role;
       end if;
     end loop;
   end loop;

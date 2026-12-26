@@ -22,22 +22,34 @@ const STATUS = {
   forbidden_origin: 403,
   invalid_input: 400,
   photo_link_invalid: 404,
+  photo_case_received: 409,
+  photo_missing: 409,
+  photo_too_large: 413,
+  photo_refused: 422,
   too_many_from_address: 429,
   too_many_for_link: 429,
   too_many_for_business: 429,
+  too_many_photos_for_link: 429,
+  too_many_photos_for_case: 429,
+  too_many_photos_for_business: 429,
   unavailable: 503,
 } as const;
 type Refusal = keyof typeof STATUS;
 
-const refuseCustomer = (error: Refusal): Response =>
+export const refuseCustomer = (error: Refusal): Response =>
   Response.json({ error }, { status: STATUS[error], headers: privateHeaders });
 
 export const answerCustomer = (body: Record<string, unknown>): Response =>
   Response.json(body, { headers: privateHeaders });
 
-/** The answer to a failed database call: the one for every token that opens nothing, or a retryable failure. */
+/** Pass on the database's refusals. Keep unexpected errors on the server. */
 export function refuseCall(error: { message: string }, label: string): Response {
-  if (error.message === 'photo_link_invalid') return refuseCustomer('photo_link_invalid');
+  if (
+    error.message === 'photo_link_invalid' ||
+    error.message === 'photo_case_received' ||
+    error.message === 'photo_missing'
+  )
+    return refuseCustomer(error.message);
   logError(label, error);
   return refuseCustomer('unavailable');
 }
@@ -80,6 +92,25 @@ export async function handleCustomerRequest<Input>(
   }
 }
 
+/** What a link's row says: the token's hash, and the one organization and case it opens. */
+export type CustomerLink = { hash: string; organizationId: string; caseId: string };
+
+/** Counts one photo against its link, its case and its organization, before anything of it is stored. */
+export async function overPhotoLimit({
+  hash,
+  organizationId,
+  caseId,
+}: CustomerLink): Promise<Response | null> {
+  return (
+    (await overLimit({ action: 'photo_upload_per_link', subject: hash }, 'too_many_photos_for_link')) ??
+    (await overLimit({ action: 'photo_upload_per_case', subject: caseId }, 'too_many_photos_for_case')) ??
+    overLimit(
+      { action: 'photo_upload_per_organization', subject: organizationId },
+      'too_many_photos_for_business',
+    )
+  );
+}
+
 /** What every request behind a link carries. A token of any shape is looked up: a malformed one is a dead link. */
 export const photoLinkSchema = z.object({ token: z.string() });
 
@@ -92,11 +123,7 @@ export const photoLinkSchema = z.object({ token: z.string() });
 export function handleLinkRequest<Input extends { token: string }>(
   request: Request,
   schema: z.ZodType<Input>,
-  answer: (
-    admin: AdminClient,
-    link: { hash: string; organizationId: string },
-    input: Input,
-  ) => Promise<Response>,
+  answer: (admin: AdminClient, link: CustomerLink, input: Input) => Promise<Response>,
 ): Promise<Response> {
   return handleCustomerRequest(request, 'photo_page_per_ip', schema, async (admin, input) => {
     const hash = hashPhotoLinkToken(input.token);
@@ -105,7 +132,7 @@ export function handleLinkRequest<Input extends { token: string }>(
     // tenant-scope: cross-organization-by-design — the token's hash names its one organization; the caller names none
     const { data, error } = await admin
       .from('photo_case_tokens')
-      .select('organization_id')
+      .select('organization_id, case_id')
       .eq('token_hash', hash)
       .gt('expires_at', new Date().toISOString())
       .maybeSingle();
@@ -117,7 +144,7 @@ export function handleLinkRequest<Input extends { token: string }>(
       (await overLimit(
         { action: 'photo_page_per_organization', subject: organizationId },
         'too_many_for_business',
-      )) ?? answer(admin, { hash, organizationId }, input)
+      )) ?? answer(admin, { hash, organizationId, caseId: data.case_id }, input)
     );
   });
 }

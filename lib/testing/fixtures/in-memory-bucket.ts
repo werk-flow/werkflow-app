@@ -13,7 +13,7 @@ import {
   S3ServiceException,
 } from '@aws-sdk/client-s3';
 
-/** A body a fixture seeds as bytes stays bytes; one the adapter wrote is kept as UTF-8 text. */
+/** A body a fixture seeds as bytes stays bytes; one the adapter wrote is kept as text when it is UTF-8. */
 type StoredObject = { body: string | Uint8Array; contentType: string };
 
 const BUCKET_NAME = 'synthetic-bucket';
@@ -31,8 +31,10 @@ function preconditionFailed(): S3ServiceException {
   });
 }
 
-function bodyText(body: unknown): string {
-  return body instanceof Uint8Array ? Buffer.from(body).toString('utf8') : String(body);
+function storedBody(body: unknown): string | Uint8Array {
+  if (!(body instanceof Uint8Array)) return String(body);
+  const text = Buffer.from(body).toString('utf8');
+  return Buffer.from(text).equals(body) ? text : body;
 }
 
 /**
@@ -61,7 +63,7 @@ export function installInMemoryBucket(writes?: string[]): Map<string, StoredObje
         throw preconditionFailed();
       writes?.push(`put ${String(command.input.Key)}`);
       bucket.set(String(command.input.Key), {
-        body: bodyText(command.input.Body),
+        body: storedBody(command.input.Body),
         contentType: String(command.input.ContentType),
       });
       return {};
