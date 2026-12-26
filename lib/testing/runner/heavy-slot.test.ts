@@ -35,7 +35,7 @@ import {
   slotDirectory,
   slotScript,
   slots,
-} from './heavy-slot-fixture';
+} from '../fixtures/heavy-slot-processes';
 
 const GIB = 1024 ** 3;
 

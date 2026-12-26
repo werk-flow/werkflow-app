@@ -13,7 +13,7 @@ import {
   processes,
   slotDirectory,
   slotScript,
-} from './heavy-slot-fixture';
+} from '../fixtures/heavy-slot-processes';
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 
 // What a killed command leaves running ends before its heavy slot frees.

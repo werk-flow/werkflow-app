@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
-import { tryHeavySlot, type HeavySlot } from './heavy-slot';
-import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
+import { tryHeavySlot, type HeavySlot } from '../runner/heavy-slot';
+import { HEAVY_SLOT_VARIABLE } from '../runner/unit-run-weight';
 
 // What the tests of the heavy slot share: slots in a folder of their own, and processes that own them.
 
@@ -41,7 +41,7 @@ export const exited = (child: ChildProcess): Promise<number | null> =>
 
 /** Runs `body` in a fresh process with `acquireHeavySlot` in scope and the slots under `directory`. */
 export const slotScript = (directory: string, body: string): ChildProcess => {
-  const slotModule = JSON.stringify(resolve(import.meta.dir, 'heavy-slot.ts'));
+  const slotModule = JSON.stringify(resolve(import.meta.dir, '../runner/heavy-slot.ts'));
   const child = spawn(
     process.execPath,
     ['-e', `const { acquireHeavySlot } = await import(${slotModule});\n${body}`],
