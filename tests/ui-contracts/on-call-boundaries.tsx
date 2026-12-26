@@ -74,26 +74,33 @@ declare global {
   interface Window {
     onCallWeekFails?: boolean;
     onCallWeekEmpty?: boolean;
+    onCallWeekExtended?: boolean;
   }
 }
 
+function readWeek() {
+  if (window.onCallWeekFails) return null;
+  const heating = runningShift('contract-mehmet', 'Mehmet Kaya', 'Heizung', 24);
+  if (window.onCallWeekExtended) {
+    heating.version += 1;
+    heating.endsAt = new Date(Date.parse(heating.endsAt) + 5 * 3_600_000).toISOString();
+  }
+  const plumbing = runningShift('contract-jonas', 'Jonas Weber', 'Sanitär', 48);
+  const closed = { ...plumbing, id: 'closed', label: 'Klima', cancelledAt: plumbing.startsAt };
+  return {
+    monday: '2026-11-09',
+    shifts: window.onCallWeekEmpty ? [] : [heating, closed],
+    running: [heating, plumbing],
+    people: PEOPLE,
+  };
+}
+
 export function OnCallWeekHost() {
-  const [week] = useState(() => {
-    const heating = runningShift('contract-mehmet', 'Mehmet Kaya', 'Heizung', 24);
-    const plumbing = runningShift('contract-jonas', 'Jonas Weber', 'Sanitär', 48);
-    const closed = { ...plumbing, id: 'closed', label: 'Klima', cancelledAt: plumbing.startsAt };
-    return {
-      monday: '2026-11-09',
-      shifts: window.onCallWeekEmpty ? [] : [heating, closed],
-      running: [heating, plumbing],
-      people: PEOPLE,
-    };
-  });
-  const [failed, setFailed] = useState(window.onCallWeekFails);
+  const [week, setWeek] = useState(readWeek);
   useEffect(() => {
-    const refresh = () => setFailed(window.onCallWeekFails);
+    const refresh = () => setWeek(readWeek());
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
-  return <OnCallWeekContent organizationId="contract-organization" week={failed ? null : week} />;
+  return <OnCallWeekContent organizationId="contract-organization" week={week} />;
 }

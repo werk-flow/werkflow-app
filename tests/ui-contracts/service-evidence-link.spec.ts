@@ -464,6 +464,73 @@ for (const [opener, action] of [
   });
 }
 
+test('an on-call handover asks for a new choice when the selected shift ends', async ({ page }) => {
+  await openWeek(page);
+  await page.getByRole('button', { name: 'Übergeben', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const current = dialog.getByRole('combobox', { name: 'Laufende Bereitschaft' });
+  await expect(current).toContainText('Mehmet Kaya');
+  await page.clock.fastForward(24 * 3_600_000 + 60_000);
+  await expect(current).toContainText('Bereitschaft wählen');
+  await dialog.getByRole('button', { name: 'Jetzt übergeben' }).click();
+  await expect(current).toBeFocused();
+  await expect(current).toHaveAccessibleDescription(/Bitte wähle die laufende Bereitschaft/);
+  expect(await lastSave(page)).toBeUndefined();
+});
+
+for (const refresh of ['retry', 'live refresh']) {
+  test(`an on-call handover keeps the selected version when ${refresh} returns an extended shift`, async ({
+    page,
+  }) => {
+    await openWeek(page);
+    await page.getByRole('button', { name: 'Übergeben', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await chooseHandoverPerson(page, dialog);
+    const note = dialog.getByLabel('Übergabenotiz');
+    await note.fill('Schlüssel im Fahrzeug.');
+    await dialog.getByLabel('Bereich').fill('Lüftung');
+    await page.evaluate(
+      (event) => {
+        window.onCallWeekExtended = true;
+        if (event) window.dispatchEvent(new Event(event));
+      },
+      refresh === 'retry' ? null : ROUTE_REFRESH_EVENT,
+    );
+    if (refresh === 'retry') await recoverWeek(page, dialog, 'Jetzt übergeben');
+
+    const submit = dialog.getByRole('button', { name: 'Jetzt übergeben' });
+    await submit.click();
+    await expectHeldWrite(page, HANDOVER.write);
+    expect(await lastSave(page)).toMatchObject({
+      shiftId: 'contract-shift-contract-mehmet',
+      expectedVersion: 2,
+      nextEndsAt: '2026-11-13T07:00:00.000Z',
+      nextLabel: 'Lüftung',
+    });
+    await answerHeldWrite(page, 'on_call_shift_changed');
+    await expect(dialog.getByRole('alert')).toContainText(
+      'Wähle sie unter „Laufende Bereitschaft“ erneut aus',
+    );
+    await dialog.getByRole('combobox', { name: 'Laufende Bereitschaft' }).click();
+    await page.getByRole('option', { name: /^Mehmet Kaya/, selected: true }).click();
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await expect(peopleOf(dialog)).toContainText('1 Person');
+    await expect(note).toHaveValue('Schlüssel im Fahrzeug.');
+    await submit.click();
+    await expectHeldWrite(page, HANDOVER.write, HANDOVER.write);
+    expect(await lastSave(page)).toMatchObject({
+      shiftId: 'contract-shift-contract-mehmet',
+      expectedVersion: 3,
+      nextEndsAt: '2026-11-13T12:00:00.000Z',
+      nextLabel: 'Heizung',
+      memberIds: ['contract-jonas'],
+      handoverNote: 'Schlüssel im Fahrzeug.',
+    });
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
 test('the failed on-call week offers retry before commands, and a failed refresh keeps the last rows inert', async ({
   page,
 }) => {
@@ -612,16 +679,18 @@ async function closePeople(page: Page, dialog: Locator): Promise<void> {
   await expect(peopleOf(dialog)).toBeFocused();
 }
 
+async function chooseHandoverPerson(page: Page, dialog: Locator) {
+  await peopleOf(dialog).click();
+  await page.getByRole('option', { name: /^Jonas Weber/ }).click();
+  await closePeople(page, dialog);
+}
+
 /** Opens a Bereitschaft dialog that is ready to save. */
 async function openReadyShift(page: Page, { opener, title }: typeof SHIFT_CHANGE): Promise<Locator> {
   await openOnCallDialogs(page);
   await page.getByRole('button', { name: opener, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: title, exact: true });
-  if (opener === HANDOVER.opener) {
-    await peopleOf(dialog).click();
-    await page.getByRole('option', { name: /^Jonas Weber/ }).click();
-    await closePeople(page, dialog);
-  }
+  if (opener === HANDOVER.opener) await chooseHandoverPerson(page, dialog);
   return dialog;
 }
 
