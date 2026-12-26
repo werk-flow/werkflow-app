@@ -35,7 +35,9 @@ mock.module('@/lib/supabase/admin', () => ({
 }));
 
 const { withReadRequest } = await import('@/lib/data/read-request-cache');
-const { readJobAssignmentOfUser, readOrganizationJob } = await import('@/lib/jobs/job-access-reads');
+const { establishJobAccess, readJobAssignmentOfUser, readOrganizationJob } = await import(
+  '@/lib/jobs/job-access-reads'
+);
 const getRequest = (): Request => new Request('http://localhost/auftraege', { method: 'GET' });
 
 // One scope: the ten readers of a work pack send one read of each fact.
@@ -73,6 +75,17 @@ queries.length = 0;
 await readJobAssignmentOfUser('org', 'job', 'user');
 await readJobAssignmentOfUser('org', 'job', 'user');
 assert.equal(queries.length, 2);
+
+// Only a render keeps what its job read established: a GET scope and a Server Action read the facts themselves.
+queries.length = 0;
+const readBoth = async () => {
+  establishJobAccess('org', 'user', { id: 'job', project_id: null }, { id: 'assignment' });
+  await readOrganizationJob('org', 'job');
+  await readJobAssignmentOfUser('org', 'job', 'user');
+};
+await readBoth();
+await withReadRequest(getRequest(), readBoth);
+assert.equal(queries.length, 4);
 
 // A failed read stays a failure for the caller to report, and it is logged.
 failing = true;

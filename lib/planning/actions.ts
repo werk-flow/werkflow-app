@@ -257,6 +257,8 @@ export type UpdatePlanningCalendarInput = {
   selectedEmployeeRecordIds?: string[];
   overrideReason?: string | null;
   assessmentFingerprint?: string | null;
+  /** The visit as the user saw it when they made the change; a visit that differs by now refuses the save. */
+  shown?: { version: number; employeeRecordIds: string[] };
 };
 
 /** The assessment a planning save records, with the manager's reason for its conflicts. */
@@ -283,6 +285,24 @@ function occurrenceUpdateFailure(message: string): string {
 /** The people a save read on its visit. The write must still find them: a team edit changes them without a new version. */
 function expectedPeople(rows: readonly { employee_record_id: string }[]) {
   return { expectedEmployeeRecordIds: rows.map((row) => row.employee_record_id) };
+}
+
+const STALE = { success: false as const, error: 'stale_occurrence' };
+
+/** Whether the visit differs from what the user saw. A team edit leaves its version, so its people count too. */
+function visitChanged(
+  shown: ParsedPlanningCalendarInput['shown'],
+  version: number,
+  { expectedEmployeeRecordIds }: ReturnType<typeof expectedPeople>,
+): boolean {
+  if (!shown) return false;
+  const people = new Set(expectedEmployeeRecordIds);
+  const shownPeople = new Set(shown.employeeRecordIds);
+  return (
+    shown.version !== version ||
+    people.size !== shownPeople.size ||
+    [...people].some((person) => !shownPeople.has(person))
+  );
 }
 
 export async function updatePlanningCalendarEntry(
@@ -326,6 +346,7 @@ export async function updatePlanningCalendarEntry(
     return { success: false as const, error: 'load_failed' };
   }
   if (!selection.success) return selection;
+  if (visitChanged(input.shown, occurrence.version, expectedPeople(currentAssignments))) return STALE;
   const assignments: PlanningAssignmentDraft[] =
     selection.selected?.assignments ??
     currentAssignments.map((assignment) => ({
@@ -479,6 +500,7 @@ export async function reschedulePlanningSeries(
   });
   if (!plan.success) return plan;
   if (!resolution.success) return resolution;
+  if (visitChanged(input.shown, selected.version, resolution.expected)) return STALE;
   const assignmentsByOriginalStartLocal = await assignmentsPerOccurrence({
     admin,
     orgId: auth.context.orgId,
@@ -530,11 +552,13 @@ export async function setPlanningOccurrenceStatus(
   occurrenceId: string,
   status: 'skipped' | 'cancelled',
   reason: string,
+  shownVersion?: number,
 ): Promise<ActionResult<{ version: number }>> {
   const parsed = planningOccurrenceStatusSchema.safeParse({
     occurrenceId,
     status,
     reason,
+    shownVersion,
   });
   if (!parsed.success) return { success: false as const, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
@@ -550,6 +574,8 @@ export async function setPlanningOccurrenceStatus(
     .eq('id', occurrenceId)
     .single();
   if (error || !occurrence) return { success: false as const, error: 'not_found' };
+  // Only the version: a change of the people alone does not stop a cancellation.
+  if (parsed.data.shownVersion !== undefined && parsed.data.shownVersion !== occurrence.version) return STALE;
   const { data: version, error: updateError } = await admin.rpc('set_planning_occurrence_status', {
     p_organization_id: auth.context.orgId,
     p_actor_id: auth.context.userId,
@@ -560,7 +586,7 @@ export async function setPlanningOccurrenceStatus(
   });
   if (updateError) {
     logError('Failed to change planning occurrence status', updateError);
-    return { success: false as const, error: 'update_failed' };
+    return { success: false as const, error: occurrenceUpdateFailure(updateError.message) };
   }
   return { success: true as const, version };
 }

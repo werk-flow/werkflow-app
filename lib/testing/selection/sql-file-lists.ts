@@ -136,10 +136,11 @@ export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
   'accounting_accounts_concurrency.sql',
   'accounting_exports.sql',
   'accounting_exports_concurrency.sql',
+  'accounting_months.sql',
 ];
 
 /**
- * A supplier invoice's record, what its pages read, its comparison with orders and receipts, and its expected
+ * A supplier invoice's record, what its pages read and write, its comparison with orders and receipts, and its expected
  * credits, alone and with two sessions at once (`sql:supplier-invoices`).
  */
 export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
@@ -149,6 +150,7 @@ export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
   'supplier_invoice_comparison_volume.sql',
   'supplier_invoice_pages.sql',
   'supplier_invoice_pages_volume.sql',
+  'supplier_invoice_writes.sql',
   'supplier_invoices.sql',
   'supplier_invoices_concurrency.sql',
 ];
