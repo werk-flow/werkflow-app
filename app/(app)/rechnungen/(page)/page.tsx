@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 
+import { INVOICE_AREA_NAV } from '@/components/rechnungen/invoice-area';
 import { InvoicesContent, InvoiceCreation } from '@/components/rechnungen/invoices-content';
 import { INVOICE_PRIMARY } from '@/components/rechnungen/invoices-columns';
 import { InvoicesListSkeleton } from '@/components/rechnungen/invoices-page-skeleton';
@@ -43,6 +44,7 @@ export default async function InvoicesPage({
   return (
     <ListPage
       title="Rechnungen"
+      nav={INVOICE_AREA_NAV}
       summary={data.then(
         ({ page }) => page && `${page.total} ${page.total === 1 ? 'Rechnung' : 'Rechnungen'}`,
       )}
