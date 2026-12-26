@@ -192,13 +192,11 @@ function pushDailySourceRows(input: {
   const secondsOnDay = ({ startedAt, endedAt }: TimeActivityInterval) =>
     Math.max(0, Math.min(Date.parse(endedAt), dayEnd) - Math.max(Date.parse(startedAt), dayStart)) / 1000;
   for (const sourceId of bucket.sourceIds) {
-    const sourceParts = sourceId.split(':');
     const sourceKind = sourceId.startsWith('segment:')
       ? 'time_segment'
       : sourceId.startsWith('correction:')
         ? 'correction_application'
         : 'legacy_entry';
-    const sourceRecordId = sourceKind === 'correction_application' ? sourceParts[1] : sourceParts.at(-1);
     // An added break splits a live segment into pieces of one source, in time order.
     const pieces = (intervalsBySourceId.get(sourceId) ?? []).filter(
       (piece) => contextKey(date, piece) === contextKey(date, bucket) && secondsOnDay(piece) > 0,
@@ -208,8 +206,10 @@ function pushDailySourceRows(input: {
       employee_result_id: employeeResultId,
       daily_result_id: dailyId,
       source_kind: sourceKind,
-      source_id: sourceRecordId,
-      source_key: null,
+      // One correction can start several parts of a day, so its fact names the part.
+      ...(sourceKind === 'correction_application'
+        ? { source_id: null, source_key: sourceId.slice('correction:'.length) }
+        : { source_id: sourceId.split(':').at(-1), source_key: null }),
       source_fingerprint: hashPayload(sourceId),
       source_snapshot: {
         sourceId,

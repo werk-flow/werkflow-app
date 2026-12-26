@@ -89,6 +89,16 @@ export async function prepareLiveTime(
     bounds,
     ...periodInstants({ ...berlinMonth(2026, 11), ...bounds }),
   });
+  // `time_period_result_sources_unique`: the database refuses a month that repeats one of these.
+  const sourceKeys = result.sourcePayload.map((row) =>
+    JSON.stringify([
+      row.employee_result_id,
+      row.daily_result_id,
+      row.source_kind,
+      row.source_id,
+      row.source_key,
+    ]),
+  );
   const seconds = (matches: (kind: unknown) => boolean) =>
     result.dailyPayload
       .filter((row) => matches(row.activity_kind))
@@ -97,6 +107,7 @@ export async function prepareLiveTime(
     result,
     work: seconds((kind) => kind !== 'break'),
     rest: seconds((kind) => kind === 'break'),
+    repeatedSources: sourceKeys.filter((key, index) => sourceKeys.indexOf(key) !== index),
     blocked: result.findingPayload
       .filter((finding) => finding.severity === 'close_blocked')
       .map((finding) => String(finding.finding_kind)),

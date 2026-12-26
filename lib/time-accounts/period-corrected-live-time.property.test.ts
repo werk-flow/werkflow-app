@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import {
+  addTime,
   corrected,
   deleteSegment,
   editLatestCorrection,
@@ -31,6 +32,7 @@ import {
   liveTimeWindowArbitrary,
   PAUSE,
   STANDBY,
+  withAddedTime,
   WORK,
 } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
@@ -46,6 +48,7 @@ import { z } from '@/lib/zod';
 const ownProcess = inOwnPeriodProcess(import.meta.path);
 const { buildPayrollExportRows } = await import('./payroll-export-rows');
 
+const OTHER_JOB = '22222222-2222-4222-8222-222222222222';
 const WIDE = { start: '2026-11-05', end: '2026-11-10', endExclusive: '2026-11-11' };
 
 const again = (factIndex: number, to: number) => (time: LiveTime) =>
@@ -178,11 +181,12 @@ if (ownProcess)
     test('any accepted edits: the same work and break as the week, and nothing blocks the close', async () => {
       await fc.assert(
         fc.asyncProperty(
-          liveTimeArbitrary({ minLength: 1, maxLength: 3 }),
+          withAddedTime(liveTimeArbitrary({ minLength: 0, maxLength: 3 }), [WORK, PAUSE, DRIVE]),
           liveTimeWindowArbitrary,
           async (time, days) => {
-            const { work, rest, blocked } = await prepareLiveTime(time, days);
+            const { work, rest, blocked, repeatedSources } = await prepareLiveTime(time, days);
             expect({ work, rest, blocked }).toEqual({ ...weekSeconds(time, days), blocked: [] });
+            expect(repeatedSources).toEqual([]);
           },
         ),
       );
@@ -674,11 +678,43 @@ if (ownProcess)
       });
       const worked = allocationRows.filter(({ activityKind }) => activityKind === 'work');
       expect(worked.map((row) => [row.sourceReference, row.creditedMinutes, row.jobNumber])).toEqual([
-        ['correction_application:application0', 200, 'A-1'],
+        ['correction_application:application0:day-0:0', 200, 'A-1'],
         ['time_segment:day-2', 270, 'A-1'],
       ]);
       const credited = valueRows.filter(({ valueKind }) => valueKind === 'credited_activity');
       expect(credited.reduce((sum, { minutes }) => sum + minutes, 0)).toBe(470);
+    });
+
+    const added = (...pieces: Parameters<typeof addTime>[2]) =>
+      corrected({ segments: [], applications: [] }, (time) => addTime(time, at('07:00'), pieces));
+    test.each([
+      [
+        'work, a break and work again',
+        added(
+          { activity: WORK, until: at('09:00') },
+          { activity: PAUSE, until: at('09:30') },
+          { activity: WORK, until: at('12:00') },
+        ),
+        [120, 150],
+      ],
+      [
+        'work split onto two jobs',
+        added(
+          { activity: WORK, until: at('09:00') },
+          { activity: { kind: 'work', allocationKind: 'job', jobId: OTHER_JOB }, until: at('12:00') },
+        ),
+        [120, 180],
+      ],
+    ])('one correction with %s: each part is a source of its own', async (_name, time, minutes) => {
+      const { result, repeatedSources } = await prepareLiveTime(time);
+      expect(repeatedSources).toEqual([]);
+      const { allocationRows } = buildPayrollExportRows(payrollSourcesOf(result), {
+        period_start_date: DAYS.start,
+        period_end_date: DAYS.end,
+      });
+      const worked = allocationRows.filter(({ activityKind }) => activityKind === 'work');
+      expect(worked.map(({ creditedMinutes }) => creditedMinutes)).toEqual(minutes);
+      expect(new Set(worked.map(({ sourceReference }) => sourceReference)).size).toBe(minutes.length);
     });
 
     const breakUntilMidnight: LiveTime = {
@@ -725,7 +761,7 @@ if (ownProcess)
     test('live time without a correction: one source per segment, with its own times', async () => {
       await fc.assert(
         fc.asyncProperty(liveTimeArbitrary({ minLength: 0, maxLength: 0 }), async (time) => {
-          const { result, work, rest, blocked } = await prepareLiveTime(time, WIDE);
+          const { result, work, rest, blocked, repeatedSources } = await prepareLiveTime(time, WIDE);
           expect({ work, rest, blocked }).toEqual({ ...weekSeconds(time, WIDE), blocked: [] });
           const sources = result.sourcePayload.map(({ source_kind, source_id, source_snapshot }) => {
             const snapshot = z
@@ -749,10 +785,7 @@ if (ownProcess)
           const distinct = new Set(sources.map((source) => JSON.stringify(source)));
           expect([...distinct].sort()).toEqual(recorded.map((source) => JSON.stringify(source)).sort());
           // Time over midnight has a row on each of its days, and only one there.
-          const ofEachDay = result.sourcePayload.map(({ daily_result_id, source_kind, source_id }) =>
-            JSON.stringify([daily_result_id, source_kind, source_id]),
-          );
-          expect(ofEachDay).toEqual([...new Set(ofEachDay)]);
+          expect(repeatedSources).toEqual([]);
         }),
       );
     });

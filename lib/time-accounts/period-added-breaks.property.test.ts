@@ -76,7 +76,7 @@ if (ownProcess)
     });
 
     const segment = 'time_segment:shift-0';
-    const correction = 'correction_application:application0';
+    const correction = 'correction_application:application0:resume';
     test.each([
       [
         'a break up to midnight in a night shift',
@@ -118,8 +118,9 @@ if (ownProcess)
           withAddedBreaks(liveTimeArbitrary({ minLength: 0, maxLength: 2 }), [JOB]),
           liveTimeWindowArbitrary,
           async (time, days) => {
-            const { result, work, rest, blocked } = await prepareLiveTime(time, days);
+            const { result, work, rest, blocked, repeatedSources } = await prepareLiveTime(time, days);
             expect({ work, rest, blocked }).toEqual({ ...weekSeconds(time, days), blocked: [] });
+            expect(repeatedSources).toEqual([]);
             // The export's sources hold exactly the counted time, and share out every credited minute.
             const { allocationRows } = exported(result, days);
             const seconds = (matches: (kind: string) => boolean) =>
