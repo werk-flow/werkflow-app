@@ -10,6 +10,7 @@ export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'project_state_from_jobs_concurrency.sql',
   'work_artifact_customer_decisions.sql',
   'work_artifact_customer_decision_operations.sql',
+  'work_artifact_signature_discard_concurrency.sql',
   'work_artifact_draft_attach.sql',
   'handover_time_warning.sql',
 ];
