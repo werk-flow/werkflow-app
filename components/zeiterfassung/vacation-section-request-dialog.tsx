@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -294,8 +295,8 @@ export function OwnVacationRequestDialog({
             Arbeitszeitmodell kosten keine Urlaubstage.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="grid gap-4 py-4">
+        <form onSubmit={handleSubmit} className="contents" noValidate>
+          <DialogBody className="grid gap-4 pt-5">
             <VacationRequestPeriodFields
               startDate={startDate}
               setStartDate={setStartDate}
@@ -317,7 +318,7 @@ export function OwnVacationRequestDialog({
             {!hasEntitlement && <VacationNoEntitlementHint />}
 
             <ErrorText>{error}</ErrorText>
-          </div>
+          </DialogBody>
           <VacationRequestFooter isSaving={isSaving} isPreviewing={isPreviewing} onClose={onClose} />
         </form>
       </DialogContent>
