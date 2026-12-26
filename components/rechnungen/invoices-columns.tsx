@@ -61,7 +61,7 @@ export function InvoiceResults({
       value: status ? INVOICE_STATUS_LABELS[status] : 'Alle',
       fields: (id) =>
         !controls.loading && (
-          <Field label={<span className="md:sr-only">Status</span>} htmlFor={id} className="md:gap-0">
+          <Field label="Status" htmlFor={id}>
             <RadioGroup<Status>
               options={[
                 { value: 'alle', label: 'Alle' },
