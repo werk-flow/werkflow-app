@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { formatBerlinLocalDate, getLocalDayStart } from '@werkflow/domain/berlin';
 import { createAdminClient } from '../../golden/support/db/shared';
 import { getJobIdByNumber, seedDeclaredWorkDependency } from '../../golden/support/db/work';
-import { clockInLauncher, runningClockLauncher } from '../../golden/support/steps/time-tracking';
+import { clockInLauncher, runningClockLauncher } from '../../golden/support/steps/time-clock';
 import type { TestUser, TestWorld } from '../../golden/support/world';
 import { todayJobNumber } from './offline-today';
 import { unsentSection } from './time-outbox';
@@ -21,6 +21,10 @@ export const OFFLINE_VISIT_COPY = {
   officeChanged: /^Das Büro hat inzwischen etwas geändert/,
   closedPeriod: /^Der Monat dieser Zeiten ist bereits abgeschlossen/,
   noAccess: /keine Berechtigung mehr\.$/,
+  /** The refused clock event in the office's Aufgaben (lib/field-sync/refusal-copy.ts). */
+  refusedTime: 'Stempelzeit',
+  officeReason: 'Der Auftrag war gesperrt oder abgeschlossen',
+  toJob: 'Zum Auftrag',
 } as const;
 
 /**
@@ -210,4 +214,23 @@ export async function expectRecordedClock(
       message: "The server holds each of the phone's recorded clock actions once, and nothing else",
     })
     .toEqual(expected);
+}
+
+/** Every refusal the server recorded for the person is settled, by this colleague; there is at least one. */
+export async function expectRefusalsSettledBy(
+  world: TestWorld,
+  person: TestUser,
+  colleague: TestUser,
+): Promise<void> {
+  await expect
+    .poll(async () => {
+      const { data } = await createAdminClient()
+        .from('field_sync_refusals')
+        .select('settled_by')
+        .eq('organization_id', world.orgId)
+        .eq('user_id', person.id)
+        .throwOnError();
+      return [...new Set(data.map((refusal) => refusal.settled_by))];
+    })
+    .toEqual([colleague.id]);
 }

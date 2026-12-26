@@ -4,6 +4,7 @@ import { KI_LIVE_PROTOCOL, type KiLiveEvent } from '@/lib/ai/live/events';
 import type { AiThreadWindow } from '@/lib/ai/thread-types';
 import { settleTransitions } from '@/lib/testing/scheme';
 import { openContractFixture } from './open-fixture';
+import { expectNewWarningUnconfirmed } from './calendar-views-support';
 import { recordRenders } from './render-recorder';
 
 // The WerkFlow KI chat (werk-flow/werkflow-planning#530, brief non-negotiables
@@ -403,6 +404,24 @@ test('planning from a chat preselects the clicked job and confirms only the job 
   await expect(list.getByRole('listitem').filter({ hasText: 'Leitung erneuern' })).toContainText(
     'Termin wurde geplant.',
   );
+});
+
+test('an entry whose warnings changed meanwhile is not planned by a second Enter', async ({ page }) => {
+  const list = await openJobAnswer(page, 'buero');
+  await list
+    .getByRole('listitem')
+    .filter({ hasText: 'Heizung prüfen' })
+    .getByRole('button', { name: 'Planen' })
+    .click();
+  await expect.poll(() => page.evaluate(() => window.planningOptionContract.requests.length)).toBe(1);
+  await page.evaluate(
+    (options) => window.planningOptionContract.resolve(0, options, options.slice(0, 1)),
+    jobOptions,
+  );
+  const dialog = page.getByRole('dialog', { name: 'Termin planen' });
+  await dialog.getByRole('button', { name: 'Planung prüfen und speichern' }).click();
+  const confirm = dialog.getByRole('button', { name: 'Mit Begründung planen' });
+  await expectNewWarningUnconfirmed(page, dialog, { from: confirm, confirm });
 });
 
 /** A saved turn whose whole answer ends with a Vorschlag that still waits. */

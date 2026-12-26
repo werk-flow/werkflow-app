@@ -1,8 +1,11 @@
-import { useState } from 'react';
-import { BillingReviewContent } from '@/components/auftraege/billing/billing-review-content';
+import { Activity, useEffect, useState } from 'react';
 import { BillingReviewPage } from '@/components/auftraege/billing/billing-review-page';
 import { Button } from '@/components/ui/button';
+import type { HeldBillingPosition } from '@/lib/invoices/billing-step-lines';
 import type { BillingReview, BillingSource, BillingStep } from '@/lib/orders/billing-types';
+import { z } from '@/lib/zod';
+import { savedStepId } from './billing-review-service-boundaries';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 // „Abrechnung prüfen“ of a made-up job (docs/features/jobs-and-projects.md):
 // one ordered Montage, used pipe, and one saved step; a refresh brings
@@ -10,8 +13,9 @@ import type { BillingReview, BillingSource, BillingStep } from '@/lib/orders/bil
 // Nachtrag's radiator. The save answers
 // through the write gate (billing-review-service-boundaries.ts); the page's
 // refreshes are held until the spec lets them land: one that adds a used
-// fitting without a step, one with a step another person saved, and the one
-// after the own save.
+// fitting without a step, one with a step another person saved, and those
+// after the own save. The route's read can also fail, as a server page passes it
+// on, until the page asks for it again.
 
 const montage: BillingSource = {
   kind: 'auftragsumfang',
@@ -114,7 +118,7 @@ function step(id: string, number: number, createdBy: string): BillingStep {
     createdBy,
     positions: [
       {
-        id: `${id.slice(0, -3)}501`,
+        id: `${id.slice(0, -3)}5${id.slice(-2)}`,
         sourceKind: 'auftragsumfang',
         sourceId: montage.id,
         name: montage.name,
@@ -137,6 +141,51 @@ function step(id: string, number: number, createdBy: string): BillingStep {
 
 const firstStep = step('95500000-0000-4000-8000-000000000401', 1, 'Max Mustermann');
 
+/** The first step's Montage on an issued Abschlagsrechnung, then also on the Schlussrechnung's draft. */
+const abschlag: HeldBillingPosition = {
+  positionId: '95500000-0000-4000-8000-000000000501',
+  invoiceId: '95500000-0000-4000-8000-000000001001',
+  invoiceNumber: 'RE-2026-041',
+  kind: 'abschlagsrechnung',
+  status: 'ausgestellt',
+  submitted: false,
+};
+const schlussDraft: HeldBillingPosition = {
+  ...abschlag,
+  invoiceId: '95500000-0000-4000-8000-000000001002',
+  invoiceNumber: null,
+  kind: 'schlussrechnung',
+  status: 'entwurf',
+};
+/** A plain Rechnung's draft that holds one position. */
+const plainDraft = (positionId: string, invoiceId: string): HeldBillingPosition => ({
+  ...schlussDraft,
+  positionId,
+  invoiceId,
+  kind: 'rechnung',
+});
+/** Of the first step's three positions the Schlussrechnung holds one, which an Abschlagsrechnung may still take. */
+const partlyInvoiced = [
+  schlussDraft,
+  plainDraft('95500000-0000-4000-8000-000000000502', '95500000-0000-4000-8000-000000001003'),
+];
+const secondStepInvoiced = [
+  ...partlyInvoiced,
+  plainDraft('95500000-0000-4000-8000-000000000511', '95500000-0000-4000-8000-000000001004'),
+];
+const invoiceRefreshes: Record<string, HeldBillingPosition[]> = {
+  'Rechnungen entfernen': [],
+  'Abschlag laden': [abschlag],
+  'Schluss laden': [schlussDraft, abschlag],
+  'Schluss vorlegen': [{ ...schlussDraft, submitted: true }, abschlag],
+  'Eine Position offen lassen': partlyInvoiced,
+  'Rechnung an Schritt 2 laden': secondStepInvoiced,
+  'Letzte Position laden': [
+    ...secondStepInvoiced,
+    plainDraft('95500000-0000-4000-8000-000000000503', '95500000-0000-4000-8000-000000001005'),
+  ],
+};
+
 const order = { id: '95500000-0000-4000-8000-000000000101', offerNumber: 'ANG-2026-014' };
 
 const initial: BillingReview = {
@@ -146,6 +195,7 @@ const initial: BillingReview = {
     number: 'AUF-2026-031',
     title: 'Heizung Hofweg 1',
     href: '/auftraege/AUF-2026-031',
+    customer: { id: '95500000-0000-4000-8000-000000000021', name: 'Max Mustermann' },
   },
   orders: [{ ...order, sources: [montage] }],
   chargingBasis: null,
@@ -157,6 +207,29 @@ const initial: BillingReview = {
   timeRevision: 7,
   steps: [firstStep],
 };
+
+/** The first step's correction, which hands back `quantity` of its 1 Std. */
+const correction = (quantity: string, amountCents: number): BillingStep => ({
+  ...firstStep,
+  id: savedStepId(2),
+  number: 2,
+  correctsStepId: firstStep.id,
+  positions: firstStep.positions.map((position) => ({
+    ...position,
+    id: '95500000-0000-4000-8000-000000000531',
+    quantity,
+    amountCents,
+  })),
+});
+
+/** The pipe the last press billed, in thousandths: a refresh after the save shows it as handed on. */
+function billedPipe(): number {
+  const input = window.uiContractWrites.calls.at(-1)?.input;
+  const parsed = z
+    .object({ positions: z.array(z.object({ sourceId: z.string(), quantity: z.string() })) })
+    .parse(input);
+  return 1000 * Number(parsed.positions.find(({ sourceId }) => sourceId === pipe.id)?.quantity ?? 0);
+}
 
 const handedOnOne = { ...montage, handedOn: { billable: 2_000, excluded: 0 } };
 
@@ -193,18 +266,61 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
     orders: [{ ...order, sources: [handedOnOne] }],
     steps: [...review.steps, step('95500000-0000-4000-8000-000000000411', 2, 'Erika Musterfrau')],
   }),
+  'Drei Positionen laden': (review) => ({
+    ...review,
+    steps: review.steps.map((saved) =>
+      saved.id === firstStep.id
+        ? {
+            ...saved,
+            positions: [
+              ...saved.positions,
+              ...[pipe, fitting].flatMap((source, index) =>
+                firstStep.positions.map((position) => ({
+                  ...position,
+                  id: `95500000-0000-4000-8000-00000000050${index + 2}`,
+                  sourceKind: source.kind,
+                  sourceId: source.id,
+                  name: source.name,
+                })),
+              ),
+            ],
+          }
+        : saved,
+    ),
+  }),
+  'Alles zurücknehmen': (review) => ({ ...review, steps: [...review.steps, correction('-1.000', -6800)] }),
+  'Hälfte zurücknehmen': (review) => ({
+    ...review,
+    steps: [...review.steps, correction('-0.500', -3400)],
+  }),
   'Gespeicherten Schritt laden': (review) => ({
     ...review,
+    material: review.material.map((source) => ({
+      ...source,
+      handedOn:
+        source.id === pipe.id
+          ? { billable: billedPipe(), excluded: 0 }
+          : { billable: 0, excluded: source.available },
+    })),
     steps: [
       ...review.steps,
-      step('95500000-0000-4000-8000-000000000421', review.steps.length + 1, 'Max Mustermann'),
+      step(savedStepId(review.steps.length + 1), review.steps.length + 1, 'Max Mustermann'),
     ],
   }),
 };
 
 export function BillingReviewContractFixture(): React.JSX.Element {
   const [review, setReview] = useState(initial);
+  const [held, setHeld] = useState<HeldBillingPosition[]>([]);
   const [basisMode, setBasisMode] = useState(false);
+  const [shown, setShown] = useState(true);
+  const [readFails, setReadFails] = useState<'review' | 'invoices' | null>(null);
+  // The page's own retry reads the route again, and that read succeeds.
+  useEffect(() => {
+    const read = () => setReadFails(null);
+    window.addEventListener(ROUTE_REFRESH_EVENT, read);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, read);
+  }, []);
   return (
     <main className="space-y-4 p-4">
       <h1>Komponentenverträge</h1>
@@ -221,11 +337,34 @@ export function BillingReviewContractFixture(): React.JSX.Element {
           {label}
         </Button>
       ))}
-      {review.projectOrdered ? (
-        <BillingReviewPage result={{ success: true, review }} />
-      ) : (
-        <BillingReviewContent key={basisMode ? 'basis' : 'order'} review={review} />
-      )}
+      {Object.entries(invoiceRefreshes).map(([label, positions]) => (
+        <Button key={label} variant="outline" onClick={() => setHeld(positions)}>
+          {label}
+        </Button>
+      ))}
+      <Button variant="outline" onClick={() => setReadFails('review')}>
+        Abruf scheitern lassen
+      </Button>
+      <Button variant="outline" onClick={() => setReadFails('invoices')}>
+        Rechnungsabruf scheitern lassen
+      </Button>
+      {/* A left page stays mounted but hidden, as Next keeps it (cacheComponents). */}
+      <Button variant="outline" onClick={() => setShown(!shown)}>
+        {shown ? 'Seite verlassen' : 'Zurück zur Seite'}
+      </Button>
+      <Activity mode={shown ? 'visible' : 'hidden'}>
+        <BillingReviewPage
+          key={basisMode ? 'basis' : 'order'}
+          result={
+            readFails === 'review' ? { success: false, error: 'load_failed' } : { success: true, review }
+          }
+          invoiced={
+            readFails === 'invoices'
+              ? { success: false, error: 'load_failed' }
+              : { success: true, positions: held }
+          }
+        />
+      </Activity>
     </main>
   );
 }

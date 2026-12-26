@@ -1,11 +1,13 @@
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
-import { FoundationRecord, StandardRecord } from './foundation-record';
+import { FoundationRecord, StandaloneRecord, StandardRecord } from './foundation-record';
 import { DropBlock, SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
+import { CalendarPage } from '@/components/shared/calendar-page';
+import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
@@ -322,6 +324,14 @@ export function PageBlock() {
     >
       <FoundationList />
       <SelectionBlock />
+      <Group
+        title="Kalender"
+        note="Während die Termine laden, bleiben die Plätze für die Ansichten und das Blättern frei."
+      >
+        <CalendarPage embedded={false}>
+          <CalendarHeaderSkeleton office />
+        </CalendarPage>
+      </Group>
       <DropBlock />
       <ChatBlock />
       <FoundationRecord />
@@ -330,6 +340,12 @@ export function PageBlock() {
         note="Die Dokumente stehen je nach Platz unter den Angaben oder beim Material."
       >
         <StandardRecord />
+      </Group>
+      <Group
+        title="Detailseite ohne App-Rahmen"
+        note="Über dem Titel steht der Bereich. Der Schritt enthält das Formular, mit dem er erledigt wird."
+      >
+        <StandaloneRecord />
       </Group>
       <FormBlock />
       <Group

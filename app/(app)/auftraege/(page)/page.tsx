@@ -37,7 +37,7 @@ async function AuftraegeData({
     archived: parseJobListQuery(params, 'archived', initialVisibleColumns, direction),
   };
   const result = await Promise.all([
-    loadJobListPage(queries),
+    loadJobListPage(queries, true),
     getOrgMembersForUser(activeOrgId, userId),
   ]).catch(() => null);
   if (!result || !result[1].success) return <RegionLoadError title="Aufträge konnten nicht geladen werden" />;
@@ -109,7 +109,7 @@ export default async function AuftraegePage({
         />
 
         <PageBody>
-          <Suspense fallback={<AuftraegeContentSkeleton />}>
+          <Suspense fallback={<AuftraegeContentSkeleton visibleColumns={visibleColumns} />}>
             <AuftraegeData
               activeOrgId={activeOrgId}
               userId={user.id}

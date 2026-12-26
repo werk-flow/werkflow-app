@@ -18,7 +18,7 @@ import {
   supabaseProjectRefs,
 } from './production-access';
 import { temporaryDirectory } from '../testing/temporary-directory';
-import { workflowsFolder } from '../testing/ci-workflow';
+import { WORKFLOWS_FOLDER } from '../testing/ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const PROD = 'prodprodprodprodprod';
@@ -53,7 +53,7 @@ test('the cloud-backend table of the environments doc yields both Supabase refs'
   expect(refs?.production).toMatch(/^[a-z]{20}$/);
   expect(refs?.dev).toMatch(/^[a-z]{20}$/);
   // The other homes of the production ref agree with the doc the guard reads.
-  for (const file of ['eslint.config.mjs', `${workflowsFolder()}/release.yml`])
+  for (const file of ['eslint.config.mjs', `${WORKFLOWS_FOLDER}/release.yml`])
     expect(readFileSync(resolve(repositoryRoot, file), 'utf8'), file).toContain(
       refs?.production ?? 'missing',
     );

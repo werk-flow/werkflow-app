@@ -1,6 +1,7 @@
 -- A job's schedule is its first scheduled visit, or empty without one, also
 -- when two people change two visits of the job at the same moment. Each
--- projection must wait for the other and then read the visits again.
+-- projection must wait for the other and then read the visits again. A visit
+-- save beside a team edit of its job never undoes it (20271222120032).
 -- Only these committed synthetic fixtures cross sessions; cleanup runs at both ends.
 \connect postgres supabase_admin
 begin;
@@ -84,6 +85,142 @@ begin
   select day into planned from dblink('plan_setup', read_planned) as job(day date);
   if planned is not null then
     raise exception 'both visits are cancelled, but the job is still planned for %', planned;
+  end if;
+end $$;
+
+-- A visit save beside a team edit of its job, in each order. A team edit
+-- changes the people on a visit without a new version of it, so the save names
+-- the people it read. Whoever is second waits, and a person is never on the
+-- visit without being on the team, or the other way round.
+select dblink_exec('plan_setup', $setup$
+  insert into public.planning_occurrences (
+    id, organization_id, job_id, legacy_source_job_id, entry_kind, time_kind, start_date, end_date_exclusive,
+    timezone, status, created_by, updated_by
+  ) values ('b1da0000-0000-4000-8000-000000000043', 'b1da0000-0000-4000-8000-000000000010',
+    'b1da0000-0000-4000-8000-000000000030', 'b1da0000-0000-4000-8000-000000000030',
+    'job_visit', 'all_day', current_date + 30, current_date + 31, 'Europe/Berlin', 'scheduled',
+    'b1da0000-0000-4000-8000-000000000001', 'b1da0000-0000-4000-8000-000000000001')
+$setup$);
+-- Sends the statement on p_waiting and returns once it waits for p_holding or has answered.
+create function pg_temp.send_and_wait(p_waiting text, p_holding text, p_statement text) returns void
+language plpgsql as $$
+declare
+  waiting integer;
+  holding integer;
+begin
+  select pid into waiting from dblink(p_waiting, 'select pg_backend_pid()') as session(pid integer);
+  select pid into holding from dblink(p_holding, 'select pg_backend_pid()') as session(pid integer);
+  perform dblink_send_query(p_waiting, p_statement);
+  while dblink_is_busy(p_waiting) = 1 and not holding = any(pg_blocking_pids(waiting)) loop
+  end loop;
+end;
+$$;
+-- The answer of the statement sent before: OK or its error.
+create function pg_temp.answer(p_connection text) returns text language plpgsql as $$
+declare
+  message text;
+begin
+  perform * from dblink_get_result(p_connection, false) as result(value text);
+  message := dblink_error_message(p_connection);
+  perform * from dblink_get_result(p_connection, false) as result(value text);
+  return message;
+end;
+$$;
+do $$
+declare
+  person uuid;
+  message text;
+  first_message text;
+  state text;
+  -- %1$L: the people the save read, and keeps.
+  save_visit constant text := $save$
+    select public.update_planning_occurrence('b1da0000-0000-4000-8000-000000000010',
+      'b1da0000-0000-4000-8000-000000000001', 'b1da0000-0000-4000-8000-000000000043',
+      (select version from public.planning_occurrences where id = 'b1da0000-0000-4000-8000-000000000043'),
+      jsonb_build_object('startDate', current_date + 32, 'endDateExclusive', current_date + 33,
+        'expectedEmployeeRecordIds', to_jsonb(%1$L::uuid[])),
+      (select coalesce(jsonb_agg(jsonb_build_object('employeeRecordId', id)), '[]') from unnest(%1$L::uuid[]) id),
+      '{}', 'capacity', '{}', 'qualification')::text
+  $save$;
+  edit_team constant text := $edit$
+    select (public.update_job_with_assignments('b1da0000-0000-4000-8000-000000000010',
+      'b1da0000-0000-4000-8000-000000000030', 'b1da0000-0000-4000-8000-000000000001', '{}', true, %L,
+      current_date, '{}', '[]', '{}', 'fingerprint', null, null, false)).id::text
+  $edit$;
+  -- Who is on the visit and on the team, and the visit's first day from today.
+  read_state constant text := $read$
+    select format('visit %s, team %s, day %s',
+      (select count(*) from public.planning_occurrence_assignments where occurrence_id = 'b1da0000-0000-4000-8000-000000000043'),
+      (select count(*) from public.job_assignments where job_id = 'b1da0000-0000-4000-8000-000000000030'),
+      (select start_date - current_date from public.planning_occurrences where id = 'b1da0000-0000-4000-8000-000000000043'))
+  $read$;
+  with_person text;
+  without_person constant text := format(edit_team, '{}');
+begin
+  select id into person from dblink('plan_setup', $person$
+    select id from public.employee_records where organization_id = 'b1da0000-0000-4000-8000-000000000010'
+      and user_id = 'b1da0000-0000-4000-8000-000000000001'
+  $person$) as found_person(id uuid);
+  with_person := format(edit_team, '{b1da0000-0000-4000-8000-000000000001}');
+
+  -- The person joins, not committed: the save that read nobody waits and is refused.
+  perform dblink_exec('plan_first', 'begin');
+  perform * from dblink('plan_first', with_person) as result(value text);
+  perform pg_temp.send_and_wait('plan_second', 'plan_first', format(save_visit, '{}'));
+  perform dblink_exec('plan_first', 'commit');
+  message := pg_temp.answer('plan_second');
+  select value into state from dblink('plan_setup', read_state) as result(value text);
+  if message not like '%stale_planning_occurrence%' or state is distinct from 'visit 1, team 1, day 30' then
+    raise exception 'a visit save must be refused while a person joins the team, and keep them: % (%)', message, state;
+  end if;
+
+  -- The person leaves, not committed: the save that read them waits and is refused.
+  perform dblink_exec('plan_first', 'begin');
+  perform * from dblink('plan_first', without_person) as result(value text);
+  perform pg_temp.send_and_wait('plan_second', 'plan_first', format(save_visit, array[person]));
+  perform dblink_exec('plan_first', 'commit');
+  message := pg_temp.answer('plan_second');
+  select value into state from dblink('plan_setup', read_state) as result(value text);
+  if message not like '%stale_planning_occurrence%' or state is distinct from 'visit 0, team 0, day 30' then
+    raise exception 'a visit save must be refused while a person leaves the team, and not put them back: % (%)', message, state;
+  end if;
+
+  -- The save first, not committed: the team edit waits and applies to the saved people.
+  perform * from dblink('plan_setup', with_person) as result(value text);
+  perform dblink_exec('plan_first', 'begin');
+  perform * from dblink('plan_first', format(save_visit, array[person])) as result(value text);
+  perform pg_temp.send_and_wait('plan_second', 'plan_first', without_person);
+  perform dblink_exec('plan_first', 'commit');
+  message := pg_temp.answer('plan_second');
+  select value into state from dblink('plan_setup', read_state) as result(value text);
+  if message is distinct from 'OK' or state is distinct from 'visit 0, team 0, day 32' then
+    raise exception 'a team edit after a visit save must take the person off the visit and the team: % (%)', message, state;
+  end if;
+
+  -- The save holds the visit and its people and the team edit holds the job:
+  -- each waits for the other, and PostgreSQL ends exactly one of them.
+  perform * from dblink('plan_setup', with_person) as result(value text);
+  perform dblink_exec('plan_first', 'begin');
+  perform * from dblink('plan_first', $hold$
+    select id::text from public.planning_occurrences
+    where id = 'b1da0000-0000-4000-8000-000000000043' for update
+  $hold$) as result(value text);
+  perform * from dblink('plan_first', $hold$
+    select id::text from public.planning_occurrence_assignments
+    where occurrence_id = 'b1da0000-0000-4000-8000-000000000043' for update
+  $hold$) as result(value text);
+  perform pg_temp.send_and_wait('plan_second', 'plan_first', without_person);
+  perform * from dblink('plan_first', format(save_visit, array[person]), false) as result(value text);
+  first_message := dblink_error_message('plan_first');
+  perform dblink_exec('plan_first', case when first_message = 'OK' then 'commit' else 'rollback' end);
+  message := pg_temp.answer('plan_second');
+  select value into state from dblink('plan_setup', read_state) as result(value text);
+  if not (
+    (first_message = 'OK' and message like '%deadlock detected%' and state = 'visit 1, team 1, day 32')
+    or (first_message like '%deadlock detected%' and message = 'OK' and state = 'visit 0, team 0, day 32')
+  ) then
+    raise exception 'a visit save and a team edit that wait for each other must leave one of them whole: save %, team edit % (%)',
+      first_message, message, state;
   end if;
 end $$;
 

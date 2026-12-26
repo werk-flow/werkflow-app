@@ -4,7 +4,11 @@ import { PlainButton } from '@/components/ui/plain-button';
 import { memo } from 'react';
 import { ArrowDown, ArrowUp, Clock, Coffee } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
+import {
+  shownActivityKind,
+  timeBlockFocusKey,
+  type CalendarWorkBlock,
+} from '@/lib/time-tracking/calendar-blocks';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { EntryChangeRequestMap } from '@/lib/time-tracking/types';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
@@ -33,18 +37,20 @@ export type TimeBlockProps = {
   ) => void;
 };
 
-/** The minutes of one segment type: the block's work or its breaks. */
+/** The elapsed minutes of one segment type: the block's work or its breaks. Whole milliseconds add up exactly. */
 function segmentMinutes(segments: TimeBlockSegment[], type: TimeBlockSegment['type']): number {
-  return segments
+  const elapsedMs = segments
     .filter((segment) => segment.type === type)
-    .reduce((total, segment) => total + (segment.endMinutes - segment.startMinutes), 0);
+    .reduce((total, segment) => total + segment.elapsedMs, 0);
+  return elapsedMs / 60_000;
 }
 
-/** A break inside the block, with its cup once it is wide enough to show one. */
+/** A break of the block, with its cup once it is wide enough to show one; a block that is only a break says „Pause“. */
 function breakMark(
   segment: TimeBlockSegment,
   startMinutes: number,
   hourWidth: number,
+  isOnlyBreak: boolean,
 ): React.JSX.Element | false {
   return (
     segment.type === 'break' && (
@@ -57,7 +63,7 @@ function breakMark(
           width: Math.max(4, ((segment.endMinutes - segment.startMinutes) / 60) * hourWidth),
         }}
       >
-        {((segment.endMinutes - segment.startMinutes) / 60) * hourWidth > 28 && (
+        {!isOnlyBreak && ((segment.endMinutes - segment.startMinutes) / 60) * hourWidth > 28 && (
           <Coffee className="size-3 opacity-70" />
         )}
       </span>
@@ -73,11 +79,12 @@ function blockText(facts: {
   hasRequest: boolean;
   startMinutes: number;
   recordedEndMinutes: number;
-  durationMinutes: number;
+  duration: string;
+  isOnlyBreak: boolean;
   activityLabel: string;
 }): React.JSX.Element {
   const { block, compact, pendingDelete, hasRequest, startMinutes, recordedEndMinutes } = facts;
-  const { durationMinutes, activityLabel } = facts;
+  const { duration, isOnlyBreak, activityLabel } = facts;
   return (
     <span
       className={cn(
@@ -98,7 +105,7 @@ function blockText(facts: {
             {block.isOpen ? 'jetzt' : formatMinutesOfDay(recordedEndMinutes)}
           </span>
           <span className="ml-1 opacity-80">
-            {pendingDelete ? 'Löschen' : formatDuration(durationMinutes)}
+            {pendingDelete ? 'Löschen' : isOnlyBreak ? `Pause ${duration}` : duration}
           </span>
           {hasRequest && <ArrowUp className="ml-1 inline size-3 opacity-70" aria-hidden="true" />}
         </span>
@@ -106,9 +113,7 @@ function blockText(facts: {
       {compact && (
         <span className="min-w-0 text-xs leading-tight">
           <span className="block truncate font-medium">{activityLabel}</span>
-          <span className="block truncate tabular-nums">
-            {block.isOpen ? 'läuft' : formatDuration(durationMinutes)}
-          </span>
+          <span className="block truncate tabular-nums">{block.isOpen ? 'läuft' : duration}</span>
         </span>
       )}
     </span>
@@ -166,21 +171,28 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
   const width = Math.max(DAY_MIN_ITEM_WIDTH, recordedWidth);
   const durationMinutes = segmentMinutes(segments, 'work');
   const breakMinutes = segmentMinutes(segments, 'break');
-  const compact = width < 90;
-  const activityLabel = block.isOnBreak
-    ? 'Pause'
-    : TIME_ACTIVITY_LABELS[block.startEntry.activityKind ?? 'work'];
+  const activityKind = shownActivityKind(block, segments);
+  const isOnlyBreak = !block.isOpen && activityKind === 'break';
+  // „08:00–10:00 Pause 2 Std.“ needs more room than a work figure.
+  const compact = width < (isOnlyBreak ? 200 : 90);
+  const duration = formatDuration(isOnlyBreak ? breakMinutes : durationMinutes);
+  const activityLabel = TIME_ACTIVITY_LABELS[activityKind];
   // A short block has a readable hit area; the bottom rule retains its true time extent.
   const recordedEndMinutes = segments.reduce(
     (latest, segment) => Math.max(latest, segment.endMinutes),
     startMinutes,
   );
-  const label = `${showName ? `${showName}, ` : ''}Arbeitszeit ${formatMinutesOfDay(startMinutes)} bis ${block.isOpen ? 'jetzt' : formatMinutesOfDay(recordedEndMinutes)}, ${activityLabel}, ${formatDuration(durationMinutes)}${breakMinutes > 0 ? `, Pause ${formatDuration(breakMinutes)}` : ''}${pendingDelete ? ', Löschung ausstehend' : pending ? ', Freigabe ausstehend' : ''}`;
+  const span = `${formatMinutesOfDay(startMinutes)} bis ${block.isOpen ? 'jetzt' : formatMinutesOfDay(recordedEndMinutes)}`;
+  const counted = isOnlyBreak
+    ? `${span}, Pause ${duration}`
+    : `Arbeitszeit ${span}, ${activityLabel}, ${duration}${breakMinutes > 0 ? `, Pause ${formatDuration(breakMinutes)}` : ''}`;
+  const label = `${showName ? `${showName}, ` : ''}${counted}${pendingDelete ? ', Löschung ausstehend' : pending ? ', Freigabe ausstehend' : ''}`;
   return (
     <PlainButton
       focusAppearance="surface"
       type="button"
       data-time-block={block.id}
+      data-focus-key={timeBlockFocusKey(block)}
       data-pending={pending || undefined}
       aria-label={label}
       title={label}
@@ -198,7 +210,7 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
         if (canManage) onPointerDownMove(event, block);
       }}
     >
-      {segments.map((segment) => breakMark(segment, startMinutes, hourWidth))}
+      {segments.map((segment) => breakMark(segment, startMinutes, hourWidth, isOnlyBreak))}
       {recordedWidth < DAY_MIN_ITEM_WIDTH && (
         <span
           aria-hidden="true"
@@ -219,7 +231,8 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
         hasRequest,
         startMinutes,
         recordedEndMinutes,
-        durationMinutes,
+        duration,
+        isOnlyBreak,
         activityLabel,
       })}
       {canManage && blockEdgeHandles(block, onPointerDownEdge)}

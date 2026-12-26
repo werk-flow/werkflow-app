@@ -9,9 +9,10 @@ import { z } from '@/lib/zod';
 
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { RealtimeTable } from '@/lib/realtime/tables';
+import { type EmploymentInterval, isEmployedBetween } from '@/lib/personnel/employment';
 import type { EmploymentCondition } from '@/lib/personnel/types';
 import { getEffectiveCondition } from '@/lib/personnel/types';
-import { getEffectiveSchedule, getWeekdayIndex, type WorkSchedule } from '@/lib/personnel/schedule';
+import { type EffectiveSchedule, getEffectiveSchedule, getWeekdayIndex } from '@/lib/personnel/schedule';
 import {
   getHolidayName,
   getPublicHolidaysForYear,
@@ -34,18 +35,6 @@ type DailyTargetSource =
   | 'derived'
   // Neither exists: the 8h default on Montag–Freitag, visibly labeled as unconfigured.
   | 'default';
-
-/**
- * The days a person is employed: the personnel record's entry and exit dates,
- * both inclusive Berlin business dates, null when open. The employment
- * lifecycle writes the exit date on an exit and a planned exit, so the
- * record's exit date is the lifecycle exit; the Plantafel hatching and the
- * period's people read the same two columns.
- */
-export type EmploymentInterval = {
-  entryDate: string | null;
-  exitDate: string | null;
-};
 
 /**
  * Effective absence span feeding target resolution. Only EFFECTIVE absence
@@ -161,7 +150,7 @@ export function resolveHolidayRegionOnDate(
 export type ResolveDailyTargetInput = {
   /** ISO Berlin business date (YYYY-MM-DD). */
   dateIso: string;
-  schedules: WorkSchedule[];
+  schedules: readonly EffectiveSchedule[];
   conditions: EmploymentCondition[];
   calendar: OrganizationHolidayCalendar;
   /** Required, so no reader can forget the entry and exit boundary. */
@@ -194,9 +183,8 @@ function resolveOutsideEmployment(
   employment: EmploymentInterval,
   dateIso: string,
 ): DailyTarget['outsideEmployment'] {
-  if (employment.entryDate !== null && dateIso < employment.entryDate) return 'before_entry';
-  if (employment.exitDate !== null && dateIso > employment.exitDate) return 'after_exit';
-  return null;
+  if (isEmployedBetween(employment, dateIso, dateIso)) return null;
+  return employment.entryDate !== null && dateIso < employment.entryDate ? 'before_entry' : 'after_exit';
 }
 
 export function resolveDailyTarget({

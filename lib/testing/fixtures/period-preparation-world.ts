@@ -37,6 +37,8 @@ type WorldEmployee = {
   userId: string | null;
   entryDate: string | null;
   exitDate: string | null;
+  /** The employment a return closed, when there was one. */
+  earlier?: { firstDay: string | null; lastDay: string } | null;
   accountOpenedOn: string | null;
   events: AccountEvent[];
   assignments: Assignment[];
@@ -127,16 +129,22 @@ const employeeArbitrary = (
     .record({
       hasLogin: fc.boolean(),
       employment: fc.array(fc.option(dateAround(month), { nil: null }), { minLength: 2, maxLength: 2 }),
+      daysAway: fc.option(fc.integer({ min: 0, max: 45 }), { nil: null }),
       accountOpenedOn: fc.option(dateAround(month), { nil: null }),
       events: fc.array(eventArbitrary(month), { maxLength: 5 }),
       assignments: assignmentsArbitrary(month),
     })
-    .map(({ hasLogin, employment: [first = null, second = null], accountOpenedOn, events, assignments }) => {
+    .map(({ hasLogin, employment, daysAway, accountOpenedOn, events, assignments }) => {
+      const [first = null, second = null] = employment;
       const [entryDate, exitDate] = first && second && second < first ? [second, first] : [first, second];
       return {
         hasLogin,
         entryDate,
         exitDate,
+        earlier:
+          entryDate !== null && daysAway !== null
+            ? { firstDay: null, lastDay: addDays(entryDate, -1 - daysAway) }
+            : null,
         accountOpenedOn,
         // Account events exist only on an opened account.
         events: accountOpenedOn ? events : [],
@@ -177,8 +185,9 @@ function versionStartsOf(world: PeriodWorld, policyId: string): string[] {
 export function workforceOf(world: PeriodWorld): WorldEmployee[] {
   return world.employees.filter(
     (employee) =>
-      (employee.entryDate === null || employee.entryDate <= world.month.end) &&
-      (employee.exitDate === null || employee.exitDate >= world.month.start),
+      ((employee.entryDate === null || employee.entryDate <= world.month.end) &&
+        (employee.exitDate === null || employee.exitDate >= world.month.start)) ||
+      (employee.earlier != null && employee.earlier.lastDay >= world.month.start),
   );
 }
 
@@ -215,8 +224,11 @@ function peopleTablesOf(world: PeriodWorld): InMemoryTables {
         user_id: employee.userId,
         entry_date: employee.entryDate,
         exit_date: employee.exitDate,
+        employee_earlier_employments: employee.earlier
+          ? [{ first_day: employee.earlier.firstDay, last_day: employee.earlier.lastDay }]
+          : [],
       })),
-      { ...foreign, user_id: null, entry_date: null, exit_date: null },
+      { ...foreign, user_id: null, entry_date: null, exit_date: null, employee_earlier_employments: [] },
     ],
     time_accounts: [
       ...world.employees.flatMap((employee) =>
@@ -319,9 +331,13 @@ const OWN_PROCESS_FLAG = 'PERIOD_WORLD_OWN_PROCESS';
  *
  * The period modules are server-only and read the calendar and absences through cached and server
  * readers; as in lib/planning/daily-targets-batching.test.ts, the stubs answer an empty calendar
- * and no absences, and the service-role client is the in-memory admin over the world.
+ * and no absences, and the service-role client is the in-memory admin over the world. With
+ * `absences: 'rows'` the real absence readers stay and find the rows the file seeds.
  */
-export function inOwnPeriodProcess(file: string): boolean {
+export function inOwnPeriodProcess(
+  file: string,
+  { absences = 'none' }: { absences?: 'none' | 'rows' } = {},
+): boolean {
   if (process.env[OWN_PROCESS_FLAG] !== '1') {
     test(`${basename(file)} holds in a bun test process of its own`, async () => {
       const { seed, numRuns } = fc.readConfigureGlobal();
@@ -353,6 +369,7 @@ export function inOwnPeriodProcess(file: string): boolean {
   mock.module('@/lib/data/cached', () => ({
     getCachedOrganizationCalendar: async () => EMPTY_HOLIDAY_CALENDAR,
   }));
+  if (absences === 'rows') return true;
   mock.module('@/lib/vacation/server', () => ({ loadApprovedVacationSpansByRecord: async () => new Map() }));
   mock.module('@/lib/sickness/server', () => ({ loadActiveSicknessSpansByRecord: async () => new Map() }));
   mock.module('@/lib/personnel/school-day-server', () => ({

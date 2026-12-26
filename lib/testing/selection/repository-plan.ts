@@ -1,8 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from '../../zod';
-import { CHECK_APP_CONFIG } from '../ci/check-app';
-import { workflowsFolder } from '../ci-workflow';
+import { WORKFLOWS_FOLDER } from '../ci-workflow';
 import { isDocumentationInput, sourceImportGraph } from '../evidence/group-evidence';
 import { groupExecutionInputs, groupExecutionRoots } from '../evidence/group-qualification';
 import {
@@ -29,7 +28,6 @@ type RepositoryDiff = {
   files: readonly string[];
   rowChanges?: readonly string[];
   dependencies?: Readonly<Record<string, DependencyChange>>;
-  installedPatches?: readonly string[];
   /** Why bun.lock changes what the phone app installs (scripts/ci/selection.ts), or undefined. */
   phoneDependency?: string | undefined;
 };
@@ -48,7 +46,7 @@ function readCiConfiguration(repository: string): {
   workflowScripts: string[];
 } {
   const read = (path: string): string => readFileSync(join(repository, path), 'utf8');
-  const workflow = read(`${workflowsFolder()}/ci.yml`);
+  const workflow = read(`${WORKFLOWS_FOLDER}/ci.yml`);
   const actions = Object.fromEntries(
     readdirSync(join(repository, '.github/actions')).map((action) => [
       action,
@@ -59,7 +57,7 @@ function readCiConfiguration(repository: string): {
     .object({ scripts: z.record(z.string(), z.string()) })
     .parse(JSON.parse(read('package.json'))).scripts;
   const ciScripts = scriptsCiRuns([workflow, ...Object.values(actions), ...CI_JOB_BODIES.map(read)], scripts);
-  const workflows = workflowsFolder();
+  const workflows = WORKFLOWS_FOLDER;
   const workflowCommands = [
     ...Object.values(actions),
     ...readdirSync(join(repository, workflows))
@@ -110,12 +108,12 @@ function declaredJobInputs(groups: readonly TestGroup[], files: ReadonlySet<stri
     ...groups.flatMap((group) =>
       groupExecutionRoots(group, files).filter((file) => file.startsWith('playwright.')),
     ),
-    // Configuration read by the Next build, local stack, Check publisher and CI Plan.
+    // Configuration read by the Next build, local stack and CI Plan.
     'postcss.config.mjs',
     'supabase/config.toml',
-    CHECK_APP_CONFIG,
     GROUP_DURATIONS_FILE,
-    // These are sourced by the GitHub release and health jobs' shell entry points.
+    // The GitHub release, full-run and health jobs' shell entry points read these.
+    '.github/scripts/check-app.json',
     '.github/scripts/curl-headers.sh',
     '.github/scripts/vercel-api.sh',
   ];
@@ -206,11 +204,12 @@ function repositoryDiffPlanner(
       changedFiles: browserPlannedFiles(changedFiles, tailwindScans),
       rowChanges,
       dependencies: change?.dependencies ?? {},
-      installedPatches: change?.installedPatches ?? [],
       fullRun,
     });
     const fast = fastTier({
-      changedFiles: changedFiles?.filter((file) => !plan.tooling.lintOnly.includes(file)),
+      changedFiles,
+      lintOnly: plan.tooling.lintOnly,
+      fullRun,
       fullReason: plan.fullReason,
       everyGroupOf: plan.tooling.fast,
       rowChanges,

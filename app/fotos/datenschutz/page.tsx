@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 import { SectionTitle } from '@/components/shared/section-title';
 import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
-import { BackButton } from './back-button';
+import { BackToPhotoLinkButton } from './back-button';
 
 export const metadata: Metadata = { title: 'Datenschutz', robots: { index: false, follow: false } };
 
@@ -13,7 +13,7 @@ const SECTIONS = [
   },
   {
     title: 'Was gespeichert wird',
-    text: 'Was Sie hier eingeben: Ihr Anliegen, Ihre Antworten, Ihre Adresse und Ihre Telefonnummer. Dazu der Name, unter dem der Betrieb den Link für Sie angelegt hat, und wann Sie den Link geöffnet und die Angaben gesendet haben. Bis zum Absenden bleiben Ihre Eingaben nur in Ihrem Browser.',
+    text: 'Was Sie hier eingeben: Ihre Fotos, Ihr Anliegen, Ihre Antworten, Ihre Adresse und Ihre Telefonnummer. Dazu der Name, unter dem der Betrieb den Link für Sie angelegt hat, und wann Sie den Link geöffnet und die Angaben gesendet haben. Ein Foto wird gespeichert, sobald Sie es ausgewählt haben. Alles andere bleibt bis zum Absenden nur in Ihrem Browser.',
   },
   {
     title: 'Prüfung der Fotos',
@@ -44,7 +44,7 @@ export default function PhotoPrivacyPage() {
             <p className="text-sm">{text}</p>
           </section>
         ))}
-        <BackButton />
+        <BackToPhotoLinkButton />
       </div>
     </StandaloneScreen>
   );

@@ -660,3 +660,36 @@ Decided for werk-flow/werkflow-planning#698. `GET /api/field-sync/v1/me` answers
 - **Growth.** The phone ignores a field and accepts a role it does not know, because an installed app that refused the answer could not confirm its access any more.
 - **Freshness.** As for the caller's own time: a source that cannot be read answers `retry` with `unavailable`, the response is private with `no-store`, and unchanged content answers `304` after authorization.
 - **Device.** The native app keeps the last answer inside its encrypted session, so the profile names the person without signal. It goes with the session.
+
+## Amendment 2026-12-24: reading the caller's own clock
+
+Decided for werk-flow/werkflow-planning#1204. `GET /api/field-sync/v1/clock` reads the caller's own clock in the chosen organization, through the one read the web's clock uses (`lib/time-tracking/current-clock-state.ts`). Admin and Büro also read only their own clock here. The shape lives in `@werkflow/contracts/own-clock`.
+
+- **Same names.** The fields keep the names and meanings of `LiveClockState` in `@werkflow/domain`, so a native client runs the shared clock rules on them. It derives what the answer does not repeat: `isClockedIn` and `isOnBreak` from `status`, `legacyOpen` from `captureModel`, `breakStartTime` from `statusStartedAt`, and `activeJobId` from the activity.
+- **Minutes.** `todayMinutes`, `workMinutes`, `breakMinutes` and the inputs of the break rule count the closed time of `berlinDate`, as computed at `confirmedAt`. The client adds the running activity from `statusStartedAt`, or from the Berlin midnight when it began earlier. On a `canonical` clock an approved correction of the running activity moves `statusStartedAt`; `clockInTime` stays the recorded start of the shift, as on the web.
+- **Activity.** `currentActivity` and `currentJob` are the corrected ones after an approved correction of the running activity. `resumeActivity` is what the next step goes on with, without its job when the person may not clock on it.
+- **Names.** A job carries its id and title only. Its number, state, customer and project are left out: the day read has them for the caller's visits. The minutes per travel, call-out and internal activity and the ring's timeline are left out too, because the phone's clock shows only worked time and break.
+- **Organization.** `X-WerkFlow-Organization` selects as for every v1 read. The answer names its `organizationId`, and a client drops one that is not the organization it asked for.
+- **Freshness.** A source that cannot be read fails the request with `retry` and `unavailable`, never as a clock that stands still. The response is private and `no-store`. Its content version is its weak ETag, and unchanged content answers `304` after authorization. `confirmedAt` does not change that version; a new Berlin day does.
+- **Device.** The read adds no exception to [device data](#device-data).
+
+## Amendment 2026-12-24: the stored formats and the send order move into the domain package
+
+Decided for werk-flow/werkflow-planning#700, so the native outbox reads the same records and sends in the same order as the web's. It replaces, for these parts, "Each client stores and reads back the records its own way" and "the send beside them" in the [clock rules' amendment](#amendment-2026-12-17-the-clocks-device-rules-move-into-packages), and the file the [stored-record invariant](#amendment-2026-11-12-stored-records-and-the-stops-they-make) names. No field, version, order, envelope or message changes.
+
+- **Shared.** `@werkflow/domain` owns the formats a record is written and read in, the envelope of a time event, and the order a chain is sent in.
+- **Per client.** Where the records lie, the transaction a rule runs in, whose session a send uses, and the request itself.
+
+## Amendment 2026-12-25: the office settles refused phone work
+
+Decided for werk-flow/werkflow-planning#721. It gives the office settlement of [the refusal record](#amendment-2026-12-11-the-refusal-record) its screen. What is recorded, who reads it and how long it stays are unchanged.
+
+- **Where.** `Aufgaben` of Admin and Büro, as „Vom Handy nicht übernommen“. The open records come with the office's other pending sets (`read_office_attention_sets`), so the page sends no request for them. The start pages show no entry, because an entry is personnel data.
+- **What an entry says.** Only what the record holds: person, kind, reason, captured time, job. The reason speaks to the office (`lib/field-sync/refusal-copy.ts`), not to the person who captured the work. A kind or code of a later release reads as a neutral sentence.
+- **Ways on.** An entry links only to a page the reader may use. A Zeitkorrektur is offered for a filed correction, and for a clock event that only a correction can still record (`correction_required`, `outside_recording_window`). No column joins a refusal to a correction. The entry names one only when the person filed exactly one after the refusal whose facts cover the captured minute, whatever its state; none or several lead to the list. A reader who does not decide that person's time goes to the Verlauf.
+- **Settlement.** One step without a note, because the owner's decision of 2026-12-03 allows no free text. It says that somebody took care of the work, not that the work was recorded: the office asks the person and adds what is missing through the normal paths. The entry leaves in the first frame and returns with its reason when the write fails.
+- **The phone is not told.** The operation stays on the device until the person deletes it or sends it again. A later accepted send of a settled record is recorded as before and changes nothing on the record.
+
+## Amendment 2026-12-25: a refused material booking keeps its job
+
+Decided for werk-flow/werkflow-planning#721. It changes one column of [the refusal record](#amendment-2026-12-11-the-refusal-record), and so the sentence above that what is recorded is unchanged. A use or a return names only its material line. The record now also keeps that line's job in `job_id`, so the office reads the job from the record like for every other kind. Older records stay as they are.

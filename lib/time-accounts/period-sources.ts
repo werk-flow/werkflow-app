@@ -9,12 +9,15 @@ import { createHash } from 'node:crypto';
 
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
 import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import { employmentOf, isEmployedBetween } from '@/lib/personnel/employment';
 import { loadSchoolDaySpansByRecord } from '@/lib/personnel/school-day-server';
 import { loadActiveSicknessSpansByRecord } from '@/lib/sickness/server';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows } from '@/lib/supabase/query-batches';
 import { readCorrectedSessions } from '@/lib/time-corrections/corrected-sessions';
+import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import {
+  boundaryOf,
   correctionFactToEntry,
   isTimeCorrectionSnapshot,
   type TimeCorrectionApplicationProjection,
@@ -41,10 +44,17 @@ export type TimePeriodPreparationPayload = {
 // for a few hundred employees exceeds LIST_ROW_CAP, so period sources declare
 // their own bound and a failed or overflowing read stops the action.
 export const PERIOD_SOURCE_ROW_CAP = 200_000;
-export function requirePeriodRows<Row>(result: { data: Row[]; error: { message: string } | null }): {
+
+type PeriodReadError = { code?: string; message: string };
+
+/** Carries the read's code for the log, never its message, which can quote row values. */
+const periodSourceFailure = ({ code }: PeriodReadError): Error =>
+  Object.assign(new Error('period_source_incomplete'), { code });
+
+export function requirePeriodRows<Row>(result: { data: Row[]; error: PeriodReadError | null }): {
   data: Row[];
 } {
-  if (result.error) throw new Error(`period_source_incomplete: ${result.error.message}`);
+  if (result.error) throw periodSourceFailure(result.error);
   return result;
 }
 
@@ -99,7 +109,7 @@ function startPeriodActivityReads(
       (from, to) =>
         admin
           .from('employee_records')
-          .select('*')
+          .select('*, employee_earlier_employments(first_day, last_day)')
           .eq('organization_id', context.orgId)
           .order('id')
           .range(from, to),
@@ -266,6 +276,46 @@ function startPeriodCorrectionReads(admin: AdminClient, context: { orgId: string
   ] as const;
 }
 
+/**
+ * The people with a result in the period's last close; empty for a period that never closed. The
+ * close version stays while the period is open, so the fingerprint need not know it.
+ */
+async function readLastCloseRecordIds(
+  admin: AdminClient,
+  organizationId: string,
+  bounds: PeriodBounds,
+): Promise<ReadonlySet<string>> {
+  const period = await admin
+    .from('time_periods')
+    .select('current_close_version_id')
+    .eq('organization_id', organizationId)
+    .eq('period_start_date', bounds.start)
+    .eq('period_end_date', bounds.end)
+    .maybeSingle();
+  if (period.error) throw periodSourceFailure(period.error);
+  const closeId = period.data?.current_close_version_id;
+  if (!closeId) return new Set();
+  const close = await admin
+    .from('time_period_close_versions')
+    .select('calculation_id')
+    .eq('organization_id', organizationId)
+    .eq('id', closeId)
+    .single();
+  if (close.error) throw periodSourceFailure(close.error);
+  const { data } = await readCompleteRows(
+    (from, to) =>
+      admin
+        .from('time_period_employee_results')
+        .select('employee_record_id')
+        .eq('organization_id', organizationId)
+        .eq('calculation_id', close.data.calculation_id)
+        .order('id')
+        .range(from, to),
+    PERIOD_SOURCE_ROW_CAP,
+  ).then(requirePeriodRows);
+  return new Set(data.map((result) => result.employee_record_id));
+}
+
 async function loadPeriodSources(
   admin: AdminClient,
   context: { orgId: string },
@@ -291,6 +341,7 @@ async function loadPeriodSources(
     vacations,
     sickness,
     school,
+    lastCloseRecordIds,
     standbyRuleRows,
   ] = await Promise.all([
     ...startPeriodActivityReads(admin, context, bounds, endInstant),
@@ -300,6 +351,7 @@ async function loadPeriodSources(
     loadApprovedVacationSpansByRecord(context.orgId, bounds.start, bounds.end),
     loadActiveSicknessSpansByRecord(context.orgId, bounds.start, bounds.end),
     loadSchoolDaySpansByRecord(context.orgId, bounds.start, bounds.end),
+    readLastCloseRecordIds(admin, context.orgId, bounds),
     // Read fresh, not cached: the close compares the same rows in its fingerprint.
     admin
       .from('standby_working_time_rules')
@@ -332,6 +384,7 @@ async function loadPeriodSources(
     vacations,
     sickness,
     school,
+    lastCloseRecordIds,
     standbyRules: toStandbyRuleVersions(standbyRuleRows.data),
   };
 }
@@ -429,7 +482,7 @@ function groupRecordedTimeByEmployee(
       entry.canonicalSegmentId
         ? recordBySegment.get(entry.canonicalSegmentId)
         : entry.correctionApplicationId
-          ? recordByFact.get(entry.id)
+          ? recordByFact.get(boundaryOf(entry).id)
           : recordByUser.get(entry.userId),
     ),
     segmentsByEmployee: Map.groupBy(
@@ -437,6 +490,44 @@ function groupRecordedTimeByEmployee(
       (row) => row.employee_record_id,
     ),
   };
+}
+
+/**
+ * The person's submitted or clarifying correction whose current revision changes time of the period: a
+ * recorded fact it replaces or a proposed one belongs to a day of the period. The period close guard
+ * repeats this rule in SQL (20271204110011_keep_a_month_open_for_every_pending_correction.sql).
+ */
+export function findPendingCorrectionRequest(
+  employeeRecordId: string,
+  shared: Pick<PeriodShared, 'startInstant' | 'endInstant'> & {
+    sources: Pick<PeriodSources, 'correctionRequests' | 'correctionRevisions'>;
+  },
+): PeriodSources['correctionRequests'][number] | undefined {
+  const { startInstant, endInstant } = shared;
+  const { correctionRequests, correctionRevisions } = shared.sources;
+  const pendingRequests = (correctionRequests ?? []).filter(
+    (request) =>
+      request.subject_employee_record_id === employeeRecordId &&
+      ['submitted', 'clarification_required'].includes(request.status),
+  );
+  // Merged snapshots mix `+00:00` database text with `Z` ISO text; compare
+  // instants, not strings. Start inclusive, end exclusive.
+  const periodStart = Date.parse(startInstant);
+  const periodEnd = Date.parse(endInstant);
+  return pendingRequests.find((request) => {
+    const revision = (correctionRevisions ?? []).find(
+      (item) => item.request_id === request.id && item.revision === request.current_revision,
+    );
+    if (!revision) return false;
+    return [revision.before_snapshot, revision.proposed_snapshot].some(
+      (snapshot) =>
+        isTimeCorrectionSnapshot(snapshot) &&
+        snapshot.facts.some((fact) => {
+          const instant = correctionDayOwner(fact).getTime();
+          return instant >= periodStart && instant < periodEnd;
+        }),
+    );
+  });
 }
 
 function indexPeriodSources(
@@ -457,10 +548,22 @@ function indexPeriodSources(
     startInstant,
     endInstant,
   );
-  const periodEmployees = (employees ?? []).filter(
+  const isEmployedInPeriod = (employee: (typeof employees)[number]) =>
+    isEmployedBetween(employmentOf(employee), bounds.start, bounds.end);
+  const periodEmployees = (employees ?? []).filter(isEmployedInPeriod);
+  // People outside the period matter only with recorded time or an open correction in it, or a result
+  // in its last close.
+  const hasEntryInPeriod = (employee: (typeof employees)[number]) =>
+    (entriesByEmployee.get(employee.id) ?? []).some(
+      ({ timestamp }) => Date.parse(timestamp) >= Date.parse(startInstant),
+    );
+  const leftOutEmployees = (employees ?? []).filter(
     (employee) =>
-      (employee.entry_date === null || employee.entry_date <= bounds.end) &&
-      (employee.exit_date === null || employee.exit_date >= bounds.start),
+      !isEmployedInPeriod(employee) &&
+      (segmentsByEmployee.has(employee.id) ||
+        hasEntryInPeriod(employee) ||
+        sources.lastCloseRecordIds.has(employee.id) ||
+        findPendingCorrectionRequest(employee.id, { startInstant, endInstant, sources }) !== undefined),
   );
   const projectNumberById = new Map((projects ?? []).map((project) => [project.id, project.project_number]));
   const jobById = new Map((jobs ?? []).map((job) => [job.id, job]));
@@ -480,6 +583,7 @@ function indexPeriodSources(
     entriesByEmployee,
     segmentsByEmployee,
     periodEmployees,
+    leftOutEmployees,
     projectNumberById,
     jobById,
     dates,

@@ -1,3 +1,5 @@
+import type { PostgrestError } from '@supabase/supabase-js';
+
 /**
  * Bounded id-list reads. PostgREST receives `.in('id', ids)`
  * as a GET query string; the API gateway rejects long ones ("URI too long"),
@@ -85,10 +87,36 @@ function chunkTexts(values: readonly string[]): string[][] {
   return chunks;
 }
 
+/** One batch's answer. `complete` marks rows that were paged to their end, so no row limit cut them. */
+interface BatchAnswer<Row, ReadError> {
+  data: Row[] | null;
+  error: ReadError | null;
+  complete?: true;
+}
+
+/** An unpaged answer of exactly `ROW_PAGE_SIZE` rows may be cut, and PostgREST does not say so. */
+function refuseCutAnswer<Row, ReadError>(
+  answer: BatchAnswer<Row, ReadError>,
+): BatchAnswer<Row, ReadError | PostgrestError> {
+  if (answer.complete || answer.data?.length !== ROW_PAGE_SIZE) return answer;
+  return {
+    data: null,
+    error: {
+      name: 'RowOverflowError',
+      code: 'row_overflow',
+      message: 'A batch filled the response limit, so rows may be missing.',
+      details: '',
+      hint: '',
+    },
+  };
+}
+
 /**
  * Runs one query per batch, at most `BATCH_CONCURRENCY` at a time, and
  * concatenates the rows in id order. The first error wins; callers keep their
- * existing error handling. `size: 'text'` batches free text such as article
+ * existing error handling. Read one row per id: a batch that fills the response
+ * limit fails with `row_overflow`. A read of many rows per id pages each batch
+ * through `readCompleteRows`. `size: 'text'` batches free text such as article
  * numbers, whose length varies, by its encoded length instead: each batch
  * stays within `TEXT_BATCH_LENGTH` of query string, and a value with a quote or
  * backslash, which postgrest-js does not escape inside an `in` list, comes
@@ -96,11 +124,15 @@ function chunkTexts(values: readonly string[]): string[][] {
  */
 export async function readInBatches<Row, ReadError extends { message: string }>(
   ids: readonly string[],
-  read: (batch: readonly string[]) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,
+  read: (batch: readonly string[]) => PromiseLike<BatchAnswer<Row, ReadError>>,
   size: number | 'text' = ID_BATCH_SIZE,
-): Promise<{ data: Row[]; error: ReadError | null }> {
+): Promise<{ data: Row[]; error: ReadError | PostgrestError | null }> {
   const chunks = size === 'text' ? chunkTexts(ids) : chunkIds(ids, size);
-  const results = await mapInWindows(chunks, read, (result) => result.error !== null);
+  const results = await mapInWindows(
+    chunks,
+    async (batch) => refuseCutAnswer(await read(batch)),
+    (result) => result.error !== null,
+  );
   const failed = results.find((result) => result.error);
   if (failed?.error) return { data: [], error: failed.error };
   return { data: results.flatMap((result) => result.data ?? []), error: null };
@@ -137,6 +169,9 @@ export async function readAllRows<Row, ReadError extends { message: string }>(
   }
 }
 
+/** PostgREST's answer to a range that starts past the last row. */
+export const RANGE_NOT_SATISFIABLE = 'PGRST103';
+
 /**
  * Declared bound for whole-organization list pages. Above it a page reports
  * the overflow instead of rendering a partial list; such a list needs a
@@ -148,12 +183,17 @@ export const LIST_ROW_CAP = 10_000;
 export async function readCompleteRows<Row, ReadError extends { message: string }>(
   page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,
   cap: number,
-): Promise<{ data: Row[]; error: ReadError | { code: 'row_overflow'; message: string } | null }> {
+): Promise<{
+  data: Row[];
+  error: ReadError | { code: 'row_overflow'; message: string } | null;
+  complete: true;
+}> {
   const result = await readAllRows(page, { cap });
   return result.overflow
     ? {
         data: [],
         error: { code: 'row_overflow', message: 'The complete read exceeded its declared row bound.' },
+        complete: true,
       }
-    : { data: result.data, error: result.error };
+    : { data: result.data, error: result.error, complete: true };
 }

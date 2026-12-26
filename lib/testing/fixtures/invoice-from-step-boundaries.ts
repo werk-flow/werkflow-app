@@ -5,9 +5,12 @@
 // with their frozen values and the amounts of the invoice core, never a
 // position another invoice of the role holds, and the number of steps it read;
 // a Schlussrechnung the database refuses because a step was saved meanwhile
-// reads as billing_changed; the billed reader lists only issued invoices. supabase/tests/invoice_billing_positions.sql proves the
+// reads as billing_changed; every answer with a draft, and no refusal,
+// revalidates the review the press leaves; the billed reader lists issued
+// invoices and drafts. supabase/tests/invoice_billing_positions.sql proves the
 // function's refusals, grants and the issue guard.
 import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -40,6 +43,7 @@ const world = installActionWorld({
       job_number: 'W-50',
       title: 'Heizung',
       job_project: null,
+      client: null,
     },
     {
       id: foreignJob,
@@ -48,6 +52,7 @@ const world = installActionWorld({
       job_number: 'W-59',
       title: 'Fremd',
       job_project: null,
+      client: null,
     },
   ],
   projects: [],
@@ -57,6 +62,15 @@ const world = installActionWorld({
     { id: foreignStep, organization_id: ORGANIZATION_B, job_id: foreignJob, project_id: null },
   ],
 });
+
+const revalidated: string[] = [];
+mock.module('next/cache', () => ({
+  updateTag: () => {},
+  revalidatePath: (path: string) => revalidated.push(path),
+}));
+/** The review pages revalidated since the last look. */
+const revalidatedSince = () => revalidated.splice(0);
+const reviewPath = `/auftraege/abrechnung/auftrag/${ownJob}`;
 
 const { createInvoiceDraftFromStep } = await import('@/lib/invoices/billing-step-actions');
 const { readInvoicedBillingPositions } = await import('@/lib/invoices/billing-position-reads');
@@ -139,6 +153,7 @@ const held = [
     invoiceNumber: 'RE-2026-0007',
     kind: 'rechnung',
     status: 'ausgestellt',
+    submitted: false,
   },
   {
     positionId: montage,
@@ -146,6 +161,7 @@ const held = [
     invoiceNumber: null,
     kind: 'abschlagsrechnung',
     status: 'entwurf',
+    submitted: false,
   },
 ];
 world.rpc = ({ name, args }) => {
@@ -220,14 +236,18 @@ for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
   // Another organization's step is not found, and the create is never called.
   world.rpcCalls.length = 0;
+  revalidatedSince();
   assert.deepEqual(await fromStep(foreignStep), { success: false, error: 'billing_step_not_found' });
   assert.deepEqual(await fromStep('not-a-step'), { success: false, error: 'invalid_input' });
   assert.equal(createCalls().length, 0, `${role}: a foreign step reached the create`);
+  assert.deepEqual(revalidatedSince(), []);
 
   // A Rechnung from step 1: the pipe alone, since an issued Rechnung holds the seals; never the
   // excluded pipe; the caller, the frozen values and the core's amounts.
   world.rpcCalls.length = 0;
   assert.deepEqual(await fromStep(ownStep), { success: true, invoiceId: draftId });
+  // Back from the draft shows the step on it.
+  assert.deepEqual(revalidatedSince(), [reviewPath]);
   assert.deepEqual(
     createCalls().map((call) => call.args),
     [
@@ -267,18 +287,27 @@ for (const role of ['admin', 'buero'] as const) {
   // It names the two steps it read, so the database refuses it when a third was saved meanwhile; the
   // office reads that refusal, not a failed save.
   assert.equal(schluss?.args.p_expected_steps, 2);
+  // The step only names the work: through the other one the same draft is created.
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await fromStep(ownStep, 'schlussrechnung'), { success: true, invoiceId: draftId });
+  assert.deepEqual(
+    createCalls().map((call) => call.args),
+    [{ ...schluss?.args, p_step_id: ownStep }],
+  );
   const answers = world.rpc;
   world.rpc = (call) =>
     call.name === 'create_invoice_from_billing_step'
       ? { data: null, error: { code: 'P0001', message: 'billing_changed' } }
       : answers(call);
+  revalidatedSince();
   assert.deepEqual(await fromStep(secondStep, 'schlussrechnung'), {
     success: false,
     error: 'billing_changed',
   });
+  assert.deepEqual(revalidatedSince(), []);
   world.rpc = answers;
 
-  // A press repeated after a lost answer opens its draft before it reads the work, which may have
+  // A press repeated after a lost answer opens its draft before it reads the work's positions, which may have
   // changed since: its positions moved to another invoice meanwhile, so a new create would be refused.
   world.rpcCalls.length = 0;
   assert.deepEqual(await createInvoiceDraftFromStep({ stepId: secondStep, attemptKey: retryKey }), {
@@ -289,6 +318,7 @@ for (const role of ['admin', 'buero'] as const) {
     world.rpcCalls.map((call) => call.name),
     ['get_invoice_created_by_attempt'],
   );
+  assert.deepEqual(revalidatedSince(), [reviewPath]);
 
   // An overlapping retry: the first press commits after the retry's lookup, so the retry reads its own
   // draft as the Montage's holder; it looks again and opens that draft instead of refusing.
@@ -301,6 +331,7 @@ for (const role of ['admin', 'buero'] as const) {
   world.rpcCalls.length = 0;
   assert.deepEqual(await fromStep(secondStep), { success: true, invoiceId: draftId });
   assert.equal(createCalls().length, 0);
+  assert.deepEqual(revalidatedSince(), [reviewPath]);
   world.rpc = plainRpc;
 
   // Step 2's Montage is held by a draft Abschlagsrechnung: no Rechnung takes it.
@@ -350,11 +381,11 @@ for (const role of ['admin', 'buero'] as const) {
   assert.equal(createCalls().length, 0);
   world.rpc = beforeCorrections;
 
-  // The billed reader lists the issued Rechnung only, for the caller's organization.
+  // The step's invoices: the issued one and the draft, for the caller's organization only.
   world.rpcCalls.length = 0;
   assert.deepEqual(await readInvoicedBillingPositions({ targetType: 'job', targetId: ownJob }), {
     success: true,
-    positions: [{ positionId: seals, invoiceId: issuedId, invoiceNumber: 'RE-2026-0007', kind: 'rechnung' }],
+    positions: held,
   });
   assert.ok(world.rpcCalls.every((call) => call.args.p_organization_id === ORGANIZATION_A));
   assert.deepEqual(await readInvoicedBillingPositions({ targetType: 'job', targetId: foreignJob }), {

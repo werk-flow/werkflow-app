@@ -17,6 +17,8 @@ type Row = {
   pending?: boolean;
   selected?: boolean;
   link?: Omit<ComponentProps<typeof Link>, 'children'>;
+  /** A row without a link opens and closes what stands below it; its disclosure does the same. */
+  onToggle?: (() => void) | undefined;
   /** Further information and controls outside the link. */
   children?: ReactNode;
 };
@@ -43,6 +45,7 @@ export function ListResultFrame({
   pending,
   selected,
   link,
+  onToggle,
   children,
 }: Row) {
   const summary = (
@@ -50,7 +53,7 @@ export function ListResultFrame({
       <div className="flex items-center gap-3">
         {loading ? (
           <div className="min-w-0 flex-1">
-            <Skeleton className="h-6 w-2/3" />
+            <Skeleton className="h-5 w-2/3" />
           </div>
         ) : (
           title
@@ -65,7 +68,9 @@ export function ListResultFrame({
       </div>
       {subtitle &&
         (loading ? (
-          <Skeleton className="mt-0.5 h-4 w-2/3" />
+          <div className="mt-0.5 py-0.5">
+            <Skeleton className="h-3 w-2/3" />
+          </div>
         ) : (
           <div className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</div>
         ))}
@@ -79,7 +84,7 @@ export function ListResultFrame({
           >
             {meta}
           </div>
-          {loading && <Skeleton className="absolute top-1/2 left-0 h-4 w-1/2 -translate-y-1/2" />}
+          {loading && <Skeleton className="absolute top-1/2 left-0 h-3 w-1/2 -translate-y-1/2" />}
         </div>
       )}
     </>
@@ -92,7 +97,8 @@ export function ListResultFrame({
           <ListRow
             variant="result"
             className="min-w-0 flex-1"
-            interactive={Boolean(link)}
+            interactive={Boolean(link || onToggle)}
+            onClick={onToggle}
             skeleton={loading}
             asChild={Boolean(link && !loading)}
           >
@@ -110,4 +116,14 @@ export function ListResultFrame({
 
 export function ListResultSkeleton(props: Omit<Row, 'title' | 'loading' | 'pending' | 'children'>) {
   return <ListResultFrame {...props} title={null} loading />;
+}
+
+export function ListPreviewSkeleton() {
+  return (
+    <div className="grid gap-1.5 pt-1 pb-6">
+      <Skeleton className="mb-1 h-9 w-full" />
+      <Skeleton className="h-7 w-2/3" />
+      <Skeleton className="h-5 w-1/2" />
+    </div>
+  );
 }

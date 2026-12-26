@@ -5,8 +5,9 @@
 -- removed from a draft and a cancelled invoice free it; a correction keeps its
 -- original's positions; a Schlussrechnung is refused once a step was frozen
 -- after the server counted the work's steps; a field worker and another
--- organization draft nothing
--- (migration 20271003100000_draft_an_invoice_from_a_billing_step.sql).
+-- organization draft nothing; a draft submitted for release says so
+-- (migrations 20271003100000_draft_an_invoice_from_a_billing_step.sql and
+-- 20271222120062_name_a_waiting_invoice_on_its_billing_positions.sql).
 begin;
 
 insert into auth.users (
@@ -186,8 +187,9 @@ returns integer language sql as $$
     pg_temp.totals(p_lines));
 $$;
 grant execute on function pg_temp.save(text, integer, jsonb, boolean) to service_role;
-create function pg_temp.issue(p_name text, p_version integer) returns jsonb language sql as $$
-  select public.issue_invoice('46200000-0000-4000-8000-000000000002', '46200000-0000-4000-8000-000000000010',
+create function pg_temp.issue(p_name text, p_version integer,
+  p_actor uuid default '46200000-0000-4000-8000-000000000002') returns jsonb language sql as $$
+  select public.issue_invoice(p_actor, '46200000-0000-4000-8000-000000000010',
     pg_temp.id(p_name), p_version, gen_random_uuid(),
     '{"organizationName":"Haustechnik Sonnenberg","profile":{"companyName":"Haustechnik Sonnenberg GmbH"},
     "files":{"logo":null,"stationery_first":null,"stationery_following":null},
@@ -196,7 +198,7 @@ create function pg_temp.issue(p_name text, p_version integer) returns jsonb lang
     public.get_invoice_settings('46200000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
     (now() at time zone 'Europe/Berlin')::date)
 $$;
-grant execute on function pg_temp.issue(text, integer) to service_role;
+grant execute on function pg_temp.issue(text, integer, uuid) to service_role;
 -- Which invoices hold the position, by name, in name order.
 create function pg_temp.holders(p_position text) returns text[] language sql as $$
   select coalesce(array_agg(ids.name order by ids.name), '{}')
@@ -432,6 +434,38 @@ select pg_temp.expect_refusal('a Schlussrechnung that counts more steps than the
   'billing_changed');
 select pg_temp.expect_refusal('a Schlussrechnung that counts no step', format('select pg_temp.from_step(''71'',
   ''schlussrechnung'', %L, p_expected => 0)', pg_temp.lines('83', '85')), 'invalid_input');
+-- The step only names the work: each of the three, the correction too, creates the same Schlussrechnung
+-- and refuses the same position. Each draft is undone.
+do $$
+declare
+  v_step text;
+  v_id uuid;
+  v_draft jsonb;
+  v_first jsonb;
+begin
+  foreach v_step in array array['70', '71', '73'] loop
+    begin
+      v_id := pg_temp.from_step(v_step, 'schlussrechnung', pg_temp.lines('83', '85'), p_expected => 3);
+      select jsonb_build_object(
+        'invoice', to_jsonb(invoice) - array['id', 'created_at', 'updated_at'],
+        'lines', (select jsonb_agg(to_jsonb(line) - array['id', 'invoice_id', 'created_at', 'updated_at']
+          order by line.position) from public.invoice_lines line where line.invoice_id = v_id))
+      into v_draft from public.invoices invoice where invoice.id = v_id;
+      raise exception 'undo';
+    exception when raise_exception then
+      if sqlerrm <> 'undo' then raise; end if;
+    end;
+    v_first := coalesce(v_first, v_draft);
+    if v_draft is distinct from v_first or jsonb_array_length(v_draft -> 'lines') is distinct from 2 then
+      raise exception 'step % must create the first step''s Schlussrechnung, got %', v_step, v_draft;
+    end if;
+  end loop;
+end;
+$$;
+select pg_temp.expect_refusal('a Schlussrechnung of a billed pipe through step ' || step,
+  format('select pg_temp.from_step(%L, ''schlussrechnung'', %L, p_expected => 3)', step,
+    pg_temp.lines('80', '83', '85')), 'billing_position_invoiced')
+from unnest(array['70', '71', '73']) as step;
 insert into ids values ('one_step', pg_temp.from_step('72', 'rechnung', pg_temp.lines('84'), p_expected => 3));
 -- The refused press, repeated with the same key after the steps are read again, creates the draft.
 insert into ids values ('schluss', pg_temp.from_step('71', 'schlussrechnung', pg_temp.lines('83', '85'),
@@ -461,6 +495,40 @@ begin
   end if;
 end;
 $$;
+
+-- A draft of job 51 waits for the Admin's release once Büro submitted it, and no longer once the
+-- Admin issued it, which keeps its submitted_at.
+create function pg_temp.expect_waiting(p_label text, p_status text, p_submitted boolean) returns void
+language plpgsql as $$
+declare
+  v_held jsonb;
+begin
+  select held into v_held
+  from jsonb_array_elements(public.get_work_invoiced_billing_positions('46200000-0000-4000-8000-000000000010',
+    'job', '46200000-0000-4000-8000-000000000051')) held
+  where held ->> 'invoiceId' = pg_temp.id('one_step')::text;
+  if (v_held ->> 'status', v_held -> 'submitted') is distinct from (p_status, to_jsonb(p_submitted)) then
+    raise exception '% must answer status % and submitted %, got %', p_label, p_status, p_submitted, v_held;
+  end if;
+end;
+$$;
+grant execute on function pg_temp.expect_waiting(text, text, boolean) to service_role;
+select public.set_invoice_release_required('46200000-0000-4000-8000-000000000001',
+  '46200000-0000-4000-8000-000000000010', true);
+select pg_temp.save('one_step', 1, pg_temp.lines('84'));
+select pg_temp.expect_waiting('a draft', 'entwurf', false);
+select public.submit_invoice('46200000-0000-4000-8000-000000000002', '46200000-0000-4000-8000-000000000010',
+  pg_temp.id('one_step'), 2, gen_random_uuid());
+select pg_temp.expect_waiting('a submitted draft', 'entwurf', true);
+select pg_temp.issue('one_step', 3, '46200000-0000-4000-8000-000000000001');
+do $$
+begin
+  if (select submitted_at from public.invoices where id = pg_temp.id('one_step')) is null then
+    raise exception 'the issued invoice must keep when it was submitted, or the next check proves nothing';
+  end if;
+end;
+$$;
+select pg_temp.expect_waiting('a released invoice', 'ausgestellt', false);
 
 -- A fresh original on job 51, returned in two parts. Different people on one job are distinct
 -- private sources; the reader must return only correction ids, original ids and quantities.

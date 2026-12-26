@@ -6,8 +6,9 @@ begin;
 -- however often it is resent, a retry leaves none, and a later accepted send
 -- of the same operation by the same person settles it as the system. Only
 -- Admin and Büro of the organization read it; an employee and another
--- organization read nothing. The office settles a record through its own
--- function. The daily retention deletes a record 90 days after it was
+-- organization read nothing. The office settles a record through a public
+-- function that only the server runs, and its open Aufgaben hold the open records of
+-- the organization, oldest first. The daily retention deletes a record 90 days after it was
 -- settled and keeps every unsettled one.
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -99,7 +100,13 @@ begin
   then
     raise exception 'the record writer must be executable by service_role only';
   end if;
-  -- The office's settlement and the retention are no role's until a caller exists.
+  if has_function_privilege('anon', 'public.settle_field_sync_refusal(uuid, uuid, uuid)', 'EXECUTE')
+    or has_function_privilege('authenticated', 'public.settle_field_sync_refusal(uuid, uuid, uuid)', 'EXECUTE')
+    or not has_function_privilege('service_role', 'public.settle_field_sync_refusal(uuid, uuid, uuid)', 'EXECUTE')
+  then
+    raise exception 'the office''s settlement must be executable by service_role only';
+  end if;
+  -- The step behind the settlement and the retention are no role's.
   foreach v_signature in array array[
     'app_private.settle_field_sync_refusal(uuid, uuid, uuid)',
     'app_private.delete_settled_field_sync_refusals()'
@@ -117,6 +124,13 @@ begin
       and command = 'select app_private.delete_settled_field_sync_refusals()'
   ) then
     raise exception 'the retention must run on the daily schedule';
+  end if;
+  -- The office's open Aufgaben hear of a refusal and of its settlement.
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'field_sync_refusals'
+  ) then
+    raise exception 'the refusal record must be published to Realtime';
   end if;
 end $$;
 
@@ -161,10 +175,10 @@ begin
   v_received := v_record.received_at;
 
   select * into v_record from public.field_sync_refusals where operation_id = v_material_op;
-  if v_record.job_id is not null
+  if v_record.job_id is distinct from '72000000-0000-4000-8000-000000000050'
     or v_record.material_line_id is distinct from '72000000-0000-4000-8000-000000000060'
   then
-    raise exception 'a record keeps only the job and line its organization holds: %', row_to_json(v_record);
+    raise exception 'a record of material keeps its line and the job of that line, never a foreign job: %', row_to_json(v_record);
   end if;
 
   -- A resend, refused with another code and other times, changes nothing.
@@ -320,7 +334,7 @@ begin
     if sqlerrm <> 'not_authorized' then raise; end if;
   end;
   begin
-    perform app_private.settle_field_sync_refusal('72000000-0000-4000-8000-000000000010',
+    perform public.settle_field_sync_refusal('72000000-0000-4000-8000-000000000010',
       '72000000-0000-4000-8000-000000000007',
       (select id from public.field_sync_refusals where operation_id = '72000000-0000-4000-8000-000000000102'));
     raise exception 'a suspended Büro member must not settle a record';
@@ -335,32 +349,51 @@ begin
   end if;
 end $$;
 
--- The office settles a record: Admin and Büro of its organization only.
+-- Two more open refusals: one for Admin's settlement, one that stays open.
+select public.record_field_sync_verdicts('72000000-0000-4000-8000-000000000010',
+  '72000000-0000-4000-8000-000000000003', jsonb_build_array(
+    jsonb_build_object('operationId', '72000000-0000-4000-8000-000000000107', 'kind', 'time.transition',
+      'outcome', 'conflict', 'code', 'correction_required', 'fingerprint', repeat('c', 64),
+      'capturedAt', '2037-11-09T09:00:00Z', 'sentAt', '2037-11-11T10:00:00Z', 'jobId', null, 'lineId', null),
+    jsonb_build_object('operationId', '72000000-0000-4000-8000-000000000108', 'kind', 'job.visit_outcome',
+      'outcome', 'conflict', 'code', 'office_changed', 'fingerprint', repeat('d', 64),
+      'capturedAt', '2037-11-09T09:30:00Z', 'sentAt', '2037-11-11T10:00:00Z', 'jobId', null, 'lineId', null)
+  ));
+
+-- The office settles a record as the server calls it: Admin and Büro of its organization only.
+set local role service_role;
 do $$
 declare
   v_org constant uuid := '72000000-0000-4000-8000-000000000010';
+  v_admin constant uuid := '72000000-0000-4000-8000-000000000001';
+  v_buero constant uuid := '72000000-0000-4000-8000-000000000002';
+  v_worker constant uuid := '72000000-0000-4000-8000-000000000003';
   v_refusal uuid;
+  v_admins_refusal uuid;
+  v_system_settled public.field_sync_refusals%rowtype;
   v_settled timestamptz;
   v_again timestamptz;
   v_record public.field_sync_refusals%rowtype;
 begin
   select id into v_refusal from public.field_sync_refusals
   where operation_id = '72000000-0000-4000-8000-000000000102';
+  select id into v_admins_refusal from public.field_sync_refusals
+  where operation_id = '72000000-0000-4000-8000-000000000107';
 
   begin
-    perform app_private.settle_field_sync_refusal(v_org, '72000000-0000-4000-8000-000000000003', v_refusal);
+    perform public.settle_field_sync_refusal(v_org, v_worker, v_refusal);
     raise exception 'an employee must not settle a record';
   exception when raise_exception then
     if sqlerrm <> 'not_authorized' then raise; end if;
   end;
   begin
-    perform app_private.settle_field_sync_refusal(v_org, '72000000-0000-4000-8000-000000000004', v_refusal);
+    perform public.settle_field_sync_refusal(v_org, '72000000-0000-4000-8000-000000000004', v_refusal);
     raise exception 'another organization''s admin must not settle a record';
   exception when raise_exception then
     if sqlerrm <> 'not_authorized' then raise; end if;
   end;
   begin
-    perform app_private.settle_field_sync_refusal('72000000-0000-4000-8000-000000000011',
+    perform public.settle_field_sync_refusal('72000000-0000-4000-8000-000000000011',
       '72000000-0000-4000-8000-000000000004', v_refusal);
     raise exception 'a record of another organization must not be found';
   exception when raise_exception then
@@ -370,19 +403,56 @@ begin
     raise exception 'a refused settlement must leave the record unsettled';
   end if;
 
-  v_settled := app_private.settle_field_sync_refusal(v_org, '72000000-0000-4000-8000-000000000002', v_refusal);
+  v_settled := public.settle_field_sync_refusal(v_org, v_buero, v_refusal);
   select * into v_record from public.field_sync_refusals where id = v_refusal;
-  if v_record.settled_at is distinct from v_settled or v_record.settled_by_kind is distinct from 'office'
-    or v_record.settled_by is distinct from '72000000-0000-4000-8000-000000000002'
+  if v_settled is null or v_record.settled_at is distinct from v_settled
+    or v_record.settled_by_kind is distinct from 'office' or v_record.settled_by is distinct from v_buero
   then
     raise exception 'Büro''s settlement must be the office''s: %', row_to_json(v_record);
   end if;
-  v_again := app_private.settle_field_sync_refusal(v_org, '72000000-0000-4000-8000-000000000001', v_refusal);
+  v_again := public.settle_field_sync_refusal(v_org, v_admin, v_refusal);
   select * into v_record from public.field_sync_refusals where id = v_refusal;
-  if v_again is distinct from v_settled
-    or v_record.settled_by is distinct from '72000000-0000-4000-8000-000000000002'
-  then
+  if v_again is distinct from v_settled or v_record.settled_by is distinct from v_buero then
     raise exception 'a second settlement must change nothing: %', row_to_json(v_record);
+  end if;
+
+  v_settled := public.settle_field_sync_refusal(v_org, v_admin, v_admins_refusal);
+  select * into v_record from public.field_sync_refusals where id = v_admins_refusal;
+  if v_settled is null or v_record.settled_at is distinct from v_settled
+    or v_record.settled_by_kind is distinct from 'office' or v_record.settled_by is distinct from v_admin
+  then
+    raise exception 'Admin''s settlement must be the office''s: %', row_to_json(v_record);
+  end if;
+
+  -- The operation got through before the office pressed: the record stays the system's.
+  select * into v_system_settled from public.field_sync_refusals
+  where operation_id = '72000000-0000-4000-8000-000000000101';
+  perform public.settle_field_sync_refusal(v_org, v_buero, v_system_settled.id);
+  select * into v_record from public.field_sync_refusals where id = v_system_settled.id;
+  if v_record is distinct from v_system_settled then
+    raise exception 'the office must not change a record the system settled: %', row_to_json(v_record);
+  end if;
+
+  if (select settled_at from public.field_sync_refusals
+      where operation_id = '72000000-0000-4000-8000-000000000108') is not null
+  then
+    raise exception 'a settlement must leave the person''s other records open';
+  end if;
+
+  -- A resend of what the office settled, refused again or accepted, opens and changes nothing.
+  select * into v_record from public.field_sync_refusals where id = v_refusal;
+  perform public.record_field_sync_verdicts(v_org, v_worker, jsonb_build_array(
+    jsonb_build_object('operationId', v_record.operation_id, 'kind', v_record.kind, 'outcome', 'conflict',
+      'code', v_record.code, 'fingerprint', v_record.fingerprint, 'capturedAt', v_record.captured_at,
+      'sentAt', '2037-11-12T10:00:00Z', 'jobId', null, 'lineId', null),
+    jsonb_build_object('operationId', v_record.operation_id, 'kind', v_record.kind, 'outcome', 'accepted',
+      'code', 'accepted', 'fingerprint', v_record.fingerprint, 'capturedAt', v_record.captured_at,
+      'sentAt', '2037-11-12T10:00:00Z', 'jobId', null, 'lineId', null)
+  ));
+  if (select refusal from public.field_sync_refusals refusal where refusal.id = v_refusal)
+    is distinct from v_record
+  then
+    raise exception 'a resend must leave a record the office settled as it was';
   end if;
 end $$;
 reset role;
@@ -422,5 +492,123 @@ begin
     raise exception 'records settled today must stay';
   end if;
 end $$;
+
+-- What the office's Aufgaben read: the organization's open records, oldest first, each with the person,
+-- the job and what its links need. A clocked time of a day ago needs a correction; it is that person's own,
+-- filed after the refusal, and covers the captured minute. Two of them, or one from before, answer none.
+set local session_replication_role = replica;
+insert into public.field_sync_refusals (id, organization_id, operation_id, user_id, kind, outcome, code,
+  fingerprint, captured_at, sent_at, received_at, job_id, material_line_id, settled_at, settled_by_kind)
+select ('72000000-0000-4000-8000-000000000' || refusal.number)::uuid, refusal.organization_id::uuid,
+  ('72000000-0000-4000-8000-000000001' || refusal.number)::uuid, refusal.user_id::uuid, refusal.kind, 'conflict', refusal.code,
+  repeat('e', 64), refusal.captured_at::timestamptz, '2025-03-20T10:00:00Z', refusal.received_at::timestamptz,
+  refusal.job_id::uuid, refusal.line_id::uuid, refusal.settled_at::timestamptz, case when refusal.settled_at is not null then 'system' end
+from (values
+  -- One correction covers it, to the minute.
+  ('301', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'time.transition', 'correction_required',
+    '2025-03-10T07:00:30Z', '2025-03-20T10:00:01Z', null, null, null),
+  -- Two cover it.
+  ('302', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'time.transition', 'outside_recording_window',
+    '2025-03-11T07:00:00Z', '2025-03-20T10:00:02Z', null, null, null),
+  -- The person filed the one that covers it before the refusal.
+  ('303', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'time.transition', 'correction_required',
+    '2025-03-12T07:00:00Z', '2025-03-20T10:00:03Z', null, null, null),
+  -- Somebody else filed the one that covers it.
+  ('304', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'time.transition', 'correction_required',
+    '2025-03-13T07:00:00Z', '2025-03-20T10:00:04Z', null, null, null),
+  -- A closed month asks for no correction, although one covers the time.
+  ('305', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'time.transition', 'closed_period',
+    '2025-03-10T07:00:00Z', '2025-03-20T10:00:05Z', '72000000-0000-4000-8000-000000000050', null, null),
+  -- A material booking on a job.
+  ('306', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'material.booking', 'version_conflict',
+    '2025-03-10T07:00:00Z', '2025-03-20T10:00:06Z', '72000000-0000-4000-8000-000000000050', '72000000-0000-4000-8000-000000000060', null),
+  -- The job is gone.
+  ('307', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'job.visit_outcome', 'not_found',
+    '2025-03-10T07:00:00Z', '2025-03-20T10:00:07Z', '72000000-0000-4000-8000-000000000059', null, null),
+  -- Büro decides no colleague's time in the office.
+  ('308', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000001', 'time.correction_request', 'forbidden',
+    '2025-03-10T07:00:00Z', '2025-03-20T10:00:08Z', null, null, null),
+  ('309', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'job.visit_outcome', 'office_changed',
+    '2025-03-10T07:00:00Z', '2025-03-20T10:00:00Z', null, null, '2025-03-21T10:00:00Z'),
+  ('310', '72000000-0000-4000-8000-000000000011', '72000000-0000-4000-8000-000000000004', 'job.visit_outcome', 'office_changed',
+    '2025-03-10T07:00:00Z', '2025-03-20T10:00:00Z', '72000000-0000-4000-8000-000000000052', null, null)
+) as refusal(number, organization_id, user_id, kind, code, captured_at, received_at, job_id, line_id, settled_at);
+create temp table filed_correction on commit drop as
+select filed.*, ('72000000-0000-4000-8000-000000000' || filed.number)::uuid as id, record.id as record_id
+from (values
+  ('401', '2025-03-10', '2025-03-20T11:00:00Z', '72000000-0000-4000-8000-000000000003'),
+  ('402', '2025-03-11', '2025-03-20T11:00:00Z', '72000000-0000-4000-8000-000000000003'),
+  ('403', '2025-03-11', '2025-03-20T12:00:00Z', '72000000-0000-4000-8000-000000000003'),
+  ('404', '2025-03-12', '2025-03-20T09:00:00Z', '72000000-0000-4000-8000-000000000003'),
+  ('405', '2025-03-13', '2025-03-20T11:00:00Z', '72000000-0000-4000-8000-000000000002')
+) as filed(number, day, created_at, requested_by)
+join public.employee_records record on record.organization_id = '72000000-0000-4000-8000-000000000010'
+  and record.user_id = '72000000-0000-4000-8000-000000000003';
+insert into public.time_correction_requests (id, organization_id, subject_employee_record_id, subject_user_id, requested_by,
+  kind, status, source_scope_key, created_at)
+select id, '72000000-0000-4000-8000-000000000010', record_id, '72000000-0000-4000-8000-000000000003', requested_by::uuid,
+  'missed_clock', 'submitted', md5(number) || md5(number), created_at::timestamptz
+from filed_correction;
+insert into public.time_correction_request_revisions (request_id, organization_id, revision, reason, source_fingerprint,
+  before_snapshot, proposed_snapshot, created_by)
+select id, '72000000-0000-4000-8000-000000000010', 1, 'Vergessen', md5(number) || md5(number), '{"schemaVersion":1,"facts":[]}',
+  jsonb_build_object('schemaVersion', 1, 'facts', jsonb_build_array(
+    jsonb_build_object('factId', 'in', 'entryType', 'clock_in', 'timestamp', day || 'T07:00:00.000Z'),
+    jsonb_build_object('factId', 'out', 'entryType', 'clock_out', 'timestamp', day || 'T15:00:00.000Z'))),
+  requested_by::uuid
+from filed_correction;
+set local session_replication_role = origin;
+
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '72000000-0000-4000-8000-000000000010';
+  v_buero constant uuid := '72000000-0000-4000-8000-000000000002';
+  v_open constant jsonb := public.read_office_attention_sets(v_org, v_buero, 100) -> 'field_sync_refusals';
+  v_seeded constant jsonb := (
+    select jsonb_object_agg(right(entry.value ->> 'id', 3), entry.value)
+    from jsonb_array_elements(v_open) entry where entry.value ->> 'id' like '72000000-0000-4000-8000-0000000003%');
+  v_job constant public.jobs := (select job from public.jobs job where job.id = '72000000-0000-4000-8000-000000000050');
+begin
+  if (select jsonb_agg(entry.value -> 'id' order by entry.ordinality) from jsonb_array_elements(v_open) with ordinality entry)
+    is distinct from (
+      select jsonb_agg(refusal.id order by refusal.received_at, refusal.id) from public.field_sync_refusals refusal
+      where refusal.organization_id = v_org and refusal.settled_at is null)
+  then
+    raise exception 'Aufgaben must hold every open record of the organization, oldest first: %', v_open;
+  end if;
+  if (select array_agg(number order by number) from jsonb_object_keys(v_seeded) number)
+    is distinct from array['301', '302', '303', '304', '305', '306', '307', '308']
+  then
+    raise exception 'Aufgaben must hold no settled record and none of another organization: %', v_seeded;
+  end if;
+  if (select jsonb_object_agg(refusal.key, refusal.value -> 'correction_status') from jsonb_each(v_seeded) refusal)
+    is distinct from '{"301":"submitted","302":null,"303":null,"304":null,"305":null,"306":null,"307":null,"308":null}'
+  then
+    raise exception 'only the one correction the person filed after the refusal for that time counts: %', v_seeded;
+  end if;
+  if (select jsonb_object_agg(refusal.key, refusal.value -> 'decides_corrections') from jsonb_each(v_seeded) refusal)
+    is distinct from '{"301":true,"302":true,"303":true,"304":true,"305":true,"306":false,"307":false,"308":false}'
+  then
+    raise exception 'a record must say whether the caller decides that person''s time: %', v_seeded;
+  end if;
+  if v_seeded #>> '{301,first_name}' is distinct from 'Monteur' or v_seeded #>> '{301,last_name}' is distinct from 'Brunnhold'
+    or v_seeded #>> '{306,job_id}' is distinct from v_job.id::text
+    or v_seeded #>> '{306,job_number}' is distinct from v_job.job_number
+    or v_seeded #>> '{306,job_title}' is distinct from v_job.title
+    or v_seeded #>> '{305,job_id}' is distinct from v_job.id::text
+    or v_seeded #>> '{307,job_id}' is not null
+  then
+    raise exception 'a record must name its person and its job: %', v_seeded;
+  end if;
+  -- One row over the limit is still returned: the reader fails on it instead of showing a short list.
+  if (select jsonb_agg(right(entry.value ->> 'id', 3) order by entry.ordinality)
+      from jsonb_array_elements(public.read_office_attention_sets(v_org, v_buero, 2) -> 'field_sync_refusals') with ordinality entry)
+    is distinct from '["301","302","303"]'
+  then
+    raise exception 'a list over the limit must hold one more row, the oldest first';
+  end if;
+end $$;
+reset role;
 
 rollback;

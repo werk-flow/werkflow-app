@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
 const activityChanges = ['Zeit aufteilen', 'Tätigkeit ändern', 'Auftrag ändern'];
@@ -162,5 +163,35 @@ for (const timing of ['before', 'during']) {
     await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
     await expect(current.getByRole('status', { name: 'Wird gespeichert' })).toBeVisible();
     await expect(current.getByRole('button', { name: 'Korrigieren' })).toHaveCount(0);
+  });
+}
+
+/**
+ * How many px a control sticks out of its field. A date keeps the width of its digits, so a narrower
+ * field pushes it over the gap towards the next one.
+ */
+async function overhang(control: Locator): Promise<number> {
+  return control.evaluate((element) => {
+    const field = element.closest('[data-slot="field"]');
+    if (!field) throw new Error('The control stands in no field.');
+    return element.getBoundingClientRect().right - field.getBoundingClientRect().right;
+  });
+}
+
+for (const role of ['admin', 'employee'] as const) {
+  test(`the filters of ${role} give both dates their room between 640 and 1280 px`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+    await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: appFonts() });
+    const fields = [
+      page.getByRole('group', { name: 'Von', exact: true }),
+      page.getByRole('group', { name: 'Bis', exact: true }),
+    ];
+    // The filters share lines from 640 px on; the width decides which of them fit on one. A sample every 16 px.
+    const cramped: number[] = [];
+    for (let width = 640; width <= 1280; width += 16) {
+      await page.setViewportSize({ width, height: 800 });
+      if (Math.max(...(await Promise.all(fields.map(overhang)))) > 0) cramped.push(width);
+    }
+    expect(cramped).toEqual([]);
   });
 }
