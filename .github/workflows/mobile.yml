@@ -1,9 +1,8 @@
 name: Mobile
 
-# Both device jobs outside a ci.yml run: the nightly calls it on main, and a branch that must prove
-# a change of these jobs calls it from a workflow of its own (docs/technical/architecture.md, "Run
-# the app on a device"). ci.yml's `android` and `ios` jobs run the same toolchain action and the
-# same script for a landing. It needs no secret and no token beyond reading the code.
+# The nightly runs both phones on main. A branch can call this workflow to test a change before
+# merge (docs/technical/architecture.md, "Run the app on a device"). The merge queue runs Android
+# with the same action and script. Both phones need only read access to the code.
 on:
   workflow_call:
     inputs:
