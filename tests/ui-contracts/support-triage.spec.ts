@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { loadContractBundle } from './open-fixture';
+import { appFonts } from './app-fonts';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 
 // Support's triage of a report (docs/features/problem-reports.md, "Triage"
 // and "Original"): a save shows its pending state in the first frame, sends
@@ -293,6 +294,135 @@ test('a save refused because someone else changed the answer keeps the input, sh
       expected: { response: colleagueAnswer },
     },
   ]);
+});
+
+/** Shows the queue the address asks for once its read has answered, as the route does. */
+async function commitQueue(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const request = window.listNavigationContract.requests.at(-1);
+    if (!request) throw new Error('The queue asked for no page.');
+    window.listNavigationContract.commit(request);
+  });
+}
+
+const queueRequest = (page: Page): Promise<string | undefined> =>
+  page.evaluate(() => window.listNavigationContract.requests.at(-1));
+
+test.describe("support's queue", () => {
+  const tab = (page: Page, name: string): Locator => page.getByRole('tab', { name, exact: true });
+  const bucketFilter = (page: Page): Locator =>
+    page.getByRole('combobox', { name: 'Einordnung', exact: true }).filter({ visible: true });
+  const refreshButton = (page: Page): Locator =>
+    page.getByRole('button', { name: 'Meldungen aktualisieren', exact: true }).filter({ visible: true });
+  const filingLink = (page: Page): Locator =>
+    page.getByRole('link', { name: 'Meldung aufnehmen', exact: true }).filter({ visible: true });
+
+  test('a tab and a bucket show at once, start on the first page and leave their defaults out of the address', async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'support-queue', { stylesheet: true, heading: 'Meldungen' });
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?seite=2'));
+    await expect(page.getByRole('navigation', { name: 'Seiten der Meldungen' })).toBeVisible();
+
+    await tab(page, 'Erledigt').click();
+    await expect(tab(page, 'Erledigt')).toHaveAttribute('aria-selected', 'true');
+    await bucketFilter(page).click();
+    await page.getByRole('option', { name: 'Fehler', exact: true }).click();
+    // The rows still come from the first page: both choices already show.
+    await expect(bucketFilter(page)).toContainText('Fehler');
+    await expect(tab(page, 'Erledigt')).toHaveAttribute('aria-selected', 'true');
+    expect(await queueRequest(page)).toBe('/ui-contracts?status=erledigt&einordnung=fehler');
+
+    await commitQueue(page);
+    await expect(page.getByRole('main').getByText('Keine Meldungen gefunden')).toBeVisible();
+    await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+    await expect(tab(page, 'Offen')).toHaveAttribute('aria-selected', 'true');
+    expect(await queueRequest(page)).toBe('/ui-contracts?');
+  });
+
+  test('a failed read keeps the filters, the refresh and the filing link beside its retry', async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'support-queue', { stylesheet: true, heading: 'Meldungen' });
+    await page.evaluate(() => {
+      window.uiContractSupportQueue.state = 'failed';
+      window.listNavigationContract.commit('/ui-contracts?status=in_bearbeitung&einordnung=fehler&seite=2');
+    });
+    await expect(page.getByRole('alert')).toContainText('Die Meldungen konnten nicht geladen werden');
+    await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+    await expect(tab(page, 'In Bearbeitung')).toHaveAttribute('aria-selected', 'true');
+    await expect(bucketFilter(page)).toContainText('Fehler');
+    await expect(refreshButton(page)).toBeEnabled();
+    await expect(filingLink(page)).toHaveAttribute('href', '/support/aufnehmen');
+
+    // Without a total there is no range and no missing page to name, but another choice shows its read.
+    const main = page.getByRole('main');
+    const readRuns = main.getByRole('status', { name: 'Liste wird geladen', exact: true });
+    await expect(readRuns).toHaveCount(0);
+    await tab(page, 'Erledigt').click();
+    await expect(readRuns).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Seiten der Meldungen' })).toHaveCount(0);
+    await expect(main.getByText('0 von 0')).toHaveCount(0);
+    await expect(main.getByText('Seite nicht mehr vorhanden')).toHaveCount(0);
+  });
+
+  // At 430 px the summary fits one line until its range arrives.
+  for (const width of [375, 430, 1280]) {
+    test(`at ${width} px the refresh ends the row of its tools, and the loading page holds every place`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openContractFixture(page, 'support-queue', {
+        stylesheet: true,
+        extraCss: appFonts(),
+        heading: 'Meldungen',
+      });
+      const region = (name: string): Locator =>
+        page.getByRole('main').locator(`[data-pattern-region="${name}"]`).filter({ visible: true });
+      const boxOf = async (locator: Locator) => {
+        const box = await locator.boundingBox();
+        if (!box) throw new Error('The part has no box.');
+        return { x: box.x, y: box.y, width: box.width, height: box.height };
+      };
+      await expect(refreshButton(page)).toHaveCount(1);
+      await expect(filingLink(page)).toHaveCount(1);
+      const refresh = await boxOf(refreshButton(page));
+      const beside = await boxOf(width < 768 ? bucketFilter(page) : region('tabs'));
+      const primary = await boxOf(filingLink(page));
+      expect(refresh.x).toBeGreaterThanOrEqual(beside.x + beside.width);
+      expect(refresh.x + refresh.width).toBeCloseTo(primary.x + primary.width, 0);
+      expect(primary.height).toBe(width < 768 ? 52 : 36);
+
+      const names = ['header', 'primary', 'tools', 'tabs'];
+      const places = async () =>
+        Promise.all([...names.map((name) => region(name)), region('results')].map(boxOf)).then((boxes) =>
+          boxes.map(({ x, y, width: wide }) => [x, y, wide].map(Math.round)),
+        );
+      const ready = await places();
+      await page.evaluate(() => {
+        window.uiContractSupportQueue.state = 'loading';
+        window.dispatchEvent(new Event('ui-contract:route-refresh'));
+      });
+      await expect(refreshButton(page)).toHaveCount(0);
+      expect(await places()).toEqual(ready);
+    });
+  }
+
+  test('on a phone a long organization name gives way to the number, and the link is named by both', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await openContractFixture(page, 'support-queue', { stylesheet: true, heading: 'Meldungen' });
+    const organization = 'Energie- und Gebäudetechnik Wilhelmshöhe-Süd GmbH & Co. KG';
+    const row = page.getByRole('link', { name: `${organization} · Nr. 118`, exact: true });
+    const number = row.getByText('· Nr. 118', { exact: true });
+    await expect(number).toBeVisible();
+    const [rowBox, numberBox] = [await row.boundingBox(), await number.boundingBox()];
+    if (!rowBox || !numberBox) throw new Error('The row has no box.');
+    expect(numberBox.x + numberBox.width).toBeLessThan(rowBox.x + rowBox.width);
+    expect(await number.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(row).toHaveAccessibleDescription(/In Bearbeitung.*telefonisch aufgenommen/);
+  });
 });
 
 test('a refresh whose read fails after a refused save keeps the input for the page that comes back', async ({

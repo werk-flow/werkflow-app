@@ -1,0 +1,45 @@
+{
+  "screens": ["support-meldungen"],
+  "files": [
+    "app/(support)/support/(page)/page.tsx",
+    "app/(support)/support/(page)/loading.tsx",
+    "components/loading-states/support-queue-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tools", "tabs", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["button"],
+        "primary": ["button"],
+        "results": ["list-row", "badge"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["tabs", "tools"], "filters", "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["button"],
+        "primary": ["button"],
+        "results": ["badge"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["tabs", "tools"], "filters", "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "tools": ["button"],
+        "primary": ["button"],
+        "results": ["badge"]
+      }
+    }
+  }
+}

@@ -109,7 +109,7 @@ export function readBreakRuleWeekTargets(): { success: true; targets: DailyTarge
       schedules: [],
       conditions: [],
       calendar: EMPTY_HOLIDAY_CALENDAR,
-      employment: { entryDate: null, exitDate: null },
+      employment: { entryDate: null, exitDate: null, earlier: [] },
     }),
   };
 }

@@ -592,7 +592,7 @@ export const DIALOG_INVENTORY = {
     skip: 'outside-inventoried-pages',
     note: 'Only the list example in the UI contracts opens this sheet. Register its opener with the first product list.',
   },
-  'components/shared/metadata-section.tsx#MetadataSection|Ungespeicherte Änderungen verwerfen?': {
+  'components/shared/metadata-discard-question.tsx#DiscardQuestion|Ungespeicherte Änderungen verwerfen?': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'shared.metadata-discard' }],
   },
   'components/shared/metadata-section.tsx#MetadataSection|{pendingSaveConfirmation?.title}': {
@@ -685,7 +685,7 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/forms/park-confirmation-dialog.tsx#ParkConfirmationDialog|{dialogTitle}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.park-confirm' }],
   },
-  'components/auftraege/instructions/job-instruction-item-details-dialog.tsx#InstructionItemDetailsDialog|Eintragsdetails bearbeiten':
+  'components/auftraege/instructions/job-instruction-item-details-dialog.tsx#InstructionItemDetailsDialog|Schrittdetails bearbeiten':
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.instruction-details' }],
     },

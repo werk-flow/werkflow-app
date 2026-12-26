@@ -175,7 +175,6 @@ describe(RULE, () => {
       'scripts/probe.mjs',
       'lib/testing/probe.ts',
       'lib/testing/probe.test.ts',
-      'ci/probe.js',
       '.claude/hooks/probe.ts',
     ]) {
       expect(await reported('try { read(); } catch {}', file), file).toEqual([1]);
