@@ -53,12 +53,11 @@ const lazyCloseDialog = lazyDialog(() =>
   import('@/components/anfragen/close-request-dialog').then((mod) => mod.CloseRequestDialog),
 );
 
-/** The case, the Anfrage it became with the customer and the work it names, what can keep it, and its photos. */
+/** The case with its Anfrage, the customer and the work that one names, what can keep it, and its photos. */
 const LIVE_TABLES = [
   ...PHOTO_CASE_LIVE_TABLES,
   'client_contacts',
   'client_follow_ups',
-  'client_requests',
   'client_sites',
   'clients',
   'document_links',
@@ -170,6 +169,9 @@ function sentSections(
           organizationId={request.organizationId}
           photos={sent.photos}
           missing={sent.missingMotifs}
+          {...(sent.answers.some(({ photos }) => photos.length > 0) && {
+            empty: 'Von der ersten Sendung gibt es kein Foto.',
+          })}
         />,
         {
           count: sent.photos.length,

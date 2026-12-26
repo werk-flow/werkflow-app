@@ -56,30 +56,35 @@ async function readLinkExpired(admin: AdminClient, row: PhotoCaseProgress, readA
   return !data.some((link) => Date.parse(link.expires_at) > readAt.getTime());
 }
 
-/** Every photo of the case, also one of a motif the app no longer asks for. */
+const FILE_COLUMNS =
+  'slot, title, readability, document_id, created_at, documents(deleted_at, current_version_number)';
+
+/** Every photo of the first round, also one of a motif the app no longer asks for. */
 const readFiles = (admin: AdminClient, row: PhotoCaseProgress) =>
   readCompleteRows(
     (from, to) =>
       admin
         .from('photo_case_files')
-        .select(
-          'slot, title, readability, document_id, round_id, created_at, documents(deleted_at, current_version_number)',
-        )
+        .select(FILE_COLUMNS)
         .eq('organization_id', row.organization_id)
         .eq('case_id', row.id)
+        .is('round_id', null)
         .order('id')
         .range(from, to),
     ROW_PAGE_SIZE,
   );
 type CaseFile = NonNullable<Awaited<ReturnType<typeof readFiles>>['data']>[number];
 
-/** What the office asked for after the first sending, the last one first. */
+/**
+ * What the office asked for after the first sending, the last one first. An answer and its photos come from one
+ * statement: read apart, one that arrives in between would show without its photos and count as read for the deletion.
+ */
 const readRounds = (admin: AdminClient, row: PhotoCaseProgress) =>
   readCompleteRows(
     (from, to) =>
       admin
         .from('photo_case_rounds')
-        .select('id, wanted, asked_at, answered_at, answer')
+        .select(`id, wanted, asked_at, answered_at, answer, photo_case_files(${FILE_COLUMNS})`)
         .eq('organization_id', row.organization_id)
         .eq('case_id', row.id)
         .order('asked_at', { ascending: false })
@@ -136,18 +141,15 @@ function readPhotos(row: PhotoCaseProgress, files: readonly CaseFile[]): Promise
 }
 
 /** What the customer sent for each further request, also for one that was replaced while they answered. */
-function readAnswers(rounds: readonly CaseRound[], files: readonly CaseFile[]): Promise<AnsweredRequest[]> {
-  const inOrder = files.toSorted((one, other) =>
-    one.title.localeCompare(other.title, 'de', { numeric: true }),
-  );
+function readAnswers(rounds: readonly CaseRound[]): Promise<AnsweredRequest[]> {
   return Promise.all(
     rounds
       .flatMap(({ answered_at: answeredAt, ...round }) => (answeredAt ? [{ ...round, answeredAt }] : []))
       .toSorted((one, other) => Date.parse(other.answeredAt) - Date.parse(one.answeredAt))
-      .map(async ({ id, wanted, asked_at: askedAt, answeredAt, answer }) => {
+      .map(async ({ id, wanted, asked_at: askedAt, answeredAt, answer, photo_case_files: files }) => {
         const day = formatGermanDate(answeredAt);
         const photos = await withAddresses(
-          inOrder.filter((file) => file.round_id === id),
+          files.toSorted((one, other) => one.title.localeCompare(other.title, 'de', { numeric: true })),
           // The section names the day everything was sent; a photo may have come before.
           ({ created_at }) => {
             const came = formatGermanDate(created_at);
@@ -214,24 +216,24 @@ async function readSent(
   if (files.error || rounds.error || !stored.data || furtherWork[1].error || blocker.error)
     throw new Error('sent_photo_case_read_failed');
   const request = toClientRequest(stored.data);
-  const first = files.data.filter(({ round_id }) => round_id === null);
   const [photos, answers, labels] = await Promise.all([
-    readPhotos(row, first),
-    readAnswers(rounds.data, files.data),
+    readPhotos(row, files.data),
+    readAnswers(rounds.data),
     readLabelWave(admin, organizationId, request, []),
   ]);
   if (anyLabelReadFailed(labels, furtherWork[0])) throw new Error('photo_case_request_labels_failed');
   const [client, site] = labels;
   const topic = storedTopic(row);
-  const open = rounds.data.find(({ id }) => id === row.open_round_id);
+  // The case was read before its requests: the open one may be answered by now.
+  const open = rounds.data.find(({ id, answered_at }) => id === row.open_round_id && answered_at === null);
   return {
     sentAt,
     topic: PHOTO_TOPIC_LABELS[topic],
     photos,
-    checked: first.some(({ readability }) => readability !== null),
+    checked: files.data.some(({ readability }) => readability !== null),
     missingMotifs: missingMotifs(
       topic,
-      first.map(({ slot }) => slot),
+      files.data.map(({ slot }) => slot),
     ),
     request,
     concern: concernOf(request.details, answers),

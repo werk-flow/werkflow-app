@@ -132,13 +132,14 @@ export function CasePhotos({
   organizationId,
   photos,
   missing = [],
+  empty = 'Zu diesem Fall gibt es kein Foto.',
 }: {
   organizationId: string;
   photos: readonly CasePhoto[];
   missing?: readonly string[];
+  empty?: string;
 }) {
-  if (photos.length === 0)
-    return <p className="text-sm text-muted-foreground">Zu diesem Fall gibt es kein Foto.</p>;
+  if (photos.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
   return (
     <>
       <ul className={GRID_CLASS}>

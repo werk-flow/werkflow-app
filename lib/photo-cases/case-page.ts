@@ -84,14 +84,20 @@ export const missingMotifs = (topic: PhotoTopic, slots: readonly string[]): stri
 const answerInDetails = ({ answeredAt, text }: Pick<AnsweredRequest, 'answeredAt' | 'text'>): string =>
   `Nachgereicht am ${formatGermanDate(answeredAt)}:\n${text}`;
 
-/** The description without the further answers. One the office changed since stays: it is no longer only the customer's. */
+/**
+ * The description without the further answers. One the office changed since stays: it is no longer only the customer's.
+ * An answer goes only as whole paragraphs, so „Druck 1“ never takes the start of a corrected „Druck 15 bar“.
+ */
 export const concernOf = (
   details: string | null,
   answers: readonly Pick<AnsweredRequest, 'answeredAt' | 'text'>[],
 ): string =>
   answers
     .filter(({ text }) => text !== null)
-    .reduce((rest, answer) => rest.replace(answerInDetails(answer), () => ''), details ?? '')
+    .reduce(
+      (rest, answer) => rest.replace(`\n\n${answerInDetails(answer)}\n\n`, () => '\n\n'),
+      `\n\n${details ?? ''}\n\n`,
+    )
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 

@@ -1,11 +1,7 @@
 import { expect } from '@playwright/test';
 import { putStorageObject } from '../../../lib/storage/r2';
-import {
-  makeReminderDue,
-  REMINDED_CUSTOMER,
-  seedFurtherRequest,
-  seedSentPhotoCase,
-} from '../../golden/support/db/photo-cases';
+import { makeReminderDue, REMINDED_CUSTOMER, seedSentPhotoCase } from '../../golden/support/db/photo-cases';
+import { seedFurtherRequest } from '../../golden/support/db/photo-case-rounds';
 import { createAdminClient } from '../../golden/support/db/shared';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import type { TestWorld } from '../../golden/support/world';

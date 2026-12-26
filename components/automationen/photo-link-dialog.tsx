@@ -179,6 +179,15 @@ export function NewPhotoLinkDialog({
   );
 }
 
+/** What a new request does to the open one, which may be another than when the dialog opened. */
+function replacedWords(opened: FurtherRequest | null, replaced: FurtherRequest | null): string | undefined {
+  if (replaced?.id === opened?.id)
+    return replaced ? 'Die bisherige Anforderung wird damit ersetzt.' : undefined;
+  return replaced
+    ? `Inzwischen ist etwas anderes angefordert: „${replaced.wanted}“. Das wird damit ersetzt.`
+    : 'Die bisherige Anforderung ist nicht mehr offen.';
+}
+
 /** What is missing in a case, and its save. `missing` is the open request the page shows, which this one replaces. */
 function useMissing(
   organizationId: string,
@@ -190,6 +199,7 @@ function useMissing(
   // As in `useNewCustomer`: a repeat asks once, a changed text is a new attempt.
   const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
   const [attempted, setAttempted] = useState(false);
+  const [opened] = useState(missing);
   const [seen, setSeen] = useState(missing);
   const [failure, setFailure] = useState<string | null>(null);
   const { run, isPending } = useServerAction((input: PhotoCaseLinkInput) =>
@@ -200,7 +210,7 @@ function useMissing(
   const invalid = wanted.trim() ? undefined : 'Gib an, was noch fehlt.';
   return {
     wanted,
-    replaced,
+    replacedWords: replacedWords(opened, replaced),
     failure,
     isPending,
     error: attempted ? invalid : undefined,
@@ -265,7 +275,7 @@ export function AskCustomerDialog({
                   htmlFor={WANTED_FIELD}
                   required
                   error={form.error}
-                  description={form.replaced && 'Die bisherige Anforderung wird damit ersetzt.'}
+                  description={form.replacedWords}
                 >
                   <Textarea
                     value={form.wanted}

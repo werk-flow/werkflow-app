@@ -14,6 +14,7 @@ type Read =
   | 'asked-due'
   | 'asked-by-another'
   | 'answered'
+  | 'answered-only'
   | 'replaced'
   | 'converted'
   | 'failed'
@@ -221,11 +222,13 @@ test('a request somebody else asked meanwhile is replaced only once the page sho
   await expect(wantedField(page)).toHaveValue('Das <b>Typenschild</b>: https://boese.example.test/schild');
   await expect(dialog).toContainText('Die bisherige Anforderung wird damit ersetzt.');
   await wantedField(page).fill('Heizkörper');
-  await show(page, 'asked-by-another');
   await pressed(page, 'Link erstellen').click();
   await expectHeldWrite(page, 'further-link');
   await answerHeldWrite(page, 'photo_case_changed');
+  // The refusal refreshes the page behind the dialog.
+  await show(page, 'asked-by-another');
   await expect(dialog.getByRole('alert')).toContainText('Hier hat sich gerade etwas geändert.');
+  await expect(dialog).toContainText('Inzwischen ist etwas anderes angefordert: „Zählerstand“.');
   await expect(wantedField(page)).toHaveValue('Heizkörper');
   await pressed(page, 'Link erstellen').click();
   await expectHeldWrite(page, 'further-link', 'further-link');
@@ -285,6 +288,24 @@ test('a request that is taken back leaves at once, keeps the focus on the page, 
   await answerHeldWrite(page, null);
   await show(page, 'sent');
   await expect(pressed(page, 'Noch etwas anfordern')).toBeEnabled();
+});
+
+test('a confirmation never takes back a request that came while it was open', async ({ page }) => {
+  await open(page, 'asked');
+  await pressed(page, 'Anforderung zurücknehmen').click();
+  const confirmation = page.getByRole('alertdialog', { name: 'Anforderung zurücknehmen?', exact: true });
+  await expect(confirmation).toBeVisible();
+  await show(page, 'asked-by-another');
+  await expect(confirmation).toHaveCount(0);
+  await expect(visibleText(page, 'Zählerstand')).toBeVisible();
+  expect(await writes(page)).toEqual([]);
+});
+
+test('a photo that came later never stands beside „kein Foto“', async ({ page }) => {
+  await open(page, 'answered-only');
+  await expect(page.getByRole('button', { name: 'Nachgereicht 1 groß ansehen', exact: true })).toBeVisible();
+  await expect(visibleText(page, 'Von der ersten Sendung gibt es kein Foto.')).toBeVisible();
+  await expect(textInDom(page, 'Zu diesem Fall gibt es kein Foto.')).toHaveCount(0);
 });
 
 test('a further answer stands above the first sending, with what the office had asked for', async ({

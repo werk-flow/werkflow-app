@@ -1,12 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { PhotoVerdict } from '../../../../lib/photo-cases/photo-check';
 import type { PhotoCaseStage } from '../../../../lib/photo-cases/stages';
-import {
-  releaseAutomations,
-  seedFurtherRequest,
-  seedPhotoLink,
-  seedSentPhotoCase,
-} from '../../../golden/support/db/photo-cases';
+import { releaseAutomations, seedPhotoLink, seedSentPhotoCase } from '../../../golden/support/db/photo-cases';
+import { seedFurtherRequest } from '../../../golden/support/db/photo-case-rounds';
 import {
   arrivedPhoto,
   customerAnswer,

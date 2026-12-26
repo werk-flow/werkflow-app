@@ -13513,6 +13513,7 @@ export type Database = {
           organization_id: string;
           photos_at: string | null;
           wanted: string;
+          withdrawn_at: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -13529,6 +13530,7 @@ export type Database = {
           organization_id: string;
           photos_at?: string | null;
           wanted: string;
+          withdrawn_at?: string | null;
         };
         Update: {
           answer?: string | null;
@@ -13544,6 +13546,7 @@ export type Database = {
           organization_id?: string;
           photos_at?: string | null;
           wanted?: string;
+          withdrawn_at?: string | null;
         };
         Relationships: [
           {

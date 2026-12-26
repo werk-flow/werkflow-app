@@ -81,6 +81,8 @@ export function OpenRequest({
           {remind ? 'Erinnern' : 'Neuer Link'}
         </Button>
         <ConfirmActionDialog
+          // Another request in its place closes the confirmation: the office has not read that one.
+          key={missing.id}
           trigger={
             <Button type="button" variant="ghost" disabled={disabled} data-focus-key={OPEN_REQUEST_FOCUS}>
               Anforderung zurücknehmen

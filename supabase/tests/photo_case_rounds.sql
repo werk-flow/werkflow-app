@@ -400,9 +400,18 @@ select pg_temp.expect_refusal('a photo for the withdrawn request',
 select pg_temp.expect_refusal('an answer to the withdrawn request',
   $sql$select pg_temp.answer('vierter', 'Heizkörper', 'Hier')$sql$, 'photo_case_withdrawn');
 select pg_temp.expect('nothing of it reached the Anfrage', (pg_temp.request_of('rita')).details like '%Hier%', false);
--- The office asks again: the old link leads to what is missing now.
+-- The office asks again, perhaps because the withdrawn link went to the wrong person: that link neither shows nor takes
+-- anything of the new request, and a repeated withdrawal does not touch it.
 select pg_temp.ask('rita', 'fuenfter', 'Ganzer Raum');
-select pg_temp.expect('the withdrawn link follows', pg_temp.state_of('vierter'), 'asked: Ganzer Raum');
+select pg_temp.withdraw('rita', 'Heizkörper');
+select pg_temp.expect('the withdrawn link stays withdrawn', pg_temp.state_of('vierter'), 'withdrawn');
+select pg_temp.expect_refusal('a photo for the new request through the withdrawn link',
+  $sql$select pg_temp.store_photo('rita', 'vierter', 8, 'eins')$sql$, 'photo_case_withdrawn');
+select pg_temp.expect_refusal('an answer to the new request through the withdrawn link',
+  $sql$select pg_temp.answer('vierter', 'Ganzer Raum', 'Hier')$sql$, 'photo_case_withdrawn');
+select public.redeem_photo_case_code(pg_temp.hash('vierter-code'), pg_temp.hash('aus-altem-code'));
+select pg_temp.expect('the withdrawn request''s code', pg_temp.state_of('aus-altem-code'), 'withdrawn');
+select pg_temp.expect('the new link', pg_temp.state_of('fuenfter'), 'asked: Ganzer Raum');
 
 -- A link follows its request through every replacement until that one is answered, and a photo the answer does not name
 -- is not sent: it waits for the open request, and goes when none is open.
@@ -422,6 +431,17 @@ select pg_temp.expect('its name without a number', (select document.display_name
   join public.photo_case_files file on file.document_id = document.id and file.organization_id = document.organization_id
   where file.organization_id = '12810000-0000-4000-8000-000000000010' and file.id = pg_temp.photo_id(21)), 'Nachgereicht 1.jpg');
 select pg_temp.expect('the other one waits for the purge', pg_temp.is_queued(pg_temp.photo_path('jan', 22)), true);
+
+-- A link that followed to a request ends with it when that one is taken back.
+select pg_temp.ask('jan', 'jan-fuenfter', 'Lüftung');
+select pg_temp.ask('jan', 'jan-sechster', 'Dachboden', 'Lüftung');
+select pg_temp.expect('the link of the replaced request before', pg_temp.state_of('jan-fuenfter'), 'asked: Dachboden');
+select pg_temp.withdraw('jan', 'Dachboden');
+select pg_temp.ask('jan', 'jan-siebter', 'Keller');
+select pg_temp.expect('the link of the replaced request after', pg_temp.state_of('jan-fuenfter'), 'withdrawn');
+select pg_temp.expect_refusal('an answer to the replaced request after the withdrawal',
+  $sql$select pg_temp.answer('jan-fuenfter', 'Lüftung', 'Hier')$sql$, 'photo_case_withdrawn');
+select pg_temp.expect('the newest link', pg_temp.state_of('jan-siebter'), 'asked: Keller');
 
 -- The deletion names how many answers its caller saw, and takes every round and photo along.
 create function pg_temp.delete_case(p_name text, p_answers integer) returns void language sql as $$

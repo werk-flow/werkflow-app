@@ -53,6 +53,11 @@ test('the concern leaves out each further answer the description holds, and keep
   );
   expect(concernOf([second, third].join('\n\n'), answers)).toBe('');
   expect(concernOf(null, answers)).toBe('');
+  // The office corrected the measurement: the customer's shorter answer is only its beginning.
+  const corrected = 'Nachgereicht am 26.12.2026:\nDruck 15 bar';
+  expect(
+    concernOf(`${first}\n\n${corrected}`, [{ answeredAt: '2026-12-26T09:00:00.000Z', text: 'Druck 1' }]),
+  ).toBe(`${first}\n\n${corrected}`);
 });
 
 test('a case stands at the furthest stage it reached, also past a skipped one', () => {

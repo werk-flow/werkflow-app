@@ -29,7 +29,6 @@ const file = (
   title: string,
   readability: string | null,
   documentId: string,
-  roundId: string | null = null,
 ) => ({
   id: documentId,
   organization_id: ORGANIZATION_A,
@@ -38,7 +37,7 @@ const file = (
   slot,
   title,
   readability,
-  round_id: roundId,
+  round_id: null,
   created_at: AT,
   document_id: caseId === SENT_CASE ? documentId : null,
   documents:
@@ -93,15 +92,24 @@ const world = installActionWorld({
       asked_at: ASKED_AT,
       answered_at: ANSWERED_AT,
       answer: 'Unten links.',
+      // In one statement with the answer: an answer never shows without the photos that came with it.
+      photo_case_files: [file(SENT_CASE, 'eins', 'Nachgereicht 1', null, LATER_PHOTO)],
     },
-    { id: WAITING, wanted: 'Heizkörper', asked_at: ANSWERED_AT, answered_at: null, answer: null },
+    {
+      id: WAITING,
+      wanted: 'Heizkörper',
+      asked_at: ANSWERED_AT,
+      answered_at: null,
+      answer: null,
+      photo_case_files: [],
+    },
   ].map((round) => ({ ...round, organization_id: ORGANIZATION_A, case_id: SENT_CASE })),
   photo_case_files: [
     file(OPEN_CASE, 'geraet', 'Ganzes Gerät', 'lesbar', id('41')),
     file(SENT_CASE, 'typenschild', 'Typenschild', 'nicht_zu_sehen', id('32')),
     ...FORMER.map((documentId, index) => file(SENT_CASE, `frueher${index}`, 'Heizkörper', null, documentId)),
     file(SENT_CASE, 'geraet', 'Ganzes Gerät', null, id('31')),
-    file(SENT_CASE, 'eins', 'Nachgereicht 1', null, LATER_PHOTO, ANSWERED),
+    { ...file(SENT_CASE, 'eins', 'Nachgereicht 1', null, LATER_PHOTO), round_id: ANSWERED },
   ],
   photo_case_tokens: [
     {
@@ -233,6 +241,12 @@ assert.deepEqual(waiting?.sent, {
   ...sent,
   missing: { id: WAITING, wanted: 'Heizkörper', askedAt: ANSWERED_AT },
 });
+
+// The customer answered between the read of the case and the one of its requests: nothing is both answered and missing.
+progress.open_round_id = ANSWERED;
+const answeredMeanwhile = await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE);
+assert.deepEqual([answeredMeanwhile?.sent?.missing, answeredMeanwhile?.sent?.answers], [null, [answer]]);
+progress.open_round_id = WAITING;
 
 // A photo whose address fails leaves the rest of the page; any other failed read fails it.
 storageAnswers = false;

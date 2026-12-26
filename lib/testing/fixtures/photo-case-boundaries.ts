@@ -4,6 +4,7 @@
 // functions' own checks.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mock } from 'bun:test';
 import {
   CALLER_ID,
   installActionWorld,
@@ -44,6 +45,12 @@ world.rpc = ({ name, args }) => {
   return { data: null, error: null };
 };
 
+const revalidated: string[] = [];
+const cache = { ...(await import('next/cache')) };
+mock.module('next/cache', () => ({
+  ...cache,
+  revalidatePath: (path: string) => revalidated.push(path),
+}));
 const { createPhotoCase, deletePhotoCase, issuePhotoCaseLink, withdrawPhotoRequest } = await import(
   '@/lib/photo-cases/actions'
 );
@@ -227,7 +234,10 @@ for (const error of ['photo_case_not_open', 'photo_case_changed', 'photo_case_re
     name === 'consume_rate_limit'
       ? { data: true, error: null }
       : { data: null, error: { code: 'P0001', message: error } };
+  revalidated.length = 0;
   assert.deepEqual(await issuePhotoCaseLink({ ...own, request }), { success: false, error });
+  // The dialog stays open and holds the live refresh, so the refusal itself brings what changed.
+  assert.deepEqual(revalidated, ['/automationen'], error);
   assert.deepEqual(await withdrawPhotoRequest(withdrawal), { success: false, error });
 }
 world.rpc = accepts;

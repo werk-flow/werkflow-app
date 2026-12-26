@@ -113,7 +113,11 @@ async function issueLink(
     p_link_hash: tokenHash,
     p_code_hash: codeHash,
   });
-  if (error) return refusal(error, 'link_failed', 'issueLink: store failed');
+  if (error) {
+    // The open dialog holds every live refresh, and its next press answers to what the page shows by then.
+    revalidatePath(AUTOMATIONS_PATH);
+    return refusal(error, 'link_failed', 'issueLink: store failed');
+  }
 
   // The token stands after the `#`: no server log, referrer or link preview receives it.
   const page = new URL('/fotos', siteUrl);

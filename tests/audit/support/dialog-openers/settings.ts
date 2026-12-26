@@ -44,7 +44,7 @@ import {
   photoLinkMessageButton,
 } from '../../../golden/support/steps/automations';
 import { makeReminderDue, REMINDED_CUSTOMER } from '../../../golden/support/db/photo-cases';
-import { ensureFurtherRequest } from '../photo-case-fixtures';
+import { ensureFurtherRequest } from '../photo-case-round-fixtures';
 import type { DialogOpener } from '../dialog-opener';
 import { openSurface } from '../surface-routes';
 

@@ -1,8 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import type { TablesInsert } from '@werkflow/database-types';
 import type { TestWorld } from '../world';
 import { expectDefined } from '../../../../lib/testing/spec-support/expect-defined';
-import { FURTHER_SLOTS, FURTHER_TOPIC, PHOTO_MOTIFS } from '../../../../lib/photo-cases/customer-motifs';
+import { PHOTO_MOTIFS } from '../../../../lib/photo-cases/customer-motifs';
 import type { PhotoReadability } from '../../../../lib/photo-cases/photo-check';
 import { seedStoredImageDocument } from './documents';
 import { getRequestById, seedRequest, type PersistedRequest } from './requests';
@@ -26,10 +25,9 @@ const PHOTO_CASES = [
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** A link of a case that opens it for a day. */
-const linkRow = (organizationId: string, caseId: string, token: string, roundId: string | null = null) => ({
+const linkRow = (organizationId: string, caseId: string, token: string) => ({
   organization_id: organizationId,
   case_id: caseId,
-  round_id: roundId,
   kind: 'link',
   token_hash: createHash('sha256').update(token).digest('hex'),
   expires_at: new Date(Date.now() + DAY_MS).toISOString(),
@@ -114,42 +112,6 @@ type SeededPhoto = {
   readability: PhotoReadability | null;
 };
 
-/** A photo as sending leaves it: a document of the Anfrage. */
-async function seedSentPhoto(
-  world: TestWorld,
-  {
-    requestId,
-    ...photo
-  }: Omit<TablesInsert<'photo_case_files'>, 'id' | 'organization_id' | 'size_bytes'> & { requestId: string },
-): Promise<void> {
-  const admin = createAdminClient();
-  const { requestNumber } = await getRequestById(requestId);
-  const documentId = await seedStoredImageDocument({
-    orgId: world.orgId,
-    actorId: world.users.buero.id,
-    displayName: `${photo.title} zu ${requestNumber}.jpg`,
-  });
-  await admin
-    .from('document_links')
-    .insert({
-      organization_id: world.orgId,
-      created_by: world.users.buero.id,
-      document_id: documentId,
-      request_id: requestId,
-    })
-    .throwOnError();
-  await admin
-    .from('photo_case_files')
-    .insert({
-      ...photo,
-      id: randomUUID(),
-      organization_id: world.orgId,
-      size_bytes: 1000,
-      document_id: documentId,
-    })
-    .throwOnError();
-}
-
 /** A case whose customer sent everything, as `send_photo_case` leaves it: the photos are documents of its Anfrage. */
 export async function seedSentPhotoCase(
   world: TestWorld,
@@ -190,65 +152,41 @@ export async function seedSentPhotoCase(
     .select('id')
     .single()
     .throwOnError();
-  for (const { slot, readability } of input.photos)
-    await seedSentPhoto(world, {
-      case_id: data.id,
-      requestId,
-      topic: 'heizung',
-      slot,
-      title: expectDefined(
-        PHOTO_MOTIFS.heizung.find((motif) => motif.slot === slot)?.title,
-        'the motif of the photo',
-      ),
-      readability,
+  for (const { slot, readability } of input.photos) {
+    const title = expectDefined(
+      PHOTO_MOTIFS.heizung.find((motif) => motif.slot === slot)?.title,
+      'the motif of the photo',
+    );
+    const documentId = await seedStoredImageDocument({
+      orgId: world.orgId,
+      actorId: world.users.buero.id,
+      displayName: `${title} zu ${input.requestNumber}.jpg`,
     });
+    await admin
+      .from('document_links')
+      .insert({
+        organization_id: world.orgId,
+        created_by: world.users.buero.id,
+        document_id: documentId,
+        request_id: requestId,
+      })
+      .throwOnError();
+    await admin
+      .from('photo_case_files')
+      .insert({
+        id: randomUUID(),
+        organization_id: world.orgId,
+        case_id: data.id,
+        topic: 'heizung',
+        slot,
+        title,
+        size_bytes: 1000,
+        document_id: documentId,
+        readability,
+      })
+      .throwOnError();
+  }
   return data.id;
-}
-
-/**
- * What the office asked the customer of a sent case for two days ago, and the address of its link. `answer` is what
- * the customer sent the day after; `withdrawn` a request the office took back.
- */
-export async function seedFurtherRequest(
-  world: TestWorld,
-  caseId: string,
-  input: { wanted: string; withdrawn?: boolean; answer?: { text: string; photos: number } },
-): Promise<string> {
-  const admin = createAdminClient();
-  const asked = new Date(Date.now() - 2 * DAY_MS).toISOString();
-  const later = new Date(Date.now() - DAY_MS).toISOString();
-  const { data } = await admin
-    .from('photo_case_rounds')
-    .insert({
-      organization_id: world.orgId,
-      case_id: caseId,
-      attempt_key: randomUUID(),
-      wanted: input.wanted,
-      asked_by: world.users.buero.id,
-      asked_at: asked,
-      link_issued_at: asked,
-      ...(input.withdrawn && { ended_at: later }),
-      ...(input.answer && { opened_at: later, answered_at: later, answer: input.answer.text }),
-    })
-    .select('id, photo_cases(request_id)')
-    .single()
-    .throwOnError();
-  for (const [index, slot] of FURTHER_SLOTS.slice(0, input.answer?.photos ?? 0).entries())
-    await seedSentPhoto(world, {
-      case_id: caseId,
-      round_id: data.id,
-      requestId: expectDefined(data.photo_cases.request_id, 'the Anfrage of the sent case'),
-      topic: FURTHER_TOPIC,
-      slot,
-      title: `Nachgereicht ${index + 1}`,
-      created_at: later,
-    });
-  const token = randomBytes(20).toString('hex');
-  await admin
-    .from('photo_case_tokens')
-    .insert(linkRow(world.orgId, caseId, token, data.id))
-    .throwOnError();
-  return `/fotos#${token}`;
 }
 
 /** The Anfrage that came out of the customer's case. */

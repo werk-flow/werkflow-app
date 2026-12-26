@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CaseContent } from '@/components/automationen/case-content';
-import type { PhotoCaseDetail, SentPhotoCase } from '@/lib/photo-cases/case-page';
+import type { AnsweredRequest, PhotoCaseDetail, SentPhotoCase } from '@/lib/photo-cases/case-page';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 const ORGANIZATION = '12790000-0000-4000-8000-0000000000aa';
@@ -100,6 +100,23 @@ const asked: PhotoCaseDetail = {
     },
   },
 };
+/** The customer answered what the office had asked for. */
+const laterAnswer: AnsweredRequest = {
+  id: '12790000-0000-4000-8000-000000000021',
+  wanted: 'Typenschild',
+  askedAt: '2026-12-25T08:00:00.000Z',
+  answeredAt: '2026-12-26T08:00:00.000Z',
+  text: 'Es klebt <i>unten</i>.',
+  photos: [
+    {
+      documentId: 'spaeter',
+      title: 'Nachgereicht 1',
+      note: 'Vom 25.12.2026',
+      gone: null,
+      url: PHOTO,
+    },
+  ],
+};
 const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
   open,
   due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
@@ -120,28 +137,13 @@ const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
   },
   answered: {
     ...sentCase,
-    stageDate: '2026-12-26T08:00:00.000Z',
-    sent: {
-      ...sent,
-      answers: [
-        {
-          id: '12790000-0000-4000-8000-000000000021',
-          wanted: 'Typenschild',
-          askedAt: '2026-12-25T08:00:00.000Z',
-          answeredAt: '2026-12-26T08:00:00.000Z',
-          text: 'Es klebt <i>unten</i>.',
-          photos: [
-            {
-              documentId: 'spaeter',
-              title: 'Nachgereicht 1',
-              note: 'Vom 25.12.2026',
-              gone: null,
-              url: PHOTO,
-            },
-          ],
-        },
-      ],
-    },
+    stageDate: laterAnswer.answeredAt,
+    sent: { ...sent, answers: [laterAnswer] },
+  },
+  'answered-only': {
+    ...sentCase,
+    stageDate: laterAnswer.answeredAt,
+    sent: { ...sent, photos: [], answers: [laterAnswer] },
   },
   replaced: {
     ...sentCase,
