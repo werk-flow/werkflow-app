@@ -8,6 +8,7 @@ import {
   getEffectiveResponsibilityHolderForActor,
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
+import { logError } from '@/lib/logging';
 import type { OrgRole } from '@/lib/roles';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
@@ -16,16 +17,13 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { correctionHistoryVisibility } from './history-visibility';
 import { hydrateCorrectionRequests, readCorrectionRequestList } from './request-list';
-import {
-  summarizePendingCorrections,
-  type PendingSubmissionFact,
-  type ProvisionalTimeSummary,
-} from './provisional-summary';
+import { readCorrectionSources } from './correction-sources';
+import { summarizePendingTime, type PendingTime, type ProvisionalTimeSummary } from './provisional-summary';
+import { readRecordedTimeWindow } from './recorded-time';
 import { groupPendingEntries } from '@/lib/time-tracking/pending-sessions';
 import { toTimeEntry, type TimeEntry } from '@/lib/time-tracking/types';
-import { getTimeEntries } from '@/lib/time-tracking/entry-read-actions';
-import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
-import type { TimeCorrectionHistoryResult, TimeCorrectionListResult } from './types';
+import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
+import type { TimeCorrectionHistoryResult, TimeCorrectionListResult, TimeCorrectionRequest } from './types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // The Server Actions that read time corrections: the approval queue, the
@@ -268,26 +266,18 @@ export async function getProvisionalTimeSummary(rawInput: {
     readPendingSubmissions(input.organizationId, input.userId),
   ]);
   if (!result.success) return result;
-  if (!submissions) return { success: false, error: 'fetch_failed' };
-  return { success: true, ...summarizePendingCorrections(result.requests, input.userId, submissions) };
+  const pending =
+    submissions && (await readPendingTime(input.organizationId, input.userId, result.requests, submissions));
+  return pending
+    ? { success: true, ...summarizePendingTime(pending) }
+    : { success: false, error: 'fetch_failed' };
 }
 
-const submissionFact = ({ entryType, timestamp, activityKind }: TimeEntry): PendingSubmissionFact => ({
-  entryType,
-  timestamp,
-  activityKind: activityKind ?? null,
-});
-
 /**
- * The person's pending manual submissions, each as its clock facts in the
- * groups an approver decides (pending-sessions.ts), and the person's accepted
- * facts on their days, which a submission may close or extend; null when a
- * read fails.
+ * The person's pending manual submissions, each as its entries in the groups
+ * an approver decides (pending-sessions.ts); null when the read fails.
  */
-async function readPendingSubmissions(
-  organizationId: string,
-  userId: string,
-): Promise<{ pending: PendingSubmissionFact[][]; acceptedOnTheirDays: PendingSubmissionFact[] } | null> {
+async function readPendingSubmissions(organizationId: string, userId: string): Promise<TimeEntry[][] | null> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await readCompleteRows(
     (from, to) =>
@@ -307,25 +297,65 @@ async function readPendingSubmissions(
     logReadFailure('getProvisionalTimeSummary: pending entries read failed', error);
     return null;
   }
-  const pending = groupPendingEntries(data).map((group) =>
-    group.entries.map(toTimeEntry).map(submissionFact),
-  );
-  const first = data[0];
-  const last = data.at(-1);
-  if (!first || !last) return { pending, acceptedOnTheirDays: [] };
-  // The accepted day as every view shows it: recorded entries, live capture and approved corrections.
-  const accepted = await getTimeEntries({
+  return groupPendingEntries(data).map((group) => group.entries.map(toTimeEntry));
+}
+
+/**
+ * What waits for a decision, with the recorded time of its days, of every day between them and of the
+ * day before and after: the entry that ends or starts the changed time may lie there. Null when a
+ * read fails.
+ */
+async function readPendingTime(
+  organizationId: string,
+  userId: string,
+  requests: readonly TimeCorrectionRequest[],
+  submissions: TimeEntry[][],
+): Promise<PendingTime | null> {
+  const changed = [
+    ...requests.flatMap(({ revision }) => [
+      ...revision.beforeSnapshot.facts,
+      ...revision.proposedSnapshot.facts,
+    ]),
+    ...submissions.flat(),
+  ];
+  const nothing: PendingTime = {
     organizationId,
     userId,
-    from: getLocalDayStart(new Date(first.timestamp)).toISOString(),
-    to: getLocalDayEnd(new Date(last.timestamp)).toISOString(),
-  });
-  if (!accepted.success) return null;
-  const days = new Set(data.map((row) => formatBerlinLocalDate(row.timestamp)));
+    corrections: [],
+    submissions,
+    recorded: { entries: [], applications: [] },
+  };
+  if (changed.length === 0) return nothing;
+  const instants = changed.map(({ timestamp }) => Date.parse(timestamp));
+  const firstDay = getLocalDayStart(new Date(Math.min(...instants)));
+  const lastDay = getLocalDayEnd(new Date(Math.max(...instants)));
+  const admin = createSupabaseAdminClient();
+  const [sources, recorded] = await Promise.all([
+    readCorrectionSources(
+      admin,
+      organizationId,
+      requests.map(({ id }) => id),
+    ),
+    readRecordedTimeWindow(admin, {
+      organizationId,
+      // A reassignment changes the time of two people; only the person's own is counted.
+      userIds: [...new Set([userId, ...changed.map((fact) => fact.userId)])],
+      from: getLocalDayStart(new Date(firstDay.getTime() - 1)).toISOString(),
+      to: new Date(getLocalDayEnd(new Date(lastDay.getTime() + 1)).getTime() + 1).toISOString(),
+      endRunningAt: new Date(),
+    }),
+  ]);
+  if (!sources || !recorded) {
+    logError('getProvisionalTimeSummary: recorded time or sources read failed');
+    return null;
+  }
   return {
-    pending,
-    acceptedOnTheirDays: accepted.entries
-      .filter((entry) => entry.status === 'approved' && days.has(formatBerlinLocalDate(entry.timestamp)))
-      .map(submissionFact),
+    ...nothing,
+    corrections: requests.map(({ id, revision }) => ({
+      id,
+      revision,
+      sources: sources.get(`${id}:${revision.revision}`) ?? [],
+    })),
+    recorded,
   };
 }

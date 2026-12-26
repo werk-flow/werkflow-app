@@ -2,12 +2,15 @@ import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { correctionDayOwner } from './timeline-validation';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
-import { correctedBreaksAsTheyCount } from './projection';
-import {
-  correctionFactToEntry,
-  type TimeCorrectionFact,
-  type TimeCorrectionRequest,
-  type TimeCorrectionSnapshot,
+import type { TimeEntry } from '@/lib/time-tracking/types';
+import { applyApprovedTimeCorrections } from './projection';
+import type { RecordedTime } from './recorded-time';
+import type {
+  TimeCorrectionApplicationProjection,
+  TimeCorrectionFact,
+  TimeCorrectionRequest,
+  TimeCorrectionSnapshot,
+  TimeCorrectionSource,
 } from './types';
 
 /** Consecutive Berlin days (`YYYY-MM-DD`), both ends inclusive. */
@@ -15,8 +18,9 @@ type ChangedDayRun = { first: string; last: string };
 
 /**
  * The time of one person that waits for a decision, in sum: the pending
- * corrections and the pending manual submissions, their minutes before and
- * after, and their days.
+ * corrections and the pending manual submissions, their days, and the
+ * person's approved minutes around those days, as they stand and with
+ * everything that waits approved.
  */
 export type ProvisionalTimeSummary = {
   /** Pending corrections. */
@@ -46,35 +50,12 @@ function subjectFacts(snapshot: TimeCorrectionSnapshot, subjectUserId: string): 
     .sort((left, right) => left.timestamp.localeCompare(right.timestamp));
 }
 
-/** The facts read as approved, the way the Zeitkonto would count them. */
-const AS_APPROVED = {
-  applicationId: 'provisional',
-  appliedAt: '1970-01-01T00:00:00.000Z',
-  appliedBy: '',
-  sourceFingerprint: '',
-};
-
-/**
- * The facts' minutes without breaks, in the intervals the Zeitkonto reads them as. A corrected break
- * counts as what it became.
- */
-function ownerMinutes(facts: readonly TimeCorrectionFact[]): number {
-  const entries = facts.map((fact) => correctionFactToEntry(fact, AS_APPROVED)).sort(compareTimeEntries);
-  return buildLegacyIntervals(correctedBreaksAsTheyCount(entries), '')
-    .filter(({ activityKind }) => activityKind !== 'break')
-    .reduce(
-      (total, { startedAt, endedAt }) =>
-        total + Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 60_000),
-      0,
-    );
-}
-
 /**
  * The Berlin days a snapshot touches, as runs: each fact's day, and every day
  * an open interval spans from its start to its close. An unsplit legacy
  * interval across several midnights touches the days between them too.
  */
-function ownerRuns(facts: readonly TimeCorrectionFact[]): ChangedDayRun[] {
+function ownerRuns(facts: readonly Pick<TimeEntry, 'entryType' | 'timestamp'>[]): ChangedDayRun[] {
   const runs: ChangedDayRun[] = [];
   let openDay: string | null = null;
   for (const fact of facts) {
@@ -103,64 +84,76 @@ function changedDays(runs: readonly ChangedDayRun[]): (string | ChangedDayRun)[]
   return [...listed, ...longRuns].sort((left, right) => firstDay(left).localeCompare(firstDay(right)));
 }
 
-/** One clock fact of a pending manual submission or of the accepted day it changes. */
-export type PendingSubmissionFact = Pick<TimeCorrectionFact, 'entryType' | 'timestamp' | 'activityKind'>;
+/** One person's time that waits, and the time already recorded around it (`readPendingTime`). */
+export type PendingTime = {
+  organizationId: string;
+  userId: string;
+  corrections: readonly (Pick<TimeCorrectionRequest, 'id' | 'revision'> & {
+    sources: readonly TimeCorrectionSource[];
+  })[];
+  /** Each submission's entries, which `recorded` holds too. */
+  submissions: readonly (readonly TimeEntry[])[];
+  recorded: Pick<RecordedTime, 'entries' | 'applications'>;
+};
 
-/** Clock facts as one timeline in time order, without a person: the caller reads one person's facts only. */
-function asTimeline(facts: readonly PendingSubmissionFact[]): TimeCorrectionFact[] {
-  return [...facts]
-    .sort((left, right) => left.timestamp.localeCompare(right.timestamp))
-    .map((fact, index) => ({
-      ...fact,
-      factId: `${index}-${fact.timestamp}`,
-      employeeRecordId: '',
-      userId: '',
-      jobId: null,
-      isManual: true,
-    }));
+/**
+ * The corrections that wait, as if they were approved. One whose source another correction replaces is
+ * left out: only one of them can be approved.
+ */
+function withPendingApproved({ corrections, recorded }: PendingTime): TimeCorrectionApplicationProjection[] {
+  const applications = [...recorded.applications];
+  for (const { id, revision, sources } of corrections) {
+    const replaced = new Set(applications.flatMap((application) => application.sources.map(({ id }) => id)));
+    if (sources.some((source) => replaced.has(source.id))) continue;
+    applications.push({
+      applicationId: id,
+      requestId: id,
+      appliedAt: revision.createdAt,
+      appliedBy: '',
+      sourceFingerprint: '',
+      snapshot: revision.proposedSnapshot,
+      sources: [...sources],
+    });
+  }
+  return applications;
 }
 
 /**
- * The sum of one person's pending time: each correction counted by its
- * current revision and only by that person's facts, and the pending manual
- * submissions as the change they make to the accepted time of their days. A
- * submission may close or open time that accepted facts or another
- * submission hold, so the days are counted before and after as a whole.
+ * The sum of one person's pending time. A correction holds only its own part of a shift, whose end may
+ * be the start of the next one, and an entry by hand may close or open recorded time. So the recorded
+ * time is counted twice as a whole, as the Zeitkonto counts it: as it stands, and with everything that
+ * waits approved.
  */
-export function summarizePendingCorrections(
-  pending: readonly Pick<TimeCorrectionRequest, 'kind' | 'revision'>[],
-  subjectUserId: string,
-  submissions: {
-    pending: readonly (readonly PendingSubmissionFact[])[];
-    /** The person's accepted facts on the days of the pending submissions. */
-    acceptedOnTheirDays: readonly PendingSubmissionFact[];
-  } = { pending: [], acceptedOnTheirDays: [] },
-): ProvisionalTimeSummary {
-  const submittedFacts = submissions.pending.flat();
-  const acceptedBefore = ownerMinutes(asTimeline(submissions.acceptedOnTheirDays));
-  const acceptedAfter =
-    submittedFacts.length === 0
-      ? acceptedBefore
-      : ownerMinutes(asTimeline([...submissions.acceptedOnTheirDays, ...submittedFacts]));
+export function summarizePendingTime(pending: PendingTime): ProvisionalTimeSummary {
+  const { organizationId, userId, corrections, submissions, recorded } = pending;
+  const minutesOf = (
+    entries: readonly TimeEntry[],
+    applications: readonly TimeCorrectionApplicationProjection[],
+  ): number => {
+    const counted = applyApprovedTimeCorrections(entries, applications, organizationId).filter(
+      (entry) => entry.userId === userId,
+    );
+    const milliseconds = buildLegacyIntervals(counted, '')
+      .filter(({ activityKind }) => activityKind !== 'break')
+      .reduce((total, { startedAt, endedAt }) => total + Date.parse(endedAt) - Date.parse(startedAt), 0);
+    return Math.round(milliseconds / 60_000);
+  };
+  const submitted = new Set(submissions.flat().map(({ id }) => id));
   const runs = [
-    ...pending.flatMap(({ revision }) => [
-      ...ownerRuns(subjectFacts(revision.beforeSnapshot, subjectUserId)),
-      ...ownerRuns(subjectFacts(revision.proposedSnapshot, subjectUserId)),
+    ...corrections.flatMap(({ revision }) => [
+      ...ownerRuns(subjectFacts(revision.beforeSnapshot, userId)),
+      ...ownerRuns(subjectFacts(revision.proposedSnapshot, userId)),
     ]),
-    ...ownerRuns(asTimeline(submittedFacts)),
+    ...submissions.flatMap((entries) => ownerRuns(entries.toSorted(compareTimeEntries))),
   ];
-  const minutes = pending.map(({ kind, revision }) => {
-    const before = ownerMinutes(subjectFacts(revision.beforeSnapshot, subjectUserId));
-    // A split changes no minute. Beside a break it gives only its first piece an end to count to.
-    const proposed =
-      kind === 'split' ? before : ownerMinutes(subjectFacts(revision.proposedSnapshot, subjectUserId));
-    return { before, proposed };
-  });
   return {
-    count: pending.length,
-    submissionCount: submissions.pending.length,
-    beforeMinutes: minutes.reduce((total, { before }) => total + before, acceptedBefore),
-    proposedMinutes: minutes.reduce((total, { proposed }) => total + proposed, acceptedAfter),
+    count: corrections.length,
+    submissionCount: submissions.length,
+    beforeMinutes: minutesOf(recorded.entries, recorded.applications),
+    proposedMinutes: minutesOf(
+      recorded.entries.map((entry) => (submitted.has(entry.id) ? { ...entry, status: 'approved' } : entry)),
+      withPendingApproved(pending),
+    ),
     days: changedDays(runs),
   };
 }
