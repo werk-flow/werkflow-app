@@ -42,10 +42,16 @@ export function createFieldSyncClient({
   session,
   backendUrl,
   send = fetch,
+  onAnswer,
+  onOffline,
 }: {
   session: AppSession;
   backendUrl: string;
   send?: typeof fetch;
+  /** Hears the server's own time with each answer, and when the phone asked and got it. */
+  onAnswer?: (date: string | null, askedAt: number, receivedAt: number) => void;
+  /** Hears that a request of the live session reached no server. */
+  onOffline?: () => void;
 }) {
   function headers(token: string, organizationId: string | null, hasBody: boolean): Record<string, string> {
     return {
@@ -71,6 +77,7 @@ export function createFieldSyncClient({
     const unsubscribe = session.subscribe(() => {
       if (!session.isLive(binding)) stop();
     });
+    const askedAt = Date.now();
     try {
       const response = await send(new URL(path, backendUrl).href, {
         method,
@@ -80,16 +87,25 @@ export function createFieldSyncClient({
         redirect: 'manual',
         signal: stopped.signal,
       });
+      onAnswer?.(response.headers.get('date'), askedAt, Date.now());
       const json = parsed(await response.text());
       const verdict = response.ok ? undefined : verdictSchema.safeParse(json).data;
       return { status: response.status, ok: response.ok, json, verdict };
     } catch {
       // No signal, no answer in time, or the session ended.
+      if (session.isLive(binding)) onOffline?.();
       return null;
     } finally {
       clearTimeout(timer);
       unsubscribe();
     }
+  }
+
+  /** The token for a request, a new one where the server refused `refused`. None without signal is no signal too. */
+  async function tokenOf(binding: Binding, refused?: string) {
+    const access = await session.accessToken(binding, refused);
+    if (access.kind === 'offline') onOffline?.();
+    return access;
   }
 
   /** `organizationId` is the one of `binding`, except where a choice asks for another. */
@@ -99,11 +115,11 @@ export function createFieldSyncClient({
     asked: FieldSyncRequest,
     schema: z.ZodType<T>,
   ): Promise<Answer<T>> {
-    let access = await session.accessToken(binding);
+    let access = await tokenOf(binding);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
-      access = await session.accessToken(binding, access.token);
+      access = await tokenOf(binding, access.token);
       if (access.kind !== 'token') return access;
       answer = await call(access.token, binding, organizationId, asked);
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
@@ -130,19 +146,7 @@ export function createFieldSyncClient({
     ask(binding, binding.organizationId, asked, schema);
 
   /** Waits until the app is open and names that stay in it; null when the session of `binding` is over. */
-  async function opened(binding: Binding): Promise<number | null> {
-    while (session.isLive(binding)) {
-      const visit = session.visit();
-      if (visit !== null) return visit;
-      await new Promise<void>((resolve) => {
-        const stop = session.subscribe(() => {
-          stop();
-          resolve();
-        });
-      });
-    }
-    return null;
-  }
+  const opened = (binding: Binding): Promise<number | null> => session.opened(() => session.isLive(binding));
 
   /**
    * An answer counts only in the stay in the app that asked for it. In the background nothing is renewed
