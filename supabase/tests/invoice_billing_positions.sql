@@ -615,14 +615,15 @@ insert into public.billing_steps (id, organization_id, job_id, number, attempt_k
 select ('46200000-0000-4000-8000-0000000000' || step)::uuid, '46200000-0000-4000-8000-000000000010',
   ('46200000-0000-4000-8000-0000000000' || job)::uuid, number, gen_random_uuid(),
   '46200000-0000-4000-8000-000000000002'
-from (values ('60', '52', 1), ('61', '52', 2), ('62', '53', 1), ('63', '53', 2)) seed(step, job, number);
+from (values ('60', '52', 1), ('61', '52', 2), ('64', '52', 3), ('62', '53', 1), ('63', '53', 2))
+  seed(step, job, number);
 insert into public.billing_step_positions (id, organization_id, step_id, position, source_kind, order_line_id,
   name, unit, unit_label, quantity, decision, unit_price_cents, price_quantity, tax_rate_basis_points, amount_cents)
 select ('46200000-0000-4000-8000-0000000000' || suffix)::uuid, '46200000-0000-4000-8000-000000000010',
   ('46200000-0000-4000-8000-0000000000' || step)::uuid, 1, 'auftragsumfang', gen_random_uuid(), name, 'flat_rate',
   'psch', 1.000, 'billable', amount, 1, 1900, amount
 from (values
-  ('30', '60', 'Rohbau', 100000), ('31', '61', 'Fertigmontage', 50000),
+  ('30', '60', 'Rohbau', 100000), ('31', '61', 'Fertigmontage', 50000), ('34', '64', 'Nacharbeit', 20000),
   ('32', '62', 'Rohbau', 100000), ('33', '63', 'Fertigmontage', 50000)
 ) seed(suffix, step, name, amount);
 set local session_replication_role = origin;
@@ -714,6 +715,9 @@ end;
 $$;
 select pg_temp.instalment_beside_final('60', '61', '30', '31', false);
 select pg_temp.instalment_beside_final('62', '63', '32', '33', true);
+-- Work the issued Schlussrechnung does not hold still goes out on a plain Rechnung.
+select pg_temp.ready('after_final', '64', 'rechnung', pg_temp.lines('34'), 20000, false);
+select pg_temp.issue('after_final', 2, '46200000-0000-4000-8000-000000000001');
 -- The deferred checks of the frozen deductions run at commit, which this file never reaches.
 reset role;
 set constraints invoice_deduction_issued immediate;

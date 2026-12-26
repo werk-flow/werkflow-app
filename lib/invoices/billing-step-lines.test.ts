@@ -186,10 +186,24 @@ describe('a draft takes each billable position no other invoice bills', () => {
       ['80', '81'],
     ],
     [
-      'an Abschlagsrechnung leaves those an issued Schlussrechnung holds',
+      'an Abschlagsrechnung takes nothing beside an issued Schlussrechnung',
       [{ ...held('80', 'schlussrechnung'), status: 'ausgestellt' }],
       STEP_1,
       'abschlagsrechnung',
+      'final_issued',
+    ],
+    [
+      'a second Schlussrechnung takes nothing beside an issued one',
+      [{ ...held('80', 'schlussrechnung'), status: 'ausgestellt' }],
+      STEP_2,
+      'schlussrechnung',
+      'final_issued',
+    ],
+    [
+      'a Rechnung still takes those an issued Schlussrechnung does not hold',
+      [{ ...held('80', 'schlussrechnung'), status: 'ausgestellt' }],
+      STEP_1,
+      'rechnung',
       ['81'],
     ],
     ['an Anzahlung holds no position', [held('83', 'anzahlungsrechnung')], STEP_2, 'rechnung', ['83']],
@@ -362,6 +376,20 @@ describe('the review names each step’s invoices and offers the kinds a draft t
     expect(invoiced.steps[0]?.invoices.map(({ invoiceNumber }) => invoiceNumber)).toEqual(numbers);
     expect(invoiced.steps[0]?.draftKinds).toEqual([...kinds]);
     expect(invoiced.finalInvoiceStepId).toBe(finalStep);
+  });
+
+  test('a step saved after the Schlussrechnung was issued offers only a Rechnung until that is cancelled', () => {
+    const offers = (taken: HeldBillingPosition[]) => {
+      const invoiced = withStepInvoices(review([...steps, second]), taken);
+      return [...invoiced.steps.map(({ draftKinds }) => draftKinds), invoiced.finalInvoiceStepId];
+    };
+    expect(offers([issued('80', 'schlussrechnung'), issued('81', 'schlussrechnung')])).toEqual([
+      [],
+      ['rechnung'],
+      null,
+    ]);
+    // A cancelled invoice holds no position.
+    expect(offers([])).toEqual([own, own, STEP_1]);
   });
 
   test('a draft that waits for its release says so', () => {

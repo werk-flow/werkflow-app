@@ -27,6 +27,8 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   billing_step_not_billable: 'In diesem Schritt ist nichts als abrechenbar übergeben.',
   billing_position_invoiced:
     'Diese Positionen stehen schon auf einer anderen Rechnung, auch ein Entwurf zählt. Entferne sie dort, wenn sie hierher gehören.',
+  invoice_final_issued:
+    'Für diese Arbeit steht schon eine Schlussrechnung. Erstelle aus dem Schritt eine Rechnung oder storniere zuerst die Schlussrechnung.',
   invoice_too_many_lines:
     'Eine Rechnung nimmt höchstens 500 Positionen auf. Fasse Positionen zusammen und lege die Rechnung unter „Rechnungen“ von Hand an.',
   billing_position_not_found: 'Die Positionen haben sich inzwischen geändert. Lade die Seite neu.',

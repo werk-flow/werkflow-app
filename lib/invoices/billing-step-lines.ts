@@ -17,21 +17,15 @@ export const stepInvoiceKindSchema = z.enum(STEP_INVOICE_KINDS);
 export type StepInvoiceKind = z.infer<typeof stepInvoiceKindSchema>;
 
 /**
- * Whether a draft of `kind` may not take a position `holder` holds, as
- * app_private.invoice_billing_conflict: no two of a plain Rechnung, an
- * Abschlags- and a Schlussrechnung bill one position, except a Schlussrechnung
- * beside an Abschlagsrechnung, which it deducts. The database also requires
- * that Abschlagsrechnung's customer and Rechnungsempfänger, and issues none
- * once the Schlussrechnung is issued (app_private.guard_final_invoice), so
- * none is drafted then.
+ * Whether a draft of `kind` may not take a position an invoice of `other`
+ * holds, as app_private.invoice_billing_conflict: no two of a plain Rechnung,
+ * an Abschlags- and a Schlussrechnung bill one position, except a
+ * Schlussrechnung beside an Abschlagsrechnung, which it deducts. The database
+ * also requires that Abschlagsrechnung's customer and Rechnungsempfänger.
  */
-function billingConflict(
-  kind: StepInvoiceKind,
-  holder: Pick<HeldBillingPosition, 'kind' | 'status'>,
-): boolean {
-  if (holder.kind === 'anzahlungsrechnung') return false;
-  if (holder.kind === 'schlussrechnung' && holder.status === 'ausgestellt') return true;
-  const kinds = new Set([kind, holder.kind]);
+function billingConflict(kind: StepInvoiceKind, other: InvoiceKind): boolean {
+  if (other === 'anzahlungsrechnung') return false;
+  const kinds = new Set([kind, other]);
   return !(kinds.size === 2 && kinds.has('schlussrechnung') && kinds.has('abschlagsrechnung'));
 }
 
@@ -59,10 +53,18 @@ export const billingPositionCorrectionsSchema = z
 type BillingPositionCorrection = z.infer<typeof billingPositionCorrectionsSchema>[number];
 
 /**
+ * Whether the work's Schlussrechnung is issued. While it stands, the database
+ * issues only a plain Rechnung for the work (app_private.guard_final_invoice).
+ */
+const finalIssued = (held: readonly HeldBillingPosition[]) =>
+  held.some((entry) => entry.kind === 'schlussrechnung' && entry.status === 'ausgestellt');
+
+/**
  * The billable positions a draft of `kind` takes, in step order: the step's
  * own, or for a Schlussrechnung every step's of the work, without those an
  * invoice holds in conflict, a draft included. `nothing_billable` when
- * the step bills nothing, `all_held` when invoices hold all of it.
+ * the step bills nothing, `final_issued` when the work's Schlussrechnung
+ * leaves only a plain Rechnung, `all_held` when invoices hold all of it.
  */
 export function positionsToDraft(
   positions: readonly ReviewedPosition[],
@@ -70,9 +72,9 @@ export function positionsToDraft(
   stepId: string,
   kind: StepInvoiceKind,
   corrections: readonly BillingPositionCorrection[],
-): ReviewedPosition[] | 'nothing_billable' | 'all_held' {
+): ReviewedPosition[] | 'nothing_billable' | 'final_issued' | 'all_held' {
   const taken = new Set(
-    held.filter((entry) => billingConflict(kind, entry)).map((entry) => entry.positionId),
+    held.filter((entry) => billingConflict(kind, entry.kind)).map((entry) => entry.positionId),
   );
   const handedBack = new Map<string, number>();
   const correctionIds = new Set(corrections.map((correction) => correction.positionId));
@@ -104,6 +106,7 @@ export function positionsToDraft(
       position.decision === 'billable' && (kind === 'schlussrechnung' || position.stepId === stepId),
   );
   if (billable.length === 0) return 'nothing_billable';
+  if (kind !== 'rechnung' && finalIssued(held)) return 'final_issued';
   const free = billable.filter((position) => !taken.has(position.id));
   return free.length ? free : 'all_held';
 }

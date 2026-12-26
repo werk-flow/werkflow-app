@@ -339,6 +339,29 @@ for (const role of ['admin', 'buero'] as const) {
   assert.deepEqual(await fromStep(secondStep), { success: false, error: 'billing_position_invoiced' });
   assert.equal(createCalls().length, 0);
 
+  // The Schlussrechnung is issued on step 1: step 2 drafts a Rechnung, no Abschlags- or second Schlussrechnung.
+  world.rpc = (call) =>
+    call.name === 'get_work_invoiced_billing_positions'
+      ? {
+          data: [pipe, seals].map((positionId) => ({
+            positionId,
+            invoiceId: issuedId,
+            invoiceNumber: 'RE-2026-0008',
+            kind: 'schlussrechnung',
+            status: 'ausgestellt',
+            submitted: false,
+          })),
+          error: null,
+        }
+      : plainRpc(call);
+  world.rpcCalls.length = 0;
+  for (const kind of ['abschlagsrechnung', 'schlussrechnung'] as const)
+    assert.deepEqual(await fromStep(secondStep, kind), { success: false, error: 'invoice_final_issued' });
+  assert.equal(createCalls().length, 0);
+  assert.deepEqual(await fromStep(secondStep), { success: true, invoiceId: draftId });
+  revalidatedSince();
+  world.rpc = plainRpc;
+
   // The product caller nets corrections by exact position id, keeps the original price,
   // and refuses a failed correction read rather than drafting the uncorrected quantity.
   const beforeCorrections = world.rpc;

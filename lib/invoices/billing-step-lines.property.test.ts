@@ -91,11 +91,11 @@ describe('the positions a draft takes', () => {
     }),
     { maxLength: 8 },
   );
-  // Only a Schlussrechnung beside an Abschlagsrechnung shares a position, until it is issued; an Anzahlung holds none.
-  const shares = (kind: string, { kind: other, status }: HeldBillingPosition) =>
+  // Only a Schlussrechnung beside an Abschlagsrechnung shares a position; an Anzahlung holds none.
+  const shares = (kind: string, other: string) =>
     other === 'anzahlungsrechnung' ||
-    (kind === 'schlussrechnung' && other === 'abschlagsrechnung') ||
-    (kind === 'abschlagsrechnung' && other === 'schlussrechnung' && status === 'entwurf');
+    (kind !== other &&
+      [kind, other].every((each) => each === 'schlussrechnung' || each === 'abschlagsrechnung'));
 
   test('are billable, of the step unless a Schlussrechnung, and never held by an invoice that does not deduct it', () => {
     fc.assert(
@@ -107,10 +107,15 @@ describe('the positions a draft takes', () => {
           const positions = shapes.map((shape) => ({ ...positionFixture, ...shape }));
           const taken = positionsToDraft(positions, held, STEP, kind, []);
           if (typeof taken === 'string') return;
+          // Beside an issued Schlussrechnung only a plain Rechnung takes anything.
+          if (kind !== 'rechnung')
+            expect(held).not.toContainEqual(
+              expect.objectContaining({ kind: 'schlussrechnung', status: 'ausgestellt' }),
+            );
           for (const position of taken) {
             expect(position.decision).toBe('billable');
             if (kind !== 'schlussrechnung') expect(position.stepId).toBe(STEP);
-            expect(held.some((entry) => entry.positionId === position.id && !shares(kind, entry))).toBe(
+            expect(held.some((entry) => entry.positionId === position.id && !shares(kind, entry.kind))).toBe(
               false,
             );
           }

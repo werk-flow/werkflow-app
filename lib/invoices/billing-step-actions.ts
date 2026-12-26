@@ -53,6 +53,13 @@ const refusal = writeRefusalFor(
   ]),
 );
 
+/** The refusal of a draft that would take no position. */
+const NO_POSITIONS_ERRORS = {
+  nothing_billable: 'billing_step_not_billable',
+  final_issued: 'invoice_final_issued',
+  all_held: 'billing_position_invoiced',
+} as const;
+
 /** The job or project of the organization's step; null for none, `load_failed` for a failed read. */
 async function readStepWork(orgId: string, stepId: string): Promise<BillingWork | null | 'load_failed'> {
   const label = 'createInvoiceDraftFromStep: billing_steps read failed';
@@ -131,17 +138,11 @@ export async function createInvoiceDraftFromStep(
     if (!reviewed.positions.some((position) => position.stepId === input.stepId))
       return { success: false, error: 'billing_step_not_found' };
     const positions = positionsToDraft(reviewed.positions, held, input.stepId, input.kind, corrections);
-    if (positions === 'nothing_billable' || positions === 'all_held') {
+    if (typeof positions === 'string') {
       // The first press of an overlapping retry may have committed after the lookup above.
       const committed = await draftOfAttempt(orgId, userId, input.attemptKey);
       if (committed === 'load_failed') return loadFailed;
-      return committed
-        ? drafted(committed, work)
-        : {
-            success: false,
-            error:
-              positions === 'nothing_billable' ? 'billing_step_not_billable' : 'billing_position_invoiced',
-          };
+      return committed ? drafted(committed, work) : { success: false, error: NO_POSITIONS_ERRORS[positions] };
     }
     // A unit or VAT rate a line does not take, or an amount beyond the line rule's range.
     const lines = positions.map(invoiceLineOfPosition);
