@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import { ORGANIZATION_A } from './action-boundary-world';
 import { correct, enter, move, save, storeForBlock, work } from './entered-day-world';
 import {
-  adminRecordId,
   at,
   boundary,
   correctListed,
