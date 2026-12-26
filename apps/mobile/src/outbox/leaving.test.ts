@@ -1455,34 +1455,48 @@ describe('a tap the phone did not store', () => {
 });
 
 describe('the change of organization', () => {
-  test('a tap queued behind the final count is saved and asked about before the organization changes', async () => {
-    const { leaving, client, server, session, clock, signIn, store, operationsOf } = app();
-    server.reply = () => 'cut';
-    await signIn('anna');
-    await quiet();
-    let saved: Promise<boolean> | undefined;
-    const count = store.count;
-    let counts = 0;
-    store.count = async (...args) => {
-      const reading = count(...args);
-      if (++counts === 2) saved = clock.act(BREAK);
-      return reading;
-    };
-    const questions: LeavingQuestion[] = [];
-    const ask = async (question: LeavingQuestion): Promise<LeavingChoice> => {
-      questions.push(question);
-      return 'stay';
-    };
-    const to = OTHER_ORGANIZATION;
-    const result = await client.chooseOrganization(to, (leave) =>
-      leaving({ scope: 'organization', to, ask, askUnsaved, leave }),
-    );
-    expect(await saved).toBe(true);
-    expect(await operationsOf()).toHaveLength(1);
-    expect(result).toBe('replaced');
-    expect(session.binding()?.organizationId).toBe(ORGANIZATION);
-    expect(questions.map(({ counts }) => counts)).toEqual([here(1)]);
-  });
+  for (const during of ['two failed counts', 'the final count'] as const)
+    test(`a tap saved during ${during} gets its own question before the organization changes`, async () => {
+      const { leaving, client, server, session, clock, signIn, store, operationsOf } = app();
+      server.reply = () => 'cut';
+      await signIn('anna');
+      await quiet();
+      let saved: Promise<boolean> | undefined;
+      const failed = during === 'two failed counts';
+      if (failed) {
+        store.count = async () => {
+          throw new Error('database is locked');
+        };
+        const { me } = server;
+        server.me = async (...about) => {
+          saved = clock.act(BREAK);
+          await saved;
+          return me(...about);
+        };
+      } else {
+        const count = store.count;
+        let counts = 0;
+        store.count = async (...args) => {
+          const reading = count(...args);
+          if (++counts === 2) saved = clock.act(BREAK);
+          return reading;
+        };
+      }
+      const questions: LeavingQuestion[] = [];
+      const ask = async (question: LeavingQuestion): Promise<LeavingChoice> => {
+        questions.push(question);
+        return server.asked > 1 ? 'stay' : 'leave';
+      };
+      const to = OTHER_ORGANIZATION;
+      const result = await client.chooseOrganization(to, (leave) =>
+        leaving({ scope: 'organization', to, ask, askUnsaved, leave }),
+      );
+      expect(await saved).toBe(true);
+      expect(await operationsOf()).toHaveLength(1);
+      expect(result).toBe('replaced');
+      expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+      expect(questions.map(({ counts }) => counts)).toEqual(failed ? [null, null] : [here(1)]);
+    });
 
   for (const before of ['empty', 'same tap', 'different tap'] as const)
     test(`the final count asks only about new taps while the server checks the choice (before: ${before})`, async () => {
@@ -1513,22 +1527,41 @@ describe('the change of organization', () => {
       );
     });
 
-  test('after removal the question sends the person to that company’s office, even when the app needs an update', async () => {
-    const { client, server, leaves, questions } = await leavingPhone('stay');
-    const me = meOf(ANNA, OTHER_ORGANIZATION);
-    server.me = () => Response.json({ ...me, memberships: me.memberships.slice(1) });
-    expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
-    await leaves();
-    const [question] = questions;
-    if (!question) throw new Error('The unsent time was not named.');
-    for (const outdated of [false, true]) {
-      const { message, propose } = leavingWords('signOut', { ...question, outdated });
-      expect(message).toContain('keinen Zugriff mehr');
-      expect(message).toContain('Büro dieser Organisation');
-      expect(message).not.toContain('Wechsle');
-      expect(propose).toBeNull();
-    }
-  });
+  for (const during of ['switch', 'count', 'question'] as const)
+    test(`membership lost during the ${during} directs the person to the office, even before an update`, async () => {
+      const { client, server, leaves, questions, store } = await leavingPhone(
+        during === 'question' ? removeAccess : 'stay',
+        'stay',
+      );
+      const me = meOf(ANNA, OTHER_ORGANIZATION);
+      const withoutAccess = () => Response.json({ ...me, memberships: me.memberships.slice(1) });
+      async function removeAccess(): Promise<LeavingChoice> {
+        server.me = withoutAccess;
+        await client.checkAccess();
+        return 'leave';
+      }
+      if (during === 'switch') server.me = withoutAccess;
+      expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+      if (during === 'count') {
+        const count = store.count;
+        store.count = async (...args) => {
+          store.count = count;
+          await removeAccess();
+          return count(...args);
+        };
+      }
+      expect(await leaves()).toBe(false);
+      expect(questions).toHaveLength(during === 'question' ? 2 : 1);
+      const question = questions.at(-1);
+      if (!question) throw new Error('The unsent time was not named.');
+      for (const outdated of [false, true]) {
+        const { message, propose } = leavingWords('signOut', { ...question, outdated });
+        expect(message).toContain('keinen Zugriff mehr');
+        expect(message).toContain('Büro dieser Organisation');
+        expect(message).not.toContain('Wechsle');
+        expect(propose).toBeNull();
+      }
+    });
 
   test('asks about the organization the person is in, and about no other', async () => {
     const { leaving, ask, client, questions } = await leavingPhone('leave');

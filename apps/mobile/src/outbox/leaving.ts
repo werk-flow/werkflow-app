@@ -158,7 +158,12 @@ export function createLeaving({
       if (!failed && clock.running() === 'cannot_end') await waitFor(clock.settled(), binding);
       return true;
     }
-    let agreed: { latest: number | 'unreadable' | null; stopped: boolean; outdated: boolean } | null = null;
+    let agreed: {
+      latest: number | 'unreadable' | null;
+      save: Promise<boolean> | null;
+      stopped: boolean;
+      outdated: boolean;
+    } | null = null;
     function leave(rechecking: boolean): true {
       clock.giveUp(givenUp, leaving.scope === 'organization' ? leaving.to : null);
       if (leaving.scope === 'person') leaving.leave();
@@ -182,9 +187,14 @@ export function createLeaving({
           await waitFor(clock.retry(), binding);
           continue;
         }
-        // A change of organization can land during each wait. The other organization's clock has its own question.
+        // A refresh can remove access to another organization without changing this binding.
+        const memberships = session.me()?.memberships;
         const mustAskFirst = (): boolean =>
-          save !== clock.latestSave() || !session.isLive(binding) || holdsClock() || holdsTap();
+          save !== clock.latestSave() ||
+          !session.isLive(binding) ||
+          (scope === 'person' && memberships !== session.me()?.memberships) ||
+          holdsClock() ||
+          holdsTap();
         if (!isThere() && (holdsClock() || holdsTap())) {
           if (session.visit() === null) await session.opened(isWanted);
           else if (!(await (holdsClock() ? endClock(binding) : saveTap()))) return false;
@@ -197,9 +207,9 @@ export function createLeaving({
         let stopped = false;
         let latest: number | 'unreadable' | null = null;
         try {
-          const memberships = session.me()?.memberships.map((member) => member.organizationId);
+          const ids = memberships?.map((member) => member.organizationId);
           const [waiting, isStopped] = await inTime(
-            Promise.all([store.count(owner, memberships), store.isStopped(userId, organizationId)]),
+            Promise.all([store.count(owner, ids), store.isStopped(userId, organizationId)]),
             STORE_WAIT_MS,
           );
           const { latest: position, ...totals } = waiting;
@@ -221,7 +231,14 @@ export function createLeaving({
         if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0 && !counts.lostAccess)
           return leave(rechecking);
         const outdated = session.isOutdated();
-        if (agreed && agreed.latest === latest && agreed.stopped === stopped && agreed.outdated === outdated)
+        // When the store gives no position, only the clock can tell whether a tap came after the question.
+        if (
+          agreed &&
+          agreed.latest === latest &&
+          (typeof latest === 'number' || agreed.save === save) &&
+          agreed.stopped === stopped &&
+          agreed.outdated === outdated
+        )
           return leave(rechecking);
         if (session.visit() === null) {
           // Android never shows a dialog that opens in the background, and it never answers. What waits may be
@@ -232,7 +249,7 @@ export function createLeaving({
           continue;
         }
         void sendNow();
-        const multipleOrganizations = (session.me()?.memberships.length ?? 0) > 1;
+        const multipleOrganizations = (memberships?.length ?? 0) > 1;
         const choice = await ask({ counts, stopped, outdated, tried }, multipleOrganizations);
         if (choice === 'stay' || !isWanted()) return false;
         if (choice === 'leave') {
@@ -245,7 +262,7 @@ export function createLeaving({
               (await inTime(store.isStopped(userId, organizationId), STORE_WAIT_MS).catch(() => null)));
           if (!isWanted()) return false;
           if (mustAskFirst() || session.isOutdated() !== outdated || isStopped !== stopped) continue;
-          agreed = { latest, stopped, outdated };
+          agreed = { latest, save, stopped, outdated };
           if (rechecking) continue;
           return leave(rechecking);
         }
