@@ -249,6 +249,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Bauseitige Leistungen'],
   },
   { id: 'admin-rechnungen', role: 'admin', route: '/rechnungen', shows: ['Familie Hartmann-Lindner'] },
+  { id: 'buero-rechnungen', role: 'buero', route: '/rechnungen', shows: ['Familie Hartmann-Lindner'] },
   {
     id: 'buero-rechnung-entwurf',
     role: 'buero',
@@ -501,7 +502,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'employee-qualifikationen',
     role: 'employee',
     route: '/qualifikationen',
-    shows: ['Sachkunde Kältemittel, Kategorie I'],
+    shows: ['Kundendienst', 'Sachkunde Kältemittel, Kategorie I', 'Noch nicht gültig'],
   },
   {
     id: 'admin-meldungen',
@@ -740,6 +741,8 @@ const NO_COMPANY =
 
 /** The inventoried screens no company can fill, each with its reason. */
 export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>>> = {
+  '/automationen':
+    'No layout of the drift guard holds this page yet. The set `automationen-2026-12-25` opens it with customers in every stage.',
   '/einstellungen/dashboard': NO_OPTIONS,
   '/einstellungen/kalender': NO_OPTIONS,
   '/einstellungen/kunden': NO_OPTIONS,

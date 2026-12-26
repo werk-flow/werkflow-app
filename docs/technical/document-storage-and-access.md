@@ -25,10 +25,11 @@ Postgres holds metadata: folders, documents, links, categories, trash state, ver
 - A staged upload belongs to the person who created its ticket. A finalize recomputes the key with its own session's person and organization, so another member who knows the ids finds nothing (`file_missing`) and never registers, copies or discards the creator's bytes.
 - A finalize may name the person the upload is for (`expectedUploaderId`, as a phone's report draft does). It only refuses: another person's session gets `uploader_changed` before any copy, and the staging object stays.
 - The staging object goes once the registration committed, or file, target or registration was refused; a refused registration deletes its copy too. After an unknown outcome both stay: the registration may still commit. A failed read or storage call keeps it.
+- `register_supplier_invoice` registers upload and invoice together; a refused duplicate's staging object waits for the [purge](#storage-cleanup).
 - Of two finalizes at once, one registers; the other answers `already_finalized`, even with the staging object gone.
 - `DOCUMENT_MAX_FILE_SIZE_BYTES` applies at the ticket and again to the copy.
 - A phone's job photo shares that core (`job-photo-upload.ts`, [0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-05-a-job-photos-upload-ticket-and-registration)): one key per device-made id and person (`…/{documentId}/{personId}/~foto`, a name the sanitizer never makes). Its claim (`{organization}/upload-claims/{documentId}/`: `owner`, `request`, `registered`, each written once) outlives the document. It keeps staging until a final answer.
-- Protected personnel uploads (`createPersonnelDocumentUploadTicket`, `finalizePersonnelDocumentUpload`) follow the same steps, but their staging object goes right after the copy (`promoteUploadedObject`). A signed cleanup capability binds actor, organization, owner, document, file name, class and operation. The cleanup removes only the staging object, so it never removes a registered copy. A replay of a registered upload touches no storage.
+- Protected personnel uploads (`createPersonnelDocumentUploadTicket`, `finalizePersonnelDocumentUpload`) follow these steps. The browser repeats an unsettled finalize once. A signed cleanup capability binds actor, organization, owner, document, file name, class and operation. The cleanup removes only the staging object. A replay discards its copy once version 1 shows another.
 - An `Arbeitsnachweis` export stores each attempt's HTML under a key of its own. An export the database refused, or answered as a duplicate of a committed export, deletes only its own object; after an unknown outcome the object stays.
 - A handover release renders deterministic customer-safe HTML on the server and stores each attempt under a key of its own; a guarded RPC registers it. A release the database refused, or answered as a replay of a committed release, deletes only its own object; after an unknown outcome the object stays. A replay answers with the registered package.
 
@@ -49,14 +50,14 @@ Postgres holds metadata: folders, documents, links, categories, trash state, ver
 
 A document exists once. A `document_links` row points to exactly one target. A link never moves an object or changes the folder.
 
-- A request upload links to the request; conversion adds a link to the created job or project. Request-linked documents are manager-only.
+- A request upload links to the request, for managers only. Once the request becomes or joins a job or project, a second link gives the file that work's access rules; an offer passes nothing on. An Anlage link never opens a file with a request link.
 - Applying a work template creates no file, folder, link, approval or signature.
 - A document becomes evidence for an artifact revision only through an explicit relation to that revision. Removing a fulfilment needs a reason.
 - A handover release freezes each source's document id, version number and storage path.
 - A link to a service case or a coverage grants an employee nothing.
 - While equipment history or a service-case event depends on a link, unlink and permanent deletion are rejected. Organization teardown is the guarded exception.
 - A protected personnel file is a `documents` row plus `personnel_documents` metadata keyed to the personnel record. No ordinary link, no folder; the library excludes it.
-- Creating a job, project, customer or employee creates no folder. Entity names change and automatic folders go stale. Before automatic folders or AI extraction arrive, update the feature spec with the decided UX.
+- Creating a job, project, customer or employee creates no folder. Entity names change and automatic folders go stale.
 
 ## Access
 
@@ -127,4 +128,4 @@ A database restore brings back rows as old as its backup, so their objects must 
 - DEV and the local stack queue but never purge. Seeder and test resets delete their objects at once. An object no row ever referenced, such as a refused upload's copy, is still discarded at once.
 - Residual: a signed upload URL stays valid for 30 minutes (`SIGNED_UPLOAD_URL_EXPIRES_SECONDS` in `lib/storage/r2.ts`). A later upload, or a failed second listing or queueing (logged as `deleteOrganization: stored file listing failed` or `late file queueing failed`), leaves an object in no row and no queue. Each object without a `storage_purge_queue` entry under a top-level prefix whose organization has no `organizations` row is one; keep it for review like any other orphan (below).
 
-Apart from that, no feature reports or deletes orphaned objects (an abandoned staging object, unregistered copy or photo claim). When reconciliation becomes a need, build an admin maintenance page with a reviewed authorization boundary and follow the [recovery runbook](recovery-and-incidents.md#restore-procedure-database): list candidates, never purge by prefix, keep objects for review.
+Apart from that, no feature reports or deletes orphaned objects (an abandoned staging object, unregistered copy or photo claim). A later admin page lists candidates for review, never purges by prefix ([recovery runbook](recovery-and-incidents.md#restore-procedure-database)).

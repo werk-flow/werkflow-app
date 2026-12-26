@@ -12,7 +12,7 @@ import type {
   JobInstructionItemWithDetails,
 } from '@/lib/jobs/types';
 import { JobInstructionDraftRow } from './job-instruction-draft-row';
-import { instructionDetailsDialog } from './job-instruction-details-lazy-dialog';
+import { lazyInstructionItemDetailsDialog } from './job-instruction-item-details-lazy';
 import { JobInstructionItemRow } from './job-instruction-item-row';
 import { createJobInstructionRowActions } from './job-instruction-row-actions';
 import { useJobInstructionDraft } from './use-job-instruction-draft';
@@ -99,10 +99,10 @@ export function JobInstructionItemsCard({
         />
       </section>
       {detailsItem && (
-        <instructionDetailsDialog.Dialog
+        <lazyInstructionItemDetailsDialog.Dialog
           key={detailsItem.id}
           open
-          onOpenChange={() => setDetailsItem(null)}
+          onOpenChange={(open) => !open && setDetailsItem(null)}
           item={detailsItem}
           allItems={items}
           onSaved={(item) => {

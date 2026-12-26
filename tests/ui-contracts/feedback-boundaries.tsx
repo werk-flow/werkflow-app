@@ -4,27 +4,36 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { useEffect, useState } from 'react';
-import { ManualEntryDialog } from '@/components/manual-entry-dialog';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { KiMemory } from '@/components/ki/ki-memory';
 import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
 import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-artifacts-section';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
+import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entry';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
+import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
+import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
+import {
+  OwnQualificationRows,
+  OwnQualificationRowsSkeleton,
+} from '@/components/mitarbeiter/own-qualification-rows';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
 import { EquipmentDetailContent } from '@/components/service/equipment-detail-content';
 import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evidence-link';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-button';
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
-import { OpeningDateCorrections } from '@/components/zeiterfassung/time-account-opening-corrections';
+import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
-import { AdjustmentRequestForms } from '@/components/zeiterfassung/time-account-settings-forms';
-import { EmployeeTimePolicyAssignmentCard } from '@/components/zeiterfassung/time-account-settings-sections';
+import {
+  EmployeeTimePolicyAssignmentCard,
+  PendingTimeAccountAdjustments,
+} from '@/components/zeiterfassung/time-account-settings-sections';
 import { TimeCorrectionRequests } from '@/components/zeiterfassung/time-correction-requests';
 import { CorrectionTimelineFields } from '@/components/zeiterfassung/time-correction-dialog-timeline';
 import { useCorrectionTimeline } from '@/components/zeiterfassung/time-correction-dialog-timeline-state';
@@ -34,18 +43,23 @@ import {
   type RequestStatusFilter,
 } from '@/lib/requests/list-page';
 import type { ClientRequest } from '@/lib/requests/types';
+import type { OwnQualificationProfile } from '@/lib/qualifications/types';
 import type { ServiceCaseDetail } from '@/lib/service-cases/types';
 import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import type { StandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
+import { createSessionFromCalendarBlock } from '@/lib/time-tracking/calendar-blocks';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { monthCellItemsByDate } from '@/lib/calendar/month-cell-items';
+import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
+import { CLOCK_USER_ID } from './clock-state-fixture';
 import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { materialContractItem, materialContractLocation } from './material-boundaries';
 import { OnCallDialogsHost } from './on-call-boundaries';
 import { readServiceEvidenceContract, serviceEvidenceOptions } from './service-evidence-boundaries';
-import { workBlockSession } from './time-approval-boundaries';
+import { calendarWorkBlock, type RecordedWorkBlock } from './time-approval-boundaries';
 import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundaries';
 
 const FEEDBACK_FIXTURES = [
@@ -59,16 +73,21 @@ const FEEDBACK_FIXTURES = [
   'request-list',
   'client-relations',
   'team-qualifications',
+  'own-qualifications',
+  'own-qualifications-unlinked',
+  'own-qualifications-columns',
   'service-evidence-link',
   'on-call-dialogs',
   'equipment-actions',
-  'time-account-opening',
+  'time-account-list',
+  'time-account-list-buero',
   'time-account-bulk-opening',
-  'time-account-adjustment',
+  'time-account-approvals',
   'time-account-individual-rule',
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
+  'account-deletion',
   'ai-settings',
   'ki-memory',
   'time-standby-rule-admin',
@@ -99,6 +118,7 @@ const readClientRelations = () => structuredClone(window.uiContractClientRelatio
 const readClientSiteRoles = () => window.uiContractClientSiteRoles;
 const readQualifications = () => structuredClone(window.uiContractQualifications);
 const readTimeAccounts = () => structuredClone(window.uiContractTimeAccounts);
+const readAccountDeletion = () => structuredClone(window.uiContractAccountDeletion);
 const readAiSwitch = () => structuredClone(window.uiContractAiSwitch);
 const readMemory = () => (window.uiContractMemoryReadFails ? null : structuredClone(window.uiContractMemory));
 
@@ -107,6 +127,19 @@ function AiSettingsHost(): React.JSX.Element {
   return (
     <BannerProvider>
       <AiSettingsCard organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
+    </BannerProvider>
+  );
+}
+
+function AccountDeletionHost(): React.JSX.Element {
+  const state = useRouteProps(readAccountDeletion);
+  return (
+    <BannerProvider>
+      <AccountDeletionCard
+        organizationId="00000000-0000-4000-8000-0000000000a1"
+        organizationName="Haustechnik Krämer GmbH"
+        state={state}
+      />
     </BannerProvider>
   );
 }
@@ -146,14 +179,22 @@ const STANDBY_RULE: StandbyRuleSettings = {
   today: '2026-12-03',
 };
 
-function TimeAccountOpeningHost(): React.JSX.Element {
+function TimeAccountListHost({ isAdmin }: { isAdmin: boolean }): React.JSX.Element {
   const accounts = useRouteProps(readTimeAccounts);
-  return <OpeningDateCorrections accounts={accounts} suggestedStartDate="2026-09-01" />;
+  return (
+    <TimeAccountList
+      accounts={accounts}
+      today="2026-11-02"
+      suggestedStartDate="2026-09-01"
+      isAdmin={isAdmin}
+    />
+  );
 }
 
-function TimeAccountAdjustmentHost(): React.JSX.Element {
-  const accounts = useRouteProps(readTimeAccounts);
-  return <AdjustmentRequestForms accounts={accounts} canOpenAccounts today="2026-11-02" />;
+const readPendingAdjustments = () => structuredClone(window.uiContractPendingAdjustments);
+
+function TimeAccountApprovalsHost(): React.JSX.Element {
+  return <PendingTimeAccountAdjustments pendingAdjustments={useRouteProps(readPendingAdjustments)} />;
 }
 
 /** The organization's rule and one exception, so each person's row has a single rule button. */
@@ -191,6 +232,7 @@ function TimeAccountBulkOpeningHost(): React.JSX.Element {
         accounts: [],
         suggestedStartDate,
       }}
+      today="2026-11-02"
     />
   );
 }
@@ -217,19 +259,64 @@ const orphanClockIn: WorkSession = {
   pendingState: 'none',
 };
 
+const EMPLOYEE_CALENDAR: CalendarSurfaceActions = {
+  isManager: false,
+  onOpenCard: () => {},
+  onAddEntry: () => {},
+  onPark: () => {},
+  closedPeriods: [],
+  approvalHolder: null,
+};
+
+/** The block's line in the employee's month view. */
+function MonthBlock({ recorded, onOpen }: { recorded: RecordedWorkBlock; onOpen: () => void }) {
+  const { block, settings } = calendarWorkBlock(recorded);
+  const nowTick = Date.now();
+  const { itemsByDate } = monthCellItemsByDate({
+    jobs: [],
+    blocksByUser: new Map([[block.userId, [block]]]),
+    nameByUser: new Map(),
+    nowTick,
+    range: { from: '2020-01-01', to: '2099-12-31' },
+  });
+  return [...itemsByDate.values()]
+    .flat()
+    .map((item) => (
+      <MonthCellEntry
+        key={item.key}
+        item={item}
+        full
+        draggable={false}
+        canManage={false}
+        isAdminOrManager={false}
+        nowTick={nowTick}
+        organizationSettings={settings}
+        actions={EMPLOYEE_CALENDAR}
+        startDrag={() => {}}
+        onSessionClick={onOpen}
+      />
+    ));
+}
+
+function recordedSession(recorded: RecordedWorkBlock): WorkSession {
+  const { block, settings } = calendarWorkBlock(recorded);
+  return createSessionFromCalendarBlock(block, new Date(), settings);
+}
+
 /** The calendar opens the dialog from a block; an open modal hides the page heading from the fixture check. */
 function EntryDetailsHost(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [refreshes, setRefreshes] = useState(0);
-  const block = useRouteProps(readWorkBlock);
+  const recorded = useRouteProps(readWorkBlock);
   return (
     <>
       <Button onClick={() => setOpen(true)}>Eintrag öffnen</Button>
+      {recorded && <MonthBlock recorded={recorded} onOpen={() => setOpen(true)} />}
       <output aria-label="Kalender neu gelesen">{refreshes}</output>
       <EntryDetailsDialog
         open={open}
         onOpenChange={setOpen}
-        session={block ? workBlockSession(block) : orphanClockIn}
+        session={recorded ? recordedSession(recorded) : orphanClockIn}
         currentUserRole="buero"
         currentUserId="contract-office"
         entryUserRole="employee"
@@ -307,16 +394,20 @@ export function contractRequest(
 // The first open request's promised callback had passed when the page was
 // read; the second one's passes at noon, with no database event.
 const REQUESTS = [
-  contractRequest('contract-request-open', 'Heizung fällt aus', 'offen', {
-    dueAt: '2026-10-01T10:00:00.000Z',
-    overdue: true,
-  }),
+  {
+    ...contractRequest('contract-request-open', 'Heizung fällt aus', 'offen', {
+      dueAt: '2026-10-01T10:00:00.000Z',
+      overdue: true,
+    }),
+    assigneeName: 'Erika Musterfrau',
+  },
   contractRequest('contract-request-due', 'Wartung bestätigen', 'offen', {
     dueAt: '2026-10-01T12:00:00.000Z',
     overdue: false,
   }),
   contractRequest('contract-request-closed', 'Rückruf zur Abrechnung', 'geschlossen'),
 ];
+const NEWER_REQUEST = contractRequest('contract-request-newer', 'Therme tropft', 'offen');
 const STATUSES_BY_FILTER: Record<RequestStatusFilter, readonly ClientRequest['status'][]> = {
   aktiv: ['offen', 'in_klaerung'],
   umgewandelt: ['umgewandelt'],
@@ -324,20 +415,31 @@ const STATUSES_BY_FILTER: Record<RequestStatusFilter, readonly ClientRequest['st
   alle: ['offen', 'in_klaerung', 'umgewandelt', 'geschlossen'],
 };
 
-/** The server page for the committed URL: status scope and search apply before the list renders. */
+/** The server page for the committed URL: status scope and search apply before the list renders. `neu` is a refresh after another manager's request, `ohne` one after a request left the list, `fehler` one that failed. */
 function RequestListHost(): React.JSX.Element {
   const searchParams = useSearchParams();
   const query = parseRequestListQuery(Object.fromEntries(searchParams.entries()));
   const search = query.search.toLocaleLowerCase('de');
-  const entries = REQUESTS.filter(
+  const entries = [...(searchParams.has('neu') ? [NEWER_REQUEST] : []), ...REQUESTS].filter(
     (entry) =>
+      !searchParams.getAll('ohne').includes(entry.request.id) &&
       STATUSES_BY_FILTER[query.status].includes(entry.request.status) &&
       entry.request.summary.toLocaleLowerCase('de').includes(search),
   );
   const due = REQUESTS[1];
   return (
     <>
-      <AnfragenContent entries={entries} total={entries.length} hasAnyRequest query={query} />
+      {searchParams.has('fehler') ? (
+        <AnfragenContent activeOrgId="contract-organization" query={query} failed />
+      ) : (
+        <AnfragenContent
+          activeOrgId="contract-organization"
+          query={query}
+          entries={entries}
+          total={entries.length}
+          hasAnyRequest
+        />
+      )}
       {due && (
         <section aria-label="Anfragedetails">
           <RequestFactsCard
@@ -367,6 +469,8 @@ function ClientRelationsHost(): React.JSX.Element {
       isAdminOrManager
       equipment={[]}
       equipmentLoadFailed={false}
+      onRequestContact={() => undefined}
+      isCheckingContact={() => false}
     />
   );
 }
@@ -392,6 +496,34 @@ function TeamQualificationHost(): React.JSX.Element {
         />
       </section>
     </>
+  );
+}
+
+/** The boundary's one certificate under names longer than a phone is wide, one without a place to break. */
+function longOwnQualifications(): OwnQualificationProfile {
+  const { employees, capabilities, employeeCapabilities } = readQualifications();
+  const [employee] = employees;
+  const [definition] = capabilities;
+  const [record] = employeeCapabilities;
+  if (!employee || !definition || !record) throw new Error('The qualification boundary is empty.');
+  return {
+    employee,
+    teamNames: ['Kundendienst, Wartung und Notdienst für Großanlagen im Landkreis und in der Region'],
+    capabilities: [
+      'Sachkunde für die Prüfung von Rückflussverhinderern und Systemtrennern in Trinkwasseranlagen',
+      'Trinkwassererwärmungsanlagenwartungsbefähigungsnachweis',
+    ].map((name) => ({
+      definition: { ...definition, name },
+      record: { ...record, id: name, validUntil: '2040-12-31' },
+    })),
+  };
+}
+
+function OwnQualificationHost({ profile }: { profile: OwnQualificationProfile | null }): React.JSX.Element {
+  return (
+    <RealtimeProvider>
+      <OwnQualificationOverview profile={profile} />
+    </RealtimeProvider>
   );
 }
 
@@ -478,7 +610,7 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'manual-entry':
       return (
         <RealtimeProvider>
-          <ManualEntryDialog />
+          <ManualEntryButton currentUserId={CLOCK_USER_ID} />
         </RealtimeProvider>
       );
     case 'material-plan':
@@ -492,6 +624,24 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <ClientRelationsHost />;
     case 'team-qualifications':
       return <TeamQualificationHost />;
+    case 'own-qualifications':
+      return <OwnQualificationHost profile={longOwnQualifications()} />;
+    case 'own-qualifications-unlinked':
+      return <OwnQualificationHost profile={null} />;
+    case 'own-qualifications-columns':
+      // The table while loading, with a valid entry and with one whose validity has not begun.
+      return (
+        <>
+          <OwnQualificationRowsSkeleton />
+          {['2026-06-01', '2025-12-31'].map((today) => (
+            <OwnQualificationRows
+              key={today}
+              capabilities={longOwnQualifications().capabilities}
+              today={today}
+            />
+          ))}
+        </>
+      );
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
     case 'on-call-dialogs':
@@ -507,12 +657,14 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
           />
         </RealtimeProvider>
       );
-    case 'time-account-opening':
-      return <TimeAccountOpeningHost />;
+    case 'time-account-list':
+      return <TimeAccountListHost isAdmin />;
+    case 'time-account-list-buero':
+      return <TimeAccountListHost isAdmin={false} />;
     case 'time-account-bulk-opening':
       return <TimeAccountBulkOpeningHost />;
-    case 'time-account-adjustment':
-      return <TimeAccountAdjustmentHost />;
+    case 'time-account-approvals':
+      return <TimeAccountApprovalsHost />;
     case 'time-account-individual-rule':
       return <EmployeeTimePolicyAssignmentCard settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
     case 'correction-timeline':
@@ -532,6 +684,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       );
     case 'work-artifact-customer-decision':
       return <CustomerDecisionHost />;
+    case 'account-deletion':
+      return <AccountDeletionHost />;
     case 'ai-settings':
       return <AiSettingsHost />;
     case 'ki-memory':

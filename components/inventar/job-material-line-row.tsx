@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Hammer, PackageCheck, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -16,6 +17,11 @@ import {
 import { openMaterialQuantity } from './job-material-dialog-model';
 import { ARCHIVED_PLACE, openPlannedQuantity } from './job-material-reservation-model';
 import { MaterialQuantityPills } from './material-movement-pill';
+
+// Only Admin and Büro reserve (`lab.field.cold-start`).
+export const lazyMaterialReservationDialog = lazyDialog(() =>
+  import('./job-material-reservation-dialog').then((mod) => mod.JobMaterialReservationDialog),
+);
 
 export function MaterialLineRow({
   line,
@@ -210,7 +216,15 @@ function JobMaterialLineActions({
         Zurücklegen
       </Button>
       {onReserve && (
-        <Button variant="outline" size="sm" className="gap-1" onClick={onReserve} disabled={isBusy}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1"
+          onClick={onReserve}
+          onPointerEnter={lazyMaterialReservationDialog.preload}
+          onFocus={lazyMaterialReservationDialog.preload}
+          disabled={isBusy}
+        >
           <PackageCheck className="size-3.5" />
           Reservieren
         </Button>

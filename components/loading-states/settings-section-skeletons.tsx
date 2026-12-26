@@ -1,8 +1,15 @@
 import type { ReactElement } from 'react';
 import { ImagePlus } from 'lucide-react';
 
+import { useOrganization } from '@/components/organization/organization-context';
+import {
+  ACCOUNT_DELETION_BUTTONS,
+  ADMIN_DELETES_ORGANIZATION_FIRST,
+  AccountDeletionFacts,
+  AccountDeletionFrame,
+  AdminAccountDeletionNote,
+} from '@/components/settings/account-deletion-parts';
 import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
-import { MaintenanceLookaheadBody, VisibleColumnsBody } from '@/components/settings/jobs-projects-parts';
 import { NoExportsYet, StartExportFrame } from '@/components/settings/organization-export/export-parts';
 import {
   DangerZoneFrame,
@@ -77,7 +84,15 @@ export function ProfileSettingsSkeleton(): ReactElement {
   );
 }
 
-export function AccountSecuritySkeleton({ email }: { email: string | undefined }): ReactElement {
+export function AccountSecuritySkeleton({
+  email,
+  canEdit,
+}: {
+  email: string | undefined;
+  canEdit: boolean;
+}): ReactElement {
+  const { activeOrg } = useOrganization();
+  const organizationName = activeOrg?.name ?? 'der aktiven Organisation';
   return (
     <>
       <AccountSecurityCard card="email">
@@ -94,39 +109,20 @@ export function AccountSecuritySkeleton({ email }: { email: string | undefined }
           action={<ButtonSkeleton>Passwort ändern</ButtonSkeleton>}
         />
       </AccountSecurityCard>
-    </>
-  );
-}
-
-export function JobsProjectsSettingsSkeleton({
-  organizationName,
-  canEdit,
-}: {
-  organizationName: string;
-  canEdit: boolean;
-}): ReactElement {
-  return (
-    <>
-      <Card>
-        <SettingsCardHeading {...SETTINGS_CARDS.jobColumns} />
-        <div>
-          <VisibleColumnsBody
-            organizationName={organizationName}
-            checkboxOf={() => <SettingsCheckboxSkeleton />}
-            submit={<ButtonSkeleton>Ansicht speichern</ButtonSkeleton>}
-          />
-        </div>
-      </Card>
-      {canEdit && (
-        <Card>
-          <SettingsCardHeading {...SETTINGS_CARDS.maintenanceLookahead} />
-          <div>
-            <MaintenanceLookaheadBody submit={<ButtonSkeleton>Wartungsvorlauf speichern</ButtonSkeleton>}>
-              <SettingsFieldSkeleton {...SETTINGS_FIELDS.maintenanceLookahead} />
-            </MaintenanceLookaheadBody>
-          </div>
-        </Card>
-      )}
+      <AccountDeletionFrame>
+        {canEdit ? (
+          <>
+            <AdminAccountDeletionNote organizationName={organizationName} />
+            <TextSkeleton text={ADMIN_DELETES_ORGANIZATION_FIRST} />
+            <ButtonSkeleton>{ACCOUNT_DELETION_BUTTONS.organization}</ButtonSkeleton>
+          </>
+        ) : (
+          <>
+            <AccountDeletionFacts organizationName={organizationName} />
+            <ButtonSkeleton>{ACCOUNT_DELETION_BUTTONS.request}</ButtonSkeleton>
+          </>
+        )}
+      </AccountDeletionFrame>
     </>
   );
 }

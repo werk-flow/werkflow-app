@@ -31,21 +31,19 @@ type InstructionEvidenceDraft = JobInstructionItemWithDetails['evidenceRequireme
   sortOrder: number;
 };
 
-export type InstructionItemDetailsDialogProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  item: JobInstructionItemWithDetails;
-  allItems: JobInstructionItemWithDetails[];
-  onSaved: (item: JobInstructionItemWithDetails) => void;
-};
-
 export function InstructionItemDetailsDialog({
   open,
   onOpenChange,
   item,
   allItems,
   onSaved,
-}: InstructionItemDetailsDialogProps) {
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  item: JobInstructionItemWithDetails;
+  allItems: JobInstructionItemWithDetails[];
+  onSaved: (item: JobInstructionItemWithDetails) => void;
+}) {
   const [itemKind, setItemKind] = useState(item.itemKind);
   const [requirementState, setRequirementState] = useState(item.requirementState);
   const [groupLabel, setGroupLabel] = useState(item.groupLabel ?? '');
@@ -54,12 +52,13 @@ export function InstructionItemDetailsDialog({
   const [evidence, setEvidence] = useState(evidenceDraftsOf(item));
   const [error, setError] = useState<string | null>(null);
   const { run: runSaveDetails, isPending } = useServerAction(updateInstructionItemDetails);
+  const itemId = item.id;
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
     try {
       const result = await runSaveDetails({
-        itemId: item.id,
+        itemId,
         itemKind,
         requirementState,
         groupLabel,

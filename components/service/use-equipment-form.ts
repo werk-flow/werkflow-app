@@ -3,6 +3,7 @@
 import type { ActionFailure } from '@/lib/action-result';
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { useRouter } from 'next/navigation';
+import { flushSync } from 'react-dom';
 
 import { useJobEntityOptions, type JobEntityOptionsState } from '@/hooks/use-job-entity-options';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -20,18 +21,19 @@ import type {
 } from '@/lib/installed-equipment/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import {
-  EQUIPMENT_REQUIRED_FIELD_IDS,
+  EQUIPMENT_CHECKED_FIELD_IDS,
   GENERIC_EQUIPMENT_FORM_ERROR,
   equipmentErrorMessage,
   initialEquipmentForm,
-  missingEquipmentFields,
+  equipmentFieldErrors,
+  hasEquipmentDateError,
   toEquipmentFormPayload,
   equipmentParentOptions,
   equipmentSiteOptions,
   type EquipmentFormMode,
   type EquipmentFormState,
   type EquipmentParentOption,
-  type EquipmentRequiredField,
+  type EquipmentCheckedField,
   type EquipmentSiteOption,
 } from './equipment-form-state';
 import type { EquipmentCarryOverController } from './equipment-carry-over';
@@ -66,9 +68,11 @@ export type EquipmentFormController = {
   setForm: Dispatch<SetStateAction<EquipmentFormState>>;
   updateField: <Key extends keyof EquipmentFormState>(key: Key, value: EquipmentFormState[Key]) => void;
   error: string | null;
-  fieldErrors: Partial<Record<EquipmentRequiredField, string>>;
+  fieldErrors: Partial<Record<EquipmentCheckedField, string>>;
   /** A submit was tried, so missing input shows its message. */
   attempted: boolean;
+  /** Submits a date refused. Each one opens the dates' section, which holds no field while closed. */
+  refusedDates: number;
   isPending: boolean;
   clientSearch: JobEntityOptionsState;
   clientOption: ReturnType<typeof useClientOption>;
@@ -178,13 +182,13 @@ async function saveEquipment({
   };
 }
 
-/** Missing input by control id, in visual order: the form's fields, then a replacement's choices. */
+/** Missing or refused input by control id, in visual order: the form's fields, then a replacement's choices. */
 function submitErrorsById(
-  missingFields: Partial<Record<EquipmentRequiredField, string>>,
+  invalidFields: Partial<Record<EquipmentCheckedField, string>>,
   carryOver: EquipmentCarryOverController | undefined,
 ): Record<string, string | undefined> {
   return {
-    ...Object.fromEntries(EQUIPMENT_REQUIRED_FIELD_IDS.map(([key, id]) => [id, missingFields[key]])),
+    ...Object.fromEntries(EQUIPMENT_CHECKED_FIELD_IDS.map(([key, id]) => [id, invalidFields[key]])),
     ...carryOver?.errors,
   };
 }
@@ -230,6 +234,19 @@ function useEquipmentSaveFailure(
   };
 }
 
+/** Whether a submit was tried, and how many a date refused. */
+function useSubmitMarks() {
+  const [attempted, setAttempted] = useState(false);
+  const [refusedDates, setRefusedDates] = useState(0);
+  /** Renders at once: the dates' section is open before the focus looks for its date. */
+  const markSubmit = (dateRefused: boolean): void =>
+    flushSync(() => {
+      setAttempted(true);
+      if (dateRefused) setRefusedDates((count) => count + 1);
+    });
+  return { attempted, refusedDates, markSubmit };
+}
+
 /** Form state, dependent option lists and the create/edit/replace submit of the equipment dialog. */
 export function useEquipmentForm({
   onOpenChange,
@@ -246,12 +263,12 @@ export function useEquipmentForm({
   const { run: runReplace, isPending: isReplacing } = useServerAction(replaceInstalledEquipment);
   const [form, setForm] = useState<EquipmentFormState>(() => initialEquipmentForm(mode, initial));
   const { error, setFailure } = useEquipmentSaveFailure(form, carryOver);
-  const [attempted, setAttempted] = useState(false);
+  const { attempted, refusedDates, markSubmit } = useSubmitMarks();
 
   const options = useEquipmentFormOptions(form, initial);
   const isPending = isCreating || isUpdating || isReplacing;
-  const missingFields = missingEquipmentFields(form, mode);
-  const fieldErrors = attempted ? missingFields : {};
+  const invalidFields = equipmentFieldErrors(form, mode);
+  const fieldErrors = attempted ? invalidFields : {};
 
   const payload = useMemo<EquipmentFormInput>(() => toEquipmentFormPayload(form), [form]);
 
@@ -261,8 +278,8 @@ export function useEquipmentForm({
 
   async function handleSubmit(): Promise<void> {
     setFailure(null);
-    setAttempted(true);
-    if (focusFirstInvalidField(submitErrorsById(missingFields, mode === 'replace' ? carryOver : undefined))) {
+    markSubmit(hasEquipmentDateError(invalidFields));
+    if (focusFirstInvalidField(submitErrorsById(invalidFields, mode === 'replace' ? carryOver : undefined))) {
       return;
     }
     const idempotencyKey = crypto.randomUUID();
@@ -309,6 +326,7 @@ export function useEquipmentForm({
     error,
     fieldErrors,
     attempted,
+    refusedDates,
     isPending,
     ...options,
     handleSubmit,

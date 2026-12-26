@@ -85,7 +85,8 @@ export async function neighbourBoardRow(
     .locator('[data-plantafel] [data-board-row]')
     .evaluateAll((elements) => elements.map((row) => row.getAttribute('data-board-row') ?? ''));
   const index = rows.indexOf(source);
-  const target = [rows[index + 1], rows[index - 1]].find((row) => Boolean(row) && row !== 'unassigned');
+  // The measured 04:00 visit is first in a tall row. Its top edge borders the previous person.
+  const target = [rows[index - 1], rows[index + 1]].find((row) => Boolean(row) && row !== 'unassigned');
   if (!source || !target) throw new Error('The Plantafel needs a person row beside the measured visit.');
   return { source, target };
 }

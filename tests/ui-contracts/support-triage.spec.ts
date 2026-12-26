@@ -74,6 +74,24 @@ test('a save shows its pending state in the first frame, sends only the changed 
   ]);
 });
 
+test('a save stays busy until the saved report is on screen', async ({ page }) => {
+  await page.evaluate(() => {
+    window.uiContractSupport.holdRefresh = true;
+  });
+  await answerField(page).fill(ANSWER);
+  await saveButton(page).click();
+  await answerOpenSave(page, null);
+  await expect(savedBanner(page)).toBeVisible();
+  await expect(saveButton(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(saveButton(page)).toBeDisabled();
+
+  await page.evaluate(() => {
+    window.uiContractSupport.holdRefresh = false;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(saveButton(page)).toBeEnabled();
+});
+
 test('a refused save keeps what was typed and names the reason', async ({ page }) => {
   await answerField(page).fill(ANSWER);
   await saveButton(page).click();
@@ -105,6 +123,69 @@ test('an unsaved answer survives „Original öffnen“ and the refresh it start
   // The refresh brought the report with the new history entry.
   await expect(page.getByRole('main').getByText('Original geöffnet')).toBeVisible();
   await expect(answerField(page)).toHaveValue(ANSWER);
+});
+
+test('an original that arrives while support types the answer leaves the focus in the answer', async ({
+  page,
+}) => {
+  await answerField(page).evaluate((field) => {
+    const buttons = [...document.querySelectorAll('button')];
+    buttons.find((button) => button.textContent === 'Original öffnen')?.click();
+    field.focus();
+  });
+  await expect(page.getByRole('main').getByText('Gemeldet von Rita Melder')).toBeVisible();
+  await page.keyboard.type(ANSWER);
+  await expect(answerField(page)).toHaveValue(ANSWER);
+});
+
+test('nothing of the original is on the page before the press, which brings its text, facts and files', async ({
+  page,
+}) => {
+  const fileName = 'Ablauf-der-Planung-mit-allen-Einzelschritten.pdf';
+  await page.evaluate((name) => {
+    const state = window.uiContractSupport;
+    state.original = {
+      ...state.original,
+      context: {
+        routeTemplate: '/kalender',
+        recentActions: [{ controlLabel: 'Speichern', routeTemplate: '/kalender' }],
+        clientErrors: [],
+        appVersion: '2026.11.02',
+        device: { platform: 'ios', browser: 'safari', viewport: { width: 390, height: 844 } },
+        offline: true,
+      },
+      attachments: [{ id: 'datei', fileName: name, mimeType: 'application/pdf', sizeBytes: 2048 }],
+    };
+    state.report = { ...state.report, attachmentCount: 1 };
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  }, fileName);
+  const main = page.getByRole('main');
+  await expect(main.getByText('dazu einen Anhang.')).toBeVisible();
+  const before = await main.evaluate((element) => element.outerHTML);
+  for (const secret of [ORIGINAL, fileName, 'Rita Melder', '2026.11.02'])
+    expect(before).not.toContain(secret);
+
+  await openOriginalButton(page).click();
+  await expect(main.getByText('Gemeldet von Rita Melder')).toBeFocused();
+  await expect(main.getByText(ORIGINAL)).toBeVisible();
+  await expect(main.getByText('1. „Speichern“ auf /kalender')).toBeVisible();
+  await expect(main.getByText('2026.11.02')).toBeVisible();
+
+  // Each download asks the server again; its refusal shows at the files.
+  await page.getByRole('button', { name: `„${fileName}“ herunterladen` }).click();
+  await expect(main.getByText('Diesen Anhang gibt es nicht mehr. Seine Frist ist abgelaufen.')).toBeVisible();
+});
+
+test('the page keeps its frame while it loads and shows no word of a report', async ({ page }) => {
+  await page.evaluate(() => {
+    window.uiContractSupport.loading = true;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: 'Meldungen' })).toHaveAttribute('href', '/support');
+  await expect(main.getByText('Bei [Kunde] speichert der Auftrag nicht.')).toHaveCount(0);
+  await expect(main.getByText('Muster Haustechnik GmbH')).toHaveCount(0);
+  await expect(main.getByRole('button')).toHaveCount(0);
 });
 
 test('an opening whose request fails says so and shows nothing of the original', async ({ page }) => {

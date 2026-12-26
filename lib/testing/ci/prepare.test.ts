@@ -50,7 +50,7 @@ esac
   supabase: `#!/usr/bin/env bash
 echo "supabase $*" >> "$STUB/calls"
 case "$1" in
-  --version) echo 2.121.0 ;;
+  --version) echo 2.122.1 ;;
   start)
     if test -e "$STUB/start.fail"; then cat "$STUB/start.fail" >&2; exit 1; fi
     cp "$STUB/started-containers" "$STUB/containers" ;;
@@ -231,6 +231,27 @@ test('a queue entry that landed during the run binds through the PR GitHub merge
   // A PR GitHub merged as another commit is no binding.
   writeFileSync(join(stub, `pulls-${ahead}.json`), JSON.stringify(merged('0'.repeat(40))));
   expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+});
+
+// Merge-queue run 51834175828: #1379, approved, landed two seconds before the step of #1239 behind it.
+test('the replay of run 51834175828: an entry that landed before GitHub names its PR counts as main, not as growth', () => {
+  const queue = onMain();
+  const landed = ratchetCommit('#1379 grows the list (#1379)', { 'lib/b.ts': 1 });
+  git('init', '--quiet', '--bare', join(stub, 'origin.git'));
+  git('remote', 'add', 'origin', join(stub, 'origin.git'));
+  git('push', '--quiet', '--no-verify', 'origin', `${landed}:refs/heads/main`);
+  git('update-ref', 'refs/remotes/origin/main', `${landed}^`);
+  mergeQueue([{ commit: commit('#1239 grows nothing (#1239)'), pr: 1239, approved: false }]);
+  expect(tipGrowth()).toHaveLength(1);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+  expect(tipGrowth()).toEqual([]);
+
+  // Growth above the landed entry still needs its own approval.
+  git('update-ref', 'refs/remotes/origin/main', `${landed}^`);
+  const grown = ratchetCommit('#1240 grows the list (#1240)', { 'lib/b.ts': 1, 'lib/c.ts': 1 });
+  mergeQueue([{ commit: grown, pr: 1240, approved: false }]);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+  expect(tipGrowth()).toEqual([`type assertion ratchet (${RATCHET}) gained "lib/c.ts"`]);
 });
 
 test("a commit subject naming an approved PR is no proof: only GitHub's records bind a commit to its PR", () => {
@@ -417,6 +438,25 @@ test('an unapproved PR that restores a list main holds keeps the gate strict, th
     { commit: restored, pr: 12, approved: false },
   ]);
   expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+});
+
+test('a queued PR that takes a page file away needs the approval, as for a list in one file', () => {
+  const queue = onMain();
+  const drift = join(repository, 'lib/testing/drift');
+  const page = 'lib/testing/drift/converted/admin-kunden.json';
+  mkdirSync(join(drift, 'converted'), { recursive: true });
+  writeFileSync(join(drift, 'converted-files.json'), '{}');
+  writeFileSync(join(repository, page), JSON.stringify({ screens: ['admin-kunden'], files: ['a.tsx'] }));
+  git('add', 'lib');
+  git('commit', '--quiet', '--no-verify', '--message', 'Main');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('rm', '--quiet', page);
+  git('commit', '--quiet', '--no-verify', '--message', 'Removes a page file (#12)');
+  const removed = git('rev-parse', 'HEAD');
+  mergeQueue([{ commit: removed, pr: 12, approved: false }]);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+  mergeQueue([{ commit: removed, pr: 12, approved: true }]);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=true\n');
 });
 
 test("a merge commit in the queue's range fails the step: it brings in commits no queue entry names", () => {

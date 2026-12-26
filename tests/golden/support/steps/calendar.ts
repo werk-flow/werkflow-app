@@ -19,7 +19,7 @@ import {
   typeIntoTimeInput,
   visibleText,
 } from './shared';
-import { TIME_ENTRY_COPY, fillManualEntryTimes, manualEntryMemberPicker } from './time-tracking';
+import { TIME_ENTRY_COPY, fillManualEntryTimes, manualEntryMemberPicker } from './time-entries';
 import { fillJobNumber, jobFormField, workCreateSubmit } from './work';
 
 /**
@@ -28,7 +28,7 @@ import { fillJobNumber, jobFormField, workCreateSubmit } from './work';
  * labels come from their product owners instead.
  */
 const PLANNING_COPY = {
-  newEntry: 'Kalendereintrag',
+  newEntry: 'Einsatz planen',
   entryDialog: 'Kalendereintrag erstellen',
   internalEntry: 'Interner Termin',
   repeat: 'Wiederholen',
