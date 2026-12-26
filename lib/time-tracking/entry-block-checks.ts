@@ -100,6 +100,10 @@ export async function refuseBlockEdit(
   if (!days) return blockRefusal('fetch_failed');
   const { dates, recorded, stampedDays, entered } = days;
   if (edit.entries.some(({ id }) => entered.isReplaced(id))) return blockRefusal('stale_version');
+  const shared = entered.sharedWithCorrectedBreak(recorded);
+  const newlyTimed = edit.changes.flatMap(({ id, timestamp }) => (timestamp ? [id] : []));
+  if ([...newlyTimed, ...edit.removedIds].some((id) => shared.has(id)))
+    return blockRefusal('break_in_corrected_time');
   const kept = keptEntries(recorded, edit);
   const saved = [...kept, ...newBreaks.flat()];
   if (addsBreakToAutomaticDay(edit, stampedDays, { saved, newBreaks }, breakPolicy))

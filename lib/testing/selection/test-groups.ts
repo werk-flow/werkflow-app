@@ -325,11 +325,11 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['security:usage-statistics', 'security/usage-statistics.spec.ts', ['time']],
   ['security:offline-drafts', 'security/offline-drafts.spec.ts', ['standalone', 'work', 'documents']],
   ['security:offer-prices', 'security/offer-prices.spec.ts', ['commercial', 'work', 'documents']],
-  // The no-signal visit end to end, and the office's refusals of a replay (decision record 0010).
+  // The no-signal visit end to end, the office's settlement of its conflict, and refusals of a replay (decision record 0010).
   [
     'security:offline-visit',
     'security/offline-visit.spec.ts',
-    ['standalone', 'work', 'time', 'documents', 'planning'],
+    ['standalone', 'work', 'time', 'documents', 'planning', 'attention'],
   ],
   // Problem reports: the screenshot redraw (problem-report-scrubbing.md), a redacted report, support's queue.
   ['problem-reports:redraw', 'problem-reports/screenshot-redraw.spec.ts', ['customers', 'work']],
@@ -368,6 +368,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'time_account_opening_correction.sql',
       'time_account_bulk_opening.sql',
       'payroll_mapping_confirmation.sql',
+      'earlier_employments.sql',
     ],
     ['time', 'personnel', 'work'],
   ],

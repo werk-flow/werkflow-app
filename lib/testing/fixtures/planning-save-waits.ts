@@ -43,6 +43,7 @@ const person = (recordId: string, userId: string, lastName: string, changes: Row
   last_name: lastName,
   entry_date: '2020-01-01',
   exit_date: null,
+  employee_earlier_employments: [],
   personnel_access_lifecycles: [],
   ...changes,
 });

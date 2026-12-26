@@ -163,7 +163,7 @@ describe('runningActivity', () => {
     ).toEqual({ startedAt: '2026-09-01T22:50:00.000Z', selection: PAUSE, before: drive('passenger') });
   });
 
-  test('names no activity that the time does not count as', () => {
-    expect(corrected(['break_start', '2026-09-01T20:00:00.000Z', WORK])?.selection).toBeNull();
+  test('names what a corrected break became', () => {
+    expect(corrected(['break_start', '2026-09-01T20:00:00.000Z', WORK])?.selection).toEqual(WORK);
   });
 });

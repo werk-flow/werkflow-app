@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
 import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import { employmentOf, isEmployedBetween } from '@/lib/personnel/employment';
 import { loadSchoolDaySpansByRecord } from '@/lib/personnel/school-day-server';
 import { loadActiveSicknessSpansByRecord } from '@/lib/sickness/server';
 import type { AdminClient } from '@/lib/supabase/admin';
@@ -16,6 +17,7 @@ import { readCompleteRows } from '@/lib/supabase/query-batches';
 import { readCorrectedSessions } from '@/lib/time-corrections/corrected-sessions';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import {
+  boundaryOf,
   correctionFactToEntry,
   isTimeCorrectionSnapshot,
   type TimeCorrectionApplicationProjection,
@@ -107,7 +109,7 @@ function startPeriodActivityReads(
       (from, to) =>
         admin
           .from('employee_records')
-          .select('*')
+          .select('*, employee_earlier_employments(first_day, last_day)')
           .eq('organization_id', context.orgId)
           .order('id')
           .range(from, to),
@@ -480,7 +482,7 @@ function groupRecordedTimeByEmployee(
       entry.canonicalSegmentId
         ? recordBySegment.get(entry.canonicalSegmentId)
         : entry.correctionApplicationId
-          ? recordByFact.get(entry.id)
+          ? recordByFact.get(boundaryOf(entry).id)
           : recordByUser.get(entry.userId),
     ),
     segmentsByEmployee: Map.groupBy(
@@ -547,8 +549,7 @@ function indexPeriodSources(
     endInstant,
   );
   const isEmployedInPeriod = (employee: (typeof employees)[number]) =>
-    (employee.entry_date === null || employee.entry_date <= bounds.end) &&
-    (employee.exit_date === null || employee.exit_date >= bounds.start);
+    isEmployedBetween(employmentOf(employee), bounds.start, bounds.end);
   const periodEmployees = (employees ?? []).filter(isEmployedInPeriod);
   // People outside the period matter only with recorded time or an open correction in it, or a result
   // in its last close.

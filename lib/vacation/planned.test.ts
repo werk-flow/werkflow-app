@@ -9,7 +9,7 @@ const context: VacationCountingContext = {
   schedules: [],
   conditions: [],
   calendar: EMPTY_HOLIDAY_CALENDAR,
-  employment: { entryDate: null, exitDate: null },
+  employment: { entryDate: null, exitDate: null, earlier: [] },
 };
 // Wednesday.
 const today = '2026-10-28';

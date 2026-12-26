@@ -237,6 +237,21 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified cookie identity; reads only the caller's own open reservation and re-reads its customer's newest subscription from Stripe, recorded as its signal would; takes nothing from the query string; redirects only to fixed paths, private no-store",
     mustCall: ['getAuthenticatedUser', 'readOpenReservation', 'readNewestSubscription', 'recordSubscription'],
   },
+  'app/api/fotos/oeffnen/route.ts': {
+    authorization:
+      "no session: handleLinkRequest accepts same-origin JSON only, counts the client address, the link and its organization, each failing closed, and takes the organization from the row of the token's hash; the database function checks the link, its end and the release again under the case's lock; reads and sets no cookie (proxy.ts skips the path); unknown, expired and foreign tokens and an ended release get one answer; returns the business's name and phone number only, private no-store",
+    mustCall: ['handleLinkRequest', 'refuseCall', 'readPhotoLinkSender'],
+  },
+  'app/api/fotos/code/route.ts': {
+    authorization:
+      'no session: handleCustomerRequest accepts same-origin JSON only and counts the client address, failing closed; the code reaches the database as a keyed hash, whose one call uses it up and stores the link derived from it under the lock of its case; a wrong, used or expired code and an ended release get one answer; reads and sets no cookie, private no-store',
+    mustCall: ['handleCustomerRequest', 'redeemableCode', 'refuseCall'],
+  },
+  'app/api/fotos/senden/route.ts': {
+    authorization:
+      "no session: handleLinkRequest as for app/api/fotos/oeffnen, with the customer's fields parsed and bounded; one database call makes the Anfrage in the organization of the token's row, and a repeat makes none; reads and sets no cookie, returns nothing stored, private no-store",
+    mustCall: ['handleLinkRequest', 'customerRequest', 'refuseCall'],
+  },
   'app/api/ids/warenkorb/[token]/route.ts': {
     authorization:
       "no session: the wholesaler shop's cross-site basket post is authorized only by the one-time token in its path, checked for shape, then claimed by its SHA-256 in one database call that takes organization, user, wholesaler, supplier and target from the token's row and rechecks the opening user's role and access; a per-address limit before any read, a 2 MiB counted body, a parser that refuses any DTD; reads and sets no cookie (proxy.ts skips the path); unknown, used and expired tokens get one fixed page; logs carry fixed labels only",

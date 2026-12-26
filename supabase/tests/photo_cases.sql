@@ -1,6 +1,8 @@
 -- „Fotos vor der Fahrt“: Admin and Büro of a released organization create a customer's case, issue further
 -- links and delete a case without an Anfrage. Links and codes are stored as hashes only, and no client role
--- reads them (migration 20271222120040_collect_photos_of_a_customer_before_the_visit.sql).
+-- reads them (migration 20271222120040_collect_photos_of_a_customer_before_the_visit.sql). The customer opens the
+-- case with the link or a code and sends it once, which makes one Anfrage; every link that opens nothing is
+-- refused alike (migration 20271222120041_let_a_customer_send_a_case_through_the_link.sql).
 begin;
 
 insert into auth.users (
@@ -67,7 +69,11 @@ begin
     foreach v_function in array array[
       'public.create_photo_case(uuid,uuid,uuid,text,text,text,text)',
       'public.issue_photo_case_link(uuid,uuid,uuid,text,text)',
-      'public.delete_photo_case(uuid,uuid,uuid)'
+      'public.delete_photo_case(uuid,uuid,uuid)',
+      'public.open_photo_case(text)',
+      'public.redeem_photo_case_code(text,text)',
+      'public.send_photo_case(text,text,jsonb,text,text,text,text)',
+      'app_private.lock_photo_case_by_link(text)'
     ] loop
       if has_function_privilege(v_role, v_function, 'EXECUTE') then
         raise exception '% can execute %', v_role, v_function;
@@ -199,8 +205,144 @@ begin
 end;
 $$;
 
--- A sent case gets no further link, and one that became an Anfrage is not deleted.
+-- The customer's side. Its functions get a hash and nothing else that names a case.
+create function pg_temp.send_case(p_link text, p_phone text default null, p_topic text default 'heizung')
+returns boolean language sql as $$
+  select public.send_photo_case(pg_temp.hash(p_link), p_topic, '{"seit": "heute"}', 'Heizung: Es bleibt kalt.',
+    'Es bleibt kalt.', p_phone, 'Musterweg 5, 12345 Musterstadt');
+$$;
+create function pg_temp.expect_dead_link(p_label text, p_link text) returns void language plpgsql as $$
+begin
+  perform pg_temp.expect_refusal(p_label || ' opened', format(
+    'select public.open_photo_case(pg_temp.hash(%L))', p_link), 'photo_link_invalid');
+  perform pg_temp.expect_refusal(p_label || ' sent', format(
+    'select pg_temp.send_case(%L)', p_link), 'photo_link_invalid');
+end;
+$$;
+select public.create_photo_case('12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000010',
+  '12760000-0000-4000-8000-000000000102', 'Max Kunde', '0170 5550101', pg_temp.hash('kunde'), pg_temp.hash('kunde-code'));
+create function pg_temp.customer_case() returns public.photo_cases language sql as $$
+  select photo_case.* from public.photo_cases photo_case
+  where photo_case.organization_id = '12760000-0000-4000-8000-000000000010'
+    and photo_case.attempt_key = '12760000-0000-4000-8000-000000000102';
+$$;
+
+-- An unknown link, a code used as a link and an expired link open nothing and change nothing.
+select pg_temp.expect_dead_link('an unknown link', 'nobody');
+select pg_temp.expect_dead_link('a code instead of a link', 'kunde-code');
 reset role;
+update public.photo_case_tokens set expires_at = now()
+where organization_id = '12760000-0000-4000-8000-000000000010' and token_hash = pg_temp.hash('kunde');
+set local role service_role;
+select pg_temp.expect_dead_link('an expired link', 'kunde');
+
+-- An ended release closes the links and codes that are out, until WerkFlow gives it again.
+reset role;
+update public.photo_case_tokens set expires_at = now() + interval '1 day'
+where organization_id = '12760000-0000-4000-8000-000000000010' and token_hash = pg_temp.hash('kunde');
+delete from public.automation_releases where organization_id = '12760000-0000-4000-8000-000000000010';
+set local role service_role;
+select pg_temp.expect_dead_link('a link of an ended release', 'kunde');
+select pg_temp.expect_refusal('a code of an ended release',
+  $sql$select public.redeem_photo_case_code(pg_temp.hash('kunde-code'), pg_temp.hash('from-code'))$sql$, 'photo_link_invalid');
+insert into public.automation_releases (organization_id) values ('12760000-0000-4000-8000-000000000010');
+do $$
+begin
+  if (pg_temp.customer_case()).link_opened_at is not null then
+    raise exception 'a refused link opened the case';
+  end if;
+end;
+$$;
+
+-- The first opening is noted, a later one leaves it.
+do $$
+declare
+  v_sent boolean := public.open_photo_case(pg_temp.hash('kunde'));
+begin
+  if v_sent or (pg_temp.customer_case()).link_opened_at is distinct from now() then
+    raise exception 'the first opening is not noted, or an unsent case counts as sent';
+  end if;
+  update public.photo_cases photo_case set link_opened_at = now() - interval '1 hour'
+  where photo_case.organization_id = '12760000-0000-4000-8000-000000000010' and photo_case.id = (pg_temp.customer_case()).id;
+  perform public.open_photo_case(pg_temp.hash('kunde'));
+  if (pg_temp.customer_case()).link_opened_at is distinct from now() - interval '1 hour' then
+    raise exception 'a second opening moved the first one';
+  end if;
+end;
+$$;
+
+-- The refusals above left the code usable. It yields one link: a repeat of that attempt finds it, another does not.
+select pg_temp.expect_refusal('a link used as a code',
+  $sql$select public.redeem_photo_case_code(pg_temp.hash('kunde'), pg_temp.hash('from-code'))$sql$, 'photo_link_invalid');
+do $$
+begin
+  perform public.redeem_photo_case_code(pg_temp.hash('kunde-code'), pg_temp.hash('from-code'));
+  perform public.redeem_photo_case_code(pg_temp.hash('kunde-code'), pg_temp.hash('from-code'));
+  if (select jsonb_object_agg(token.kind || token.token_hash, extract(epoch from token.expires_at - now()) / 3600)
+      from public.photo_case_tokens token where token.organization_id = '12760000-0000-4000-8000-000000000010'
+        and token.case_id = (pg_temp.customer_case()).id)
+      is distinct from jsonb_build_object('link' || pg_temp.hash('kunde'), 24, 'link' || pg_temp.hash('from-code'), 336) then
+    raise exception 'the redeemed code still stands, or did not yield one link for 14 days';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('a used code',
+  $sql$select public.redeem_photo_case_code(pg_temp.hash('kunde-code'), pg_temp.hash('second-attempt'))$sql$, 'photo_link_invalid');
+
+-- A sending that fails leaves no Anfrage and an open case.
+select pg_temp.expect_refusal('an unknown topic', $sql$select pg_temp.send_case('kunde', null, 'gas')$sql$, '23514');
+do $$
+begin
+  if (pg_temp.customer_case()).received_at is not null or exists (select 1 from public.client_requests request
+      where request.organization_id = '12760000-0000-4000-8000-000000000010') then
+    raise exception 'a failed sending changed something';
+  end if;
+end;
+$$;
+
+-- Sending through the code's link makes one open Anfrage with its number and history, also when it comes twice and
+-- through the other link. Without an own number the Anfrage takes the one the office entered.
+do $$
+begin
+  if pg_temp.send_case('from-code') or not pg_temp.send_case('from-code', '0151 5550199')
+    or not pg_temp.send_case('kunde', '0151 5550199') then
+    raise exception 'the first sending counts as a repeat, or a repeat does not say that nothing was changed';
+  end if;
+end;
+$$;
+do $$
+declare
+  v_case public.photo_cases := pg_temp.customer_case();
+  v_request public.client_requests;
+begin
+  select request.* into strict v_request from public.client_requests request
+  where request.organization_id = '12760000-0000-4000-8000-000000000010';
+  if v_case.received_at is distinct from now() or v_case.request_id is distinct from v_request.id
+    or v_case.topic is distinct from 'heizung' or v_case.answers is distinct from '{"seit": "heute"}'::jsonb then
+    raise exception 'the sent case does not hold its Anfrage and answers: %', to_jsonb(v_case);
+  end if;
+  if v_request.status::text is distinct from 'offen' or v_request.request_number is null or v_request.created_by is not null
+    or v_request.caller_name is distinct from 'Max Kunde' or v_request.caller_phone is distinct from '0170 5550101'
+    or v_request.caller_address is distinct from 'Musterweg 5, 12345 Musterstadt'
+    or v_request.summary is distinct from 'Heizung: Es bleibt kalt.' then
+    raise exception 'the Anfrage does not hold what the customer sent: %', to_jsonb(v_request);
+  end if;
+  if (select jsonb_agg(jsonb_build_array(event.event_type, event.event_payload)) from public.client_request_events event
+      where event.organization_id = '12760000-0000-4000-8000-000000000010' and event.request_id = v_request.id)
+      is distinct from jsonb_build_array(jsonb_build_array('sent_by_customer', jsonb_build_object('photoCaseId', v_case.id))) then
+    raise exception 'the Anfrage does not say once that its customer sent it';
+  end if;
+  if not public.open_photo_case(pg_temp.hash('kunde')) then
+    raise exception 'the link of a sent case does not say so';
+  end if;
+end;
+$$;
+delete from public.photo_cases where organization_id = '12760000-0000-4000-8000-000000000010'
+  and id = (pg_temp.customer_case()).id;
+reset role;
+delete from public.client_requests where organization_id = '12760000-0000-4000-8000-000000000010';
+
+-- A sent case gets no further link, and one that became an Anfrage is not deleted.
 insert into public.client_requests (id, organization_id, summary) values
 ('12760000-0000-4000-8000-000000000201', '12760000-0000-4000-8000-000000000010', 'Heizung ausgefallen');
 set local role service_role;
