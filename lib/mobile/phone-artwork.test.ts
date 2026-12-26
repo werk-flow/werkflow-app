@@ -1,4 +1,4 @@
-// check:changed scans apps/mobile/assets/launch/* public/logo-icon-light.svg public/logo-text-light.svg packages/design-tokens/tokens.css store/google-play/*
+// check:changed scans apps/mobile/assets/launch/* public/logo-icon-light.svg public/logo-text-light.svg packages/design-tokens/tokens.css apps/mobile/assets/google-play/*
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,8 +22,8 @@ async function picture(file: string, width: number, height: number, hasAlpha: bo
 }
 
 test('Play artwork is opaque and the square splash lets the system background through', async () => {
-  await picture('store/google-play/icon.png', 512, 512, false);
-  await picture('store/google-play/feature.png', 1024, 500, false);
+  await picture('apps/mobile/assets/google-play/icon.png', 512, 512, false);
+  await picture('apps/mobile/assets/google-play/feature.png', 1024, 500, false);
   await picture(`${launch}/splash.png`, 512, 512, true);
 });
 

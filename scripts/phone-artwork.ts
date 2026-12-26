@@ -59,11 +59,14 @@ export async function renderPhoneArtwork() {
       .png()
       .toBuffer(),
   );
-  files.set('store/google-play/icon.png', await icon(512, 0).flatten({ background: light }).png().toBuffer());
+  files.set(
+    'apps/mobile/assets/google-play/icon.png',
+    await icon(512, 0).flatten({ background: light }).png().toBuffer(),
+  );
   const wordmark = await sharp(join(root, 'public/logo-text-light.svg')).resize(720).png().toBuffer();
   const graphic = sharp({ create: { width: 1024, height: 500, channels: 3, background: light } });
   files.set(
-    'store/google-play/feature.png',
+    'apps/mobile/assets/google-play/feature.png',
     await graphic
       .composite([{ input: wordmark }])
       .removeAlpha()
