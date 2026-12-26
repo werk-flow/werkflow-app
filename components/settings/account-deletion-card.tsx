@@ -5,6 +5,7 @@ import Link from 'next/link';
 
 import {
   ACCOUNT_DELETION_BUTTONS,
+  ADMIN_DELETES_ORGANIZATION_FIRST,
   AccountDeletionFacts,
   AccountDeletionFrame,
   AdminAccountDeletionNote,
@@ -61,10 +62,7 @@ function AdminWay({ organizationName, deletable }: { organizationName: string; d
       <AdminAccountDeletionNote organizationName={organizationName} />
       {deletable ? (
         <>
-          <p className="text-sm text-muted-foreground">
-            Lösche zuerst die Organisation. Danach kannst du dein Konto löschen, wenn du in keiner
-            Organisation mehr Mitglied bist.
-          </p>
+          <p className="text-sm text-muted-foreground">{ADMIN_DELETES_ORGANIZATION_FIRST}</p>
           <Button asChild variant="outline">
             <Link href="/einstellungen/organisation">{ACCOUNT_DELETION_BUTTONS.organization}</Link>
           </Button>

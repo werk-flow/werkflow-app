@@ -10,12 +10,14 @@ import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
-import { RouteRefreshFixture } from './route-refresh-boundaries';
+import { OfficeJobRefreshFixture, RouteRefreshFixture } from './route-refresh-boundaries';
 import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
 import { SectionFixture } from './section-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
+import { ReturnFocusFixture } from './return-focus-fixture';
+import { ReturnFocusMonthFixture } from './return-focus-month-fixture';
 import { FoundationPage, initializeFoundationPage } from './foundation-page';
 import { DriftFixture } from './drift-fixture';
 import { DriftLayoutFixture } from './drift-layout-fixture';
@@ -139,6 +141,7 @@ import {
   InvoiceDeliveriesContractFixture,
   InvoiceDeliveryRetryContractFixture,
   InvoiceEditorContractFixture,
+  InvoiceListContractFixture,
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
 } from './invoice-editor-boundaries';
@@ -187,6 +190,7 @@ import { OpenDialogProvider, RegisterOpenDialog } from '@/components/ui/open-dia
 import { useSignOut } from '@/hooks/use-sign-out';
 import { SubscribeButton } from '@/app/upgrade/subscribe-button';
 import { CheckoutContractFixture } from './organization-checkout-boundaries';
+import { OnboardingContractFixture } from './onboarding-boundaries';
 import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-button';
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
@@ -861,6 +865,10 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'focus' ? (
     <FocusFixture />
+  ) : window.uiContractFixture === 'return-focus' ? (
+    <ReturnFocusFixture />
+  ) : window.uiContractFixture === 'return-focus-month' ? (
+    <ReturnFocusMonthFixture />
   ) : window.uiContractFixture === 'form-read' ? (
     <main style={{ height: '100dvh' }}>
       <FormReadFixture />
@@ -919,6 +927,8 @@ createRoot(root).render(
     <OfferWorkLinkContractFixture />
   ) : window.uiContractFixture === 'invoice-editor' ? (
     <InvoiceEditorContractFixture />
+  ) : window.uiContractFixture === 'invoice-list' ? (
+    <InvoiceListContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
   ) : window.uiContractFixture === 'invoice-deliveries-issued' ? (
@@ -958,6 +968,8 @@ createRoot(root).render(
     <ScheduleParkedPickerContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
+  ) : window.uiContractFixture === 'office-job-refresh' ? (
+    <OfficeJobRefreshFixture />
   ) : window.uiContractFixture === 'live-read-cause' ? (
     <LiveReadCauseFixture />
   ) : window.uiContractFixture === 'live-view' ? (
@@ -1153,6 +1165,8 @@ createRoot(root).render(
         />
       </main>
     </BannerProvider>
+  ) : window.uiContractFixture === 'onboarding' ? (
+    <OnboardingContractFixture />
   ) : window.uiContractFixture === 'member-role' ? (
     <MemberRoleContractFixture />
   ) : window.uiContractFixture === 'personnel' ? (

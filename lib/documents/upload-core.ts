@@ -25,7 +25,6 @@ import {
   acceptUploadedObject,
   discardStagedUpload,
   documentWriteFailure,
-  getAvailableDisplayName,
   isRefusedFile,
   revalidateDocuments,
 } from './write-support';
@@ -137,17 +136,11 @@ type DocumentUploadRegistration = {
 };
 
 /** One database function call writes the document, its link and their audit events. */
-async function writeDocumentRegistration(
+function writeDocumentRegistration(
   context: AuthorizedDocumentContext,
   { documentId, target, originalFileName, category }: DocumentUploadRegistration,
   copy: { storagePath: string; contentType: string; sizeBytes: number },
 ) {
-  const displayName = await getAvailableDisplayName({
-    admin: context.admin,
-    orgId: context.orgId,
-    folderId: target.folderId,
-    preferredName: originalFileName,
-  });
   const linkTarget = uploadLinkTarget(target);
   return context.admin.rpc(
     'finalize_document_upload',
@@ -158,7 +151,8 @@ async function writeDocumentRegistration(
       p_folder_id: target.folderId,
       p_storage_path: copy.storagePath,
       p_original_file_name: originalFileName,
-      p_display_name: displayName,
+      // The function numbers a name another document of the folder has.
+      p_display_name: originalFileName,
       p_category:
         category ?? inferDocumentCategory({ fileName: originalFileName, mimeType: copy.contentType }),
       p_mime_type: copy.contentType,

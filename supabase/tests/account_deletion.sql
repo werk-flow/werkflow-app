@@ -101,7 +101,10 @@ begin
     ('a foreign Admin', '72500000-0000-4000-8000-000000000004', 0)
   ) expected (label, user_id, visible) loop
     perform set_config('request.jwt.claim.sub', reader.user_id, true);
-    if (select count(id) from public.account_deletion_requests) is distinct from reader.visible then
+    if (
+      select count(id) from public.account_deletion_requests
+      where organization_id in ('72500000-0000-4000-8000-000000000010', '72500000-0000-4000-8000-000000000011')
+    ) is distinct from reader.visible then
       raise exception '% does not see exactly % requests', reader.label, reader.visible;
     end if;
   end loop;

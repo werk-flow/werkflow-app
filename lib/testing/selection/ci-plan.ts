@@ -316,7 +316,7 @@ const SHARD_KINDS: readonly { kind: string; holds: (group: CiGroup) => boolean }
   { kind: 'critical', holds: (group) => group.trigger === 'critical' },
 ];
 
-/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Lint, Check and the midnight wait run in every run. */
+/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Lint and Check run in every run. */
 const FAST_KINDS_OF_JOB: Readonly<Partial<Record<CiJob, readonly FastKind[]>>> = {
   fast: ['static'],
   sql: ['sql'],
@@ -669,8 +669,8 @@ const numbered = (shards: readonly string[][]): CiShard[] =>
 
 /**
  * The planner's `$GITHUB_OUTPUT` keys (scripts/ci-plan.ts) from its plans: the browser plan, the
- * fast tier, the e-invoice check's step when a change reaches it, and the midnight hold. The static
- * and SQL lists take every registered group of their kind, so a new group joins CI by registration.
+ * fast tier, and the e-invoice check's step when a change reaches it. The static and SQL lists take
+ * every registered group of their kind, so a new group joins CI by registration.
  * Every key is set, empty when the run needs none (run-plan.ts `missingPlannerOutputs`).
  */
 export function plannerOutputs(input: {
@@ -681,8 +681,6 @@ export function plannerOutputs(input: {
   selectedInvoices: string;
   /** Both device jobs' steps (dag.ts `DEVICE_STEPS`) when a change reaches the phone app, else empty. */
   selectedDevices: string;
-  /** When the browser shards may start, as ISO time, or empty to start them now. */
-  midnightUntil: string;
   componentShards: readonly CiShard[];
 }): Record<string, string> {
   const { groups, plan, fast } = input;
@@ -693,7 +691,6 @@ export function plannerOutputs(input: {
     full_reason: oneLine(plan.fullReason ?? ''),
     tooling_reason: oneLine(plan.fullReason ? '' : (plan.tooling.browser ?? '')),
     shards: JSON.stringify(plan.shards),
-    midnight_until: input.midnightUntil,
     static: groups
       .filter((group) => group.kind === 'static' && group.id !== 'static:lint')
       .map((group) => group.id)

@@ -14,6 +14,7 @@ import {
   correct,
   correctListed,
   correctRunning,
+  endAt,
   factsOf,
   fileRequest,
   goTo,
@@ -23,6 +24,7 @@ import {
   openRow,
   rowsOf,
   runningSource,
+  startAt,
   startCase,
   text,
   weekEntries,
@@ -49,9 +51,6 @@ function fileDeletionOfRunning(facts?: Row[]): Row {
     p_sources: [{ kind: 'canonical_segment', id: running?.id, version: running?.updated_at }],
   });
 }
-
-const startAt = (time: string) => ({ kind: 'edit' as const, proposedFacts: [boundary('clock_in', time)] });
-const endAt = (time: string) => ({ kind: 'edit' as const, proposedFacts: [boundary('clock_out', time)] });
 
 const cases: Record<string, () => Promise<void>> = {
   'an earlier start': async () => {
