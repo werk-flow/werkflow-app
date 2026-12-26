@@ -44,7 +44,8 @@ function automaticEditableBreaks(
 
 /**
  * Where a closed block ends that no clock-out closes: with its last break, or where the next work
- * began. A break end somebody edits and a new day of the block take the end with them.
+ * began. An edited end of that break is the block's end. On a new day the shown end keeps its time;
+ * the save moves only the end of a break, never the start of the next work.
  */
 function endWithoutClockOut(
   end: TimeEntry | null,

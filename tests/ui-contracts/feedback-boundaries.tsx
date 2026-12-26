@@ -242,7 +242,6 @@ const orphanClockIn: WorkSession = {
   pendingState: 'none',
 };
 
-/** The calendar opens the dialog from a block; an open modal hides the page heading from the fixture check. */
 const EMPLOYEE_CALENDAR: CalendarSurfaceActions = {
   isManager: false,
   onOpenCard: () => {},
@@ -287,6 +286,7 @@ function recordedSession(recorded: RecordedWorkBlock): WorkSession {
   return createSessionFromCalendarBlock(block, new Date(), settings);
 }
 
+/** The calendar opens the dialog from a block; an open modal hides the page heading from the fixture check. */
 function EntryDetailsHost(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [refreshes, setRefreshes] = useState(0);
