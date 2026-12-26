@@ -1,5 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { errorCode } from '../runner/error-code';
+import { heavySlotDirectory, heavySlotGroups } from '../runner/machine-room';
+import { HEAVY_SLOT_VARIABLE } from '../runner/unit-run-weight';
 
 /** Why a cancelled session stops its operation: Ctrl+C, a closed terminal or a terminating host, never a test. */
 export const SESSION_CANCELLED_MESSAGE = 'The test session was cancelled.';
@@ -61,6 +65,25 @@ export async function groupGone(groupId: number, withinMs = 5_000): Promise<bool
   return true;
 }
 
+/**
+ * Records a command's group in the heavy slot this process runs in, and returns how to remove the record.
+ * SIGKILL ends this process without its cleanup; the slot's holder then ends the groups it recorded.
+ */
+function recordInHeavySlot(groupId: number): () => void {
+  const slot = process.env[HEAVY_SLOT_VARIABLE];
+  if (!slot) return () => undefined;
+  const groups = heavySlotGroups(heavySlotDirectory(process.env), slot);
+  const record = join(groups, String(groupId));
+  try {
+    mkdirSync(groups, { recursive: true });
+    writeFileSync(record, `${process.pid}\n`);
+  } catch (error) {
+    // -- The command already runs. Without a record it only misses the cleanup after a SIGKILL.
+    console.warn(`[werkflow-test] Could not record process group ${groupId} in its heavy slot:`, error);
+  }
+  return () => rmSync(record, { force: true });
+}
+
 /** Each command leads its own process group, so cancellation stops the whole tree it started. */
 export async function runSessionCommand(
   command: readonly string[],
@@ -86,6 +109,7 @@ export async function runSessionCommand(
     stdio: options.onStdout || options.onStderr ? ['ignore', 'pipe', 'pipe'] : (options.stdio ?? 'inherit'),
     detached: ownsGroup,
   });
+  const forget = ownsGroup && child.pid !== undefined ? recordInHeavySlot(child.pid) : undefined;
   if (options.onStdout) child.stdout?.on('data', options.onStdout);
   else child.stdout?.resume();
   if (options.onStderr) child.stderr?.on('data', options.onStderr);
@@ -115,6 +139,7 @@ export async function runSessionCommand(
     return code;
   } finally {
     options.signal.removeEventListener('abort', onAbort);
+    forget?.();
   }
 }
 
