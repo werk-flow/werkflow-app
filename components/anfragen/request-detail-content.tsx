@@ -157,8 +157,9 @@ function useRequestLiveUpdates(callerUnmatched: boolean, namesEquipment: boolean
  * screen with its open dialog and what was typed there, and says so.
  */
 export function RequestDetailContent({ read }: { read: RequestDetailRead }) {
-  const { data, ...refresh } = useLastRequestRead(read);
-  if (data) return <RequestRecord data={data} {...refresh} />;
+  const { data, failedRefresh, documentsOutdated } = useLastRequestRead(read);
+  if (data)
+    return <RequestRecord data={data} failedRefresh={failedRefresh} documentsOutdated={documentsOutdated} />;
   return <RequestLoadFailure number={read.failure?.number} detail={read.failure?.detail} />;
 }
 

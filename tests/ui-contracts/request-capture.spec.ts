@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 import { openRequest, refreshRequest } from './request-record-page';
@@ -83,7 +84,11 @@ test('a failed refresh keeps the request, its open dialog and the typed text', a
   await page.evaluate(() => {
     window.uiContractRequestRead = 'caller';
   });
-  await page.getByRole('button', { name: 'Erneut versuchen' }).first().click();
+  await page
+    .getByRole('alert')
+    .filter({ hasText: 'Die Anfrage konnte nicht aktualisiert werden' })
+    .getByRole('button', { name: 'Erneut versuchen' })
+    .click();
   await expect(page.getByRole('main').getByText('Die Anfrage konnte nicht aktualisiert werden')).toHaveCount(
     0,
   );
@@ -95,7 +100,10 @@ test('an outdated request locks who pays and the documents until its retry; an o
 }) => {
   await openRequest(page, { read: 'customer' });
   const parties = page.getByRole('button', { name: 'Auftraggeber und Rechnungsempfänger ändern' });
-  const lockedDocuments = page.locator('[inert]').getByRole('button', { name: 'Hochladen' });
+  const lockedDocuments = page
+    .getByRole('main')
+    .locator('[inert]')
+    .getByRole('button', { name: 'Hochladen' });
   await expect(page.getByRole('button', { name: 'Hochladen' })).toBeVisible();
   await expect(lockedDocuments).toHaveCount(0);
   await parties.click();
@@ -103,7 +111,7 @@ test('an outdated request locks who pays and the documents until its retry; an o
   await expect(dialog).toBeVisible();
 
   await refreshRequest(page, 'failed');
-  await expect(page.getByText('Die Anfrage konnte nicht aktualisiert werden')).toBeVisible();
+  await expect(visibleText(page, 'Die Anfrage konnte nicht aktualisiert werden')).toBeVisible();
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(dialog).toBeHidden();
   await expect(parties).toBeDisabled();
@@ -122,9 +130,11 @@ test('the matches of a former caller never stand under the new one, and the fail
   await expect(assign).toBeVisible();
 
   await refreshRequest(page, 'changed-caller');
-  await expect(page.getByText('Bernd Beispiel').first()).toBeVisible();
-  await expect(page.getByText('Prüfung auf vorhandene Kunden fehlgeschlagen')).toBeVisible();
-  await expect(page.getByText('Familie Imhof')).toHaveCount(0);
+  await expect(page.getByRole('main')).toContainText('Bernd Beispiel');
+  await expect(
+    page.getByRole('main').getByText('Prüfung auf vorhandene Kunden fehlgeschlagen'),
+  ).toBeVisible();
+  await expect(textInDom(page, 'Familie Imhof')).toHaveCount(0);
   await expect(assign).toHaveCount(0);
 
   await page.evaluate(() => {
@@ -144,7 +154,9 @@ test('a region that fails to refresh keeps its last answer and says so', async (
     page.getByRole('main').getByText('Der Verlauf der Anfrage konnte nicht geladen werden'),
   ).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Verlauf' })).toContainText('Erika Musterfrau');
-  await expect(page.locator('[inert]').getByRole('button', { name: 'Hochladen' })).toBeVisible();
+  await expect(
+    page.getByRole('main').locator('[inert]').getByRole('button', { name: 'Hochladen' }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Umwandeln' })).toBeEnabled();
 });
 
