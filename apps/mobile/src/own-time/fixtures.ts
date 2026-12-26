@@ -1,10 +1,11 @@
 import type { OwnTime } from '@werkflow/contracts/own-time';
 import { ANNA, ORGANIZATION } from '../session/fixtures';
+import type { OwnEntry } from './own-time';
 
 type Entry = OwnTime['entries'][number];
 
 const WORK_JOB = 'c0000000-0000-4000-8000-000000000001';
-const EMPLOYEE_RECORD = 'e1000000-0000-4000-8000-000000000001';
+export const EMPLOYEE_RECORD = 'e1000000-0000-4000-8000-000000000001';
 export const entryOf = (
   id: string,
   entryType: string,
@@ -22,6 +23,22 @@ export const entryOf = (
   inClosedPeriod: false,
   correctionSource: { kind: 'canonical_segment', id: `segment-${id}`, version: '1' },
   ...more,
+});
+
+/** An entry as the app reads it, for a test that needs no read. */
+export const ownEntryOf = (entryType: OwnEntry['entryType'], timestamp: string): OwnEntry => ({
+  id: 'a',
+  userId: ANNA,
+  entryType,
+  activityKind: 'work',
+  timestamp,
+  jobId: WORK_JOB,
+  status: 'approved',
+  isManual: false,
+  pendingCorrection: null,
+  inClosedPeriod: false,
+  correctionSource: { kind: 'canonical_segment', id: 'b1000000-0000-4000-8000-000000000001', version: '1' },
+  isSourceEdge: true,
 });
 
 /** What the server answers for Anna: two days, the later one still running at `confirmedAt`. */

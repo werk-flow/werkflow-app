@@ -1,5 +1,6 @@
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   TextInput,
@@ -16,9 +17,26 @@ import { useRoleColor } from '@/role-color';
  * phone's own autofill know the field.
  */
 const KINDS = {
-  email: { autoComplete: 'username', inputMode: 'email', placeholder: 'beispiel@firma.de' },
-  password: { autoComplete: 'current-password' },
+  email: {
+    autoComplete: 'username',
+    inputMode: 'email',
+    placeholder: 'beispiel@firma.de',
+    autoCapitalize: 'none',
+    autoCorrect: false,
+  },
+  password: { autoComplete: 'current-password', autoCapitalize: 'none', autoCorrect: false },
+  /** The first letter typed replaces the time that stands there. */
+  time: { autoComplete: 'off', inputMode: 'numeric', selectTextOnFocus: true, maxLength: 5 },
+  /** A few sentences. Its keyboard's button starts a new line. */
+  reason: {
+    autoComplete: 'off',
+    multiline: true,
+    maxLength: 2000,
+    placeholder: 'Was soll korrigiert werden?',
+  },
 } as const satisfies Record<string, TextInputProps>;
+
+const SUBMIT_BEHAVIORS = { next: 'submit', go: 'blurAndSubmit' } as const;
 
 export type TextFieldHandle = { focus: () => void };
 
@@ -31,6 +49,7 @@ export function TextField({
   ref,
   label,
   kind,
+  initial,
   onChange,
   error,
   submit,
@@ -39,17 +58,21 @@ export function TextField({
   ref?: Ref<TextFieldHandle>;
   label: string;
   kind: keyof typeof KINDS;
+  /** What stands in the field when it opens. It is never written again. */
+  initial?: string;
   onChange: (value: string) => void;
   error?: string | undefined;
-  /** What the keyboard's own button does: go to the `next` field, or `go`, which sends the form. */
-  submit: 'next' | 'go';
-  onSubmit: () => void;
+  /** What the keyboard's own button does, if it has one: go to the `next` field, or `go`, which sends the form. */
+  submit?: 'next' | 'go';
+  onSubmit?: () => void;
 }) {
   const input = useRef<TextInputInstance>(null);
   const [focused, setFocused] = useState(false);
   const [shown, setShown] = useState(false);
   useImperativeHandle(ref, () => ({ focus: () => input.current?.focus() }), []);
   const ring = useRoleColor('ring');
+  // iOS takes this colour for the cursor and pales it behind the text. Android paints it as it is.
+  const selection = useRoleColor(Platform.OS === 'ios' ? 'ring' : 'selection');
   const isPassword = kind === 'password';
   const border = focused ? 'border-ring' : error ? 'border-destructive' : 'border-input';
   return (
@@ -64,23 +87,21 @@ export function TextField({
       <View className={`rounded-md bg-background ${border}`} style={[styles.box, focused && styles.focused]}>
         <TextInput
           {...KINDS[kind]}
+          {...(submit && { returnKeyType: submit, submitBehavior: SUBMIT_BEHAVIORS[submit] })}
           ref={input}
+          defaultValue={initial}
           onChangeText={onChange}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           accessibilityLabel={`${label}, Pflichtfeld`}
           accessibilityHint={error}
-          autoCapitalize="none"
-          autoCorrect={false}
           secureTextEntry={isPassword && !shown}
-          returnKeyType={submit}
-          submitBehavior={submit === 'next' ? 'submit' : 'blurAndSubmit'}
           onSubmitEditing={onSubmit}
           placeholderTextColor={useRoleColor('muted-foreground')}
           cursorColor={ring}
-          selectionColor={ring}
+          selectionColor={selection}
           className="font-sans text-foreground"
-          style={[styles.input, focused && styles.focusedInput]}
+          style={[styles.input, kind === 'reason' && styles.lines, focused && styles.focusedInput]}
         />
         {isPassword && (
           <Pressable
@@ -107,6 +128,7 @@ const styles = StyleSheet.create({
   // The line doubles inward, so nothing moves.
   focused: { borderWidth: 2 },
   input: { flex: 1, alignSelf: 'stretch', fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 },
+  lines: { minHeight: 96, textAlignVertical: 'top' },
   focusedInput: { marginHorizontal: -1, marginVertical: -1 },
   eye: { width: 48, minHeight: 46, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
 });

@@ -68,4 +68,10 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     },
     flows: ['own-time.yaml'],
   },
+  'E16-F06': {
+    does: 'Asks the office to correct a recorded time, and is told why when it cannot be sent or is refused',
+    platforms: BOTH,
+    screens: { '(app)/mehr/zeitkorrektur.tsx': 'screen-zeitkorrektur' },
+    flows: ['time-correction.yaml'],
+  },
 };
