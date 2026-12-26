@@ -72,6 +72,7 @@ import {
 import { getWorkLifecycleState } from '../../golden/support/db/work';
 import {
   createJob,
+  createJobOnProjectPage,
   createProject,
   transitionWork,
   confirmLifecycleReason,
@@ -341,11 +342,10 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     });
 
     await test.step('Creating a job reopens derived project demand in the other session', async () => {
-      const addedJobNumber = `A1-ABLEIT-NEU-${world.runId}`;
-      await createJob(adminPage, {
-        jobNumber: addedJobNumber,
-        title: `A1 Weiterer Auftrag ${world.runId}`,
+      await createJobOnProjectPage(adminPage, {
         projectNumber,
+        jobNumber: `A1-ABLEIT-NEU-${world.runId}`,
+        title: `A1 Weiterer Auftrag ${world.runId}`,
       });
       await expect(inventoryRow(bueroPage, itemName)).toBeVisible();
       const state = await getWorkLifecycleState(world.orgId, { projectNumber });

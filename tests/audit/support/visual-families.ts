@@ -314,10 +314,11 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     heading: 'Wochenzahlen',
   },
   {
-    // The audit world's organization is not released for WerkFlow KI, so each of its pages says so.
+    // The audit world's organization is not released for WerkFlow KI, so each of its pages says so. It has no
+    // automations either: `/automationen` is not found there, and audit:layout opens it with its data.
     id: 'ki',
     role: 'admin',
-    covers: ['/ki', '/ki/gedaechtnis', '/einstellungen/organisation/ki-wissen'],
+    covers: ['/ki', '/ki/gedaechtnis', '/einstellungen/organisation/ki-wissen', '/automationen'],
     route: fixed('/ki'),
     heading: 'WerkFlow KI',
   },

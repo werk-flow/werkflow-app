@@ -253,6 +253,50 @@ if (ownProcess)
       expect((await prepare(NO_TIME, COMEBACK)).findings).toEqual([]);
     });
 
+    test('a break in the employment inside the month closes with the old entry date and 0 planned hours for its days', async () => {
+      const weekdays = (minutes: number) => ({
+        ...Object.fromEntries(
+          ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'].map((day) => [`${day}_minutes`, minutes]),
+        ),
+        saturday_minutes: 0,
+        sunday_minutes: 0,
+      });
+      // The last day before the break is Wednesday the 4th, the comeback Tuesday the 10th.
+      const plans = [
+        ['2026-10-01', 480],
+        ['2026-11-05', 0],
+        ['2026-11-10', 480],
+      ] as const;
+      const { result, blocked } = await prepareLiveTime(
+        work(at('08:00', -2), at('16:00', -2)),
+        { start: '2026-11-03', end: '2026-11-11', endExclusive: '2026-11-12' },
+        {
+          rows: {
+            ...rowsOf({ entry: '2026-10-01', exit: null }, [LIVE_RECORD]),
+            work_schedules: plans.map(([valid_from, minutes]) => ({
+              id: `plan-${valid_from}`,
+              organization_id: PERIOD_ORGANIZATION,
+              employee_record_id: LIVE_RECORD,
+              valid_from,
+              ...weekdays(minutes),
+            })),
+          },
+        },
+      );
+      expect(blocked).toEqual([]);
+      expect(result.dailyPayload.map((day) => [day.local_date, day.target_minutes])).toEqual([
+        ['2026-11-03', 480],
+        ['2026-11-04', 480],
+        ['2026-11-05', 0],
+        ['2026-11-06', 0],
+        ['2026-11-07', 0],
+        ['2026-11-08', 0],
+        ['2026-11-09', 0],
+        ['2026-11-10', 480],
+        ['2026-11-11', 480],
+      ]);
+    });
+
     test('an open correction blocks for a person outside the employment too, a decided one or one of another month does not', async () => {
       const findings = async (status: string, day: number, lastClose: string[]) => {
         const { result } = await prepareLiveTime(NO_TIME, DAYS, {

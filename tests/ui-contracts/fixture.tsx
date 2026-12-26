@@ -8,6 +8,7 @@ import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
 import { PhotoViewerContractFixture } from './photo-viewer-boundaries';
 import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
+import { AutomationsContractFixture } from './automations-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { OfficeJobRefreshFixture, RouteRefreshFixture } from './route-refresh-boundaries';
@@ -146,7 +147,7 @@ import {
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
 } from './invoice-editor-boundaries';
-import { AuthUrlContractFixture } from './auth-url-boundaries';
+import { AuthUrlContractFixture, isAuthUrlFixture } from './auth-url-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
@@ -838,6 +839,10 @@ createRoot(root).render(
     <BannerProvider>
       <PackagesContractFixture />
     </BannerProvider>
+  ) : window.uiContractFixture === 'automations' ? (
+    <BannerProvider>
+      <AutomationsContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'textbausteine' ? (
     <BannerProvider>
       <TextBlocksContractFixture />
@@ -1174,8 +1179,7 @@ createRoot(root).render(
     <MemberRoleContractFixture />
   ) : window.uiContractFixture === 'personnel' ? (
     <PersonnelContractFixture />
-  ) : window.uiContractFixture === 'auth-url-session' ||
-    window.uiContractFixture === 'auth-url-reset-form' ? (
+  ) : isAuthUrlFixture(window.uiContractFixture) ? (
     <AuthUrlContractFixture name={window.uiContractFixture} />
   ) : window.uiContractFixture === 'checkout-first' ||
     window.uiContractFixture === 'checkout-existing' ||

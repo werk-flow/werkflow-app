@@ -84,9 +84,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/supabase\/client$/ }, (args) => {
               if (
                 args.importer.endsWith('auth-url-boundaries.tsx') ||
-                args.importer.endsWith('reset-password-form.tsx')
+                args.importer.endsWith('reset-password-form.tsx') ||
+                args.importer.endsWith('otp-form.tsx')
               )
                 return { path: join(repository, 'lib/supabase/client.ts') };
+            });
+            builder.onResolve({ filter: /^@\/lib\/settings\/email-change-actions$/ }, (args) => {
+              if (/[/\\]components[/\\]settings[/\\]/.test(args.importer))
+                return { path: join(import.meta.dir, 'email-change-service-boundaries.ts') };
             });
             builder.onResolve({ filter: /^@\/lib\/billing-parties\/actions$/ }, () => ({
               path: join(import.meta.dir, 'billing-parties-service-boundaries.ts'),
@@ -472,6 +477,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   args.importer.endsWith('lib/field-sync/device/draft-sync.ts')
                 )
                   return { path: join(import.meta.dir, 'device-draft-boundaries.ts') };
+              },
+            );
+            // „Automationen“ asks for links and deletes through held stand-ins, and no server render follows them.
+            builder.onResolve(
+              { filter: /^@\/(?:lib\/photo-cases\/actions|hooks\/use-realtime-router-refresh)$/ },
+              (args) => {
+                if (args.importer.includes('/components/automationen/'))
+                  return { path: join(import.meta.dir, 'automations-service-boundaries.ts') };
               },
             );
             // The customer decision's signature upload records the file instead of storing it.

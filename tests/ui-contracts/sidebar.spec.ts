@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Constants } from '@werkflow/database-types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
@@ -41,7 +42,7 @@ test('sidebar warms only an intended destination and never reenables automatic p
 });
 
 // The sidebar shows every link and the profile card without scrolling at 1280 × 800, for every
-// role (werk-flow/werkflow-planning#912). The contract renders the real app shell with the compiled stylesheet and the WerkFlow KI entry, the longest
+// role (werk-flow/werkflow-planning#912). The contract renders the real app shell with the compiled stylesheet and the entries of a released organization, the longest
 // sidebar a member of a released organization gets.
 
 /**
@@ -79,6 +80,9 @@ test('the fit measure catches a sidebar that scrolls its links and one that runs
   expect(await page.getByRole('complementary').evaluate(sidebarOverflow)).toBe(0);
 });
 
+/** Every link of the role, WerkFlow KI and, for the office, „Automationen“. */
+const linkCount = (role: OrgRole) => navItemsFor(role).length + (canDoOfficeWork(role) ? 2 : 1);
+
 for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} sidebar fits at 1280 × 800`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-12-14T09:00:00Z'));
@@ -89,7 +93,7 @@ for (const role of Constants.public.Enums.org_role) {
     await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
     const sidebar = page.getByRole('complementary', { name: 'Seitenleiste' });
     await expect(sidebar.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link')).toHaveCount(
-      navItemsFor(role).length + 1,
+      linkCount(role),
     );
     // The organization switcher has settled: its trigger took the place of its skeleton.
     const switcher = sidebar.getByRole('combobox', { name: 'Organisation wählen' });
@@ -191,7 +195,7 @@ for (const role of Constants.public.Enums.org_role) {
     await more.focus();
     await page.keyboard.press('Enter');
     const menu = page.getByRole('navigation', { name: 'Hauptnavigation' });
-    await expect(menu.getByRole('link')).toHaveCount(navItemsFor(role).length + 1);
+    await expect(menu.getByRole('link')).toHaveCount(linkCount(role));
     await expect(page.getByRole('button', { name: 'Menü schließen' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);

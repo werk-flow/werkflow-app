@@ -13,6 +13,11 @@ const exceptions: Record<string, DialogException> = {
       kind: 'command',
       reason: 'Links to where the work is checked or added, then one explicit settlement; it has no fields.',
     },
+  'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
+    kind: 'multiple-actions',
+    reason:
+      'The finished link leaves through WhatsApp, E-Mail, SMS or the clipboard; there is nothing to submit.',
+  },
   'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {
     kind: 'widget',
     reason:

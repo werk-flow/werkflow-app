@@ -674,4 +674,69 @@ begin
     end loop;
   end loop;
 end $$;
+-- The billing list of the maintenance page (lib/maintenance/billing-reads.ts) passes every completed visit, issued
+-- invoice and decision by design: one index entry each, once, and nothing else of the past. So its history costs a
+-- fixed number of rows at this volume. Ten visits wait in both organizations; the large one settled 1,000 more, 600
+-- by invoice and 400 by decision, 100 of them taken back and decided again. Its 1,000 Anzahlungsrechnungen settle nothing.
+reset role;
+set local plan_cache_mode = auto;
+lock table public.invoices, public.maintenance_billing_decisions in share row exclusive mode;
+set local session_replication_role = replica;
+insert into public.maintenance_due_work(organization_id,id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,
+  due_date,window_start_date,window_end_date,status,scope_outcome,completed_on,job_id,created_by,updated_by)
+select pg_temp.org(o),pg_temp.id('billing-due',o,j),pg_temp.id('plan',o,1),pg_temp.id('revision',o,1),day,day,day,day,'completed','complete',day,
+  pg_temp.id('job',o,j),owner,owner
+from hot_ids, generate_series(1,2) o, generate_series(201,1910) j, lateral (select date '2000-01-01'+j as day) due_day
+where j>1900 or (o=1 and j<=1200);
+insert into public.invoices(organization_id,status,kind,invoice_number,job_id,client_id,recipient_client_id,created_by,updated_by,issue_date,issued_at,issue_snapshot)
+select pg_temp.org(1),'ausgestellt',kind,kind||j,pg_temp.id('job',1,j),pg_temp.id('client',1,1),pg_temp.id('client',1,1),owner,owner,
+  date '2000-01-01'+j,'2000-01-01T08:00:00Z'::timestamptz+j*interval '1 day','{}'
+from hot_ids, generate_series(201,1200) j, unnest(array['rechnung','anzahlungsrechnung']) kind where kind='anzahlungsrechnung' or j<=800;
+insert into public.maintenance_billing_decisions(id,organization_id,job_id,kind,reason,reverses_id,idempotency_key)
+select pg_temp.id('decision-'||step,1,j),pg_temp.org(1),pg_temp.id('job',1,j),case when step=2 then 'reversal' else 'nicht_abzurechnen' end,
+  'Im Vertrag enthalten',case when step=2 then pg_temp.id('decision-1',1,j) end,gen_random_uuid()
+from generate_series(801,1200) j, generate_series(1,3) step where step=1 or j<=900;
+set local session_replication_role = origin;
+analyze public.maintenance_due_work;
+analyze public.invoices;
+analyze public.maintenance_billing_decisions;
+set local role service_role;
+set local enable_seqscan = off;
+do $$ declare
+  badge constant text := $q$select public.read_maintenance_billing_page(%L,'',false,1,1,false)$q$;
+  open_page constant text := $q$select public.read_maintenance_billing_page(%L,'',false,1,50)$q$;
+  history constant jsonb := '{"maintenance_due_work":1000,"invoices":600,"maintenance_billing_decisions":600}';
+  label text;
+  template text;
+  large jsonb;
+  small jsonb;
+  grown jsonb;
+  searches bigint;
+begin
+  for label, template in values ('badge', badge), ('open page', open_page) loop
+    small := pg_temp.measure(format(template, pg_temp.org(2)));
+    large := pg_temp.measure(format(template, pg_temp.org(1)));
+    if large->'seqScans' is distinct from '{}' or small->'seqScans' is distinct from '{}' then
+      raise exception 'the billing % scans a table sequentially: %', label, large->'seqScans';
+    end if;
+    select jsonb_object_agg(rel, coalesce((large->'touched'->>rel)::bigint, 0) - coalesce((small->'touched'->>rel)::bigint, 0)) into grown
+    from (select jsonb_object_keys(large->'touched') union select jsonb_object_keys(small->'touched') union select jsonb_object_keys(history)) tables(rel);
+    if exists(select 1 from jsonb_each_text(grown) cost(rel, touched) where abs(touched::bigint - coalesce((history->>rel)::bigint, 0)) > 10) then
+      raise exception 'the settled visits cost the billing % these rows: %, instead of %', label, grown, history;
+    end if;
+  end loop;
+  -- The badge reads nothing else in either organization: another organization's rows would cost both the same.
+  small := pg_temp.measure(format(badge, pg_temp.org(2)))->'touched';
+  if exists(select 1 from jsonb_each_text(small) cost(rel, touched) where touched::bigint > case rel when 'maintenance_due_work' then 20 else 10 end) then
+    raise exception 'the billing badge of ten open visits reads %', small;
+  end if;
+  -- A search in the settled visits finds its jobs as one set. A check per visit would search an index for each of the 1,010.
+  select sum(index_scans) into searches from pg_temp.table_reads();
+  perform public.read_maintenance_billing_page(pg_temp.org(1),'Nirgends',true,1,50);
+  select sum(index_scans) - searches into searches from pg_temp.table_reads();
+  if searches > 100 then
+    raise exception 'a search in the settled visits searches indexes % times', searches;
+  end if;
+end $$;
+reset role;
 rollback;

@@ -44,22 +44,30 @@ export async function loadActiveSicknessSpansByRecord(
   organizationId: string,
   windowStartIso: string,
   windowEndIso: string,
-  /** Narrows the read to one record (single-person target surfaces). */
-  employeeRecordId?: string,
+  /** Narrows the read to these records. */
+  employeeRecordIds?: readonly string[],
 ): Promise<Map<string, ApprovedAbsenceSpan[]> | null> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await readCompleteRows((from, to) => {
-    const query = admin
+  const rows = () =>
+    admin
       .from('sickness_reports')
       .select('employee_record_id, start_date, end_date, day_portion')
       .eq('organization_id', organizationId)
       .eq('status', 'reported')
       .lte('start_date', windowEndIso)
       .or(`end_date.gte.${windowStartIso},end_date.is.null`);
-    return (employeeRecordId ? query.eq('employee_record_id', employeeRecordId) : query)
-      .order('id')
-      .range(from, to);
-  }, LIST_ROW_CAP);
+  const { data, error } = await (employeeRecordIds
+    ? readInBatches(employeeRecordIds, (ids) =>
+        readCompleteRows(
+          (from, to) =>
+            rows()
+              .in('employee_record_id', [...ids])
+              .order('id')
+              .range(from, to),
+          LIST_ROW_CAP,
+        ),
+      )
+    : readCompleteRows((from, to) => rows().order('id').range(from, to), LIST_ROW_CAP));
 
   if (error) {
     logError('Failed to load active sickness spans:', error);

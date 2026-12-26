@@ -6,9 +6,9 @@ import type { CiResult } from '../ci/results';
 
 /**
  * The recorded seconds each browser group and component area takes, which the CI plan packs shards
- * by (ci-plan.ts). They pack shards and estimate the planned integration cost. They never remove
- * a group from the selection. `bun scripts/refresh-group-durations.ts` rewrites the file from a
- * CI runner's ledger or from verification reports.
+ * by (ci-plan.ts). They never remove a group from the selection.
+ * `bun scripts/refresh-group-durations.ts` rewrites the file from a CI runner's ledger or from
+ * verification reports.
  */
 export const GROUP_DURATIONS_FILE = 'lib/testing/selection/group-durations.json';
 
@@ -21,7 +21,7 @@ const groupDurationsSchema = z.object({
 });
 export type GroupDurations = z.infer<typeof groupDurationsSchema>;
 
-/** A recorded duration, or the same fallback for packing and cost. */
+/** A recorded duration, or the default. */
 export const groupSecondsOf =
   (durations: GroupDurations): ((id: string) => number) =>
   (id) =>

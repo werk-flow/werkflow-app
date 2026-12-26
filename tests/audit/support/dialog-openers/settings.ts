@@ -32,6 +32,17 @@ import {
 } from '../../../golden/support/db/wholesaler-connections';
 import { seedRefusedClockStart } from '../../../golden/support/db/attention';
 import { refusedPhoneWorkEntry } from '../../../golden/support/steps/attention';
+import {
+  newPhotoLinkButton,
+  newPhotoLinkDialog,
+  photoCaseDeletion,
+  photoCaseMenuButton,
+  photoCaseReminderButton,
+  photoCaseRow,
+  photoLinkDialog,
+  photoLinkMessageButton,
+} from '../../../golden/support/steps/automations';
+import { makeReminderDue, REMINDED_CUSTOMER } from '../../../golden/support/db/photo-cases';
 import type { DialogOpener } from '../dialog-opener';
 import { surfaceFixture } from '../surface-fixtures';
 import { openSurface } from '../surface-routes';
@@ -115,6 +126,29 @@ export const SETTINGS_OPENERS = {
     },
     layer: (page) =>
       page.getByRole('alertdialog', { name: `Zugang zu ${SEEDED_WHOLESALER.name} entfernen?`, exact: true }),
+  },
+  'settings.photo-link': {
+    trigger: async ({ page }) => newPhotoLinkButton(page),
+    layer: newPhotoLinkDialog,
+  },
+  // A link of three days without a photo: the customer's row offers „Erinnern“.
+  'settings.photo-link-reminder': {
+    trigger: async ({ page, world, route }) => {
+      await makeReminderDue(world);
+      await openSurface(page, { route });
+      return photoCaseReminderButton(page, REMINDED_CUSTOMER);
+    },
+    layer: (page) => photoLinkDialog(page, REMINDED_CUSTOMER),
+    prepareLayer: async (layer) => expect(photoLinkMessageButton(layer, 'WhatsApp')).toBeVisible(),
+    returnFocus: ({ page }) => photoCaseRow(page, REMINDED_CUSTOMER),
+  },
+  'settings.photo-case-delete': {
+    trigger: async ({ page }) => {
+      await photoCaseMenuButton(page, REMINDED_CUSTOMER).click();
+      return page.getByRole('menuitem', { name: 'Löschen', exact: true });
+    },
+    layer: (page) => photoCaseDeletion(page, REMINDED_CUSTOMER),
+    returnFocus: ({ page }) => photoCaseMenuButton(page, REMINDED_CUSTOMER),
   },
   'settings.delegation': {
     trigger: async ({ page }) => addDelegationButton(responsibilityCard(page, RESPONSIBILITY)),
