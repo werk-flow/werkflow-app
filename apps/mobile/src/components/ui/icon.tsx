@@ -4,16 +4,28 @@ import { useRoleColor } from '@/role-color';
 /** Lucide's code points, from the `lucide.css` of the font's release. */
 const SYMBOLS = {
   'arrow-left': '\ue048',
+  'arrow-left-right': '\ue24a',
+  'briefcase-business': '\ue5d5',
   check: '\ue06c',
   'chevron-right': '\ue06f',
   'circle-alert': '\ue077',
+  'circle-x': '\ue084',
+  coffee: '\ue096',
   eye: '\ue0ba',
   'eye-off': '\ue0bb',
+  hourglass: '\ue296',
   house: '\ue0f5',
   info: '\ue0f9',
   'log-out': '\ue10e',
   menu: '\ue115',
+  play: '\ue13c',
+  route: '\ue53e',
+  square: '\ue167',
   timer: '\ue1e0',
+  'triangle-alert': '\ue193',
+  'cloud-upload': '\ue091',
+  'wifi-off': '\ue1af',
+  x: '\ue1b2',
 };
 export type SymbolName = keyof typeof SYMBOLS;
 

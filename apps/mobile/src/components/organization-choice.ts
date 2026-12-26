@@ -9,7 +9,8 @@ export function useOrganizationChoice({
   isOpen,
   leave,
 }: {
-  choose: (organizationId: string) => Promise<ChoiceResult>;
+  /** `stayed`: the person decided against it, or tapped something newer. */
+  choose: (organizationId: string) => Promise<ChoiceResult | 'stayed'>;
   announce: (message: string) => void;
   /** The person may have left while the server was asked: then nothing moves or speaks on the screen they are on. */
   isOpen: () => boolean;
@@ -29,7 +30,7 @@ export function useOrganizationChoice({
     const result = await choose(organizationId);
     running.current = false;
     setBusy(false);
-    if (result === 'replaced') return;
+    if (result === 'replaced' || result === 'stayed') return;
     // Kept also while another tab is in front: the reason stands here when the person returns.
     if (result !== 'chosen') setFailure(CHOICE_FAILURES[result]);
     if (!isOpen()) return;

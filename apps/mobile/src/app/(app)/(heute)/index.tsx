@@ -1,5 +1,7 @@
 import { StyleSheet, View } from 'react-native';
+import { confirmDeletion } from '@/components/questions';
 import { RetryBanner } from '@/components/retry-banner';
+import { TimeCard } from '@/components/time-card';
 import { Screen } from '@/components/ui/screen';
 import { Heading, Text } from '@/components/ui/text';
 import {
@@ -7,6 +9,7 @@ import {
   DAY_NOT_STORED,
   DAY_TITLE,
   dayCount,
+  NEW_STORE_QUESTION,
   NO_ANSWER,
   NO_DAY,
   START_NEW_STORE,
@@ -21,7 +24,7 @@ function content({ day, loading, noAnswer }: DayState): string | null {
   return loading ? DAY_LOADING : null;
 }
 
-/** How many visits the person has today, with signal and without. The visits follow (werk-flow/werkflow-planning#702). */
+/** The clock and the number of visits today, with signal and without. */
 export default function HeuteScreen() {
   const day = useDay();
   const session = useSessionState();
@@ -36,7 +39,9 @@ export default function HeuteScreen() {
             tone="error"
             message={STORE_UNREADABLE}
             label={START_NEW_STORE}
-            retry={startNewStore}
+            retry={async () => {
+              if (await confirmDeletion(NEW_STORE_QUESTION)) await startNewStore();
+            }}
           />
         ) : null}
         {onlyDayFailed ? (
@@ -48,7 +53,8 @@ export default function HeuteScreen() {
         ) : day.storage === 'failed' ? (
           <RetryBanner tone="error" message={DAY_NOT_STORED} retry={reloadDay} />
         ) : null}
-        <Heading size="page">{DAY_TITLE}</Heading>
+        <TimeCard />
+        <Heading size="section">{DAY_TITLE}</Heading>
         {text ? <Text>{text}</Text> : null}
       </View>
     </Screen>
