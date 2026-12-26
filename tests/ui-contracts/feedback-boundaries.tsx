@@ -29,6 +29,7 @@ import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-butto
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
+import { TimeAreaFrame } from '@/components/zeiterfassung/time-area-frame';
 import {
   EmployeeTimePolicyAssignmentCard,
   PendingTimeAccountAdjustments,
@@ -546,7 +547,9 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'manual-entry':
       return (
         <RealtimeProvider>
-          <ManualEntryButton currentUserId={CLOCK_USER_ID} />
+          <TimeAreaFrame nav={null}>
+            <ManualEntryButton currentUserId={CLOCK_USER_ID} />
+          </TimeAreaFrame>
         </RealtimeProvider>
       );
     case 'material-plan':

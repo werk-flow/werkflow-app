@@ -66,37 +66,32 @@ function ActivityLine({ state, nowMs }: { state: LiveClockState; nowMs: number |
 /** Today's target, or why today has none. While the target is unknown it says nothing, never 8 h. */
 function TodayTarget({
   target,
-  hint,
   workPercentage,
 }: {
   target: DailyTarget | undefined;
-  hint: string | null;
   workPercentage: number | null;
 }) {
   if (!target) return null;
   const halfDay = target.absence?.portion === 'half_day';
   return (
-    <>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {describeNoTargetToday(target) ?? (
-          <>
-            {halfDay
-              ? target.absence?.type === 'sickness'
-                ? 'Halber Tag Krankmeldung – '
-                : 'Halber Urlaubstag – '
-              : null}
-            Tagesziel: <Unbroken>{formatDuration(target.targetMinutes)}</Unbroken>
-            {!halfDay && workPercentage !== null ? (
-              <>
-                {' '}
-                <Unbroken>({workPercentage}% erreicht)</Unbroken>
-              </>
-            ) : null}
-          </>
-        )}
-      </p>
-      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
-    </>
+    <p className="mt-1 text-sm text-muted-foreground">
+      {describeNoTargetToday(target) ?? (
+        <>
+          {halfDay
+            ? target.absence?.type === 'sickness'
+              ? 'Halber Tag Krankmeldung – '
+              : 'Halber Urlaubstag – '
+            : null}
+          Tagesziel: <Unbroken>{formatDuration(target.targetMinutes)}</Unbroken>
+          {!halfDay && workPercentage !== null ? (
+            <>
+              {' '}
+              <Unbroken>({workPercentage}% erreicht)</Unbroken>
+            </>
+          ) : null}
+        </>
+      )}
+    </p>
   );
 }
 
@@ -256,8 +251,9 @@ export function ZeiterfassungDashboardHero({
         }
       >
         <ActivityLine state={effectiveState} nowMs={nowMs} />
-        <TodayTarget target={todayTarget} hint={todayTargetHint} workPercentage={workPercentage} />
+        <TodayTarget target={todayTarget} workPercentage={workPercentage} />
         <TodaySplit totals={totals} />
+        {todayTargetHint ? <p className="mt-2 text-xs text-muted-foreground">{todayTargetHint}</p> : null}
         <BreakRule
           state={effectiveState}
           // A standby that has just begun has no minutes yet.

@@ -109,6 +109,7 @@ function renderHero(
   target: DailyTarget | undefined,
   state: LiveClockState = idle,
   now = NOW,
+  hint: string | null = null,
 ) {
   const dayTotals = computeZeiterfassungLiveTotals(
     state,
@@ -123,7 +124,7 @@ function renderHero(
       liveTotalMinutes={state.todayMinutes}
       nowMs={now.getTime()}
       todayTarget={target}
-      todayTargetHint={null}
+      todayTargetHint={hint}
       targetsStale={targetsStale}
       onRetryTargets={retry}
       totals={dayTotals}
@@ -164,6 +165,16 @@ describe('the words beside the ring', () => {
     expect(ruleOf({ breakPolicy: automatic })).toBe(
       'Ab 6 Std. Gesamtzeit werden dir automatisch 30 Min. Pause abgezogen, ab 9 Std. insgesamt 45 Min.',
     );
+  });
+
+  test('the note on the target stands below the three figures, before the break rule', () => {
+    const note = 'Kein Arbeitszeitmodell hinterlegt.';
+    const words = renderHero(false, todayTarget, { ...idle, breakPolicy: automatic }, NOW, note).replace(
+      /<[^>]*>/g,
+      '',
+    );
+    expect(words).toMatch(/Tagesziel: .*Überstunden heute.*Kein Arbeitszeitmodell hinterlegt\.Ab 6 Std\./);
+    expect(words.split(note)).toHaveLength(2);
   });
 
   // The sentence names the number the rule is compared with: the ring's time, without the day's standby.

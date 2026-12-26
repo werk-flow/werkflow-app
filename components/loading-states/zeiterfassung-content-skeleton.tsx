@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 
 import { useManualEntryCopy } from '@/components/manual-entry-copy';
 import { useOrganization } from '@/components/organization/organization-context';
+import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -45,11 +46,14 @@ function TimeHistorySkeleton({ office }: { office: boolean }) {
 
 /** The views while their data loads: the tabs the role gets, and the view the address opens. */
 export function ZeiterfassungContentSkeleton() {
-  const { activeOrg } = useOrganization();
+  const { activeOrg, switchTarget } = useOrganization();
   const tab = useSearchParams().get('tab');
   const office = activeOrg !== null && canDoOfficeWork(activeOrg.role);
-  // The office approves. Whether another person does is read with the page; a link to „Anträge“ says so.
-  const approves = office || tab === 'approvals';
+  // The office approves. Whether another person does is read with the page; until then an open approval,
+  // which counts only for a person who may decide it, says so. The address grants nothing, and during a
+  // switch the count is still the one of the organization being left.
+  const { approvalsCount } = useAttentionCounts();
+  const approves = office || (switchTarget === null && approvalsCount > 0);
   const view = timeViewOf(tab, approves);
   return (
     <TimeViews>

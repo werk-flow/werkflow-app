@@ -1,9 +1,7 @@
 import { Suspense, type ReactNode } from 'react';
 
 import { AreaNav, type AreaNavItem } from '@/components/shared/area-nav';
-import { PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { TimeAreaFrame } from '@/components/zeiterfassung/time-area-frame';
 import { getTimeAccountAccess } from '@/lib/time-accounts/actions';
 
 const NAV_LABEL = 'Arbeitszeitmanagement';
@@ -39,21 +37,14 @@ async function ZeiterfassungTabs() {
 // once (lib/conventions/layout-loading-boundary.test.ts).
 export default function ZeiterfassungLayout({ children }: { children: ReactNode }) {
   return (
-    <PageHeaderSlotProvider>
-      <PageShell pattern="list-page">
-        <PageHeader
-          pattern="list-page"
-          title="Zeiterfassung"
-          actions={<PageHeaderSlot />}
-          phoneAction={<PageHeaderSlot phone />}
-          nav={
-            <Suspense fallback={<AreaNav items={MEMBER_TABS} ariaLabel={NAV_LABEL} />}>
-              <ZeiterfassungTabs />
-            </Suspense>
-          }
-        />
-        <PageBody>{children}</PageBody>
-      </PageShell>
-    </PageHeaderSlotProvider>
+    <TimeAreaFrame
+      nav={
+        <Suspense fallback={<AreaNav items={MEMBER_TABS} ariaLabel={NAV_LABEL} />}>
+          <ZeiterfassungTabs />
+        </Suspense>
+      }
+    >
+      {children}
+    </TimeAreaFrame>
   );
 }
