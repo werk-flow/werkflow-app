@@ -270,29 +270,32 @@ begin
     'supplier_invoice_decided');
 end $$;
 
--- The sums per tax rate stay in question while only the rates change places.
+-- The sums per tax rate and of the lines stay in question while only the rates or the lines change places.
 do $$
 declare
   stated constant jsonb := pg_temp.values_of('T 1', 2, '{"supplier_id":"13281000-0000-4000-8000-000000000020",
     "taxes":[{"tax_category":"S","tax_rate_basis_points":1900,"net_cents":10000,"tax_cents":1900},
-      {"tax_category":"S","tax_rate_basis_points":700,"net_cents":5000,"tax_cents":350}]}');
+      {"tax_category":"S","tax_rate_basis_points":700,"net_cents":5000,"tax_cents":350}],
+    "lines":[{"name":"Rohr","net_cents":10000},{"name":"Bogen","net_cents":5000}]}');
   reading constant jsonb := '{"rule_check":"passed","findings":[{"kind":"amounts","code":"net_by_tax_rate"},
-    {"kind":"amounts","code":"tax_by_tax_rate"}]}';
+    {"kind":"amounts","code":"tax_by_tax_rate"},{"kind":"amounts","code":"line_total"}]}';
   invoice uuid := pg_temp.register(115, stated, reading);
 begin
   perform pg_temp.review(invoice, 1, jsonb_set(jsonb_set(stated, '{taxes,0,tax_rate_basis_points}', '700'),
-    '{taxes,1,tax_rate_basis_points}', '1900'));
-  if pg_temp.open_codes(invoice) is distinct from 'net_by_tax_rate tax_by_tax_rate' then
-    raise exception 'corrected rates must answer no sum: %', pg_temp.open_codes(invoice);
+    '{taxes,1,tax_rate_basis_points}', '1900') || jsonb_build_object('lines', jsonb_build_array(
+      stated #> '{lines,1}', stated #> '{lines,0}')));
+  if pg_temp.open_codes(invoice) is distinct from 'net_by_tax_rate tax_by_tax_rate line_total' then
+    raise exception 'corrected rates and another order of the lines must answer no sum: %', pg_temp.open_codes(invoice);
   end if;
-  perform pg_temp.review(invoice, 2, jsonb_set(stated, '{taxes,1,net_cents}', '10000'));
+  perform pg_temp.review(invoice, 2, jsonb_set(jsonb_set(stated, '{taxes,1,net_cents}', '10000'),
+    '{lines,1,net_cents}', '10000'));
   if pg_temp.open_codes(invoice) is distinct from 'tax_by_tax_rate' then
-    raise exception 'a corrected net must answer its own sum: %', pg_temp.open_codes(invoice);
+    raise exception 'a corrected net and a corrected line must each answer their own sum: %', pg_temp.open_codes(invoice);
   end if;
   invoice := pg_temp.register(116, stated || '{"invoice_number":"T 2","taxes":[]}', reading);
   perform pg_temp.review(invoice, 1, stated || '{"invoice_number":"T 2","taxes":[{"tax_category":"Z",
     "tax_rate_basis_points":0,"net_cents":0,"tax_cents":0}]}');
-  if pg_temp.open_codes(invoice) is distinct from 'net_by_tax_rate tax_by_tax_rate' then
+  if pg_temp.open_codes(invoice) is distinct from 'net_by_tax_rate tax_by_tax_rate line_total' then
     raise exception 'a tax row over nothing must answer no sum: %', pg_temp.open_codes(invoice);
   end if;
 end $$;

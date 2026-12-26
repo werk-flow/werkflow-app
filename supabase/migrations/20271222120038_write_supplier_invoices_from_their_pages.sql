@@ -5,7 +5,7 @@
 -- 2. A correction takes the supplier as a name. The organization's other unchecked invoices with the same VAT id
 --    and no supplier then get it as a proposal.
 -- 3. The last day for Skonto is saved alone, beside the values the version before had.
--- 4. The findings about sums per tax rate compare sums, so another rate answers none of them.
+-- 4. The findings about sums per tax rate and of the lines compare sums, so another rate or order answers none of them.
 -- What no screen calls yet stays in app_private. Safe for the previous release: it has no supplier invoices, and
 -- every signature and right it could call stays.
 
@@ -327,7 +327,8 @@ revoke all on function public.get_known_supplier_invoices(uuid, uuid, uuid[]) fr
 grant execute on function public.get_known_supplier_invoices(uuid, uuid, uuid[]) to service_role;
 
 -- As 20271222120035_read_supplier_invoices_for_their_pages.sql; the two findings per tax rate compare the sum of the
--- document with the sum of its tax rows, as the reader does: no row counts as zero.
+-- document with the sum of its tax rows, as the reader does: no row counts as zero. The total of the lines compares
+-- their sum and how many state none.
 create or replace function app_private.open_supplier_invoice_findings(p_organization_id uuid, p_supplier_invoice_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select coalesce(jsonb_agg(finding.value order by finding.ordinality), '[]')
@@ -359,10 +360,11 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       when finding.value ->> 'code' = 'total_missing' then given.net_cents + given.tax_cents + given.gross_cents is null
         or stated.net_cents + stated.tax_cents + stated.gross_cents is not null
       when finding.value ->> 'code' = 'line_total' then
-        array(select line.net_cents from public.supplier_invoice_lines line
-          where line.organization_id = p_organization_id and line.revision_id = given.id order by line.position)
-        = array(select line.net_cents from public.supplier_invoice_lines line
-          where line.organization_id = p_organization_id and line.revision_id = stated.id order by line.position)
+        (select array[sum(line.net_cents), count(*) filter (where line.net_cents is null)] from public.supplier_invoice_lines line
+          where line.organization_id = p_organization_id and line.revision_id = given.id)
+        is not distinct from (select array[sum(line.net_cents), count(*) filter (where line.net_cents is null)]
+          from public.supplier_invoice_lines line
+          where line.organization_id = p_organization_id and line.revision_id = stated.id)
       when finding.value ->> 'code' = 'skonto_terms' then given.skonto_until is not distinct from stated.skonto_until
       when finding.value ->> 'code' = 'several_due_dates' then given.due_date is not distinct from stated.due_date
       when finding.value ->> 'code' = 'several_delivery_dates' then (given.service_start, given.service_end)
