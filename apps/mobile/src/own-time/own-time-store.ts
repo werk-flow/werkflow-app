@@ -18,10 +18,10 @@ export type OwnTimeState = {
   /** Why the server's last answer brought nothing; null when it did, and while the first one is awaited. */
   readonly noAnswer: NoAnswer | null;
   /** What a correction names that the server took and `time` does not show yet. */
-  readonly filed: CorrectionSource;
+  readonly filed: readonly CorrectionSource[];
 };
 
-const NONE: OwnTimeState = { time: null, noAnswer: null, filed: null };
+const NONE: OwnTimeState = { time: null, noAnswer: null, filed: [] };
 
 /**
  * The own time of the signed-in person, for the screens that show it. It is asked for when such a screen
@@ -63,7 +63,7 @@ export function createOwnTime({
     if (answer.kind === 'ok' && answer.value.today !== today && current())
       answer = await readOwnTime(client.request, binding, ownTimeRange(answer.value.today));
     if (!current() || answer.kind === 'ended') return;
-    if (answer.kind === 'ok') set({ time: answer.value, noAnswer: null, filed: null });
+    if (answer.kind === 'ok') set({ time: answer.value, noAnswer: null, filed: [] });
     else set({ noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
   }
 
@@ -75,14 +75,14 @@ export function createOwnTime({
   ): Promise<CorrectionResult> {
     const binding = session.binding();
     const employeeRecordId = state.time?.employeeRecordId;
-    if (!binding || !employeeRecordId) return 'ended';
+    if (!binding || !employeeRecordId || !entry.correctionSource) return 'ended';
     const payload = correctionPayload(entry, employeeRecordId, correction);
     const result = await sendCorrection(client, binding, operationId, payload);
     if (!session.isLive(binding)) return 'ended';
     if (result === 'filed') {
       // An answer asked for before the request would not know of it.
       latest += 1;
-      set({ filed: entry.correctionSource });
+      set({ filed: [...state.filed, entry.correctionSource] });
     }
     return result;
   }

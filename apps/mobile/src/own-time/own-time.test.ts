@@ -122,6 +122,37 @@ test('time over midnight is one source: only where it really starts and ends can
   ]);
 });
 
+test('midnight while a shift still runs is neither its start nor its end', async () => {
+  const entries = [
+    entryOf('start', 'clock_in', '2026-12-22T21:00:00Z', segment),
+    entryOf('cut', 'clock_out', '2026-12-22T23:00:00Z', segment),
+    entryOf('continuation', 'clock_in', '2026-12-22T23:00:00Z', segment),
+  ];
+  expect(await correctable({ entries })).toEqual([[], ['start']]);
+});
+
+test('a closed November also rules out moving the December end of the same shift', async () => {
+  const closed = { ...segment, inClosedPeriod: true };
+  const entries = [
+    entryOf('start', 'clock_in', '2026-11-30T21:00:00Z', closed),
+    entryOf('cut', 'clock_out', '2026-11-30T23:00:00Z', closed),
+    entryOf('continuation', 'clock_in', '2026-11-30T23:00:00Z', segment),
+    entryOf('end', 'clock_out', '2026-12-01T01:00:00Z', segment),
+  ];
+  expect(await correctable({ entries })).toEqual([[], []]);
+});
+
+test('when the shift ends on break, the visible break end can move with the clock-out', async () => {
+  const pause = { ...segment, activityKind: 'break' };
+  const entries = [
+    entryOf('work', 'clock_in', '2026-12-22T07:00:00Z'),
+    entryOf('pause', 'break_start', '2026-12-22T09:00:00Z', pause),
+    entryOf('end', 'break_end', '2026-12-22T09:30:00Z', pause),
+    entryOf('out', 'clock_out', '2026-12-22T09:30:00Z', pause),
+  ];
+  expect((await correctable({ entries })).at(-1)).toEqual(['pause', 'end']);
+});
+
 test('time that begins exactly where the range does may have begun before it, so only its end can move', async () => {
   const from = (timestamp: string) => [
     entryOf('a', 'clock_in', timestamp, segment),

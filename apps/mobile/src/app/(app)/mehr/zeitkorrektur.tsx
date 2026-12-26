@@ -57,9 +57,9 @@ function CorrectionForm({ activity, edge, entry }: CorrectionTarget) {
 /** Asks the office to move one recorded time of the person: the `edge` of an activity of the last read. */
 export default function ZeitkorrekturScreen() {
   const { activity, edge } = useLocalSearchParams<{ activity: string; edge: string }>();
-  const { time } = useOwnTime();
+  const { time, filed } = useOwnTime();
   // As the person saw it when they opened the form: a newer read may name the entry anew.
-  const [target] = useState(() => time && correctionTarget(time, activity, edge));
+  const [target] = useState(() => time && correctionTarget(time, activity, edge, filed));
   return target ? <CorrectionForm {...target} /> : <Redirect href="/mehr/zeiteintraege" />;
 }
 

@@ -13,6 +13,7 @@ import {
 import { createSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
 import { entryOf, ownTimeAnswer } from './fixtures';
+import { correctionTarget, reviewOf } from './own-time';
 import { createOwnTime } from './own-time-store';
 
 beforeEach(() => void setSystemTime(new Date(ownTimeAnswer().confirmedAt)));
@@ -69,7 +70,7 @@ test('it is asked for only while a screen shows it, and a second visit shows the
   await signIn('anna');
   expect(server.asked).toBe(0);
   const leave = ownTime.show();
-  expect(ownTime.state()).toEqual({ time: null, noAnswer: null, filed: null });
+  expect(ownTime.state()).toEqual({ time: null, noAnswer: null, filed: [] });
   await settled();
   expect(ownTime.state().time?.days).toHaveLength(2);
   await checked('confirmed');
@@ -200,8 +201,8 @@ test('an app that is too old asks for nothing, keeps what it showed and says nei
 
 const OPERATION = 'e0000000-0000-4000-8000-000000000001';
 const CORRECTION = { timestamp: '2026-12-22T10:00:00.000Z', reason: 'Früher los.' };
-const verdict = (outcome: string, code: string) => ({
-  results: [{ operationId: OPERATION, outcome, code }],
+const verdict = (outcome: string, code: string, operationId = OPERATION) => ({
+  results: [{ operationId, outcome, code }],
 });
 
 test('a filed correction shows at once, and an answer asked for before it does not hide it', async () => {
@@ -210,10 +211,10 @@ test('a filed correction shows at once, and an answer asked for before it does n
   ownTime.show();
   await settled();
   const entry = ownTime.state().time?.days[1]?.intervals[0]?.end;
-  if (!entry) throw new Error('No entry.');
+  if (!entry?.correctionSource) throw new Error('No correction source.');
   server.reply = () => verdict('conflict', 'version_conflict');
   expect(await ownTime.correct(OPERATION, entry, CORRECTION)).toBe('changed');
-  expect(ownTime.state().filed).toBeNull();
+  expect(ownTime.state().filed).toEqual([]);
   const before = Promise.withResolvers<Reply>();
   server.reply = () => before.promise;
   void ownTime.reload();
@@ -221,10 +222,35 @@ test('a filed correction shows at once, and an answer asked for before it does n
   expect(await ownTime.correct(OPERATION, entry, CORRECTION)).toBe('filed');
   before.resolve(ownTimeAnswer());
   await settled();
-  expect(ownTime.state().filed).toEqual(entry.correctionSource);
+  expect(ownTime.state().filed).toEqual([entry.correctionSource]);
   server.reply = () => ownTimeAnswer();
   await ownTime.reload();
-  expect(ownTime.state().filed).toBeNull();
+  expect(ownTime.state().filed).toEqual([]);
+});
+
+test('two requests stay in review together when history could not refresh between them', async () => {
+  const { server, ownTime, signIn } = app();
+  await signIn('anna');
+  await ownTime.reload();
+  const { time } = ownTime.state();
+  const first = time?.days[1]?.intervals[0];
+  const second = time?.days[0]?.intervals[0];
+  if (!time || !first?.end || !second?.start) throw new Error('Missing activity.');
+  server.reply = () => verdict('accepted', 'accepted');
+  expect(await ownTime.correct(OPERATION, first.end, CORRECTION)).toBe('filed');
+  server.reply = () => 'offline';
+  await ownTime.reload();
+  const next = 'e0000000-0000-4000-8000-000000000002';
+  server.reply = () => verdict('accepted', 'accepted', next);
+  expect(
+    await ownTime.correct(next, second.start, { ...CORRECTION, timestamp: '2026-12-23T06:30:00Z' }),
+  ).toBe('filed');
+  const reviews = () => [first, second].map((activity) => reviewOf(activity, ownTime.state().filed));
+  expect(reviews()).toEqual(['in_review', 'in_review']);
+  expect(correctionTarget(time, first.id, 'end', ownTime.state().filed)).toBeNull();
+  server.reply = () => ownTimeAnswer();
+  await ownTime.reload();
+  expect(reviews()).toEqual([null, null]);
 });
 
 test('an answer to a correction means nothing to the next person', async () => {
@@ -242,5 +268,5 @@ test('an answer to a correction means nothing to the next person', async () => {
   late.resolve(verdict('accepted', 'accepted'));
   expect(await sent).toBe('ended');
   expect(await ownTime.correct(OPERATION, entry, CORRECTION)).toBe('ended');
-  expect(ownTime.state().filed).toBeNull();
+  expect(ownTime.state().filed).toEqual([]);
 });

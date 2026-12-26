@@ -50,10 +50,10 @@ type OwnTimeAnswer = z.infer<typeof answerSchema>;
 
 export type OwnEntry = RecordedTimeEntry &
   OwnTimeAnswer['entries'][number] & {
-    /** Whether it is where its source starts or ends, so a correction can move it: no piece of a day inside one. */
-    isSourceEdge: boolean;
+    /** An outer boundary of a source with no known closed day. */
+    movable: boolean;
   };
-export type CorrectionSource = OwnEntry['correctionSource'];
+export type CorrectionSource = NonNullable<OwnEntry['correctionSource']>;
 export type OwnActivity = RecordedInterval<OwnEntry>;
 export type OwnTimeAccount = OwnTimeAnswer['timeAccount'];
 /** A person's own days with their activities, as the web's Verlauf shows them, and their Zeitkonto. */
@@ -73,13 +73,8 @@ export const ownTimeRange = (today: string): OwnTimeRange => ({
   to: addLocalDays(today, 14),
 });
 
-/** Whether both name one source: a segment, a legacy entry, or one fact of an approved correction. */
-const isSameSource = (left: CorrectionSource, right: CorrectionSource): boolean =>
-  left !== null &&
-  right !== null &&
-  left.kind === right.kind &&
-  left.id === right.id &&
-  left.factId === right.factId;
+// A segment, a legacy entry, or one fact of an approved correction.
+const sourceKey = ({ kind, id, factId }: CorrectionSource): string => JSON.stringify([kind, id, factId]);
 
 /** The own time of the person of `binding`. */
 export async function readOwnTime(
@@ -98,14 +93,27 @@ export async function readOwnTime(
   if (userId !== binding.userId || organizationId !== binding.organizationId) return { kind: 'failed' };
   const sorted = sortTimeEntries(entries.map((recorded) => ({ ...recorded, userId })));
   const rangeStart = getLocalDayStart(new Date(`${from}T12:00:00Z`)).getTime();
+  // The server checks every fact of a source, even when only its other day is closed.
+  const bounds = new Map<string, { first: number; end: number | null; closed: boolean }>();
+  for (const { correctionSource, timestamp, entryType, inClosedPeriod } of sorted) {
+    if (!correctionSource) continue;
+    const key = sourceKey(correctionSource);
+    const previous = bounds.get(key);
+    const at = Date.parse(timestamp);
+    bounds.set(key, {
+      first: previous?.first ?? at,
+      // A new slice at midnight leaves the source open until an actual end arrives.
+      end: entryType === 'clock_out' || entryType === 'break_end' ? at : null,
+      closed: inClosedPeriod || previous?.closed === true,
+    });
+  }
   const own = sorted.map((recorded): OwnEntry => {
-    const isOfSource = (other: OwnTimeAnswer['entries'][number]) =>
-      isSameSource(other.correctionSource, recorded.correctionSource);
-    // At the start of the range the server may have cut time that began before it.
-    const isSourceEdge =
-      Date.parse(recorded.timestamp) !== rangeStart &&
-      (sorted.find(isOfSource) === recorded || sorted.findLast(isOfSource) === recorded);
-    return { ...recorded, isSourceEdge };
+    const source = recorded.correctionSource && bounds.get(sourceKey(recorded.correctionSource));
+    const at = Date.parse(recorded.timestamp);
+    // A break can share an instant with the clock-in or clock-out. The range itself may cut the start.
+    const movable =
+      !!source && !source.closed && at !== rangeStart && (at === source.first || at === source.end);
+    return { ...recorded, movable };
   });
   // What runs today is the server's to say: this phone's clock may be wrong.
   return {
@@ -129,14 +137,20 @@ const stateEntry = (activity: OwnActivity): OwnEntry =>
 
 /**
  * Whether the office checks a correction of the activity, or its closed month allows none; null when neither
- * holds. `filed` is the source of a correction that the server took after it answered with the activity.
+ * holds. `filed` holds corrections the server took after its last read.
  */
 export function reviewOf(
   activity: OwnActivity,
-  filed: CorrectionSource = null,
+  filed: readonly CorrectionSource[] = [],
 ): 'in_review' | 'month_closed' | null {
   const { pendingCorrection, inClosedPeriod, status, isManual } = stateEntry(activity);
-  if (pendingCorrection || edgesOf(activity).some((edge) => isSameSource(edge.correctionSource, filed)))
+  if (
+    pendingCorrection ||
+    edgesOf(activity).some(
+      ({ correctionSource }) =>
+        correctionSource && filed.some((source) => sourceKey(source) === sourceKey(correctionSource)),
+    )
+  )
     return 'in_review';
   const counts = status === 'approved' || (status === 'pending' && isManual);
   return inClosedPeriod && counts ? 'month_closed' : null;
@@ -147,13 +161,7 @@ export function correctableEdges(activity: OwnActivity, { employeeRecordId }: Ow
   const edges = edgesOf(activity);
   if (!employeeRecordId || stateEntry(activity).status !== 'approved') return [];
   if (edges.some((edge) => edge.pendingCorrection)) return [];
-  return edges.filter(
-    (edge) =>
-      edge.status === 'approved' &&
-      !edge.inClosedPeriod &&
-      edge.correctionSource !== null &&
-      edge.isSourceEdge,
-  );
+  return edges.filter((edge) => edge.status === 'approved' && edge.movable);
 }
 
 /** What a correction moves: `entry`, an edge of `activity`. */
@@ -163,9 +171,11 @@ export function correctionTarget(
   time: OwnTimeView,
   activityId: string,
   edge: string,
+  filed: readonly CorrectionSource[] = [],
 ): CorrectionTarget | null {
   const activity = time.days.flatMap(({ intervals }) => intervals).find(({ id }) => id === activityId);
   if (!activity || (edge !== 'start' && edge !== 'end')) return null;
+  if (reviewOf(activity, filed) === 'in_review') return null;
   const entry = correctableEdges(activity, time).find((correctable) => correctable === activity[edge]);
   return entry ? { activity, edge, entry } : null;
 }
