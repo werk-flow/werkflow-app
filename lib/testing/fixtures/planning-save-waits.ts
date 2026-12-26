@@ -170,6 +170,7 @@ const visits = (): Record<string, Row[]> => ({
   planning_series: [
     {
       id: series,
+      lineage_id: series,
       ...inA,
       entry_kind: 'job_visit',
       internal_type: null,
@@ -593,6 +594,7 @@ await refused(
   withChanged('planning_occurrences', { is_exception: true }, (row) => row.series_id === series),
 );
 await refused('an unreadable extension crew', extend, 'load_failed', failing('planning_occurrences'));
+await refused('an unreadable series count', extend, 'load_failed', failing('planning_occurrences#2'));
 await refused('a series for a stranger', () => reschedule(strangers), 'member_not_found');
 await refused(
   'a new visit with an unreadable team',
