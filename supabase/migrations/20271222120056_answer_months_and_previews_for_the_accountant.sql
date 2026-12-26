@@ -5,7 +5,8 @@
 --    accounting_export_lines, so they are the same before and after closing.
 -- 2. The rule of the lines stays as it is. It gets another name, and accounting_export_lines adds two findings to it, so
 --    a preview and a close both see them: a country outside ISO 3166-1, and a number outside the range of its side.
--- 3. A close names the number of documents and the sum. It compares them under the lock that every close takes.
+-- 3. A close names the fingerprint of the preview its page showed, and compares it under the lock that every close and
+--    every change of the accounts takes. A changed account moves neither the number of documents nor the sum.
 -- 4. Each reader works in one stable function, whose queries all see the same moment.
 -- 5. The functions stay in app_private until a screen calls them, and those a page will call recheck the actor.
 -- Safe for the previous release: it has no accounting export, and no code since calls a dropped or renamed function.
@@ -76,7 +77,7 @@ revoke all on function app_private.accounting_export_totals(text[], app_private.
   from public, anon, authenticated;
 grant execute on function app_private.accounting_export_totals(text[], app_private.accounting_export_line[]) to service_role;
 
--- The number of documents and the sum over every kind: what the list shows and what a close names.
+-- The number of documents and the sum over every kind, for the list and the preview.
 create function app_private.accounting_export_sum(p_totals jsonb, out document_count integer, out sum_cents bigint)
 language sql immutable security invoker set search_path = '' as $$
   select sum((total.value ->> 'documents')::integer)::integer, sum((total.value ->> 'open_change_cents')::bigint)::bigint
@@ -84,6 +85,19 @@ language sql immutable security invoker set search_path = '' as $$
 $$;
 revoke all on function app_private.accounting_export_sum(jsonb) from public, anon, authenticated;
 grant execute on function app_private.accounting_export_sum(jsonb) to service_role;
+
+-- One value for all that a batch would hold: the plan with the version of its mapping, and every line with its accounts
+-- and its partner's name and address.
+create function app_private.accounting_export_fingerprint(
+  p_plan public.accounting_exports, p_lines app_private.accounting_export_line[]
+)
+returns text language sql stable security invoker set search_path = '' as $$
+  select encode(extensions.digest(jsonb_build_array(p_plan, p_lines)::text, 'sha256'), 'hex');
+$$;
+revoke all on function app_private.accounting_export_fingerprint(public.accounting_exports, app_private.accounting_export_line[])
+  from public, anon, authenticated;
+grant execute on function app_private.accounting_export_fingerprint(public.accounting_exports, app_private.accounting_export_line[])
+  to service_role;
 
 -- The customers and suppliers of a batch, one per account number as its newest document names it. Moved here from
 -- write_accounting_export.
@@ -317,7 +331,8 @@ declare
     select line from unnest(v_lines) line where line.document_date is null or line.document_date >= p_plan.period_from));
 begin
   return jsonb_build_object('period_from', p_plan.period_from, 'period_to', p_plan.period_to,
-      'covered_kinds', p_plan.covered_kinds, 'replaces_export_id', p_plan.replaces_export_id, 'totals', v_totals)
+      'covered_kinds', p_plan.covered_kinds, 'replaces_export_id', p_plan.replaces_export_id, 'totals', v_totals,
+      'fingerprint', app_private.accounting_export_fingerprint(p_plan, v_lines))
     || (select to_jsonb(given) from app_private.accounting_export_sum(v_totals) given)
     || app_private.accounting_export_review(p_plan, v_lines)
     || jsonb_build_object('changes', case when p_plan.replaces_export_id is not null
@@ -329,8 +344,8 @@ grant execute on function app_private.accounting_export_preview(public.accountin
 -- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that release has no accounting export, and only SQL tests called this function
 drop function app_private.preview_accounting_export(uuid, uuid, date, date, uuid, jsonb);
 
--- What a batch would hold: its totals as get_accounting_export answers them, document_count and sum_cents as
--- close_accounting_export takes them, its documents and the findings that stop it. Without a finding and with a document
+-- What a batch would hold: its totals as get_accounting_export answers them, the fingerprint that
+-- close_accounting_export takes, its documents and the findings that stop it. Without a finding and with a document
 -- it closes. For a replacement, changes says what differs from the batch it replaces; else it is null.
 -- Refusals: not_authorized and those of plan_accounting_export.
 create function app_private.preview_accounting_export(
@@ -347,24 +362,22 @@ revoke all on function app_private.preview_accounting_export(uuid, uuid, date, d
   from public, anon, authenticated;
 grant execute on function app_private.preview_accounting_export(uuid, uuid, date, date, uuid, jsonb) to service_role;
 
--- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that release has no accounting export, and a close without the shown count and sum must not stay
+-- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that release has no accounting export, and a close without the shown fingerprint must not stay
 drop function app_private.close_accounting_export(uuid, uuid, uuid, date, date, uuid, jsonb);
 -- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that release has no accounting export, and only the close dropped above called this function
 drop function app_private.write_accounting_export(uuid, uuid, uuid, date, date, uuid, jsonb);
 
 -- As 20271222120021_keep_accounting_exports.sql, but for two places: the check that raises accounting_export_changed,
--- with its parameters p_document_count and p_sum_cents, and the partners, which accounting_export_line_partners names.
+-- with its parameter p_shown_fingerprint, and the partners, which accounting_export_line_partners names.
 -- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that release has no accounting export, so nothing calls the signature dropped above
 create function app_private.write_accounting_export(
   p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_period_from date, p_period_to date,
-  p_document_count integer, p_sum_cents bigint, p_replaces_export_id uuid, p_tax_splits jsonb
+  p_shown_fingerprint text, p_replaces_export_id uuid, p_tax_splits jsonb
 )
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   v_plan public.accounting_exports;
   v_lines app_private.accounting_export_line[];
-  v_document_count integer;
-  v_sum_cents bigint;
   v_id uuid;
 begin
   perform app_private.lock_accounting(p_organization_id, p_actor_id);
@@ -374,9 +387,7 @@ begin
   if exists (select 1 from unnest(v_lines) line where line.problems is distinct from '{}') then
     raise exception 'accounting_export_blocked';
   end if;
-  select given.document_count, given.sum_cents into v_document_count, v_sum_cents
-  from app_private.accounting_export_sum(app_private.accounting_export_totals(v_plan.covered_kinds, v_lines)) given;
-  if v_document_count is distinct from p_document_count or v_sum_cents is distinct from p_sum_cents then
+  if app_private.accounting_export_fingerprint(v_plan, v_lines) is distinct from p_shown_fingerprint then
     raise exception 'accounting_export_changed';
   end if;
   -- DATEV takes no more in one file; the office closes shorter periods then.
@@ -413,20 +424,20 @@ begin
   return v_id;
 exception when data_exception then raise exception 'invalid_input';
 end $$;
-revoke all on function app_private.write_accounting_export(uuid, uuid, uuid, date, date, integer, bigint, uuid, jsonb)
+revoke all on function app_private.write_accounting_export(uuid, uuid, uuid, date, date, text, uuid, jsonb)
   from public, anon, authenticated;
-grant execute on function app_private.write_accounting_export(uuid, uuid, uuid, date, date, integer, bigint, uuid, jsonb)
+grant execute on function app_private.write_accounting_export(uuid, uuid, uuid, date, date, text, uuid, jsonb)
   to service_role;
 
--- Closes a period into a batch, or replaces a rejected one, and answers its id. p_document_count and p_sum_cents are
--- those of the preview that the page showed. preview_accounting_export names the causes behind
+-- Closes a period into a batch, or replaces a rejected one, and answers its id. p_shown_fingerprint is
+-- that of the preview that the page showed. preview_accounting_export names the causes behind
 -- accounting_export_blocked. Refusals: not_authorized, attempt_changed, accounting_export_blocked,
 -- accounting_export_changed, accounting_export_empty, accounting_export_too_large, invalid_input and those of
 -- plan_accounting_export.
 -- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that release has no accounting export, so nothing calls the signature dropped above
 create function app_private.close_accounting_export(
   p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_period_from date, p_period_to date,
-  p_document_count integer, p_sum_cents bigint, p_replaces_export_id uuid default null, p_tax_splits jsonb default '[]'
+  p_shown_fingerprint text, p_replaces_export_id uuid default null, p_tax_splits jsonb default '[]'
 )
 returns uuid language plpgsql security invoker set search_path = '' as $$
 declare
@@ -435,18 +446,18 @@ declare
 begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   v_first := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'close_accounting_export',
-    jsonb_build_array(p_period_from, p_period_to, p_document_count, p_sum_cents, p_replaces_export_id, p_tax_splits));
+    jsonb_build_array(p_period_from, p_period_to, p_shown_fingerprint, p_replaces_export_id, p_tax_splits));
   if not v_first then
     select e.id into strict v_id from public.accounting_exports e
     where e.organization_id = p_organization_id and e.attempt_key = p_attempt_key;
     return v_id;
   end if;
   return app_private.write_accounting_export(p_actor_id, p_organization_id, p_attempt_key, p_period_from, p_period_to,
-    p_document_count, p_sum_cents, p_replaces_export_id, p_tax_splits);
+    p_shown_fingerprint, p_replaces_export_id, p_tax_splits);
 end $$;
-revoke all on function app_private.close_accounting_export(uuid, uuid, uuid, date, date, integer, bigint, uuid, jsonb)
+revoke all on function app_private.close_accounting_export(uuid, uuid, uuid, date, date, text, uuid, jsonb)
   from public, anon, authenticated;
-grant execute on function app_private.close_accounting_export(uuid, uuid, uuid, date, date, integer, bigint, uuid, jsonb)
+grant execute on function app_private.close_accounting_export(uuid, uuid, uuid, date, date, text, uuid, jsonb)
   to service_role;
 
 -- As 20271222120021_keep_accounting_exports.sql, but for two places: accounting_export_totals gives the totals, and each

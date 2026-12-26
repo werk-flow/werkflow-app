@@ -100,10 +100,13 @@ create function pg_temp.causes(month date, replaces uuid default null, org integ
       from jsonb_array_elements(finding -> 'documents') with ordinality stated (document, place))) order by place), '[]')
   from jsonb_array_elements(pg_temp.preview(month, replaces, org) -> 'findings') with ordinality given (finding, place);
 $$;
-create function pg_temp.close(month date, documents integer, cents bigint, replaces uuid default null,
-  key uuid default gen_random_uuid(), org integer default 10) returns uuid language sql as $$
+create function pg_temp.close(month date, shown text, replaces uuid default null, key uuid default gen_random_uuid(),
+  org integer default 10) returns uuid language sql as $$
   select app_private.close_accounting_export(pg_temp.id(1), pg_temp.id(org), key, month,
-    (month + interval '1 month - 1 day')::date, documents, cents, replaces);
+    (month + interval '1 month - 1 day')::date, shown, replaces);
+$$;
+create function pg_temp.fingerprint(month date, replaces uuid default null, org integer default 10) returns text language sql as $$
+  select pg_temp.preview(month, replaces, org) ->> 'fingerprint';
 $$;
 create function pg_temp.batch(batch uuid, org integer default 10) returns jsonb language sql as $$
   select public.get_accounting_export(pg_temp.id(1), pg_temp.id(org), batch);
@@ -161,7 +164,8 @@ begin
     "city":"Berlin","country_code":"DE"}');
   perform pg_temp.partner(22, 1, '{"account_number":"70005","name":"WBG Neuhausen"}');
   perform pg_temp.expect('a customer on a supplier''s number', pg_temp.causes(january), jsonb_build_array(supplier_side));
-  perform pg_temp.refused('closing it', $q$select pg_temp.close('2026-01-01', 5, 46400)$q$, 'accounting_export_blocked');
+  perform pg_temp.refused('closing it', $q$select pg_temp.close('2026-01-01', pg_temp.fingerprint('2026-01-01'))$q$,
+    'accounting_export_blocked');
   perform pg_temp.partner(22, 2, '{"account_number":"1000500","name":"WBG Neuhausen"}');
   perform pg_temp.expect('a wrong length has its own reason', pg_temp.causes(january), jsonb_build_array(supplier_side
     - array['first_number', 'last_number'] || '{"reason":"partner_account_not_allowed","required_length":5}'));
@@ -176,7 +180,8 @@ do $$
 begin
   perform pg_temp.expect('a wrong country stored earlier', pg_temp.causes('2026-01-01'), '[{"reason":"partner_address_not_allowed",
     "fields":[{"field":"country_code","value":"AB"}],"partners":["Bäckerei Möhring"],"documents":["RE-104"]}]');
-  perform pg_temp.refused('closing it', $q$select pg_temp.close('2026-01-01', 5, 46400)$q$, 'accounting_export_blocked');
+  perform pg_temp.refused('closing it', $q$select pg_temp.close('2026-01-01', pg_temp.fingerprint('2026-01-01'))$q$,
+    'accounting_export_blocked');
   perform pg_temp.partner(21, 2, '{"account_number":"10002","street":"Marktplatz 3","address_addition":"","postal_code":"10117",
     "city":"Berlin","country_code":"DE"}');
 end $$;
@@ -186,6 +191,7 @@ do $$
 declare
   key constant uuid := gen_random_uuid();
   shown constant jsonb := pg_temp.preview('2026-01-01');
+  changed record;
   batch uuid;
   closed jsonb;
 begin
@@ -200,13 +206,22 @@ begin
         "tax_key":null,"side":"debit","amount_cents":10700,"problems":[]},
       {"purpose":"revenue","tax_category":"S","tax_rate_basis_points":1900,"contra_account_number":"8400","tax_key":null,
         "side":"debit","amount_cents":11900,"problems":[]}]'::jsonb));
-  perform pg_temp.refused('another count', $q$select pg_temp.close('2026-01-01', 4, 46400)$q$, 'accounting_export_changed');
-  perform pg_temp.refused('another sum', $q$select pg_temp.close('2026-01-01', 5, 46401)$q$, 'accounting_export_changed');
-  perform pg_temp.refused('no count and sum', $q$select pg_temp.close('2026-01-01', null, null)$q$, 'accounting_export_changed');
+  perform pg_temp.expect('an unchanged month keeps its fingerprint', to_jsonb(pg_temp.fingerprint('2026-01-01')),
+    shown -> 'fingerprint');
+  perform pg_temp.refused('no fingerprint', $q$select pg_temp.close('2026-01-01', null)$q$, 'accounting_export_changed');
+  -- None of these moves the number of documents or the sum. Each refusal takes its change back.
+  for changed in select * from (values
+      ('another customer number', $q$pg_temp.partner(20, 1, '{"account_number":"10009"}')$q$),
+      ('another customer name', $q$pg_temp.partner(22, 4, '{"account_number":"10003","name":"WBG Neuhausen eG"}')$q$),
+      ('another account', $q$pg_temp.map(3, '{}', '1719')$q$),
+      ('another setting of the file', $q$pg_temp.map(3, '{"adviser_number":1002}', '1718')$q$)) given (label, statement) loop
+    perform pg_temp.refused(changed.label, format('select %s, pg_temp.close(%L, %L)', changed.statement, '2026-01-01',
+      shown ->> 'fingerprint'), 'accounting_export_changed');
+  end loop;
   if exists (select 1 from public.accounting_exports where organization_id = pg_temp.id(10)) then
     raise exception 'a refused close left a batch';
   end if;
-  batch := pg_temp.close('2026-01-01', (shown ->> 'document_count')::integer, (shown ->> 'sum_cents')::bigint, key => key);
+  batch := pg_temp.close('2026-01-01', shown ->> 'fingerprint', key => key);
   closed := pg_temp.batch(batch);
   perform pg_temp.expect('the totals after closing', closed -> 'totals', shown -> 'totals');
   perform pg_temp.expect('the bookings after closing', (
@@ -217,11 +232,12 @@ begin
     from jsonb_array_elements(shown -> 'documents') with ordinality given (document, place)
     cross join jsonb_array_elements(document -> 'bookings') with ordinality stated (booking, place)));
   perform pg_temp.expect('who closed it', closed #> '{events,0,actor_name}', '"Erika Musterfrau"');
-  perform pg_temp.expect('a repeated close answers the first batch', to_jsonb(pg_temp.close('2026-01-01', 5, 46400, key => key)),
-    to_jsonb(batch));
-  perform pg_temp.refused('the key with another sum', format($q$select pg_temp.close('2026-01-01', 5, 1, key => %L)$q$, key),
+  perform pg_temp.expect('a repeated close answers the first batch', to_jsonb(pg_temp.close('2026-01-01',
+    shown ->> 'fingerprint', key => key)), to_jsonb(batch));
+  perform pg_temp.refused('the key with another fingerprint', format($q$select pg_temp.close('2026-01-01', '', key => %L)$q$, key),
     'attempt_changed');
-  perform pg_temp.refused('the month again', $q$select pg_temp.close('2026-01-01', 0, 0)$q$, 'accounting_export_empty');
+  perform pg_temp.refused('the month again', $q$select pg_temp.close('2026-01-01', pg_temp.fingerprint('2026-01-01'))$q$,
+    'accounting_export_empty');
   perform pg_temp.expect('nothing is left to close', pg_temp.preview('2026-01-01') -> 'document_count', '0');
   perform pg_temp.expect('January is closed and no longer stops February', pg_temp.short(pg_temp.months()),
     '[["2026-02-01","open",2,23800,1,null,null],["2026-01-01","draft",5,46400,null,1,null]]');
@@ -279,9 +295,9 @@ declare
 begin
   perform pg_temp.expect('a Storno that came later', (select document #> '{bookings,0,before}'
     from jsonb_array_elements(shown #> '{changes,documents}') document where document ->> 'document_number' = 'RE-112'), 'null');
-  perform pg_temp.refused('a correction with the old sum', format($q$select pg_temp.close('2026-01-01', 5, 46400, %L)$q$, first),
-    'accounting_export_changed');
-  second := pg_temp.close('2026-01-01', 6, 34500, first);
+  perform pg_temp.refused('a correction with the fingerprint of the open month', format(
+    $q$select pg_temp.close('2026-01-01', pg_temp.fingerprint('2026-01-01'), %L)$q$, first), 'accounting_export_changed');
+  second := pg_temp.close('2026-01-01', shown ->> 'fingerprint', first);
   perform pg_temp.expect('the totals of the correction', pg_temp.batch(second) -> 'totals', shown -> 'totals');
   perform pg_temp.expect('the correction and what it replaced', pg_temp.short(pg_temp.months()),
     '[["2026-02-01","open",2,23800,2,null,null],["2026-01-01","open",1,11900,0,null,null],["2026-01-01","draft",6,34500,null,2,1],
@@ -320,9 +336,10 @@ begin
   perform pg_temp.expect('a supplier on a customer''s number', pg_temp.causes('2026-02-01', org => 12),
     '[{"reason":"partner_account_outside_range","first_number":"70000","last_number":"99999","partners":["Rohrhandel Muster"],
       "documents":["R-1"]}]');
-  perform pg_temp.refused('closing it', $q$select pg_temp.close('2026-02-01', 1, 11900, org => 12)$q$, 'accounting_export_blocked');
+  perform pg_temp.refused('closing it', $q$select pg_temp.close('2026-02-01', pg_temp.fingerprint('2026-02-01', org => 12),
+    org => 12)$q$, 'accounting_export_blocked');
   execute format(give, pg_temp.id(1), pg_temp.id(12), pg_temp.id(30), 1, '{"account_number":"70050","holder_kind":"company"}');
-  perform pg_temp.close('2026-02-01', 1, 11900, org => 12);
+  perform pg_temp.close('2026-02-01', pg_temp.fingerprint('2026-02-01', org => 12), org => 12);
   perform pg_temp.expect('on its own side it closes', pg_temp.short(pg_temp.months(org => 12)),
     '[["2026-02-01","draft",1,11900,null,1,null]]');
 end $$;
@@ -335,7 +352,7 @@ declare
 begin
   foreach actor in array array[3, 4] loop
     foreach call in array array['list_accounting_months(%L, %L)', 'preview_accounting_export(%L, %L, ''2026-01-01'', ''2026-01-31'')',
-      'close_accounting_export(%L, %L, gen_random_uuid(), ''2026-01-01'', ''2026-01-31'', 1, 11900)'] loop
+      'close_accounting_export(%L, %L, gen_random_uuid(), ''2026-01-01'', ''2026-01-31'', '''')'] loop
       perform pg_temp.refused(format('%s by actor %s', call, actor), format('select app_private.' || call, pg_temp.id(actor),
         pg_temp.id(10)), 'not_authorized');
     end loop;
@@ -348,7 +365,7 @@ begin
       where organization_id = pg_temp.id(10) and number = 2)), 'accounting_export_not_found');
   if exists (select 1 from pg_proc cross join unnest(array['anon', 'authenticated']) client
       where pronamespace = 'app_private'::regnamespace and proname in ('list_accounting_months', 'accounting_months',
-        'accounting_export_preview', 'datev_text_fault', 'datev_address_faults')
+        'accounting_export_preview', 'accounting_export_fingerprint', 'datev_text_fault', 'datev_address_faults')
         and has_function_privilege(client, oid, 'EXECUTE')) then
     raise exception 'a browser role reaches the months';
   end if;

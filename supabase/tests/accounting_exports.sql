@@ -99,12 +99,12 @@ $$;
 create function pg_temp.month_end() returns date language sql as $$
   select (pg_temp.month_start() + interval '1 month - 1 day')::date
 $$;
--- Closes with the count and sum that the preview shows.
+-- Closes what the preview shows.
 create function pg_temp.close(replaces uuid default null, splits jsonb default '[]',
   day_from date default pg_temp.month_start(), day_to date default pg_temp.month_end()) returns uuid language sql as $$
   select app_private.close_accounting_export('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', gen_random_uuid(), day_from, day_to,
-    (shown ->> 'document_count')::integer, (shown ->> 'sum_cents')::bigint, replaces, splits)
+    shown ->> 'fingerprint', replaces, splits)
   from app_private.preview_accounting_export('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', day_from, day_to, replaces, splits) shown;
 $$;
@@ -340,9 +340,9 @@ begin
 
   shown := app_private.preview_accounting_export(office, org, pg_temp.month_start(), pg_temp.month_end(), null, splits);
   batch := app_private.close_accounting_export(office, org, key, pg_temp.month_start(), pg_temp.month_end(),
-    (shown ->> 'document_count')::integer, (shown ->> 'sum_cents')::bigint, null, splits);
+    shown ->> 'fingerprint', null, splits);
   if app_private.close_accounting_export(office, org, key, pg_temp.month_start(), pg_temp.month_end(),
-    (shown ->> 'document_count')::integer, (shown ->> 'sum_cents')::bigint, null, splits) is distinct from batch then
+    shown ->> 'fingerprint', null, splits) is distinct from batch then
     raise exception 'a retried close must answer the first batch';
   end if;
   perform pg_temp.expect('the totals of all four kinds before and after', pg_temp.batch(batch) ->> 'totals', shown ->> 'totals');
@@ -701,8 +701,8 @@ begin
     $q$select app_private.write_accounting_mapping(%1$L, %2$L, 5, '{}', '[]')$q$,
     $q$select app_private.save_accounting_partner_account(%1$L, %2$L, null, null, 0, gen_random_uuid(), '{}')$q$,
     $q$select app_private.preview_accounting_export(%1$L, %2$L, '2026-01-01', '2026-01-31')$q$,
-    $q$select app_private.close_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', 0, 0)$q$,
-    $q$select app_private.write_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', 0, 0,
+    $q$select app_private.close_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '')$q$,
+    $q$select app_private.write_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '',
       null, null)$q$,
     $q$select app_private.record_accounting_export_state(%1$L, %2$L, %3$L, gen_random_uuid(), 'handed_over')$q$,
     $q$select app_private.write_accounting_export_state(%1$L, %2$L, %3$L, 'handed_over', null)$q$,
@@ -813,7 +813,7 @@ declare
 begin
   batch := app_private.close_accounting_export('10670000-0000-4000-8000-000000000001',
     '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-01-01', '2037-01-31',
-    (shown ->> 'document_count')::integer, (shown ->> 'sum_cents')::bigint, replaces);
+    shown ->> 'fingerprint', replaces);
   if (select count(*) from public.accounting_export_items where export_id = batch) is distinct from bookings::bigint then
     raise exception 'the batch must hold % bookings', bookings;
   end if;
@@ -876,7 +876,7 @@ begin
     '54 credit {amounts_do_not_add_up}, 179 debit {amounts_do_not_add_up}');
   perform pg_temp.refused('a batch with it', $q$select app_private.close_accounting_export(
     '10670000-0000-4000-8000-000000000001', '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-02-01',
-    '2037-02-28', 1, 125)$q$, 'accounting_export_blocked');
+    '2037-02-28', '')$q$, 'accounting_export_blocked');
 end $$;
 set local session_replication_role = origin;
 

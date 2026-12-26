@@ -56,8 +56,9 @@ $setup$);
 do $$
 declare
   second_pid integer;
-  close_period constant text := $close$select app_private.close_accounting_export(%L, '10671000-0000-4000-8000-000000000010',
-    gen_random_uuid(), i.issue_date, i.issue_date, 1, 11900) from public.invoices i
+  close_period constant text := $close$select app_private.close_accounting_export(%1$L, '10671000-0000-4000-8000-000000000010',
+    gen_random_uuid(), i.issue_date, i.issue_date, app_private.preview_accounting_export(%1$L,
+    '10671000-0000-4000-8000-000000000010', i.issue_date, i.issue_date) ->> 'fingerprint') from public.invoices i
     where i.id = '10671000-0000-4000-8000-000000000101'$close$;
 begin
   perform dblink_exec('export_first', 'begin');
@@ -101,7 +102,9 @@ begin
     '10671000-0000-4000-8000-000000000001')::text$lock$) as locked(done text);
   perform dblink_send_query('export_second', $close$select app_private.close_accounting_export(
     '10671000-0000-4000-8000-000000000002', '10671000-0000-4000-8000-000000000010', gen_random_uuid(), i.issue_date,
-    i.issue_date, 1, 11900) from public.invoices i where i.id = '10671000-0000-4000-8000-000000000102'$close$);
+    i.issue_date, app_private.preview_accounting_export('10671000-0000-4000-8000-000000000002',
+    '10671000-0000-4000-8000-000000000010', i.issue_date, i.issue_date) ->> 'fingerprint') from public.invoices i
+    where i.id = '10671000-0000-4000-8000-000000000102'$close$);
   while cardinality(pg_blocking_pids(second_pid)) = 0 loop
     if dblink_is_busy('export_second') = 0 then
       raise exception 'the close never waited for the accounting lock';
