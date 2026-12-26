@@ -30,6 +30,21 @@ for (const width of [375, 1280]) {
       .poll(() => page.evaluate(() => window.listNavigationContract.requests.at(-1)))
       .toContain('status=disputed');
   });
+  test('deadline warnings only appear on unchecked and disputed invoices at ' + width, async ({ page }) => {
+    await open(page, width);
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?status=all'));
+    const results = page.getByRole('main').locator('[data-pattern-region="results"]');
+    const rows = width === 375 ? results.locator('[data-slot="list-row"]') : results.getByRole('row');
+    const overdue = rows.filter({ hasText: '24.12.2026' });
+    await expect(overdue).toHaveCount(4);
+    await expect(overdue.filter({ hasText: 'Überfällig' })).toContainText(['Zu prüfen', 'Strittig']);
+    await expect(overdue.filter({ hasText: 'Überfällig' })).toHaveCount(2);
+    await expect(rows.filter({ hasText: '16.01.2027' })).toHaveCount(2);
+    await expect(rows.filter({ hasText: 'Skontofrist fehlt' })).toHaveCount(0);
+    await expect(rows.filter({ hasText: 'A-1' })).toContainText('30.12.2026');
+    await expect(rows.filter({ hasText: 'R-1' })).toContainText('15.01.2027');
+    await expect(rows.filter({ hasText: 'R-1' })).not.toContainText(/Skonto|30.12.2026/);
+  });
   test('no invoices, all checked, disputed, failed and no match at ' + width, async ({ page }) => {
     await open(page, width);
     await show(page, 'empty', 'Erste Rechnung hochladen');

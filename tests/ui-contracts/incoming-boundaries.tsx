@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { IncomingContent } from '@/components/rechnungen/incoming-content';
 import { IncomingPageSkeleton } from '@/components/rechnungen/incoming-page-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
-import { incomingQuery } from '@/lib/incoming-invoices/list';
+import { incomingQuery, incomingStates } from '@/lib/incoming-invoices/list';
 import type { IncomingPage } from '@/lib/incoming-invoices/page-read';
 import { ContractPathname } from './service-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
@@ -45,6 +45,16 @@ const rows = [
   invoice('Gerüstbau Kiefer', 'G-241', '2027-01-10', { duplicates: [{ invoice_number: 'G-240' }] }),
   invoice('Klimabau Süd', 'GS-263', null, { kind: 'credit_note', gross_cents: 21420 }),
 ];
+const discount = { deadline: '2026-12-30', skonto_until: '2026-12-30' };
+const all = [
+  ...incomingStates.map((state) =>
+    invoice('Handel Nord', state, '2026-12-24', { state, skonto_missing: state === 'to_check' }),
+  ),
+  invoice('Handel Süd', 'A-1', '2027-01-15', { state: 'approved', ...discount }),
+  invoice('Handel Süd', 'R-1', '2027-01-15', { state: 'rejected', ...discount }),
+  invoice('Handel Süd', 'A-2', '2027-01-16', { state: 'approved', skonto_missing: true }),
+  invoice('Handel Süd', 'R-2', '2027-01-16', { state: 'rejected', skonto_missing: true }),
+];
 declare global {
   interface Window {
     incomingMode: 'filled' | 'empty' | 'done' | 'disputed' | 'failed' | 'loading';
@@ -59,7 +69,7 @@ export function IncomingFixture() {
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, read);
   }, []);
   const mode = window.incomingMode ?? 'filled';
-  const shown = mode === 'filled' && !query.search ? rows : [];
+  const shown = mode !== 'filled' || query.search ? [] : query.status === 'all' ? all : rows;
   const page = {
     today: '2026-12-26',
     total: shown.length,

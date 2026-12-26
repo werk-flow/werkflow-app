@@ -27,14 +27,16 @@ export function DisputedInvoicesAction({ count, show }: { count: number; show: (
 
 function deadline(row: Invoice, today: string) {
   const due = row.due_date && formatGermanDate(row.due_date);
-  const overdue = row.due_date && row.due_date < today;
-  const skonto = !overdue && row.skonto_until && row.skonto_until >= today;
-  const date = overdue ? due : row.deadline && formatGermanDate(row.deadline);
+  const needsReview = row.state === 'to_check' || row.state === 'disputed';
+  const overdue = needsReview && row.due_date && row.due_date < today;
+  const skontoUntil = row.state === 'rejected' ? null : row.skonto_until;
+  const skonto = !overdue && skontoUntil && skontoUntil >= today;
+  const date = overdue || row.state === 'rejected' ? due : row.deadline && formatGermanDate(row.deadline);
   const warning = overdue ? (
     <Marker name="overdue" secondary>
       Überfällig
     </Marker>
-  ) : row.skonto_missing ? (
+  ) : needsReview && row.skonto_missing ? (
     <Marker name="review" secondary>
       Skontofrist fehlt
     </Marker>
@@ -43,7 +45,7 @@ function deadline(row: Invoice, today: string) {
     ? due
       ? 'Skontofrist, fällig ' + due
       : 'Skontofrist'
-    : row.skonto_until
+    : skontoUntil
       ? 'fällig, Skontofrist vorbei'
       : 'fällig';
   return {
