@@ -84,9 +84,9 @@ begin
   end if;
 
   -- The app ends what Stripe bills before it asks for the deletion. A payment
-  -- recorded since then refuses it, and the retry ends that one too. Without
-  -- waiting: whoever holds the row may itself wait for this login.
-  perform 1 from public.werkflow_subscriptions where reserved_by = new.id for update nowait;
+  -- recorded since then refuses it, and the retry ends that one too. Whoever
+  -- needs both rows locks the login first, so this wait ends.
+  perform 1 from public.werkflow_subscriptions where reserved_by = new.id for update;
   if exists (
     select 1 from public.werkflow_subscriptions
     where reserved_by = new.id and linked_at is null and runs_subscription
@@ -228,6 +228,39 @@ create trigger werkflow_subscriptions_refuse_deleted_login
   for each row
   when (new.reserved_by is not null)
   execute function app_private.refuse_reservation_of_deleted_login();
+
+-- As 20261218100003, with one change: it locks the login before the
+-- reservation, as the deletion does. Its membership asks for the login anyway,
+-- and in the other order the two could wait for each other.
+create or replace function public.create_organization_from_subscription(
+  p_admin_id uuid,
+  p_name text,
+  p_unique_code text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare
+  v_row public.werkflow_subscriptions;
+begin
+  perform app_private.lock_login_is_deleted(p_admin_id);
+  select * into v_row from public.werkflow_subscriptions subscription
+  where subscription.reserved_by = p_admin_id
+    and subscription.linked_at is null
+  for update;
+  if not found or not v_row.holds_subscription then
+    raise exception 'subscription_required';
+  end if;
+
+  perform public.create_organization_with_id(v_row.organization_id, p_admin_id, p_name, p_unique_code);
+  update public.werkflow_subscriptions subscription
+  set linked_at = now(), updated_at = now()
+  where subscription.organization_id = v_row.organization_id;
+  return v_row.organization_id;
+end;
+$$;
 
 -- What a soft deletion leaves for afterwards: the pictures, which only
 -- Storage's own API removes, and the emptied login with its name once no
