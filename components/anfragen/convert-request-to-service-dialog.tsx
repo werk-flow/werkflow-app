@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
 import { createServiceCase } from '@/lib/service-cases/actions';
 import { useAttemptKey } from './use-attempt-key';
 
@@ -47,7 +47,7 @@ export function ConvertRequestToServiceDialog({
       setError(
         result
           ? describeFailure(result.error, CONVERT_TO_SERVICE_ERROR_MESSAGES, NOT_CONVERTED)
-          : NOT_CONVERTED,
+          : ANSWER_LOST,
       );
       return;
     }

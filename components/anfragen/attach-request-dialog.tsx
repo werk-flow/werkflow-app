@@ -13,7 +13,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
 import { attachRequestToWork } from '@/lib/requests/attach-actions';
 import { WORK_TARGET_KIND_LABELS, requestWorkHref, type RequestWorkTarget } from '@/lib/requests/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -57,20 +57,24 @@ function WorkTargetLoadingRows() {
 function WorkTargetRow({
   target,
   checked,
+  disabled,
   onSelect,
 }: {
   target: RequestWorkTarget;
   checked: boolean;
+  disabled: boolean;
   onSelect: (target: RequestWorkTarget) => void;
 }) {
   return (
     <PlainButton
       role="radio"
       aria-checked={checked}
+      disabled={disabled}
       onClick={() => onSelect(target)}
       className={cn(
         'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
-        checked ? 'bg-accent' : 'hover:bg-hover',
+        checked ? 'bg-accent' : 'enabled:hover:bg-hover',
+        'disabled:opacity-50',
       )}
     >
       <JobPickerRadioMark checked={checked} />
@@ -95,12 +99,14 @@ function WorkTargetList({
   targets,
   pinned,
   selectedId,
+  disabled,
   onSelect,
   invalid,
 }: {
   targets: RequestWorkTarget[];
   pinned: RequestWorkTarget | null;
   selectedId: string | null;
+  disabled: boolean;
   onSelect: (target: RequestWorkTarget) => void;
   invalid: boolean;
 }) {
@@ -119,7 +125,7 @@ function WorkTargetList({
       {pinned && (
         <>
           <WorkTargetGroupLabel>Deine Auswahl</WorkTargetGroupLabel>
-          <WorkTargetRow target={pinned} checked onSelect={onSelect} />
+          <WorkTargetRow target={pinned} checked disabled={disabled} onSelect={onSelect} />
         </>
       )}
       {targets.map((target, index) => (
@@ -129,7 +135,12 @@ function WorkTargetList({
               {target.atRequestSite ? 'Am Einsatzort der Anfrage' : 'Weitere offene Arbeit des Kunden'}
             </WorkTargetGroupLabel>
           )}
-          <WorkTargetRow target={target} checked={selectedId === target.id} onSelect={onSelect} />
+          <WorkTargetRow
+            target={target}
+            checked={selectedId === target.id}
+            disabled={disabled}
+            onSelect={onSelect}
+          />
         </Fragment>
       ))}
     </div>
@@ -140,11 +151,14 @@ function WorkTargetList({
 function WorkTargetPicker({
   requestId,
   selected,
+  disabled,
   onSelect,
   invalid,
 }: {
   requestId: string;
   selected: RequestWorkTarget | null;
+  /** The save runs: its work stays the choice, so a retry after a lost answer names the same work. */
+  disabled: boolean;
   onSelect: (target: RequestWorkTarget) => void;
   invalid: boolean;
 }) {
@@ -169,6 +183,7 @@ function WorkTargetPicker({
               targets={[]}
               pinned={pinned}
               selectedId={pinned.id}
+              disabled={disabled}
               onSelect={onSelect}
               invalid={invalid}
             />
@@ -184,6 +199,7 @@ function WorkTargetPicker({
               targets={targets}
               pinned={pinned}
               selectedId={selected?.id ?? null}
+              disabled={disabled}
               onSelect={onSelect}
               invalid={invalid}
             />
@@ -248,7 +264,7 @@ function AttachDialog({ requestId, onClose, onSaved }: AttachDialogProps) {
       attempt.attemptKey,
     ).catch(() => null);
     if (!result?.success) {
-      setError(result ? describeFailure(result.error, ATTACH_ERROR_MESSAGES, NOT_ATTACHED) : NOT_ATTACHED);
+      setError(result ? describeFailure(result.error, ATTACH_ERROR_MESSAGES, NOT_ATTACHED) : ANSWER_LOST);
       return;
     }
     const href = requestWorkHref(target);
@@ -291,6 +307,7 @@ function AttachDialog({ requestId, onClose, onSaved }: AttachDialogProps) {
                   <WorkTargetPicker
                     requestId={requestId}
                     selected={selected}
+                    disabled={isPending}
                     onSelect={(target) => {
                       setSelected(target);
                       setError(null);

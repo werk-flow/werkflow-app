@@ -3,6 +3,8 @@ import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { openRequest, refreshRequest } from './request-record-page';
 
+const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
+
 // „Hinzufügen“ attaches the request for good, so it only ever submits work
 // the user can see: a selection the search hides stays pinned on top of the
 // list as „Deine Auswahl“, also when the search finds nothing or fails
@@ -76,7 +78,7 @@ test('attaching after a lost answer sends the same key; the next opening a new o
   await attach.click();
   await expectHeldWrite(page, 'attachRequestToWork');
   await answerHeldWrite(page, 'lost');
-  await expect(dialog.getByText('Die Anfrage konnte nicht hinzugefügt werden.')).toBeVisible();
+  await expect(dialog.getByText(ANSWER_LOST)).toBeVisible();
   await attach.click();
   const [first, retry] = await heldInputs(page, 'attachRequestToWork', 'attachRequestToWork');
   expect(retry).toEqual(first);
@@ -87,6 +89,32 @@ test('attaching after a lost answer sends the same key; the next opening a new o
   await attach.click();
   const inputs = await heldInputs(page, 'attachRequestToWork', 'attachRequestToWork', 'attachRequestToWork');
   expect(inputs[2]).not.toEqual(first);
+});
+
+// The retry repeats the key of the first press, so it must name the same work. After the lost answer the
+// office may still pick other work: the first save may never have arrived, and if it did, the server says so.
+test('the chosen work is locked while the save runs and free again after a lost answer', async ({ page }) => {
+  await openContractFixture(page, 'request-attach');
+  await page.getByRole('button', { name: 'Zu Arbeit hinzufügen', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const heating = dialog.getByRole('radio', { name: /Heizungswartung Lindenhof 1/ });
+  const bathroom = dialog.getByRole('radio', { name: /Badsanierung Lindenhof 7/ });
+  const attach = dialog.getByRole('button', { name: 'Hinzufügen', exact: true });
+  await heating.click();
+  await attach.click();
+  await expectHeldWrite(page, 'attachRequestToWork');
+  await expect(heating).toBeDisabled();
+  await expect(bathroom).toBeDisabled();
+
+  await answerHeldWrite(page, 'lost');
+  await expect(dialog.getByText(ANSWER_LOST)).toBeVisible();
+  await expect(heating).toHaveAttribute('aria-checked', 'true');
+  await bathroom.click();
+  await expect(bathroom).toHaveAttribute('aria-checked', 'true');
+  await attach.click();
+  await expectHeldWrite(page, 'attachRequestToWork', 'attachRequestToWork');
+  await answerHeldWrite(page, 'already_attached');
+  await expect(dialog.getByText('Diese Anfrage wurde schon zu anderer Arbeit hinzugefügt.')).toBeVisible();
 });
 
 async function openMatchedRequest(page: Page, options: { stylesheet?: boolean } = {}): Promise<void> {
@@ -108,7 +136,7 @@ test('a conversion retried after a lost answer and two refreshes sends the same 
   await convert.click();
   await expectHeldWrite(page, 'convertRequestToJob');
   await answerHeldWrite(page, 'lost');
-  await expect(dialog.getByText('Ein unerwarteter Fehler ist aufgetreten.')).toBeVisible();
+  await expect(dialog.getByText(ANSWER_LOST)).toBeVisible();
 
   await refreshRequest(page, 'failed');
   await refreshRequest(page, 'customer');
@@ -145,12 +173,23 @@ test('the conversion names its customer on every target, while the list loads an
   await page.getByRole('option', { name: 'Hausverwaltung Lindenhof' }).click();
   await expect(customer).toHaveText('Hausverwaltung Lindenhof');
 
+  // The reads each picker issued, by the customer it names.
+  const readsOf = () =>
+    page.evaluate(() => window.optionContract.requests.map((request) => request.selectedIds?.[0]));
+  await expect.poll(readsOf).toEqual(['contract-client', 'contract-client', 'contract-other-client']);
   await dialog.getByRole('tab', { name: 'Projekt' }).click();
   await expect(dialog.getByLabel('Projektnummer')).toBeVisible();
+  await expect.poll(async () => (await readsOf())[3]).toBe('contract-other-client');
   await expect(customer).toHaveText('Hausverwaltung Lindenhof');
-  await page.evaluate(() => {
-    window.optionContract.requests.forEach((_, index) => window.optionContract.fail(index));
-  });
+  await page.evaluate(() => window.optionContract.fail(3));
+  await expect(customer).toHaveText('Hausverwaltung Lindenhof');
+  // The closed picker shows no failure. Opening it reads again, and that failure stands in its list.
+  await customer.click();
+  await expect.poll(async () => (await readsOf())[4]).toBe('contract-other-client');
+  await page.evaluate(() => window.optionContract.fail(4));
+  await expect(page.getByRole('alert')).toHaveText('Die Auswahl konnte nicht geladen werden.');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(customer).toHaveText('Hausverwaltung Lindenhof');
 
   // An offer goes to the request's own customer, and the choice for work ends there.
@@ -176,7 +215,7 @@ test('the message of a failed conversion goes when the office picks another targ
   await openMatchedRequest(page);
   await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  const message = dialog.getByText('Ein unerwarteter Fehler ist aufgetreten.');
+  const message = dialog.getByText(ANSWER_LOST);
   await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
   await dialog.getByLabel('Titel').fill('Brenner tauschen');
   await dialog.getByRole('button', { name: 'In Auftrag umwandeln' }).click();
@@ -200,7 +239,7 @@ test('a Servicefall retried after a lost answer and a refresh is the same case',
   await takeOver.click();
   await expectHeldWrite(page, 'createServiceCase');
   await answerHeldWrite(page, 'lost');
-  await expect(dialog.getByText('Die Anfrage konnte nicht als Servicefall übernommen werden.')).toBeVisible();
+  await expect(dialog.getByText(ANSWER_LOST)).toBeVisible();
   await refreshRequest(page, 'failed');
   await takeOver.click();
   const [first, retry] = await heldInputs(page, 'createServiceCase', 'createServiceCase');

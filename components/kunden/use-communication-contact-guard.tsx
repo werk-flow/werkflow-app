@@ -16,7 +16,7 @@ import {
 import type { CommunicationChannel, CommunicationWarningCode } from '@/lib/customer-relationships/types';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { ANSWER_LOST } from './communication-preference-labels';
+import { ANSWER_LOST } from '@werkflow/copy/action-messages';
 
 const WARNING_TEXT: Record<CommunicationWarningCode, string> = {
   do_not_contact: 'Für diesen Kunden ist ein Nicht-kontaktieren-Hinweis hinterlegt.',

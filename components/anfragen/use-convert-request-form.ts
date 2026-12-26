@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSuggestedRecordNumber } from '@/hooks/use-suggested-record-number';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
 import { convertRequestToJob, convertRequestToProject } from '@/lib/requests/actions';
 import { convertRequestToOffer } from '@/lib/requests/offer-conversion-actions';
 import { requestUrgencyToJobPriority, type ClientRequest } from '@/lib/requests/types';
@@ -428,7 +428,7 @@ export function useConvertRequestForm({
         onSaved();
         showBanner({ variant: 'success', message: outcome.message });
       } catch {
-        setError('Ein unerwarteter Fehler ist aufgetreten.');
+        setError(ANSWER_LOST);
       }
     });
   };
