@@ -1,8 +1,8 @@
 // A `curl` that answers like GitHub's REST API for the release gate (.github/scripts/release-candidate.sh).
 //
-// It answers from files in $STUB: `actions/runs?` from runs.json, `/jobs?` from jobs.json and
-// `/check-runs?` from check-runs.json, whatever the query asks, so only the gate's own filters
-// choose. `@commit` in a file reads as $COMMIT, the commit under test. A page past the first answers
+// It answers from files in $STUB: `actions/runs?` from runs.json, `/jobs?` from jobs.json,
+// `/check-runs?` from check-runs.json and commit statuses from statuses.json. The gate filters the rows.
+// `@commit` in a file reads as $COMMIT, the commit under test. A page past the first answers
 // `<name>.<page>.json`, or empty lists, and a page whose next file exists names it in a Link header.
 // $STUB/github-status, when present, holds the status of every answer, and $STUB/github-headers
 // its header lines. Each URL lands in $STUB/curl.log, and each
@@ -21,6 +21,7 @@ url="\${!#}"
 echo "$url" >> "$STUB/curl.log"
 case "$url" in
   *'/check-runs?'*) name=check-runs ;;
+  *'/status'*) name=statuses ;;
   *'/jobs?'*) name=jobs ;;
   *'/actions/runs?'*) name=runs ;;
   *) printf 000; exit 7 ;;
