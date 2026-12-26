@@ -24,15 +24,16 @@ const colleagueUser = '40000000-0000-4000-8000-000000000003';
 const strangerUser = '40000000-0000-4000-8000-000000000004';
 // Recorded entries of a person who has left the organization: no membership row.
 const formerUser = '40000000-0000-4000-8000-000000000005';
+const formerEditor = '40000000-0000-4000-8000-000000000006';
 const formerIn = '20000000-0000-4000-8000-000000000008';
 // The caller's own pending manual submission, and a colleague's.
 const callerPendingIn = '20000000-0000-4000-8000-000000000009';
 const callerPendingOut = '20000000-0000-4000-8000-000000000010';
 const colleaguePending = '20000000-0000-4000-8000-000000000011';
 const today = new Date(Date.now() - 1000).toISOString();
-const yesterday = (hour: number): string => {
+const yesterday = (hour: number, minute = 0): string => {
   const date = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  date.setHours(hour, 0, 0, 0);
+  date.setHours(hour, minute, 0, 0);
   return date.toISOString();
 };
 const twoDaysAgo = (hour: number): string => {
@@ -123,17 +124,31 @@ const tables: InMemoryTables = {
       updated_at: today,
     },
   ],
-  // One audit event of an Admin's own edit in each organization, and one of the caller's edit of a colleague's entry.
+  profiles: [
+    { id: formerEditor, first_name: 'Kim', last_name: 'Muster', is_member: false },
+    { id: formerUser, first_name: null, last_name: null, is_member: false },
+  ],
+  // Old self-edits predate both links. Also exercise a read with just the actor's record.
   time_entry_audit_events: [
-    { organizationId: ownOrganization, entryId: callerIn, actorId: callerUser, isOwnChange: true },
-    { organizationId: foreignOrganization, entryId: foreignIn, actorId: strangerUser, isOwnChange: true },
-    { organizationId: ownOrganization, entryId: colleagueIn, actorId: callerUser, isOwnChange: false },
-  ].map(({ organizationId, entryId, actorId, isOwnChange }, index) => ({
+    { organizationId: ownOrganization, entryId: callerIn, actorId: callerUser, userId: null },
+    { organizationId: foreignOrganization, entryId: foreignIn, actorId: strangerUser, userId: strangerUser },
+    { organizationId: ownOrganization, entryId: colleagueIn, actorId: callerUser, userId: colleagueUser },
+    { organizationId: ownOrganization, entryId: ownIn, actorId: formerEditor, userId: employeeUser },
+    { organizationId: ownOrganization, entryId: formerIn, actorId: formerUser, userId: null },
+  ].map(({ organizationId, entryId, actorId, userId }, index) => ({
     id: `60000000-0000-4000-8000-00000000000${index + 1}`,
     organization_id: organizationId,
     entry_id: entryId,
     actor_id: actorId,
-    is_own_change: isOwnChange,
+    user_id: userId,
+    is_own_change: userId === null || userId === actorId,
+    person: userId ? { first_name: 'Alex', last_name: 'Test' } : null,
+    actor:
+      actorId === formerEditor
+        ? { first_name: null, last_name: null }
+        : userId || actorId === formerUser
+          ? { first_name: 'Robin', last_name: 'Beispiel' }
+          : null,
     action: 'edit',
     entry_timestamp: yesterday(8),
     created_at: today,
@@ -202,6 +217,12 @@ const createAdmin = () => {
     },
     // Not async: a set-returning function's answer chains `order` and `range`.
     rpc: (name: string, args: Record<string, unknown> = {}) => {
+      if (name === 'list_profile_references') {
+        assert.equal(args.p_organization_id, ownOrganization);
+        assert.ok(Array.isArray(args.p_user_ids));
+        assert.ok(!args.p_user_ids.includes(strangerUser));
+        return admin.from('profiles').select().in('id', args.p_user_ids);
+      }
       // The days' approved corrections: none. A read, so neither recorded nor refused.
       if (name === 'read_time_correction_applications') return admin.rpc(name, args);
       rpcCalls.push({ name, args });
@@ -258,17 +279,39 @@ assert.deepEqual(await getTimeEntries({ organizationId: foreignOrganization, ...
   error: 'not_a_member',
 });
 assert.deepEqual(await getTimeEntriesForJob(foreignJob), { success: false, error: 'not_a_member' });
-// The audit of Admins' own changes reads only the named organization, only
-// when the caller belongs to it, and leaves out changes of other people's time.
+const auditWindow = { organizationId: ownOrganization, ...range };
 assert.deepEqual(await getTimeEntryAuditEvents({ organizationId: foreignOrganization, ...range }), {
   success: false,
   error: 'not_a_member',
 });
-const audit = await getTimeEntryAuditEvents({ organizationId: ownOrganization, ...range });
+const audit = await getTimeEntryAuditEvents(auditWindow);
 assert.ok(audit.success);
 assert.deepEqual(
   audit.events.map((event) => [event.entryId, event.actorId, event.before.timestamp, event.after?.timestamp]),
-  [[callerIn, callerUser, yesterday(8), yesterday(7)]],
+  [
+    [callerIn, callerUser, yesterday(8), yesterday(7)],
+    [colleagueIn, callerUser, yesterday(8), yesterday(7)],
+    [ownIn, formerEditor, yesterday(8), yesterday(7)],
+    [formerIn, formerUser, yesterday(8), yesterday(7)],
+  ],
+);
+assert.equal(
+  audit.events.find((event) => event.actorId === formerEditor)?.actorName,
+  'Kim Muster',
+  'The profile still names a former editor whose personnel record has no name.',
+);
+const legacyEdit = audit.events.find((event) => event.entryId === formerIn);
+assert.deepEqual(
+  [legacyEdit?.personName, legacyEdit?.actorName],
+  ['Robin Beispiel', 'Robin Beispiel'],
+  'The actor’s personnel record names a former member in both columns of a legacy self-edit.',
+);
+const ownAudit = await getTimeEntryAuditEvents({ ...auditWindow, userId: callerUser });
+assert.ok(ownAudit.success);
+assert.deepEqual(
+  ownAudit.events.map((event) => event.userId),
+  [callerUser],
+  'The actor filter would also include the colleague. Only the legacy self-edit belongs here.',
 );
 
 // A paired id from another organization or another person deletes nothing,
@@ -458,21 +501,24 @@ assert.deepEqual(
   colleagueEntry,
 );
 assert.deepEqual(await getCurrentClockState('own-organization'), invalid);
+// A break's end starts the work after it, and this action could not name that work's job. Both
+// people have entries around these free minutes, so only the types refuse them.
+const breakStart = { entryType: 'break_start', timestamp: yesterday(10, 15) };
+const breakEnd = { entryType: 'break_end', timestamp: yesterday(10, 45) };
+for (const targetUserId of [callerUser, employeeUser]) {
+  for (const entries of [[breakStart, breakEnd], [breakStart], [breakEnd]]) {
+    const answer: unknown = await Reflect.apply(addManualEntry, undefined, [
+      { organizationId: ownOrganization, targetUserId, entries },
+    ]);
+    assert.deepEqual(answer, invalid);
+  }
+}
 assert.deepEqual(entryIds(), unchanged);
 
-// A failed settings read fails the operation visibly; nothing is computed or
-// written with default break settings.
+// A failed settings read fails the read visibly; nothing is computed with
+// default break settings.
 settingsReadFails = true;
 assert.deepEqual(await getCurrentClockState(ownOrganization), { success: false, error: 'fetch_failed' });
-assert.deepEqual(
-  await addManualEntry({
-    organizationId: ownOrganization,
-    targetUserId: callerUser,
-    entries: [{ entryType: 'clock_in', timestamp: yesterday(9) }],
-  }),
-  { success: false, error: 'fetch_failed' },
-);
-assert.deepEqual(entryIds(), unchanged);
 
 // A failed read of the entry's person, of a named job or of the running job is
 // a load failure, never "not found" or a missing label; nothing changes.
@@ -552,6 +598,13 @@ assert.deepEqual(
 callerRole = 'buero';
 const callerMembership = (tables.organization_members ?? []).find((row) => row.user_id === callerUser);
 if (callerMembership) callerMembership.role = 'buero';
+const colleagueAudit = await getTimeEntryAuditEvents({ ...auditWindow, userId: colleagueUser });
+assert.ok(colleagueAudit.success);
+assert.deepEqual(
+  colleagueAudit.events.map((event) => [event.userId, event.personName, event.actorId, event.actorName]),
+  [[colleagueUser, 'Alex Test', callerUser, 'Robin Beispiel']],
+  'Büro sees whose time the Admin changed and who changed it.',
+);
 rpcCalls.length = 0;
 const ownEntriesBefore = structuredClone(tables.time_entries);
 const notAuthorized = { success: false, error: 'not_authorized' };
@@ -564,9 +617,10 @@ assert.deepEqual(tables.time_entries, ownEntriesBefore);
 assert.equal((await updateEntry(colleagueIn, { jobId: null })).success, true);
 assert.equal(jobOf(colleagueIn), null);
 
-// An employee reads no audit of Admins' own changes.
+// An employee cannot read the audit, even for their own time.
 callerRole = 'employee';
-assert.deepEqual(await getTimeEntryAuditEvents({ organizationId: ownOrganization, ...range }), notAuthorized);
+assert.deepEqual(await getTimeEntryAuditEvents(auditWindow), notAuthorized);
+assert.deepEqual(await getTimeEntryAuditEvents({ ...auditWindow, userId: callerUser }), notAuthorized);
 
 // „Zurückziehen“: only the author of a pending manual submission withdraws it.
 // Another person's entry, another organization's entry and a decided entry

@@ -385,6 +385,7 @@ function ProjectDetailWorkColumn({ content, state }: ProjectDetailSectionProps) 
       {isAdminOrManager ? (
         <ProjectDetailManagerSections
           liveProject={liveProject}
+          liveJobs={liveJobs}
           instructionItems={instructionItems}
           materialSummary={materialSummary}
           inventoryItems={inventoryItems}

@@ -62,6 +62,7 @@ function drawn(
         type,
         startMinutes: minuteOf(start),
         endMinutes: minuteOf(end),
+        elapsedMs: (minuteOf(end) - minuteOf(start)) * MINUTE_MS,
       }),
     ),
     startMinutes: minuteOf(block.start),

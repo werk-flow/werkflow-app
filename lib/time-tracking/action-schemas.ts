@@ -1,3 +1,4 @@
+import { formatEmployeeRecordName } from '@/lib/personnel/types';
 import { z } from '@/lib/zod';
 import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -24,7 +25,11 @@ export const addManualEntryInputSchema = z.object({
   organizationId: uuidSchema,
   // Normalized once, for every check behind it.
   targetUserId: uuidSchema.toLowerCase(),
-  entries: z.array(z.object({ entryType: entryTypeSchema, timestamp: timestampSchema })).max(100),
+  entries: z
+    .array(
+      z.object({ entryType: entryTypeSchema.extract(['clock_in', 'clock_out']), timestamp: timestampSchema }),
+    )
+    .max(100),
   jobId: uuidSchema.optional(),
 });
 
@@ -84,7 +89,14 @@ export const getTimeEntriesInputSchema = z.object({
 
 export const timeEntryAuditInputSchema = getTimeEntriesInputSchema.omit({ status: true });
 
-/** The entry state an audit event records before and after an Admin's own change. */
+const auditName = z
+  .object({ first_name: z.string().nullable(), last_name: z.string().nullable() })
+  .transform(({ first_name, last_name }) =>
+    first_name || last_name ? formatEmployeeRecordName({ firstName: first_name, lastName: last_name }) : null,
+  )
+  .nullable();
+
+/** The entry state before or after a direct change. */
 const auditedEntryStateSchema = z.object({
   entry_type: entryTypeSchema,
   timestamp: z.string(),
@@ -95,7 +107,10 @@ const auditedEntryStateSchema = z.object({
 export const timeEntryAuditRowSchema = z.object({
   id: uuidSchema,
   entry_id: uuidSchema,
+  user_id: uuidSchema.nullable(),
   actor_id: uuidSchema,
+  person: auditName,
+  actor: auditName,
   action: z.enum(['edit', 'delete']),
   created_at: z.string(),
   before_entry: auditedEntryStateSchema,

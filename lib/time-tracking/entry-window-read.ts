@@ -6,7 +6,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
 import type { ProvisionalTimeCorrectionProjection } from '@/lib/time-corrections/provisional-projection-read';
-import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
+import { boundaryOf, type TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { readWindowProjections } from './entry-window-projections';
 import { canViewEntries } from './helpers';
 import {
@@ -47,7 +47,7 @@ function markPendingCorrections(
   );
   return entries.map((entry) => {
     const pending =
-      pendingByLegacyId.get(entry.id) ??
+      pendingByLegacyId.get(boundaryOf(entry).id) ??
       (entry.canonicalSegmentId ? pendingBySegmentId.get(entry.canonicalSegmentId) : undefined) ??
       (entry.correctionApplicationId ? pendingByApplicationId.get(entry.correctionApplicationId) : undefined);
     return pending

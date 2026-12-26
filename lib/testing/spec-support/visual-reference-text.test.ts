@@ -131,7 +131,7 @@ test('the week target of the Zeiterfassung reads alike on every run day', () => 
       schedules: [],
       conditions: [],
       calendar: EMPTY_HOLIDAY_CALENDAR,
-      employment: { entryDate, exitDate: null },
+      employment: { entryDate, exitDate: null, earlier: [] },
     }).reduce((sum, { targetMinutes }) => sum + targetMinutes, 0),
   );
   expect(totals).toEqual([2400, 1920, 1440, 960, 480, 0, 0]);

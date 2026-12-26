@@ -134,7 +134,15 @@ export function ReturnFocusFixture(): React.JSX.Element {
               <TimeBlock
                 key={block.id}
                 block={block}
-                segments={[{ id: block.id, type: 'work', startMinutes, endMinutes: startMinutes + 60 }]}
+                segments={[
+                  {
+                    id: block.id,
+                    type: 'work',
+                    startMinutes,
+                    endMinutes: startMinutes + 60,
+                    elapsedMs: 60 * 60_000,
+                  },
+                ]}
                 startMinutes={startMinutes}
                 endMinutes={startMinutes + 60}
                 hourWidth={60}

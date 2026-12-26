@@ -218,6 +218,8 @@ function sicknessReportFailure(error: string): string {
 
 const VACATION_OVERLAP_NOTE =
   'Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Dein Büro entscheidet, wie damit umgegangen wird.';
+const VACATION_UNCHECKED_NOTE =
+  'Hinweis: Ob sich der Zeitraum mit genehmigtem Urlaub überschneidet, konnte nicht geprüft werden. Frag dazu bitte im Büro nach.';
 
 /**
  * What the person should know about a saved report. Informational only: the
@@ -227,9 +229,9 @@ function savedReportNotes({
   vacationOverlap,
   closedMonths,
 }: Extract<CreateSicknessReportResult, { success: true }>): string[] {
-  return [vacationOverlap ? VACATION_OVERLAP_NOTE : null, closedMonthsNote(closedMonths, 'own')].filter(
-    (note) => note !== null,
-  );
+  const vacationNote =
+    vacationOverlap === null ? VACATION_UNCHECKED_NOTE : vacationOverlap ? VACATION_OVERLAP_NOTE : null;
+  return [vacationNote, closedMonthsNote(closedMonths, 'own')].filter((note) => note !== null);
 }
 
 function OwnSicknessReportFooter({ isSaving, onCancel }: { isSaving: boolean; onCancel: () => void }) {

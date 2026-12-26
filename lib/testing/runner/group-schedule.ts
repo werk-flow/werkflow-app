@@ -16,10 +16,7 @@ export const MIDNIGHT_START_WINDOW = { leadMs: 20 * 60_000, trailMs: 10 * 60_000
 /** `timeout-minutes` of the `browser` job in .github/workflows/ci.yml; a test keeps the two equal. */
 export const CI_BROWSER_JOB_TIMEOUT_MS = 45 * 60_000;
 
-/**
- * How long a job's process group may still run after its timeout: SIGTERM, then SIGKILL this much
- * later (scripts/ci/process-executor.ts).
- */
+/** How long after its timeout a stopped job may still run: SIGTERM, then SIGKILL. */
 export const CI_JOB_STOP_GRACE_MS = 10_000;
 
 /** Midday in Berlin all year, far from the midnight start window. */
@@ -52,10 +49,7 @@ export function midnightStartWaitMs(now: Date): number {
 /**
  * Milliseconds until a CI Browser job whose timeout starts now may start: zero when it ends by its
  * timeout and the stop's grace before the window opens, else the wait until the window closes.
- * A runner off GitHub Actions asks this before each start, and its executor asks again once the job's
- * timeout starts, after a slot or the stack (startDeferral in lib/testing/ci/run-commit.ts), so a
- * late shard waits instead of blocking its groups. A GitHub-hosted runner moves its clock instead
- * (clockPastMidnight).
+ * A GitHub-hosted runner moves its clock instead of waiting (clockPastMidnight).
  */
 export function ciBrowserStartWaitMs(now: Date): number {
   return waitUntilWindowCloses(
@@ -83,8 +77,7 @@ export function nextMidnightWindowOpens(now: Date): Date {
 /**
  * Holds a browser group until the midnight window closes; the signal cancels the wait. A CI job's
  * timeout counts the wait as work, so in CI the group is blocked at once instead: the shard ends
- * with a classified result, never a cancellation. `clockPastMidnight` and `ciBrowserStartWaitMs`
- * keep a run's shards out of the window; this block is the last guard.
+ * with a classified result, never a cancellation. `clockPastMidnight` keeps a run's shards out of the window; this block is the last guard.
  * Returns the block reason or the command result.
  */
 export async function holdOutsideMidnightWindow<T extends object | void>(input: {

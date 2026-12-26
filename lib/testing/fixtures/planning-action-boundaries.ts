@@ -20,12 +20,14 @@ const foreignOccurrenceId = '89000000-0000-4000-8000-000000000002';
 // One person left each organization; the picker marks only the own organization's.
 const leftUserA = '89000000-0000-4000-8000-000000000005';
 const leftUserB = '89000000-0000-4000-8000-000000000006';
+const returnedUserA = '89000000-0000-4000-8000-00000000000a';
 const leftRecord = (id: string, organizationId: string, userId: string) => ({
   id,
   organization_id: organizationId,
   user_id: userId,
   entry_date: '2020-01-01',
   exit_date: '2026-10-29',
+  employee_earlier_employments: [],
   personnel_access_lifecycles: [],
 });
 
@@ -37,10 +39,18 @@ const world = installActionWorld({
       user_id: CALLER_ID,
       entry_date: '2020-01-01',
       exit_date: null,
+      employee_earlier_employments: [],
       personnel_access_lifecycles: [],
     },
     leftRecord('89000000-0000-4000-8000-000000000007', ORGANIZATION_A, leftUserA),
     leftRecord('89000000-0000-4000-8000-000000000008', ORGANIZATION_B, leftUserB),
+    // Left in May and came back in July.
+    {
+      ...leftRecord('89000000-0000-4000-8000-000000000009', ORGANIZATION_A, returnedUserA),
+      entry_date: '2026-07-06',
+      exit_date: null,
+      employee_earlier_employments: [{ first_day: '2020-01-01', last_day: '2026-05-31' }],
+    },
   ],
   planning_series: [
     { id: foreignSeriesId, organization_id: ORGANIZATION_B, generated_through_local: '2027-01-01T08:00' },
@@ -137,6 +147,12 @@ assert.equal(world.rpcCalls.length, 0);
 assert.deepEqual(await getAssignmentAvailability({ localDate: '2026-11-04' }), {
   success: true,
   notes: [{ userId: leftUserA, note: 'Ausgetreten am 29.10.2026' }],
+});
+// A person who came back is available on a day of the earlier employment, not between the two.
+assert.deepEqual(await getAssignmentAvailability({ localDate: '2026-05-29' }), { success: true, notes: [] });
+assert.deepEqual(await getAssignmentAvailability({ localDate: '2026-06-08' }), {
+  success: true,
+  notes: [{ userId: returnedUserA, note: 'Eintritt am 06.07.2026' }],
 });
 assert.deepEqual(await getAssignmentAvailability({ localDate: '04.11.2026' }), {
   success: false,

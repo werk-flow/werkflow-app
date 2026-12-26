@@ -302,21 +302,41 @@ const BUILD_LOG_TOOLS = new Set(['list_deployment_events', 'get_deployment_build
 /** A deployment id, never a hostname: an alias can point at a production deployment. */
 const DEPLOYMENT_ID = /^dpl_[A-Za-z0-9]+$/;
 
-/** The staging workflow, whose `node_id` the hook reads from GitHub's REST API for the query below. */
-export const STAGING_WORKFLOW = 'repos/werk-flow/werkflow-app/actions/workflows/staging.yml';
+const STAGING_PAGE_SIZE = 20;
 
-/**
- * The GitHub GraphQL query for the 20 newest runs of STAGING_WORKFLOW, given its
- * node id as `$id`, with the annotations of each run's `Deploy staging` check
- * runs. Its answer feeds `stagingDeploymentJobs`.
- */
-export const STAGING_DEPLOYMENTS_QUERY = `query($id: ID!) {
-  node(id: $id) { ... on Workflow { resourcePath runs(first: 20) { nodes {
-    databaseId event
+/** Filter before taking the first page. Pushes update DEV but never build staging. */
+export const STAGING_DISPATCHES = `repos/werk-flow/werkflow-app/actions/workflows/staging.yml/runs?event=workflow_dispatch&branch=main&per_page=${STAGING_PAGE_SIZE}`;
+
+const stagingDispatchesSchema = z.object({
+  total_count: z.number().int().nonnegative(),
+  workflow_runs: z.array(
+    z.object({
+      path: z.literal('.github/workflows/staging.yml'),
+      event: z.literal('workflow_dispatch'),
+      head_branch: z.literal('main'),
+      node_id: z.string().min(1),
+    }),
+  ),
+});
+
+/** GitHub's REST run node ids for the batched annotation lookup. */
+export function stagingDispatchIds(answer: unknown): string[] | undefined {
+  const parsed = stagingDispatchesSchema.safeParse(answer);
+  if (!parsed.success) return undefined;
+  const { total_count, workflow_runs } = parsed.data;
+  if (workflow_runs.length !== Math.min(total_count, STAGING_PAGE_SIZE)) return undefined;
+  const ids = workflow_runs.map((run) => run.node_id);
+  return new Set(ids).size === ids.length ? ids : undefined;
+}
+
+/** Read the Deploy staging annotations for those dispatches in one request. */
+export const STAGING_DEPLOYMENTS_QUERY = `query($ids: [ID!]!) {
+  nodes(ids: $ids) { ... on WorkflowRun {
+    id databaseId event workflow { resourcePath }
     checkSuite { branch { name } checkRuns(first: 5, filterBy: { checkName: "Deploy staging" }) { nodes {
       databaseId name annotations(first: 20) { nodes { message } }
     } } }
-  } } } }
+  } }
 }`;
 
 /** The REST path of a staging run's Actions jobs, every attempt's, for `confirmedStagingJob`. */
@@ -324,31 +344,31 @@ export function stagingJobsPath(run: number): string {
   return `repos/werk-flow/werkflow-app/actions/runs/${run}/jobs?filter=all&per_page=100`;
 }
 
-const stagingAnswerSchema = z.object({
+// Reject partial GraphQL responses that include errors alongside data.
+const stagingAnswerSchema = z.strictObject({
   data: z.object({
-    node: z.object({
-      resourcePath: z.string(),
-      runs: z.object({
-        nodes: z.array(
-          z.object({
-            databaseId: z.number(),
-            event: z.string(),
-            checkSuite: z.object({
-              branch: z.object({ name: z.string() }).nullable(),
-              checkRuns: z.object({
-                nodes: z.array(
-                  z.object({
-                    databaseId: z.number(),
-                    name: z.string(),
-                    annotations: z.object({ nodes: z.array(z.object({ message: z.string() })) }),
-                  }),
-                ),
+    nodes: z.array(
+      z.object({
+        id: z.string(),
+        databaseId: z.number(),
+        event: z.literal('workflow_dispatch'),
+        workflow: z.object({
+          resourcePath: z.literal('/werk-flow/werkflow-app/actions/workflows/staging.yml'),
+        }),
+        checkSuite: z.object({
+          branch: z.object({ name: z.literal('main') }),
+          checkRuns: z.object({
+            nodes: z.array(
+              z.object({
+                databaseId: z.number(),
+                name: z.string(),
+                annotations: z.object({ nodes: z.array(z.object({ message: z.string() })) }),
               }),
-            }),
+            ),
           }),
-        ),
+        }),
       }),
-    }),
+    ),
   }),
 });
 
@@ -360,23 +380,24 @@ export type StagingJob = { run: number; job: number };
  * each with the run and check run that name it, from GitHub's answer to
  * STAGING_DEPLOYMENTS_QUERY; undefined when the answer has another shape or comes
  * from another workflow. .github/scripts/staging-deploy.sh creates only preview
- * deployments of main and annotates its job with each one's id, and a push or
- * manual run on main runs main's merged workflow, never a pull request's copy.
+ * deployments of main and annotates its job with each one's id. A dispatch on
+ * main runs main's merged workflow, never a pull request's copy.
  * Check runs and their annotations can be written through the Checks API, so a
  * found id is only a candidate: it counts once `confirmedStagingJob` proves its
  * check run is the run's own Actions job, `stagingScriptsCurrent` proves the job
  * ran scripts that keep Vercel's text out of its log's line starts, and
  * `stagingDeploymentLogged` finds the id in that log, which only the job writes.
  */
-export function stagingDeploymentJobs(answer: unknown): Map<string, StagingJob[]> | undefined {
+export function stagingDeploymentJobs(
+  answer: unknown,
+  ids: readonly string[],
+): Map<string, StagingJob[]> | undefined {
   const parsed = stagingAnswerSchema.safeParse(answer);
   if (!parsed.success) return undefined;
-  const { resourcePath, runs } = parsed.data.data.node;
-  if (resourcePath !== '/werk-flow/werkflow-app/actions/workflows/staging.yml') return undefined;
+  const runs = parsed.data.data.nodes;
+  if (runs.length !== ids.length || runs.some((run, i) => run.id !== ids[i])) return undefined;
   const found = new Map<string, StagingJob[]>();
-  for (const run of runs.nodes) {
-    if (!['push', 'workflow_dispatch'].includes(run.event) || run.checkSuite.branch?.name !== 'main')
-      continue;
+  for (const run of runs) {
     for (const job of run.checkSuite.checkRuns.nodes)
       if (job.name === 'Deploy staging')
         for (const { message } of job.annotations.nodes)

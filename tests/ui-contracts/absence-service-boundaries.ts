@@ -20,9 +20,9 @@ declare global {
       reads: AbsenceAffectedVisitsInput[];
       closed: boolean | null;
       refusal?: 'overlap_conflict' | 'start_too_far_future';
-      /** The closed months the next save misses, and whether it overlaps approved vacation. */
+      /** The closed months the next save misses, and whether it overlaps approved vacation; null: unread. */
       closedMonths: ClosedMonths;
-      vacationOverlap: boolean;
+      vacationOverlap: boolean | null;
       /** Each accepted save, by its action. */
       saves: string[];
     };

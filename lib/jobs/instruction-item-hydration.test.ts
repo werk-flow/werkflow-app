@@ -271,7 +271,7 @@ test.skipIf(!ISOLATED)(
         ],
         predecessors: [
           { id: outsideItemId, content: 'Anlage abschalten' },
-          { id: goneItemId, content: 'Früherer Eintrag' },
+          { id: goneItemId, content: 'Früherer Schritt' },
           { id: first.id, content: 'Heizkreis entleeren' },
         ],
       },
