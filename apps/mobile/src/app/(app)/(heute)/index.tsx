@@ -75,7 +75,9 @@ function Welcome() {
 
 /** Today's visits, or why there are none and what comes next. */
 function Visits() {
-  const { day, confirmedAt, loading, noAnswer } = useDay();
+  const state = useDay();
+  const { day, loading, noAnswer } = state;
+  const age = asOf(state);
   const { state: clock } = useClock().shown;
   if (!day && !noAnswer)
     return loading ? (
@@ -88,11 +90,11 @@ function Visits() {
     return <EmptyState title={NO_DAY_TITLE} reason={NO_DAY[noAnswer]} nextStep={NO_DAY_STEP[noAnswer]} />;
   return (
     <>
-      {noAnswer && confirmedAt && (
+      {age && (
         <View style={styles.age}>
           {noAnswer === 'offline' && <Icon symbol="wifi-off" size={16} role="muted-foreground" />}
           <Text size="button" tone="quiet">
-            {asOf(noAnswer, confirmedAt)}
+            {age}
           </Text>
         </View>
       )}

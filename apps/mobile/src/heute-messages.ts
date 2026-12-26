@@ -6,6 +6,7 @@ import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { END_AFTER_UPDATE } from '@/clock-messages';
 import { timeOf } from '@/heute/visits';
 import type { NoAnswer } from '@/session/auth';
+import type { DayState } from '@/store/day';
 
 // The German words of „Heute“. They are the web's, word for word: the day's from
 // components/dashboard/worker-start-sections.tsx, the clock's from components/clock-fab.tsx and
@@ -74,9 +75,15 @@ export const routeFailed = (address: string): { title: string; message: string }
   message: `Dieses Gerät konnte keine Karten-App öffnen. Die Adresse ist ${address}.`,
 });
 
-/** How old the shown day is, while the server does not answer. New: „Stand“ alone, for a failed answer with signal. */
-export const asOf = (noAnswer: NoAnswer, confirmedAt: string): string =>
-  noAnswer === 'offline' ? `Offline · Stand ${timeOf(confirmedAt)}` : `Stand ${timeOf(confirmedAt)}`;
+/** Keep the last confirmation visible until the day itself comes back, also after access was confirmed. */
+export function asOf({
+  loading,
+  noAnswer,
+  confirmedAt,
+}: Pick<DayState, 'loading' | 'noAnswer' | 'confirmedAt'>): string | null {
+  if (!confirmedAt || (!loading && !noAnswer)) return null;
+  return noAnswer === 'offline' ? `Offline · Stand ${timeOf(confirmedAt)}` : `Stand ${timeOf(confirmedAt)}`;
+}
 
 export const FREE_DAY = {
   title: 'Keine Einsätze heute',
