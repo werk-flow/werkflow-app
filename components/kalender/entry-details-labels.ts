@@ -56,7 +56,12 @@ export function getEntryLabel(entry: TimeEntry, index = 0): string {
   }
 }
 
-export function getEntryDetailsDescription(session: WorkSession, isOrphan: boolean): string {
+/** `totalWorkMinutes` is the net time the dialog names as „Arbeitszeit gesamt“; the session's own duration counts the breaks. */
+export function getEntryDetailsDescription(
+  session: WorkSession,
+  isOrphan: boolean,
+  totalWorkMinutes: number | null,
+): string {
   if (isOrphan) {
     if (session.clockIn && !session.clockOut) {
       return 'Einzelner Einstempel-Eintrag (unvollständig)';
@@ -65,8 +70,8 @@ export function getEntryDetailsDescription(session: WorkSession, isOrphan: boole
     return 'Einzelner Ausstempel-Eintrag (unvollständig)';
   }
 
-  if (session.durationMinutes) {
-    return `Arbeitszeit: ${formatDuration(session.durationMinutes)}`;
+  if (session.durationMinutes !== null && totalWorkMinutes !== null) {
+    return `Arbeitszeit: ${formatDuration(totalWorkMinutes)}`;
   }
 
   return 'Aktive Sitzung';

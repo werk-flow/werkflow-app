@@ -2,7 +2,7 @@
 
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 import { useState, useMemo } from 'react';
-import { Trash2, AlertTriangle } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 
 import {
   AlertDialog,
@@ -74,19 +74,14 @@ export function DeleteAccountButton() {
     <AlertDialog open={isOpen} onOpenChange={setIsOpen} pending={isDeleting}>
       <AlertDialogTrigger asChild>
         <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive">
-          <Trash2 className="mr-2 size-4" />
+          <Trash2 />
           Konto löschen
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-full bg-destructive-soft">
-              <AlertTriangle className="size-5 text-destructive" />
-            </div>
-            <AlertDialogTitle>Konto löschen?</AlertDialogTitle>
-          </div>
-          <AlertDialogDescription className="pt-2">
+          <AlertDialogTitle>Konto löschen?</AlertDialogTitle>
+          <AlertDialogDescription>
             Bist du sicher, dass du dein Konto löschen möchtest? Diese Aktion kann nicht rückgängig gemacht
             werden. Alle deine Daten werden unwiderruflich gelöscht.
           </AlertDialogDescription>

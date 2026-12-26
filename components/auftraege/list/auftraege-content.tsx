@@ -185,7 +185,6 @@ function useAuftraegeContentState({
       initialJobs,
       initialProjects,
       initialJobAssignmentMap,
-      preserveProjectCounts: Boolean(pagination),
     });
 
   const navigation = useListNavigation();

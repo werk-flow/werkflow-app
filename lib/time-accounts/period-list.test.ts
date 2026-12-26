@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'bun:test';
+import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
 import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 
@@ -52,6 +53,11 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
   }));
   mock.module('@/lib/supabase/admin', () => ({
     createSupabaseAdminClient: () => createInMemoryAdmin(tables),
+  }));
+  const cached = await import('@/lib/data/cached');
+  mock.module('@/lib/data/cached', () => ({
+    ...cached,
+    getCachedOrganizationCalendar: async () => EMPTY_HOLIDAY_CALENDAR,
   }));
   mock.module('./period-school-minutes', () => ({ readPeriodSchoolMinutes: async () => new Map() }));
   const { getTimePeriods, getTimePeriodDetail } = await import('./queries');
@@ -159,7 +165,7 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
     expect(periods.length).toBe(rows.length);
   });
 
-  test('a closed month tells Admin and Büro whose absences it misses, and an approver nothing', async () => {
+  test('a closed month tells Admin and Büro whose changes it misses, and an approver nothing', async () => {
     const period = '10760000-0000-4000-8000-000000000001';
     const rows: InMemoryTables = {
       time_periods: [
@@ -175,15 +181,37 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
       employee_records: [
         { organization_id, id: 'worker', user_id: null, first_name: 'Max', last_name: 'Mustermann' },
       ],
-      'rpc:read_absence_changes_after_close': [
+      // Friday the 31st was stored without a target; by the corrected Wochenplan it has one.
+      work_schedules: [
+        {
+          id: 'plan',
+          organization_id,
+          employee_record_id: 'worker',
+          valid_from: '2026-07-31',
+          friday_minutes: 480,
+        },
+      ],
+      'rpc:read_changes_after_close': [
         {
           period_start_date: '2026-07-01',
           employee_record_id: 'worker',
-          event_payload: { start_date: '2026-07-10', end_date: '2026-07-10' },
+          cause: 'schedule',
+          change: {
+            schedule_id: 'plan',
+            before: { valid_from: '2026-07-31', day_minutes: [0, 0, 0, 0, 0, 0, 0] },
+            after: { valid_from: '2026-07-31', day_minutes: [0, 0, 0, 0, 480, 0, 0] },
+          },
         },
       ],
-      'rpc:read_closed_months_missing_absences': [
-        { employee_record_id: 'worker', period_start_date: '2026-07-01', differing_dates: ['2026-07-10'] },
+      'rpc:read_closed_month_days': [
+        {
+          period_start_date: '2026-07-01',
+          employee_record_id: 'worker',
+          days: ['2026-07-31'],
+          target_minutes: [0],
+          vacation_minutes: [0],
+          sickness_minutes: [0],
+        },
       ],
     };
     const told = async (office: boolean) => {
@@ -191,11 +219,17 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
       const [listed] = await list(rows);
       const detail = await getTimePeriodDetail(period);
       if (!detail.success || !detail.data) throw new Error('no detail');
-      return { count: listed?.findingCount, differences: detail.data.absenceDifferences };
+      return { count: listed?.findingCount, differences: detail.data.monthDifferences };
     };
     expect(await told(true)).toEqual({
       count: 1,
-      differences: [{ employeeRecordId: 'worker', employeeName: 'Max Mustermann', dates: ['2026-07-10'] }],
+      differences: [
+        {
+          employeeRecordId: 'worker',
+          employeeName: 'Max Mustermann',
+          causes: [{ cause: 'schedule', ranges: [{ start: '2026-07-31', end: '2026-07-31' }] }],
+        },
+      ],
     });
     expect(await told(false)).toEqual({ count: 0, differences: undefined });
     isManagerOrAbove = true;
