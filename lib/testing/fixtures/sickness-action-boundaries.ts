@@ -293,6 +293,16 @@ const reportsOf = [
   ['employee', ownRecordId, () => reportOwnSickness(period)],
   ['buero', colleagueRecordId, recordFor(colleagueRecordId)[1]],
 ] as const;
+const failedReads = [
+  ['an error', () => ({ data: null, error: { code: '08006', message: 'connection failure' } })],
+  ['an empty 404', () => ({ data: null, error: null })],
+  [
+    'an exception',
+    () => {
+      throw new Error('fetch failed');
+    },
+  ],
+] as const;
 for (const [role, employeeRecordId, save] of reportsOf) {
   signInAs(world, role);
   const overlapOf = async () => {
@@ -305,9 +315,11 @@ for (const [role, employeeRecordId, save] of reportsOf) {
   assert.equal(await overlapOf(), false);
   world.tables.vacation_requests = [vacation(employeeRecordId, 'approved')];
   assert.equal(await overlapOf(), true);
-  world.failingTables.add('vacation_requests');
-  assert.equal(await overlapOf(), null, 'a failed read of the vacation is not an answer');
-  world.failingTables.delete('vacation_requests');
+  for (const [failure, answer] of failedReads) {
+    world.readAnswers.set('vacation_requests', answer);
+    assert.equal(await overlapOf(), null, `${failure} is no answer about the vacation`);
+  }
+  world.readAnswers.clear();
 }
 
 // Evidence changes no day, so it asks for no month.

@@ -91,8 +91,8 @@ function RecordedSicknessSummary({ recorded }: { recorded: RecordedSickness }) {
     <>
       {vacationOverlap && (
         <SavedAbsenceNote>
-          Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Der Urlaub bleibt bestehen, bis ihn
-          jemand in der Zeiterfassung unter „Genehmigter Urlaub“ storniert.
+          Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Der Urlaub bleibt bestehen, bis er
+          in der Zeiterfassung storniert wird.
         </SavedAbsenceNote>
       )}
       {vacationOverlap === null && (

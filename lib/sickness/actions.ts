@@ -148,8 +148,8 @@ const sicknessWriteResult = rowWriteResultFor(SICKNESS_WRITE_REFUSALS, (row: Sic
  * Overlap hint against the person's approved vacation (visible signal, never
  * a block — sickness during approved vacation is a real case, and any
  * balance consequence stays a deliberate human decision via the existing
- * vacation cancellation path). `null`: the report is saved, but the vacation
- * could not be read.
+ * vacation cancellation path). The report is saved by now, so a failed read is
+ * logged and answers `null`, and never fails the action.
  */
 async function hasApprovedVacationOverlap(
   orgId: string,
@@ -157,24 +157,28 @@ async function hasApprovedVacationOverlap(
   startDate: string,
   endDate: string | null,
 ): Promise<boolean | null> {
-  const admin = createSupabaseAdminClient();
-  let query = admin
-    .from('vacation_requests')
-    .select('id')
-    .eq('organization_id', orgId)
-    .eq('employee_record_id', employeeRecordId)
-    .eq('status', 'approved')
-    .limit(1);
-  query =
-    endDate === null
-      ? query.gte('end_date', startDate)
-      : query.gte('end_date', startDate).lte('start_date', endDate);
-  const { data, error } = await query;
-  if (error) {
-    logError('Failed vacation overlap check:', error);
+  try {
+    const admin = createSupabaseAdminClient();
+    let query = admin
+      .from('vacation_requests')
+      .select('id')
+      .eq('organization_id', orgId)
+      .eq('employee_record_id', employeeRecordId)
+      .eq('status', 'approved')
+      .limit(1);
+    query =
+      endDate === null
+        ? query.gte('end_date', startDate)
+        : query.gte('end_date', startDate).lte('start_date', endDate);
+    const { data, error } = await query;
+    if (error) throw error;
+    // An empty 404 carries neither rows nor an error. Only a real empty list means no overlap.
+    if (!Array.isArray(data)) throw new Error('vacation_overlap_unread');
+    return data.length > 0;
+  } catch (error) {
+    logReadFailure('Failed vacation overlap check:', error);
     return null;
   }
-  return (data ?? []).length > 0;
 }
 
 // ============================================

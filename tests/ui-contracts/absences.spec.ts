@@ -60,7 +60,7 @@ test('a failed read of the affected visits says the report is saved and retries'
 // A saved absence never changes a closed month. The dialog that saved it names those months, once per
 // save, until the person closes it; with nothing to say it closes as before.
 const UNCHECKED_MONTHS =
-  'Hinweis: Alles ist gespeichert. Nur ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.';
+  'Hinweis: Alles ist gespeichert. Ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.';
 const OFFICE_NOTES = [
   [
     ['2026-06-01'],
@@ -201,7 +201,7 @@ const VACATION_NOTES = [
       ],
       [
         true,
-        'Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Der Urlaub bleibt bestehen, bis ihn jemand in der Zeiterfassung unter „Genehmigter Urlaub“ storniert.',
+        'Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Der Urlaub bleibt bestehen, bis er in der Zeiterfassung storniert wird.',
       ],
     ],
   },
@@ -259,6 +259,20 @@ for (const { reader, name, saved, done, notes } of VACATION_NOTES) {
     } else {
       await expect(dialog).toHaveCount(0);
     }
+  });
+
+  test(`a report saved by ${reader} names both checks when neither could be read`, async ({ page }) => {
+    await openContractFixture(page, 'sickness-sections');
+    await page.evaluate(() => {
+      window.uiContractAbsence.vacationOverlap = null;
+      window.uiContractAbsence.closedMonths = null;
+    });
+    await page.getByRole('button', { name, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name });
+    await dialog.getByRole('button', { name, exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText([notes[0][1], UNCHECKED_MONTHS]);
+    await expect(dialog).toHaveAccessibleDescription(saved);
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
   });
 }
 
