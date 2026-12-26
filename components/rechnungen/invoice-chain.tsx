@@ -1,9 +1,10 @@
 import Link from 'next/link';
 
+import { RecordRow } from '@/components/shared/record-rows';
 import { SectionTitle } from '@/components/shared/section-title';
 import type { InvoiceChainEntry, InvoiceChainKind, InvoiceDetail } from '@/lib/invoices/types';
 import { formatGermanDate } from '@/lib/utils';
-import { InvoiceStatusBadge } from './invoices-list';
+import { InvoiceStatusBadge } from './invoice-status-badge';
 
 const KIND_LABELS: Record<InvoiceChainKind, string> = {
   rechnung: 'Rechnung',
@@ -16,26 +17,55 @@ function entryLabel(entry: InvoiceChainEntry): string {
   return `${KIND_LABELS[entry.kind]} ${entry.invoiceNumber ?? 'ohne Nummer'}`;
 }
 
+type ChainInvoice = Pick<InvoiceDetail, 'id' | 'chain' | 'cancellationReason'>;
+
+/** A Stornorechnung's reason. */
+function CancellationReason({ invoice }: { invoice: ChainInvoice }) {
+  return (
+    invoice.cancellationReason && (
+      <p className="text-sm wrap-anywhere">
+        <span className="text-muted-foreground">Grund der Stornierung: </span>
+        {invoice.cancellationReason}
+      </p>
+    )
+  );
+}
+
+/** An issued invoice's chain as dated rows: this invoice is marked, the others open. */
+export function InvoiceChainRows({ invoice }: { invoice: ChainInvoice }) {
+  return (
+    <>
+      <CancellationReason invoice={invoice} />
+      <ol className="divide-y">
+        {invoice.chain.map((entry) => {
+          const own = entry.id === invoice.id;
+          return (
+            <li key={entry.id} aria-current={own ? 'page' : undefined}>
+              <RecordRow
+                kind="dated"
+                date={formatGermanDate(entry.issueDate, { empty: 'noch nicht ausgestellt' })}
+                title={entryLabel(entry)}
+                status={<InvoiceStatusBadge status={entry.status} />}
+                {...(own ? { meta: 'diese Rechnung' } : { link: { href: `/rechnungen/${entry.id}` } })}
+              />
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
 /**
- * The invoices linked through Stornos and corrections, from the first
- * original on, each with its number and state; this invoice is marked, the
- * others open. A Stornorechnung also shows its reason. Nothing for a lone invoice.
+ * A draft correction's card: the invoices linked through Stornos and corrections, from the first
+ * original on, each with its number and state; this one is marked, the others open. Nothing for a lone invoice.
  */
-export function InvoiceChain({
-  invoice,
-}: {
-  invoice: Pick<InvoiceDetail, 'id' | 'chain' | 'cancellationReason'>;
-}) {
+export function InvoiceChain({ invoice }: { invoice: ChainInvoice }) {
   if (invoice.chain.length < 2) return null;
   return (
     <section aria-labelledby="invoice-chain-title" className="space-y-3 rounded-lg border bg-card p-4 sm:p-5">
       <SectionTitle id="invoice-chain-title">Storno und Korrektur</SectionTitle>
-      {invoice.cancellationReason && (
-        <p className="text-sm wrap-anywhere">
-          <span className="text-muted-foreground">Grund der Stornierung: </span>
-          {invoice.cancellationReason}
-        </p>
-      )}
+      <CancellationReason invoice={invoice} />
       <ol className="divide-y text-sm">
         {invoice.chain.map((entry) => (
           <li

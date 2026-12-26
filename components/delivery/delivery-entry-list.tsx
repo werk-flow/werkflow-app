@@ -3,6 +3,7 @@
 import { Send } from 'lucide-react';
 import { useState } from 'react';
 
+import { RecordRow } from '@/components/shared/record-rows';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -20,7 +21,7 @@ import {
 } from '@/lib/delivery/delivery-types';
 import { deliveryOutcome } from '@/lib/delivery/failure-advice';
 import { retryWindowAt, retryWindowEnd } from '@/lib/delivery/retry-window';
-import { formatBerlinDateTime } from '@/lib/utils';
+import { formatBerlinTime, formatGermanDate } from '@/lib/utils';
 import { RETRY_EXPIRED_UNCLEAR } from './delivery-messages';
 
 // The sends of one filed document (lib/delivery/): each with its state, a
@@ -47,9 +48,9 @@ function deliveryTitle(entry: DeliveryEntry): string {
   return entry.note ? `Manuell versendet: ${entry.note}` : 'Manuell versendet';
 }
 
+/** Who sent it, and in how many attempts when it took more than one. */
 function deliveryMeta(entry: DeliveryEntry): string {
-  const parts = [formatBerlinDateTime(entry.sentAt ?? entry.createdAt)];
-  if (entry.createdBy) parts.push(entry.createdBy);
+  const parts = entry.createdBy ? [entry.createdBy] : [];
   if (entry.attempts > 1) parts.push(`${entry.attempts} Versuche`);
   return parts.join(' · ');
 }
@@ -147,43 +148,53 @@ function DeliveryRow({
         showBanner({ variant: 'success', message: `E-Mail an ${entry.recipient ?? ''} versendet.` });
       if (result?.success) retryHost.onChange();
     });
+  const at = entry.sentAt ?? entry.createdAt;
+  const outcome =
+    (entry.state === 'failed' || unanswered) && !local?.outcome
+      ? deliveryOutcome(
+          unanswered ? { failureCode: 'email_provider_unreachable', outcomeUnknown: true } : entry,
+          host ? '' : null,
+        )
+      : null;
   return (
-    <li
-      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:gap-3"
-      aria-busy={isPending || undefined}
-    >
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:flex-row sm:gap-3">
-        <StatusPill domain="delivery" state={entry.state}>
-          {DELIVERY_STATE_LABELS[entry.state]}
-        </StatusPill>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="text-sm font-medium wrap-anywhere">{deliveryTitle(entry)}</p>
-          <p className="text-xs text-muted-foreground wrap-anywhere">{deliveryMeta(entry)}</p>
-          {(entry.state === 'failed' || unanswered) && !local?.outcome && (
-            <p className="text-sm text-destructive">
-              {deliveryOutcome(
-                unanswered ? { failureCode: 'email_provider_unreachable', outcomeUnknown: true } : entry,
-                host ? '' : null,
-              )}
-            </p>
-          )}
-          {/* A later attempt or a read-only list, here or in another session, makes a retry's error stale. */}
-          <ErrorText>{local?.message}</ErrorText>
-        </div>
-      </div>
-      {host && retryable && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          pending={isPending}
-          disabled={isPending || host.stale}
-          onClick={() => retry(host)}
-        >
-          <Send className="size-4" />
-          Erneut senden
-        </Button>
-      )}
+    <li aria-busy={isPending || undefined}>
+      <RecordRow
+        kind="dated"
+        date={formatGermanDate(at)}
+        time={formatBerlinTime(at)}
+        title={deliveryTitle(entry)}
+        meta={deliveryMeta(entry)}
+        status={
+          <StatusPill domain="delivery" state={entry.state}>
+            {DELIVERY_STATE_LABELS[entry.state]}
+          </StatusPill>
+        }
+        below={
+          (outcome || local) && (
+            <>
+              {outcome && <p className="text-destructive">{outcome}</p>}
+              {/* A later attempt or a read-only list, here or in another session, makes a retry's error stale. */}
+              <ErrorText>{local?.message}</ErrorText>
+            </>
+          )
+        }
+        action={
+          host &&
+          retryable && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              pending={isPending}
+              disabled={isPending || host.stale}
+              onClick={() => retry(host)}
+            >
+              <Send className="size-4" />
+              Erneut senden
+            </Button>
+          )
+        }
+      />
     </li>
   );
 }
@@ -212,7 +223,7 @@ export function DeliveryEntryList({
       {list.entries.length === 0 ? (
         <EmptyState size="compact" title={empty.title} reason={empty.reason} nextStep={empty.nextStep} />
       ) : (
-        <ul className="divide-y rounded-lg border bg-card px-4">
+        <ul className="divide-y">
           {list.entries.map((entry) => (
             <DeliveryRow key={entry.id} entry={entry} now={now} host={host} />
           ))}

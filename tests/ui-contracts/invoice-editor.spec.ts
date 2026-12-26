@@ -1,7 +1,21 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
-import { answerHeldWrite, expectHeldWrite, openContractFixture, openHydrationFixture } from './open-fixture';
+import type { RecordExample } from './invoice-record-boundaries';
+import {
+  answerHeldWrite,
+  expectHeldWrite,
+  nextStepPanel,
+  openContractFixture,
+  openHydrationFixture,
+} from './open-fixture';
+
+/** What the held writes of one kind carried, in order. */
+const heldInputs = (page: Page, kind: string) =>
+  page.evaluate(
+    (name) => window.uiContractWrites.calls.filter((call) => call.kind === name).map((call) => call.input),
+    kind,
+  );
 
 // The invoice page (docs/features/commercial-and-finance.md, "Invoice drafts" and "Issuing"): an
 // issued invoice shows what it says, so a catalog line whose price read answers after another
@@ -27,9 +41,32 @@ test('a catalog line that answers after the invoice was issued adds no line to t
   await expect(page.getByRole('combobox', { name: 'Leistung übernehmen' })).toHaveCount(0);
   await answerHeldWrite(page, null);
 
-  await expect(names).toHaveCount(1);
-  await expect(names).toHaveValue('Heizkörper tauschen');
+  await expect(names).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Positionen' }).getByRole('listitem')).toHaveText([
+    /Heizkörper tauschen/,
+  ]);
   await expect(textInDom(page, 'Monteurstunde')).toHaveCount(0);
+});
+
+// The server sends the draft's fields before their script has loaded. Once it takes over, React puts the
+// stored values back and drops what was typed until then.
+test('a draft takes no text before its script has loaded, and saves what is typed after', async ({
+  page,
+}) => {
+  await openHydrationFixture(page, 'invoice-editor-hydration');
+  const order = page.getByLabel('Bestellnummer des Kunden');
+  await expect(order).toBeVisible();
+  await order.click({ force: true });
+  await page.keyboard.type('BE-1');
+  await expect(order).toHaveValue('');
+  await page.evaluate(() => window.uiContractHydrateEditor?.());
+  await order.click();
+  await page.keyboard.type('BE-2');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'saveInvoiceDraft');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    terms: { orderReference: 'BE-2' },
+  });
 });
 
 for (const width of [375, 1280]) {
@@ -120,6 +157,364 @@ test('a kind series chosen but not saved stays when another series is added', as
   await expect(visibleText(page, 'KD2-2037-057')).toBeVisible();
   await expect(rechnung).toHaveText('Kundendienst 1');
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+});
+
+// An issued invoice is a record (docs/features/commercial-and-finance.md). It states every figure and sentence
+// of the invoice. The phone's list and the desktop's table each name every line: one of them is always hidden.
+type Position = {
+  name: string;
+  quantity: string;
+  price: string;
+  rate: string;
+  net: string;
+  details?: string;
+};
+const POSITIONS: readonly Position[] = [
+  {
+    name: 'Monteurstunde',
+    quantity: '3,5 Std',
+    price: '74,00 €',
+    rate: '19 %',
+    net: '259,00 €',
+    details: 'Heizkörper im Dachgeschoss getauscht und entlüftetAus Leistung L-7 · MonteurstundeArchiviert',
+  },
+  { name: 'Rohrschelle', quantity: '20 Stk', price: '134,50 € je 100', rate: '19 %', net: '26,90 €' },
+  {
+    name: 'Fachbuch zur Bedienung der Heizungsanlage',
+    quantity: '1 Stk',
+    price: '50,00 €',
+    rate: '7 %',
+    net: '50,00 €',
+  },
+];
+const TOTALS = [
+  'Summe netto335,90 €',
+  'USt. 19 % auf 285,90 €54,32 €',
+  'USt. 7 % auf 50,00 €3,50 €',
+  'Gesamt brutto393,72 €',
+];
+const PARTIES = [
+  'KundeFamilie Sommer',
+  'RechnungsempfängerHausverwaltung Lindenhof GmbHHofweg 1, 10117 Berlin',
+];
+const WORK = 'Abrechnen fürAuftrag AUF-2037-001 · Heizkörper tauschen';
+const DUE = 'Zahlungsziel14 TageSkonto2 % in 7 Tagen';
+const REFERENCES = 'Bestell-Nr.BE-4711ReferenzKST-900';
+const TERMS = [
+  `Leistung und ZahlungLeistung02.11.2037 bis 06.11.2037${DUE}${REFERENCES}`,
+  'EinleitungVielen Dank für den Auftrag. Wir berechnen die folgenden Leistungen:',
+  'SchlusstextBitte überweise den Betrag auf das unten genannte Konto.',
+];
+const FILED = 'Das Original ist abgelegt und wird zehn Jahre aufbewahrt.';
+const INSTALMENTS = [
+  'Anzahlungsrechnung RE-2037-031vom 15.09.2037netto 3.000,00 € · USt. 19 % 570,00 €',
+  'Abschlagsrechnung RE-2037-032vom 15.10.2037netto 2.500,00 € · USt. 19 % 475,00 €',
+];
+const WHOLE_BATHROOM: Position = {
+  name: 'Badsanierung komplett',
+  quantity: '1 psch',
+  price: '10.000,00 €',
+  rate: '19 %',
+  net: '10.000,00 €',
+};
+/** What each page says, and what it must not say. */
+const ISSUED: {
+  example: RecordExample;
+  says: string[];
+  positions: readonly Position[];
+  without?: string[];
+}[] = [
+  {
+    example: 'plain',
+    says: ['Ausgestellt am 20.11.2037.', FILED, ...PARTIES, WORK, ...TOTALS, ...TERMS],
+    positions: POSITIONS,
+  },
+  {
+    example: 'correction',
+    says: [
+      'Beleg ausstehend.',
+      'Die Rechnung ist am 23.11.2037 ausgestellt, ihr Original ist aber noch nicht abgelegt. Erstelle es jetzt; Nummer und Inhalt bleiben gleich.',
+      '21.11.2037Rechnung RE-2037-201',
+      '22.11.2037Stornorechnung RE-2037-202',
+      '23.11.2037Korrektur RE-2037-203diese Rechnung',
+      ...PARTIES,
+      WORK,
+      ...TOTALS,
+      ...TERMS,
+    ],
+    positions: POSITIONS,
+  },
+  {
+    example: 'instalment',
+    says: [
+      'Ausgestellt für Auftrag AUF-2037-001 · Heizkörper tauschen:',
+      'Anzahlungsrechnung RE-2037-031Storniertvom 15.09.2037netto 3.000,00 € · brutto 3.570,00 €',
+      'Abschlagsrechnung RE-2037-032Ausgestelltvom 15.10.2037netto 335,90 € · brutto 393,72 €',
+      'Die 2 ältesten von 3 Rechnungen sind aufgeführt.',
+      ...PARTIES,
+      WORK,
+      ...TOTALS,
+      ...TERMS,
+    ],
+    positions: POSITIONS,
+  },
+  {
+    example: 'orphan',
+    says: [
+      'Abrechnen fürOhne Bezug',
+      'Der Auftrag oder das Projekt dieser Rechnung wurde gelöscht. Seine Anzahlungen und Abschläge lassen sich hier nicht mehr zeigen.',
+      ...PARTIES,
+      ...TOTALS,
+      ...TERMS,
+    ],
+    positions: POSITIONS,
+  },
+  {
+    example: 'final',
+    says: [
+      'KundeFamilie Sommer',
+      'RechnungsempfängerFamilie Sommer',
+      WORK,
+      'Leistung und ZahlungLeistung02.11.2037Zahlungsziel14 Tage',
+      'Summe netto10.000,00 €',
+      'USt. 19 % auf 10.000,00 €1.900,00 €',
+      'Gesamt brutto11.900,00 €',
+      'Von der Gesamtleistung abgezogen, wie ausgestellt:',
+      '2 % auf 10.000,00 € netto · USt. 19 %-200,00 €',
+      'Abgezogen mit ihrer Umsatzsteuer, wie ausgestellt:',
+      ...INSTALMENTS,
+      'Gesamtleistung netto10.000,00 €',
+      'abzüglich Skonto für Anzahlung-200,00 €',
+      'Gesamtleistung brutto nach Skonto11.662,00 €',
+      'abzüglich Anzahlungen und Abschläge-6.545,00 €',
+      'darin Umsatzsteuer817,00 €',
+      'Zu zahlen5.117,00 €',
+      'noch nicht ausgestelltKorrektur ohne Nummer',
+    ],
+    positions: [WHOLE_BATHROOM],
+  },
+  // A Storno and a credit ask for no money, as their PDF says, so no term names a day to pay by.
+  {
+    example: 'storno',
+    says: [
+      'KundeFamilie Sommer',
+      'RechnungsempfängerFamilie Sommer',
+      WORK,
+      'Leistung und ZahlungLeistung02.11.2037',
+      'Summe netto-10.000,00 €',
+      'USt. 19 % auf -10.000,00 €-1.900,00 €',
+      'Gesamt brutto-11.900,00 €',
+      'Die stornierte Schlussrechnung zog dieses Skonto ab; die Stornorechnung hebt es mit der Gesamtleistung auf:',
+      '2 % auf 10.000,00 € netto · USt. 19 %-200,00 €',
+      'Die stornierte Schlussrechnung zog diese Rechnungen mit ihrer Umsatzsteuer ab; die Stornorechnung hebt die Gesamtleistung und die Abzüge auf:',
+      ...INSTALMENTS,
+      'Gesamtleistung netto-10.000,00 €',
+      'Skonto für Anzahlung200,00 €',
+      'Gesamtleistung brutto nach Skonto-11.662,00 €',
+      'Anzahlungen und Abschläge6.545,00 €',
+      'darin Umsatzsteuer-817,00 €',
+      'Betrag der Stornorechnung-5.117,00 €',
+      'Grund der Stornierung: Falsche Menge abgerechnet',
+    ],
+    positions: [{ ...WHOLE_BATHROOM, quantity: '-1 psch', net: '-10.000,00 €' }],
+    without: ['Zahlungsziel', 'Einleitung', 'Schlusstext'],
+  },
+  {
+    example: 'credit',
+    says: [
+      ...PARTIES,
+      WORK,
+      `Leistung und ZahlungLeistung02.11.2037 bis 06.11.2037${REFERENCES}`,
+      'Summe netto-26,90 €',
+      'USt. 19 % auf -26,90 €-5,11 €',
+      'Gesamt brutto-32,01 €',
+      ...TERMS.slice(1),
+    ],
+    positions: [
+      { name: 'Rohrschelle', quantity: '-20 Stk', price: '134,50 € je 100', rate: '19 %', net: '-26,90 €' },
+    ],
+    without: ['Zahlungsziel', 'Skonto'],
+  },
+];
+
+for (const { example, says, positions, without = [] } of ISSUED) {
+  test(`an issued invoice keeps every figure and sentence, and has no field: ${example}`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, `invoice-record-${example}`, { heading: 'RE-2037' });
+    const main = page.getByRole('main');
+    const text = ((await main.textContent()) ?? '').replace(/\s+/g, ' ');
+    expect(says.filter((part) => !text.includes(part))).toEqual([]);
+    expect(without.filter((part) => text.includes(part))).toEqual([]);
+    await expect(main.getByRole('textbox')).toHaveCount(0);
+
+    const section = page.getByRole('region', { name: 'Positionen', exact: true });
+    await expect(section.getByRole('listitem')).toHaveText(
+      positions.map(
+        (line, index) =>
+          `${index + 1}. ${line.name}${line.net}${line.quantity} · ${line.price} · USt. ${line.rate}${line.details ?? ''}`,
+      ),
+    );
+    await expect(section.getByRole('cell')).toHaveText(
+      positions.flatMap((line, index) => [
+        String(index + 1),
+        `${line.name}${line.details ?? ''}`,
+        line.quantity,
+        line.price,
+        line.rate,
+        line.net,
+      ]),
+    );
+  });
+}
+
+// Who may correct, cancel and send is the server's answer; the page offers no more than that.
+test('an issued invoice offers only the steps its caller may take', async ({ page }) => {
+  const button = (name: string) => page.getByRole('main').getByRole('button', { name, exact: true });
+  await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037' });
+  await expect(button('Korrigieren')).toBeVisible();
+  await button('Weitere Aktionen').click();
+  await page.getByRole('menuitem', { name: 'Stornieren', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Rechnung RE-2037-101 stornieren?' });
+  await dialog.getByRole('textbox').fill('Falsche Menge abgerechnet');
+  await dialog.getByRole('button', { name: 'Stornorechnung ausstellen' }).click();
+  await expectHeldWrite(page, 'cancelInvoice');
+  // A deleted work leaves the correction nothing to bill.
+  await openContractFixture(page, 'invoice-record-orphan', { heading: 'RE-2037' });
+  await expect(button('Korrigieren')).toHaveCount(0);
+  await expect(button('Weitere Aktionen')).toBeVisible();
+  await openContractFixture(page, 'invoice-record-final-unsent', { heading: 'RE-2037' });
+  await expect(visibleText(page, 'Die Rechnung wurde storniert, bevor sie rausging.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+});
+
+// The first send is the page's next step and its one filled button. Once it went out, or while that is unknown, none is.
+test('an unsent invoice asks for its first send, and a sent one offers another without a filled button', async ({
+  page,
+}) => {
+  const steps = nextStepPanel(page).getByRole('button');
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  await expect(steps).toHaveText(['Per E-Mail senden', 'Als manuell versendet markieren']);
+  await expect(page.getByRole('heading', { name: 'Versand', exact: true })).toHaveCount(0);
+  await nextStepPanel(page).getByRole('button', { name: 'Per E-Mail senden' }).click();
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
+  await answerHeldWrite(page, 'load_failed');
+  await expect(
+    nextStepPanel(page).getByText('Die Versandvorschläge konnten nicht geladen werden'),
+  ).toBeVisible();
+  // A channel the page could not read claims no e-mail.
+  for (const name of ['unsent-post', 'unsent-unknown'] as const) {
+    await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
+    await expect(steps).toHaveText(['Versand vorbereiten', 'Als manuell versendet markieren']);
+  }
+  for (const name of ['plain', 'sends-unread'] as const) {
+    await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
+    await expect(page.getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
+    await expect(steps).toHaveCount(0);
+  }
+  await expect(visibleText(page, 'Der Versand konnte nicht geladen werden')).toBeVisible();
+});
+
+// The next step goes with the first send, and with it the button that opened the dialog.
+test('after the first send the keyboard stands on the button that sends again', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  await nextStepPanel(page).getByRole('button', { name: 'Als manuell versendet markieren' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Als manuell versendet markieren' });
+  await dialog.getByRole('button', { name: 'Als versendet markieren' }).press('Enter');
+  await expectHeldWrite(page, 'markInvoiceSentManually');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  // The page reads again a while after the dialog closed and the focus went back.
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 20; frame += 1) await new Promise(requestAnimationFrame);
+  });
+  await page.evaluate(() => window.uiContractDeliveryRefresh?.());
+  await expect(nextStepPanel(page)).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('region', { name: 'Versand', exact: true })
+      .getByRole('button', { name: 'Als manuell versendet markieren' }),
+  ).toBeFocused();
+});
+
+const refreshDeliveries = (page: Page, read?: 'failed' | 'cancelled') =>
+  page.evaluate((answer) => window.uiContractDeliveryRefresh?.(answer), read);
+
+// One attempt key is one send. A dialog that a failed refresh closed would come back with a new key, and
+// the press after an unclear answer would send the invoice a second time (Tier 2).
+for (const refresh of ['before', 'after'] as const) {
+  test(`an email pressed again is the same send, with „Versand“ unread ${refresh} the unclear answer`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037' });
+    await page.getByRole('button', { name: 'Per E-Mail senden', exact: true }).click();
+    await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
+    await answerHeldWrite(page, null);
+    const dialog = page.getByRole('dialog', { name: 'Rechnung per E-Mail senden' });
+    const subject = dialog.getByLabel('Betreff');
+    await subject.fill('Deine Rechnung');
+    await dialog.getByRole('button', { name: 'Senden', exact: true }).click();
+    await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'sendInvoiceEmail');
+    const unread = async () => {
+      await refreshDeliveries(page, 'failed');
+      await expect(textInDom(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(1);
+      // The warning about the earlier email stays as last read.
+      await expect(dialog.getByText(/Zuletzt ging sie am/)).toHaveCount(1);
+    };
+    if (refresh === 'before') await unread();
+    await answerHeldWrite(page, 'lost');
+    await expect(dialog.getByText(/konnte nicht versendet werden/)).toBeVisible();
+    if (refresh === 'after') await unread();
+    await refreshDeliveries(page);
+    await expect(textInDom(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(0);
+    await expect(subject).toHaveValue('Deine Rechnung');
+    await dialog.getByRole('button', { name: 'Senden', exact: true }).click();
+    await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'sendInvoiceEmail', 'sendInvoiceEmail');
+    const [first, second] = await heldInputs(page, 'sendInvoiceEmail');
+    expect(first).toMatchObject({ subject: 'Deine Rechnung', attemptKey: expect.any(String) });
+    expect(second).toEqual(first);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
+test('a manual record keeps its note and its key while „Versand“ cannot be read', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  await nextStepPanel(page).getByRole('button', { name: 'Als manuell versendet markieren' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Als manuell versendet markieren' });
+  await dialog.getByLabel('Notiz').fill('Per Post um 15 Uhr');
+  const press = () => dialog.getByRole('button', { name: 'Als versendet markieren' }).click();
+  await press();
+  await expectHeldWrite(page, 'markInvoiceSentManually');
+  await answerHeldWrite(page, 'unexpected_error');
+  await refreshDeliveries(page, 'failed');
+  await expect(textInDom(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(1);
+  await refreshDeliveries(page);
+  await expect(textInDom(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(0);
+  await expect(dialog.getByLabel('Notiz')).toHaveValue('Per Post um 15 Uhr');
+  await press();
+  await expectHeldWrite(page, 'markInvoiceSentManually', 'markInvoiceSentManually');
+  const [first, second] = await heldInputs(page, 'markInvoiceSentManually');
+  expect(first).toMatchObject({ note: 'Per Post um 15 Uhr', attemptKey: expect.any(String) });
+  expect(second).toEqual(first);
+});
+
+test('an invoice another session cancelled closes the open send dialog', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  await nextStepPanel(page).getByRole('button', { name: 'Als manuell versendet markieren' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await refreshDeliveries(page, 'cancelled');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('an invoice without its original asks for it, and a refusal stays beside the button', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-record-correction', { heading: 'RE-2037' });
+  await page.getByRole('button', { name: 'Beleg erstellen', exact: true }).click();
+  await expectHeldWrite(page, 'fileInvoiceOriginal');
+  await answerHeldWrite(page, 'original_failed');
+  await expect(nextStepPanel(page).getByRole('alert')).toBeVisible();
 });
 
 // „Versand“ on the invoice page ("Sending invoices"): a cancelled invoice keeps the history of how
@@ -266,6 +661,10 @@ test('the explicit manual record opens without reading mail defaults', async ({ 
 });
 
 // The Admin's release list (docs/features/commercial-and-finance.md, "Batch release").
+/** Renders the list again, as a refresh would, also behind an open dialog, which hides the button from roles. */
+const showQueue = (page: Page, view: string) =>
+  page.getByRole('button', { name: view, exact: true, includeHidden: true }).dispatchEvent('click');
+
 for (const width of [375, 1280]) {
   test(`at ${width} px one press keeps the batch it showed and names the invoice it could not release`, async ({
     page,
@@ -290,7 +689,10 @@ for (const width of [375, 1280]) {
     await expectHeldWrite(page, 'releaseUnremarkableInvoices');
     await answerHeldWrite(page, 'batch_release_failed');
     await expect(dialog.getByRole('alert')).toBeVisible();
-    // The repeated press names the same invoices under the same keys.
+    // The repeated press names the same invoices under the same keys, also when the list behind it empties.
+    await showQueue(page, 'Leer');
+    await expect(opener).toHaveCount(0);
+    await expect(dialog.getByRole('alert')).toBeVisible();
     await dialog.getByRole('button', { name: 'Freigeben' }).click();
     await expectHeldWrite(page, 'releaseUnremarkableInvoices', 'releaseUnremarkableInvoices');
     const [first, second] = await page.evaluate(() =>
@@ -303,8 +705,12 @@ for (const width of [375, 1280]) {
     const refused = page.getByRole('alert').filter({ hasText: 'keine Freigabe bestätigt' });
     await expect(refused.getByRole('link', { name: 'Familie Sommer 2' })).toBeVisible();
     await expect(refused).toContainText('Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst.');
+    // Beside a refusal the empty list does not say that everything is released.
+    await expect(visibleText(page, 'Keine Rechnung wartet auf Freigabe')).toBeVisible();
+    await expect(visibleText(page, 'Legt das Büro eine neue Rechnung vor, steht sie hier.')).toBeVisible();
+    await expect(page.getByRole('main')).not.toContainText('Alles Vorgelegte ist freigegeben');
     // Both notices outlive the refresh, also when the next read fails.
-    await page.getByRole('button', { name: 'Fehler' }).dispatchEvent('click');
+    await showQueue(page, 'Fehler');
     await expect(visibleText(page, 'Die Freigabe konnte nicht geladen werden')).toBeVisible();
     await expect(opener).toHaveCount(0);
     await expect(refused).toBeVisible();
@@ -320,8 +726,7 @@ for (const width of [375, 1280]) {
       extraCss: appFonts(),
       heading: 'Freigabe',
     });
-    const show = (view: string) =>
-      page.getByRole('button', { name: view, exact: true }).dispatchEvent('click');
+    const show = (view: string) => showQueue(page, view);
     const release = page.getByRole('main').getByRole('button', { name: /freigeben/ });
     const unusual = page.getByRole('region', { name: 'Auffällig', exact: true });
     // Long names and reasons wrap or shorten inside the page, each reason on a line of its own.

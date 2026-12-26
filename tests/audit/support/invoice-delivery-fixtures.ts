@@ -23,7 +23,7 @@ function field(value: unknown, key: string): string {
 
 async function issueFiled(
   world: TestWorld,
-  name: string,
+  customer: string,
 ): Promise<{ id: string; number: string; documentId: string }> {
   const admin = createAdminClient();
   const actor = world.users.buero.id;
@@ -34,7 +34,7 @@ async function issueFiled(
     .insert({
       id: clientId,
       organization_id: orgId,
-      name: `${CUSTOMER} ${name} ${world.runId}`,
+      name: customer,
       address: 'Hofweg 1, 10117 Berlin',
       email: 'buchhaltung@lindenhof.example',
     })
@@ -221,11 +221,12 @@ type DeliverySeedState = 'fresh' | 'delivered' | 'delivered-unclear' | 'cancelle
 export function invoiceDeliverySeed(
   world: TestWorld,
   state: DeliverySeedState,
+  customer = `${CUSTOMER} ${state} ${world.runId}`,
 ): { name: `commercial.invoice-delivery-${DeliverySeedState}`; create: () => Promise<string> } {
   return {
     name: `commercial.invoice-delivery-${state}`,
     create: async () => {
-      const invoice = await issueFiled(world, state);
+      const invoice = await issueFiled(world, customer);
       if (state === 'delivered' || state === 'cancelled-delivered') {
         await emailed(world, invoice, 'buchhaltung@lindenhof.example', { messageId: randomUUID() });
         await emailed(world, invoice, 'verwaltung@lindenhof.example', { failureCode: 'email_provider_503' });

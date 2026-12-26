@@ -13,7 +13,7 @@ import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format'
 import { INVENTORY_UNITS, OFFERED_INVENTORY_UNITS } from '@/lib/inventory/units';
 import { lineFieldId, type DraftLineForm } from '@/lib/invoices/draft-form';
 import { INVOICE_TAX_RATES } from '@/lib/invoices/types';
-import { InvoiceLineSourceNote } from './invoice-catalog-line';
+import { InvoiceLineSourceNote } from './invoice-line-source-note';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 
 type LineProps = {
@@ -25,8 +25,8 @@ type LineProps = {
   onRemove: () => void;
   errors: Record<string, string | undefined>;
   disabled: boolean;
-  /** An issued invoice: its lines show without add or remove. */
-  issued: boolean;
+  /** A draft that waits for release: its lines show without add or remove. */
+  readOnly: boolean;
 };
 
 /** The units a line offers: every unit in use, and a retired one the line already has. */
@@ -44,7 +44,7 @@ export function InvoiceLinesFields({
   onAdd,
   errors,
   disabled,
-  issued,
+  readOnly,
 }: {
   lines: DraftLineForm[];
   lineNetCents: Array<number | null>;
@@ -52,13 +52,13 @@ export function InvoiceLinesFields({
   onAdd: () => void;
   errors: Record<string, string | undefined>;
   disabled: boolean;
-  issued: boolean;
+  readOnly: boolean;
 }) {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle as="h2">Positionen</SectionTitle>
-        {!issued && (
+        {!readOnly && (
           <Button type="button" variant="outline" size="sm" onClick={onAdd} disabled={disabled}>
             <Plus className="size-4" />
             Position hinzufügen
@@ -70,11 +70,7 @@ export function InvoiceLinesFields({
           size="compact"
           title="Noch keine Positionen"
           reason="Die Rechnung ist noch leer."
-          nextStep={
-            issued
-              ? 'Eine ausgestellte Rechnung änderst du nicht mehr.'
-              : 'Füge die erste über „Position hinzufügen“ hinzu.'
-          }
+          nextStep="Füge die erste über „Position hinzufügen“ hinzu."
         />
       ) : (
         <ol className="divide-y rounded-lg border">
@@ -88,7 +84,7 @@ export function InvoiceLinesFields({
               onRemove={() => onChange(lines.filter((_line, at) => at !== index))}
               errors={errors}
               disabled={disabled}
-              issued={issued}
+              readOnly={readOnly}
             />
           ))}
         </ol>
@@ -105,7 +101,7 @@ function InvoiceLineFields({
   onRemove,
   errors,
   disabled,
-  issued,
+  readOnly,
 }: LineProps) {
   return (
     <li className="space-y-3 p-4">
@@ -136,7 +132,7 @@ function InvoiceLineFields({
             />
           </Field>
         </div>
-        {!issued && (
+        {!readOnly && (
           <Button
             type="button"
             variant="ghost"
@@ -171,7 +167,7 @@ function LineAmountFields({
   onChange,
   errors,
   disabled,
-}: Omit<LineProps, 'onRemove' | 'issued'>) {
+}: Omit<LineProps, 'onRemove' | 'readOnly'>) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(4,minmax(0,1fr))_auto] sm:items-end">
       <Field

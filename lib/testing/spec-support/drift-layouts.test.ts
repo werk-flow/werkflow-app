@@ -309,5 +309,7 @@ test('the record opens with work on phones and keeps next first in the middle on
   expect(
     layoutProblems({ ...record, 1920: { rows: ['header', ['facts', 'main', 'side'], 'next'] } }),
   ).toContain('1920 px: next opens main');
+  // An invoice that went out has no next step.
+  expect(layoutProblems({ ...record, 1280: { rows: ['header', ['facts', 'main']] } })).toEqual([]);
   expect(layoutProblems({ ...record, 1280: record[1920] })).toContain('1280 px: side is not shown');
 });

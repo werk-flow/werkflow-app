@@ -1,11 +1,12 @@
 'use client';
 
 import { FileCheck2, FileText, Stamp } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import type { RecordStep } from '@/components/shared/record-groups';
+import { RecordRow } from '@/components/shared/record-rows';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -145,53 +146,43 @@ export function InvoicePreviewLink({ invoiceId }: { invoiceId: string }) {
   );
 }
 
-/** An issued invoice's date and its filed original, or „Beleg ausstehend“ with a retry. */
-export function IssuedInvoiceOriginal({ invoice }: { invoice: InvoiceDetail }) {
+/** An issued invoice's date and its filed original. */
+export function InvoiceOriginalRow({ issueDate, href }: { issueDate: string | null; href: string }) {
+  return (
+    <RecordRow
+      kind="file"
+      icon="original"
+      title={`Ausgestellt am ${formatGermanDate(issueDate, { empty: '' })}.`}
+      meta="Das Original ist abgelegt und wird zehn Jahre aufbewahrt."
+      below={<TextLink href={href}>Original öffnen</TextLink>}
+    />
+  );
+}
+
+/** The next step of an issued invoice whose original is not filed yet. */
+export function useOriginalStep(invoice: Pick<InvoiceDetail, 'id' | 'issueDate'>): RecordStep {
   const router = useRouter();
   const { run, isPending } = useServerAction(fileInvoiceOriginal);
   const [error, setError] = useState<string | null>(null);
-  const issuedOn = invoice.issueDate ? formatGermanDate(invoice.issueDate) : '';
-  if (invoice.original?.filed) {
-    return (
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 text-sm">
-        <FileCheck2 className="size-5 text-success-text" aria-hidden />
-        <p className="min-w-0 flex-1">
-          Ausgestellt am {issuedOn}. Das Original ist abgelegt und wird zehn Jahre aufbewahrt.
-        </p>
-        <Button asChild variant="outline" size="sm">
-          <Link href={`/dokumente?document=${invoice.original.documentId}`}>Original öffnen</Link>
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <div className="space-y-2 rounded-lg border border-warning-line bg-warning-soft p-4 text-sm text-warning-soft-foreground">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1">
-          <span className="font-medium">Beleg ausstehend.</span> Die Rechnung ist am {issuedOn} ausgestellt,
-          ihr Original ist aber noch nicht abgelegt. Erstelle es jetzt; Nummer und Inhalt bleiben gleich.
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          pending={isPending}
-          onClick={async () => {
-            setError(null);
-            const result = await run({ invoiceId: invoice.id }).catch(() => null);
-            if (result?.success) router.refresh();
-            else
-              setError(
-                result
-                  ? describeFailure(result.error, INVOICE_FAILURE_MESSAGES, ORIGINAL_FAILED)
-                  : ORIGINAL_FAILED,
-              );
-          }}
-        >
-          Beleg erstellen
-        </Button>
-      </div>
-      <ErrorText>{error}</ErrorText>
-    </div>
-  );
+  const file = async () => {
+    setError(null);
+    const result = await run({ invoiceId: invoice.id }).catch(() => null);
+    if (result?.success) router.refresh();
+    else
+      setError(
+        result ? describeFailure(result.error, INVOICE_FAILURE_MESSAGES, ORIGINAL_FAILED) : ORIGINAL_FAILED,
+      );
+  };
+  return {
+    title: 'Beleg ausstehend.',
+    detail: `Die Rechnung ist am ${formatGermanDate(invoice.issueDate, { empty: '' })} ausgestellt, ihr Original ist aber noch nicht abgelegt. Erstelle es jetzt; Nummer und Inhalt bleiben gleich.`,
+    action: {
+      id: 'file-original',
+      label: 'Beleg erstellen',
+      icon: FileCheck2,
+      pending: isPending,
+      onClick: () => void file(),
+    },
+    feedback: <ErrorText>{error}</ErrorText>,
+  };
 }

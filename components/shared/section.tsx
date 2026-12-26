@@ -41,18 +41,29 @@ type SectionAction = {
   icon: LucideIcon;
   /** The accessible name, where the label alone names several buttons on the page. It contains the label. */
   name?: string;
-} & ({ href: string } | { onClick: () => void; pending?: boolean });
+  /** Outlined where it stands above outlined row buttons; a quiet button otherwise. */
+  variant?: 'outline';
+} & (
+  | { href: string }
+  | {
+      onClick: () => void;
+      pending?: boolean;
+      /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
+      focusKey?: string;
+    }
+  | { loading: true }
+);
 
-/** One quiet step at the heading's right end. The view's filled button stays the page's own. */
+/** One step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
-  const look = { variant: 'ghost', size: 'sm' } as const;
+  const look = { variant: action.variant ?? 'ghost', size: 'sm' } as const;
   const words = (
     <>
       <action.icon aria-hidden />
       {action.label}
     </>
   );
-  if (loading) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
+  if (loading || 'loading' in action) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
   if ('href' in action)
     return (
       <Button {...look} asChild>
@@ -66,6 +77,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       {...look}
       type="button"
       aria-label={action.name}
+      data-focus-key={action.focusKey}
       pending={action.pending ?? false}
       onClick={action.onClick}
     >
@@ -82,6 +94,8 @@ type SectionHeading = {
    */
   count?: number | string | null;
   action?: SectionAction;
+  /** Several steps of equal weight in place of the one `action`. */
+  actions?: readonly SectionAction[] | undefined;
   /** One muted sentence under the title. */
   note?: string;
 };
@@ -89,10 +103,10 @@ type SectionHeading = {
 type SectionProps = {
   density?: 'regular' | 'compact' | 'fact' | 'form';
   state: RegionState;
-} & (SectionHeading | { title?: never; count?: number; action?: never; note?: never });
+} & (SectionHeading | { title?: never; count?: number; action?: never; actions?: never; note?: never });
 
 /** A flat group of related information. A list can use its result count as the heading. */
-export function Section({ title, count, action, note, density = 'regular', state }: SectionProps) {
+export function Section({ title, count, action, actions, note, density = 'regular', state }: SectionProps) {
   const form = density === 'form';
   const fact = density === 'fact';
   const loading = state.kind === 'loading';
@@ -109,7 +123,9 @@ export function Section({ title, count, action, note, density = 'regular', state
           className={cn(!form && (density === 'regular' ? 'mb-2.5' : 'mb-1'))}
         >
           {/* Where the action does not fit beside the title and the count, it takes a row of its own. */}
-          <div className={cn('flex flex-wrap items-center gap-x-2.5', form && 'mb-3.5')}>
+          <div
+            className={cn('flex flex-wrap items-center gap-x-2.5', form && 'mb-3.5', actions && 'gap-y-2')}
+          >
             <div className="flex min-w-0 items-baseline gap-2.5 wrap-anywhere">
               {/* The real heading, unseen: the placeholder is as wide and high as the title, wraps included. */}
               {loading && heading ? <Skeleton className="min-w-0">{heading}</Skeleton> : heading}
@@ -126,6 +142,13 @@ export function Section({ title, count, action, note, density = 'regular', state
             {action && (
               <div className="ml-auto shrink-0">
                 <HeadingAction action={action} loading={loading} />
+              </div>
+            )}
+            {actions && (
+              <div className="flex flex-wrap gap-2 sm:ml-auto">
+                {actions.map((item) => (
+                  <HeadingAction key={item.label} action={item} loading={loading} />
+                ))}
               </div>
             )}
           </div>

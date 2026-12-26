@@ -1,10 +1,7 @@
 'use client';
 
-import { PlainButton } from '@/components/ui/plain-button';
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useServerAction } from '@/hooks/use-server-action';
-import { Pencil } from 'lucide-react';
-import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorText } from '@/components/ui/error-text';
 import {
   AlertDialog,
@@ -26,13 +23,13 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { toLocalDateString } from '@/lib/utils';
 import { focusOnMount } from '@/lib/ui/focus-on-mount';
-import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import {
   MetadataFieldActions,
   MetadataTimeControl,
   type MetadataFieldConfig,
   type MetadataFieldEditorProps,
 } from '@/components/shared/metadata-field-editor';
+import { COMPACT_FIELDS, MetadataValueRow } from '@/components/shared/metadata-value-row';
 import { createFieldNavigationHandlers } from '@/components/shared/metadata-field-navigation';
 
 export class MetadataSaveError extends Error {
@@ -217,7 +214,7 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
             {title}
           </SectionTitle>
         )}
-        <Fields className={compact ? 'grid gap-1.5 text-action leading-normal wrap-anywhere' : 'grid gap-3'}>
+        <Fields className={compact ? COMPACT_FIELDS : 'grid gap-3'}>
           {fields.map((field) => {
             // Picked here, not in a row component: that would render a second component for every fact.
             return !loading && editingFieldLabel === field.label && field.editableConfig ? (
@@ -323,63 +320,6 @@ function MetadataFieldEditorRow({
     <div className="grid gap-1.5" role="group" aria-label={label}>
       <Term className="text-xs font-medium text-muted-foreground">{label}</Term>
       {compact ? <dd className="grid min-w-0 gap-1.5">{editor}</dd> : editor}
-    </div>
-  );
-}
-
-function MetadataValueRow({
-  field,
-  compact,
-  loading,
-  isEditable,
-  isPending,
-  onStartEditing,
-}: {
-  field: MetadataField;
-  compact: boolean;
-  loading: boolean;
-  isEditable: boolean;
-  isPending: boolean;
-  onStartEditing: () => void;
-}) {
-  const canEdit = isEditable && !!field.editableConfig;
-  const Term = compact ? 'dt' : 'span';
-  const Value = compact ? 'dd' : 'div';
-  return (
-    <div
-      className={compact ? 'grid min-w-0 gap-3' : 'group grid min-w-0 gap-0.5'}
-      style={compact ? { gridTemplateColumns: '96px minmax(0, 1fr)' } : undefined}
-      role={compact ? undefined : 'group'}
-      aria-label={compact ? undefined : field.label}
-    >
-      <Term className={compact ? 'text-muted-foreground' : 'text-xs font-medium text-muted-foreground'}>
-        {field.label}
-      </Term>
-      <Value className={compact ? 'flex min-w-0 items-start gap-1.5' : 'flex min-w-0 items-center gap-1.5'}>
-        {loading ? (
-          <Skeleton className="h-3 w-3/4 self-center" />
-        ) : (
-          <span className={compact ? 'min-w-0 flex-1' : 'min-w-0 break-words text-sm'}>
-            {compact && field.value === '' ? '—' : (field.value ?? '—')}
-          </span>
-        )}
-        {loading && canEdit && <span className={`${FIELD_WORKER_TARGET_CLASS} -my-px size-5 shrink-0`} />}
-        {!loading && canEdit && (
-          <PlainButton
-            type="button"
-            onClick={onStartEditing}
-            aria-label={`${field.label} bearbeiten`}
-            disabled={isPending}
-            className={
-              compact
-                ? '-my-px flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground'
-                : 'shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-100 transition-opacity hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-40 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100'
-            }
-          >
-            <Pencil className={compact ? 'size-3.5' : 'size-3'} />
-          </PlainButton>
-        )}
-      </Value>
     </div>
   );
 }
