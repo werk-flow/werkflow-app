@@ -342,6 +342,7 @@ test('a Bereitschaft names its missing people first, asks about an overlap once 
 test('a phone number in the Bereitschaft week answers a press at once and shows the keyboard its focus', async ({
   page,
 }) => {
+  await page.clock.install({ time: new Date('2026-11-12T07:00:00Z') });
   await openContractFixture(page, 'on-call-week', { stylesheet: true });
   const phone = page.getByRole('link', { name: '0561 1234', exact: true });
   await expect(phone).toHaveAttribute('href', 'tel:05611234');
