@@ -3,12 +3,14 @@ import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type { NoAnswer } from '@/session/auth';
 import type { AppSession, Binding } from '@/session/session';
 import { daySchema } from '@/store/day-schema';
-import type { DayStore, Owner } from '@/store/day-store';
+import type { DayStore, KeptDay, Owner } from '@/store/day-store';
 import { StoreRefusedError } from '@/store/device-store';
 
 export type DayState = {
   /** The person's day, from the phone or the server; null without one. */
   readonly day: FieldSyncToday | null;
+  /** When the server last confirmed `day`, by the phone's clock; null when nobody knows. */
+  readonly confirmedAt: string | null;
   /** Whether an answer that may still bring a day is on its way. */
   readonly loading: boolean;
   /** Why the server's last answer brought no day; null when it did. */
@@ -17,7 +19,7 @@ export type DayState = {
   readonly storage: 'ok' | 'unreadable' | 'failed';
 };
 
-const NONE: DayState = { day: null, loading: true, noAnswer: null, storage: 'ok' };
+const NONE: DayState = { day: null, confirmedAt: null, loading: true, noAnswer: null, storage: 'ok' };
 
 /**
  * The day of the signed-in person: first the one this phone keeps, then the server's. It loads after
@@ -47,11 +49,11 @@ export function createDay({
   const refusal = (error: unknown): DayState['storage'] =>
     error instanceof StoreRefusedError && error.reason === 'unreadable' ? 'unreadable' : 'failed';
 
-  /** Stores the shown `day` in place of every other one. Call it only while the session of `binding` lives. */
-  async function keep(day: FieldSyncToday, binding: Binding): Promise<void> {
-    const storage = await store.save(day).then(() => 'ok' as const, refusal);
+  /** Stores the shown day in place of every other one. Call it only while the session of `binding` lives. */
+  async function keep(kept: KeptDay, binding: Binding): Promise<void> {
+    const storage = await store.save(kept).then(() => 'ok' as const, refusal);
     // Also when the next load has begun: it must know what is not on the phone.
-    if (session.isLive(binding) && state.day === day) set({ storage });
+    if (session.isLive(binding) && state.day === kept.day) set({ storage });
   }
 
   const hasEnded = (day: FieldSyncToday): boolean => Date.parse(day.validUntil) <= Date.now();
@@ -59,13 +61,13 @@ export function createDay({
   function dropEnded(): void {
     if (!state.day || !hasEnded(state.day)) return;
     clearTimeout(ending);
-    set({ day: null, loading: true, noAnswer: null });
+    set({ day: null, confirmedAt: null, loading: true, noAnswer: null });
   }
 
   /** Shows `day` until it ends. The phone must not show it a moment longer, also when the app stays open. */
-  function show(day: FieldSyncToday): void {
+  function show({ day, confirmedAt }: KeptDay): void {
     clearTimeout(ending);
-    if (hasEnded(day)) return set({ day: null });
+    if (hasEnded(day)) return set({ day: null, confirmedAt: null });
     ending = setTimeout(
       () => {
         dropEnded();
@@ -73,7 +75,7 @@ export function createDay({
       },
       Date.parse(day.validUntil) - Date.now(),
     );
-    set({ day });
+    set({ day, confirmedAt });
   }
 
   async function ask(binding: Binding, owner: Owner, current: () => boolean): Promise<void> {
@@ -83,11 +85,12 @@ export function createDay({
     // Another person's or organization's day is a fault of the server: neither shown nor kept.
     if (day?.userId !== owner.userId || day.organizationId !== owner.organizationId)
       return set({ loading: false, noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
-    show(day);
+    const kept = { day, confirmedAt: new Date().toISOString() };
+    show(kept);
     // By this phone's clock the day has already ended. Its clock is wrong, and the screen must not stay blank.
     if (!state.day) return set({ loading: false, noAnswer: 'failed' });
     set({ loading: false, noAnswer: null });
-    await keep(day, binding);
+    await keep(kept, binding);
   }
 
   /** `ask`: also asks the server. Otherwise its last answer, `noAnswer`, was that it cannot be reached. */
@@ -107,10 +110,11 @@ export function createDay({
     }
     const owner = { userId: binding.userId, organizationId: binding.organizationId };
     dropEnded();
-    if (state.day) {
-      show(state.day);
+    const { day, confirmedAt } = state;
+    if (day) {
+      show({ day, confirmedAt });
       // What the phone does not hold yet it tries to store again, also without signal.
-      if (state.storage !== 'ok') await keep(state.day, binding);
+      if (state.storage !== 'ok') await keep({ day, confirmedAt }, binding);
       if (!current()) return;
     } else
       try {
@@ -142,7 +146,8 @@ export function createDay({
     if (now.status !== 'signedIn' || now.check === 'entering') return;
     // The server just answered, so an earlier missing answer no longer counts.
     if (now.check === 'confirmed') set({ loading: true, noAnswer: null });
-    void load(now.check === 'confirmed' ? 'ask' : now.check === 'restored' ? 'keep' : now.check);
+    if (now.check === 'confirmed') void load('ask');
+    else void load(now.check === 'restored' || now.check === 'outdated' ? 'keep' : now.check);
   }
   session.subscribe(follow);
 
@@ -152,6 +157,19 @@ export function createDay({
       return () => void listeners.delete(listener);
     },
     state: (): DayState => state,
+    /** Ends once no answer is awaited any more. None comes to a session that is over, or to an app that is too old. */
+    answered: (): Promise<void> => {
+      const binding = session.binding();
+      return new Promise((resolve) => {
+        const end = (): void => {
+          if (state.loading && binding && session.isLive(binding) && !session.isOutdated()) return;
+          listeners.delete(end);
+          resolve();
+        };
+        listeners.add(end);
+        end();
+      });
+    },
     /** Asks the server for the day again, and stores it. */
     reload: (): Promise<void> => load('ask'),
     /** Deletes a store nobody can read, at the person's wish, and fills a new one. If that fails, it stays. */

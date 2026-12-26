@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { FieldSyncMe } from '@werkflow/contracts/me';
+import type { RunningApp } from '../api/field-sync-client';
 import type { Auth } from './auth';
 import type { EndReason, SessionState } from './session';
 import type { SessionTokens, Vault } from './session-store';
@@ -11,6 +12,9 @@ export const ANNA = 'a0000000-0000-4000-8000-000000000001';
 export const BEN = 'b0000000-0000-4000-8000-000000000002';
 export const ORGANIZATION = '10000000-0000-4000-8000-000000000001';
 export const OTHER_ORGANIZATION = '20000000-0000-4000-8000-000000000002';
+
+/** How the app of the tests names itself to the server. */
+export const THIS_APP: RunningApp = { platform: 'ios', version: '1.4.0', build: '27' };
 
 export const tokensOf = (userId: string, name: string, endsInSeconds = 3600): SessionTokens => ({
   userId,

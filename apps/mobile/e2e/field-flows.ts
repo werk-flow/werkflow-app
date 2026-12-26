@@ -18,13 +18,13 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
   // No outcome of its own, so the user flow catalog leaves it out. It has a row because every other
   // flow walks through the shell, and so that no flow file needs an exception.
   'E16-F01': {
-    does: 'Opens the app and moves between Heute, Zeit and Mehr',
+    does: 'Opens the app and moves between Heute and Mehr, and opens the clock over either',
     platforms: BOTH,
     screens: {
-      '(heute)/index.tsx': 'screen-heute',
-      'zeit/index.tsx': 'screen-zeit',
-      'mehr/index.tsx': 'screen-mehr',
-      'mehr/ueber.tsx': 'screen-ueber',
+      '(app)/(heute)/index.tsx': 'screen-heute',
+      'uhr.tsx': 'screen-uhr',
+      '(app)/mehr/index.tsx': 'screen-mehr',
+      '(app)/mehr/ueber.tsx': 'screen-ueber',
     },
     flows: ['shell.yaml'],
   },
@@ -34,9 +34,9 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     // The sign-in has no route of its own: the root layout shows it in place of every screen.
     screens: {
       '_layout.tsx': 'screen-anmelden',
-      'mehr/profil.tsx': 'screen-profil',
-      'mehr/organisation.tsx': 'screen-organisation',
-      'mehr/uebergeben.tsx': 'screen-uebergeben',
+      '(app)/mehr/profil.tsx': 'screen-profil',
+      '(app)/mehr/organisation.tsx': 'screen-organisation',
+      '(app)/mehr/uebergeben.tsx': 'screen-uebergeben',
     },
     flows: [
       'sign-in.yaml',
@@ -47,10 +47,31 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
       'handover.yaml',
     ],
   },
-  'E16-F04': {
-    does: 'Sees how many visits they have today, also without signal and after a restart',
+  'E16-F03': {
+    does: 'Sees the required update and the unsent time, which goes out once the server accepts the app',
     platforms: BOTH,
-    screens: { '(heute)/index.tsx': 'screen-heute' },
-    flows: ['today-offline.yaml'],
+    screens: { '_layout.tsx': 'screen-aktualisieren', '(app)/(heute)/index.tsx': 'screen-heute' },
+    flows: ['update-required.yaml'],
+  },
+  'E16-F04': {
+    does: 'Sees the running time and the visits of today and taps their clock, also without signal and after a restart',
+    platforms: BOTH,
+    screens: { '(app)/(heute)/index.tsx': 'screen-heute' },
+    flows: ['heute.yaml', 'today-offline.yaml'],
+  },
+  'E16-F05': {
+    does: 'Sees their own recorded time and their Zeitkonto, and is told when there is no signal',
+    platforms: BOTH,
+    screens: {
+      '(app)/mehr/zeiteintraege.tsx': 'screen-zeiteintraege',
+      '(app)/mehr/zeitkonto.tsx': 'screen-zeitkonto',
+    },
+    flows: ['own-time.yaml'],
+  },
+  'E16-F06': {
+    does: 'Asks the office to correct a recorded time, and is told why when it cannot be sent or is refused',
+    platforms: BOTH,
+    screens: { '(app)/mehr/zeitkorrektur.tsx': 'screen-zeitkorrektur' },
+    flows: ['time-correction.yaml'],
   },
 };
