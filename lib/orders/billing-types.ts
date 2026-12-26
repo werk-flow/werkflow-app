@@ -175,6 +175,13 @@ export type BillingReview = {
   time: BillingSource[];
   /** The organization's time revision the approved time was read at; null when it was not read. */
   timeRevision: number | null;
+  /** Time still missing from the step and the one affected job, or the project for several. */
+  omittedTime: {
+    withoutEnd: number;
+    pending: number;
+    targetType: BillingWork['targetType'];
+    href: string;
+  } | null;
   steps: BillingStep[];
 };
 

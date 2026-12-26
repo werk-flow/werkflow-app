@@ -205,6 +205,7 @@ const initial: BillingReview = {
   material: [pipe],
   time: [],
   timeRevision: 7,
+  omittedTime: { withoutEnd: 1, pending: 1, targetType: 'job', href: '/auftraege/AUF-2026-031' },
   steps: [firstStep],
 };
 
@@ -249,7 +250,7 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
     ],
   }),
   'Verbrauch aktualisieren': (review) => ({ ...review, material: [...review.material, fitting] }),
-  'Zeitkorrektur laden': (review) => ({ ...review, time: [lenaTime] }),
+  'Zeitkorrektur laden': (review) => ({ ...review, time: [lenaTime], omittedTime: null }),
   'Nachtrag freigeben': (review) => ({
     ...review,
     changes: [

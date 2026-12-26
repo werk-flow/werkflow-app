@@ -1,13 +1,13 @@
 import { jobActivityIntervals } from '@/lib/time-tracking/activity-intervals';
+import { collectJobWorkSessions } from '@/lib/time-tracking/job-work-sessions';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import type { TimeSourceKind } from './billing-types';
 
 // Approved time and travel as sources of a billing step
 // (supabase/migrations/20271001190000_bill_approved_time_and_travel_per_billing_step.sql).
 // A source is one person's approved time, or travel, on one job: the job time
-// reader's activities (`jobActivityIntervals`, as the job's time card shows
-// them) that are closed and approved, summed and then rounded once to
-// thousandths of an hour. A pending, rejected, running or unclosed activity
+// reader's closed and approved activities (`jobActivityIntervals`), summed
+// and rounded once to thousandths of an hour. A pending, rejected, running or unclosed activity
 // bills nothing until it is approved and closed, and neither does a day's
 // slice of a recorded activity that is still open: its end at midnight is
 // display only.
@@ -57,4 +57,35 @@ export function approvedTimeOfJob(
     userId,
     thousandths: Math.round(milliseconds / 3600),
   }));
+}
+
+/** The job card pairs the corrected entries. A running booking can have an end at each midnight. */
+export function omittedTimeOfJobs(
+  jobs: readonly { jobId: string; entries: readonly TimeEntry[] }[],
+  openSegmentIds: ReadonlySet<string>,
+): { withoutEnd: number; pending: number; jobId: string | null } | null {
+  let withoutEnd = 0;
+  let pending = 0;
+  const affected = new Set<string>();
+  for (const { jobId, entries } of jobs) {
+    // Day slices share the recorded segment. A legacy booking has only its clock-in id.
+    const open = new Set<string>();
+    const waiting = new Set<string>();
+    for (const { clockIn, clockOut, pendingState } of collectJobWorkSessions(entries, jobId)) {
+      if (!SOURCE_KIND_OF[clockIn.activityKind ?? 'work']) continue;
+      const running = [clockIn.canonicalSegmentId, clockOut?.canonicalSegmentId].find(
+        (id) => id && openSegmentIds.has(id),
+      );
+      const booking = running ?? clockIn.canonicalSegmentId ?? clockIn.id;
+      if (!clockOut || running) open.add(booking);
+      else if (pendingState !== 'none') waiting.add(booking);
+      else continue;
+      affected.add(jobId);
+    }
+    withoutEnd += open.size;
+    pending += waiting.difference(open).size;
+  }
+  if (!affected.size) return null;
+  const [jobId = null] = affected;
+  return { withoutEnd, pending, jobId: affected.size === 1 ? jobId : null };
 }
