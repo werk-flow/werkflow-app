@@ -753,6 +753,12 @@ end $$;
 
 -- A batch looks each document, tax case, account and fact up by its key and never compares every pair. Counted with
 -- the transaction's own row counters, for 40 entries of each kind and then for 160.
+-- The statistics are taken before the rows, so the planner does not know them: the worst case, and the same in every
+-- run, because the lock of analyze keeps autovacuum out until the rollback.
+analyze public.invoices, public.invoice_lines, public.invoice_payments, public.supplier_invoices,
+  public.supplier_invoice_revisions, public.supplier_invoice_taxes, public.supplier_invoice_events,
+  public.accounting_partner_accounts, public.accounting_exports, public.accounting_export_facts,
+  public.accounting_export_items, public.accounting_export_partners, public.accounting_export_events;
 set local session_replication_role = replica;
 create function pg_temp.pile_up(first integer, last integer) returns void language sql as $$
   -- What an earlier batch took is taken back, so the next one mirrors it.
@@ -824,6 +830,7 @@ declare
   few bigint;
   many bigint;
   again bigint;
+  knows_rows boolean;
   rejected record;
 begin
   perform set_config('enable_seqscan', 'off', true);
@@ -847,17 +854,30 @@ begin
     raise exception 'five times the entries must cost about five times the rows, not twenty-five: % after %. %', many, few,
       (select string_agg(name || ' ' || tuples, ', ' order by tuples desc) from pg_temp.reads() where tuples > 1000);
   end if;
-  -- A replacement reads no more: of the second batch, then of the first, whose Skonto the second took back.
-  for rejected in select e.id, case e.number when 1 then 5 * 40 else 5 * 160 + 3 * 40 end as bookings
-    from public.accounting_exports e where e.organization_id = '10670000-0000-4000-8000-000000000012' order by e.number desc
-  loop
-    perform app_private.record_accounting_export_state('10670000-0000-4000-8000-000000000001',
-      '10670000-0000-4000-8000-000000000012', rejected.id, gen_random_uuid(), 'rejected', 'Konto falsch');
-    again := pg_temp.cost(rejected.bookings, rejected.id);
-    if again > many * 3 then
-      raise exception 'a replacement must cost about what a batch costs: % after %. %', again, many,
-        (select string_agg(name || ' ' || tuples, ', ' order by tuples desc) from pg_temp.reads() where tuples > 1000);
+  -- A replacement reads no more: of the second batch, then of the first, whose Skonto the second took back. Then of
+  -- both again, with statistics that know the rows.
+  foreach knows_rows in array array[false, true] loop
+    if knows_rows then
+      analyze public.invoices, public.invoice_lines, public.invoice_payments, public.supplier_invoices,
+        public.supplier_invoice_revisions, public.supplier_invoice_taxes, public.supplier_invoice_events,
+        public.accounting_partner_accounts, public.accounting_exports, public.accounting_export_facts,
+        public.accounting_export_items, public.accounting_export_partners, public.accounting_export_events;
     end if;
+    for rejected in select e.id, count(*)::integer as bookings
+      from public.accounting_exports e join public.accounting_export_items i on i.export_id = e.id
+      where e.organization_id = '10670000-0000-4000-8000-000000000012'
+        and not exists (select 1 from public.accounting_exports later where later.replaces_export_id = e.id)
+      group by e.id order by bookings desc
+    loop
+      perform app_private.record_accounting_export_state('10670000-0000-4000-8000-000000000001',
+        '10670000-0000-4000-8000-000000000012', rejected.id, gen_random_uuid(), 'rejected', 'Konto falsch');
+      again := pg_temp.cost(rejected.bookings, rejected.id);
+      if again > many * 3 then
+        raise exception 'a replacement must cost about what a batch costs: % after %, statistics that know the rows: %. %',
+          again, many, knows_rows,
+          (select string_agg(name || ' ' || tuples, ', ' order by tuples desc) from pg_temp.reads() where tuples > 1000);
+      end if;
+    end loop;
   end loop;
 
   -- An invoice whose VAT per rate, 29 and -4 cents, is not the VAT it states stops the batch.
