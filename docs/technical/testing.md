@@ -132,7 +132,7 @@ bun run test:audit:focused --grep "@ACCEPT <set>"                # acceptance ca
 
 ## How a run executes
 
-A failed static gate or changed-spec tier, input drift, or interruption blocks later groups.
+Failed static gates, changed-spec tiers or merge-queue groups, input drift, or interruption block later groups.
 
 One worker keeps plan order. Multiple workers start each tier's longest groups first. SQL and measurements run alone afterward. Freshness, readiness, scenarios, and lab steps lock the stack. Groups sharing the KI organization or support queue never overlap.
 

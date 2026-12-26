@@ -239,6 +239,13 @@ function recordVerify(verified: Awaited<ReturnType<typeof verify>>): void {
 /** The planned verification groups of this job, without its steps. */
 const verificationGroups = (): string[] => result.groups.map((group) => group.id).filter((id) => !isStep(id));
 
+/**
+ * A browser or component shard of the merge queue's run ends at its first failed group: the PR leaves
+ * the queue either way, and the entries behind it wait for this run (ci.yml's fail-fast ends the
+ * other shards). Every other run finds every failure.
+ */
+const stopAtFailure = ci.event === 'integration' ? ['--stop-at-failure'] : [];
+
 /** The commands of the one production build, which a browser shard serves. */
 const buildCommands = [
   // The stack's URL and keys are the CLI's fixed defaults, recorded in .env.local-stack-backup.
@@ -299,7 +306,7 @@ async function sql(): Promise<boolean> {
 }
 
 async function components(): Promise<boolean> {
-  recordVerify(await verify(verificationGroups(), []));
+  recordVerify(await verify(verificationGroups(), stopAtFailure));
   return everyGroupPassed();
 }
 
@@ -403,7 +410,8 @@ async function browserShard(): Promise<boolean> {
     // One worker: the stack, the server and a second browser outran a shared runner's four cores.
     // Untimed: a shared runner's load makes wall clock noise, so a wall-clock group of a full run
     // proves its steps and judges no timing. No other group's verdict changes.
-    if (ready) recordVerify(await verify(verificationGroups(), ['--jobs', '1', '--untimed']));
+    if (ready)
+      recordVerify(await verify(verificationGroups(), ['--jobs', '1', '--untimed', ...stopAtFailure]));
   } finally {
     stopped = await (server?.stop() ?? Promise.resolve()).then(
       () => true,
