@@ -1,0 +1,263 @@
+'use client';
+
+import { Check } from 'lucide-react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { Field } from '@/components/ui/field';
+import { RadioGroup } from '@/components/ui/radio-group';
+import { SectionError } from '@/components/ui/section-error';
+import { Textarea } from '@/components/ui/textarea';
+import { useClientRead } from '@/hooks/use-client-read';
+import { useServerAction } from '@/hooks/use-server-action';
+import type { CustomerActions, CustomerBusiness } from '@/lib/photo-cases/customer-client';
+import { readCustomerDraft, writeCustomerDraft, type CustomerDraft } from '@/lib/photo-cases/customer-draft';
+import {
+  CUSTOMER_TEXT_LIMITS,
+  PHOTO_TOPIC_LABELS,
+  PHOTO_TOPIC_QUESTIONS,
+  PHOTO_TOPICS,
+  type PhotoTopic,
+} from '@/lib/photo-cases/customer-form';
+import { describeOpenFailure, describeSendFailure } from '@/lib/photo-cases/customer-messages';
+import { CodeForm } from './code-form';
+import { ContactStep } from './contact-step';
+import { GasWarning, GuestFrame, StepActions, ThreeLinesSkeleton } from './guest-frame';
+
+const START_TITLE = 'Was ist bei Ihnen los?';
+const BEGIN = 'Los geht’s';
+
+function subscribeToHash(listener: () => void): () => void {
+  window.addEventListener('hashchange', listener);
+  return () => window.removeEventListener('hashchange', listener);
+}
+
+/** The token after the `#`: null until the browser took over, because the server never sees it. */
+const useLinkToken = (): string | null =>
+  useSyncExternalStore(
+    subscribeToHash,
+    () => window.location.hash.slice(1),
+    () => null,
+  );
+
+/** The first screen while its link opens. The gas warning is part of the server's HTML and never waits. */
+export function PhotoLinkLoading() {
+  return (
+    <GuestFrame title={START_TITLE} above={<GasWarning />} loading>
+      <ThreeLinesSkeleton />
+      <ButtonSkeleton size="form-submit">{BEGIN}</ButtonSkeleton>
+    </GuestFrame>
+  );
+}
+
+function Received({
+  business,
+  moved = false,
+  repeated = false,
+}: {
+  business: CustomerBusiness;
+  moved?: boolean;
+  /** An earlier sending had arrived already, so what was changed since did not. */
+  repeated?: boolean;
+}) {
+  return (
+    <GuestFrame title="Alles ist angekommen" business={business} moved={moved}>
+      <p role="status" className="flex gap-3 text-sm">
+        <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
+        <span>{business.name} hat Ihre Angaben. Sie können diese Seite jetzt schließen.</span>
+      </p>
+      {repeated && (
+        <p role="status" className="text-sm">
+          Ihre Angaben waren schon angekommen. Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.
+        </p>
+      )}
+    </GuestFrame>
+  );
+}
+
+type Go = (step: CustomerDraft['step'], changes?: Partial<CustomerDraft>) => void;
+
+function TopicStep({ draft, go }: { draft: CustomerDraft; go: Go }) {
+  return (
+    <div className="grid gap-2">
+      {PHOTO_TOPICS.map((option) => (
+        <Button
+          key={option}
+          size="choice"
+          variant={option === draft.topic ? 'selected' : 'outline'}
+          // Another topic asks other questions; the customer's own sentence stays.
+          onClick={() =>
+            go('questions', { topic: option, answers: option === draft.topic ? draft.answers : {} })
+          }
+        >
+          {PHOTO_TOPIC_LABELS[option]}
+        </Button>
+      ))}
+      <Button variant="ghost" size="form-submit" onClick={() => go('start')}>
+        Zurück
+      </Button>
+    </div>
+  );
+}
+
+function QuestionsStep({
+  topic,
+  draft: { answers, text },
+  change,
+  go,
+}: {
+  topic: PhotoTopic;
+  draft: CustomerDraft;
+  change: (changes: Partial<CustomerDraft>) => void;
+  go: Go;
+}) {
+  return (
+    <div className="space-y-5">
+      {PHOTO_TOPIC_QUESTIONS[topic].map((question) => (
+        <Field key={question.id} density="form" label={question.label}>
+          <RadioGroup
+            stacked="phone"
+            options={question.options}
+            value={answers[question.id] ?? ''}
+            onChange={(value) => change({ answers: { ...answers, [question.id]: value } })}
+          />
+        </Field>
+      ))}
+      <Field
+        density="form"
+        label="Beschreiben Sie es kurz"
+        description="Ein Satz genügt. Mit dem Mikrofon auf Ihrer Tastatur können Sie ihn auch sprechen."
+      >
+        <Textarea
+          value={text}
+          maxLength={CUSTOMER_TEXT_LIMITS.text}
+          onChange={(event) => change({ text: event.target.value })}
+        />
+      </Field>
+      <StepActions>
+        <Button size="form-submit" onClick={() => go('contact')}>
+          {text.trim() || Object.keys(answers).length > 0 ? 'Weiter' : 'Trotzdem weiter'}
+        </Button>
+        <Button variant="ghost" size="form-submit" onClick={() => go('topic')}>
+          Zurück
+        </Button>
+      </StepActions>
+    </div>
+  );
+}
+
+function CustomerSteps({
+  token,
+  business,
+  send,
+}: {
+  token: string;
+  business: CustomerBusiness;
+  send: CustomerActions['send'];
+}) {
+  const [draft, setDraft] = useState(() => readCustomerDraft(token));
+  const [moved, setMoved] = useState(false);
+  const [sent, setSent] = useState<{ repeated: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { run, isPending } = useServerAction(send);
+  const change = (changes: Partial<CustomerDraft>) => setDraft((current) => ({ ...current, ...changes }));
+  useEffect(() => writeCustomerDraft(token, sent ? null : draft), [token, draft, sent]);
+  const go: Go = (step, changes = {}) => {
+    setMoved(true);
+    setError(null);
+    change({ ...changes, step });
+  };
+
+  if (sent) return <Received business={business} moved repeated={sent.repeated} />;
+  const { step, topic, answers, text } = draft;
+  if (step === 'start')
+    return (
+      <GuestFrame title={START_TITLE} above={<GasWarning />} business={business} moved={moved}>
+        <p className="text-sm">
+          {business.name} möchte Ihr Anliegen kennen, bevor jemand zu Ihnen fährt. Dafür genügen ein paar
+          kurze Angaben.
+        </p>
+        <Button size="form-submit" className="md:self-start" onClick={() => go('topic')}>
+          {BEGIN}
+        </Button>
+      </GuestFrame>
+    );
+  if (step === 'topic' || topic === null)
+    return (
+      <GuestFrame title="Worum geht es?" business={business} moved={moved}>
+        <TopicStep draft={draft} go={go} />
+      </GuestFrame>
+    );
+  if (step === 'questions')
+    return (
+      <GuestFrame title={PHOTO_TOPIC_LABELS[topic]} business={business} moved={moved}>
+        <QuestionsStep topic={topic} draft={draft} change={change} go={go} />
+      </GuestFrame>
+    );
+  return (
+    <GuestFrame title="Wo sind Sie zu erreichen?" business={business} moved={moved}>
+      <ContactStep
+        draft={draft}
+        onChange={change}
+        onBack={() => go('questions')}
+        isPending={isPending}
+        error={error}
+        onSend={async (contact) => {
+          setError(null);
+          const answer = await run(token, { topic, answers, text: text.trim(), ...contact });
+          if (answer.success) setSent({ repeated: answer.repeated });
+          else setError(describeSendFailure(answer.error));
+        }}
+      />
+    </GuestFrame>
+  );
+}
+
+function OpenedLink({ token, actions }: { token: string; actions: CustomerActions }) {
+  const { data, failure } = useClientRead({
+    read: (signal) => actions.open(token, signal),
+    deps: [token],
+    failureMessage: describeOpenFailure,
+  });
+  const link = data?.link;
+  // Everything was sent, perhaps from another tab: what this one still holds goes too.
+  const received = link?.state === 'received';
+  useEffect(() => {
+    if (received) writeCustomerDraft(token, null);
+  }, [received, token]);
+  if (failure && !link)
+    return (
+      <GuestFrame title={START_TITLE} above={<GasWarning />}>
+        <SectionError failure={failure} />
+      </GuestFrame>
+    );
+  if (!link) return <PhotoLinkLoading />;
+  if (link.state === 'invalid')
+    return (
+      <GuestFrame title="Dieser Link gilt nicht mehr" above={<GasWarning />}>
+        <p className="text-sm">
+          Vielleicht ist er abgelaufen oder nicht vollständig angekommen. Rufen Sie Ihren Betrieb an, dann
+          bekommen Sie einen neuen Link oder einen Code.
+        </p>
+        <CodeForm redeem={actions.redeem} />
+      </GuestFrame>
+    );
+  return link.state === 'received' ? (
+    <Received business={link.business} />
+  ) : (
+    <CustomerSteps token={token} business={link.business} send={actions.send} />
+  );
+}
+
+/** The page behind a photo link: what the link or a code opens, the steps, and the confirmation. */
+export function PhotoLinkPage({ actions }: { actions: CustomerActions }) {
+  const token = useLinkToken();
+  if (token === null) return <PhotoLinkLoading />;
+  if (token) return <OpenedLink key={token} token={token} actions={actions} />;
+  return (
+    <GuestFrame title="Geben Sie Ihren Code ein" above={<GasWarning />}>
+      <CodeForm redeem={actions.redeem} />
+    </GuestFrame>
+  );
+}

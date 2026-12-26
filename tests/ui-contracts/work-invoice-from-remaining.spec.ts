@@ -127,10 +127,7 @@ test('a step keeps its key after a lost answer and takes a new one once its draf
   page,
 }) => {
   await openContractFixture(page, 'work-invoice-from-remaining');
-  const press = async () => {
-    await page.getByRole('button', { name: 'Rechnung erstellen', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Rechnung aus diesem Schritt', exact: true }).click();
-  };
+  const press = () => page.getByRole('button', { name: 'Rechnung erstellen', exact: true }).click();
   await press();
   await expectOpenWrite(page, 1, 'createInvoiceDraftFromStep');
   await answerHeldWrite(page, 'lost');

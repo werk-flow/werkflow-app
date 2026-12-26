@@ -6,10 +6,10 @@ Every rule here is hard, even where only review enforces it; `AGENTS.md` virtue 
 
 ### Add a table
 
-1. Copy `supabase/migrations/20261001104036_limit_organization_join_attempts.sql`: RLS enabled, a full revoke, then exactly the grants the code uses. Follow [the migration rule](environments.md#the-migration-rule).
-2. Give the table `organization_id`, or add it to the global-table list in `supabase/tests/security_boundaries.sql`.
-3. Start server-only: grant `service_role` only. A client read grant comes with the policy that limits it and omits each column the server hides from that reader. A client write joins the reviewed inventory.
-4. A table that feeds the period calculation gets the closed-period trigger. A ledger refuses UPDATE and DELETE, and `security_boundaries.sql` asserts the denial.
+1. Copy `supabase/migrations/20261001104036_limit_organization_join_attempts.sql`: RLS enabled, full revoke, exactly the grants the code uses. Follow [the migration rule](environments.md#the-migration-rule).
+2. Give the table `organization_id`, or list it as global in `supabase/tests/security_boundaries.sql`.
+3. Start server-only: grant `service_role` only. A client read grant comes with its limiting policy and omits columns the server hides from that reader. A client write joins the reviewed inventory.
+4. A table feeding the period calculation gets the closed-period trigger unless it holds only facts [a closed month accepts](../features/time-tracking.md#current-product-baseline). A ledger refuses UPDATE and DELETE, and `security_boundaries.sql` asserts the denial.
 5. A table the UI shows live follows [add Realtime data](realtime-and-caching.md#add-realtime-data).
 6. Filter every service-role query on the table by the resolved `organization_id`, or add a reviewed `tenant-scope:` comment.
 7. Run step 2 of [Verify your work](#verify-your-work) and `bun run test:unit lib/conventions/tenant-scope.test.ts`.
@@ -171,7 +171,7 @@ Owner-accepted, until closed.
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Operations, by role and assignment. | Keep history, trash and versions. The owner sets contractual retention and deletion before client import; guess none. |
 | Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is a copy outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
-| Photo cases | Caller's name and phone; Admin and Büro. | [Spec](../features/automations.md#current-limits). |
+| Photo cases | Caller's contact and answers; Admin and Büro. | [Spec](../features/automations.md#current-limits). |
 | Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
 | Mail | Invitations, codes, business documents. | The provider keeps metadata; a delivery stays with its document. |
 | Account deletion requests | Who, where, when; Admin only. | Until withdrawal or ended access. One committed just after, or after an unwritten planned end, stays hidden in Aufgaben until access changes or membership ends. |

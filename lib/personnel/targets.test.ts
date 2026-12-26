@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import type { EmploymentInterval } from './employment';
 import type { EmploymentCondition } from './types';
 import type { WorkSchedule } from './schedule';
 import { getBusinessWeekDates, getWeekdayIndex } from './schedule';
@@ -15,7 +16,6 @@ import {
   resolveHolidayRegionOnDate,
   sumTargetMinutes,
   resolveDailyTargets,
-  type EmploymentInterval,
   type OrganizationHolidayCalendar,
 } from './targets';
 
@@ -49,7 +49,7 @@ function makeCondition(validFrom: string, weeklyHours: number | null): Employmen
   };
 }
 
-const OPEN_EMPLOYMENT: EmploymentInterval = { entryDate: null, exitDate: null };
+const OPEN_EMPLOYMENT: EmploymentInterval = { entryDate: null, exitDate: null, earlier: [] };
 
 const FULL_TIME = [480, 480, 480, 480, 480, 0, 0];
 const PART_TIME = [240, 240, 240, 240, 240, 0, 0];
@@ -185,7 +185,7 @@ describe('resolveDailyTarget — fallback cascade', () => {
 // had left.
 describe('resolveDailyTarget — employment interval', () => {
   const schedules = [makeSchedule('2026-01-01', FULL_TIME)];
-  const employment: EmploymentInterval = { entryDate: '2026-08-04', exitDate: '2026-08-06' };
+  const employment: EmploymentInterval = { entryDate: '2026-08-04', exitDate: '2026-08-06', earlier: [] };
   const resolveOn = (dateIso: string) =>
     resolveDailyTarget({ dateIso, schedules, conditions: [], calendar: EMPTY_HOLIDAY_CALENDAR, employment });
 
@@ -205,6 +205,33 @@ describe('resolveDailyTarget — employment interval', () => {
     expect(dayBeforeEntry.baseTargetMinutes).toBe(0);
     expect(dayBeforeEntry.outsideEmployment).toBe('before_entry');
     expect(resolveOn('2026-08-04').targetMinutes).toBe(480);
+  });
+
+  test('after a return, the days of the earlier employment keep their target and the days between have none', () => {
+    const returned = {
+      entryDate: '2026-08-12',
+      exitDate: null,
+      earlier: [{ firstDay: null, lastDay: '2026-08-06' }],
+    };
+    const on = (dateIso: string) =>
+      resolveDailyTarget({
+        dateIso,
+        schedules,
+        conditions: [],
+        calendar: EMPTY_HOLIDAY_CALENDAR,
+        employment: returned,
+      });
+    expect(
+      ['2026-08-06', '2026-08-07', '2026-08-11', '2026-08-12'].map((date) => [
+        on(date).targetMinutes,
+        on(date).outsideEmployment,
+      ]),
+    ).toEqual([
+      [480, null],
+      [0, 'before_entry'],
+      [0, 'before_entry'],
+      [480, null],
+    ]);
   });
 
   test('an absence after the exit date brings back no base target', () => {
@@ -246,7 +273,7 @@ describe('getNoTargetReason', () => {
   });
 
   test('employment outranks every other reason', () => {
-    const employment: EmploymentInterval = { entryDate: '2026-08-05', exitDate: '2026-08-06' };
+    const employment: EmploymentInterval = { entryDate: '2026-08-05', exitDate: '2026-08-06', earlier: [] };
     const closure: OrganizationHolidayCalendar = {
       ...EMPTY_HOLIDAY_CALENDAR,
       closureDays: [{ closureDate: '2026-08-07', label: 'Inventur' }],
@@ -327,13 +354,13 @@ describe("today's no-target sentence on the Zeiterfassung", () => {
     const afterExit = resolveDailyTarget({
       dateIso: '2026-08-04',
       ...base,
-      employment: { entryDate: null, exitDate: '2026-08-03' },
+      employment: { entryDate: null, exitDate: '2026-08-03', earlier: [] },
     });
     expect(describeNoTargetToday(afterExit)).toBe('Ausgeschieden – heute keine Sollarbeitszeit.');
     const beforeEntry = resolveDailyTarget({
       dateIso: '2026-08-04',
       ...base,
-      employment: { entryDate: '2026-08-05', exitDate: null },
+      employment: { entryDate: '2026-08-05', exitDate: null, earlier: [] },
     });
     expect(describeNoTargetToday(beforeEntry)).toBe('Noch nicht eingetreten – heute keine Sollarbeitszeit.');
     expect(describeNoTargetToday(resolveDailyTarget({ dateIso: '2026-08-08', ...base }))).toBe(
