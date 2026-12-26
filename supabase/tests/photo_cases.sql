@@ -630,11 +630,13 @@ select pg_temp.expect_refusal('a check after the sending',
 do $$
 begin
   if pg_temp.save_check('12770000-0000-4000-8000-000000000004', 'unscharf')
-    or pg_temp.save_check('12770000-0000-4000-8000-000000000005', 'lesbar', 'Therma 24-S')
-    or (pg_temp.customer_case()).checked_at is distinct from now()
+    or pg_temp.save_check('12770000-0000-4000-8000-000000000005', 'lesbar', 'Therma 24-S') then
+    raise exception 'a check that ends after the sending asks for another photo';
+  end if;
+  if (pg_temp.customer_case()).checked_at is distinct from now()
     or (select file.model from public.photo_case_files file where file.id = '12770000-0000-4000-8000-000000000005'
       and file.organization_id = '12760000-0000-4000-8000-000000000010') is distinct from 'Therma 24-S' then
-    raise exception 'a result after the sending is lost, or it asks for another photo';
+    raise exception 'a result after the sending is lost';
   end if;
 end;
 $$;
