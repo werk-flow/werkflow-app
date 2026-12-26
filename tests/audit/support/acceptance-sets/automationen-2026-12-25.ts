@@ -1,21 +1,25 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { PhotoCaseStage } from '../../../../lib/photo-cases/stages';
 import { releaseAutomations, seedPhotoLink } from '../../../golden/support/db/photo-cases';
 import {
+  arrivedPhoto,
   customerAnswer,
   customerStep,
   customerWords,
   fillCustomerContact,
   openCustomerContact,
+  openCustomerPhotos,
   openCustomerQuestions,
   redeemCustomerCode,
   refusedCustomerCode,
   sendCustomerEntry,
+  takeCustomerPhoto,
 } from '../../../golden/support/steps/customer-photos';
 import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
 import type { StandaloneCaptureSpec } from '../acceptance-rounds';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
-import { ensurePhotoCases } from '../photo-case-fixtures';
+import { ensureArrivedPhotos, ensureCustomerPhoto } from '../customer-photo-fixtures';
 
 const screen = {
   role: 'admin',
@@ -26,7 +30,7 @@ const screen = {
 const filled = {
   ...screen,
   destination: async (world) => {
-    await ensurePhotoCases(world);
+    await ensureArrivedPhotos(world);
     return { route: '/automationen' };
   },
 } as const satisfies Partial<SetCapture>;
@@ -37,14 +41,15 @@ async function refuseEmpty(scope: Locator): Promise<void> {
   await expect(scope.getByText('Bitte gib einen Namen ein.')).toBeVisible();
 }
 
-/** Shows the last stage, which the address names. */
-const lastStage = {
-  ...filled,
-  destination: async (world) => {
-    await ensurePhotoCases(world);
-    return { route: '/automationen?schritt=bereit' };
-  },
-} as const satisfies Partial<SetCapture>;
+/** Shows the customers of one stage, which the address names. */
+const inStage = (stage: PhotoCaseStage) =>
+  ({
+    ...filled,
+    destination: async (world) => {
+      await ensureArrivedPhotos(world);
+      return { route: `/automationen?schritt=${stage}` };
+    },
+  }) as const satisfies Partial<SetCapture>;
 
 const customerPage = {
   screen: '/fotos',
@@ -56,8 +61,10 @@ const openLink = async (page: Page, world: TestWorld): Promise<void> => {
   await page.goto(await seedPhotoLink(world));
   await expect(customerStep(page, 'Was ist bei Ihnen los?')).toBeVisible();
 };
+const openPhotos = async (page: Page, world: TestWorld): Promise<void> =>
+  openCustomerPhotos(page, await seedPhotoLink(world), 'Heizung');
 const openQuestions = async (page: Page, world: TestWorld): Promise<void> => {
-  await openCustomerQuestions(page, await seedPhotoLink(world), 'Heizung');
+  await openCustomerQuestions(page, await seedPhotoLink(world));
   await customerAnswer(page, 'Das warme Wasser').click();
   await customerWords(page).fill('Seit heute früh bleibt das Wasser kalt.');
 };
@@ -75,6 +82,26 @@ const customerSteps: readonly StandaloneCaptureSpec[] = [
     visit: async (page, world) => {
       await openLink(page, world);
       await page.getByRole('button', { name: 'Los geht’s', exact: true }).click();
+    },
+  },
+  { id: 'kunde-foto', ...customerPage, visit: openPhotos },
+  {
+    id: 'kunde-foto-angekommen',
+    ...customerPage,
+    visit: async (page, world) => {
+      await openPhotos(page, world);
+      await takeCustomerPhoto(page);
+      await expect(arrivedPhoto(page)).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-foto-nicht-angekommen',
+    ...customerPage,
+    visit: async (page, world) => {
+      await page.route('**/api/fotos/foto-ticket', (route) => route.abort());
+      await openPhotos(page, world);
+      await takeCustomerPhoto(page);
+      await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toBeVisible();
     },
   },
   { id: 'kunde-fragen', ...customerPage, visit: openQuestions },
@@ -147,7 +174,8 @@ acceptanceSet({
   id: 'automationen-2026-12-25',
   captures: [
     { id: 'admin-automationen', ...filled, view: { kind: 'page' } },
-    { id: 'buero-automationen-bereit', ...lastStage, role: 'buero', view: { kind: 'page' } },
+    { id: 'buero-automationen-fotos', ...inStage('fotos'), role: 'buero', view: { kind: 'page' } },
+    { id: 'buero-automationen-bereit', ...inStage('bereit'), role: 'buero', view: { kind: 'page' } },
     {
       id: stateCaptureId('admin-automationen', 'loading'),
       ...filled,
@@ -174,6 +202,16 @@ acceptanceSet({
       id: 'admin-link-weitergeben',
       ...filled,
       view: { kind: 'dialog', opener: 'settings.photo-link-reminder' },
+    },
+    {
+      id: 'buero-dokumente-vom-kunden',
+      ...screen,
+      role: 'buero',
+      view: { kind: 'page' },
+      destination: async (world) => {
+        await ensureCustomerPhoto(world);
+        return { route: '/dokumente?view=all' };
+      },
     },
     { id: 'admin-kunde-loeschen', ...filled, view: { kind: 'dialog', opener: 'settings.photo-case-delete' } },
   ],

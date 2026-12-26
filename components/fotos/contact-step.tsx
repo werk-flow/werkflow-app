@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, type FormEvent, type MouseEvent } from 'react';
+import { Check } from 'lucide-react';
+import { useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -8,10 +9,14 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { CustomerDraft } from '@/lib/photo-cases/customer-draft';
 import { CUSTOMER_TEXT_LIMITS } from '@/lib/photo-cases/customer-form';
+import { describeSendFailure } from '@/lib/photo-cases/customer-messages';
+import type { PhotoProgress } from '@/lib/photo-cases/photo-wishes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { PHONE_KIND, POSTAL_CODE_KIND } from '@/lib/ui/forgiving-input';
 import { inputKind, type InputKind } from '@/lib/ui/input-kind';
+import { cn } from '@/lib/utils';
 import { StepActions } from './guest-frame';
+import { useFocusOnMain } from './use-focus-on-main';
 
 /** The shared kind's rule in this page's words: its own sentence says „du“. */
 const inOwnWords = (
@@ -39,7 +44,7 @@ const FIELDS = {
   },
 } as const;
 type ContactField = keyof typeof FIELDS;
-type Contact = Record<ContactField, string>;
+export type Contact = Record<ContactField, string>;
 
 const MISSING: Contact = {
   street: 'Straße fehlt.',
@@ -55,6 +60,107 @@ const contactValue = (field: ContactField, text: string): { value: string; inval
 function contactProblem(field: ContactField, contact: Contact): string | undefined {
   const { value, invalid } = contactValue(field, contact[field]);
   return value ? invalid : MISSING[field];
+}
+
+const contactProblems = (contact: Contact): Record<ContactField, string | undefined> => ({
+  street: contactProblem('street', contact),
+  postalCode: contactProblem('postalCode', contact),
+  city: contactProblem('city', contact),
+  phone: contactProblem('phone', contact),
+});
+
+/** Every field as it is sent. */
+const contactOf = (contact: Contact): Contact => ({
+  street: contactValue('street', contact.street).value,
+  postalCode: contactValue('postalCode', contact.postalCode).value,
+  city: contactValue('city', contact.city).value,
+  phone: contactValue('phone', contact.phone).value,
+});
+
+export type PhotoLine = { title: string; progress: PhotoProgress; onShow: () => void };
+
+const PHOTO_WORDS: Readonly<Record<PhotoProgress, string>> = {
+  uploading: 'wird noch übertragen.',
+  stored: 'ist jetzt da.',
+  failed: 'ist nicht angekommen.',
+  removing: 'wird noch entfernt.',
+  undeleted: 'ist noch nicht entfernt.',
+  none: 'ist entfernt.',
+};
+const UPLOAD_STATES: readonly PhotoProgress[] = ['uploading', 'stored', 'failed'];
+const REMOVAL_STATES: readonly PhotoProgress[] = ['removing', 'undeleted', 'none'];
+
+/** Keeps the room of every text its place can hold, so another text moves nothing. */
+function RoomFor({ texts, children }: { texts: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid text-sm *:col-start-1 *:row-start-1">
+      <div aria-hidden="true" className="invisible grid *:col-start-1 *:row-start-1">
+        {texts}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function PhotoSentence({ title, progress }: { title: string; progress: PhotoProgress }) {
+  return (
+    <p className={cn('flex items-center gap-2', progress === 'failed' && 'text-destructive')}>
+      {progress === 'stored' && <Check aria-hidden="true" className="size-4 shrink-0 text-success" />}
+      {`Das Foto „${title}“ ${PHOTO_WORDS[progress]}`}
+    </p>
+  );
+}
+
+/** Where one photo stands, with the way back to it. */
+function PhotoLineNotice({ line, disabled }: { line: PhotoLine; disabled: boolean }) {
+  const { title, progress, onShow } = line;
+  const states = UPLOAD_STATES.includes(progress) ? UPLOAD_STATES : REMOVAL_STATES;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <RoomFor
+        texts={states.map((state) => (
+          <PhotoSentence key={state} title={title} progress={state} />
+        ))}
+      >
+        <PhotoSentence title={title} progress={progress} />
+      </RoomFor>
+      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onShow}>
+        Zum Foto
+      </Button>
+    </div>
+  );
+}
+
+/** The longest text its place can hold. */
+const LONGEST_REASON = describeSendFailure('unavailable');
+
+/**
+ * What the last press started, in one live region: the press is announced once, then each result. The place of the
+ * notice stays when its text ends, so nothing moves when the buttons unlock.
+ */
+function SendProgress({
+  lines,
+  notice,
+  isPending,
+  error,
+}: {
+  lines: readonly PhotoLine[];
+  notice: string | null;
+  isPending: boolean;
+  error: string | null;
+}) {
+  return (
+    <div aria-live="polite" className="space-y-4 empty:mb-0">
+      {lines.map((line) => (
+        <PhotoLineNotice key={line.title} line={line} disabled={isPending} />
+      ))}
+      {notice !== null && (
+        <RoomFor texts={<p>{LONGEST_REASON}</p>}>
+          {error ? <ErrorText>{error}</ErrorText> : notice && <p>{notice}</p>}
+        </RoomFor>
+      )}
+    </div>
+  );
 }
 
 function ContactInput({
@@ -85,69 +191,104 @@ function ContactInput({
   );
 }
 
-/** Leaving a field can show its sentence and push the buttons down, so the press would land beside its button. */
-const keepFocus = (event: MouseEvent): void => event.preventDefault();
-
-/** Address and phone. A gap is named once; „Trotzdem senden“ then sends what stands there. */
-export function ContactStep({
-  draft,
+function ContactFields({
+  contact,
+  problems,
+  disabled,
   onChange,
-  onSend,
-  onBack,
-  isPending,
-  error,
 }: {
-  draft: CustomerDraft;
+  contact: Contact;
+  problems: Partial<Record<ContactField, string | undefined>>;
+  disabled: boolean;
   onChange: (changes: Partial<Contact>) => void;
-  onSend: (contact: Contact) => void;
-  onBack: () => void;
-  isPending: boolean;
-  error: string | null;
 }) {
-  const [attempted, setAttempted] = useState(false);
-  const problems = {
-    street: contactProblem('street', draft),
-    postalCode: contactProblem('postalCode', draft),
-    city: contactProblem('city', draft),
-    phone: contactProblem('phone', draft),
-  };
-  const send = () =>
-    onSend({
-      street: contactValue('street', draft.street).value,
-      postalCode: contactValue('postalCode', draft.postalCode).value,
-      city: contactValue('city', draft.city).value,
-      phone: contactValue('phone', draft.phone).value,
-    });
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setAttempted(true);
-    if (!focusFirstInvalidField(problems)) send();
-  };
   const field = (name: ContactField) => (
     <ContactInput
       name={name}
-      value={draft[name]}
-      problem={attempted ? problems[name] : undefined}
-      disabled={isPending}
+      value={contact[name]}
+      problem={problems[name]}
+      disabled={disabled}
       onChange={onChange}
     />
   );
-  const incomplete = Object.values(problems).some(Boolean);
   return (
-    <form noValidate onSubmit={submit} className="space-y-4">
+    <>
       {field('street')}
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3">
         {field('postalCode')}
         {field('city')}
       </div>
       {field('phone')}
-      <ErrorText>{error}</ErrorText>
+    </>
+  );
+}
+
+/** Leaving a field can show its sentence and push the buttons down, so the press would land beside its button. */
+const keepFocus = (event: MouseEvent): void => event.preventDefault();
+
+/** Address and phone. A press names each gap, also a photo that did not arrive; „Trotzdem senden“ then sends the rest. */
+export function ContactStep({
+  draft,
+  lines,
+  notice,
+  isPending,
+  error,
+  onChange,
+  onPress,
+  onBack,
+}: {
+  draft: CustomerDraft;
+  /** The photos that were not settled at the last press. */
+  lines: readonly PhotoLine[];
+  /** What becomes of the entry. Null when nothing needs the place, '' when only the place is kept. */
+  notice: string | null;
+  isPending: boolean;
+  error: string | null;
+  onChange: (changes: Partial<Contact>) => void;
+  /** `contact` is null while a field has a gap. `anyway` leaves behind what was named. */
+  onPress: (contact: Contact | null, anyway: boolean) => void;
+  onBack: () => void;
+}) {
+  const [attempted, setAttempted] = useState(false);
+  const main = useFocusOnMain(isPending);
+  const problems = contactProblems(draft);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setAttempted(true);
+    onPress(focusFirstInvalidField(problems) ? null : contactOf(draft), false);
+  };
+  // From the press on, not only once a photo is lost: it would push „Zurück“ away under the finger.
+  const incomplete =
+    lines.some(({ progress }) => UPLOAD_STATES.includes(progress)) || Object.values(problems).some(Boolean);
+  return (
+    <form noValidate onSubmit={submit} className="space-y-4">
+      <ContactFields
+        contact={draft}
+        problems={attempted ? problems : {}}
+        disabled={isPending}
+        onChange={onChange}
+      />
+      <SendProgress lines={lines} notice={notice} isPending={isPending} error={error} />
       <StepActions>
-        <Button type="submit" size="form-submit" pending={isPending} onMouseDown={keepFocus}>
+        <Button
+          ref={main}
+          type="submit"
+          size="form-submit"
+          // Beside each other the buttons keep their places when the spinner comes and goes.
+          className="md:min-w-32"
+          pending={isPending}
+          onMouseDown={keepFocus}
+        >
           Absenden
         </Button>
         {attempted && incomplete && (
-          <Button type="button" variant="outline" size="form-submit" disabled={isPending} onClick={send}>
+          <Button
+            type="button"
+            variant="outline"
+            size="form-submit"
+            disabled={isPending}
+            onClick={() => onPress(contactOf(draft), true)}
+          >
             Trotzdem senden
           </Button>
         )}

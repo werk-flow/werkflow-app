@@ -4,6 +4,7 @@ import { readSentRequest, releaseAutomations } from './support/db/photo-cases';
 import { openAufgaben, requestTaskLink } from './support/steps/attention';
 import {
   createPhotoLink,
+  onePhotoArrived,
   photoCaseStage,
   photoLinkAddress,
   photoLinkCode,
@@ -11,18 +12,23 @@ import {
   photoLinkMessageButton,
 } from './support/steps/automations';
 import {
+  arrivedPhoto,
   customerAnswer,
   customerStep,
   customerWords,
+  expectPhotoFromCustomer,
   fillCustomerContact,
   onCustomerPhone,
   openCustomerContact,
-  openCustomerQuestions,
+  openCustomerPhotos,
+  passCustomerPhotos,
   redeemCustomerCode,
   refusedCustomerCode,
   sendCustomerEntry,
   SENT_TEXTS,
+  takeCustomerPhoto,
 } from './support/steps/customer-photos';
+import { documentOpenButton, documentViewer, expectDocumentImageShown } from './support/steps/documents';
 import { dismissDialog, hydratedAndSettled } from './support/steps/interaction';
 import { REQUEST_DETAIL_TEXT } from './support/steps/requests';
 import { testData, visibleText } from './support/steps/shared';
@@ -50,8 +56,18 @@ test('Ein Kunde schickt sein Anliegen vom Handy, und im Büro rückt die Anzeige
 
   await onCustomerPhone(browser, baseURL, async (phone) => {
     await test.step('Der Kunde öffnet den Link, und das Büro sieht es ohne Neuladen', async () => {
-      await openCustomerQuestions(phone, address, 'Heizung');
+      await openCustomerPhotos(phone, address, 'Heizung');
       await expect(photoCaseStage(bueroPage, 'Geöffnet', 1)).toBeVisible();
+    });
+
+    await test.step('Sein Foto kommt an, übersteht ein Neuladen, und das Büro sieht nur die Zahl', async () => {
+      await takeCustomerPhoto(phone);
+      await expect(arrivedPhoto(phone)).toBeVisible();
+      await phone.reload();
+      await expect(arrivedPhoto(phone)).toBeVisible();
+      await photoCaseStage(bueroPage, 'Fotos da', 1).click();
+      await expect(onePhotoArrived(bueroPage)).toBeVisible();
+      await passCustomerPhotos(phone, 'Heizung', 3);
     });
 
     await test.step('Nach einem Neuladen stehen seine Angaben noch da', async () => {
@@ -80,6 +96,11 @@ test('Ein Kunde schickt sein Anliegen vom Handy, und im Büro rückt die Anzeige
   await bueroPage.waitForURL(`**/anfragen/${request.id}`);
   for (const text of [REQUEST_DETAIL_TEXT.sentByCustomer, ...SENT_TEXTS])
     await expect(visibleText(bueroPage, text)).toBeVisible();
+  const photo = `Ganzes Gerät zu ${request.requestNumber}.jpg`;
+  await documentOpenButton(bueroPage, photo).click();
+  await expectDocumentImageShown(documentViewer(bueroPage, photo), photo);
+  await bueroPage.goto('/dokumente?view=all');
+  await expectPhotoFromCustomer(bueroPage, photo);
 
   // The code the office read out opens the same case on another phone, once.
   for (const title of ['Alles ist angekommen', 'Geben Sie Ihren Code ein']) {

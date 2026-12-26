@@ -50,6 +50,12 @@ const world = installActionWorld({
     case_id: CASE,
     expires_at: state === 'expired' ? '2020-01-01T00:00:00.000Z' : '2999-01-01T00:00:00.000Z',
   })),
+  photo_case_files: [
+    { ...PHOTO, organization_id: ORGANIZATION_A, case_id: CASE, title: 'Typenschild' },
+    // Another case of the same organization, and the same case id under another organization.
+    { ...PHOTO, id: ATTEMPT, organization_id: ORGANIZATION_A, case_id: ATTEMPT, title: 'Typenschild' },
+    { ...PHOTO, id: CASE, organization_id: ORGANIZATION_B, case_id: CASE, title: 'Typenschild' },
+  ],
 });
 signInAs(world, null);
 
@@ -191,7 +197,8 @@ limits.unavailable = false;
 const business = { name: 'Haustechnik Sonnenberg GmbH', phone: '0221 5550100' };
 assert.deepEqual(await withToken('oeffnen', TOKENS.valid), {
   status: 200,
-  body: { state: 'ready', business },
+  // Of its photos, the page gets what it asked for, never a picture or a path, and none of another case.
+  body: { state: 'ready', business, photos: [PHOTO] },
 });
 assert.deepEqual(storeCalls(), [{ name: 'open_photo_case', args: { p_link_hash: hash(TOKENS.valid) } }]);
 assert.deepEqual(await withToken('oeffnen', TOKENS.sent), {

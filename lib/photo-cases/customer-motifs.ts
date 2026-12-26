@@ -7,29 +7,80 @@ export const PHOTO_MAX_EDGE = 2560;
 /** A photo of that size stays far below it; the database checks the same number. */
 export const PHOTO_MAX_BYTES = 6 * 1024 * 1024;
 
-type PhotoMotif = {
+export type PhotoExample = 'weit' | 'nah' | 'schild' | 'anzeige';
+export type PhotoMotif = {
   slot: string;
   /** What the customer photographs, and how the office reads the photo's name. */
   title: string;
+  instruction: string;
+  example: PhotoExample;
 };
+
+const WET_SPOT = 'So nah, dass die nasse Stelle gut zu sehen ist.';
 
 /** Two or three photos per topic, in the order the page asks for them. */
 export const PHOTO_MOTIFS: Readonly<Record<PhotoTopic, readonly PhotoMotif[]>> = {
   heizung: [
-    { slot: 'geraet', title: 'Ganzes Gerät' },
-    { slot: 'typenschild', title: 'Typenschild' },
-    { slot: 'anzeige', title: 'Anzeige oder nasse Stelle' },
+    {
+      slot: 'geraet',
+      title: 'Ganzes Gerät',
+      instruction: 'Gehen Sie so weit zurück, dass das ganze Gerät mit seinen Rohren zu sehen ist.',
+      example: 'weit',
+    },
+    {
+      slot: 'typenschild',
+      title: 'Typenschild',
+      instruction:
+        'Das Schild mit Hersteller und Nummern klebt oft außen am Gerät, unten oder an der Seite. Finden Sie es nicht, gehen Sie einfach weiter. Bitte öffnen Sie nichts.',
+      example: 'schild',
+    },
+    {
+      slot: 'anzeige',
+      title: 'Anzeige oder nasse Stelle',
+      instruction: `Steht etwas auf der Anzeige? Dann bitte so nah, dass man es lesen kann. Tropft es? ${WET_SPOT}`,
+      example: 'anzeige',
+    },
   ],
   wasser: [
-    { slot: 'stelle', title: 'Nasse Stelle' },
-    { slot: 'umgebung', title: 'Umgebung' },
+    { slot: 'stelle', title: 'Nasse Stelle', instruction: WET_SPOT, example: 'nah' },
+    {
+      slot: 'umgebung',
+      title: 'Umgebung',
+      instruction: 'Gehen Sie zwei Schritte zurück, damit zu sehen ist, wo die Stelle liegt.',
+      example: 'weit',
+    },
   ],
   bad: [
-    { slot: 'raum', title: 'Ganzes Bad' },
-    { slot: 'stelle', title: 'Betroffene Stelle' },
+    {
+      slot: 'raum',
+      title: 'Ganzes Bad',
+      instruction: 'Am besten von der Tür aus, damit viel vom Raum zu sehen ist.',
+      example: 'weit',
+    },
+    {
+      slot: 'stelle',
+      title: 'Betroffene Stelle',
+      instruction: 'Das, worum es geht, aus der Nähe.',
+      example: 'nah',
+    },
   ],
   anderes: [
-    { slot: 'ueberblick', title: 'Überblick' },
-    { slot: 'stelle', title: 'Betroffene Stelle' },
+    {
+      slot: 'ueberblick',
+      title: 'Überblick',
+      instruction: 'Gehen Sie so weit zurück, dass alles zu sehen ist.',
+      example: 'weit',
+    },
+    {
+      slot: 'stelle',
+      title: 'Betroffene Stelle',
+      instruction: 'Das, worum es geht, aus der Nähe.',
+      example: 'nah',
+    },
   ],
 };
+
+/** Every slot the page can show. A case holds at most one photo for each topic and slot. */
+export const PHOTO_SLOTS: readonly string[] = [
+  ...new Set(Object.values(PHOTO_MOTIFS).flatMap((motifs) => motifs.map(({ slot }) => slot))),
+];
