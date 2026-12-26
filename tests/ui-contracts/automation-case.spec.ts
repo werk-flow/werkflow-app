@@ -12,6 +12,8 @@ type Read =
   | 'expired'
   | 'sent'
   | 'asked'
+  | 'asked-one-photo'
+  | 'asked-photos'
   | 'asked-due'
   | 'asked-by-another'
   | 'answered'
@@ -319,7 +321,9 @@ test('a request that is taken back leaves at once, keeps the focus on the page, 
   const withdraw = async () => {
     await pressed(page, 'Anforderung zurücknehmen').click();
     const confirmation = page.getByRole('alertdialog', { name: 'Anforderung zurücknehmen?', exact: true });
-    await expect(confirmation).toContainText('Was der Kunde schon geschickt hat, bleibt.');
+    await expect(confirmation).toContainText(
+      'Der Link funktioniert dann nicht mehr. Was der Kunde vorher abgeschickt hat, bleibt.',
+    );
     await confirmation.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Noch angefordert' })).toHaveCount(0);
     await expect(pressed(page, 'Noch etwas anfordern')).toBeDisabled();
@@ -339,6 +343,23 @@ test('a request that is taken back leaves at once, keeps the focus on the page, 
   await answerHeldWrite(page, null);
   await show(page, 'sent');
   await expect(pressed(page, 'Noch etwas anfordern')).toBeEnabled();
+});
+
+test('the confirmation of a withdrawal says which photos go, also of one that arrives while it is open', async ({
+  page,
+}) => {
+  await open(page, 'asked');
+  await pressed(page, 'Anforderung zurücknehmen').click();
+  const confirmation = page.getByRole('alertdialog', { name: 'Anforderung zurücknehmen?', exact: true });
+  await expect(confirmation).not.toContainText('gelöscht');
+  await show(page, 'asked-one-photo');
+  await expect(confirmation).toContainText(
+    'Der Link funktioniert dann nicht mehr, und das gerade angekommene Foto wird gelöscht. Was der Kunde vorher abgeschickt hat, bleibt.',
+  );
+  await show(page, 'asked-photos');
+  await expect(confirmation).toContainText(
+    'Der Link funktioniert dann nicht mehr, und die gerade angekommenen Fotos werden gelöscht. Was der Kunde vorher abgeschickt hat, bleibt.',
+  );
 });
 
 test('a confirmation never takes back a request that came while it was open', async ({ page }) => {

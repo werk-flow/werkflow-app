@@ -123,6 +123,8 @@ const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
   expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },
   sent: sentCase,
   asked,
+  'asked-one-photo': { ...asked, stage: 'fotos', unsentPhotos: 1 },
+  'asked-photos': { ...asked, stage: 'fotos', unsentPhotos: 2 },
   'asked-due': { ...asked, stage: 'gesendet', reminderDue: true },
   'asked-by-another': {
     ...asked,
