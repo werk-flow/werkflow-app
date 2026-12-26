@@ -678,6 +678,39 @@ test('a lost answer leaves no failure beside its Rechnung while an Abschlagsrech
   expect(second?.attemptKey).not.toBe(first?.attemptKey);
 });
 
+test('an invoice seen and deleted while its press runs leaves neither the failure nor the key', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  const load = (label: string) => page.getByRole('button', { name: label, exact: true }).click();
+  const invoices = page.getByRole('link', { name: 'Rechnung ohne Nummer', exact: true });
+  const press = async () => {
+    await createInvoice(page).click();
+    await page.getByRole('menuitem', { name: 'Rechnung aus diesem Schritt', exact: true }).click();
+  };
+  await load('Drei Positionen laden');
+  await load('Fremden Schritt laden');
+  await load('Rechnung an Schritt 2 laden');
+  await press();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep');
+  await load('Letzte Position laden');
+  await expect(invoices).toHaveCount(3);
+  await expect(createInvoice(page)).toBeDisabled();
+  await load('Rechnung an Schritt 2 laden');
+  await expect(invoices).toHaveCount(2);
+  await answerHeldWrite(page, 'lost');
+  await expect(createInvoice(page)).toBeEnabled();
+  await expect(
+    textInDom(page, 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.'),
+  ).toHaveCount(0);
+  await press();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep', 'createInvoiceDraftFromStep');
+  const [first, second] = (await writes(page)).map(({ input }) =>
+    z.object({ attemptKey: z.string() }).parse(input),
+  );
+  expect(second?.attemptKey).not.toBe(first?.attemptKey);
+});
+
 test('after its draft was deleted, Back offers the Schlussrechnung again as a new press', async ({
   page,
 }) => {

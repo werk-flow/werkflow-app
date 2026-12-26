@@ -57,17 +57,19 @@ export function useInvoiceFromStep(kinds: readonly StepInvoiceKind[], invoices: 
     key: string;
     /** The invoices from before the press. */
     earlier: readonly string[];
+    /** Its invoice was there, also when it was deleted before the press had its answer. */
+    arrived?: true;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
-  const settled =
+  const arrived =
     attempt &&
-    (!kinds.includes(attempt.kind) ||
+    (attempt.arrived ||
       invoices.some(({ kind, invoiceId }) => kind === attempt.kind && !attempt.earlier.includes(invoiceId)));
-  if (settled && !isPending) {
+  if (attempt && !isPending && (arrived || !kinds.includes(attempt.kind))) {
     setAttempt(null);
     setError(null);
-  }
+  } else if (arrived && !attempt.arrived) setAttempt({ ...attempt, arrived });
 
   const create = (stepId: string, kind: StepInvoiceKind) => {
     // Another kind is another press; the same kind again repeats the last one.
