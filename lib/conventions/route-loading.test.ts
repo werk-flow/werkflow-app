@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Check } from 'lucide-react';
 import { createElement, type ReactElement } from 'react';
+import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { RequestedOrganizationScope } from '@/components/organization/organization-context';
@@ -103,13 +104,9 @@ test('a loading file renders a skeleton instead of re-exporting another route', 
 // an animation class.
 const SKELETON_SLOT = 'data-slot="skeleton"';
 // A loading file may import a module that also serves the page, and the
-// settings skeleton picks its section from the path, the time page's its view from the search.
+// settings skeleton picks its section from the path.
 const navigation = await import('next/navigation');
-mock.module('next/navigation', () => ({
-  ...navigation,
-  usePathname: () => '/einstellungen/profil',
-  useSearchParams: () => new URLSearchParams(),
-}));
+mock.module('next/navigation', () => ({ ...navigation, usePathname: () => '/einstellungen/profil' }));
 
 /** Pulsing elements outside the Skeleton primitive; empty when every placeholder is Skeleton. */
 function rawPulses(markup: string): string[] {
@@ -129,6 +126,7 @@ async function renderDefault(path: string): Promise<string> {
     typeof loaded === 'object' && loaded !== null && 'default' in loaded ? loaded.default : undefined;
   if (!isPropLessComponent(component)) throw new Error(`${path} has no default component`);
   // A loading file renders inside the app's providers, which tell it the organization, the account and the open counts.
+  // The time page's picks its view from the search: a context, because a module double would reach later test files.
   const inProviders = (): ReactElement =>
     RequestedOrganizationScope({
       organizationId: '00000000-0000-4000-8000-000000000001',
@@ -136,7 +134,9 @@ async function renderDefault(path: string): Promise<string> {
         children: createElement(AttentionCountProvider, null, createElement(component)),
       }),
     });
-  return renderToStaticMarkup(createElement(inProviders));
+  return renderToStaticMarkup(
+    createElement(SearchParamsContext.Provider, { value: new URLSearchParams() }, createElement(inProviders)),
+  );
 }
 
 test('every loading file renders registry skeletons only', async () => {
