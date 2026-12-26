@@ -26,30 +26,32 @@ In Ausführung
 Unterbrochen
 0
 Filter
-Auswahl
+Auftrag
 Nr
-Titel / Beschreibung
 Kunde
 Status
 Priorität
-Mitarbeiter
 Datum
-A-2026-0101
+Team
 Gastherme warten und Abgasmessung
+A-2026-0101
+·
 Familie Hoffmann
 Nicht begonnen
 Mittel
-KS
 —
-P-2026-0007
+KS
 Sanierung Wohnanlage Uferweg
+P-2026-0007
+·
 Wohnungsbaugenossenschaft Neckartal eG
-Nicht begonnen · automatisch
+Nicht begonnen
+automatisch
 0
 /
 1
-KS
 —
+KS
 1–2
 von
 2

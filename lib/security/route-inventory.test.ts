@@ -276,8 +276,8 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
   },
   'app/api/storage-purge/route.ts': {
     authorization:
-      'Vercel Cron sends the shared CRON_SECRET as a bearer token, compared in constant time; without a configured secret the handler runs nothing and answers 503, a wrong one 404; the purge deletes only due paths no row references, each inside its organization prefix; the body holds counts only, no-store',
-    mustCall: ['cronRequestAccess', 'purgeDueStorageObjects'],
+      'Vercel Cron sends the shared CRON_SECRET as a bearer token, compared in constant time; without a configured secret the handler runs nothing and answers 503, a wrong one 404; the purge deletes only due paths no row references, each inside its organization prefix, and the run finishes only the account deletions the database lists as unfinished; the body holds counts only, no-store',
+    mustCall: ['cronRequestAccess', 'purgeDueStorageObjects', 'finishLoginDeletions'],
   },
   'app/api/werkflow-billing-reconciliation/route.ts': {
     authorization:

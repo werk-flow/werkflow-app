@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
+import { auftraegeColumns } from '@/components/auftraege/list/unified-auftraege-columns';
+import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
 
 const ROOT = join(import.meta.dir, '../..');
 const productFiles = ['app', 'components']
@@ -74,7 +76,7 @@ const PAIRS = [
     'components/loading-states/service-cases-page-skeleton.tsx',
   ],
   ['components/service/maintenance-lists.tsx'],
-  ['components/zeiterfassung/entry-history.tsx'],
+  ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
   ['components/zeiterfassung/time-period-results.tsx'],
   ['components/zeiterfassung/time-period-list.tsx'],
   ['components/zeiterfassung/time-account-overview-lists.tsx'],
@@ -257,7 +259,7 @@ describe('row interaction and mobile-table contracts', () => {
           if (click) findDestination(click);
           const links: string[] = [];
           function findLink(child: ts.Node): void {
-            // `Link`, `a`, or a component that renders the link from its `href` (RecordCardTitle).
+            // `Link`, `a`, or a component that renders the link from its `href`.
             if (isOpening(child)) {
               const href = attribute(child, 'href')?.initializer;
               if (href)
@@ -300,6 +302,23 @@ describe('row interaction and mobile-table contracts', () => {
       'probe.tsx: a does not warm through rowIntentPrefetch',
       'probe.tsx: b does not warm through rowIntentPrefetch',
       'probe.tsx: onPointerEnter prefetches on pointer enter',
+    ]);
+  });
+
+  test('work list groups keep each visible sort and reserve actions only for the office', () => {
+    const visible = DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS;
+    for (const hidden of visible) {
+      const shown = visible.filter((id) => id !== hidden);
+      const columns = auftraegeColumns(shown, false);
+      expect(columns.flatMap((column) => column.sort?.map((target) => target.column) ?? []).sort()).toEqual(
+        shown.filter((id) => id !== 'mitarbeiter').sort(),
+      );
+      expect(columns.some((column) => column.action)).toBe(false);
+    }
+    const archive = auftraegeColumns(visible, true, true);
+    expect(archive.map(({ id }) => id).join()).toBe('identity,status,datum,mitarbeiter,progress,actions');
+    expect(archive.find((column) => column.id === 'status')?.sort?.map((target) => target.column)).toEqual([
+      'prioritaet',
     ]);
   });
 

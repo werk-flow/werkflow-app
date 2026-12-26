@@ -207,7 +207,7 @@ export const DIALOG_INVENTORY = {
   'components/anfragen/edit-request-dialog.tsx#EditRequestDialog|Anfrage bearbeiten': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.edit' }],
   },
-  'components/anfragen/request-detail-content.tsx#RequestDetailContent|Kunden zuordnen': {
+  'components/anfragen/match-request-dialog.tsx#MatchRequestDialog|Kunden zuordnen': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.assign-customer' }],
   },
   'components/arbeitsvorlagen/apply-work-template-dialog.tsx#ApplyWorkTemplateDialog|Arbeitsvorlage anwenden':
@@ -685,7 +685,7 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/forms/park-confirmation-dialog.tsx#ParkConfirmationDialog|{dialogTitle}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.park-confirm' }],
   },
-  'components/auftraege/instructions/job-instruction-item-details-dialog.tsx#InstructionItemDetailsDialog|Eintragsdetails bearbeiten':
+  'components/auftraege/instructions/job-instruction-item-details-dialog.tsx#InstructionItemDetailsDialog|Schrittdetails bearbeiten':
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.instruction-details' }],
     },

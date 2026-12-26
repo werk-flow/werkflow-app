@@ -111,7 +111,9 @@ function PhoneBoardDay({
   const { people } = useBoardAbsences();
   return (
     <section
-      className={cn(PHONE_DAY_CLASS, column.isToday && 'border-y border-primary-text')}
+      data-calendar-day={column.date}
+      tabIndex={-1}
+      className={cn(PHONE_DAY_CLASS, 'focus-surface', column.isToday && 'border-y border-primary-text')}
       aria-label={`${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`}
     >
       <h2 className="flex items-baseline gap-2 text-sm">
