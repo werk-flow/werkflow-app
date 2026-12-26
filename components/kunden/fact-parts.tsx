@@ -50,12 +50,24 @@ export function FactWords({ words }: { words: readonly (string | null | undefine
 }
 
 /** The archived rows of a group behind a closed line, each with its restore. */
-export function ArchivedFacts({ count, children }: { count: number; children: ReactNode }) {
+export function ArchivedFacts({
+  count,
+  pending,
+  children,
+}: {
+  count: number;
+  /** One of the rows is still being saved: the closed line says so for it. */
+  pending: boolean;
+  children: ReactNode;
+}) {
   // Hidden while empty: an archive nobody filled is not missed.
   if (count === 0) return null;
   return (
-    <FormDisclosure className="mt-3" label={`Archiviert (${count})`}>
-      <ul className="grid gap-1 text-action text-muted-foreground">{children}</ul>
-    </FormDisclosure>
+    <div className="relative mt-3">
+      <FormDisclosure label={`Archiviert (${count})`}>
+        <ul className="grid gap-1 text-action text-muted-foreground">{children}</ul>
+      </FormDisclosure>
+      <InlinePending active={pending} className="absolute top-0.5 right-2.5" />
+    </div>
   );
 }

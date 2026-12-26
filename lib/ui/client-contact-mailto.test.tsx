@@ -2,12 +2,15 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ClientContactsSection } from '@/components/kunden/client-contacts-section';
+import { ClientSitesSection } from '@/components/kunden/client-sites-section';
+import { CustomerTimelineSection } from '@/components/kunden/customer-timeline-section';
 import { buildClientMetadataFields } from '@/components/kunden/client-metadata-fields';
 import { clientQuickActions } from '@/components/kunden/client-record-tools';
 import type { ContactRequestHandler } from '@/components/kunden/contact-link';
 import { RecordButton } from '@/components/shared/record-actions';
 import { contactMailtoHref } from '@/lib/clients/contact-email';
-import type { ClientContact } from '@/lib/clients/types';
+import type { ClientContact, ClientSite } from '@/lib/clients/types';
+import type { TimelineItem } from '@/lib/customer-relationships/types';
 import type { Client } from '@/lib/jobs/types';
 
 const createdAt = '2026-10-01T08:00:00.000Z';
@@ -119,7 +122,7 @@ test.each([
     const requests: Parameters<ContactRequestHandler>[0][] = [];
     const [call] = clientQuickActions(
       customer,
-      { contacts: [contactWith('petra.pohl@example.de', phone)], sites: [] },
+      { contacts: [contactWith('petra.pohl@example.de', phone)], sites: [], isPendingRow: () => false },
       { requestContact: (request) => requests.push(request), isCheckingContact: () => false },
     );
     if (!call) throw new Error('no „Anrufen“');
@@ -130,3 +133,91 @@ test.each([
     expect(requests).toEqual([{ contactId, contactName, channel: 'phone', href }]);
   },
 );
+
+test('a main contact still being saved cannot be called, and its number waits for the check beside it', () => {
+  const contact = contactWith('petra.pohl@example.de', '030 555 0100');
+  const guard = { requestContact: () => {}, isCheckingContact: () => false };
+  const isPendingRow = (id: string) => id === contact.id;
+  const call = (contacts: ClientContact[]) =>
+    clientQuickActions(customer, { contacts, sites: [], isPendingRow }, guard)[0];
+  expect(call([contact])).toMatchObject({ disabled: true });
+  // Archived in this frame: the call goes to the customer at once.
+  expect(call([])).toMatchObject({ disabled: false, accessibleName: 'Familie Pohl anrufen' });
+});
+
+const site: ClientSite = {
+  id: 'site-1',
+  organizationId: 'organization-1',
+  clientId: 'client-1',
+  name: 'Heizungskeller',
+  street: null,
+  postalCode: null,
+  city: null,
+  sourceNumber: null,
+  accessNotes: null,
+  notes: null,
+  primaryContactId: null,
+  isPrimary: true,
+  isActive: true,
+  createdBy: null,
+  createdAt,
+  updatedAt: createdAt,
+};
+
+test("a site contact's number shows its check where it was pressed", () => {
+  const contact = { ...contactWith('petra.pohl@example.de', '030 555 0100'), siteId: site.id };
+  const html = renderToStaticMarkup(
+    <ClientSitesSection
+      clientId="client-1"
+      clientAddress={null}
+      roles={[]}
+      contacts={[contact]}
+      activeSites={[site]}
+      inactiveSites={[]}
+      equipment={[]}
+      equipmentLoadFailed={false}
+      error={null}
+      isPendingRow={() => false}
+      onRequestContact={() => {}}
+      isCheckingContact={(id) => id === contact.id}
+      onOpenRoles={() => {}}
+      onAddSite={() => {}}
+      onAdoptAddress={() => {}}
+      onEditSite={() => {}}
+      onRestoreSite={() => {}}
+    />,
+  );
+  expect(html).toContain('aria-label="Kontaktvorgaben werden geprüft"');
+});
+
+test('each history entry carries its moment for a program', () => {
+  const entry: TimelineItem = {
+    stableKey: 'customer-1',
+    kind: 'customer_created',
+    category: 'internal',
+    sourceId: 'client-1',
+    occurredAt: '2026-10-01T08:00:00.000Z',
+    actorId: null,
+    actorName: null,
+    reference: 'Familie Pohl',
+    detail: null,
+    sourceHref: null,
+    sourceAvailable: false,
+    currentStateOnly: false,
+    metadata: {},
+  };
+  const html = renderToStaticMarkup(
+    <CustomerTimelineSection
+      visibleTimeline={[entry]}
+      timelineFilter="all"
+      olderTimelineCursor={null}
+      isPending={false}
+      onTimelineFilterChange={() => {}}
+      onLoadOlder={() => {}}
+      onFollowUp={() => {}}
+    />,
+  );
+  expect(html.match(/<time[^>]*>/g)?.map((tag) => /datetime="([^"]+)"/i.exec(tag)?.[1])).toEqual([
+    entry.occurredAt,
+  ]);
+});

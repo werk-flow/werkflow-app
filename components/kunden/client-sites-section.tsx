@@ -40,6 +40,7 @@ interface ClientSiteRowProps {
   onOpenRoles: (site: ClientSite) => void;
   onEditSite: (site: ClientSite) => void;
   onRequestContact: ContactRequestHandler;
+  isCheckingContact: (contactId: string) => boolean;
 }
 
 /** The holder of each kind of role now, else the one that comes next. */
@@ -92,16 +93,14 @@ function ClientSiteRoleSummary({
 function ClientSiteContact({
   contact,
   onRequestContact,
-}: {
-  contact: ClientContact;
-  onRequestContact: ContactRequestHandler;
-}) {
+  isCheckingContact,
+}: { contact: ClientContact } & Pick<ClientSiteRowProps, 'onRequestContact' | 'isCheckingContact'>) {
   return (
     <FactLine icon={UserRound} {...(!contact.siteRole && { name: 'Ansprechpartner' })}>
       {contact.siteRole ? `${SITE_CONTACT_ROLE_LABELS[contact.siteRole]}: ` : ''}
       {contact.name}
       {contact.phone && (
-        <span className="block">
+        <span className="flex items-center gap-1.5">
           <ContactLink
             contactId={contact.id}
             contactName={contact.name}
@@ -109,6 +108,7 @@ function ClientSiteContact({
             value={contact.phone}
             onRequestContact={onRequestContact}
           />
+          <InlinePending active={isCheckingContact(contact.id)} label="Kontaktvorgaben werden geprüft" />
         </span>
       )}
     </FactLine>
@@ -126,6 +126,7 @@ function ClientSiteRow({
   onOpenRoles,
   onEditSite,
   onRequestContact,
+  isCheckingContact,
 }: ClientSiteRowProps) {
   const address = formatSiteAddress(site);
   return (
@@ -153,7 +154,12 @@ function ClientSiteRow({
         </FactLine>
       )}
       {siteContacts.map((contact) => (
-        <ClientSiteContact key={contact.id} contact={contact} onRequestContact={onRequestContact} />
+        <ClientSiteContact
+          key={contact.id}
+          contact={contact}
+          onRequestContact={onRequestContact}
+          isCheckingContact={isCheckingContact}
+        />
       ))}
       {site.sourceNumber && <FactLine icon={Hash}>Objektnr. {site.sourceNumber}</FactLine>}
       {equipment.map((item) => (
@@ -180,7 +186,7 @@ function ClientSiteRow({
 interface ClientSitesSectionProps
   extends Pick<
     ClientSiteRowProps,
-    'clientId' | 'isPendingRow' | 'onOpenRoles' | 'onEditSite' | 'onRequestContact'
+    'clientId' | 'isPendingRow' | 'onOpenRoles' | 'onEditSite' | 'onRequestContact' | 'isCheckingContact'
   > {
   clientAddress: string | null;
   /** The roles on the customer's Einsatzorte; null when they could not be read (the page shows that failure). */
@@ -246,7 +252,10 @@ function renderSites({
           ))}
         </ul>
       )}
-      <ArchivedFacts count={inactiveSites.length}>
+      <ArchivedFacts
+        count={inactiveSites.length}
+        pending={inactiveSites.some((site) => isPendingRow(site.id))}
+      >
         {inactiveSites.map((site) => (
           <li key={site.id} className="flex items-center gap-1.5">
             <span className="truncate">

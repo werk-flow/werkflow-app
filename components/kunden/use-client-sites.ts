@@ -124,15 +124,16 @@ export function useClientSites({
     if (invalidDialog) return setSiteDialog(invalidDialog);
     const { siteId, draft } = siteDialog;
     const stored = sites.find((site) => site.id === siteId);
-    const echoId = stored?.id ?? provisionalRelationId();
+    const echoId = siteId ?? provisionalRelationId();
     const echo = buildSiteEcho(stored ?? { id: echoId, clientId }, draft);
     const demoted = demotePrimaryHolders(siteList, echo);
-    if (stored) siteList.update(echoId, echo);
+    // The opened id decides, never the list: a site missing from it must not become a second one.
+    if (siteId) siteList.update(echoId, echo);
     else siteList.insert(echoId, echo);
     setSiteDialog(null);
     void (async () => {
       const result = await (
-        stored ? updateClientSite(stored.id, draft) : createClientSite(clientId, draft)
+        siteId ? updateClientSite(siteId, draft) : createClientSite(clientId, draft)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
       if (!result.success) {
@@ -142,7 +143,7 @@ export function useClientSites({
       }
       showBanner({ variant: 'success', message: 'Einsatzort gespeichert.' });
       for (const id of demoted) siteList.settle(id);
-      if (stored) return rowTasks.settleRow(siteList, echoId, waitForSites);
+      if (siteId) return rowTasks.settleRow(siteList, echoId, waitForSites);
       siteList.commit(echoId, result.site);
       router.refresh();
     })();

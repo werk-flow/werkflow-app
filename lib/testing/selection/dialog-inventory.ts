@@ -23,9 +23,8 @@ type DialogAudit = {
 };
 
 /**
- * Why a dialog cannot be opened in the audit world. A dialog that opens only
- * after a server warning or with special data is opened with that data; it is
- * never skipped for being hard to reach.
+ * Why a dialog cannot be opened in the audit world. One that needs a server warning or special data is
+ * opened with that data; it is never skipped for being hard to reach.
  */
 type DialogSkipReason =
   /** It renders only on a page outside the app shell and the route inventory. */

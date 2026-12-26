@@ -1,8 +1,10 @@
 'use client';
 
 import { RotateCcw } from 'lucide-react';
+import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { TimeInput } from '@/components/ui/time-input';
+import { focusOnMount } from '@/lib/ui/focus-on-mount';
 import type { MetadataField } from '@/components/shared/metadata-section';
 
 export type MetadataFieldConfig = NonNullable<MetadataField['editableConfig']>;
@@ -14,6 +16,25 @@ export interface MetadataFieldEditorProps {
   onEditValueChange: (value: string) => void;
   onSave: () => void;
   onCancel: () => void;
+}
+
+/** Focuses the tab stop of an editor: a date or time is a group, and its calendar button is no stop. */
+export function focusFieldControl(editor: Element | null | undefined) {
+  const control = editor?.querySelector<HTMLElement>(
+    ':is(input, textarea, button, [tabindex="0"]):not([tabindex="-1"])',
+  );
+  focusOnMount(control ?? null);
+}
+
+/** Returns the focus to the open editor of a section. */
+export function useEditorFocus() {
+  const section = useRef<HTMLDivElement>(null);
+  /** After a refused date, and after a discard: the next editor mounts while the question still traps focus. */
+  function focusEditor(event?: Event) {
+    event?.preventDefault();
+    focusFieldControl(section.current?.querySelector('[data-field-editor]'));
+  }
+  return { section, focusEditor };
 }
 
 export function MetadataTimeControl({

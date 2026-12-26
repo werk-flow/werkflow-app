@@ -92,18 +92,17 @@ export function useClientRecordTools({
 /**
  * A phone's two shortcuts: call the Hauptkontakt, else the customer's own number, whichever reads as one
  * number, through the contact check; and the way to the Hauptstandort, else to the customer's address.
- * Each is absent without its fact.
+ * Each is absent without its fact. They follow the rows on the page, a change not yet saved included, and a
+ * Hauptkontakt still being saved cannot be called: the check needs its stored record.
  */
 export function clientQuickActions(
   client: Client,
-  relations: { contacts: ClientContact[]; sites: ClientSite[] },
+  shown: { contacts: ClientContact[]; sites: ClientSite[]; isPendingRow: (id: string) => boolean },
   guard: Pick<ReturnType<typeof useCommunicationContactGuard>, 'requestContact' | 'isCheckingContact'>,
 ): RecordAction[] {
-  const main = relations.contacts.find(
-    (contact) => contact.isActive && contact.isPrimary && contactTelHref(contact.phone ?? ''),
-  );
+  const main = shown.contacts.find((contact) => contact.isPrimary && contactTelHref(contact.phone ?? ''));
   const href = contactTelHref(main?.phone ?? client.phone ?? '');
-  const site = relations.sites.find((entry) => entry.isActive && entry.isPrimary);
+  const site = shown.sites.find((entry) => entry.isPrimary);
   const address = (site && formatSiteAddress(site)) || client.address;
   const actions: RecordAction[] = [];
   if (href)
@@ -113,6 +112,7 @@ export function clientQuickActions(
       // The button has no room for a name, and a call must not reach somebody unexpected.
       accessibleName: main ? `Hauptkontakt ${main.name} anrufen` : `${client.name} anrufen`,
       icon: Phone,
+      disabled: main !== undefined && shown.isPendingRow(main.id),
       pending: guard.isCheckingContact(main?.id ?? 'phone'),
       onClick: () =>
         guard.requestContact({

@@ -14,7 +14,8 @@ export type ContactRequestHandler = (input: {
   href: string;
 }) => void;
 
-const CONTACT_CLASS = 'inline-flex items-center gap-1 wrap-anywhere hyphens-none text-primary-text';
+const CONTACT_CLASS =
+  'inline-flex items-center gap-1 font-medium wrap-anywhere hyphens-none text-primary-text';
 
 /**
  * A stored phone number or e-mail as a link whose press goes through the contact check; other text stays

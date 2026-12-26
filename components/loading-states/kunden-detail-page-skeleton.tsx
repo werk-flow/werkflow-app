@@ -5,11 +5,13 @@ import type { ReactElement } from 'react';
 
 import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
+import { TIMELINE_FILTERS } from '@/components/kunden/customer-timeline-section';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { RecordPage } from '@/components/shared/record-page';
 import { RecordRow } from '@/components/shared/record-rows';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import {
   DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS,
   resolveVisibleAuftraegeColumns,
@@ -59,8 +61,8 @@ const WORK = (
     <div className="flex items-center justify-between gap-2">
       <Skeleton className="h-6 w-56" />
       <ButtonSkeleton size="sm" variant="outline">
-        <Plus aria-hidden />
-        Erstellen
+        <Plus className="size-3.5" />
+        <span className="sr-only sm:not-sr-only">Erstellen</span>
       </ButtonSkeleton>
     </div>
     <Skeleton className="h-9 w-full" />
@@ -77,23 +79,20 @@ const OFFERS = (
 );
 
 const HISTORY = (
-  <div className="divide-y border-b">
-    {[0, 1, 2, 3].map((row) => (
-      <RecordRow key={row} loading kind="history" date="">
-        {null}
-      </RecordRow>
-    ))}
+  <div className="grid gap-4">
+    <TabStripSkeleton labels={TIMELINE_FILTERS.map(({ label }) => label)} />
+    <div className="divide-y border-b">
+      {[0, 1, 2, 3].map((row) => (
+        <RecordRow key={row} loading kind="history" date="">
+          {null}
+        </RecordRow>
+      ))}
+    </div>
   </div>
 );
 
 const DOCUMENTS = (
-  <ContextualDocumentsSkeleton
-    title="Dokumente"
-    bare
-    canUpload
-    canAttach
-    emphasizeUpload={false}
-  />
+  <ContextualDocumentsSkeleton title="Dokumente" bare canUpload canAttach emphasizeUpload={false} />
 );
 
 const TEXT = <Skeleton className="h-5 w-3/4" />;

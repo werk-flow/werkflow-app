@@ -28,7 +28,8 @@ const TIMELINE_LABELS: Record<TimelineItem['kind'], string> = {
   master_data_event: 'Stammdaten geändert',
 };
 
-const TIMELINE_FILTERS: { value: TimelineFilter; label: string }[] = [
+/** The loading view shows the same strip. */
+export const TIMELINE_FILTERS: { value: TimelineFilter; label: string }[] = [
   { value: 'all', label: 'Alle' },
   { value: 'work', label: 'Arbeit' },
   { value: 'documents', label: 'Dokumente' },
@@ -175,6 +176,7 @@ function CustomerTimelineEntry({
         kind="history"
         date={formatBerlin(item.occurredAt, 'date')}
         time={formatBerlinTime(item.occurredAt)}
+        dateTime={item.occurredAt}
       >
         <p>
           <span className="font-semibold">{TIMELINE_LABELS[item.kind]}</span> · <span>{item.reference}</span>

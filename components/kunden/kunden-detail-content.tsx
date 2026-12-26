@@ -1,7 +1,7 @@
 'use client';
 
 import { ArchiveRestore } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
@@ -71,7 +71,7 @@ interface KundenDetailContentProps {
   requests: OpenClientRequest[] | null;
 }
 
-/** What the sections hold while the read of contacts and sites failed. */
+/** What the sections hold until contacts and sites were read once. */
 const NO_RELATIONS: { contacts: ClientContact[]; sites: ClientSite[] } = { contacts: [], sites: [] };
 
 /** One group of the record; its section brings its own heading, state and action. */
@@ -88,7 +88,10 @@ export function KundenDetailContent(props: KundenDetailContentProps) {
   const related = customerRelatedRecords(siteRoles, props.linkedWork?.jobs ?? [], props.requests ?? []);
   useKundenDetailRealtime(client.id, related, conditions, removal.isLeaving, removal.isLeavingRef);
   const { tools, dialogs } = useClientRecordTools({ client, archived, removal });
-  const { contacts, sites } = relations ?? NO_RELATIONS;
+  // An open editor and the shortcuts outlive a failed refresh, so they keep the last contacts and sites read.
+  const [known, setKnown] = useState(relations ?? NO_RELATIONS);
+  if (relations && relations !== known) setKnown(relations);
+  const { contacts, sites } = relations ?? known;
   const relationship = useCustomerRelationshipSections({
     clientId: client.id,
     currentUserId: props.currentUserId,
@@ -133,7 +136,7 @@ export function KundenDetailContent(props: KundenDetailContentProps) {
               onRestore={removal.restore}
             />
           ),
-          quick: clientQuickActions(client, { contacts, sites }, guard),
+          quick: clientQuickActions(client, relation.shown, guard),
           ...tools,
           ...relationship.nextStep,
           facts: factGroups(props, relation, relationship, guard),

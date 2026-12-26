@@ -125,7 +125,10 @@ function renderContacts({
           ))}
         </ul>
       )}
-      <ArchivedFacts count={inactiveContacts.length}>
+      <ArchivedFacts
+        count={inactiveContacts.length}
+        pending={inactiveContacts.some((contact) => isPendingRow(contact.id))}
+      >
         {inactiveContacts.map((contact) => (
           <li key={contact.id} className="flex items-center gap-1.5">
             <span className="truncate">{[contact.name, contact.role].filter(Boolean).join(' · ')}</span>

@@ -30,6 +30,8 @@ test('a refused contact archive returns the contact with the reason', async ({ p
   const main = page.getByRole('main');
   const archived = main.getByRole('button', { name: 'Archiviert (1)', exact: true });
   await archive(page, 'Ansprechpartner');
+  // The closed line says that the archive is still being saved.
+  await expect(main.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(1);
   await archived.click();
   await expect(
     main.getByRole('button', { name: 'Ansprechpartner wiederherstellen', exact: true }),
@@ -64,6 +66,29 @@ test('an accepted site archive stays archived after the route refresh', async ({
   await expect(main.getByRole('alert')).toHaveCount(0);
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
 });
+
+for (const [entity, write] of [
+  ['Ansprechpartner', 'update-client-contact'],
+  ['Einsatzort', 'update-client-site'],
+] as const) {
+  test(`an open ${entity} that leaves the list saves itself and never a second one`, async ({ page }) => {
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: `${entity} bearbeiten`, exact: true })
+      .click();
+    const dialog = page.getByRole('dialog', { name: `${entity} bearbeiten` });
+    if (entity === 'Ansprechpartner') await dialog.getByLabel('E-Mail', { exact: true }).fill('');
+    await page.evaluate(() => {
+      window.uiContractClientRelations = { contacts: [], sites: [] };
+      window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    });
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expectHeldWrite(page, write);
+    // The server no longer knows it: the entered values return with the reason.
+    await answerHeldWrite(page, entity === 'Ansprechpartner' ? 'contact_not_found' : 'site_not_found');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+  });
+}
 
 test('a contact email that is not one address marks the field, focuses it and sends nothing', async ({
   page,

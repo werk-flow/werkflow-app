@@ -106,6 +106,8 @@ export function useClientRelationSections({
     rowTasks.isBusy(id) || contactState.isOptimistic(id) || siteState.isOptimistic(id);
 
   return {
+    /** The active rows as the page shows them now, for the shortcuts. */
+    shown: { contacts: contactState.activeContacts, sites: siteState.activeSites, isPendingRow },
     contacts: (
       <ClientContactsSection
         activeContacts={contactState.activeContacts}
@@ -135,6 +137,7 @@ export function useClientRelationSections({
         error={siteError}
         isPendingRow={isPendingRow}
         onRequestContact={onRequestContact}
+        isCheckingContact={isCheckingContact}
         onAddSite={siteState.openNewSite}
         onAdoptAddress={siteState.adoptAddressAsSite}
         onEditSite={siteState.openSiteEditor}

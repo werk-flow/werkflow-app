@@ -1,7 +1,7 @@
 'use client';
 
 import { PlainButton } from '@/components/ui/plain-button';
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useServerAction } from '@/hooks/use-server-action';
 import { Pencil } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -32,6 +32,8 @@ import {
   MetadataFieldActions,
   MetadataTimeControl,
   ShortFieldLabel,
+  focusFieldControl,
+  useEditorFocus,
   type MetadataFieldConfig,
   type MetadataFieldEditorProps,
 } from '@/components/shared/metadata-field-editor';
@@ -184,24 +186,6 @@ function createFieldSaveHandlers(state: MetadataSectionState, focusEditor: () =>
       : Promise.resolve(null);
 
   return { handleSave, handleConfirmSave };
-}
-
-/** Focuses the tab stop of an editor: a date or time is a group, and its calendar button is no stop. */
-function focusFieldControl(editor: Element | null | undefined) {
-  const control = editor?.querySelector<HTMLElement>(
-    ':is(input, textarea, button, [tabindex="0"]):not([tabindex="-1"])',
-  );
-  focusOnMount(control ?? null);
-}
-
-function useEditorFocus() {
-  const section = useRef<HTMLDivElement>(null);
-  /** After a refused date, and after a discard: the next editor mounts while the question still traps focus. */
-  function focusEditor(event?: Event) {
-    event?.preventDefault();
-    focusFieldControl(section.current?.querySelector('[data-field-editor]'));
-  }
-  return { section, focusEditor };
 }
 
 export function MetadataSection({ title, fields, isEditable, variant, loading }: MetadataSectionProps) {
