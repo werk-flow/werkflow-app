@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { revalidatePath } from 'next/cache';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import type { ClientRequest, ConvertRequestResult } from '@/lib/requests/types';
@@ -26,7 +27,7 @@ const convertedEventSchema = z.discriminatedUnion('target', [
 // history, else already_converted. The conversion functions answer a retry
 // that reaches them the same way, under the request's lock
 // (app_private.lock_request_for_conversion).
-export async function convertedWorkOf(
+async function readConvertedWork(
   admin: AdminClient,
   request: ClientRequest,
   target: 'job' | 'project',
@@ -62,4 +63,16 @@ export async function convertedWorkOf(
     };
   }
   return { success: false, error: 'already_converted' };
+}
+
+/** The retry's answer. It renders the request's page again, as a first conversion does: the page waits for that render. */
+export async function convertedWorkOf(
+  admin: AdminClient,
+  request: ClientRequest,
+  target: 'job' | 'project',
+  attemptKey: string | undefined,
+): Promise<ConvertRequestResult> {
+  const answer = await readConvertedWork(admin, request, target, attemptKey);
+  if (answer.success) revalidatePath(`/anfragen/${request.id}`);
+  return answer;
 }

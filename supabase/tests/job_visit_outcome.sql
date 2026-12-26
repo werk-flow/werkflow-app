@@ -939,10 +939,15 @@ $$;
 grant execute on function pg_temp.save_job_form(uuid, jsonb) to service_role;
 set local role service_role;
 select pg_temp.save_job_form(job_id, first_save) from form_moves where first_save is not null;
--- One transaction has one clock: the first save gets its own time.
+-- Restore 3b to the capture day after the report, then move it away. Looking past
+-- the restoration's empty before_state would assign the later move's window.
+select pg_temp.save_job_form('72200000-0000-4000-8000-00000000003b',
+  jsonb_build_object('planned_date', (now() at time zone 'Europe/Berlin')::date - 1, 'planned_time', '14:00'));
+-- One transaction has one clock. Date the first saves and the restoration separately.
 reset role;
 set local session_replication_role = replica;
-update public.planning_events event set created_at = form.first_saved_at
+update public.planning_events event
+set created_at = case when event.before_state is null then now() - interval '1 minute' else form.first_saved_at end
 from public.planning_occurrences visit join form_moves form on form.job_id = visit.job_id
 where visit.id = event.occurrence_id and form.first_saved_at is not null;
 set local session_replication_role = origin;
@@ -988,6 +993,134 @@ begin
   end if;
 end $$;
 reset role;
+
+-- A report captured before the visit starts reaches the server after the office moves it.
+-- Each id order gets its own job so a previous report cannot supply the visit.
+do $$
+declare
+  v_org constant uuid := '72200000-0000-4000-8000-000000000010';
+  v_admin constant uuid := '72200000-0000-4000-8000-000000000001';
+  v_worker constant uuid := '72200000-0000-4000-8000-000000000002';
+  v_other_org constant uuid := '72200000-0000-4000-8000-000000000011';
+  v_other_admin constant uuid := '72200000-0000-4000-8000-000000000004';
+  v_day constant date := (now() at time zone 'Europe/Berlin')::date;
+  -- Still on the capture day even when the test runs close to midnight.
+  v_local constant timestamp := v_day + time '23:59:59.999999';
+  v_start constant timestamptz := v_local at time zone 'Europe/Berlin';
+  v_new_start constant timestamptz := (v_day + 2 + time '12:00') at time zone 'Europe/Berlin';
+  v_move constant jsonb := jsonb_build_object('startAt', v_new_start, 'endAt', v_new_start + interval '1 hour');
+  v_employee uuid;
+  v_leaver uuid;
+  v_case record;
+  v_job uuid;
+  v_visit uuid;
+  v_series jsonb;
+  v_crew jsonb;
+  v_operation uuid;
+  v_missed text[] := '{}';
+begin
+  select id into strict v_employee from public.employee_records where organization_id = v_org and user_id = v_worker;
+  select id into strict v_leaver from public.employee_records
+  where organization_id = v_org and user_id = '72200000-0000-4000-8000-000000000003';
+  v_crew := jsonb_build_array(jsonb_build_object('employeeRecordId', v_employee));
+
+  for v_case in
+    select * from (values ('batch_rescheduled'), ('series_changed'), ('series_split'),
+      ('reassigned'), ('calendar')) changes(kind)
+    cross join (values (true), (false)) ids(edit_first)
+    where kind <> 'calendar' or edit_first
+  loop
+    set local role service_role;
+    insert into public.jobs (organization_id, job_number, title, created_by)
+    values (v_org, concat('VO-', v_case.kind, '-', v_case.edit_first), 'Kalender verschoben', v_admin)
+    returning id into v_job;
+
+    if v_case.kind = 'reassigned' then
+      -- The reporter already belongs to the job when the office hands over the visit.
+      insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
+      values (v_org, v_job, v_worker, v_admin);
+    end if;
+    v_series := case when v_case.kind in ('series_changed', 'series_split') then jsonb_build_object(
+      'jobId', v_job, 'entryKind', 'job_visit', 'timeKind', 'timed', 'startsAtLocal', v_local,
+      'segmentStartLocal', v_local, 'frequency', 'daily', 'interval', 1, 'durationMinutes', 60, 'occurrenceCount', 1)
+    end;
+    v_visit := (public.create_planning_entry_materialized(v_org, v_admin, v_series,
+      jsonb_build_array(jsonb_build_object('jobId', v_job, 'entryKind', 'job_visit', 'timeKind', 'timed',
+        'originalStartLocal', v_local, 'startAt', v_start, 'endAt', v_start + interval '1 hour')),
+      jsonb_build_array(jsonb_build_object('occurrenceOriginalStartLocal', v_local,
+        'employeeRecordId', case when v_case.kind = 'reassigned' then v_leaver else v_employee end)),
+      gen_random_uuid(), '{}', 'capacity', '{}', 'qualification'))[1];
+
+    if v_case.kind = 'batch_rescheduled' then
+      perform public.batch_reschedule_planning_occurrences(v_org, v_admin, gen_random_uuid(), 'Kalender verschoben',
+        jsonb_build_array(v_move || jsonb_build_object('occurrenceId', v_visit, 'expectedVersion', 1)),
+        '{}', 'capacity', '{}', 'qualification');
+    elsif v_series is not null then
+      perform public.reschedule_planning_series(v_org, v_admin, v_visit, 1,
+        case when v_case.kind = 'series_split' then 'future' else 'series' end,
+        v_series || jsonb_build_object('startsAtLocal', v_new_start at time zone 'Europe/Berlin'),
+        jsonb_build_array(v_move || jsonb_build_object('identityOriginalStartLocal', v_local)),
+        v_crew, '{}', 'capacity', '{}', 'qualification');
+    else
+      if v_case.kind = 'reassigned' then
+        perform public.hand_over_personnel_work(v_org, v_admin, v_leaver, v_day,
+          jsonb_build_array(jsonb_build_object('jobId', v_job, 'targetEmployeeRecordId', v_employee)),
+          jsonb_build_array(jsonb_build_object('jobId', v_job, 'capacityFingerprint', 'capacity',
+            'qualificationFingerprint', 'qualification', 'visits', jsonb_build_array(jsonb_build_object(
+              'occurrenceId', v_visit, 'version', 1, 'employeeRecordIds', jsonb_build_array(v_employee))))), null);
+      end if;
+      perform public.update_planning_occurrence(v_org, v_admin, v_visit,
+        case when v_case.kind = 'reassigned' then 2 else 1 end, v_move, v_crew, '{}', 'capacity', '{}', 'qualification');
+    end if;
+
+    -- The transaction clock is fixed. Keep creation at capture, then the handover,
+    -- then the move and its summary tied. Force the order by the first digit of each id.
+    reset role;
+    set local session_replication_role = replica;
+    update public.planning_events
+    set created_at = now() + case when event_type = 'reassigned'
+          then interval '1 microsecond' else interval '2 microseconds' end,
+        id = (case when (event_type = 'edited') = v_case.edit_first then '0' else 'f' end || substr(id::text, 2))::uuid
+    where organization_id = v_org and occurrence_id = v_visit and event_type in ('edited', v_case.kind);
+    set local session_replication_role = origin;
+    if (select start_at from public.planning_occurrences where id = v_visit) is distinct from v_new_start then
+      raise exception '% must move the visit off the capture day', v_case.kind;
+    end if;
+    if v_case.kind is distinct from 'calendar' and not exists (select 1 from public.planning_events
+        where occurrence_id = v_visit and event_type = v_case.kind) then
+      raise exception 'expected the office change to write %', v_case.kind;
+    end if;
+
+    set local role service_role;
+    v_operation := gen_random_uuid();
+    perform public.record_job_visit_outcome(v_org, v_worker, v_operation, v_job,
+      'not_possible', null, 'customer_absent', null, now());
+    if (select visit_id from public.job_visit_reports where operation_id = v_operation) is distinct from v_visit then
+      v_missed := array_append(v_missed, concat(v_case.kind, ' (edit id first: ', v_case.edit_first, ')'));
+    end if;
+    reset role;
+  end loop;
+
+  -- Another organization's report for the same day has no visit of its own.
+  set local role service_role;
+  insert into public.jobs (organization_id, job_number, title, created_by)
+  values (v_other_org, 'AUF-NB-2', 'Ohne Besuch', v_other_admin)
+  returning id into v_job;
+  insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
+  values (v_other_org, v_job, v_other_admin, v_other_admin);
+  v_operation := gen_random_uuid();
+  perform public.record_job_visit_outcome(v_other_org, v_other_admin, v_operation, v_job,
+    'not_possible', null, 'customer_absent', null, now());
+  if not exists (select 1 from public.job_visit_reports where operation_id = v_operation
+      and organization_id = v_other_org and job_id = v_job and visit_id is null) then
+    raise exception 'another organization''s report must not pick up a moved visit on the same day';
+  end if;
+  reset role;
+
+  if cardinality(v_missed) > 0 then
+    raise exception 'a late report must retain the visit moved after capture regardless of event id order: %', v_missed;
+  end if;
+end $$;
 
 -- Reports on no visit never group: two of job 36 are two reviews, and a
 -- parking between them settles only the one received before it.

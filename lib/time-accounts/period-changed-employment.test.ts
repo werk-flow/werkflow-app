@@ -11,6 +11,7 @@ import { at } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
+import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { z } from '@/lib/zod';
 
 // docs/features/time-tracking.md, "Period close": recorded time outside a person's employment blocks
@@ -409,4 +410,47 @@ if (ownProcess)
       }
       expect(await findings('submitted', 30, [])).toEqual([]);
     });
+
+    test.each([
+      ['in the period', { entry: '2026-10-01', exit: null }],
+      ['outside the period', COMEBACK],
+    ])(
+      'entered time that waits for approval blocks with its days for a person %s',
+      async (_name, employment) => {
+        const waiting = async (...entries: Array<[TimeEntryType, number, TimeEntry['status']]>) => {
+          const older = olderTime(entries.map(([type, instant]) => [type, instant])).map((entry, index) => ({
+            ...entry,
+            status: entries[index]?.[2] ?? entry.status,
+          }));
+          const { result } = await prepareLiveTime({ ...NO_TIME, older }, DAYS, { rows: rowsOf(employment) });
+          return result.findingPayload.flatMap(
+            ({ finding_kind, severity, employee_record_id, explanation }) =>
+              finding_kind === 'pending_time' ? [[severity, employee_record_id, explanation]] : [],
+          );
+        };
+        const on = (...dates: string[]) => [['close_blocked', LIVE_RECORD, { dates }]];
+
+        expect(
+          await waiting(
+            ['clock_in', at('08:00', 1), 'pending'],
+            ['clock_out', at('12:00', 1), 'pending'],
+            ['break_start', at('10:00'), 'pending'],
+          ),
+        ).toEqual(on('2026-11-06', '2026-11-07'));
+        expect(
+          await waiting(
+            ['clock_in', at('08:00'), 'rejected'],
+            ['clock_in', at('09:00'), 'approved'],
+            ['clock_in', at('10:00'), 'pending_delete'],
+          ),
+        ).toEqual([]);
+        // An end at 00:00 belongs to the day it ends, a start to the day it begins.
+        for (const type of ['clock_out', 'break_end'] as const) {
+          expect(await waiting([type, at('00:00', 3), 'pending'])).toEqual(on('2026-11-08'));
+          expect(await waiting([type, at('00:00', -1), 'pending'])).toEqual([]);
+        }
+        expect(await waiting(['clock_in', at('00:00', 3), 'pending'])).toEqual([]);
+        expect(await waiting(['clock_in', at('00:00', -1), 'pending'])).toEqual(on('2026-11-05'));
+      },
+    );
   });

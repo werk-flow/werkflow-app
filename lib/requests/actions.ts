@@ -17,6 +17,7 @@ import {
   type ClientRequestResult,
   type ClientRequestRow,
   type ConvertRequestResult,
+  REQUEST_DETAILS_MAX_LENGTH,
   type RequestCategory,
   type RequestCloseReason,
   type RequestSource,
@@ -91,7 +92,7 @@ function isEditableStatus(status: string): boolean {
 // keep their meaning (no reference); blank summaries reach `summary_required`.
 const requestFieldsSchema = z.object({
   summary: z.string().max(2000),
-  details: z.string().max(20_000).nullish(),
+  details: z.string().max(REQUEST_DETAILS_MAX_LENGTH).nullish(),
   requestNumber: z.string().max(100).nullish(),
   callerName: z.string().max(300).nullish(),
   callerPhone: z.string().max(100).nullish(),

@@ -83,7 +83,7 @@ Planning is no second job, employee, absence or time system, and never changes r
 - A recurrence is a bounded series with a durable lineage. "This and future" closes the old segment and starts a successor. Past and started occurrences are never rewritten.
 - An occurrence is identified by organization, lineage and original Berlin local start, so extending the horizon is idempotent across DST.
 - A planning assignment controls planning visibility. The job assignment stays the authority for job responsibility and field access.
-- Capacity, qualification and team membership resolve at action time. An action stores one assessment snapshot, which each written occurrence references with its own selection and override reason. No balance is stored.
+- Capacity and qualifications resolve at action time. Team membership resolves when the planner picks a team. An action stores one assessment snapshot, which each written occurrence references with its own selection and override reason. No balance is stored.
 - A dispatch (`Einsatz`) targets one visit or one unscheduled job, at most one active per target. A revision records the instruction as issued; a schedule change supersedes it in the same transaction. Parking cancels the dispatches.
 - An acknowledgement belongs to one revision and one personnel record; the latest wins. A recipient without a login shows "nicht möglich".
 - A customer commitment is an explicit agreement for an occurrence. A schedule move never rewrites it; a mismatch is a derived, visible state.
@@ -99,8 +99,7 @@ A job's team and its visits' people are two records of one plan. A job scheduled
 - The schedule columns project the first scheduled visit. A schedule edit in the job form moves the legacy visit and records its earlier window, so a late report finds it.
 - The job create and edit saves, the request conversion into a job, the calendar's unpark into the schedule and the job-page team change record the capacity assessment of the legacy visit they plan, move or add people to, in the same call, and refuse the write when that visit is not the one the server assessed. The unpark puts the job's whole team on the visit, also on one planned for today that the team triggers leave alone; its assessment covers both.
 - Parking cancels scheduled visits and empties the schedule; visits and job keep their people. Unparking revives the legacy visit.
-- A series change sets the people of every occurrence it rewrites; the replaced people stay on the team.
-- A visit or series save names the people read on the selected visit and is refused, never merged, if they changed.
+- Under lock, saves check the version and people of the selected visit and each visit they rewrite. Extensions check their source visit. Any mismatch refuses the whole write.
 - A leaver's handover moves their unstarted visits from the handover date to the target and projects the target onto the team, so no other visit gains them. The leaver leaves the team once no unstarted visit keeps them.
 
 `app_private.project_plan_onto_job` is the only writer of the plan onto the job. It sets the transaction-local marker `app.planning_projection_write` for its own writes, then restores it: left set, it disconnects later job edits from their visit. `sql:job-plan-bridge` drives every write path.

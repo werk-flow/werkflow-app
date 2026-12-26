@@ -25,12 +25,19 @@ import { keepFocusOffSubmit } from '@/lib/ui/submit-focus';
 import { OnCallLabelField, OnCallNoteField, OnCallPeopleField, OverlapNotice } from './on-call-form-fields';
 import { memberNames, ON_CALL_FAILURE_MESSAGES } from './on-call-labels';
 
+const HANDOVER_FAILURE_MESSAGES = {
+  ...ON_CALL_FAILURE_MESSAGES,
+  on_call_shift_changed:
+    'Jemand hat diese Bereitschaft gerade geändert. Wähle sie unter „Laufende Bereitschaft“ erneut aus und prüfe Ende und Bereich.',
+};
+
 type HandoverDialogProps = {
   organizationId: string;
   /** The shifts running now; the dialog opens only with one or more. */
   running: readonly OnCallShift[];
   people: readonly OnCallPerson[];
   settle: SettleOnChange;
+  staleNotice?: ReactElement | null;
   onClose: () => void;
 };
 
@@ -43,10 +50,11 @@ function defaultEnd(shift: OnCallShift | undefined): string {
 
 function useHandoverForm({ organizationId, running, settle, onClose }: Omit<HandoverDialogProps, 'people'>) {
   const [nextShiftId] = useState(() => crypto.randomUUID());
-  const [currentId, setCurrentId] = useState(running[0]?.id ?? '');
-  const current = running.find((shift) => shift.id === currentId);
-  const [endsAt, setEndsAt] = useState(() => defaultEnd(running[0]));
-  const [label, setLabel] = useState(running[0]?.label ?? '');
+  // A refresh can end the selection, but only a choice can adopt a newer version and its defaults.
+  const [selected, setSelected] = useState(running[0]);
+  const current = running.some((shift) => shift.id === selected?.id) ? selected : undefined;
+  const [endsAt, setEndsAt] = useState(() => defaultEnd(selected));
+  const [label, setLabel] = useState(selected?.label ?? '');
   const [note, setNote] = useState('');
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [attempted, setAttempted] = useState(false);
@@ -58,7 +66,7 @@ function useHandoverForm({ organizationId, running, settle, onClose }: Omit<Hand
   const now = useWallClockTick(60_000);
 
   const nextEnd = parseBerlinDateTimeInput(endsAt);
-  const overlapKey = `${currentId}|${endsAt}|${label.trim()}`;
+  const overlapKey = `${selected?.id}|${endsAt}|${label.trim()}`;
   const overlapAsked = overlapAskedFor === overlapKey;
   const errors = {
     'on-call-handover-current': current ? undefined : 'Bitte wähle die laufende Bereitschaft.',
@@ -71,8 +79,9 @@ function useHandoverForm({ organizationId, running, settle, onClose }: Omit<Hand
   };
 
   function chooseCurrent(id: string): void {
-    setCurrentId(id);
     const shift = running.find((candidate) => candidate.id === id);
+    setSelected(shift);
+    setError(null);
     setLabel(shift?.label ?? '');
     setEndsAt(defaultEnd(shift));
   }
@@ -97,7 +106,7 @@ function useHandoverForm({ organizationId, running, settle, onClose }: Omit<Hand
       });
       if (!result.success) {
         if (result.error === 'on_call_shift_overlaps') setOverlapAskedFor(overlapKey);
-        else setError(describeFailure(result, ON_CALL_FAILURE_MESSAGES, 'Die Übergabe hat nicht geklappt.'));
+        else setError(describeFailure(result, HANDOVER_FAILURE_MESSAGES, 'Die Übergabe hat nicht geklappt.'));
         return;
       }
       onClose();
@@ -208,11 +217,14 @@ export function OnCallHandoverDialog(props: HandoverDialogProps): ReactElement {
           onSubmit: form.submit,
           submit: {
             label: form.overlapAsked ? 'Trotzdem übergeben' : 'Jetzt übergeben',
+            disabled: Boolean(props.staleNotice),
             pending: form.isPending,
           },
-          feedback: form.overlapAsked && (
-            <OverlapNotice label={form.label} confirmation="Übergib trotzdem, wenn beide gelten sollen." />
-          ),
+          feedback:
+            props.staleNotice ??
+            (form.overlapAsked && (
+              <OverlapNotice label={form.label} confirmation="Übergib trotzdem, wenn beide gelten sollen." />
+            )),
           error: form.error,
         },
       }}
