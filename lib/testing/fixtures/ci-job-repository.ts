@@ -8,21 +8,20 @@ import { join, resolve } from 'node:path';
 import { type CiResult, resultFileName } from '../ci/results';
 
 /** This checkout, whose job.ts the fixtures copy. */
-export const repository = resolve(import.meta.dir, '../../..');
+const repository = resolve(import.meta.dir, '../../..');
 export const RUN_URL = 'https://ci.example/runs/2';
 
 /**
  * Runs `job` of scripts/ci/job.ts in `root` with only the variables given, and the path to find bun and
- * git. `fixedClock` starts it on lib/testing/fixtures/fixed-clock.ts, for a job that decides by the time.
+ * git. `preload` is a module Bun loads first, such as a fixed clock for a job that decides by the time.
  */
 export function runJob(
   root: string,
   job: string,
   variables: Record<string, string>,
-  { fixedClock = false } = {},
+  { preload }: { preload?: string } = {},
 ): number | null {
-  const preload = fixedClock ? ['--preload', join(repository, 'lib/testing/fixtures/fixed-clock.ts')] : [];
-  return spawnSync(process.execPath, [...preload, 'scripts/ci/job.ts', job], {
+  return spawnSync(process.execPath, [...(preload ? ['--preload', preload] : []), 'scripts/ci/job.ts', job], {
     cwd: root,
     env: { NODE_ENV: 'test', PATH: process.env.PATH, HOME: process.env.HOME, ...variables },
     encoding: 'utf8',

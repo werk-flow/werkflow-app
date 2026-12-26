@@ -4,7 +4,7 @@
 import { expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   EMPTY_OUTPUTS,
   fixture,
@@ -439,6 +439,17 @@ test("a pull request's Check needs the comparison of a converted screen, and the
   });
 });
 
+const FIXED_CLOCK = resolve(import.meta.dir, '../fixtures/fixed-clock.ts');
+
+test('a process that preloads the fixed clock reads noon in Berlin on 26 November', () => {
+  const clock = spawnSync(
+    process.execPath,
+    ['--preload', FIXED_CLOCK, '--eval', 'console.log(new Date().toISOString())'],
+    { encoding: 'utf8' },
+  );
+  expect(clock.stdout.trim()).toBe('2026-11-26T11:00:00.000Z');
+});
+
 /** The midday after the 23:40 a proof acts on: the fixed clock reads noon of 26 November. */
 const MOVED = ['set 2026-11-27T11:00:00.000Z', 'restore'];
 test.each([
@@ -485,7 +496,7 @@ test.each([
           RUNNER_ENVIRONMENT: runner,
           REFUSED_ACTION: refusedAction,
         },
-        { fixedClock: true },
+        { preload: FIXED_CLOCK },
       );
       expect(readFileSync(calls, 'utf8').split('\n').filter(Boolean)).toEqual([...expected]);
       expect(code).toBe(1);
