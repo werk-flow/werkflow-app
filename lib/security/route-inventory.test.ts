@@ -257,6 +257,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "no session: handleLinkRequest as for app/api/fotos/oeffnen; one database call removes the photo only from the case of the token's row and only before it was sent, and queues its file for the purge; private no-store",
     mustCall: ['handleLinkRequest', 'refuseCall'],
   },
+  'app/api/fotos/foto-pruefen/route.ts': {
+    authorization:
+      "no session: handleLinkRequest as for app/api/fotos/oeffnen; checks a photo only when the case of the token's row holds it and it had no check, after the organization's daily limit, failing closed, and a reservation in the ledger; the provider gets the cleaned photo and the motif, never a word of the case, and has no tools; returns whether the wanted thing is readable, never what the photo says, private no-store",
+    mustCall: ['handleLinkRequest', 'checkPhoto', 'refuseCall'],
+  },
   'app/api/ids/warenkorb/[token]/route.ts': {
     authorization:
       "no session: the wholesaler shop's cross-site basket post is authorized only by the one-time token in its path, checked for shape, then claimed by its SHA-256 in one database call that takes organization, user, wholesaler, supplier and target from the token's row and rechecks the opening user's role and access; a per-address limit before any read, a 2 MiB counted body, a parser that refuses any DTD; reads and sets no cookie (proxy.ts skips the path); unknown, used and expired tokens get one fixed page; logs carry fixed labels only",

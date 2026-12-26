@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, RotateCw } from 'lucide-react';
+import { Check, RotateCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 
 import { phoneHref } from '@/components/on-call/on-call-labels';
@@ -10,7 +10,9 @@ import { Spinner } from '@/components/ui/spinner';
 import { TextLink } from '@/components/ui/text-link';
 import type { CustomerBusiness } from '@/lib/photo-cases/customer-client';
 import type { PhotoTopic } from '@/lib/photo-cases/customer-form';
+import { askForBetterPhoto } from '@/lib/photo-cases/customer-messages';
 import { PHOTO_MOTIFS, type PhotoMotif } from '@/lib/photo-cases/customer-motifs';
+import { flawOf, type PhotoVerdict } from '@/lib/photo-cases/photo-check';
 import type { CustomerPhoto, PhotoWishes } from '@/lib/photo-cases/photo-wishes';
 import { shrinkPhoto } from '@/lib/photo-cases/shrink-photo';
 import { cn } from '@/lib/utils';
@@ -33,17 +35,38 @@ function TakenPhoto({ picture, title }: { picture: Blob; title: string }) {
   return <img ref={show} alt={`Ihr Foto: ${title}`} className="size-full object-contain" />;
 }
 
+/** What the check of a stored photo said: it asks once for a better one, or says nothing against it. */
+function StoredPhotoState({ verdict, motif }: { verdict: PhotoVerdict | undefined; motif: PhotoMotif }) {
+  const flaw = flawOf(verdict);
+  if (flaw)
+    return (
+      <>
+        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 self-start text-warning-text" />
+        {askForBetterPhoto(motif, flaw)}
+      </>
+    );
+  return (
+    <>
+      <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 self-start text-success" />
+      {verdict === 'lesbar' ? 'Dieses Foto ist da und gut zu erkennen.' : 'Dieses Foto ist da.'}
+    </>
+  );
+}
+
 /** What the photo is at. During another try the reason of the failure only keeps its place, so nothing jumps. */
 function PhotoState({
+  motif,
   photo,
   undeleted,
   phone,
 }: {
+  motif: PhotoMotif;
   photo: CustomerPhoto | undefined;
   undeleted: boolean;
   phone: CustomerBusiness['phone'];
 }) {
   const failed = Boolean(photo?.error) && photo?.state !== 'uploading';
+  const isWorking = photo?.state === 'uploading' || photo?.check === 'running';
   return (
     <div className="grid *:col-start-1 *:row-start-1">
       <ErrorText
@@ -64,22 +87,22 @@ function PhotoState({
       </ErrorText>
       {!failed && (
         <p role="status" className="flex min-h-5 items-center gap-2 self-start text-sm">
-          {photo?.state === 'uploading' && (
+          {/* One spinner for both: a new one would stay hidden for its first second again. */}
+          {isWorking && (
             <>
               <Spinner />
-              Wird übertragen. Sie können weitergehen.
+              {photo?.state === 'uploading'
+                ? 'Wird übertragen. Sie können weitergehen.'
+                : 'Dieses Foto ist da und wird noch geprüft.'}
             </>
           )}
-          {photo?.state === 'stored' && (
-            <>
-              <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
-              Dieses Foto ist da.
-            </>
+          {photo?.state === 'stored' && photo.check !== 'running' && (
+            <StoredPhotoState verdict={photo.check} motif={motif} />
           )}
           {!photo &&
             (undeleted
               ? 'Das Foto ist noch nicht entfernt, das holt die Seite beim Absenden nach.'
-              : 'Bitte ohne Personen auf dem Bild.')}
+              : 'Bitte ohne Personen. Ein Programm prüft gleich, ob alles zu erkennen ist.')}
         </p>
       )}
     </div>
@@ -94,8 +117,9 @@ type PhotoWays = {
 };
 
 /**
- * What helps stands filled on top, what concerns the photo below it, then the ways on and back. An upload ends while a
- * finger is on its way: „Foto entfernen“ only ever stands where it was locked before, never where another button was.
+ * What helps stands filled on top, what concerns the photo below it, then the ways on and back. An upload or a check
+ * ends while a finger is on its way: „Anderes Foto“ and „Foto entfernen“ only ever stand where they were locked before,
+ * never where another button was, and the answer of a check changes no button at all.
  */
 function PhotoActions({
   photo,
@@ -108,7 +132,7 @@ function PhotoActions({
   const main = useFocusOnMain(photo);
   const remedy = photo?.remedy;
   const uploading = photo?.state === 'uploading';
-  const next = !photo || remedy ? 'Trotzdem weiter' : 'Weiter';
+  const next = !photo ? 'Ohne Foto weiter' : remedy ? 'Trotzdem weiter' : 'Weiter';
   let help: { label: string; act: () => void } | null = null;
   if (!photo) help = { label: 'Foto aufnehmen oder auswählen', act: onPick };
   else if (remedy === 'retry') help = { label: 'Noch einmal übertragen', act: () => onRetry(photo) };
@@ -124,22 +148,17 @@ function PhotoActions({
         {remedy === 'retry' && <RotateCw aria-hidden="true" />}
         {help?.label ?? next}
       </Button>
-      {photo && remedy && (
-        <div className="flex gap-2 md:basis-full max-md:*:flex-1">
-          {remedy === 'retry' && (
-            <Button variant="ghost" disabled={uploading} onClick={onPick}>
+      {photo && (
+        <div className={cn('flex gap-2 max-md:*:flex-1', remedy && 'md:basis-full')}>
+          {(!remedy || remedy === 'retry') && (
+            <Button size="form-submit" variant="outline" disabled={uploading} onClick={onPick}>
               Anderes Foto
             </Button>
           )}
-          <Button variant="ghost" disabled={uploading} onClick={onRemove}>
+          <Button size="form-submit" variant="outline" disabled={uploading} onClick={onRemove}>
             Foto entfernen
           </Button>
         </div>
-      )}
-      {photo && !remedy && (
-        <Button size="form-submit" variant="outline" disabled={uploading} onClick={onRemove}>
-          Foto entfernen
-        </Button>
       )}
       {help && (
         <Button size="form-submit" variant="outline" onClick={onNext}>
@@ -181,7 +200,7 @@ function PhotoStep({
             <PhotoExample example={motif.example} />
           )}
         </div>
-        <PhotoState photo={photo} undeleted={undeleted} phone={phone} />
+        <PhotoState motif={motif} photo={photo} undeleted={undeleted} phone={phone} />
       </div>
       <input
         ref={input}
@@ -239,7 +258,11 @@ export function GuidedPhoto({
         onChoose={(file) => photos.choose({ topic, slot }, () => shrinkPhoto(file))}
         onRetry={(photo) => photos.retry(photo)}
         onRemove={() => photos.remove({ topic, slot })}
-        onNext={() => (index + 1 < motifs.length ? onShow(index + 1) : onDone())}
+        onNext={() => {
+          photos.goOn({ topic, slot });
+          if (index + 1 < motifs.length) onShow(index + 1);
+          else onDone();
+        }}
         onBack={() => (index > 0 ? onShow(index - 1) : onBack())}
       />
     </GuestFrame>

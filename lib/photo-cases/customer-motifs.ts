@@ -12,6 +12,8 @@ export type PhotoMotif = {
   slot: string;
   /** What the customer photographs, and how the office reads the photo's name. */
   title: string;
+  /** The wanted thing with its article, in „… ist nicht zu sehen“. */
+  wanted: string;
   instruction: string;
   example: PhotoExample;
 };
@@ -24,12 +26,14 @@ export const PHOTO_MOTIFS: Readonly<Record<PhotoTopic, readonly PhotoMotif[]>> =
     {
       slot: 'geraet',
       title: 'Ganzes Gerät',
+      wanted: 'das ganze Gerät',
       instruction: 'Gehen Sie so weit zurück, dass das ganze Gerät mit seinen Rohren zu sehen ist.',
       example: 'weit',
     },
     {
       slot: 'typenschild',
       title: 'Typenschild',
+      wanted: 'das Typenschild',
       instruction:
         'Das Schild mit Hersteller und Nummern klebt oft außen am Gerät, unten oder an der Seite. Finden Sie es nicht, gehen Sie einfach weiter. Bitte öffnen Sie nichts.',
       example: 'schild',
@@ -37,15 +41,23 @@ export const PHOTO_MOTIFS: Readonly<Record<PhotoTopic, readonly PhotoMotif[]>> =
     {
       slot: 'anzeige',
       title: 'Anzeige oder nasse Stelle',
+      wanted: 'die Anzeige oder die nasse Stelle',
       instruction: `Steht etwas auf der Anzeige? Dann bitte so nah, dass man es lesen kann. Tropft es? ${WET_SPOT}`,
       example: 'anzeige',
     },
   ],
   wasser: [
-    { slot: 'stelle', title: 'Nasse Stelle', instruction: WET_SPOT, example: 'nah' },
+    {
+      slot: 'stelle',
+      title: 'Nasse Stelle',
+      wanted: 'die nasse Stelle',
+      instruction: WET_SPOT,
+      example: 'nah',
+    },
     {
       slot: 'umgebung',
       title: 'Umgebung',
+      wanted: 'die Umgebung',
       instruction: 'Gehen Sie zwei Schritte zurück, damit zu sehen ist, wo die Stelle liegt.',
       example: 'weit',
     },
@@ -54,12 +66,14 @@ export const PHOTO_MOTIFS: Readonly<Record<PhotoTopic, readonly PhotoMotif[]>> =
     {
       slot: 'raum',
       title: 'Ganzes Bad',
+      wanted: 'das Bad',
       instruction: 'Am besten von der Tür aus, damit viel vom Raum zu sehen ist.',
       example: 'weit',
     },
     {
       slot: 'stelle',
       title: 'Betroffene Stelle',
+      wanted: 'die betroffene Stelle',
       instruction: 'Das, worum es geht, aus der Nähe.',
       example: 'nah',
     },
@@ -68,12 +82,14 @@ export const PHOTO_MOTIFS: Readonly<Record<PhotoTopic, readonly PhotoMotif[]>> =
     {
       slot: 'ueberblick',
       title: 'Überblick',
+      wanted: 'das Ganze',
       instruction: 'Gehen Sie so weit zurück, dass alles zu sehen ist.',
       example: 'weit',
     },
     {
       slot: 'stelle',
       title: 'Betroffene Stelle',
+      wanted: 'die betroffene Stelle',
       instruction: 'Das, worum es geht, aus der Nähe.',
       example: 'nah',
     },

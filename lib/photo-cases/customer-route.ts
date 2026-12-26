@@ -107,6 +107,23 @@ export async function overPhotoLimit({
   );
 }
 
+/** The case a link's hash opens now, or null for a dead link and one of an organization whose release ended. */
+export async function openedLink(
+  admin: AdminClient,
+  hash: string,
+): Promise<{ link: CustomerLink | null } | { error: { message: string } }> {
+  // tenant-scope: cross-organization-by-design — the token's hash names its one organization; the caller names none
+  const { data, error } = await admin
+    .from('photo_case_tokens')
+    .select('organization_id, case_id')
+    .eq('token_hash', hash)
+    .gt('expires_at', new Date().toISOString())
+    .maybeSingle();
+  if (error) return { error };
+  if (!data || !(await isAutomationReleasedFor(data.organization_id))) return { link: null };
+  return { link: { hash, organizationId: data.organization_id, caseId: data.case_id } };
+}
+
 /** What every request behind a link carries. A token of any shape is looked up: a malformed one is a dead link. */
 export const photoLinkSchema = z.object({ token: z.string() });
 
@@ -125,22 +142,15 @@ export function handleLinkRequest<Input extends { token: string }>(
     const hash = hashPhotoLinkToken(input.token);
     const limited = await overLimit({ action: 'photo_page_per_link', subject: hash }, 'too_many_for_link');
     if (limited) return limited;
-    // tenant-scope: cross-organization-by-design — the token's hash names its one organization; the caller names none
-    const { data, error } = await admin
-      .from('photo_case_tokens')
-      .select('organization_id, case_id')
-      .eq('token_hash', hash)
-      .gt('expires_at', new Date().toISOString())
-      .maybeSingle();
-    if (error) return refuseCall(error, 'photoCustomerRoute: token read failed');
-    if (!data || !(await isAutomationReleasedFor(data.organization_id)))
-      return refuseCustomer('photo_link_invalid');
-    const organizationId = data.organization_id;
+    const opened = await openedLink(admin, hash);
+    if ('error' in opened) return refuseCall(opened.error, 'photoCustomerRoute: token read failed');
+    const { link } = opened;
+    if (!link) return refuseCustomer('photo_link_invalid');
     return (
       (await overLimit(
-        { action: 'photo_page_per_organization', subject: organizationId },
+        { action: 'photo_page_per_organization', subject: link.organizationId },
         'too_many_for_business',
-      )) ?? answer(admin, { hash, organizationId, caseId: data.case_id }, input)
+      )) ?? answer(admin, link, input)
     );
   });
 }

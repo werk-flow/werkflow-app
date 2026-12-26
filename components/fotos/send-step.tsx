@@ -6,13 +6,10 @@ import { useServerAction } from '@/hooks/use-server-action';
 import type { CustomerActions } from '@/lib/photo-cases/customer-client';
 import type { CustomerDraft } from '@/lib/photo-cases/customer-draft';
 import type { CustomerEntry, PhotoTopic } from '@/lib/photo-cases/customer-form';
-import { describeSendFailure } from '@/lib/photo-cases/customer-messages';
+import { describePhotoFlaw, describeSendFailure } from '@/lib/photo-cases/customer-messages';
 import { PHOTO_MOTIFS } from '@/lib/photo-cases/customer-motifs';
-import type { CustomerPhoto, PhotoWishes } from '@/lib/photo-cases/photo-wishes';
-import { ContactStep, type Contact, type PhotoLine } from './contact-step';
-
-/** A line has to stand red this long before a press counts as an answer to it: a finger may be on its way already. */
-const READ_MS = 1000;
+import { READ_MS, type CustomerPhoto, type PhotoWishes } from '@/lib/photo-cases/photo-wishes';
+import { ContactStep, type Contact, type PhotoLine, type PhotoRequest } from './contact-step';
 
 const KEEP_OPEN = 'Bitte lassen Sie die Seite offen.';
 const NOTHING_SENT = 'Es wurde noch nichts gesendet.';
@@ -34,6 +31,19 @@ function noticeOf(
   if (!isPending) return '';
   return `${lines.length > 0 ? 'Danach wird alles abgesendet.' : 'Ihre Angaben werden gesendet.'} ${KEEP_OPEN}`;
 }
+
+/** The photos of the topic a better one is asked for. */
+const requestsOf = (
+  topic: PhotoTopic,
+  photos: PhotoWishes,
+  onShowPhoto: (index: number) => void,
+): PhotoRequest[] =>
+  PHOTO_MOTIFS[topic].flatMap((motif, index) => {
+    const flaw = photos.openRequestOf({ topic, slot: motif.slot });
+    return flaw
+      ? [{ title: motif.title, text: describePhotoFlaw(motif, flaw), onShow: () => onShowPhoto(index) }]
+      : [];
+  });
 
 /**
  * The last step. A press gives each photo that is not settled its line, and the lines stay until a press sends: what
@@ -60,6 +70,8 @@ export function SendStep({
   onBack: () => void;
   onSent: (sent: { repeated: boolean }) => void;
 }) {
+  /** As things stood when the step opened: a later answer would move the fields. */
+  const [requests] = useState(() => requestsOf(topic, photos, onShowPhoto));
   const [error, setError] = useState<string | null>(null);
   /** The slots with a line, each with the moment it appeared, on the clock of `performance.now()`. */
   const [lines, setLines] = useState<ReadonlyMap<string, number>>(new Map());
@@ -103,6 +115,7 @@ export function SendStep({
   return (
     <ContactStep
       draft={draft}
+      requests={requests}
       lines={shown}
       notice={
         hasPlace && last

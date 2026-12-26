@@ -68,6 +68,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   artifact_approval_action_id: 'Freigabeaktion-ID',
   artifact_id: 'Arbeitsnachweis-ID',
   artifact_revision_id: 'Arbeitsnachweis-Fassung-ID',
+  asked_again: 'Erneut erbetene Fotos',
   assessed_for_date: 'Geprüft für Datum',
   asset_tag: 'Inventarnummer',
   assigned_at: 'Zugewiesen am',

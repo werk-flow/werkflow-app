@@ -4,7 +4,8 @@
 -- case with the link or a code and sends it once, which makes one Anfrage; every link that opens nothing is
 -- refused alike (migration 20271222120041_let_a_customer_send_a_case_through_the_link.sql). Photos belong to the case
 -- of the link, and sending makes them documents of the Anfrage
--- (migration 20271222120045_let_a_customer_add_photos_to_a_case.sql).
+-- (migration 20271222120045_let_a_customer_add_photos_to_a_case.sql). A program checks each photo once, against the
+-- month's budget of the chat (migration 20271222120051_check_a_customers_photos_on_the_spot.sql).
 begin;
 
 insert into auth.users (
@@ -80,6 +81,9 @@ begin
       'public.reserve_photo_case_file(uuid,text,uuid,text[])',
       'public.store_photo_case_file(uuid,text,uuid,text,text,text,text,integer)',
       'public.remove_photo_case_file(uuid,text,uuid)',
+      'public.start_photo_check(uuid,text,uuid,bigint)',
+      'public.save_photo_check(uuid,text,uuid,text,text,text,integer,text)',
+      'app_private.reserve_organization_ai_run(uuid,text,bigint)',
       'app_private.lock_photo_case_by_link(text)',
       'app_private.lock_unsent_photo_case(uuid,text)',
       'app_private.note_photo_case_files(uuid,uuid)',
@@ -408,6 +412,125 @@ begin
 end;
 $$;
 
+-- The check of a photo. Its reservation belongs to no thread and no person, needs no switch of the chat and turns it
+-- not on; a photo has one, and only through the link of its own case.
+create function pg_temp.start_check(p_photo text, p_reserve bigint default 2000, p_link text default 'kunde',
+  p_organization uuid default '12760000-0000-4000-8000-000000000010') returns text language sql as $$
+  select started.verdict from public.start_photo_check(p_organization, pg_temp.hash(p_link), p_photo::uuid, p_reserve) started;
+$$;
+create function pg_temp.save_check(p_photo text, p_readability text, p_model text default null, p_link text default 'kunde')
+returns text language sql as $$
+  select public.save_photo_check('12760000-0000-4000-8000-000000000010', pg_temp.hash(p_link), p_photo::uuid,
+    p_readability, null, p_model, null, null);
+$$;
+create function pg_temp.checked(p_photo text) returns text language sql as $$
+  select file.readability from public.photo_case_files file
+  where file.organization_id = '12760000-0000-4000-8000-000000000010' and file.id = p_photo::uuid;
+$$;
+do $$
+declare
+  v_verdict text;
+  v_started record;
+begin
+  perform pg_temp.store_photo('12770000-0000-4000-8000-00000000000a', 'anzeige');
+  if pg_temp.start_check('12770000-0000-4000-8000-00000000000a', p_link => 'first') is distinct from 'photo_missing' then
+    raise exception 'the link of another case starts the check of this one''s photo';
+  end if;
+  select * into v_started from public.start_photo_check('12760000-0000-4000-8000-000000000010', pg_temp.hash('kunde'),
+    '12770000-0000-4000-8000-00000000000a', 2000);
+  if v_started.verdict is distinct from 'reserved' or v_started.slot is distinct from 'anzeige'
+    or v_started.storage_path is distinct from pg_temp.photo_path('12770000-0000-4000-8000-00000000000a') then
+    raise exception 'the check of a stored photo did not start: %', to_jsonb(v_started);
+  end if;
+  v_verdict := pg_temp.start_check('12770000-0000-4000-8000-00000000000a');
+  if v_verdict is distinct from 'repeated' then raise exception 'a photo is checked twice: %', v_verdict; end if;
+  if (select jsonb_agg(jsonb_build_array(run.id = v_started.run_id, run.thread_id, run.user_id, run.status, run.idempotency_key))
+      from public.ai_runs run where run.organization_id = '12760000-0000-4000-8000-000000000010')
+      is distinct from jsonb_build_array(jsonb_build_array(true, null, null, 'reserved',
+        'photo-check:' || (pg_temp.customer_case()).id || ':12770000-0000-4000-8000-00000000000a')) then
+    raise exception 'the ledger does not hold one run that names its photo check';
+  end if;
+  if (select settings.enabled from public.ai_organization_settings settings
+      where settings.organization_id = '12760000-0000-4000-8000-000000000010') is distinct from false then
+    raise exception 'a photo check switched the chat on';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('a check through an unknown link',
+  $sql$select pg_temp.start_check('12770000-0000-4000-8000-00000000000a', p_link => 'nobody')$sql$, 'photo_link_invalid');
+select pg_temp.expect_refusal('a check for another organization', $sql$select pg_temp.start_check(
+  '12770000-0000-4000-8000-00000000000a', p_organization => '12760000-0000-4000-8000-000000000011')$sql$, 'photo_link_invalid');
+select pg_temp.expect_refusal('a check without a reservation',
+  $sql$select pg_temp.start_check('12770000-0000-4000-8000-000000000004', 0)$sql$, 'ai_reservation_invalid');
+
+-- One budget: what a check holds is gone for the chat, and what the chat holds for the next check.
+select public.set_ai_organization_enabled('12760000-0000-4000-8000-000000000010', '12760000-0000-4000-8000-000000000001', true);
+select public.create_ai_thread('12760000-0000-4000-8000-000000000010', '12760000-0000-4000-8000-000000000001',
+  '12780000-0000-4000-8000-000000000001', 'Budget');
+do $$
+declare
+  v_verdict text;
+begin
+  v_verdict := (select reserved.verdict from public.reserve_ai_run('12760000-0000-4000-8000-000000000010',
+    '12760000-0000-4000-8000-000000000001', '12780000-0000-4000-8000-000000000001', 'chat-1', 49998001) reserved);
+  if v_verdict is distinct from 'budget_exhausted' then
+    raise exception 'the chat does not see what a photo check holds: %', v_verdict;
+  end if;
+  v_verdict := (select reserved.verdict from public.reserve_ai_run('12760000-0000-4000-8000-000000000010',
+    '12760000-0000-4000-8000-000000000001', '12780000-0000-4000-8000-000000000001', 'chat-2', 49998000) reserved);
+  if v_verdict is distinct from 'reserved' then raise exception 'the rest of the budget is not free: %', v_verdict; end if;
+  v_verdict := pg_temp.start_check('12770000-0000-4000-8000-000000000004', 1);
+  if v_verdict is distinct from 'budget_exhausted' then
+    raise exception 'a photo check goes past the budget the chat used up: %', v_verdict;
+  end if;
+  perform public.settle_ai_run('12760000-0000-4000-8000-000000000010', run.id, 'succeeded') from public.ai_runs run
+  where run.organization_id = '12760000-0000-4000-8000-000000000010' and run.idempotency_key = 'chat-2';
+end;
+$$;
+
+-- A result moves the case on. A better photo of a motif is asked for once, also after its row was replaced, and the
+-- late result of a replaced photo changes nothing. Data come only from a readable photo.
+select pg_temp.expect_refusal('an unknown result',
+  $sql$select pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'gefaehrlich')$sql$, '23514');
+select pg_temp.expect_refusal('data of a photo nobody can read',
+  $sql$select pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'unscharf', 'Therma 24-S')$sql$, '23514');
+select pg_temp.expect_refusal('a result through an unknown link', $sql$select pg_temp.save_check(
+  '12770000-0000-4000-8000-00000000000a', 'lesbar', p_link => 'nobody')$sql$, 'photo_link_invalid');
+do $$
+begin
+  if pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'unscharf', p_link => 'first') is not null
+    or pg_temp.checked('12770000-0000-4000-8000-00000000000a') is not null
+    or (pg_temp.customer_case()).checked_at is not null then
+    raise exception 'the link of another case, or a refused result, reached the photo';
+  end if;
+  if pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'unscharf') is distinct from 'unscharf'
+    or (pg_temp.customer_case()).checked_at is distinct from now()
+    or (pg_temp.customer_case()).asked_again is distinct from array['heizung/anzeige'] then
+    raise exception 'the first unreadable photo asks for no better one: %', to_jsonb(pg_temp.customer_case());
+  end if;
+  perform pg_temp.store_photo('12770000-0000-4000-8000-00000000000b', 'anzeige');
+  if (pg_temp.customer_case()).checked_at is not null then
+    raise exception 'the case counts as checked although its checked photo was replaced';
+  end if;
+  if pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'zu_dunkel') is not null
+    or pg_temp.checked('12770000-0000-4000-8000-00000000000b') is not null
+    or (pg_temp.customer_case()).checked_at is not null then
+    raise exception 'the late result of the replaced photo reached the new one';
+  end if;
+  if pg_temp.start_check('12770000-0000-4000-8000-00000000000b') is distinct from 'reserved'
+    or pg_temp.save_check('12770000-0000-4000-8000-00000000000b', 'spiegelt') is not null
+    or pg_temp.checked('12770000-0000-4000-8000-00000000000b') is distinct from 'spiegelt' then
+    raise exception 'the second photo is not read, or a better one is asked for twice';
+  end if;
+  perform public.remove_photo_case_file('12760000-0000-4000-8000-000000000010', pg_temp.hash('kunde'),
+    '12770000-0000-4000-8000-00000000000b');
+  if pg_temp.save_check('12770000-0000-4000-8000-00000000000b', 'lesbar') is not null
+    or (pg_temp.customer_case()).checked_at is not null or (pg_temp.customer_case()).photos_at is distinct from now() then
+    raise exception 'the result of a removed photo changed the case';
+  end if;
+end;
+$$;
+
 -- A sending that fails leaves no Anfrage, an open case and its photos.
 select pg_temp.expect_refusal('an unknown topic', $sql$select pg_temp.send_case('kunde', null, 'gas')$sql$, '23514');
 do $$
@@ -499,6 +622,24 @@ select pg_temp.expect_refusal('a photo after the sending',
   $sql$select pg_temp.store_photo('12770000-0000-4000-8000-000000000007', 'anzeige')$sql$, 'photo_case_received');
 select pg_temp.expect_refusal('a removal after the sending', $sql$select public.remove_photo_case_file(
   '12760000-0000-4000-8000-000000000010', pg_temp.hash('kunde'), '12770000-0000-4000-8000-000000000004')$sql$, 'photo_case_received');
+
+select pg_temp.expect_refusal('a check after the sending',
+  $sql$select pg_temp.start_check('12770000-0000-4000-8000-000000000004')$sql$, 'photo_case_received');
+
+-- A check that ends after the sending still tells the office what the photo shows, and asks the customer for nothing.
+do $$
+begin
+  if pg_temp.save_check('12770000-0000-4000-8000-000000000004', 'unscharf') is not null
+    or pg_temp.save_check('12770000-0000-4000-8000-000000000005', 'lesbar', 'Therma 24-S') is distinct from 'lesbar' then
+    raise exception 'a check that ends after the sending asks for another photo';
+  end if;
+  if (pg_temp.customer_case()).checked_at is distinct from now()
+    or (select file.model from public.photo_case_files file where file.id = '12770000-0000-4000-8000-000000000005'
+      and file.organization_id = '12760000-0000-4000-8000-000000000010') is distinct from 'Therma 24-S' then
+    raise exception 'a result after the sending is lost';
+  end if;
+end;
+$$;
 
 -- A photo the office deleted for good leaves the case too; the case's deletion leaves the others in the library.
 reset role;

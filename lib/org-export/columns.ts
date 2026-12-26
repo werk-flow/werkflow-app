@@ -35,7 +35,7 @@ type ExcludedTable =
   // Hashes of the links and codes that open a customer's photo case: capabilities, no record.
   | 'photo_case_tokens'
   // Photos of a case: a sent one is a document of the Anfrage and in `documents`; one the customer
-  // has not sent yet is not the organization's.
+  // has not sent yet is not the organization's. What the photo check read is a program's reading of that document.
   | 'photo_case_files'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
