@@ -382,3 +382,28 @@ assert.deepEqual(
   [['2101-05-08T08:00', '2101-05-09T08:00']],
   'a fortnightly weekend moved forward one day keeps Monday with Sunday and its original Sunday key',
 );
+
+const legacy = seed([3, 10, 17], weekly);
+const cancelledVisit = legacy.visits[1];
+assert.ok(cancelledVisit);
+cancelledVisit.status = 'cancelled';
+assert.deepEqual(
+  await move(legacy, { plannedTime: '11:00' }),
+  ['2099-11-03T11:00', '2099-11-17T11:00'],
+  'a cancellation without the exception flag is never a move target',
+);
+
+for (const until of ['2101-08-30', null]) {
+  const bimonthly = seed(
+    Array.from({ length: 10 }, (_, index) => addLocalMonthsClamped('2099-08-15', 2 * index)),
+    { ...fifteenth, recurrence_interval: 2, until_local_date: until },
+  );
+  const moved = await move(bimonthly, { plannedDate: '2099-08-31' });
+  assert.equal(moved.at(-1), '2101-02-28T08:00');
+  assert.deepEqual(
+    await extend(bimonthly),
+    until ? [] : [['2101-08-18T08:00', '2101-08-31T08:00']],
+    'the eleventh visit reaches the next 31st only if the series has not ended',
+  );
+  assert.deepEqual(await extend(bimonthly), [], 'an extension stops at the count or end date');
+}
