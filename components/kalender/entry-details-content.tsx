@@ -9,6 +9,7 @@ import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { CHANGES_BY_CORRECTION_ONLY } from '@/lib/time-tracking/validation-messages';
 import { EntryDetailsBreakCard } from './entry-details-break-card';
 import { EntryDetailsClockEntryCard } from './entry-details-clock-entry-card';
 import { EntryDetailsSummary } from './entry-details-summary';
@@ -159,7 +160,7 @@ function EntryDetailsNotices({
           <p className="text-xs text-muted-foreground">
             {hasCanonicalSegment
               ? 'Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.'
-              : 'Für diese Zeit gibt es schon eine Zeitkorrektur. Weitere Änderungen gehen nur mit einer neuen Zeitkorrektur.'}
+              : CHANGES_BY_CORRECTION_ONLY}
           </p>
         </div>
       )}
@@ -184,7 +185,6 @@ function EntryDetailsBreakCards({ snapshot, draft, displayedBreaks, canEdit }: E
       isEditing={draft.isEditing}
       canEdit={canEdit}
       isAutomaticBreakMode={snapshot.isAutomaticBreakMode}
-      editedBlockDate={draft.editedBlockDate}
       entryUserId={snapshot.entryUserId}
       entryOrganizationId={snapshot.entryOrganizationId}
       onRemoveBreak={draft.handleRemoveBreak}
@@ -257,7 +257,6 @@ export function EntryDetailsContent({
           editedValue={draft.editedClockIn}
           onEditedValueChange={draft.setEditedClockIn}
           isEditing={isEditing}
-          editedBlockDate={editedBlockDate}
         />
       )}
 
@@ -277,7 +276,6 @@ export function EntryDetailsContent({
           editedValue={draft.editedClockOut}
           onEditedValueChange={draft.setEditedClockOut}
           isEditing={isEditing}
-          editedBlockDate={editedBlockDate}
         />
       )}
 

@@ -9,6 +9,10 @@ import { formatBerlin, formatBerlinTime } from '@/lib/utils';
 
 const OPEN_END = 'offen';
 
+/** Said for time that a correction changed, by a refusal and by the entry details that offer no edit. */
+export const CHANGES_BY_CORRECTION_ONLY =
+  'Für diese Zeit gibt es schon eine Zeitkorrektur. Weitere Änderungen gehen nur mit einer neuen Zeitkorrektur.';
+
 /** Codes whose sentence names nothing but the rule. */
 const RULE_SENTENCES = {
   clock_in_during_break:
@@ -22,6 +26,7 @@ const RULE_SENTENCES = {
   pair_start_while_working:
     'Ein manueller Arbeitsblock kann nur beginnen, wenn zu diesem Zeitpunkt keine laufende Arbeitszeit besteht.',
   break_start_not_before_end: 'Der Pausenbeginn muss vor dem Pausenende liegen.',
+  break_in_corrected_time: CHANGES_BY_CORRECTION_ONLY,
   manual_entries_missing: 'Mindestens ein Eintrag ist erforderlich.',
   manual_timestamp_invalid: 'Ungültiges Datum oder Uhrzeit.',
   manual_entry_in_future: 'Manuelle Einträge können nicht in der Zukunft liegen.',

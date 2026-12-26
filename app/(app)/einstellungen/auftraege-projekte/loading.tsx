@@ -1,5 +1,5 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
 
 export default function AuftraegeProjekteSettingsLoading() {
-  return <SettingsSectionSkeleton slug="auftraege-projekte" />;
+  return <JobPreferencesSkeleton />;
 }

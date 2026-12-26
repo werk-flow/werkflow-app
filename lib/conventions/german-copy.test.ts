@@ -162,8 +162,16 @@ test('user-facing text uses the typographic ellipsis … instead of three dots',
 // are formal in every position the product uses them.
 const FORMAL_ADDRESS = /(?<=[a-zäöüß,;] )Sie\b|\b(?:Ihnen|Ihr(?:e[mnrs]?)?)\b/;
 
+// Texts the office sends to its customer, whom it addresses with "Sie".
+const CUSTOMER_MESSAGES: ReadonlySet<string> = new Set(['lib/photo-cases/link-message.ts']);
+
 test('the app addresses the user with "du", never the formal "Sie" or "Ihr"', () => {
-  expect(offenders([...uiStrings, ...libStrings], (entry) => FORMAL_ADDRESS.test(entry.value))).toEqual([]);
+  expect(
+    offenders(
+      [...uiStrings, ...libStrings].filter((entry) => !CUSTOMER_MESSAGES.has(entry.file)),
+      (entry) => FORMAL_ADDRESS.test(entry.value),
+    ),
+  ).toEqual([]);
 });
 
 // Slice, golden-test and audit codes (P1-14, GG-03, A2-06) are planning

@@ -15,6 +15,7 @@ import {
   actualMinutesByUserDate,
   groupBoardRows,
   matchesBoardSearch,
+  occurrenceSpan,
   plannedWorkDays,
   type BoardRowModel,
   type BoardTeamGroup,
@@ -27,6 +28,7 @@ import type { TimeEntry } from '@/lib/time-tracking/types';
 import { useBoardAbsences } from '../board-absences-context';
 
 type PlantafelModelInput = {
+  revealToday?: boolean;
   anchorIso: string;
   todayIso: string;
   preferences: CalendarPreferences;
@@ -145,38 +147,39 @@ function useBoardRowCards(input: BoardRowCardsInput) {
     () => groups.flatMap((group) => (collapsedTeams.has(group.key) ? [] : group.rows)),
     [collapsedTeams, groups],
   );
+  // The summary and the search reset cover folded teams too. Folding
+  // changes only which rows the surface renders, never their assignments.
   const jobsByRow = useMemo(
     () =>
       boardJobsByRow({
-        rowModels,
+        rowModels: groups.flatMap((group) => group.rows),
         visibleJobs,
         dispatch,
         dispatchStates: preferences.dispatchStates,
         people,
       }),
-    [dispatch, people, preferences.dispatchStates, rowModels, visibleJobs],
+    [dispatch, people, preferences.dispatchStates, groups, visibleJobs],
   );
-  // A set search shows its reset when no visit it matches survives the filters, on any kept row, collapsed teams included.
-  const searchHidesVisits = useMemo(() => {
-    if (!preferences.showJobs || preferences.search.trim() === '') return false;
-    const kept = boardJobsByRow({
-      rowModels: groups.flatMap((group) => group.rows),
-      visibleJobs,
-      dispatch,
-      dispatchStates: preferences.dispatchStates,
-      people,
-    });
-    return [...kept.values()].every((rowJobs) => rowJobs.length === 0);
-  }, [
-    dispatch,
-    groups,
-    people,
-    preferences.dispatchStates,
-    preferences.search,
-    preferences.showJobs,
-    visibleJobs,
-  ]);
-  return { groups, rowModels, jobsByRow, searchHidesVisits };
+  const summary = useMemo(() => {
+    const ids = new Set<string>();
+    for (const jobs of jobsByRow.values())
+      for (const job of jobs) {
+        if (job.entryKind === 'internal' || ids.has(job.id)) continue;
+        const span = occurrenceSpan(job);
+        if (span && columns.some(({ date }) => span.startDate <= date && date < span.endDateExclusive))
+          ids.add(job.id);
+      }
+    const peopleCount = groups.reduce(
+      (n, group) => n + group.rows.filter((row) => row.kind === 'person').length,
+      0,
+    );
+    return { peopleCount, visitCount: ids.size };
+  }, [groups, columns, jobsByRow]);
+  const searchHidesVisits =
+    preferences.showJobs &&
+    preferences.search.trim() !== '' &&
+    [...jobsByRow.values()].every((row) => row.length === 0);
+  return { groups, rowModels, jobsByRow, summary, searchHidesVisits };
 }
 
 /**
@@ -195,9 +198,10 @@ export function usePlantafelModel(input: PlantafelModelInput) {
         anchorIso,
         horizonWeeks: preferences.horizonWeeks,
         hideWeekends: preferences.hideWeekends,
+        revealToday: input.revealToday ?? false,
         todayIso,
       }),
-    [anchorIso, preferences.hideWeekends, preferences.horizonWeeks, todayIso],
+    [anchorIso, input.revealToday, preferences.hideWeekends, preferences.horizonWeeks, todayIso],
   );
   const { days, dispatch, materialDemandJobIds, recordIdByUserId } = useBoardIndexes(board);
   const { planned, actual, workDays } = useBoardMinutes({
@@ -209,7 +213,7 @@ export function usePlantafelModel(input: PlantafelModelInput) {
     nowTick,
   });
 
-  const { groups, rowModels, jobsByRow, searchHidesVisits } = useBoardRowCards({
+  const { groups, rowModels, jobsByRow, summary, searchHidesVisits } = useBoardRowCards({
     preferences,
     board,
     jobs,
@@ -233,6 +237,7 @@ export function usePlantafelModel(input: PlantafelModelInput) {
     groups,
     rowModels,
     jobsByRow,
+    summary,
     /** A search is set and no visit it matches survives the filters: the board shows its reset, not only free days. */
     searchHidesVisits,
   };

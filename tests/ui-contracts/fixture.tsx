@@ -8,6 +8,7 @@ import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
 import { PhotoViewerContractFixture } from './photo-viewer-boundaries';
 import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
+import { AutomationsContractFixture } from './automations-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { OfficeJobRefreshFixture, RouteRefreshFixture } from './route-refresh-boundaries';
@@ -29,6 +30,7 @@ import {
 } from './customer-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
+import { RequestRecordContractFixture } from './request-record-boundaries';
 import { GlobalSearchContractFixture } from './global-search-boundaries';
 import { BillingPartiesContractFixture } from './billing-parties-boundaries';
 import { ChargingBasisContractFixture } from './charging-basis-boundaries';
@@ -37,8 +39,10 @@ import {
   AbsencePickerContractFixture,
   ScheduleParkedPickerContractFixture,
   SicknessRecordContractFixture,
+  SicknessSectionsContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
+import { VacationRequestContractFixture } from './vacation-request-boundaries';
 import { ClockOverviewContractFixture } from './clock-overview-boundaries';
 import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
@@ -92,6 +96,7 @@ import { WorkHandoverContractFixture } from './work-handover-boundaries';
 import { EditJobContractFixture } from './edit-job-boundaries';
 import { SiteAccessProposalContractFixture, SiteAccessReviewContractFixture } from './site-access-boundaries';
 import { CalendarContractFixture } from './calendar-boundaries';
+import { CalendarParkContractFixture } from './calendar-park-boundaries';
 import { FeedbackContractFixture, isFeedbackFixture } from './feedback-boundaries';
 import { mountHydrationFixture } from './hydration-boundaries';
 import {
@@ -113,7 +118,11 @@ import {
   initializeSupplierCatalogBoundary,
   SupplierCatalogContractFixture,
 } from './supplier-catalog-boundaries';
-import { initializeInventoryUnitBoundary, InventoryUnitContractFixture } from './inventory-unit-boundaries';
+import {
+  initializeInventoryUnitBoundary,
+  InventoryRefreshContractFixture,
+  InventoryUnitContractFixture,
+} from './inventory-unit-boundaries';
 import { InventoryStockCountContractFixture } from './inventory-stock-count-fixture';
 import { GoodsReceiptContractFixture } from './inventory-goods-receipt-fixture';
 import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './article-terms-boundaries';
@@ -772,8 +781,9 @@ if (hydrationRoot?.dataset.fixture === 'invoice-deliveries-hydration')
 else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,
-    hydrationRoot.dataset.fixture === 'instruction-hydration'
-      ? 'instruction-hydration'
+    hydrationRoot.dataset.fixture === 'instruction-hydration' ||
+      hydrationRoot.dataset.fixture === 'request-list-hydration'
+      ? hydrationRoot.dataset.fixture
       : 'auftraege-hydration',
   );
 // The root layout's host of the unsent-work question, which no fixture renders.
@@ -810,6 +820,10 @@ createRoot(root).render(
     <GoodsReceiptContractFixture />
   ) : window.uiContractFixture === 'inventory-unit' ? (
     <InventoryUnitContractFixture />
+  ) : window.uiContractFixture === 'inventory-refresh' ? (
+    <BannerProvider>
+      <InventoryRefreshContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'article-terms' ? (
     <BannerProvider>
       <ArticleTermsContractFixture />
@@ -837,6 +851,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'leistungen-packages' ? (
     <BannerProvider>
       <PackagesContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'automations' ? (
+    <BannerProvider>
+      <AutomationsContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'textbausteine' ? (
     <BannerProvider>
@@ -918,6 +936,8 @@ createRoot(root).render(
     <RequestCaptureContractFixture />
   ) : window.uiContractFixture === 'request-attach' ? (
     <RequestAttachContractFixture />
+  ) : window.uiContractFixture === 'request-record' ? (
+    <RequestRecordContractFixture />
   ) : window.uiContractFixture === 'global-search' ? (
     <GlobalSearchContractFixture />
   ) : window.uiContractFixture === 'billing-parties' ? (
@@ -946,7 +966,8 @@ createRoot(root).render(
     window.uiContractFixture === 'maintenance-billing-workspace-error' ? (
     <MaintenanceBillingContractFixture />
   ) : window.uiContractFixture === 'maintenance-due-action' ||
-    window.uiContractFixture === 'maintenance-follow-up' ? (
+    window.uiContractFixture === 'maintenance-follow-up' ||
+    window.uiContractFixture === 'maintenance-create' ? (
     <MaintenanceDialogContractFixture />
   ) : window.uiContractFixture === 'maintenance-settings' ? (
     <MaintenanceSettingsContractFixture />
@@ -954,19 +975,23 @@ createRoot(root).render(
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (
     <OfferDeliveryContractFixture />
-  ) : window.uiContractFixture === 'approvals' ? (
+  ) : window.uiContractFixture === 'approvals' || window.uiContractFixture === 'approvals-earlier-role' ? (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <VacationApprovals plansWork />
+        <VacationApprovals plansWork={window.uiContractFixture === 'approvals'} />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'sickness-record' ? (
     <SicknessRecordContractFixture />
+  ) : window.uiContractFixture === 'sickness-sections' ? (
+    <SicknessSectionsContractFixture />
   ) : window.uiContractFixture === 'absence-picker' ? (
     <AbsencePickerContractFixture />
   ) : window.uiContractFixture === 'schedule-parked-picker' ? (
     <ScheduleParkedPickerContractFixture />
+  ) : window.uiContractFixture === 'vacation-request' ? (
+    <VacationRequestContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
   ) : window.uiContractFixture === 'office-job-refresh' ? (
@@ -1064,6 +1089,8 @@ createRoot(root).render(
     <CalendarDayContractFixture />
   ) : window.uiContractFixture === 'calendar-month' ? (
     <CalendarMonthContractFixture />
+  ) : window.uiContractFixture === 'calendar-park' ? (
+    <CalendarParkContractFixture />
   ) : window.uiContractFixture === 'list-navigation' ? (
     <ListNavigationFixture />
   ) : window.uiContractFixture === 'document-links' ? (

@@ -36,36 +36,32 @@ Aktiv
 Umgewandelt
 Geschlossen
 Alle
-Nr.
 Anliegen
-Kunde / Anrufer
-Kategorie
-Dringlichkeit
 Status
 Eingegangen
 Zuständig
-ANF-2026-0303
 Wasserfleck an der Decke im Flur
-Praxis Dr. Wolf
-Sonstiges
-Normal
+ANF-2026-0303
+·
+Praxis Dr. Wolf · Sonstiges
 In Klärung
-12.01.2026, 08:00
-—
-ANF-2026-0302
-Angebot für ein barrierefreies Bad
-Helga Schneider (neu)
-Sonstiges
 Normal
-Offen
 12.01.2026, 08:00
 —
-ANF-2026-0301
-Heizung im Dachgeschoss bleibt kalt
-Familie Hoffmann
-Sonstiges
-Hoch
+Angebot für ein barrierefreies Bad
+ANF-2026-0302
+·
+Helga Schneider (neu) · Sonstiges
 Offen
+Normal
+12.01.2026, 08:00
+—
+Heizung im Dachgeschoss bleibt kalt
+ANF-2026-0301
+·
+Familie Hoffmann · Sonstiges
+Offen
+Hoch
 12.01.2026, 08:00
 —
 Nicht eingestempelt

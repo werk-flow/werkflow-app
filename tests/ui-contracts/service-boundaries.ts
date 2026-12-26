@@ -1,4 +1,5 @@
 export type FailureMode = 'returned' | 'thrown' | 'none';
+import { createContext, useContext } from 'react';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { unexpectedWrite } from './held-write-boundary';
 import {
@@ -256,8 +257,11 @@ export function useRouter(): {
   };
 }
 
+/** A fixture that navigates publishes its path here, so hidden parts render with it too, as in Next. */
+export const ContractPathname = createContext<string | null>(null);
+
 export function usePathname(): string {
-  return window.location.pathname;
+  return useContext(ContractPathname) ?? window.location.pathname;
 }
 
 export function useSearchParams(): URLSearchParams {
