@@ -419,6 +419,21 @@ test.describe('„Zeit nachtragen“ in the header of the time area', () => {
     expect(await downloads(page)).toBe(1);
   });
 
+  test('a form opened from the phone head and closed on a wider screen gives the focus to its button there', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openTimeHeader(page);
+    await opener(page).focus();
+    await page.keyboard.press('Enter');
+    await arrive(page, true);
+    await expect(form(page)).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.keyboard.press('Escape');
+    await expect(form(page)).toHaveCount(0);
+    await expect(opener(page)).toBeFocused();
+  });
+
   test('a first press without any sign before it shows the loading window, then the form', async ({
     page,
   }) => {

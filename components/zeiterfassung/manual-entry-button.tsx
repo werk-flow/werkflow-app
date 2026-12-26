@@ -35,6 +35,8 @@ export function ManualEntryButton({ currentUserId }: { currentUserId: string }) 
   const waiting = lazyManualEntryDialog.useWaiting(open);
 
   const opener = {
+    // The head shows one of the two; after a resize the focus returns to the one shown then.
+    'data-focus-key': 'time-manual-entry',
     'aria-haspopup': 'dialog',
     'aria-expanded': open,
     onPointerEnter: lazyManualEntryDialog.preload,
