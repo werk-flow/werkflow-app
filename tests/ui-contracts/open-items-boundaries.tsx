@@ -184,7 +184,7 @@ function pageOfWorld(query: OpenItemListQuery): OpenItemPage {
 }
 
 /** The page's own composition, below the shell. */
-export function OpenItemsRoute(): ReactElement {
+function OpenItemsRoute(): ReactElement {
   const searchParams = useSearchParams();
   const [, readAgain] = useState(0);
   useEffect(() => {
