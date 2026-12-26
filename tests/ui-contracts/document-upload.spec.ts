@@ -456,6 +456,18 @@ test('closing the viewer of a photo another person deleted focuses the next phot
   }
 });
 
+test('a record counts a fresh upload while the server list is still empty', async ({ page }) => {
+  await openUploadDialog(page, { fixture: 'office-files' });
+  const files = page.getByRole('region', { name: 'Dokumente & Bilder' });
+  await files.getByTestId('document-upload-input').setInputFiles({
+    name: 'Bericht.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('Bericht'),
+  });
+  await expect(files.getByRole('button', { name: /^Bericht\.pdf/ })).toBeVisible();
+  await expect(files.getByRole('heading')).toHaveText('Dokumente & Bilder (1)');
+});
+
 test('deleting a file focuses the next row, then the heading of the empty list', async ({ page }) => {
   await openUploadDialog(page, { fixture: 'office-files', files: ['Angebot.pdf', 'Plan.pdf'] });
   const region = page.getByRole('region', { name: 'Dokumente & Bilder' });

@@ -318,6 +318,8 @@ export function OfficeFilesContractFixture({ project = false }: { project?: bool
         <ContextualDocumentsSection
           title="Dokumente & Bilder"
           description="Dateien zu diesem Auftrag."
+          showCount={!project}
+          keepUploadedDocumentsVisible={!project}
           documents={project ? files.slice(-1) : files}
           jobDocumentGroups={
             project

@@ -158,6 +158,7 @@ export function WorkBillingPartiesSection({
   site,
   workClient = null,
   workClientId,
+  workStale = false,
   className = '',
 }: {
   kind: Exclude<BillingWorkKind, 'request'>;
@@ -170,6 +171,8 @@ export function WorkBillingPartiesSection({
   workClient?: BillingRecipient | null | undefined;
   /** The work's own customer, which the page links already. */
   workClientId: string | null;
+  /** A failed work refresh blocks edits but leaves the parties' own retry available. */
+  workStale?: boolean;
   className?: string;
 }) {
   const view = useWorkBillingParties(kind, id, initialParties);
@@ -194,10 +197,10 @@ export function WorkBillingPartiesSection({
             versions,
             site: shownSite,
             workClientId,
-            stale: view.isStale,
+            stale: view.isStale || workStale,
             onEdit: openEditor,
           }),
-    [id, parties, versions, shownSite, workClientId, view.isStale, openEditor],
+    [id, parties, versions, shownSite, workClientId, view.isStale, workStale, openEditor],
   );
   if (parties === undefined) {
     return view.isLoading ? (

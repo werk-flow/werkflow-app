@@ -52,6 +52,8 @@ declare global {
   }
 }
 
+let caseBillingReads = 0;
+
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
   if (kind === 'parking-responsible-options')
     return { success: true, options: [{ employeeRecordId: 'office-1', label: 'Alex Test' }] };
@@ -146,6 +148,12 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
   if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
+  if (kind === 'work-billing-parties' && window.uiContractFixture === 'billing-parties') {
+    caseBillingReads += 1;
+    return caseBillingReads === 1
+      ? { success: false, error: 'background_read_failed' }
+      : { success: true, parties: { hasClient: true, versions: [], site: null, accessContacts: [] } };
+  }
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)
     return getPersonnelLifecycle(String(input.employeeRecordId));

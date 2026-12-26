@@ -86,6 +86,7 @@ type ContextualDocumentsSectionProps = {
   canManage: boolean;
   emphasizeUpload?: boolean;
   keepUploadedDocumentsVisible?: boolean;
+  showCount?: boolean;
 };
 
 /** An image file: it has a picture to show, whatever category it was filed under. */
@@ -440,6 +441,7 @@ export function ContextualDocumentsSection({
   canManage,
   emphasizeUpload = CONTEXTUAL_DOCUMENTS_EMPHASIZE_UPLOAD,
   keepUploadedDocumentsVisible = false,
+  showCount = false,
 }: ContextualDocumentsSectionProps): ReactElement {
   const section = useContextualDocumentsSectionState({
     documents,
@@ -453,7 +455,7 @@ export function ContextualDocumentsSection({
   return (
     <ContextualDocumentsFrame
       data-testid="contextual-documents-section"
-      title={title}
+      title={showCount ? `${title} (${section.totalDocumentCount})` : title}
       description={description}
       actions={
         canUpload ? (

@@ -2,6 +2,21 @@ import { expect, test } from '@playwright/test';
 import { expectDockedActions } from './dialog-actions';
 import { openContractFixture } from './open-fixture';
 
+test('a stale service case keeps the billing retry available but locks editing until the case recovers', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-parties');
+  await page.getByRole('button', { name: 'Servicefall öffnen' }).click();
+  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.focus();
+  await expect(retry).toBeFocused();
+  await page.keyboard.press('Enter');
+  const edit = page.getByRole('button', { name: 'Auftraggeber und Rechnungsempfänger ändern' });
+  await expect(edit).toBeDisabled();
+  await page.getByRole('button', { name: 'Servicefall aktualisieren' }).click();
+  await expect(edit).toBeEnabled();
+});
+
 // Two office users opened the same Auftraggeber and Rechnungsempfänger: a
 // save from the outdated version is refused, says why, reads the parties
 // again and starts the choice from the new version, so it never writes back

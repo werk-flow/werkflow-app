@@ -15,7 +15,7 @@ import {
   SERVICE_CASE_RELATION_LABELS,
   type ServiceCaseDetail,
 } from '@/lib/service-cases/types';
-import { phoneHref, routeHref } from '@/lib/ui/contact-links';
+import { caseContactLinks } from '@/lib/service-cases/contact-links';
 import { formatBerlinDateTime } from '@/lib/utils';
 
 const EVENT_LABELS: Readonly<Record<ServiceCaseDetail['events'][number]['eventType'], string>> = {
@@ -200,7 +200,8 @@ export function ServiceCaseEquipment({ item }: CaseProps) {
   );
 }
 
-export function ServiceCaseCustomer({ item }: CaseProps) {
+export function ServiceCaseCustomer({ item, isStale }: CaseProps & { isStale: boolean }) {
+  const { phone, route } = caseContactLinks(item, isStale);
   return (
     <>
       <TextLink className="font-semibold" href={`/kunden/${item.clientId}`}>
@@ -209,17 +210,15 @@ export function ServiceCaseCustomer({ item }: CaseProps) {
       <p>
         <MapPin aria-hidden className="inline size-4" /> {item.siteName}
         <br />
-        {item.routeAddress ? (
-          <TextLink href={routeHref(item.routeAddress)}>{item.siteAddress}</TextLink>
-        ) : (
-          item.siteAddress
-        )}
+        {route ? <TextLink href={route}>{item.siteAddress}</TextLink> : item.siteAddress}
       </p>
       {item.contactName && <p>Ansprechpartner: {item.contactName}</p>}
-      {item.contactPhone && (
-        <TextLink href={phoneHref(item.contactPhone)}>
+      {phone ? (
+        <TextLink href={phone}>
           <Phone aria-hidden className="inline size-4" /> {item.contactPhone}
         </TextLink>
+      ) : (
+        item.contactPhone
       )}
     </>
   );
@@ -227,15 +226,20 @@ export function ServiceCaseCustomer({ item }: CaseProps) {
 
 // At desktop widths a case keeps the parties in the narrow facts column.
 // Keep the independent read, edit dialog and full earlier-version history.
-export function ServiceCaseBilling({ item, isStale }: CaseProps & { isStale: boolean }) {
+export function ServiceCaseBilling({
+  item,
+  isStale,
+}: {
+  item: Pick<ServiceCaseDetail, 'id' | 'clientId'>;
+  isStale: boolean;
+}) {
   return (
-    <div inert={isStale}>
-      <WorkBillingPartiesSection
-        kind="service_case"
-        id={item.id}
-        workClientId={item.clientId}
-        className="[&>section]:border-0 [&>section]:p-0 [&>section>dl]:grid-cols-1 [&>section>div]:flex-wrap"
-      />
-    </div>
+    <WorkBillingPartiesSection
+      kind="service_case"
+      id={item.id}
+      workClientId={item.clientId}
+      workStale={isStale}
+      className="[&>section]:border-0 [&>section]:p-0 [&>section>dl]:grid-cols-1 [&>section>div]:flex-wrap"
+    />
   );
 }

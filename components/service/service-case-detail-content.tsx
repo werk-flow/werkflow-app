@@ -7,7 +7,6 @@ import { ContextualDocumentsSection } from '@/components/dokumente/contextual-do
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { RecordAction } from '@/components/shared/record-actions';
 import type { RecordGroups } from '@/components/shared/record-groups';
-import { phoneHref, routeHref } from '@/lib/ui/contact-links';
 import { useOrganization } from '@/components/organization/organization-context';
 import { WorkRequestEntriesSection } from '@/components/auftraege/shared/work-request-entries-section';
 import { RecordPage } from '@/components/shared/record-page';
@@ -35,6 +34,7 @@ import {
   CaseFiles,
 } from './service-case-record';
 import { FollowUpDialog, RelationDialog } from './service-case-detail-dialogs';
+import { caseContactLinks } from '@/lib/service-cases/contact-links';
 import {
   ServiceCaseBilling,
   ServiceCaseCustomer,
@@ -77,13 +77,6 @@ const invoice = lazyDialog(() =>
   import('@/components/rechnungen/create-invoice-dialog').then((mod) => mod.PresetCreateInvoiceDialog),
 );
 
-function caseQuickActions(item: ServiceCaseItem, edit: RecordAction): RecordAction[] {
-  const links: RecordAction[] = [];
-  if (item.contactPhone) links.push({ ...callContact, href: phoneHref(item.contactPhone) });
-  if (item.routeAddress) links.push({ ...routeToSite, href: routeHref(item.routeAddress) });
-  return [...links, edit];
-}
-
 function ServiceCaseDocuments({
   item,
   documents,
@@ -100,7 +93,8 @@ function ServiceCaseDocuments({
   ) : (
     <CaseFiles>
       <ContextualDocumentsSection
-        title={`Dokumente & Bilder (${documents.length})`}
+        title="Dokumente & Bilder"
+        showCount
         emphasizeUpload={false}
         description={caseDocumentNote}
         documents={documents}
@@ -121,7 +115,7 @@ function caseFacts(item: ServiceCaseItem, isStale: boolean): NonNullable<RecordG
     {
       id: 'kunde',
       title: 'Kunde & Einsatzort',
-      state: { kind: 'ready', content: <ServiceCaseCustomer item={item} /> },
+      state: { kind: 'ready', content: <ServiceCaseCustomer item={item} isStale={isStale} /> },
     },
     {
       id: 'rechnung',
@@ -229,6 +223,10 @@ function caseTools(
   const stale = live.isStale;
   const item = workspace.serviceCase;
   const edit = { ...editCase, onClick: () => setDialog('edit'), disabled: stale };
+  const { phone, route } = caseContactLinks(item, stale);
+  const quick: RecordAction[] = [];
+  if (phone) quick.push({ ...callContact, href: phone });
+  if (route) quick.push({ ...routeToSite, href: route });
   return {
     badges: (
       <>
@@ -242,7 +240,7 @@ function caseTools(
     address: item.siteAddress,
     feedback: <CaseFeedback live={live} item={item} busy={busy} />,
     action: edit,
-    quick: caseQuickActions(item, edit),
+    quick: [...quick, edit],
     menu: [
       {
         id: 'rechnung',

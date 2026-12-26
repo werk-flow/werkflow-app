@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { WorkBillingPartiesDialog } from '@/components/auftraege/shared/work-billing-parties-dialog';
+import { ServiceCaseBilling } from '@/components/service/service-case-detail-sections';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { ResolvedBillingVersion } from '@/lib/billing-parties/resolve';
@@ -43,6 +44,7 @@ let heldReread: Promise<void> | null = null;
 let releaseReread: (() => void) | null = null;
 
 export function BillingPartiesContractFixture(): React.JSX.Element {
+  const [caseStale, setCaseStale] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState(seen);
   // As the live view does, a failed read marks the parties stale until one lands.
@@ -75,6 +77,12 @@ export function BillingPartiesContractFixture(): React.JSX.Element {
       <main>
         <h1>Komponentenverträge</h1>
         <Button onClick={() => setOpen(true)}>Rechnung ändern</Button>
+        <Button onClick={() => setCaseStale(caseStale === null)}>
+          {caseStale === null ? 'Servicefall öffnen' : 'Servicefall aktualisieren'}
+        </Button>
+        {caseStale !== null && (
+          <ServiceCaseBilling item={{ id: 'case', clientId: weg.id }} isStale={caseStale} />
+        )}
         <WorkBillingPartiesDialog
           open={open}
           onOpenChange={setOpen}
