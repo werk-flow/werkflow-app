@@ -30,6 +30,8 @@ export async function POST(request: Request): Promise<NextResponse> {
           : { outcome: 'accepted', code: 'accepted' },
       );
     if (result.error === 'not_authorized') return answer(403, FORBIDDEN);
+    if (result.error === 'document_retained')
+      return answer(409, { outcome: 'conflict', code: 'office_changed' });
     if (result.error === 'work_artifact_signature_in_use')
       return answer(409, { outcome: 'conflict', code: 'version_conflict' });
     return answer(503, UNAVAILABLE);

@@ -512,7 +512,10 @@ export async function discardUnlinkedWorkArtifactSignature(
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
   const result = await discardSignatureUpload(auth.context, documentId);
-  if (!result.success) return result;
+  if (!result.success)
+    return result.error === 'document_retained'
+      ? { success: false, error: 'work_artifact_signature_cleanup_failed' }
+      : result;
   if (result.storagePath)
     await discardStorageObjects({ organizationId: auth.context.orgId, paths: [result.storagePath] });
   revalidateWorkEvidenceViews();

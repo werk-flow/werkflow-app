@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 for (const [scenario, description] of Object.entries({
   removed: 'removes an unused signature once and confirms a repeat from its audit event',
   used: 'keeps a signature in use',
+  retained: 'stops retries for filed or retained signatures and preserves the web refusal',
   forbidden: 'refuses unknown, foreign, unassigned and ordinary uploads alike',
   retry: 'retries failed reads and uncertain deletes without guessing',
 })) {

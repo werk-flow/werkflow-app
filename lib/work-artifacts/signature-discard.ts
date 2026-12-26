@@ -8,6 +8,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 export type SignatureDiscardError =
   | 'not_authorized'
   | 'work_artifact_signature_in_use'
+  | 'document_retained'
   | 'work_artifact_signature_cleanup_failed';
 
 /** The web and phone share the audited delete. Only this call decides usage, under the document lock. */
@@ -23,6 +24,11 @@ export async function discardSignatureUpload(
   if (error.message === 'work_artifact_signature_in_use') return { success: false, error: error.message };
   if (error.message === 'work_artifact_signature_not_discardable')
     return { success: false, error: 'not_authorized' };
+  if (
+    error.code === 'P0001' &&
+    (error.message === 'document_filed' || error.message === 'retention_period_running')
+  )
+    return { success: false, error: 'document_retained' };
   logError('discardSignatureUpload: discard failed', error);
   return { success: false, error: 'work_artifact_signature_cleanup_failed' };
 }

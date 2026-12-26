@@ -108,6 +108,21 @@ switch (process.argv[2] ?? '') {
     assert.equal(bucket.has(path), true);
     break;
   }
+  case 'retained': {
+    const { discardUnlinkedWorkArtifactSignature } = await import('@/lib/work-artifacts/actions');
+    for (const message of ['document_filed', 'retention_period_running']) {
+      world.rpc = () => ({ data: null, error: { code: 'P0001', message } });
+      const response = await discard();
+      assert.equal(response.status, 409, message);
+      assert.deepEqual(response.verdict, { outcome: 'conflict', code: 'office_changed' });
+      assert.deepEqual(await discardUnlinkedWorkArtifactSignature(documentId), {
+        success: false,
+        error: 'work_artifact_signature_cleanup_failed',
+      });
+      assert.equal(bucket.has(path), true);
+    }
+    break;
+  }
   case 'forbidden': {
     assert.deepEqual(await discard({ documentId, jobId }), {
       status: 400,
