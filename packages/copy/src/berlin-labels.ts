@@ -33,6 +33,8 @@ const BERLIN_LABEL_STYLES = {
   shortDateTime: { dateStyle: 'short', timeStyle: 'short' },
   /** 03.09.2026, 10:15 */
   dateTime: { dateStyle: 'medium', timeStyle: 'short' },
+  /** 03.09.2026, 10:15:00 MESZ */
+  dateTimeWithZone: { dateStyle: 'medium', timeStyle: 'long' },
   /** Do., 03.09.2026, 10:15 */
   weekdayDateTime: {
     weekday: 'short',
