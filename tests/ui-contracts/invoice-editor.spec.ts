@@ -598,6 +598,34 @@ test('a manual record keeps its note and its key while „Versand“ cannot be r
   expect(second).toEqual(first);
 });
 
+// The buttons that show a proposal's read are gone with „Versand“, so the region shows it itself (Tier 2).
+test('the email asked for from a manual record shows its read and its failure while „Versand“ is unread', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  await nextStepPanel(page).getByRole('button', { name: 'Als manuell versendet markieren' }).click();
+  const manual = page.getByRole('dialog', { name: 'Als manuell versendet markieren' });
+  await refreshDeliveries(page, 'failed');
+  await expect(textInDom(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(1);
+  await manual.getByRole('button', { name: 'Per E-Mail senden' }).click();
+  await expect(manual).toHaveCount(0);
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
+  const loading = page.getByRole('main').locator('[data-slot="skeleton"]');
+  await expect(loading).toHaveCount(1);
+  await answerHeldWrite(page, 'load_failed');
+  const failure = page
+    .getByRole('main')
+    .getByRole('alert')
+    .filter({ hasText: 'Die Versandvorschläge konnten nicht geladen werden' });
+  await expect(failure).toBeVisible();
+  await expect(loading).toHaveCount(0);
+  await failure.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'getInvoiceDeliveryDefaults');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('dialog', { name: 'Rechnung per E-Mail senden' })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+});
+
 test('an invoice another session cancelled closes the open send dialog', async ({ page }) => {
   await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
   await nextStepPanel(page).getByRole('button', { name: 'Als manuell versendet markieren' }).click();

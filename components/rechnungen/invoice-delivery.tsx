@@ -6,7 +6,7 @@ import { use, useState } from 'react';
 
 import { DeliveryEntryList } from '@/components/delivery/delivery-entry-list';
 import { RecordNextStep } from '@/components/shared/record-groups';
-import { Section } from '@/components/shared/section';
+import { RegionContent, Section } from '@/components/shared/section';
 import { SectionError } from '@/components/ui/section-error';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { useClientRead } from '@/hooks/use-client-read';
@@ -122,10 +122,18 @@ export function InvoiceDeliverySection({
   return (
     <>
       {!list && (
-        <Section
-          title="Versand"
-          state={{ kind: 'failed', message: 'Der Versand konnte nicht geladen werden' }}
-        />
+        <div className="space-y-3">
+          <Section
+            title="Versand"
+            state={{ kind: 'failed', message: 'Der Versand konnte nicht geladen werden' }}
+          />
+          {/* „Per E-Mail senden“ of an open manual record still reads the proposal, and no button here shows it. */}
+          {send.read.failure ? (
+            <SectionError failure={send.read.failure} />
+          ) : (
+            send.read.loading && <RegionContent state={{ kind: 'loading' }} />
+          )}
+        </div>
       )}
       {list && (!actions || list.total > 0) && (
         <Section
