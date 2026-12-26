@@ -54,7 +54,8 @@ type ParkingContextDialogProps = {
   onOpenChange: (open: boolean) => void;
   onSaveStart?: () => () => void;
   onSaveFailed?: () => void;
-  onSaved: () => void;
+  /** Runs inside the pending save, so the dialog cannot be closed before it ends. */
+  onSaved: () => Promise<void>;
 };
 
 /**
@@ -175,7 +176,7 @@ function useParkingContextForm(props: ParkingContextDialogProps) {
           setError(parkingFailureMessage(result.error));
           return;
         }
-        onSaved();
+        await onSaved();
       } catch {
         onSaveFailed?.();
         setError(

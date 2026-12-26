@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { selectFromSearchable, typeIntoDatePickerById } from '../golden/support/steps/shared';
 import { dragPointer } from './calendar-views-support';
 import { openContractFixture } from './open-fixture';
 
@@ -73,6 +74,29 @@ test('a failed download says so and cancels the park once, and the next park loa
   await form(page).getByRole('button', { name: 'Abbrechen', exact: true }).click();
   await expectCardBack(page, 2);
   expect(await downloads(page)).toBe(2);
+});
+
+test('a saved park keeps its dialog until the contexts are read again, so that read closes no later one', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.uiContractManualEntryButton.held = false;
+  });
+  await park(page);
+  await selectFromSearchable(page, form(page).locator('#parking-responsible'), 'Alex Test');
+  await typeIntoDatePickerById(form(page), 'parking-review-date', '2026-10-01');
+  await form(page).getByRole('button', { name: 'Kontext speichern', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.calendarWriteContract.calls.length)).toBe(1);
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
+  await expect.poll(() => page.evaluate(() => window.uiContractAnswerContexts !== undefined)).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(form(page)).toBeVisible();
+  await page.evaluate(() => window.uiContractAnswerContexts?.());
+  await expect(form(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Rückgängig', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Geparkt', { exact: true })).toHaveText('1');
+  expect(await parks(page)).toEqual({ begun: 1, settled: 1 });
 });
 
 test('the pointer on „Parken“ starts the download, an opened card alone does not', async ({ page }) => {

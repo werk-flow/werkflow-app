@@ -213,9 +213,9 @@ function advanceDrag(
   if (key !== drag.targetKey) {
     drag.targetKey = key;
     drag.target = target;
-    // The drop on the Parkplatz opens its context dialog: a card held over it is the intent.
-    if (zone) lazyParkingContextDialog.preload();
     drag.verdict = target && surface ? surface.checkTarget(target, drag.session.payload, modifiers) : null;
+    // The drop on the Parkplatz opens its context dialog: a card it takes, held over it, is the intent.
+    if (zone && drag.verdict?.ok) lazyParkingContextDialog.preload();
     surface?.onTargetChange?.(target, drag.verdict, drag.session.payload);
   }
   paintDragGhost(ghost, drag);

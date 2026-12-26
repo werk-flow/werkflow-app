@@ -23,6 +23,8 @@ declare global {
   interface Window {
     /** Parks begun, and how often one gave its hold on the calendar back. */
     uiContractParking: { begun: number; settled: number };
+    /** Answers the context read after a save, which waits for the spec. */
+    uiContractAnswerContexts?: () => void;
   }
 }
 
@@ -36,6 +38,10 @@ const VISIT: CalendarJob = {
 };
 const NO_CONTEXTS: Map<string, JobParkingContext> = new Map();
 const readNothing = async (): Promise<boolean> => true;
+const readContextsWhenAnswered = (): Promise<boolean> =>
+  new Promise((resolve) => {
+    window.uiContractAnswerContexts = () => resolve(true);
+  });
 
 function ParkingDropZone(): React.JSX.Element {
   const { registerDropZone } = useCalendarDrag();
@@ -137,7 +143,7 @@ function ParkingCalendar(): React.JSX.Element {
           data={{
             parkingContexts: NO_CONTEXTS,
             handleOperationStart: beginMutation,
-            fetchParkingContexts: readNothing,
+            fetchParkingContexts: readContextsWhenAnswered,
           }}
           showBanner={showBanner}
         />
