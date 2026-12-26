@@ -197,9 +197,13 @@ select row_number() over ()::int as n, c.* from (
 ) c;
 create function pg_temp.case_id(p_kind text, p_number integer) returns uuid language sql immutable as $$ select md5('billing-case-'||p_kind||p_number)::uuid $$;
 set local session_replication_role = replica;
-insert into public.jobs(id,organization_id,created_by,client_id,site_id,job_number,title)
+insert into public.jobs(id,organization_id,created_by,client_id,site_id,location,job_number,title)
 select pg_temp.case_id('job',n),'47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000020',
-  case when n%2=0 then '47400000-0000-4000-8000-000000000030'::uuid end,'AUF-FALL-'||n,name from billing_case;
+  case when n%2=0 then '47400000-0000-4000-8000-000000000030'::uuid end,
+  case when n%5=0 then 'Dachweg 3' end,'AUF-FALL-'||n,name from billing_case;
+insert into public.maintenance_coverages(id,organization_id,coverage_number,client_id,reference,created_by,updated_by) values
+(pg_temp.case_id('coverage',1),'47400000-0000-4000-8000-000000000010','VTR-FALL','47400000-0000-4000-8000-000000000020','Rahmen 7','47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000001');
+update public.maintenance_plans set maintenance_coverage_id=pg_temp.case_id('coverage',1) where id='47400000-0000-4000-8000-000000000060';
 -- Three cases in a row share their day, so the job decides their order.
 insert into public.maintenance_due_work(id,organization_id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,due_date,window_start_date,window_end_date,status,scope_outcome,completed_on,exception_reason,job_id,created_by,updated_by)
 select pg_temp.case_id('due',n*10+i::int),'47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000060','47400000-0000-4000-8000-000000000061',
@@ -233,7 +237,7 @@ begin
   where shown.settled is distinct from c.settled;
   if wrong is not null then raise exception 'the billing list puts these visits on the wrong tab: %', wrong; end if;
   for settled, search, page, size, with_rows in
-    select * from unnest(array[true,false]) a, unnest(array['','AUF-FALL-1','heizzentrale','Lindenhof','WPL-REPORT','an-report','Niemand',null]) b,
+    select * from unnest(array[true,false]) a, unnest(array['','AUF-FALL-1','heizzentrale','Lindenhof','dachweg','WPL-REPORT','vtr-fall','Rahmen 7','an-report','Niemand',null]) b,
       unnest(array[1,2,9]) c, unnest(array[7,50]) d, unnest(array[true,false]) e
   loop
     now_reads := public.read_maintenance_billing_page(org,search,settled,page,size,with_rows);
