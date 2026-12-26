@@ -29,6 +29,7 @@ import {
 import { KindIcon } from '@/components/ui/kind-icon';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 type Action = { label: string; icon: LucideIcon; onClick: () => void; disabled?: boolean };
 type RecordSection = Pick<ComponentProps<typeof Section>, 'title' | 'state' | 'count'>;
@@ -296,7 +297,8 @@ type StandardState =
       LoadingTools & {
         kind: 'loading';
         badges?: boolean;
-        customer?: boolean;
+        /** `own-line`: on a phone the name takes a line of its own, as a company's usually does. */
+        customer?: boolean | 'own-line';
         address?: boolean;
         quick?: readonly RecordLabel[];
       })
@@ -320,7 +322,14 @@ function Summary({ state }: { state: StandardState }) {
   return (
     <div className="record-meta mt-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-action wrap-anywhere text-muted-foreground">
       {badges && (state.kind === 'ready' ? badges : <Skeleton className="h-5 w-20 rounded-full" />)}
-      {customer && (state.kind === 'ready' ? <span>{customer}</span> : <Skeleton className="h-4 w-28" />)}
+      {customer &&
+        (state.kind === 'ready' ? (
+          <span>{customer}</span>
+        ) : (
+          <span className={cn('flex min-h-5 items-center', state.customer === 'own-line' && 'max-md:w-full')}>
+            <Skeleton className="h-4 w-28" />
+          </span>
+        ))}
       {address && (
         <span className="flex min-h-5 min-w-0 items-center gap-2 max-md:w-full">
           {customer && (

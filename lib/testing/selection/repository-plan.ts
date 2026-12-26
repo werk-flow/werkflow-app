@@ -210,7 +210,9 @@ function repositoryDiffPlanner(
       fullRun,
     });
     const fast = fastTier({
-      changedFiles: changedFiles?.filter((file) => !plan.tooling.lintOnly.includes(file)),
+      changedFiles,
+      lintOnly: plan.tooling.lintOnly,
+      fullRun,
       fullReason: plan.fullReason,
       everyGroupOf: plan.tooling.fast,
       rowChanges,
