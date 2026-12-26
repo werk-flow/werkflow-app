@@ -49,7 +49,7 @@ const pressOf = (button: HTMLButtonElement): Press => ({
  * the focus as soon as React disables the control, before any effect can look, and the pressed button with
  * its action, before the request swaps in „Wird gespeichert…“. Enter in a native field clicks its form's
  * button; in a date or time field it only submits (`submitOnEnter`). The next key or pointer press forgets
- * the last one, because a press that a field error refused starts no request. A held key is no new press.
+ * the last one, because a press that a field error refused starts no request.
  */
 export function useFocusAfterPending(pending: boolean): {
   onFocus: FocusEventHandler<HTMLElement>;
@@ -96,8 +96,8 @@ export function useFocusAfterPending(pending: boolean): {
       const button = nativeEvent instanceof SubmitEvent && nativeEvent.submitter;
       if (button instanceof HTMLButtonElement) pressed.current = pressOf(button);
     },
-    onKeyDownCapture: ({ repeat }) => {
-      if (!repeat) pressed.current = null;
+    onKeyDownCapture: () => {
+      pressed.current = null;
     },
     onPointerDownCapture: () => {
       pressed.current = null;

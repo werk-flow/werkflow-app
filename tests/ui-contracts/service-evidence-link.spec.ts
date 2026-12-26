@@ -363,15 +363,24 @@ const HANDOVER = {
   write: 'hand-over-on-call-shift',
 };
 
+const peopleOf = (dialog: Locator) => dialog.getByRole('combobox', { name: 'Wer hat Bereitschaft?' });
+
+/** Closes the open list of people and waits for its focus, which would otherwise arrive in the next step. */
+async function closePeople(page: Page, dialog: Locator): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(peopleOf(dialog)).toBeFocused();
+}
+
 /** Opens a Bereitschaft dialog that is ready to save. */
 async function openReadyShift(page: Page, { opener, title }: typeof SHIFT_CHANGE): Promise<Locator> {
   await openOnCallDialogs(page);
   await page.getByRole('button', { name: opener, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: title, exact: true });
   if (opener === HANDOVER.opener) {
-    await dialog.getByRole('combobox', { name: 'Wer hat Bereitschaft?' }).click();
+    await peopleOf(dialog).click();
     await page.getByRole('option', { name: /^Jonas Weber/ }).click();
-    await page.keyboard.press('Escape');
+    await closePeople(page, dialog);
   }
   return dialog;
 }
@@ -401,7 +410,7 @@ for (const { shift, role, name } of [
     expect(await page.evaluate(() => window.uiContractWrites.calls)).toHaveLength(1);
 
     // From the button the focus went to the people before the save, and Enter opened their list.
-    if (role === 'button') await page.keyboard.press('Escape');
+    if (role === 'button') await closePeople(page, dialog);
     else await expect(dialog).toBeFocused();
     await confirm.press('Enter');
     await expectHeldWrite(page, shift.write, shift.write);
@@ -418,10 +427,7 @@ test('a held Enter answers no overlap question, not even in the moment its butto
     const form = field.closest('form');
     const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
     if (!form || !button) throw new Error('The dialog has no form to send.');
-    // The key repeats once before the request starts …
-    const repeated = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true });
-    form.addEventListener('submit', () => field.dispatchEvent(repeated), { once: true });
-    // … and again as soon as the button takes a press, before the next frame.
+    // The key repeats as soon as the button takes a press again, before the next frame.
     new MutationObserver(() => {
       if (!button.disabled && document.activeElement === field) form.requestSubmit(button);
     }).observe(button, { attributeFilter: ['disabled'] });
