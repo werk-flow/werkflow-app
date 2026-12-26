@@ -170,3 +170,9 @@ Owner decision, 2026-12-25 (werk-flow/werkflow-planning#1229). Every run with co
 ## Amendment 2026-12-26: The queue builds 6
 
 The owner decided on 25 December that the queue builds 6 entries at once instead of 5. The merge size stays 2. The projection of 67 jobs was too high: with 6 entries, a full run of `main` and the date look-ahead at the same time, 54 of the 60 jobs ran at the peak, and no other job waited for a runner (werk-flow/werkflow-planning#1274). The queue goes back to 5 when a job waits more than 10 minutes or GitHub refuses one.
+
+## Amendment 2026-12-26: No fallback beside GitHub Actions
+
+The owner decided on 2026-12-26 to remove the fallback CI from `main` (werk-flow/werkflow-planning#1274), because no workflow reached it and changes to the live CI still had to edit it. Rule 6 now reads: GitHub Actions runs CI. The revisit trigger "GitHub Actions fails for the organization again" no longer names a switch: the owner decides then, and the tag `archive/ci-fallback-2026-12-26` holds the removed code and its guide. [Decision 0011](0011-ci-profiles.md#amendment-2026-12-26-the-fallback-is-withdrawn) has the details.
+
+Rule 10 named the ledger's reuse. On GitHub Actions a push reuses the merge queue's green run of the same commit (`lib/testing/ci/actions-reuse.ts`). The behavior is unchanged.

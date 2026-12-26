@@ -7,8 +7,8 @@ import type { CiResult } from '../ci/results';
 /**
  * The recorded seconds each browser group and component area takes, which the CI plan packs shards
  * by (ci-plan.ts). They pack shards and estimate the planned integration cost. They never remove
- * a group from the selection. `bun scripts/refresh-group-durations.ts` rewrites the file from a
- * CI runner's ledger or from verification reports.
+ * a group from the selection. `bun scripts/refresh-group-durations.ts` rewrites the file from the
+ * results of CI's full runs or from verification reports.
  */
 export const GROUP_DURATIONS_FILE = 'lib/testing/selection/group-durations.json';
 
@@ -40,17 +40,17 @@ const median = (values: readonly number[]): number => {
 };
 
 /**
- * The group results of the newest `last` ended full runs in a CI runner's ledger: what each browser
- * and component shard reported on that runner's machines. A run counts only while its newest receipt
- * is its ended Check, so a rerun in progress keeps it out, and each shard counts once, by its newest
- * completed receipt before that Check. Only a CI runner's receipts count, and only a passed group's
- * seconds reach the durations (`refreshGroupDurations`).
+ * The group results of the newest `last` ended full runs among CI's results (`readResults`, oldest
+ * first): what each browser and component shard reported on GitHub's runners. A run counts only while
+ * its newest result is its ended Check, so a rerun in progress keeps it out, and each shard counts
+ * once, by its newest completed result before that Check. Only a CI runner's results count, and only a
+ * passed group's seconds reach the durations (`refreshGroupDurations`).
  */
-export function ledgerGroupResults(
-  ledger: readonly CiResult[],
+export function fullRunGroupResults(
+  receipts: readonly CiResult[],
   last: number,
 ): { results: { groupId: string; status: string; durationMs: number }[]; runs: string[]; dates: string[] } {
-  const full = ledger.filter(
+  const full = receipts.filter(
     (receipt): receipt is CiResult & { runUrl: string } =>
       receipt.event === 'full' && receipt.producer !== null && receipt.runUrl !== null,
   );

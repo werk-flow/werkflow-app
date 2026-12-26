@@ -17,7 +17,6 @@ Start with `AGENTS.md`; read only what applies. A task adds the **Current Produc
 - [document-storage-and-access.md](technical/document-storage-and-access.md): document bytes, signed URLs, storage paths, access classes, trash, versions.
 - [code-quality.md](technical/code-quality.md): writing or reviewing code.
 - [testing.md](technical/testing.md): verifying a change, a failed test, a release; a [staging journey](../.claude/skills/staging-journey/SKILL.md).
-- [ci-local-fallback.md](technical/ci-local-fallback.md): CI on the owner's machines.
 - [boat-verification.md](technical/boat-verification.md): `test:verify` on Boat; [budget](technical/boat-budget.md).
 - [integrated-test-state.md](technical/integrated-test-state.md): seeding test state, fixture dates, browser steps.
 - [coderabbit.md](technical/coderabbit.md): review levels, babysitting and merging, findings.
@@ -60,7 +59,7 @@ Read the spec you change and those it touches. Planned scope: `werk-flow/werkflo
 - [0008](decisions/0008-development-workflow.md): release by push, superseded.
 - [0009](decisions/0009-pull-requests-and-ci.md): PRs and CI, superseded.
 - [0010](decisions/0010-offline-field-sync-contract.md): offline sync, iOS limits.
-- [0011](decisions/0011-ci-profiles.md): CI profiles.
+- [0011](decisions/0011-ci-profiles.md): CI profiles, withdrawn.
 - [0012](decisions/0012-pull-requests-ci-and-releases.md): PRs, CI, review, releases.
 - [0013](decisions/0013-native-mobile-app.md): native mobile app.
 

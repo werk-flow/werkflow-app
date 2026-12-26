@@ -7,8 +7,7 @@ name: Full run on main
 # this repository's scheduled runs 4 to 10 hours late, so the timer of ops/ci-alert.py in
 # werk-flow/werkflow-planning dispatches it (the release gate counts only dispatched or scheduled
 # full runs, .github/scripts/release-candidate.sh). Its first job decides in about a minute
-# and ends the run when no full run is due (scripts/ci/full-run.ts owns the rule; any runner's
-# scheduler asks it too). No job waits on a runner. The release reuses a green full run.
+# and ends the run when no full run is due (scripts/ci/full-run.ts owns the rule). No job waits on a runner. The release reuses a green full run.
 # A red run opens or updates the issue "CI alert: full run on main", which names the failed groups and
 # the commits since the last green full run; the next green run closes it.
 on:

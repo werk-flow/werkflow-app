@@ -14,7 +14,7 @@ import {
   typesUnavailableNotice,
 } from './types-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
-import { workflowsFolder } from '../ci-workflow';
+import { WORKFLOWS_FOLDER } from '../ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 const noDrift = { stackOnly: [], treeOnly: [], changed: [], unverified: [], unknownVersions: [] };
@@ -107,7 +107,7 @@ test('the machine and CI leave the generated file where the workstation reads it
   const remote = readFileSync(resolve(repositoryRoot, 'scripts/boat/remote-verify.sh'), 'utf8');
   expect(remote).toContain('bun run types:generate -- --local && mkdir -p .agent-logs/types/generated');
   expect(remote).toContain('cp packages/database-types/database.types.ts .agent-logs/types/generated/');
-  const ci = read(`${workflowsFolder()}/ci.yml`);
+  const ci = read(`${WORKFLOWS_FOLDER}/ci.yml`);
   expect(ci).toContain('WERKFLOW_TYPES_ARTIFACT: ${{ runner.temp }}/database-types/database.types.ts');
   expect(ci).toContain('name: database-types');
 });

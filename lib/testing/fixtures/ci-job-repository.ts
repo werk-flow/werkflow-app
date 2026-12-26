@@ -1,6 +1,6 @@
-// A throwaway repository for the tests that run the real scripts/ci/job.ts (job.test.ts,
-// job-mirror.test.ts): this checkout's job.ts and run.ts over its lib, a fake verify.ts gate and a
-// fake planner, and the plan results those jobs run by.
+// A throwaway repository for the tests that run the real scripts/ci/job.ts (job.test.ts): this
+// checkout's job.ts and run.ts over its lib, a fake verify.ts gate and a fake planner, and the plan
+// results those jobs run by.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -48,8 +48,7 @@ export const git = (root: string, ...args: string[]): string =>
  * A clean repository with this checkout's job.ts and run.ts and its lib, whose verify.ts is a fake
  * gate: it writes the environment it sees to $ENV_DUMP_DIR/<group list>.json and passes every group.
  * The build's package scripts call it too. Its ci-plan.ts selects the migration-order gate in Fast,
- * one SQL group and one component area, unless PLAN_OUTPUT replaces that selection, and can append
- * a receipt to a ledger while it plans.
+ * one SQL group and one component area, unless PLAN_OUTPUT replaces that selection.
  */
 export function fixture(folder: string): string {
   const root = join(folder, 'repository');
@@ -77,8 +76,6 @@ console.info('[verify] passed in 0.1 min (fake): ' + report);
   writeFileSync(
     join(root, 'scripts/ci-plan.ts'),
     `import { appendFileSync } from 'node:fs';
-// PLAN_APPENDS: another run appends this receipt line to the file PLAN_LEDGER while the planner runs.
-if (process.env.PLAN_APPENDS) appendFileSync(process.env.PLAN_LEDGER, process.env.PLAN_APPENDS + '\\n');
 // PLAN_OUTPUT replaces the selection below.
 appendFileSync(process.env.GITHUB_OUTPUT, process.env.PLAN_OUTPUT ?? 'browser=false\\nfull=false\\nfull_reason=\\nshards=[]\\nstatic=static:migration-order\\nsql=sql:grants\\nselected_lint=\\nselected_static=static:migration-order\\nselected_unit=\\nselected_sql=sql:grants\\nselected_components=ui:contracts:work\\ncomponent_shards=[{"shard":1,"groups":"ui:contracts:work"}]\\nselected_invoices=\\nselected_devices=\\ntext_only=false\\n');
 `,
@@ -129,7 +126,7 @@ export function planOf(root: string, overrides: Partial<CiResult> = {}): CiResul
     planReason: 'Selection by diff',
     reusedFrom: null,
     listGrowthApproved: false,
-    producer: 'mac-standin',
+    producer: 'github-actions',
     runUrl: RUN_URL,
     startedAt: '2026-11-20T20:00:00.000Z',
     completedAt: '2026-11-20T20:01:00.000Z',

@@ -13,9 +13,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { CHECK_APP_CONFIG, readCheckApp } from './check-app';
 import { readWorkflow } from '../ci-workflow';
 import { GITHUB_CURL_STUB } from '../github-api-stub';
+import { z } from 'zod';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 const APP = 4242;
@@ -59,21 +59,21 @@ const CONFIGS: readonly { config: string | undefined; appId: number | null | 're
   { config: `{"appId": ${APP}, "slug": "werkflow-ci"}`, appId: 'refused' },
   { config: `{"appId": ${APP}} {"appId": ${OTHER_APP}}`, appId: 'refused' },
   { config: `{"appId": ${APP}`, appId: 'refused' },
-  // Lenient parsers read these as numbers; the readers take only the canonical digits.
+  // Lenient parsers read these as numbers; the reader takes only the canonical digits.
   { config: '{"appId": +42}', appId: 'refused' },
   { config: '{"appId": 042}', appId: 'refused' },
   { config: '{"appId": 42.0}', appId: 'refused' },
   { config: '{"appId": 4e3}', appId: 'refused' },
-  // Bash drops NUL bytes from a command's output; the shell reader must not read 4242 here.
+  // Bash drops NUL bytes from a command's output; the reader must not read 4242 here.
   { config: '{"appId": 42\u000042}', appId: 'refused' },
 ];
 
-test('the gates and the publisher read the same App from the configuration, and refuse a missing or malformed one', () => {
-  // The committed file holds one of the two forms: null until the App exists, then its id.
-  expect(readCheckApp(join(repositoryRoot, CHECK_APP_CONFIG))).toHaveProperty('appId');
-  for (const { config, appId } of CONFIGS) {
+test('the gates read one App or none from the configuration, and refuse a missing or malformed one', () => {
+  // The committed file names an App.
+  const committed = readFileSync(join(repositoryRoot, '.github/scripts/check-app.json'), 'utf8');
+  const { appId: committedApp } = z.object({ appId: z.number() }).parse(JSON.parse(committed));
+  for (const { config, appId } of [...CONFIGS, { config: committed, appId: committedApp }]) {
     const scripts = gates(config);
-    const typescript = readCheckApp(join(scripts, 'check-app.json'));
     const shell = spawnSync(
       'bash',
       [
@@ -85,11 +85,9 @@ test('the gates and the publisher read the same App from the configuration, and 
       { encoding: 'utf8' },
     );
     if (appId === 'refused') {
-      expect('problem' in typescript, String(config)).toBe(true);
       expect(shell.status, String(config)).not.toBe(0);
       expect(shell.stdout, String(config)).toContain('::error::');
     } else {
-      expect(typescript, String(config)).toEqual({ appId });
       expect(shell.status, String(config)).toBe(0);
       expect(shell.stdout, String(config)).toBe(`id=${appId ?? ''}\n`);
     }

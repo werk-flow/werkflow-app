@@ -6,7 +6,7 @@ import { beforeAll, expect, test } from 'bun:test';
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { readWorkflow, workflowsFolder } from './ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 import { temporaryDirectory } from './temporary-directory';
 
 const staging = readWorkflow('staging.yml');
@@ -38,7 +38,7 @@ test('the job holds one secret, the read-only DEV token, in the environment of t
   expect(staging.at('jobs', 'security', 'permissions')).toBeUndefined();
   expect(staging.at('permissions')).toEqual({ contents: 'read' });
   expect(staging.at('jobs', 'security', 'steps', 0, 'with')).toMatchObject({ 'persist-credentials': false });
-  const workflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'staging.yml'), 'utf8');
+  const workflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'staging.yml'), 'utf8');
   expect(workflow.match(/secrets\.SUPABASE_DEV_READ_TOKEN/g)).toHaveLength(1);
 });
 

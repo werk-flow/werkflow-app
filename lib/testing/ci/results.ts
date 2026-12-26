@@ -1,46 +1,26 @@
-// The one result each CI job writes, and the runner's ledger of them (scripts/ci/job.ts).
-// `Check` reads the results of its run; a later run reads the ledger to reuse a passed result.
-import { existsSync, readFileSync } from 'node:fs';
+// The one result each CI job writes (scripts/ci/job.ts). `Check` reads the results of its run, and the
+// measurements read the `ci-result-*` artifacts GitHub keeps of them.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { z } from 'zod';
-import { INCIDENT_CLASSES } from '../runner/run-policy';
 import { CI_EVENTS, CI_JOBS, type CiJob } from './dag';
 
 const shardSchema = z.object({ shard: z.number().int().positive(), groups: z.string().min(1) });
 export type CiShard = z.infer<typeof shardSchema>;
 
-/**
- * A job CI no longer has. The orchestrator still runs commits from before its end, whose plans skip
- * it, and the runners' ledgers hold its receipts.
- */
+/** A job CI no longer has: the plans in artifacts from before 2026-12-26, kept for 30 days, skip it. */
 const RETIRED_JOB = 'midnight';
-const olderJobSchema = z.enum([...CI_JOBS, RETIRED_JOB]);
 
 /** What the plan decided for the run; only the plan's own result carries it. */
 const runPlanSchema = z.object({
   /** The jobs this run executes. */
   jobs: z.array(z.enum(CI_JOBS)),
   /** Why each other job does not run. `Check` passes a skipped job only with its reason here. */
-  skips: z.partialRecord(olderJobSchema, z.string().min(1)),
+  skips: z.partialRecord(z.enum([...CI_JOBS, RETIRED_JOB]), z.string().min(1)),
   /** The browser shards this run executes. */
   shards: z.array(shardSchema),
   /** The planner's outputs, `$GITHUB_OUTPUT` keys of scripts/ci-plan.ts with the run's changes. */
   outputs: z.record(z.string(), z.string()),
-  /** Each job or shard that another run's passed result stands for, with that run. Absent on older plans. */
-  reused: z
-    .array(
-      z.object({
-        job: z.enum(CI_JOBS),
-        shard: z.number().int().positive().nullable(),
-        runUrl: z.string().min(1),
-      }),
-    )
-    .optional(),
-  /**
-   * The work the run's event requires of the selection before reuse, as `job:group`, sorted
-   * (`plannedWork` in lib/testing/ci/run-plan.ts). A push reuses a passed run of its tree only when
-   * that run required the same work. Absent on older plans, which no push reuses.
-   */
-  work: z.array(z.string().min(1)).optional(),
 });
 export type RunPlan = z.infer<typeof runPlanSchema>;
 
@@ -62,19 +42,13 @@ const planIdentitySchema = z.object({
 });
 export type PlanIdentity = z.infer<typeof planIdentitySchema>;
 
-/** The failure classes of docs/technical/testing.md, "Failures". `transient` is retired. */
-export const failureClassSchema = z.enum(INCIDENT_CLASSES).exclude(['transient']);
-export type FailureClass = z.infer<typeof failureClassSchema>;
-
-/** What a job cost (lib/testing/ci/measurement.ts). The runner sets the inputs; the job never fails on them. */
+/** What a job cost (lib/testing/ci/measurement.ts). */
 const jobCostSchema = z.object({
   /** One per job process on a CI runner; none on a workstation. */
   machineStart: z.boolean(),
-  /** When the runner began the job, before its checkout and setup (CI_JOB_STARTED_AT), or null. */
-  runnerStartedAt: z.string().datetime().nullable(),
-  /** The runner's setup before the job body, and a browser shard's build and server start. */
+  /** A browser shard's build and server start. */
   setupMs: z.number().nonnegative(),
-  /** From the runner's start of the job, or the body's when unknown, to its result; null while it runs. */
+  /** From the job body's start to its result; null while it runs. */
   wallMs: z.number().nonnegative().nullable(),
 });
 export type JobCost = z.infer<typeof jobCostSchema>;
@@ -112,44 +86,24 @@ const ciResultSchema = z.object({
   plan: runPlanSchema.optional(),
   costDenial: z.string().min(1).optional(),
   /**
-   * Check's own: when the Plan it verified the run by started. A push reuses the run only by that
-   * Plan's receipt in the ledger (lib/testing/ci/reuse.ts). Absent on older Checks, which no push reuses.
-   */
-  planStartedAt: z.string().datetime().optional(),
-  /**
    * Every job's but Plan's and Check's: the Plan it ran under. Check passes a planned job only by a
    * result that names the run's current Plan, so an attempt that planned again never stands on an
    * earlier Plan's result. Absent on older results, which never pass Check.
    */
   planIdentity: planIdentitySchema.optional(),
-  // Measurement (lib/testing/ci/measurement.ts, summed by scripts/ci-cost.ts). Optional: receipts written before it hold none, and no gate
-  // or reuse decision reads them.
-  /** The pull requests the run serves: a PR run's one, an integration batch's, a push's landed ones; none for a full run. */
+  // Measurement (lib/testing/ci/measurement.ts, summed by scripts/ci-cost.ts). Optional: results written before it hold none, and no gate
+  // reads them.
+  /** The pull requests the run serves: a PR run's one, a queue run's last one; none for a push or a full run. */
   prs: z.array(positiveIntegerSchema).optional(),
   /** The run's attempt, 1 for the first; a rerun of its failed jobs counts up (CI_RUN_ATTEMPT). Null: unreadable. */
   attempt: positiveIntegerSchema.nullable().optional(),
   cost: jobCostSchema.optional(),
-  /** On a rerun: the class the failed first attempt of this job was given (CI_FIRST_ATTEMPT_CLASS). */
-  firstAttemptClass: failureClassSchema.nullable().optional(),
-  /** A full run's failed groups that no diff plan of its trees selected: selection misses. A full run's Check records them from its runner's ledger (scripts/ci/job.ts). */
-  unselectedFailures: z.array(z.string().min(1)).optional(),
 });
 export type CiResult = z.infer<typeof ciResultSchema>;
 
 /** The file a job writes in the results directory: `<job>.json`, a shard's `<job>-<n>.json`. */
 export function resultFileName(job: CiJob, shard: number | null): string {
   return shard === null ? `${job}.json` : `${job}-${shard}.json`;
-}
-
-/** The result a text holds, or undefined; no detail of a malformed text is kept. */
-export function parseResult(text: string): CiResult | undefined {
-  try {
-    const parsed = ciResultSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    // -- Undefined denotes an invalid receipt and cannot count as a passing result.
-    return undefined;
-  }
 }
 
 /** The result in `path`, or why it cannot count. */
@@ -167,43 +121,17 @@ export function readResult(path: string): CiResult | { unreadable: string } {
   }
 }
 
-/** A ledger's receipt, which may be the retired job's own or hold a plan that ran it. */
-const ledgerReceiptSchema = ciResultSchema.extend({
-  job: olderJobSchema,
-  plan: runPlanSchema.extend({ jobs: z.array(olderJobSchema) }).optional(),
-});
-
-/** The runner's ledger as `readLedger` returns it. */
-export type Ledger = readonly CiResult[] | { unreadable: string };
-
 /**
- * Every receipt of the ledger, oldest first, or why none can count. One unreadable line makes the
- * whole ledger unreadable: it could hide a later failure of a passed result.
+ * Every result under `folder`, at any depth, oldest first: the `ci-result-*` artifacts of one or more
+ * runs, as `gh run download <run id> -p 'ci-result-*'` leaves them. An unreadable file throws.
  */
-export function readLedger(path: string): CiResult[] | { unreadable: string } {
-  if (!existsSync(path)) return [];
-  let lines: string[];
-  try {
-    lines = readFileSync(path, 'utf8').split('\n');
-  } catch (error) {
-    return {
-      unreadable: `${path} cannot be read: ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
-  const receipts: CiResult[] = [];
-  for (const [index, line] of lines.entries()) {
-    if (!line.trim()) continue;
-    try {
-      const parsed = ledgerReceiptSchema.safeParse(JSON.parse(line));
-      if (!parsed.success) return { unreadable: `${path}:${index + 1} is no valid receipt` };
-      const { job, plan, ...receipt } = parsed.data;
-      // The retired job ran no group, so its receipt says nothing about another's.
-      if (job === RETIRED_JOB) continue;
-      const jobs = plan?.jobs.filter((planned) => planned !== RETIRED_JOB);
-      receipts.push({ ...receipt, job, ...(plan && jobs && { plan: { ...plan, jobs } }) });
-    } catch {
-      return { unreadable: `${path}:${index + 1} is no JSON` };
-    }
-  }
-  return receipts;
+export function readResults(folder: string): CiResult[] {
+  return readdirSync(folder, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.json'))
+    .map((file) => {
+      const result = readResult(join(folder, file));
+      if ('unreadable' in result) throw new Error(result.unreadable);
+      return result;
+    })
+    .toSorted((left, right) => left.startedAt.localeCompare(right.startedAt));
 }
