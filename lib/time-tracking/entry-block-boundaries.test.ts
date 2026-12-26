@@ -432,6 +432,19 @@ async function runFixture(): Promise<void> {
   switchRule('manual', 'automatic', '2026-07-15T16:00:00.000Z');
   tables.time_segments = [{ ...clockedLater, ended_at: null }];
   await expectRefusal({ addedBreaks: [newBreak] }, 'break_mode_automatic');
+  // The member display follows the live activity. A save still checks the rule at the 14:00 clock-out.
+  switchRule('manual', 'automatic', '2026-07-15T13:15:00.000Z');
+  const [manual] = breakPolicyHistory;
+  assert.ok(manual);
+  breakMode = 'manual';
+  breakPolicyHistory.push({ ...manual, effectiveFrom: '2026-07-15T16:00:00.000Z' });
+  const work = segment('2026-07-15T12:00:00.000Z', '2026-07-15T13:00:00.000Z');
+  const pause = segment(work.ended_at, '2026-07-15T17:00:00.000Z', 2, 'break');
+  for (const live of [[{ ...work, ended_at: null }], [work, { ...pause, ended_at: null }]]) {
+    tables.time_segments = live;
+    await expectRefusal({ addedBreaks: [newBreak] }, 'break_mode_automatic');
+    assert.equal(calls, 0);
+  }
   setSystemTime();
   // An approved correction that adds a clock-out after the change moves the day to the new rule.
   switchRule('manual', 'automatic', '2026-07-15T14:15:00.000Z');

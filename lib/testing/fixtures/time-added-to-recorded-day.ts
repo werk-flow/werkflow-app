@@ -2,10 +2,10 @@
 // running-time-correction-world.ts: a Zeitkorrektur, „Zeit nachtragen“, their approval and the calendar's
 // deletion, through the real actions. Prints the answers and the minutes of every case as JSON.
 import assert from 'node:assert/strict';
-import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { formatBerlinLocalDate, formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
 import { computeZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
-import { memberStatusOf } from '@/lib/time-tracking/member-day';
+import { memberLiveDay, memberStatusOf } from '@/lib/time-tracking/member-day';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { ManualEntryInput, TimeEntryType } from '@/lib/time-tracking/types';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
@@ -208,24 +208,45 @@ const LIVE_DAY = async (): Promise<void> => {
 /** What the former clock wrote when work resumed on another job. */
 const formerPair = (): void => older(...FORGOTTEN, ['clock_in', '08:30', 1], ['clock_out', '10:00']);
 
-async function breakBesideManualWork(): Promise<void> {
+async function activityBesideManualShift(activity: 'work' | 'break'): Promise<void> {
   const saved = await byHandFor(workerId, 'admin', '07:00', [
     ['clock_in', '12:30'],
     ['clock_out', '16:00'],
   ]);
   assert.ok(saved.success);
   await clock('08:00', 'start', 'work');
-  await clock('12:00', 'switch', 'break');
+  if (activity === 'break') await clock('12:00', 'switch', 'break');
 }
 
-async function closedBreakMinutes() {
-  const member = memberStatusOf(
+async function memberToday() {
+  return memberStatusOf(
     await weekEntries(),
     getDefaultTimeTrackingSettings(ORGANIZATION_A),
     formatBerlinLocalDate(now()),
   );
+}
+
+async function liveDayAfterManualShift() {
+  goTo('16:10');
+  const member = await memberToday();
+  const { state, shows } = await readClock();
+  const nowMs = Date.parse(now());
+  const live = memberLiveDay(member, undefined, nowMs).breakdown;
+  const clockDay = computeZeiterfassungLiveTotals(state, shows.presence, undefined, nowMs).breakdown;
+  assert.deepEqual(live, clockDay, 'the member’s live day must match the clock');
   return {
-    memberBreak: member.trackedBreakMinutes,
+    presence: state.todayMinutes,
+    break: state.trackedBreakMinutes,
+    status: member.status,
+    since: member.statusStartedAt && formatBerlinLocalDateTime(member.statusStartedAt).slice(11, 16),
+    liveWork: live.workMinutes,
+    liveBreak: live.breakMinutes,
+  };
+}
+
+async function closedBreakMinutes() {
+  return {
+    memberBreak: (await memberToday()).trackedBreakMinutes,
     clockBreak: (await readClock()).state.trackedBreakMinutes,
   };
 }
@@ -346,23 +367,34 @@ const cases: Record<string, Case> = {
     return [...running, ...(await byHandAndStored('27:00', ...pair))];
   },
   'an admin enters afternoon work before a break that stays open': async () => {
-    await breakBesideManualWork();
-    goTo('16:10');
-    const { state, shows } = await readClock();
-    const { breakdown } = computeZeiterfassungLiveTotals(state, shows.presence, undefined, Date.parse(now()));
-    return {
-      presence: state.todayMinutes,
-      break: state.trackedBreakMinutes,
-      liveBreakMinutes: breakdown.breakMinutes,
-    };
+    await activityBesideManualShift('break');
+    return liveDayAfterManualShift();
+  },
+  'a manual shift ends while the worker is still working': async () => {
+    await activityBesideManualShift('work');
+    return liveDayAfterManualShift();
+  },
+  'the worker resumes after the manual shift ends': async () => {
+    await activityBesideManualShift('break');
+    await clock('16:05', 'switch', 'work');
+    return liveDayAfterManualShift();
+  },
+  'the worker starts a break after the manual shift ends': async () => {
+    await activityBesideManualShift('work');
+    await clock('16:05', 'switch', 'break');
+    return liveDayAfterManualShift();
+  },
+  'a normal clock-out ends the member’s live day': async () => {
+    await LIVE_DAY();
+    return (await memberToday()).status;
   },
   'a break ends at its own clock-out despite the manual shift starting inside it': async () => {
-    await breakBesideManualWork();
+    await activityBesideManualShift('break');
     await clock('15:00', 'end');
     return closedBreakMinutes();
   },
   'a break ends when work resumes despite the manual shift starting inside it': async () => {
-    await breakBesideManualWork();
+    await activityBesideManualShift('break');
     await clock('15:00', 'switch', 'work');
     await clock('15:30', 'end');
     return closedBreakMinutes();

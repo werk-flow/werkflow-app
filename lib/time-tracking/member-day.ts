@@ -61,7 +61,7 @@ export function memberStatusOf(
   settings: BreakPolicy,
   localDate: string,
 ): MemberStatus {
-  const currentState = deriveCurrentClockState(memberEntries);
+  const currentState = deriveCurrentClockState(memberEntries, new Date(), 'member');
   const breakPolicy = dayBreakPolicy(settings, memberEntries, currentState.isClockedIn);
   const workSessions = calculateWorkSessions(memberEntries);
   const breakSessions = calculateBreakSessions(memberEntries);
