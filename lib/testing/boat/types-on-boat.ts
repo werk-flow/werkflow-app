@@ -55,6 +55,20 @@ export function committedTypesHeader(types: string): string {
 }
 
 /**
+ * A types file without what DEV's generator writes differently for the same schema: the hosted API
+ * calls every view column nullable, while the pinned CLI keeps the table's `not null`, and their
+ * blank lines differ. A table's columns stay exact.
+ */
+export function comparableWithDev(types: string): string {
+  return types.replace(/\n{2,}/g, '\n').replace(/\n {4}Views: \{\n[\s\S]*?\n {4}\};\n/g, (views) =>
+    views
+      .replace(/NonNullable<(\w+)>/g, '$1')
+      .replace(/\s*\| null\b/g, '')
+      .replace(/:\s+\| /g, ': '),
+  );
+}
+
+/**
  * Why the stack on this machine has this tree's schema: '' on CI and on a Boat machine, whose stack
  * started at the tree's migrations, a reason to print when the shared stack's ledger matches this
  * tree's migrations by name and statements, or undefined when it differs or cannot be read. A

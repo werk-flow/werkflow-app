@@ -1476,6 +1476,25 @@ export async function createJob(
   await expect(confirmedJobNumber).toBeVisible();
 }
 
+/**
+ * Creates a job from its project's page. A cancelled or finished project takes a new job only here: the
+ * job form's project field does not offer it.
+ */
+export async function createJobOnProjectPage(
+  page: Page,
+  options: { projectNumber: string; jobNumber: string; title: string },
+): Promise<void> {
+  await page.goto(`/auftraege/projekt/${options.projectNumber}`);
+  await projectAddJobButton(page).click();
+  const dialog = projectCreateJobDialog(page);
+  await fillJobNumber(jobFormField(dialog, 'number'), options.jobNumber);
+  await jobFormField(dialog, 'title').fill(options.title);
+  await workCreateSubmit(dialog, 'job').click();
+  // This dialog closes only after the save.
+  await expect(dialog).toHaveCount(0);
+  await expect(visibleText(page, options.jobNumber, true)).toBeVisible();
+}
+
 export async function createProject(
   page: Page,
   options: {

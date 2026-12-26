@@ -5,6 +5,7 @@ type Recorder = {
   frames: LoadingFrame[];
   headers: Element[];
   visible: (element: Element) => boolean;
+  columnsOf: (element: Element | null) => Element[];
   boxOf: (element: Element) => LoadingFrame['parts'][string];
   readShell: (parts: LoadingFrame['parts'], skeletons: LoadingFrame['skeletons']) => void;
   stop: () => void;
@@ -27,6 +28,11 @@ async function initializeRecorder(page: Page): Promise<void> {
         element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
       );
     };
+    // A list's preview (`ListContentFrame`) is a column only where the width shows it.
+    const columnsOf = (element: Element | null): Element[] =>
+      Array.from(element?.children ?? []).filter(
+        (child) => !child.matches('[data-pattern-region="detail"]') || visible(child),
+      );
     const boxOf = (element: Element) => {
       const box = element.getBoundingClientRect();
       return { x: box.x, y: box.y, width: box.width, height: box.height };
@@ -35,6 +41,7 @@ async function initializeRecorder(page: Page): Promise<void> {
       frames: [],
       headers: Array.from(document.querySelectorAll('main [data-page-header]')).filter(visible),
       visible,
+      columnsOf,
       boxOf,
       readShell: () => {
         throw new Error('The shell reader is not installed yet.');
@@ -51,7 +58,7 @@ async function installFrameReader(page: Page): Promise<void> {
   await page.evaluate(() => {
     const recorder = window.__skeletonGeometry;
     if (!recorder) throw new Error('Initialize the geometry recorder before installing its reader.');
-    const { visible, boxOf, headers } = recorder;
+    const { visible, columnsOf, boxOf, headers } = recorder;
     recorder.read = (): LoadingFrame => {
       const parts: LoadingFrame['parts'] = {};
       const skeletons: LoadingFrame['skeletons'] = {};
@@ -73,17 +80,20 @@ async function installFrameReader(page: Page): Promise<void> {
       // A transparent single wrapper is not a region. Compare the boxes of the
       // actual content columns, rather than a full-width wrapper hiding drift.
       let body = main?.querySelector('[data-page-body]') ?? null;
-      while (
-        body?.children.length === 1 &&
-        body.firstElementChild &&
-        body.firstElementChild.children.length > 0 &&
-        !body.firstElementChild.matches('[data-slot="skeleton"], table, [data-slot="card"]') &&
-        !body.firstElementChild.querySelector(':scope > [data-slot="list-row"]')
-      ) {
-        body = body.firstElementChild;
+      for (;;) {
+        const [only, second] = columnsOf(body);
+        if (
+          !only ||
+          second ||
+          only.children.length === 0 ||
+          only.matches('[data-slot="skeleton"], table, [data-slot="card"]') ||
+          only.querySelector(':scope > [data-slot="list-row"]')
+        )
+          break;
+        body = only;
       }
       const contentRegions = new Map<Element, string>();
-      Array.from(body?.children ?? [])
+      columnsOf(body)
         .filter(visible)
         .forEach((element, index) => {
           contentPart(`content:${index}`, element);
