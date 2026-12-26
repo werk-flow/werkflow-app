@@ -10,6 +10,7 @@ const APPROVED = ['approved', 'approved', 'approved'];
 const EXPECTED = {
   'nothing corrected': { saved: '5 6 8 9 10 11', [OUTSIDE_WORK]: '7 12 13 14 15 16 17' },
   'start moved': { saved: '5 6 9 10 11', [OUTSIDE_WORK]: '7 8 12 13 14 15 16 17' },
+  'own start moved, without a job': { saved: '9 10 11', [OUTSIDE_WORK]: '5 6 7 8 12 13 14 15 16 17' },
   'end moved': { saved: '5 6 8 9 10', [OUTSIDE_WORK]: '7 11 12 13 14 15 16 17' },
   'block moved': { saved: '5 6 13 14 15 16', [OUTSIDE_WORK]: '7 8 9 10 11 12 17' },
   // The recorded start of the moved work would give its job to the work after the break.

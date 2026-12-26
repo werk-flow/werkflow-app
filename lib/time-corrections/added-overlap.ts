@@ -69,8 +69,8 @@ const withoutStart = (blocks: readonly (readonly TimeEntry[])[]) =>
 /**
  * The recorded entries split into blocks by the times they count with, so that an entry a correction
  * moved away never parts the block that now lies in its old place. A replaced entry goes with the
- * time that counts for it, or alone when none does. A correction that lies on other work from before
- * parts a block there; the entries are then split as recorded.
+ * time that counts for it, or alone when none does. An end that an older correction put into the next
+ * block would part both blocks, so such a day is split as recorded.
  */
 function enteredBlocks(
   recorded: readonly TimeEntry[],

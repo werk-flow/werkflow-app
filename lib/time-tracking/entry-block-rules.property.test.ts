@@ -70,6 +70,19 @@ const drawnArbitrary: fc.Arbitrary<Drawn[]> = fc
     }),
   );
 
+/** Work whose start was recorded twice, on two jobs. */
+const TWO_STARTS_IN_ONE_MINUTE: { letter: Letter; halfHour: number; jobId: string | null }[] = [
+  { letter: 'i', halfHour: 16, jobId: 'job-a' },
+  { letter: 'i', halfHour: 16, jobId: 'job-b' },
+  { letter: 'o', halfHour: 24, jobId: 'job-b' },
+];
+
+/** A shift of the older clock from 20:00 to 04:00. */
+const SHIFT_OVER_MIDNIGHT: typeof TWO_STARTS_IN_ONE_MINUTE = [
+  { letter: 'i', halfHour: 40, jobId: 'job-a' },
+  { letter: 'o', halfHour: 56, jobId: null },
+];
+
 const instantOf = ({ day, minute }: Drawn) => FIRST_DAY + (day * DAY_MINUTES + minute) * MINUTE_MS;
 const idOf = (entry: Drawn) => `${entry.day}-${entry.minute}`;
 const entryOf = (entry: Drawn): TimeEntry =>
@@ -128,6 +141,47 @@ describe('A save that only removes entries', () => {
         expect(rule === null).toBe(isAllowed);
       }),
       { examples: [[THREE_STARTS_UNTIL_MIDNIGHT]] },
+    );
+  });
+});
+
+describe('A new break on days without a correction', () => {
+  test('is never refused for a correction, in whatever order the days are and whatever jobs they name', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            letter: fc.constantFrom<Letter>('i', 's', 'e', 'o'),
+            halfHour: fc.integer({ min: 0, max: 96 }),
+            jobId: fc.constantFrom(null, 'job-a', 'job-b'),
+          }),
+          { minLength: 1, maxLength: 7 },
+        ),
+        fc.integer({ min: 0, max: 2 * DAY_MINUTES }),
+        fc.integer({ min: 1, max: 90 }),
+        (drawn, from, length) => {
+          const recorded = drawn.map(({ letter, halfHour, jobId }, index) =>
+            recordedEntry(`entry-${index}`, TYPES[letter], FIRST_DAY + halfHour * 30 * MINUTE_MS, { jobId }),
+          );
+          const newBreak = [
+            recordedEntry('new-start', 'break_start', FIRST_DAY + from * MINUTE_MS),
+            recordedEntry('new-end', 'break_end', FIRST_DAY + (from + length) * MINUTE_MS),
+          ];
+          const rule = brokenDayRule(
+            { changes: [], removedIds: [] },
+            new Set(['2026-07-14', '2026-07-15', '2026-07-16', '2026-07-17']),
+            { recorded, kept: recorded, stored: recorded, newBreaks: [newBreak] },
+            true,
+          );
+          expect(rule?.error).not.toBe('break_in_corrected_time');
+        },
+      ),
+      {
+        examples: [
+          [TWO_STARTS_IN_ONE_MINUTE, 9 * 60, 30],
+          [SHIFT_OVER_MIDNIGHT, 25 * 60, 30],
+        ],
+      },
     );
   });
 });

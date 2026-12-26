@@ -56,6 +56,11 @@ const besideLater = async (
 const days: Record<string, () => Promise<Day>> = {
   'nothing corrected': () => besideLater(() => {}, [span(8, 12, jobB)]),
   'start moved': () => besideLater(([start]) => move(start, 'clock_in', '09:00'), [span(9, 12, jobB)]),
+  'own start moved, without a job': async () => {
+    const [start, end] = work('08:00', '12:00');
+    await move(start, 'clock_in', '09:00');
+    return { block: [end], spans: [span(9, 12, null)] };
+  },
   'end moved': () => besideLater(([, end]) => move(end, 'clock_out', '11:00'), [span(8, 11, jobB)]),
   'block moved': () =>
     besideLater(

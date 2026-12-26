@@ -95,7 +95,8 @@ function lastStartsBefore(entries: readonly TimeEntry[], instant: string): TimeE
 /**
  * Why a new break may not interrupt the time that counts there, or null. The break is for work. The
  * work after it is stored as plain work on the job of the last recorded start, also of one that a
- * correction replaced, so it must be what a correction left there.
+ * correction replaced, so it must be what a correction left there. Where no correction changed the
+ * start, the order of the day alone decides.
  */
 function brokenInterruption(
   [breakStart, breakEnd]: readonly TimeEntry[],
@@ -106,6 +107,9 @@ function brokenInterruption(
   if (goesOnAsBreak(interrupted))
     return { error: 'sequence_break_start_not_working', at: breakStart.timestamp };
   const taken = lastStartsBefore(stored, breakEnd.timestamp);
+  const isCorrected =
+    interrupted.correctionApplicationId !== undefined ||
+    taken.some((start) => !kept.some(({ id }) => id === start.id));
   const goesOnAsBefore =
     (interrupted.activityKind ?? 'work') === 'work' &&
     taken.length > 0 &&
@@ -113,7 +117,7 @@ function brokenInterruption(
       (start) =>
         start.jobId === interrupted.jobId && entryBusinessDate(start) === entryBusinessDate(breakStart),
     );
-  return goesOnAsBefore ? null : { error: 'break_in_corrected_time' };
+  return goesOnAsBefore || !isCorrected ? null : { error: 'break_in_corrected_time' };
 }
 
 /**

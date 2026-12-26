@@ -94,6 +94,17 @@ describe('One recorded block beside another', () => {
     expect(addsWork(now, others, edited('03:00', '04:00'), edited('10:00', '10:30'))).toBe(false);
   });
 
+  test('a block keeps its times when an older correction put the end of the one before into it', () => {
+    const now = instant('72:00');
+    setSystemTime(now);
+    const earlier = block('earlier', { clock_in: '08:00', clock_out: '11:00' });
+    const corrected = correction(earlier.slice(1), { clock_out: '14:00' });
+    const later = { clock_in: '12:00', clock_out: '16:00' };
+    const withBreak = block('edited', { ...later, break_start: '13:00', break_end: '13:30' });
+    // The earlier work covers the break of the later block, which therefore cannot become work.
+    expect(addsWork(now, earlier, withBreak, block('edited', later), [corrected])).toBe(true);
+  });
+
   test('a correction that reaches two recorded blocks counts once', () => {
     const now = instant('72:00');
     setSystemTime(now);
