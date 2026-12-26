@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { visibleText } from '../golden/support/steps/shared';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { choosePhoto } from './customer-photo-steps';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -161,6 +161,7 @@ test('words for a question the office replaced say so until they are changed', a
   expect(await draftOf(page)).toContain('"requestId":"before"');
   await text(page).fill('Zwölf Jahre');
   await expect.poll(() => draftOf(page)).toContain('"requestId":"request"');
+  await expect(textInDom(page, 'Das haben Sie zur vorigen Frage geschrieben.')).toHaveCount(0);
 });
 
 test('a page the phone dropped comes back with the words and names the photo it lost', async ({ page }) => {

@@ -107,6 +107,11 @@ export class PhotoWishes {
   undeletedOf(motif: Motif): boolean {
     return this.wishOf(keyOf(motif)).undeleted !== undefined;
   }
+  /** Whether another photo has to go elsewhere: one is here, or a call to remove one runs or failed. */
+  isTaken(motif: Motif): boolean {
+    const { photo, removing } = this.wishOf(keyOf(motif));
+    return photo !== undefined || removing === true || this.undeletedOf(motif);
+  }
   /** Where the motif's photo stands; without one, whether the server still holds what the customer took back. */
   progressOf(motif: Motif): PhotoProgress {
     const { photo, held, undeleted, removing } = this.wishOf(keyOf(motif));

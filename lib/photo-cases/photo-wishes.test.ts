@@ -71,6 +71,19 @@ test('a removal is kept from the press on, and a reload repeats it before sendin
   expect(reloaded.unsettled()).toEqual([]);
 });
 
+test('a place is taken while a removal runs or failed, and free when a reload interrupted it', async () => {
+  const { photos, answer } = open([stored]);
+  photos.remove(DEVICE);
+  expect(photos.isTaken(DEVICE)).toBe(true);
+  await answer(0, LOST);
+  expect(photos.isTaken(DEVICE)).toBe(true);
+  photos.remove(DEVICE);
+  await answer(1, { success: true });
+  expect(photos.isTaken(DEVICE)).toBe(false);
+  // The server had removed it, only the answer was lost: nothing runs that could free the place later.
+  expect(open([], [{ ...stored, wanted: false }]).photos.isTaken(DEVICE)).toBe(false);
+});
+
 test('a removal that fails again is the reason why nothing is sent', async () => {
   const { photos, answer } = open([stored], [{ ...stored, wanted: false }]);
   const settled = photos.settle('heizung');

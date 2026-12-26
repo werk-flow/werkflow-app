@@ -144,8 +144,7 @@ function FreePhotos({ photos, disabled }: { photos: PhotoWishes; disabled: boole
   const shown = FURTHER_SLOTS.map(motifOf).filter(
     (motif) => photos.photoOf(motif) ?? photos.undeletedOf(motif),
   );
-  // A place stays taken until the server let go of its photo: a failed removal must find its row again.
-  const free = FURTHER_SLOTS.find((slot) => photos.progressOf(motifOf(slot)) === 'none') ?? null;
+  const free = FURTHER_SLOTS.find((slot) => !photos.isTaken(motifOf(slot))) ?? null;
   const main = useFocusOnMain(
     [free, ...shown.map((motif) => `${photos.photoOf(motif)?.id}:${photos.progressOf(motif)}`)].join(),
   );
@@ -281,8 +280,9 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
   const [draft] = useState(() => readCustomerDraft(token));
   const [text, setText] = useState(draft.text);
   /** The office replaced the question while the page was gone: the words belong to the one before. */
-  const isEarlier = draft.text !== '' && draft.requestId !== undefined && draft.requestId !== request.id;
-  const requestId = isEarlier && text === draft.text ? draft.requestId : request.id;
+  const isEarlier =
+    text !== '' && text === draft.text && draft.requestId !== undefined && draft.requestId !== request.id;
+  const requestId = isEarlier ? draft.requestId : request.id;
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   /** From the first press on the notice keeps its room, so the button stays where it was. */
   const [hasNotice, setHasNotice] = useState(false);
