@@ -19,10 +19,6 @@ const LEGACY_BUSINESS_DATES: Readonly<Record<string, string>> = {
     'Eligibility and personnel decisions use a transaction-start day; level 2 access and personnel migration pending.',
   'app_private.guard_document_retention':
     'Retention and deletion use a transaction-start day; level 2 retention and deletion migration pending.',
-  'app_private.is_p1_23_time_holder':
-    'Eligibility and personnel decisions use a transaction-start day; level 2 access and personnel migration pending.',
-  'app_private.is_time_approval_holder':
-    'Eligibility and personnel decisions use a transaction-start day; level 2 access and personnel migration pending.',
   'app_private.maintenance_attention_candidates':
     'Maintenance and on-call decisions use a transaction-start day; level 2 maintenance and on-call migration pending.',
   'app_private.p1_23_time_approval_source':

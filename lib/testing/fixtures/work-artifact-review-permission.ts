@@ -51,8 +51,12 @@ type ReviewCase = {
   /** The caller is assigned to the job; the office needs no assignment. */
   assigned?: boolean;
   leadsWork?: boolean;
-  /** Whose exit is planned: the caller's own, or that of the Büro colleague the caller substitutes. */
+  /** Who leaves: the caller, or the Büro colleague the caller substitutes. */
   leaving?: 'caller' | 'delegator';
+  /** The leaver's exit date; in years when left out. */
+  exitDate?: string;
+  /** The default is a stored list, written after the exit was planned, with the leaver in it. */
+  storedDefault?: boolean;
   /** Null when the caller may review it. */
   refusal: Refusal | null;
 };
@@ -165,6 +169,42 @@ const cases: ReviewCase[] = [
     leaving: 'delegator',
     refusal: null,
   },
+  {
+    name: 'Büro with a planned exit on the stored default',
+    caller: 'buero',
+    author: 'employee',
+    leaving: 'caller',
+    storedDefault: true,
+    refusal: null,
+  },
+  {
+    name: 'field worker as substitute of a colleague with a planned exit on the stored default',
+    caller: 'employee',
+    author: 'employee',
+    assigned: true,
+    leaving: 'delegator',
+    storedDefault: true,
+    refusal: null,
+  },
+  {
+    name: 'Büro whose exit date has passed on the stored default',
+    caller: 'buero',
+    author: 'employee',
+    leaving: 'caller',
+    exitDate: '2026-01-01',
+    storedDefault: true,
+    refusal: 'not_responsible',
+  },
+  {
+    name: 'field worker as substitute of a colleague who left, on the stored default',
+    caller: 'employee',
+    author: 'employee',
+    assigned: true,
+    leaving: 'delegator',
+    exitDate: '2026-01-01',
+    storedDefault: true,
+    refusal: 'not_responsible',
+  },
   { name: 'Admin, draft', caller: 'admin', author: 'employee', status: 'draft', refusal: 'database' },
   { name: 'Admin, approved', caller: 'admin', author: 'employee', status: 'approved', refusal: 'database' },
 ];
@@ -235,8 +275,13 @@ const foreignRows = artifactRows({
 });
 
 /** Who holds the approval: the default, the named person, or the caller for a leaving colleague. */
-function responsibilityRows({ namedHolder, leaving }: ReviewCase) {
+function responsibilityRows({ namedHolder, leaving, storedDefault }: ReviewCase) {
   const inA = { organization_id: ORGANIZATION_A };
+  const holderId = {
+    caller: callerRecordId,
+    author: authorRecordId,
+    delegator: delegatorRecordId,
+  }[(storedDefault ? leaving : namedHolder) ?? 'caller'];
   return {
     organization_responsibility_delegations:
       leaving === 'delegator'
@@ -254,37 +299,46 @@ function responsibilityRows({ namedHolder, leaving }: ReviewCase) {
             },
           ]
         : [],
-    organization_responsibility_configurations: namedHolder
-      ? [
-          {
-            ...inA,
-            id: configurationId,
-            responsibility: 'work_artifact_approval',
-            mode: 'selected',
-            effective_from: '2026-01-01T00:00:00Z',
-            created_at: '2026-01-01T00:00:00Z',
-          },
-        ]
-      : [],
-    organization_responsibility_assignments: namedHolder
-      ? [
-          {
-            ...inA,
-            id: 'holder',
-            configuration_id: configurationId,
-            employee_record_id: namedHolder === 'caller' ? callerRecordId : authorRecordId,
-            source: 'direct',
-            role_snapshot: null,
-          },
-        ]
-      : [],
+    organization_responsibility_configurations:
+      namedHolder || storedDefault
+        ? [
+            {
+              ...inA,
+              id: configurationId,
+              responsibility: 'work_artifact_approval',
+              mode: storedDefault ? 'role_default' : 'selected',
+              effective_from: '2026-01-01T00:00:00Z',
+              created_at: '2026-01-01T00:00:00Z',
+            },
+          ]
+        : [],
+    organization_responsibility_assignments:
+      namedHolder || storedDefault
+        ? [
+            {
+              ...inA,
+              id: 'holder',
+              configuration_id: configurationId,
+              employee_record_id: holderId,
+              source: storedDefault ? 'role_default' : 'direct',
+              role_snapshot: storedDefault ? 'buero' : null,
+            },
+          ]
+        : [],
   };
 }
 
 /** The database of one case; organization B holds a submitted Arbeitsnachweis of the same author. */
 function seed(reviewCase: ReviewCase): void {
   current = reviewCase;
-  const { caller, author, leaving, kind = 'work_report', status = 'submitted' } = reviewCase;
+  const {
+    caller,
+    author,
+    leaving,
+    exitDate = '2099-12-31',
+    kind = 'work_report',
+    status = 'submitted',
+  } = reviewCase;
   const createdBy = author === 'self' ? CALLER_ID : authorId;
   const artifacts = [ownRows(createdBy, kind, status), foreignRows(authorId, kind, 'submitted')];
   const inA = { organization_id: ORGANIZATION_A };
@@ -312,7 +366,7 @@ function seed(reviewCase: ReviewCase): void {
         ...access,
         id: callerRecordId,
         user_id: CALLER_ID,
-        exit_date: leaving === 'caller' ? '2099-12-31' : null,
+        exit_date: leaving === 'caller' ? exitDate : null,
       },
       { ...inA, ...person, ...access, id: authorRecordId, user_id: authorId },
       ...(leaving === 'delegator'
@@ -323,7 +377,7 @@ function seed(reviewCase: ReviewCase): void {
               ...access,
               id: delegatorRecordId,
               user_id: delegatorId,
-              exit_date: '2099-12-31',
+              exit_date: exitDate,
             },
           ]
         : []),
