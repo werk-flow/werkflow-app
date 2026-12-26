@@ -45,13 +45,9 @@ export function customerPlace(clientName: string, location: string | null, separ
   return location ? `${clientName}${separator}${location}` : clientName;
 }
 
-export function plannedDate(record: Job | ProjectWithDetails) {
-  if ('plannedDate' in record) {
-    if (!record.plannedDate) return null;
-    return [formatGermanDate(record.plannedDate), record.plannedTime].filter(Boolean).join(', ');
-  }
-  if (!record.plannedStartDate && !record.plannedEndDate) return null;
-  return `${formatGermanDate(record.plannedStartDate, { empty: '—' })} – ${formatGermanDate(record.plannedEndDate, { empty: '—' })}`;
+export function projectDates({ plannedStartDate, plannedEndDate }: ProjectWithDetails) {
+  if (!plannedStartDate && !plannedEndDate) return null;
+  return `${formatGermanDate(plannedStartDate, { empty: '—' })} – ${formatGermanDate(plannedEndDate, { empty: '—' })}`;
 }
 
 export function workState(record: Job | ProjectWithDetails, prioritySize?: 'xs') {
@@ -89,12 +85,17 @@ export function phoneStatus(pill: ReactNode, active?: boolean) {
   );
 }
 
-export function phoneSummary(record: Job | ProjectWithDetails, active?: boolean, progress?: ReactNode) {
+export function phoneSummary(
+  record: Job | ProjectWithDetails,
+  date: ReactNode,
+  active?: boolean,
+  progress?: ReactNode,
+) {
   const { pill, source, priority } = workState(record, 'xs');
   const parts = Object.entries({
     number: 'jobNumber' in record ? record.jobNumber : record.projectNumber,
     reason: record.parkingReason,
-    date: plannedDate(record),
+    date,
     source,
     priority,
   }).filter(([, value]) => value);

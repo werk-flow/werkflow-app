@@ -6,7 +6,9 @@
 import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
-import type { TimeEntryType } from './types';
+import { jobActivityIntervals } from './activity-intervals';
+import { type TimeEntry, type TimeEntryType, toTimeEntries } from './types';
+import { calculateWorkSessions } from './work-sessions';
 
 const FIXTURE_FLAG = 'ENTRY_BLOCK_ACTIONS_FIXTURE';
 
@@ -93,6 +95,7 @@ async function runFixture(): Promise<void> {
       time_segments: [],
       'rpc:read_time_correction_applications': [],
       time_correction_request_sources: [],
+      time_correction_applied_sources: [],
       time_timeline_revisions: [{ organization_id: organization, revision: 7 }],
       time_periods: [
         {
@@ -141,6 +144,9 @@ async function runFixture(): Promise<void> {
     getCachedOrganizationCalendar: async () => null,
   }));
   const { saveEntryBlock } = await import('./entry-block-actions');
+  const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
+  const { readCorrectedJobTime } = await import('./job-entry-read');
+  const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
   type Edit = Parameters<typeof saveEntryBlock>[0];
 
   const blockIds = [clockIn, breakStart, breakEnd, clockOut];
@@ -250,6 +256,16 @@ async function runFixture(): Promise<void> {
   if (changedBreakEnd) changedBreakEnd.updated_at = '2026-07-15T18:00:00.123457+00:00';
   await expectRefusal({ changes: [{ id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' }] }, 'stale_version');
 
+  // An approved correction replaced the clock-in after the person opened the block. Its version still
+  // matches, and the save that names it is refused, also when it changes only the clock-out.
+  for (const changes of [moved('2026-07-16'), [{ id: clockOut, timestamp: '2026-07-15T13:00:00.000Z' }]]) {
+    reset();
+    tables.time_correction_applied_sources = [
+      { organization_id: organization, source_kind: 'legacy_entry', source_id: clockIn },
+    ];
+    await expectRefusal({ changes }, 'stale_version');
+  }
+
   // Other time written between the check and the write: the save checks again, a few times at most.
   reset();
   writesInBetween = 2;
@@ -291,6 +307,54 @@ async function runFixture(): Promise<void> {
   );
   breakMode = 'automatic';
   await expectRefusal(swapsBreak, 'break_mode_automatic');
+
+  // The work after a new break stays on its job: the week, the job's hours and its billing
+  // proposal lose the 20 minutes of the break and nothing else.
+  reset();
+  for (const row of tables.time_entries ?? [])
+    if (row.id === clockIn || row.id === breakEnd) row.job_id = ownJob;
+  const countedMinutes = async () => {
+    const now = new Date('2026-07-16T12:00:00.000Z');
+    const admin = createSupabaseAdminClient();
+    const { data: rows } = await admin.from('time_entries').select('*').eq('user_id', employee);
+    const read = await readCorrectedJobTime(admin, {
+      organizationId: organization,
+      jobIds: [ownJob],
+      onlyUserId: null,
+    });
+    const jobEntries = read?.[0]?.entries ?? [];
+    const minutes = (entries: TimeEntry[]) =>
+      calculateWorkSessions(entries).reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
+    return {
+      week: minutes(toTimeEntries(rows ?? [])),
+      job: jobActivityIntervals(jobEntries, ownJob, now).reduce(
+        (sum, { start, end }) =>
+          start && end ? sum + (Date.parse(end.timestamp) - Date.parse(start.timestamp)) / 60_000 : sum,
+        0,
+      ),
+      billed: approvedTimeOfJob(ownJob, jobEntries, now).map(({ kind, thousandths }) => [kind, thousandths]),
+    };
+  };
+  assert.deepEqual(await countedMinutes(), { week: 510, job: 510, billed: [['time', 8500]] });
+  assert.deepEqual(await save({ addedBreaks: [newBreak] }), { success: true });
+  assert.deepEqual(await countedMinutes(), { week: 490, job: 490, billed: [['time', 8167]] });
+
+  // Work that starts on another job in the minute a break ends is the work a later break interrupts,
+  // whichever of the two entries was stored first.
+  const resumedJob = uuid(3, 3);
+  for (const storedFirst of [true, false]) {
+    reset();
+    const rows = tables.time_entries ?? [];
+    for (const row of rows) if (row.id === breakEnd) row.job_id = ownJob;
+    const resumed = {
+      ...entry(uuid(4, 7), employee, 'clock_in', '2026-07-15T10:30:00.000Z'),
+      job_id: resumedJob,
+    };
+    tables.time_entries = storedFirst ? [resumed, ...rows] : [...rows, resumed];
+    assert.deepEqual(await save({ addedBreaks: [newBreak] }), { success: true });
+    const newEnd = tables.time_entries.find((row) => row.timestamp === newBreak.end);
+    assert.equal(newEnd?.job_id, resumedJob, storedFirst ? 'work stored first' : 'break end stored first');
+  }
 
   // A day whose order was already broken still lets a break go, but takes no new time.
   reset();

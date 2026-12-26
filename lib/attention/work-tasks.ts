@@ -105,13 +105,19 @@ async function readWorkArtifactAttentionTargets(
     isManager
       ? noAssignments
       : readInBatches(projectIds, (batch) =>
-          admin
-            .from('job_assignments')
-            .select('job_id, jobs!inner(project_id, organization_id)')
-            .eq('organization_id', context.orgId)
-            .eq('user_id', context.userId)
-            .eq('jobs.organization_id', context.orgId)
-            .in('jobs.project_id', [...batch]),
+          readCompleteRows(
+            (from, to) =>
+              admin
+                .from('job_assignments')
+                .select('job_id, jobs!inner(project_id, organization_id)')
+                .eq('organization_id', context.orgId)
+                .eq('user_id', context.userId)
+                .eq('jobs.organization_id', context.orgId)
+                .in('jobs.project_id', [...batch])
+                .order('id')
+                .range(from, to),
+            LIST_ROW_CAP,
+          ),
         ),
   ]);
   const failure =

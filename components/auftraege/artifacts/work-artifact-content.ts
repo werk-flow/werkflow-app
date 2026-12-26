@@ -17,17 +17,6 @@ export type WorkArtifactContentDraft = {
   [Key in keyof WorkArtifactContentInput]: WorkArtifactContentInput[Key] | undefined;
 };
 
-// One German label per stored value, shared by the editor selects and the read view.
-export const AUTHORIZATION_STATE_LABELS: Record<
-  NonNullable<WorkArtifactContentInput['authorizationState']>,
-  string
-> = {
-  not_requested: 'Nicht angefragt',
-  requested: 'Angefragt',
-  authorized: 'Autorisiert',
-  rejected: 'Abgelehnt',
-};
-
 export const EMPTY_CONTENT: WorkArtifactContentInput = {
   summary: '',
   progress: '',

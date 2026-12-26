@@ -1,11 +1,12 @@
 'use client';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { InlinePending } from '@/components/ui/inline-pending';
 import type { AuftraegeTableColumn } from './unified-auftraege-columns';
 import { LiveDot } from '@/components/ui/live-dot';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { TableCell } from '@/components/ui/table';
+import type { NextJobVisit } from '@/lib/jobs/next-visits';
 import {
   getJobDisplayTitle,
   getProjectDisplayTitle,
@@ -16,6 +17,7 @@ import {
 import { isAuftraegeColumnVisible, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
+import { jobDate, NextVisitsContext } from './job-date';
 import { ProjectActionsMenu } from './project-actions-menu';
 import * as display from './unified-auftraege-display';
 
@@ -73,7 +75,8 @@ export function UnifiedAuftraegeJobRowCells({
   onJobDeleted,
   onJobDeleteRequested,
 }: UnifiedAuftraegeJobRowCellsProps) {
-  const values = rowValues(job, clientName, visibleColumns, detailHref);
+  const visit = useContext(NextVisitsContext)?.[job.id];
+  const values = rowValues(job, clientName, visibleColumns, detailHref, visit);
   return entryCells(columns, {
     ...values,
     identity: (
@@ -175,12 +178,15 @@ export function rowValues(
   clientName: string,
   visible: AuftraegeColumnId[],
   href?: string,
+  visit?: NextJobVisit,
 ): Cells {
   const job = 'jobNumber' in record;
   const { pill, source, priority } = display.workState(record);
   const title = job ? getJobDisplayTitle(record) : getProjectDisplayTitle(record);
   const number = (job ? record.jobNumber : record.projectNumber) || '—';
   const customer = display.customerPlace(clientName, job ? record.location : null, ', ');
+  const empty = record.parkingReason ? undefined : display.missing;
+  const date = job ? jobDate({ job: record, visit, empty }) : (display.projectDates(record) ?? empty);
   const show = (id: AuftraegeColumnId) => isAuftraegeColumnVisible(visible, id);
   const label =
     (show('bezeichnung') && title) || (show('nr') && number) || (show('kunde') && customer) || 'Öffnen';
@@ -231,7 +237,9 @@ export function rowValues(
     ),
     datum: (
       <span className={record.parkingReason ? 'tabular-nums text-muted-foreground' : 'tabular-nums'}>
-        {[record.parkingReason, display.plannedDate(record)].filter(Boolean).join(' · ') || display.missing}
+        {record.parkingReason}
+        {record.parkingReason && date && ' · '}
+        {date}
       </span>
     ),
     actions: '',

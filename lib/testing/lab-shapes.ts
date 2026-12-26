@@ -90,6 +90,53 @@ export function clockReadBytes(body: string): number {
     .length;
 }
 
+// A Flight row that is the name of one script file.
+const SCRIPT_NAME_ROW = /^[0-9a-f]+:"(?:\/_next\/)?static\/chunks\/[^"\n]+\.js"\n/gm;
+// The list of script files in the row that imports a client component: references to name rows, and for a
+// merged file the ids of the modules it holds. Anything else in the list keeps the whole row as sent.
+const IMPORTED_FILES = /^([0-9a-f]+:I\[[^,\n]+,\[)(?:"\$[0-9a-f]+"|[\d[\],])*(\],"[^"\n]*"(?:,1)?\])$/gm;
+// A script element React renders for a page's own files.
+const SCRIPT_ELEMENT =
+  /\["\$","script","script-\d+",\{"src":"\/_next\/static\/chunks\/[^"\n]+\.js"[^}\n]*\}\],?/g;
+// A script tag or a script preload of the document itself.
+const SCRIPT_TAG =
+  /<(?:script|link)\b[^<>]*\b(?:src|href)="\/_next\/static\/chunks\/[^"<>]+\.js"[^<>]*>(?:<\/script>)?/g;
+// One piece of the Flight payload a document carries as an inline script.
+const INLINE_FLIGHT = /self\.__next_f\.push\(\[1,("(?:[^"\\\n]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*")\]\)/g;
+
+function byteLength(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+function withoutScriptNames(flight: string): string {
+  return flight.replace(SCRIPT_NAME_ROW, '').replace(IMPORTED_FILES, '$1$2').replace(SCRIPT_ELEMENT, '');
+}
+
+/** The answers that carry the page's script file names and are judged by their size; a prefetch never is. */
+export function namesScriptFiles(shape: string): boolean {
+  return /^(?:document|route|action):/.test(shape);
+}
+
+/**
+ * The bytes of a page or action answer that say which script files the page
+ * loads: each file's name and, for each client component, the list of the
+ * files it needs. The bundler splits the same code into one file more or
+ * fewer, and one more file that 19 components list cost 157 bytes, more than
+ * the room some answers have left. A list goes out whole, because the module
+ * ids of a merged file move with the same split. A component's own id and name
+ * count as sent, and so does every row this cannot read, such as a cut one.
+ */
+export function scriptNameBytes(body: string): number {
+  if (!body.startsWith('<')) return byteLength(body) - byteLength(withoutScriptNames(body));
+  // A document carries its Flight payload escaped, in pieces that may end inside a row.
+  const flight = [...body.matchAll(INLINE_FLIGHT)]
+    .map(([, piece = '""']) => String(JSON.parse(piece)))
+    .join('');
+  const escaped = (text: string): number => byteLength(JSON.stringify(text));
+  const tags = [...body.matchAll(SCRIPT_TAG)].reduce((bytes, [tag]) => bytes + byteLength(tag), 0);
+  return tags + escaped(flight) - escaped(withoutScriptNames(flight));
+}
+
 /**
  * One read whose body arrived, in the order the reads started, keyed by its
  * request and its body together, so neither is kept. `joinCatchUp` marks a

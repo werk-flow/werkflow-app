@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useState } from 'react';
+import { memo, useContext, useState } from 'react';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { InlinePending } from '@/components/ui/inline-pending';
 import * as display from './unified-auftraege-display';
@@ -14,6 +14,7 @@ import {
 import { memoPropsEqual } from '@/lib/ui/memo-equality';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
+import { jobDate, NextVisitsContext } from './job-date';
 import { ProjectActionsMenu } from './project-actions-menu';
 import { UnifiedAuftraegeChildPagination } from './unified-auftraege-desktop-rows';
 import type { AuftraegeRowFeedback, UnifiedAuftraegeEntryListProps } from './unified-auftraege-entry-list';
@@ -57,7 +58,8 @@ const JobCard = memo(function JobCard({
 }: JobCardProps) {
   const detailHref = jobDetailHref(job, project);
   const title = getJobDisplayTitle(job);
-  const { status, meta } = display.phoneSummary(job, isActive);
+  const visit = useContext(NextVisitsContext)?.[job.id];
+  const { status, meta } = display.phoneSummary(job, jobDate({ job, visit }), isActive);
 
   return (
     <ListResultRow
@@ -143,7 +145,12 @@ function ProjectCardHeader({
       {!expanded && entry.allProjectUserIds.length > 0 && display.team(entry.allProjectUserIds, memberLookup)}
     </>
   );
-  const { status, meta } = display.phoneSummary(project, entry.hasActiveWork, progress);
+  const { status, meta } = display.phoneSummary(
+    project,
+    display.projectDates(project),
+    entry.hasActiveWork,
+    progress,
+  );
   return (
     <ListResultRow
       title={title}
