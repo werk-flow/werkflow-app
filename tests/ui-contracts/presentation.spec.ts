@@ -451,6 +451,19 @@ test('a scrolling page body becomes a tab stop while its only reachable control 
   await expect(bodyRegion).toHaveCount(0);
 });
 
+test('a page body is a tab stop only while it draws the frame, though the element stays', async ({
+  page,
+}) => {
+  const section = page.getByRole('region', { name: 'Rahmenwechsel' });
+  const bodyRegion = section.getByRole('region', { name: 'Seiteninhalt' });
+  const switchFrame = section.getByRole('button', { name: 'Rahmen umschalten' });
+  await expect(bodyRegion).toHaveCount(0);
+  await switchFrame.click();
+  await expect(bodyRegion).toHaveAttribute('tabindex', '0');
+  await switchFrame.click();
+  await expect(bodyRegion).toHaveCount(0);
+});
+
 test('a two-minute activity has a readable label and opens from its center', async ({ page }) => {
   const block = page.getByRole('region', { name: 'Kurze Fahrt' }).getByRole('button');
   const box = await block.boundingBox();

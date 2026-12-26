@@ -29,7 +29,6 @@ type RepositoryDiff = {
   files: readonly string[];
   rowChanges?: readonly string[];
   dependencies?: Readonly<Record<string, DependencyChange>>;
-  installedPatches?: readonly string[];
   /** Why bun.lock changes what the phone app installs (scripts/ci/selection.ts), or undefined. */
   phoneDependency?: string | undefined;
 };
@@ -206,7 +205,6 @@ function repositoryDiffPlanner(
       changedFiles: browserPlannedFiles(changedFiles, tailwindScans),
       rowChanges,
       dependencies: change?.dependencies ?? {},
-      installedPatches: change?.installedPatches ?? [],
       fullRun,
     });
     const fast = fastTier({

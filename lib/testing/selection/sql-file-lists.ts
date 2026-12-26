@@ -22,12 +22,13 @@ export const SERVICE_SQL_FILES: readonly string[] = [
 ];
 
 /**
- * Writes into a closed month, against its first close, the absences it misses, and the rules a
+ * Writes into a closed month, against its first close, the changes it misses, and the rules a
  * closed month freezes (`sql:closed-period-writes`).
  */
 export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'closed_period_writes.sql',
   'closed_months_missing_absences.sql',
+  'closed_month_changes.sql',
   'closed_month_absence_concurrency.sql',
   'first_period_close_concurrency.sql',
   'period_close_pending_corrections.sql',
@@ -139,7 +140,7 @@ export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
 ];
 
 /**
- * A supplier invoice's record, what its pages read, its comparison with orders and receipts, and its expected
+ * A supplier invoice's record, what its pages read and write, its comparison with orders and receipts, and its expected
  * credits, alone and with two sessions at once (`sql:supplier-invoices`).
  */
 export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
@@ -149,6 +150,7 @@ export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
   'supplier_invoice_comparison_volume.sql',
   'supplier_invoice_pages.sql',
   'supplier_invoice_pages_volume.sql',
+  'supplier_invoice_writes.sql',
   'supplier_invoices.sql',
   'supplier_invoices_concurrency.sql',
 ];

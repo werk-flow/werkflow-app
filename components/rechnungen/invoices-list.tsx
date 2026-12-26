@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { StatusPill } from '@/components/ui/badge';
 import { ListPageRows } from '@/components/shared/list-page';
 import { ListResultRow } from '@/components/shared/list-rows';
-import { FigureMarker } from '@/components/ui/marker';
+import { FigureMarker } from '@/components/ui/figure-marker';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { formatEuroCents } from '@/lib/document-rendering/format';

@@ -149,6 +149,16 @@ export const DIALOG_INVENTORY = {
   'components/job-picker-modal.tsx#JobPickerModal|{title}': {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'field.job-picker' }],
   },
+  'components/automationen/photo-link-dialog.tsx#NewPhotoLinkDialog|Neuer Link': {
+    audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link' }],
+  },
+  'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
+    audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link-reminder' }],
+  },
+  'components/automationen/automations-content.tsx#DeletePhotoCaseDialog|{`Kunde „${entry.customerName}“ löschen?`}':
+    {
+      audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-case-delete' }],
+    },
   'components/ki/ki-planning-dialog.tsx#KiPlanningDialog|Termin planen': {
     skip: 'released-organization-only',
     note: 'The audit organization has no WerkFlow KI. The chat contract opens the planning form for a saved job result and saves a changed selection.',

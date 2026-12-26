@@ -18,7 +18,7 @@ export type PageTabSet = {
 
 export const PAGE_TAB_SETS = [
   {
-    component: 'components/anfragen/anfragen-content.tsx',
+    component: 'components/anfragen/request-list-frame.tsx',
     route: '/anfragen',
     role: 'admin',
     tabs: ['aktiv', 'umgewandelt', 'geschlossen', 'alle'],
@@ -36,7 +36,7 @@ export const PAGE_TAB_SETS = [
     tabs: ['calendar', 'tasks'],
   },
   {
-    component: 'components/inventar/inventory-content.tsx',
+    component: 'components/inventar/inventory-parts.tsx',
     route: '/inventar',
     role: 'admin',
     tabs: ['all', 'locations', 'planned', 'movements', 'orders'],
