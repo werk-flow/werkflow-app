@@ -320,6 +320,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['security:offline-shell', 'security/offline-shell.spec.ts', ['standalone', 'work']],
   ['security:offline-today', 'security/offline-today.spec.ts', ['standalone', 'work', 'planning']],
   ['security:offline-clock', 'security/offline-clock.spec.ts', ['standalone', 'time']],
+  ['security:phone-outbox', 'security/phone-outbox.spec.ts', ['time']],
   // No browser request reaches PostHog while a counted workflow step runs (usage statistics).
   ['security:usage-statistics', 'security/usage-statistics.spec.ts', ['time']],
   ['security:offline-drafts', 'security/offline-drafts.spec.ts', ['standalone', 'work', 'documents']],
@@ -372,7 +373,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['p1-24', ['p1_24_people_lifecycle.sql'], ['personnel', 'documents', 'time', 'work']],
   ['people', ['people_boundaries.sql', 'employment_target_signals.sql'], ['personnel', 'attention', 'time']],
-  ['join-requests', ['organization_join_requests.sql', 'account_deletion.sql'], ['personnel', 'attention']],
+  ['join-requests', sql.JOIN_REQUEST_SQL_FILES, ['personnel', 'attention']],
   ['attention-read-writes', ['attention_read_writes.sql'], ['attention', 'personnel']],
   ['attention-pending-sets', ['attention_pending_sets.sql'], ['attention', 'planning', 'work']],
   ['visit-outcome', ['job_visit_outcome.sql'], ['work', 'attention', 'planning']],

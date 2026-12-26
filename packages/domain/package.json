@@ -7,6 +7,7 @@
   "exports": {
     "./activity-days": "./src/activity-days.ts",
     "./activity-intervals": "./src/activity-intervals.ts",
+    "./activity-selection": "./src/activity-selection.ts",
     "./berlin": "./src/berlin.ts",
     "./clock-echo": "./src/clock-echo.ts",
     "./clock-state": "./src/clock-state.ts",

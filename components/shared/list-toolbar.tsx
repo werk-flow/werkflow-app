@@ -68,6 +68,8 @@ export type ListPageToolbarProps<Value extends string> = {
   chips?: ReactNode;
   count?: ReactNode;
   notice?: ReactNode;
+  /** Only for a list without a search; `search.refresh` owns it beside one. */
+  refresh?: { label: string; loading?: boolean };
 };
 
 // When refresh always sits beside search, both controls share the original half-row limit.
@@ -124,12 +126,14 @@ export function ListPageToolbar<Value extends string>({
   chips,
   count,
   notice,
+  refresh,
 }: ListPageToolbarProps<Value>) {
   // Tabs fill the search row, so only a list without them has room for its filters there.
   const besideSearch = Boolean(filters && search && !tabs);
+  const ownRefresh = search ? undefined : refresh;
   return (
     <>
-      {(search || tabs || phoneFilter || jump) && (
+      {(search || tabs || phoneFilter || jump || ownRefresh) && (
         <div
           className={cn(
             besideSearch && 'md:gap-2',
@@ -138,17 +142,22 @@ export function ListPageToolbar<Value extends string>({
             besideSearch && !phoneFilter && 'mb-3.5 sm:mb-3.5 md:mb-3',
           )}
         >
-          {(search || phoneFilter) && (
+          {(search || phoneFilter || ownRefresh) && (
             <div
               data-pattern-region="tools"
               className={cn(
                 'min-w-0 items-center gap-2',
-                search ? 'flex' : 'flex md:hidden',
+                search || ownRefresh ? 'flex' : 'flex md:hidden',
                 hasInlineRefresh(search, phoneFilter) && 'sm:w-82 sm:max-w-1/2',
               )}
             >
               {search && <SearchTools search={search} phoneFilter={Boolean(phoneFilter)} />}
               {phoneFilter && <div className="md:hidden">{phoneFilter}</div>}
+              {ownRefresh && (
+                <div className="ml-auto">
+                  {ownRefresh.loading ? <IconButtonSkeleton /> : <RefreshButton label={ownRefresh.label} />}
+                </div>
+              )}
             </div>
           )}
           {(tabs || jump) && (

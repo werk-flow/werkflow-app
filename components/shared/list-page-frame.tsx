@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import type { AreaNav } from '@/components/shared/area-nav';
@@ -21,6 +22,8 @@ type Primary = { label: string; docked?: boolean } &
     /** Pending while the click still waits, for example for its dialog's module. */
     | { kind: 'action'; onClick: () => void; pending?: boolean }
     | { kind: 'loading' }
+    /** Creates on a page of its own; it opens in a new tab as every link does. */
+    | { kind: 'link'; href: string }
   );
 
 function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean; icon: ReactElement }) {
@@ -46,6 +49,10 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
         onClick={primary.onClick}
       >
         {words}
+      </Button>
+    ) : primary.kind === 'link' ? (
+      <Button asChild size={size} className={className}>
+        <Link href={primary.href}>{words}</Link>
       </Button>
     ) : (
       <PageActionButton size={size} className={className}>
@@ -91,6 +98,7 @@ function PhoneSummaryEnd({
 export function ListPageFrame({
   icon,
   title,
+  eyebrow,
   nav,
   summary,
   phoneSummary,
@@ -101,6 +109,8 @@ export function ListPageFrame({
 }: {
   icon: ReactElement;
   title: string;
+  /** The area above the title, for a list outside the app shell. */
+  eyebrow?: string;
   /** The area's one `AreaNav`. The page passes it, so a list outside an area does not load it. */
   nav?: ReactElement<ComponentProps<typeof AreaNav>>;
   /** Null reserves the summary line while the route loads. Omit it on lists without a summary. */
@@ -128,6 +138,7 @@ export function ListPageFrame({
       <PageHeader
         pattern="list-page"
         title={title}
+        {...(eyebrow && { eyebrow })}
         nav={nav}
         subtitle={
           (summary !== undefined || phoneSummary !== undefined || phoneRefresh || menu) && (

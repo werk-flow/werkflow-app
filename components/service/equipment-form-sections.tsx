@@ -11,12 +11,8 @@ import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
-import type { EquipmentFormMode } from './equipment-form-state';
+import type { EquipmentDateKey, EquipmentFormMode } from './equipment-form-state';
 import type { EquipmentFormController } from './use-equipment-form';
-
-function toDateValue(value: Date | undefined): string {
-  return value ? toLocalDateString(value) : '';
-}
 
 type EquipmentFormFieldsProps = Pick<EquipmentFormController, 'form' | 'updateField'>;
 
@@ -181,24 +177,58 @@ export function EquipmentTechnicalFields({
   );
 }
 
-export function EquipmentWarrantyFields({ form, updateField }: EquipmentFormFieldsProps): ReactElement {
-  const fields = { form, updateField };
+/** One date of the dialog, stored as its calendar day. */
+function EquipmentDateField({
+  form,
+  updateField,
+  fieldErrors,
+  name,
+  id,
+  label,
+}: EquipmentFormFieldsProps &
+  Pick<EquipmentFormController, 'fieldErrors'> & {
+    name: EquipmentDateKey;
+    id: string;
+    label: string;
+  }): ReactElement {
   return (
-    <FormDisclosure label="Installation, Inbetriebnahme und Gewährleistung">
+    <Field density="form" label={label} htmlFor={id} error={fieldErrors[name]}>
+      <DatePicker
+        value={parseIsoLocalDate(form[name] ?? '')}
+        onChange={(value) => updateField(name, value ? toLocalDateString(value) : '')}
+      />
+    </Field>
+  );
+}
+
+export function EquipmentWarrantyFields({
+  form,
+  updateField,
+  fieldErrors,
+  refusedDates,
+}: EquipmentFormFieldsProps & Pick<EquipmentFormController, 'fieldErrors' | 'refusedDates'>): ReactElement {
+  const fields = { form, updateField };
+  const dates = { ...fields, fieldErrors };
+  return (
+    <FormDisclosure
+      key={refusedDates}
+      label="Installation, Inbetriebnahme und Gewährleistung"
+      defaultOpen={refusedDates > 0}
+    >
       <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">
         <FormPair>
-          <Field density="form" label="Installationsdatum" htmlFor="equipment-installation-date">
-            <DatePicker
-              value={parseIsoLocalDate(form.installationDate ?? '')}
-              onChange={(value) => updateField('installationDate', toDateValue(value))}
-            />
-          </Field>
-          <Field density="form" label="Inbetriebnahme" htmlFor="equipment-commissioning-date">
-            <DatePicker
-              value={parseIsoLocalDate(form.commissioningDate ?? '')}
-              onChange={(value) => updateField('commissioningDate', toDateValue(value))}
-            />
-          </Field>
+          <EquipmentDateField
+            {...dates}
+            name="installationDate"
+            id="equipment-installation-date"
+            label="Installationsdatum"
+          />
+          <EquipmentDateField
+            {...dates}
+            name="commissioningDate"
+            id="equipment-commissioning-date"
+            label="Inbetriebnahme"
+          />
         </FormPair>
         <FormPair>
           <EquipmentTextField
@@ -216,18 +246,13 @@ export function EquipmentWarrantyFields({ form, updateField }: EquipmentFormFiel
           />
         </FormPair>
         <FormPair>
-          <Field density="form" label="Beginn" htmlFor="equipment-warranty-start">
-            <DatePicker
-              value={parseIsoLocalDate(form.warrantyStartDate ?? '')}
-              onChange={(value) => updateField('warrantyStartDate', toDateValue(value))}
-            />
-          </Field>
-          <Field density="form" label="Ende" htmlFor="equipment-warranty-end">
-            <DatePicker
-              value={parseIsoLocalDate(form.warrantyEndDate ?? '')}
-              onChange={(value) => updateField('warrantyEndDate', toDateValue(value))}
-            />
-          </Field>
+          <EquipmentDateField
+            {...dates}
+            name="warrantyStartDate"
+            id="equipment-warranty-start"
+            label="Beginn"
+          />
+          <EquipmentDateField {...dates} name="warrantyEndDate" id="equipment-warranty-end" label="Ende" />
         </FormPair>
       </div>
     </FormDisclosure>

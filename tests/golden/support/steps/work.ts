@@ -31,7 +31,6 @@ import {
   employeeAssignmentSearch,
   escapeRegExp,
   expectGone,
-  listEntry,
   listPager,
   metadataField,
   pendingRow,
@@ -930,14 +929,7 @@ const WORK_LIST_COPY = {
 } as const;
 
 /** The sortable column headings of the list, in display order. */
-export const WORK_LIST_SORT_COLUMNS = [
-  'Nr',
-  'Titel / Beschreibung',
-  'Kunde',
-  'Status',
-  'Priorität',
-  'Datum',
-] as const;
+export const WORK_LIST_SORT_COLUMNS = ['Auftrag', 'Nr', 'Kunde', 'Status', 'Priorität', 'Datum'] as const;
 
 /** The list's „Aktuelle Aufträge und Projekte“ section. */
 export function workListSection(page: Page): Locator {
@@ -1018,10 +1010,16 @@ export function workListFilterSheet(page: Page): Locator {
 
 /** The actions menu button of the job or project with this number: its table row, or its card on a phone. */
 export function workListRowActionsButton(page: Page, number: string): Locator {
-  return listEntry(workListSection(page), { has: page.getByText(number, { exact: true }) }).getByRole(
-    'button',
-    { name: SHARED_COPY.action.openActions, exact: true },
-  );
+  const section = workListSection(page);
+  return confirmed(
+    section
+      .getByRole('row')
+      .or(section.locator('div:has(> [data-slot="list-row"])'))
+      .filter({ has: page.getByText(number, { exact: true }), visible: true }),
+  ).getByRole('button', {
+    name: SHARED_COPY.action.openActions,
+    exact: true,
+  });
 }
 
 /** The delete item of an open list row menu. */
