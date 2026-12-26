@@ -57,6 +57,7 @@ declare global {
       | 'wait-line'
       | 'personnel'
       | 'join-requests'
+      | 'onboarding'
       | 'member-role'
       | 'own-personnel'
       | 'aufgaben'
