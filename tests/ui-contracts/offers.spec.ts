@@ -3,6 +3,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { saveOfferContentSchema } from '@/lib/offers/action-schemas';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { expectRow } from './form-row';
 import { expectDockedActions } from './dialog-actions';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -66,6 +67,59 @@ test('a header save without title sends nothing, and a refused save keeps the in
 });
 
 for (const width of [375, 1280]) {
+  test(`at ${width} px the offer header pairs related fields and keeps the remaining tier after a lost save`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.addInitScript(() => {
+      window.uiContractSavedRelations = true;
+    });
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Angebotskopf bearbeiten' });
+    const layout = width === 375 ? 'stacked' : 'side by side';
+    await expect(dialog.getByRole('textbox', { name: 'Titel' })).toBeFocused();
+    await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
+    await expectRow(
+      [
+        dialog.getByRole('combobox', { name: 'Einsatzort' }),
+        dialog.getByRole('combobox', { name: 'Ansprechperson' }),
+      ],
+      layout,
+    );
+    await expectRow(
+      [
+        dialog.getByRole('group', { name: 'Gültig bis' }),
+        dialog.getByRole('combobox', { name: 'Verantwortlich' }),
+      ],
+      layout,
+    );
+    const add = dialog.getByRole('button', { name: 'Stufe hinzufügen' });
+    await add.click();
+    await add.click();
+    await dialog.getByRole('button', { name: 'Stufe 1 entfernen' }).click();
+    const share = dialog.getByRole('textbox', { name: 'Anzahlung in %' });
+    const rate = dialog.getByRole('textbox', { name: 'Skonto in %' });
+    await expectRow([share, rate], layout);
+    const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+    await save.click();
+    await expect(share).toBeFocused();
+    await share.fill('20');
+    await rate.fill('2,5');
+    await save.click();
+    await expectHeldWrite(page, 'update-offer');
+    await page.keyboard.press('Escape');
+    await expect(add).toBeDisabled();
+    expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+      skontoTiers: [{ prepaymentShareBasisPoints: 2000, skontoBasisPoints: 250 }],
+    });
+    await answerHeldWrite(page, 'answer_lost');
+    await expect(dialog.getByRole('alert')).toBeInViewport();
+    await expect(share).toHaveValue('20');
+    await expect(rate).toHaveValue('2,5');
+    await expect(save).toBeEnabled();
+  });
+
   test(`at ${width} px the offer keeps the customer and the submit action on a failed save`, async ({
     page,
   }) => {

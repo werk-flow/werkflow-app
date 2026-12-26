@@ -11,7 +11,10 @@ for (const fixture of ['edit-job', 'offers'] as const) {
   }) => {
     const dialog = await openSavedRelations(page, fixture);
     const site = dialog.getByRole('combobox', { name: 'Einsatzort', exact: true });
-    const contact = dialog.getByRole('combobox', { name: 'Ansprechpartner', exact: true });
+    const contact = dialog.getByRole('combobox', {
+      name: fixture === 'offers' ? 'Ansprechperson' : 'Ansprechpartner',
+      exact: true,
+    });
     await expect(site).toHaveText('Gespeicherter Einsatzort (deaktiviert)');
     await expect(contact).toHaveText('Gespeicherter Ansprechpartner (deaktiviert)');
 
@@ -367,7 +370,7 @@ test('loading saved relations hides ids and a failed read offers retry before cl
   await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Angebotskopf bearbeiten' });
   const site = dialog.getByRole('combobox', { name: 'Einsatzort', exact: true });
-  const contact = dialog.getByRole('combobox', { name: 'Ansprechpartner', exact: true });
+  const contact = dialog.getByRole('combobox', { name: 'Ansprechperson', exact: true });
   await expect(site).toHaveText('Wird geladen…');
   await expect(site).toBeDisabled();
   await expect(contact).toHaveText('Wird geladen…');
@@ -376,7 +379,10 @@ test('loading saved relations hides ids and a failed read offers retry before cl
   await expect(
     dialog.getByText('Einsatzorte und Ansprechpartner konnten nicht geladen werden'),
   ).toBeVisible();
-  await expect(site).toHaveCount(0);
+  for (const field of [site, contact]) {
+    await expect(field).toBeDisabled();
+    await expect(field).toHaveText('Nicht verfügbar');
+  }
   await page.evaluate(() => {
     window.uiContractHoldRelations = false;
     window.uiContractRelationsFailure = false;
