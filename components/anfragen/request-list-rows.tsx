@@ -123,7 +123,7 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
   );
 }
 
-function PhoneRow({ entry, overdue }: Pick<RowProps, 'entry' | 'overdue'>) {
+function RequestPhoneRow({ entry, overdue }: Pick<RowProps, 'entry' | 'overdue'>) {
   const { request, assigneeName, convertedLabel } = entry;
   const remember = useRecordNavigation();
   const href = `/anfragen/${request.id}`;
@@ -180,7 +180,7 @@ export function RequestRows({ entries, current, isOverdue, opener, preview }: Re
     <>
       <ListPageRows composed>
         {entries.map((entry) => (
-          <PhoneRow key={entry.request.id} entry={entry} overdue={isOverdue(entry)} />
+          <RequestPhoneRow key={entry.request.id} entry={entry} overdue={isOverdue(entry)} />
         ))}
       </ListPageRows>
       <RequestTable>
