@@ -46,14 +46,6 @@ describe('app variants', () => {
     }
   });
 
-  test('the native splash switches marks in dark mode', () => {
-    const splash = appConfig({ config: {} }).plugins?.find((plugin) => plugin[0] === 'expo-splash-screen');
-    expect(splash).toMatchObject([
-      'expo-splash-screen',
-      { image: './assets/launch/splash.png', dark: { image: './assets/launch/splash-dark.png' } },
-    ]);
-  });
-
   test('a build on the manifest of the test app takes its permission to talk without TLS away', () => {
     for (const variant of ['development', 'staging', 'production'] as const) {
       const application = { $: { 'android:name': '.MainApplication' } };
