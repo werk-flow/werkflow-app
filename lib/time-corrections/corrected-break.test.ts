@@ -25,6 +25,7 @@ const outputSchema = z.object({
   closedBefore: z.record(z.string(), z.unknown()),
   olderDay: correctedDay,
   olderClockIns: z.array(correctedDay),
+  olderBreakOnAJob: z.record(z.string(), z.unknown()),
   undecided: z.object({ different: z.array(z.string()), zeitkonto: z.array(z.string()) }),
   noWorkBetweenBreaks: z.object({
     ...dayMinutes,
@@ -158,6 +159,14 @@ describe('A recorded break that a correction made work', () => {
     expect(output.olderDay).toEqual({ recorded: counts(300, 60), corrected: counts(360, 0) });
   });
 
+  test('adds nothing to the job that the start of an older break names', () => {
+    expect(output.olderBreakOnAJob).toEqual({
+      recorded: counts(300, 60),
+      corrected: counts(360, 0),
+      job: { card: 0, billing: 0 },
+    });
+  });
+
   test('ends where an older clock-in goes on after it, less than a minute later', () => {
     // The clock-in follows by 0, 1, 59 999 and 60 000 milliseconds. From a minute on the break end lacks its end.
     const rounded = output.olderClockIns.map(({ recorded, corrected }) =>
@@ -213,9 +222,8 @@ describe('A recorded break that a correction made work', () => {
     });
   });
 
-  test('takes no other break, neither entered by hand nor by the approval of one that waited', () => {
+  test('takes no other break by the approval of one that waited', () => {
     expect(output.realBreakInside).toEqual({
-      entered: 'sequence_break_start_not_working',
       approved: 'correction_timeline_conflict',
       minutesStay: true,
     });

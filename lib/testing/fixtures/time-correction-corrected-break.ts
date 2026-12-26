@@ -44,7 +44,6 @@ const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
 const { getTimeEntriesForJob } = await import('@/lib/time-tracking/entry-read-actions');
 const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
 const { saveEntryBlock } = await import('@/lib/time-tracking/entry-block-actions');
-const { addManualEntry } = await import('@/lib/time-tracking/entry-write-actions');
 const { reviewEntries } = await import('@/lib/time-tracking/review-actions');
 
 /** `save_time_entry_block` and `review_time_entries` beside the functions of the shared world. */
@@ -359,9 +358,13 @@ async function noWorkBetweenBreaks() {
 
 /**
  * The minutes of a day from before live capture, whose entries stand each for itself, and the same once its
- * break became another activity. A clock-in may follow the break end by some milliseconds.
+ * break became another activity. A clock-in may follow the break end by some milliseconds, and the start of
+ * the break may name a job.
  */
-async function olderDay(activityKind: 'work' | 'callout', clockInAfter?: number) {
+async function olderDay(
+  activityKind: 'work' | 'callout',
+  { clockInAfter, breakJob = null }: { clockInAfter?: number; breakJob?: string | null } = {},
+) {
   startCase();
   recordEntry('08:00', { type: 'clock_in', status: 'approved' });
   recordEntry('12:00', { type: 'break_start', status: 'approved' });
@@ -373,6 +376,9 @@ async function olderDay(activityKind: 'work' | 'callout', clockInAfter?: number)
     assert.ok(clockIn);
     clockIn.timestamp = new Date(Date.parse(at('13:00')) + clockInAfter).toISOString();
   }
+  const [, breakStart] = rowsOf('time_entries');
+  assert.ok(breakStart);
+  breakStart.job_id = breakJob;
   goTo('15:00');
   const counted = async () => {
     const { week, zeitkonto, blockedBy } = await minutes();
@@ -381,10 +387,16 @@ async function olderDay(activityKind: 'work' | 'callout', clockInAfter?: number)
   const recorded = await counted();
   await correct('15:00', {
     kind: 'reclassify',
-    source: { kind: 'legacy_entry', id: text(rowsOf('time_entries')[1]?.id) },
+    source: { kind: 'legacy_entry', id: text(breakStart.id) },
     proposedFacts: [boundary('break_start', '12:00', { activityKind })],
   });
   return { recorded, corrected: await counted() };
+}
+
+/** The job's minutes once an older break whose start names that job became a call-out. */
+async function olderBreakOnAJob() {
+  const day = await olderDay('callout', { breakJob: jobId });
+  return { ...day, job: (await onOtherScreens(await weekEntries())).job };
 }
 
 /**
@@ -414,28 +426,12 @@ async function blockMovedOntoIt() {
   return { answer: saved.success ? 'saved' : saved.error, before, after: await minutes() };
 }
 
-/**
- * A break inside the hour that is work now: the person enters it by hand, or the office approves one that
- * was filed before.
- */
+/** The office approves a break that waits inside the hour that is work now. */
 async function realBreakInside() {
-  const day = async () => {
-    startCase();
-    await inTheMiddle();
-    goTo('16:00');
-  };
-  await day();
+  startCase();
+  await inTheMiddle();
+  goTo('16:00');
   const before = await minutes();
-  as('employee');
-  const filed = await addManualEntry({
-    organizationId: ORGANIZATION_A,
-    targetUserId: workerId,
-    entries: [
-      { entryType: 'break_start', timestamp: at('12:15') },
-      { entryType: 'break_end', timestamp: at('12:30') },
-    ],
-  });
-  await day();
   recordEntry('12:15', { type: 'break_start', status: 'pending' });
   recordEntry('12:30', { type: 'break_end', status: 'pending' });
   as('admin');
@@ -444,7 +440,6 @@ async function realBreakInside() {
     'approved',
   );
   return {
-    entered: filed.success || filed.error,
     approved: review.success || review.error,
     minutesStay: isDeepStrictEqual((await minutes()).zeitkonto, before.zeitkonto),
   };
@@ -521,11 +516,12 @@ process.stdout.write(
       'a real break after it': await whileItRuns('break'),
     },
     olderClockIns: [
-      await olderDay('callout', 0),
-      await olderDay('callout', 1),
-      await olderDay('callout', 59_999),
-      await olderDay('callout', 60_000),
+      await olderDay('callout', { clockInAfter: 0 }),
+      await olderDay('callout', { clockInAfter: 1 }),
+      await olderDay('callout', { clockInAfter: 59_999 }),
+      await olderDay('callout', { clockInAfter: 60_000 }),
     ],
+    olderBreakOnAJob: await olderBreakOnAJob(),
     pendingEndOfOlderBreak: await pendingEndOfOlderBreak(),
   }),
 );

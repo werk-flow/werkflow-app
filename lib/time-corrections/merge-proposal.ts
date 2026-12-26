@@ -105,18 +105,15 @@ export function splitSource(
 
 /**
  * The activity that a correction makes of a break from before live capture. A real break there may
- * carry the kind „work“, so only a stored activity tells that it is a break no more.
+ * carry the kind „work“, so only a stored activity tells that it is a break no more. It may also name a
+ * job, which the time does not count on, as a live break names none.
  */
 function activityOfOlderBreak(
-  { entryType, jobId }: TimeCorrectionFact,
+  { entryType }: TimeCorrectionFact,
   kind: TimeCorrectionFact['activityKind'],
-): Pick<TimeCorrectionFact, 'activity'> {
+): Partial<TimeCorrectionFact> {
   if (entryType !== 'break_start' || (kind !== 'work' && kind !== 'callout')) return {};
-  return {
-    activity: jobId
-      ? { kind, allocationKind: 'job', jobId }
-      : { kind, allocationKind: 'unallocated', jobId: null },
-  };
+  return { jobId: null, activity: { kind, allocationKind: 'unallocated', jobId: null } };
 }
 
 export function mergeCorrectionProposal(
