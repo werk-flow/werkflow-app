@@ -468,7 +468,7 @@ function validateManualPair(
 }
 
 function validateManualBreakPair(
-  existingEntries: TimeEntry[],
+  dayEntries: TimeEntry[],
   breakStartTimestamp: Date,
   breakEndTimestamp: Date,
 ): ValidationResult {
@@ -476,27 +476,26 @@ function validateManualBreakPair(
     return { valid: false, failure: { error: 'break_start_not_before_end' } };
   }
 
-  const breakStartOverlap = validateSingleEntryNoOverlap(existingEntries, breakStartTimestamp);
+  const breakStartOverlap = validateSingleEntryNoOverlap(dayEntries, breakStartTimestamp);
   if (!breakStartOverlap.valid) {
     return breakStartOverlap;
   }
 
   // A new break may end at the clock-out of the block it interrupts.
-  const block = splitIntoBlocks(countingInOrder(existingEntries)).find(
+  const block = splitIntoBlocks(dayEntries).find(
     ({ start, end }) =>
       end &&
       Date.parse(start) < breakStartTimestamp.getTime() &&
       breakStartTimestamp.getTime() < Date.parse(end),
   );
   const breakEndOverlap = validateSingleEntryNoOverlap(
-    existingEntries.filter((entry) => entry.entryType !== 'clock_out' || entry !== block?.endEntry),
+    dayEntries.filter((entry) => entry.entryType !== 'clock_out' || entry !== block?.endEntry),
     breakEndTimestamp,
   );
   if (!breakEndOverlap.valid) {
     return breakEndOverlap;
   }
 
-  const dayEntries = getActiveDayEntries(existingEntries, formatBerlinLocalDate(breakStartTimestamp));
   const simulatedEntries = [
     ...dayEntries,
     buildSimulatedManualEntry({ entryType: 'break_start', timestamp: breakStartTimestamp.toISOString() }, 0),
@@ -544,6 +543,22 @@ export function validateManualEntries(
     }
   }
 
+  if (newEntries.length === 2) {
+    const breakStart = newEntries.find((e) => e.entryType === 'break_start');
+    const breakEnd = newEntries.find((e) => e.entryType === 'break_end');
+
+    if (breakStart && breakEnd) {
+      const day = entryBusinessDate(breakStart);
+      if (entryBusinessDate(breakEnd) !== day)
+        return { valid: false, failure: { error: 'manual_entries_span_days' } };
+      return validateManualBreakPair(
+        getActiveDayEntries(existingEntries, day),
+        new Date(breakStart.timestamp),
+        new Date(breakEnd.timestamp),
+      );
+    }
+  }
+
   const firstEntryDate = new Date(firstEntry.timestamp);
   const allOnSameDay = newEntries.every((entry) => isSameLocalDay(new Date(entry.timestamp), firstEntryDate));
 
@@ -559,19 +574,8 @@ export function validateManualEntries(
   if (newEntries.length === 2) {
     const clockIn = newEntries.find((e) => e.entryType === 'clock_in');
     const clockOut = newEntries.find((e) => e.entryType === 'clock_out');
-    const breakStart = newEntries.find((e) => e.entryType === 'break_start');
-    const breakEnd = newEntries.find((e) => e.entryType === 'break_end');
-
     if (clockIn && clockOut) {
       return validateManualPair(dayEntries, new Date(clockIn.timestamp), new Date(clockOut.timestamp));
-    }
-
-    if (breakStart && breakEnd) {
-      return validateManualBreakPair(
-        dayEntries,
-        new Date(breakStart.timestamp),
-        new Date(breakEnd.timestamp),
-      );
     }
   }
 
@@ -623,9 +627,9 @@ export function validateTimestampUpdate(
     return { valid: false, failure: { error: 'edited_entry_missing' } };
   }
 
-  const relevantEntries = existingEntries.filter(
-    (entry) => entry.id !== entryId && isSameLocalDay(new Date(entry.timestamp), newTimestamp),
-  );
+  const moved = { ...entryBeingUpdated, timestamp: newTimestamp.toISOString() };
+  const day = entryBusinessDate(moved);
+  const relevantEntries = getActiveDayEntries(existingEntries, day).filter((entry) => entry.id !== entryId);
 
   // Check minute-level overlap with other entries (excluding the current session)
   const overlapResult = validateSingleEntryNoOverlap(
@@ -643,19 +647,8 @@ export function validateTimestampUpdate(
     return { valid: false, failure: { error: 'edited_timestamp_in_future' } };
   }
 
-  const simulatedEntries = existingEntries.map((entry) =>
-    entry.id === entryId
-      ? {
-          ...entry,
-          timestamp: newTimestamp.toISOString(),
-        }
-      : entry,
-  );
-
-  const affectedDates = new Set([
-    entryBusinessDate(entryBeingUpdated),
-    entryBusinessDate({ ...entryBeingUpdated, timestamp: newTimestamp.toISOString() }),
-  ]);
+  const simulatedEntries = existingEntries.map((entry) => (entry.id === entryId ? moved : entry));
+  const affectedDates = new Set([entryBusinessDate(entryBeingUpdated), day]);
 
   for (const date of affectedDates) {
     const sequenceResult = validateDayEntrySequence(

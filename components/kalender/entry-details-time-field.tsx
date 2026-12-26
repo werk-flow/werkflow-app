@@ -2,11 +2,14 @@
 
 import { useState } from 'react';
 import {
-  formatBerlinLocalDate,
+  addLocalDays,
   formatBerlinLocalDateTime,
   resolveCorrectedWallTime,
+  resolveWallTimeAtOffsetOf,
 } from '@werkflow/domain/berlin';
-
+import { entryBusinessDate } from '@werkflow/domain/time-entries';
+import type { TimeEntryType } from '@/lib/time-tracking/types';
+import { closesDayBefore } from '@/lib/time-tracking/work-sessions';
 import { StatusPill } from '@/components/ui/badge';
 import { Field } from '@/components/ui/field';
 import { TimeInput } from '@/components/ui/time-input';
@@ -14,6 +17,7 @@ import type { EntryStatus } from './entry-details-labels';
 
 type EntryDetailsTimeFieldProps = {
   value: Date;
+  entryType: TimeEntryType;
   /** The recorded instant: it decides which of the two repeated autumn hours a changed time means. */
   recordedAt: string;
   onChange: (date: Date) => void;
@@ -27,6 +31,7 @@ type EntryDetailsTimeFieldProps = {
  */
 export function EntryDetailsTimeField({
   value,
+  entryType,
   recordedAt,
   onChange,
   label,
@@ -38,7 +43,11 @@ export function EntryDetailsTimeField({
 
   const handleTimeChange = (newTime: string) => {
     setTypedTime(newTime);
-    const changed = resolveCorrectedWallTime(`${formatBerlinLocalDate(value)}T${newTime}`, recordedAt);
+    if (newTime === formatBerlinLocalDateTime(value).slice(11)) return;
+    const day = entryBusinessDate({ entryType, timestamp: value.toISOString() });
+    let changed = resolveCorrectedWallTime(`${day}T${newTime}`, recordedAt);
+    if (changed && closesDayBefore({ entryType, timestamp: changed.toISOString() }))
+      changed = resolveWallTimeAtOffsetOf(`${addLocalDays(day, 1)}T${newTime}`, recordedAt);
     if (changed) onChange(changed);
   };
 

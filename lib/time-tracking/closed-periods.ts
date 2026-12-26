@@ -4,7 +4,8 @@ import type { ActionFailure } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import { isDateInClosedPeriod } from './closed-period-dates';
+import type { WrittenEntry } from './entry-edit-checks';
+import { entryBusinessDate, isDateInClosedPeriod } from './closed-period-dates';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 
 /**
@@ -59,17 +60,19 @@ export function timeEntryBatchFailure(
 }
 
 /**
- * True when one of the timestamps falls on a Europe/Berlin date inside a
- * closed period of the organization. A direct entry write must refuse then:
- * the close froze the month, and only a reasoned reopen may change it. A
- * failed read throws, so the caller never treats an unknown period as open.
+ * True when a closed period holds any of these facts. Typed entries count
+ * on their business day, bare timestamps on their Berlin date. A failed
+ * read throws, so the caller never treats an unknown period as open.
  */
 export async function touchesClosedTimePeriod(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   organizationId: string,
-  timestamps: readonly string[],
+  entries: readonly (string | WrittenEntry)[],
 ): Promise<boolean> {
-  const dates = [...new Set(timestamps.map((timestamp) => formatBerlinLocalDate(timestamp)))].sort();
+  const days = entries.map((entry) =>
+    typeof entry === 'string' ? formatBerlinLocalDate(entry) : entryBusinessDate(entry),
+  );
+  const dates = [...new Set(days)].sort();
   const earliest = dates[0];
   const latest = dates.at(-1);
   if (!earliest || !latest) return false;

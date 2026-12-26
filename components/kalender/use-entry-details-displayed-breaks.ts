@@ -58,7 +58,9 @@ function endWithoutClockOut(
   const lastBreak = editedBreaks.find((workBreak) => workBreak.breakEndEntry?.id === end.id);
   if (lastBreak?.breakEnd) return lastBreak.breakEnd;
   const recordedEnd = new Date(end.timestamp);
-  return editedBlockDate ? applyDatePart(recordedEnd, editedBlockDate) : recordedEnd;
+  return editedBlockDate
+    ? applyDatePart(recordedEnd, editedBlockDate, end.timestamp, end.entryType)
+    : recordedEnd;
 }
 
 /**
