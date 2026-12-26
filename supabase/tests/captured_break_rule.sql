@@ -4,13 +4,8 @@ set local search_path = public, extensions, pg_temp;
 set local role postgres;
 
 -- werk-flow/werkflow-planning#1336: a break start captured without signal follows the break rule in
--- force when it was captured, a tap with signal the rule in force now. Each worker works since four
--- hours. The rule was manual, and automatic from an hour ago on.
--- 1. A break captured under the manual rule is recorded at its captured time.
--- 2. One captured under the automatic rule is refused, also once the rule is manual again.
--- 3. A tap with signal follows the rule in force now.
--- 4. The manual rule of its time never carries a break past the 24 hours a captured time may wait.
--- 5. Without a recorded version the stored rule counts.
+-- force when it was captured, a tap with signal the rule in force now. Before the first recorded
+-- version the stored rule counts. Each worker works since four hours.
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -87,8 +82,6 @@ begin
     select (started_at = now() - interval '2 hours')::text from public.time_segments
     where session_id = pg_temp.session_of(11) and kind = 'break'
   ), 'true');
-  perform pg_temp.expect('a break captured under the automatic rule',
-    pg_temp.break_start(12, '30 minutes'), c_refused);
   perform pg_temp.expect('a tap with signal under the automatic rule', pg_temp.break_start(12), c_refused);
   perform pg_temp.expect('a break captured 25 hours ago under the manual rule',
     pg_temp.break_start(12, '25 hours'), 'time_transition_correction_required');
@@ -96,10 +89,15 @@ begin
   perform pg_temp.rule('manual', '[["manual", "90 days"], ["automatic", "1 hour"], ["manual", "10 minutes"]]');
   perform pg_temp.expect('a break captured under the automatic rule, sent under a manual one',
     pg_temp.break_start(12, '30 minutes'), c_refused);
+  perform pg_temp.expect('a break captured at the moment the automatic rule began, sent under a manual one',
+    pg_temp.break_start(12, '1 hour'), c_refused);
   perform pg_temp.expect('a tap with signal under the manual rule', pg_temp.break_start(13), 'active');
 
   perform pg_temp.rule('automatic', '[]');
   perform pg_temp.expect('a captured break without a recorded version', pg_temp.break_start(14, '2 hours'), c_refused);
+  perform pg_temp.rule('automatic', '[["manual", "1 hour"], ["automatic", "10 minutes"]]');
+  perform pg_temp.expect('a break captured before the first recorded version',
+    pg_temp.break_start(14, '2 hours'), c_refused);
 
   if (select count(*) from public.time_segments where session_id in (pg_temp.session_of(12), pg_temp.session_of(14))) <> 2
   then raise exception 'a refused break start wrote time'; end if;
