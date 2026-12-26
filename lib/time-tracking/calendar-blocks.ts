@@ -1,7 +1,7 @@
 import type { InteractiveCalendarSession, TimeEntry, TimeSegmentKind, WorkSessionBreak } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { isMomentary } from './activity-intervals';
-import { getEffectiveTimeEntries, goesOnAsBreak } from '@werkflow/domain/time-entries';
+import { entryBusinessDate, getEffectiveTimeEntries, goesOnAsBreak } from '@werkflow/domain/time-entries';
 import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   getAutomaticBreakRanges,
@@ -9,6 +9,7 @@ import {
   resolveBreakPolicyAtTimestamp,
   type OrganizationTimeTrackingSettings,
 } from './settings';
+import { closesDayBefore } from './work-sessions';
 
 export type CalendarBlockSegment = {
   id: string;
@@ -337,7 +338,8 @@ function blockSegments(
  * The activity a block is named by, for the segments its view shows: a break when neither they nor the
  * recorded ones hold anything else, otherwise the first work that starts in the block. Under the
  * automatic rule a recorded break can be all there is of the shown work, which is plain work then, and
- * the rule's break can cover a whole short block of work.
+ * the rule's break can cover a whole short block of work. A block whose person is on a break right now
+ * is named „Pause“, under both break rules.
  */
 export function shownActivityKind(
   block: CalendarWorkBlock,
@@ -424,9 +426,23 @@ function isFollowedByClockIn(entries: readonly TimeEntry[], index: number): bool
   );
 }
 
+/** Whether the next entry is a clock-out that counts for the entry's day. */
+function isFollowedByClockOutOfItsDay(entries: readonly TimeEntry[], index: number): boolean {
+  const [entry, next] = [entries[index], entries[index + 1]];
+  return (
+    entry !== undefined &&
+    next?.entryType === 'clock_out' &&
+    entryBusinessDate(next) === entryBusinessDate(entry)
+  );
+}
+
 /** Whether a break goes on after the entry: at a break start, or at a break end that itself carries a break. */
 function leavesBreakRunning(entry: TimeEntry): boolean {
   return entry.entryType === 'break_start' || (entry.entryType === 'break_end' && goesOnAsBreak(entry));
+}
+
+function runningBlock(state: OpenBlockState): CalendarWorkBlock {
+  return cloneBlock(addOpenSegment(state), null, state.segmentType === 'break');
 }
 
 /**
@@ -447,12 +463,12 @@ export function splitIntoBlocks(effectiveEntries: readonly TimeEntry[]): Calenda
   for (let index = 0; index < effectiveEntries.length; index += 1) {
     const entry = effectiveEntries[index];
     if (!entry) continue;
-    if (current && !isSameLocalDay(new Date(current.segmentStart.timestamp), new Date(entry.timestamp))) {
+    if (current && entryBusinessDate(current.segmentStart) !== entryBusinessDate(entry)) {
       closeCurrentAtBoundary(dayEndClockOut(current.segmentStart));
     }
 
-    // The block keeps one break up to the entry that ends it.
-    if (current?.segmentType === 'break' && leavesBreakRunning(entry)) {
+    // The block keeps one break up to the entry that ends it; the midnight that closes the day ends it too.
+    if (current?.segmentType === 'break' && leavesBreakRunning(entry) && !closesDayBefore(entry)) {
       current = withSourceEntry(current, entry);
       continue;
     }
@@ -482,8 +498,15 @@ export function splitIntoBlocks(effectiveEntries: readonly TimeEntry[]): Calenda
 
         current = addClosedSegment(current, entry);
 
-        // Work without an end shows no time, so the block ends with its break before any clock-in of the day.
-        if (isFollowedByClockIn(effectiveEntries, index)) {
+        // A clock-out at the same midnight closes the block, whatever job the break end carries.
+        if (closesDayBefore(entry) && isFollowedByClockOutOfItsDay(effectiveEntries, index)) {
+          current = { ...current, segmentStart: entry };
+          break;
+        }
+
+        // Work without an end shows no time, so the block ends with its break before any clock-in of the
+        // day, and at the midnight that closes the day.
+        if (isFollowedByClockIn(effectiveEntries, index) || closesDayBefore(entry)) {
           blocks.push(cloneBlock(current, entry, false));
           current = null;
           break;
@@ -511,7 +534,7 @@ export function splitIntoBlocks(effectiveEntries: readonly TimeEntry[]): Calenda
     }
   }
 
-  if (current) blocks.push(cloneBlock(addOpenSegment(current), null, current.segmentType === 'break'));
+  if (current) blocks.push(runningBlock(current));
   return blocks;
 }
 

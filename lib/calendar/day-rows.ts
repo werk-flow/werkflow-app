@@ -3,6 +3,7 @@ import { groupBoardRows, rowOwnsJob, type BoardPeople } from './board-model';
 import {
   DAY_MIN_ITEM_WIDTH,
   DEFAULT_VISIT_MINUTES,
+  instantAtMinutes,
   jobStartMinutes,
   minutesIntoDay,
   packTimeLanes,
@@ -17,7 +18,7 @@ import {
 } from '@/lib/time-tracking/calendar-blocks';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { toLocalDateString } from '@/lib/utils';
+import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 
 /**
  * The day view's rows (P1-24a), keyed like the board: one row per employee
@@ -153,9 +154,11 @@ export function deriveDayRows(input: DayRowsInput): DayRow[] {
       job.plannedDate <= dateIso &&
       dateIso < (job.endDateExclusive ?? `${job.plannedDate}~`),
   );
-  const dayEntries = input.entries.filter(
-    (entry) => toLocalDateString(new Date(entry.timestamp)) === dateIso,
-  );
+  const shownDay = {
+    fromMs: input.dayStart.getTime(),
+    toMs: instantAtMinutes(input.dayStart, 24 * 60) - 1,
+  };
+  const dayEntries = input.entries.filter((entry) => isInEntryWindow(entry, shownDay));
   const rows = [...boardPeople, ...memberPeople].map((person) =>
     buildDayRow(
       input,
