@@ -1,26 +1,27 @@
 -- A planned exit date took the approval of Arbeitsnachweise from its person at
--- once: app_private.work_artifact_actor_can_approve counted only personnel
--- records without an exit date, for the actor and for a default holder whose
--- substitute asks. The app and app_private.p1_23_time_approval_source count a
--- person until their exit date.
+-- once, and from the substitute of a default holder. The app and
+-- app_private.p1_23_time_approval_source count a person until their exit date.
 --
--- The function now asks as they do: an exit date after today's business date in
--- Berlin still counts, the exit date itself does not. The substitute of a
--- named holder loses the approval with that holder's exit, as in the app. The
--- function asks the actor's and the delegator's effective access itself, so a
--- suspended person with a planned exit is not accepted either.
+-- An exit date after today's business date in Berlin now still counts, the exit
+-- date itself does not. The substitute of a named holder loses the approval with
+-- that holder's exit, as in the app. The function asks the effective access of
+-- the actor and of the delegator itself. One clock_timestamp() gives the day and
+-- the moment of that access: a suspension that falls due while the caller waits
+-- for a lock counts.
 --
 -- Expand-only: signature, owner and grants stay. The previous release hides the
 -- review from a person with a planned exit, as before.
--- supabase/tests/work_artifact_approver_exit.sql holds the rule.
 
 create or replace function app_private.work_artifact_actor_can_approve(
   p_organization_id uuid,
   p_actor_id uuid
 )
 returns boolean language sql stable security definer set search_path = '' as $$
-  with business_day as (
-    select (clock_timestamp() at time zone 'Europe/Berlin')::date as today
+  with call_moment as (
+    select clock_timestamp() as called_at
+  ), business_day as (
+    select call_moment.called_at, (call_moment.called_at at time zone 'Europe/Berlin')::date as today
+    from call_moment
   ), latest_configuration as (
     select configuration.id, configuration.mode
     from public.organization_responsibility_configurations configuration
@@ -38,7 +39,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
     cross join business_day
     where member.organization_id = p_organization_id
       and (employee.exit_date is null or employee.exit_date > business_day.today)
-      and app_private.p1_24_has_effective_access(member.organization_id, member.user_id)
+      and app_private.p1_24_has_effective_access(member.organization_id, member.user_id, business_day.called_at)
   ), holder as not materialized (
     select active_member.user_id, active_member.employee_record_id
     from active_member left join latest_configuration configuration on true

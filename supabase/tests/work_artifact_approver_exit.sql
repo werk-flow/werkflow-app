@@ -1,11 +1,7 @@
--- A planned exit takes the approval of Arbeitsnachweise from nobody before the
--- exit date (20271222120064_keep_an_approver_until_the_exit_date.sql,
--- werk-flow/werkflow-planning#1115). The holder by role, the named holder and
--- the substitute of each hold it until the day before the exit date and not on
--- it or after it; a person who came back holds it again. A planned exit gives
--- it to nobody: another organization's Admin, a member without it, a Büro
--- member beside a named holder and a suspended person stay refused. One
--- rolled-back transaction.
+-- Who may approve an Arbeitsnachweis around an exit date
+-- (werk-flow/werkflow-planning#1115). The rule is in
+-- 20271222120064_keep_an_approver_until_the_exit_date.sql. One rolled-back
+-- transaction.
 begin;
 
 insert into auth.users (
@@ -124,10 +120,27 @@ begin
   perform pg_temp.set_exit(v_office, 30);
   perform pg_temp.expect_approval('Büro member beside a named holder', v_office, false);
 
-  -- A suspended person with a planned exit, and their substitute.
+  -- A person with a planned exit whose suspension fell due after this
+  -- transaction began, and their substitute.
   perform pg_temp.set_exit(v_named, 30);
-  insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
-  values (v_org, pg_temp.record_of(v_named), 'suspended', now());
+  insert into public.personnel_access_lifecycles (
+    organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
+  ) values (v_org, pg_temp.record_of(v_named), 'active', now() - interval '1 day', 'suspended',
+    now() + (clock_timestamp() - now()) / 2);
+  if not exists (
+    select 1 from public.personnel_access_lifecycles
+    where employee_record_id = pg_temp.record_of(v_named)
+      and scheduled_for > now() and scheduled_for <= clock_timestamp()
+  ) then
+    raise exception 'the fixture''s scheduled suspension is not due between the transaction start and now';
+  end if;
+  perform pg_temp.expect_approval('named holder whose suspension fell due', v_named, false);
+  perform pg_temp.expect_approval('substitute of a named holder whose suspension fell due', v_named_substitute, false);
+
+  -- The same two, suspended before.
+  update public.personnel_access_lifecycles
+  set state = 'suspended', scheduled_state = null, scheduled_for = null
+  where employee_record_id = pg_temp.record_of(v_named);
   perform pg_temp.expect_approval('suspended named holder', v_named, false);
   perform pg_temp.expect_approval('substitute of a suspended named holder', v_named_substitute, false);
 end;
