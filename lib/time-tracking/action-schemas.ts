@@ -38,15 +38,6 @@ export const reviewEntriesInputSchema = z.object({
   decision: z.enum(['approved', 'rejected']),
 });
 
-/** A time is no field here: only the block save moves one, and it checks the time that counts. */
-export const updateEntryInputSchema = z.object({
-  entryId: uuidSchema,
-  fields: z.strictObject({
-    entryType: entryTypeSchema.optional(),
-    jobId: uuidSchema.nullable().optional(),
-  }),
-});
-
 /** Entries, changes or new breaks of one recorded block; a block with more is not a UI path. */
 const BLOCK_LIMIT = 200;
 
@@ -72,12 +63,12 @@ export const saveEntryBlockInputSchema = z.object({
   removedIds: z.array(uuidSchema).max(BLOCK_LIMIT),
 });
 
-export const deleteEntryInputSchema = z.object({
-  entryId: uuidSchema,
-  pairedEntryId: uuidSchema.optional(),
+/** The recorded block to delete, as the person saw it. */
+export const deleteEntryBlockInputSchema = saveEntryBlockInputSchema.pick({
+  organizationId: true,
+  userId: true,
+  entries: true,
 });
-
-export const entryIdListSchema = z.array(uuidSchema).max(ID_LIST_LIMIT);
 
 export const getTimeEntriesInputSchema = z.object({
   organizationId: uuidSchema,

@@ -110,6 +110,9 @@ function toPendingSession(
     lastName: profile?.last_name || null,
     clockIn: group.clockIn ? toTimeEntry(group.clockIn) : null,
     clockOut: group.clockOut ? toTimeEntry(group.clockOut) : null,
+    breaks: group.entries
+      .filter((entry) => entry !== group.clockIn && entry !== group.clockOut)
+      .map(toTimeEntry),
     entryIds: group.entries.map((entry) => entry.id),
     date: group.date,
     createdAt: group.createdAt,

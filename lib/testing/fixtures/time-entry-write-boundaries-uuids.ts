@@ -263,13 +263,32 @@ mock.module('@/lib/responsibilities/server', () => ({
   ...responsibilities,
   authorizeResponsibilityForTargets: () => ({ success: true }),
 }));
-const { addManualEntry, deleteEntry, deleteEntriesBatch, updateEntry, withdrawPendingSubmission } =
-  await import('@/lib/time-tracking/entry-write-actions');
+const { addManualEntry, withdrawPendingSubmission } = await import('@/lib/time-tracking/entry-write-actions');
+const { deleteEntry, saveEntryBlock } = await import('@/lib/time-tracking/entry-block-actions');
 const { reviewEntries, reviewChangeRequest } = await import('@/lib/time-tracking/review-actions');
 const { getCurrentClockState } = await import('@/lib/time-tracking/clock-state-actions');
 const { getTimeEntries, getTimeEntriesForJob, getTimeEntryAuditEvents } = await import(
   '@/lib/time-tracking/entry-read-actions'
 );
+
+/** A block of the person as the calendar shows it: its entries, each with its stored version. */
+const blockOf = (userId: string, ids: readonly string[], organizationId = ownOrganization) => ({
+  organizationId,
+  userId,
+  entries: ids.map((id) => ({
+    id,
+    version: String((tables.time_entries ?? []).find((row) => row.id === id)?.updated_at ?? today),
+  })),
+});
+const deleteBlock = (...of: Parameters<typeof blockOf>) => deleteEntry(blockOf(...of));
+/** Changes the job of the person's one entry. */
+const changeJob = (userId: string, id: string, jobId: string | null, organizationId = ownOrganization) =>
+  saveEntryBlock({
+    ...blockOf(userId, [id], organizationId),
+    changes: [{ id, jobId }],
+    addedBreaks: [],
+    removedIds: [],
+  });
 
 // A read names the organization or the job: another organization's entries
 // and another organization's job are refused before any entry is read.
@@ -314,53 +333,63 @@ assert.deepEqual(
   'The actor filter would also include the colleague. Only the legacy self-edit belongs here.',
 );
 
-// A paired id from another organization or another person deletes nothing,
-// not even the authorized entry.
+// An id from another organization or another person deletes nothing, not
+// even the authorized block, whether it stands for an entry, the person or the
+// organization.
 const before = entryIds();
-assert.deepEqual(await deleteEntry(ownIn, foreignIn), { success: false, error: 'entry_not_found' });
-assert.deepEqual(await deleteEntry(ownIn, colleagueIn), { success: false, error: 'entry_not_found' });
-assert.deepEqual(await deleteEntry(foreignIn), { success: false, error: 'not_a_member' });
-assert.deepEqual(await deleteEntriesBatch([ownIn, foreignIn]), {
+for (const id of [foreignIn, colleagueIn])
+  assert.deepEqual(await deleteBlock(employeeUser, [ownIn, ownOut, id]), {
+    success: false,
+    error: 'entry_not_found',
+  });
+assert.deepEqual(await deleteBlock(strangerUser, [foreignIn]), { success: false, error: 'target_not_found' });
+assert.deepEqual(await deleteBlock(strangerUser, [foreignIn], foreignOrganization), {
   success: false,
-  error: 'not_authorized',
+  error: 'not_a_member',
 });
 assert.deepEqual(entryIds(), before);
 
 // Nor does an edit reach an entry of another organization.
-assert.deepEqual(await updateEntry(foreignIn, { jobId: null }), { success: false, error: 'not_a_member' });
+assert.deepEqual(await changeJob(strangerUser, foreignIn, null, foreignOrganization), {
+  success: false,
+  error: 'not_a_member',
+});
 
 // A job of another organization is never written to an entry.
-assert.deepEqual(await updateEntry(colleagueIn, { jobId: foreignJob }), {
+assert.deepEqual(await changeJob(colleagueUser, colleagueIn, foreignJob), {
   success: false,
   error: 'job_not_found',
 });
 assert.equal(jobOf(colleagueIn), null);
 rpcCalls.length = 0;
-assert.equal((await updateEntry(colleagueIn, { jobId: ownJob })).success, true);
+assert.equal((await changeJob(colleagueUser, colleagueIn, ownJob)).success, true);
 assert.equal(jobOf(colleagueIn), ownJob);
 // The edit names only the changed field, with server-resolved values.
 assert.deepEqual(rpcCalls, [
   {
-    name: 'update_time_entry',
+    name: 'save_time_entry_block',
     args: {
       p_actor_id: callerUser,
       p_organization_id: ownOrganization,
-      p_entry_id: colleagueIn,
-      p_changes: { job_id: ownJob },
+      p_user_id: colleagueUser,
+      p_timeline_revision: 0,
+      p_versions: [{ id: colleagueIn, updated_at: yesterday(8) }],
+      p_changes: [{ id: colleagueIn, job_id: ownJob }],
+      p_added: [],
+      p_removed_ids: [],
     },
   },
 ]);
 
-// An approved correction replaced the entry: no direct change or deletion of it is accepted, alone or
-// in a batch, and nothing is written.
+// An approved correction replaced the entry: no direct change or deletion of its block is accepted, and
+// nothing is written.
 tables.time_correction_applied_sources = [
   { organization_id: ownOrganization, source_kind: 'legacy_entry', source_id: colleagueIn },
 ];
 const beforeCorrected = structuredClone(tables.time_entries);
 const stale = { success: false, error: 'stale_version' };
-assert.deepEqual(await updateEntry(colleagueIn, { jobId: null }), stale);
-assert.deepEqual(await deleteEntry(colleagueIn), stale);
-assert.deepEqual(await deleteEntriesBatch([ownIn, colleagueIn]), stale);
+assert.deepEqual(await changeJob(colleagueUser, colleagueIn, null), stale);
+assert.deepEqual(await deleteBlock(colleagueUser, [colleagueIn]), stale);
 assert.deepEqual(tables.time_entries, beforeCorrected);
 tables.time_correction_applied_sources = [];
 
@@ -373,22 +402,29 @@ if (clock.success) {
   assert.equal(clock.state.activeJobInfo, null);
 }
 
-// The pair of one person in one organization still deletes together, in one
-// function call that names only that person.
+// The block of one person in one organization deletes whole, in one function
+// call that names only that person.
 rpcCalls.length = 0;
-assert.deepEqual(await deleteEntry(ownIn, ownOut), { success: true });
+assert.deepEqual(await deleteBlock(employeeUser, [ownIn, ownOut]), { success: true });
 assert.deepEqual(
   entryIds(),
   before.filter((id) => id !== ownIn && id !== ownOut),
 );
 assert.deepEqual(rpcCalls, [
   {
-    name: 'delete_time_entries',
+    name: 'save_time_entry_block',
     args: {
       p_actor_id: callerUser,
       p_organization_id: ownOrganization,
-      p_entry_ids: [ownIn, ownOut],
-      p_authorized_user_ids: [employeeUser],
+      p_user_id: employeeUser,
+      p_timeline_revision: 0,
+      p_versions: [
+        { id: ownIn, updated_at: yesterday(8) },
+        { id: ownOut, updated_at: yesterday(16) },
+      ],
+      p_changes: [],
+      p_added: [],
+      p_removed_ids: [ownIn, ownOut],
     },
   },
 ]);
@@ -415,7 +451,10 @@ assert.deepEqual(await reviewEntries([ownPending], 'approved'), {
   error: 'entry_not_pending',
 });
 rpcRefusal = 'not_authorized';
-assert.deepEqual(await deleteEntriesBatch([colleagueIn]), { success: false, error: 'not_authorized' });
+assert.deepEqual(await deleteBlock(colleagueUser, [colleagueIn]), {
+  success: false,
+  error: 'not_authorized',
+});
 rpcRefusal = 'deadlock_detected';
 assert.deepEqual(await reviewEntries([ownPending], 'rejected'), { success: false, error: 'update_failed' });
 assert.equal(statusOf(ownPending), 'pending');
@@ -488,18 +527,10 @@ assert.deepEqual(await reviewChangeRequest(ownEditRequest, 'approve'), {
 // argument is refused as invalid_input and touches nothing.
 const invalid = { success: false, error: 'invalid_input' };
 const unchanged = entryIds();
-assert.deepEqual(await deleteEntry('colleague-in'), invalid);
-assert.deepEqual(await deleteEntry(colleagueIn, 'own-out'), invalid);
-assert.deepEqual(await deleteEntriesBatch([colleagueIn, 'caller-in']), invalid);
-assert.deepEqual(await updateEntry(colleagueIn, { jobId: 'job-1' }), invalid);
-// A time is no field of this edit. One that is sent is refused whole, never saved without it.
-const withTime = { jobId: ownJob, timestamp: yesterday(9) };
-const colleagueEntry = structuredClone((tables.time_entries ?? []).find(({ id }) => id === colleagueIn));
-assert.deepEqual(await updateEntry(colleagueIn, withTime), invalid);
-assert.deepEqual(
-  (tables.time_entries ?? []).find(({ id }) => id === colleagueIn),
-  colleagueEntry,
-);
+assert.deepEqual(await deleteBlock(colleagueUser, [colleagueIn, 'caller-in']), invalid);
+assert.deepEqual(await deleteBlock('colleague', [colleagueIn]), invalid);
+assert.deepEqual(await deleteBlock(colleagueUser, []), invalid);
+assert.deepEqual(await changeJob(colleagueUser, colleagueIn, 'job-1'), invalid);
 assert.deepEqual(await getCurrentClockState('own-organization'), invalid);
 // A break's end starts the work after it, and this action could not name that work's job. Both
 // people have entries around these free minutes, so only the types refuse them.
@@ -524,8 +555,9 @@ assert.deepEqual(await getCurrentClockState(ownOrganization), { success: false, 
 // a load failure, never "not found" or a missing label; nothing changes.
 settingsReadFails = false;
 failingReadTable = 'organization_members';
-assert.deepEqual(await deleteEntry(colleagueIn), { success: false, error: 'load_failed' });
-assert.deepEqual(await updateEntry(colleagueIn, { jobId: ownJob }), { success: false, error: 'load_failed' });
+const loadFailed = { success: false, error: 'load_failed' };
+assert.deepEqual(await deleteBlock(colleagueUser, [colleagueIn]), loadFailed);
+assert.deepEqual(await changeJob(colleagueUser, colleagueIn, ownJob), loadFailed);
 assert.deepEqual(
   await addManualEntry({
     organizationId: ownOrganization,
@@ -534,14 +566,19 @@ assert.deepEqual(
   }),
   { success: false, error: 'load_failed' },
 );
+failingReadTable = 'time_entries';
+assert.deepEqual(await deleteBlock(colleagueUser, [colleagueIn]), loadFailed);
 failingReadTable = 'jobs';
-assert.deepEqual(await updateEntry(colleagueIn, { jobId: ownJob }), { success: false, error: 'load_failed' });
+assert.deepEqual(await changeJob(colleagueUser, colleagueIn, ownJob), loadFailed);
 assert.deepEqual(await getCurrentClockState(ownOrganization), { success: false, error: 'fetch_failed' });
 failingReadTable = null;
 assert.deepEqual(entryIds(), unchanged);
 
 // A person without a membership row stays "not found" once the read succeeds.
-assert.deepEqual(await deleteEntry(formerIn), { success: false, error: 'target_not_found' });
+assert.deepEqual(await deleteBlock(formerUser, [formerIn]), {
+  success: false,
+  error: 'target_not_found',
+});
 assert.ok(entryIds().includes(formerIn));
 
 // A manual entry names a job of its organization, and an employee's entry
@@ -608,19 +645,21 @@ assert.deepEqual(
 rpcCalls.length = 0;
 const ownEntriesBefore = structuredClone(tables.time_entries);
 const notAuthorized = { success: false, error: 'not_authorized' };
-assert.deepEqual(await updateEntry(callerIn, { jobId: null }), notAuthorized);
-assert.deepEqual(await deleteEntry(callerIn), notAuthorized);
-assert.deepEqual(await deleteEntriesBatch([callerIn]), notAuthorized);
+assert.deepEqual(await changeJob(callerUser, callerIn, null), notAuthorized);
+assert.deepEqual(await deleteBlock(callerUser, [callerIn]), notAuthorized);
 assert.deepEqual(rpcCalls, []);
 assert.deepEqual(tables.time_entries, ownEntriesBefore);
 // An employee's entry stays theirs to change directly.
-assert.equal((await updateEntry(colleagueIn, { jobId: null })).success, true);
+assert.equal((await changeJob(colleagueUser, colleagueIn, null)).success, true);
 assert.equal(jobOf(colleagueIn), null);
 
 // An employee cannot read the audit, even for their own time.
 callerRole = 'employee';
 assert.deepEqual(await getTimeEntryAuditEvents(auditWindow), notAuthorized);
 assert.deepEqual(await getTimeEntryAuditEvents({ ...auditWindow, userId: callerUser }), notAuthorized);
+// Nor does an employee delete recorded time, their own or another person's.
+assert.deepEqual(await deleteBlock(callerUser, [callerIn]), notAuthorized);
+assert.deepEqual(await deleteBlock(colleagueUser, [colleagueIn]), notAuthorized);
 
 // „Zurückziehen“: only the author of a pending manual submission withdraws it.
 // Another person's entry, another organization's entry and a decided entry

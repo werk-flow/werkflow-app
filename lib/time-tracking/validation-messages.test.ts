@@ -42,6 +42,14 @@ const EXPECTED: ReadonlyArray<readonly [TimeValidationFailure, string]> = [
     { error: 'break_in_corrected_time' },
     'Für diese Zeit gibt es schon eine Zeitkorrektur. Weitere Änderungen gehen nur mit einer neuen Zeitkorrektur.',
   ],
+  [
+    { error: 'hidden_block_without_end' },
+    'Einem früheren Arbeitsblock an diesem Tag fehlt das Ende. Trage es zuerst nach oder lösche den früheren Block. Danach kannst du diesen Block löschen.',
+  ],
+  [
+    { error: 'start_without_end_moved' },
+    'Diesem Arbeitsblock fehlt das Ende. Du kannst seinen Beginn nur am selben Tag und vor der nächsten erfassten Zeit ändern. Für einen anderen Tag lösche den Block und trage die Zeit dort neu ein.',
+  ],
   [{ error: 'manual_entries_missing' }, 'Mindestens ein Eintrag ist erforderlich.'],
   [{ error: 'manual_timestamp_invalid' }, 'Ungültiges Datum oder Uhrzeit.'],
   [{ error: 'manual_entry_in_future' }, 'Manuelle Einträge können nicht in der Zukunft liegen.'],
@@ -52,6 +60,10 @@ const EXPECTED: ReadonlyArray<readonly [TimeValidationFailure, string]> = [
   ],
   [{ error: 'edited_entry_missing' }, 'Eintrag nicht gefunden.'],
   [{ error: 'edited_timestamp_in_future' }, 'Zeitstempel kann nicht in der Zukunft liegen.'],
+  [
+    { error: 'earlier_block_without_end', at: BEFORE_SWITCH },
+    'Dem Arbeitsblock ab 01:45 Uhr fehlt das Ende. Trage es zuerst nach oder lösche ihn. Danach kannst du diesen Block löschen.',
+  ],
   [
     { error: 'entry_minute_taken', at: AFTER_SWITCH },
     'Ein Eintrag existiert bereits um 03:15. Der früheste verfügbare Zeitpunkt ist eine Minute später.',
