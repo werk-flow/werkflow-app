@@ -14,7 +14,6 @@ import {
 import { summarizePendingCorrections } from '@/lib/time-corrections/provisional-summary';
 import type { TimeCorrectionSnapshot } from '@/lib/time-corrections/types';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
-import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
 import {
   adminRecordId,
   approveLatest,
@@ -24,10 +23,12 @@ import {
   at,
   boundary,
   clock,
+  correctListed,
   factsOf,
   fileRequest,
   goTo,
   jobId,
+  jobMinutes,
   minutes,
   now,
   onThePhone,
@@ -44,27 +45,10 @@ import {
   type Submission,
 } from './running-time-correction-world';
 
-const { getTimeEntriesForJob } = await import('@/lib/time-tracking/entry-read-actions');
-const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
-
 const wallTime = (value: string) => {
   const wall = formatBerlinLocalDateTime(value);
   return `${wall.startsWith('2026-11-04') ? '' : '+'}${wall.slice(11, 16)}`;
 };
-const total = (values: ReadonlyArray<number | null>) =>
-  values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
-
-/** A job's minutes on its card and in its billing proposal. */
-async function jobMinutes(id: string) {
-  as('admin');
-  const read = await getTimeEntriesForJob(id);
-  assert.ok(read.success, JSON.stringify(read));
-  const billed = approvedTimeOfJob(id, read.entries, new Date(now()));
-  return {
-    card: total(calculateWorkSessions(read.entries).map(({ durationMinutes }) => durationMinutes)),
-    billing: Math.round(total(billed.map(({ thousandths }) => thousandths * 0.06))),
-  };
-}
 
 /** Every minute that a split must leave as it is. */
 const counted = async () => ({
@@ -473,6 +457,93 @@ async function shortPieces() {
   return answers;
 }
 
+/** A split and a break that then starts less than a minute after it, or before it, decided in each order. */
+async function breakWithinAMinute() {
+  const answers: Record<string, unknown> = {};
+  for (const [name, middle, start, file] of [
+    ['45 seconds after the split time', '10:00', '10:00:45', onTheWeb],
+    ['45 seconds after a split time from the phone', '09:59:15', '10:00', onThePhone],
+    ['a minute after the split time', '10:00', '10:01', onTheWeb],
+  ] as const) {
+    const split = () => splitOf(['08:00', middle, '12:00']);
+    const moved = { kind: 'edit' as const, proposedFacts: [boundary('break_start', start)] };
+    const day = async () => {
+      startCase();
+      await dayWithTwoBreaks();
+      goTo('18:00');
+    };
+    const wait = async () => {
+      as('employee');
+      assert.equal(await file(await split()), 'accepted');
+    };
+    await day();
+    await wait();
+    assert.equal(await decide({ ...moved, source: segment(1) }), 'approved');
+    // `approveLatest` decides on the last one, now the split.
+    rowsOf('time_correction_requests').reverse();
+    const afterTheBreak = await approveLatest();
+    await day();
+    await wait();
+    as('employee');
+    assert.equal(await onTheWeb({ ...moved, source: segment(1) }), 'accepted');
+    const inOneBatch = await approveTogether();
+    await day();
+    assert.equal(await decide(await split()), 'approved');
+    const beforeTheBreak = await decide({ ...moved, source: segment(1) });
+    answers[name] = [afterTheBreak, inOneBatch, beforeTheBreak];
+  }
+  return answers;
+}
+
+/** A split into 45 seconds and hours that an older build filed, which took any time inside the shift. */
+async function shortSplitOfAnOlderBuild() {
+  const file = async (middle: string) => {
+    startCase();
+    await shift('12:00', ['08:00:15', WORK]);
+    goTo('18:00');
+    as('employee');
+    assert.equal(await onTheWeb(await splitOf(['08:00:15', '10:00', '12:00'])), 'accepted');
+    const revision = rowsOf('time_correction_request_revisions').at(-1);
+    for (const fact of factsOf(revision?.proposed_snapshot))
+      if (fact.timestamp === at('10:00')) fact.timestamp = at(middle);
+  };
+  await file('08:01');
+  const before = await counted();
+  const answer = await approveLatest();
+  assert.deepEqual(await counted(), before, 'it changes no minute');
+  // One that such a build also approved keeps its day open to other corrections.
+  await file('08:01');
+  approveRequest({ p_request_id: rowsOf('time_correction_requests').at(-1)?.id });
+  const later = [
+    await correctListed(
+      '18:00',
+      { entryType: 'clock_in', at: '08:01' },
+      { kind: 'reallocate', proposedFacts: [boundary('clock_in', '08:01', { jobId: otherJobId })] },
+    ),
+    await correctListed(
+      '18:00',
+      { entryType: 'clock_out', at: '12:00' },
+      { kind: 'edit', proposedFacts: [boundary('clock_out', '12:30')] },
+    ),
+  ];
+  return { answer, later };
+}
+
+/** A calendar correction of a shift whose person tapped through another job for 30 seconds: no split. */
+async function movedDayWithShortSwitch() {
+  startCase();
+  await shift(
+    '16:00',
+    ['08:00', WORK],
+    ['09:00', OTHER_WORK],
+    ['09:00:30', WORK],
+    ['12:00', 'break'],
+    ['12:30', WORK],
+  );
+  goTo('18:00');
+  return decide(await movedBreak('11:00', '11:30'));
+}
+
 /** For each activity of a shift with splits: whether its dialog offers „Pause“, and what the server answers. */
 async function madeBreaks() {
   const choices: Record<string, unknown> = {};
@@ -611,6 +682,9 @@ process.stdout.write(
       'after the split time': await splitAndMovedBreak(['10:30', '11:00']),
     },
     shortPieces: await shortPieces(),
+    breakWithinAMinute: await breakWithinAMinute(),
+    shortSplitOfAnOlderBuild: await shortSplitOfAnOlderBuild(),
+    movedDayWithShortSwitch: await movedDayWithShortSwitch(),
     madeBreaks: await madeBreaks(),
     splitOfCorrectedBreak: await splitOfCorrectedBreak(),
     twoCorrections: await twoCorrectionsOfOneMorning(),

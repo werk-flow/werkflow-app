@@ -282,7 +282,7 @@ export function refusalOf(
     // Time that still runs is checked as if it ended now.
     entries: clockedOut(time).entries,
     applications: time.applications,
-    candidates: filed.map(({ application }) => application),
+    candidates: filed.map(({ before, application }) => ({ ...application, before: snapshot(before) })),
     running: new Map(
       time.segments.flatMap(({ id, kind, startedAt, endedAt }) =>
         endedAt === null ? [[id, { userId: 'person', kind, startedAt }] as const] : [],

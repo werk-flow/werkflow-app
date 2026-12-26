@@ -1,6 +1,7 @@
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import { isMomentary } from '@werkflow/domain/activity-intervals';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { TimeCorrectionFact } from './types';
 
@@ -31,6 +32,14 @@ export function canSplitAt(start: Date, at: Date, end: Date): boolean {
   const split = at.toISOString();
   return !isMomentary(new Date(from).toISOString(), split) && !isMomentary(split, new Date(to).toISOString());
 }
+
+/**
+ * Whether the clock recorded the time that a stored boundary opens, also after corrections: a live one
+ * alone names its activity in full and was not entered by hand. Beside a break only such time splits:
+ * a direct change can still move an entered break, and no check of the split would see it.
+ */
+export const isFromClock = (activity: TimeActivitySelection | undefined, isManual: boolean): boolean =>
+  activity !== undefined && !isManual;
 
 /** A whole session: a clock-in, breaks that start and end inside it, and its clock-out. */
 export function isSession(facts: readonly Pick<Boundary, 'entryType'>[]): boolean {

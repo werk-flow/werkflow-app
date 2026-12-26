@@ -75,6 +75,96 @@ function acceptedCorrection(time: RecordedTime, correction: Parameters<typeof ca
   return { time: approved(time, candidate), candidate };
 }
 
+test('a split and a moved break are both approved only where each half keeps every second of the drawn day', () => {
+  const HALVES = ['first-job', OTHER_JOB] as const;
+  const secondsBeside = (reach: number) => fc.integer({ min: -reach, max: reach });
+  fc.assert(
+    fc.property(
+      fc.record({
+        localDate: berlinDateArbitrary.filter((date) => date > '2020-01-01' && date < '2025-12-01'),
+        start: fc.integer({ min: 4 * 3600, max: 12 * 3600 }),
+        work: fc.integer({ min: 300, max: 4 * 3600 }),
+        pause: fc.integer({ min: 60, max: 3600 }),
+        split: fc.nat(),
+        moved: fc.oneof(secondsBeside(120), secondsBeside(4 * 3600)),
+        order: fc.constantFrom('the break first', 'the split first', 'in one batch'),
+      }),
+      ({ localDate, start, work, pause, split, moved, order }) => {
+        const from = berlinMidnightMs(localDate) + start * 1000;
+        const recordedEnd = from + work * 1000;
+        const resumed = recordedEnd + pause * 1000;
+        const recorded = liveShift('shift', from, [
+          { kind: 'work', until: recordedEnd },
+          { kind: 'break', until: resumed },
+          { kind: 'work', until: resumed + 3600_000 },
+        ]);
+        // To the second, as a phone may send it.
+        const splitAt = from + (60 + (split % (work - 119))) * 1000;
+        const end = splitAt + moved * 1000;
+        fc.pre(from < end && end < resumed);
+        const parts = [
+          { from, until: splitAt },
+          { from: splitAt, until: end },
+        ];
+        const corrections = {
+          split: {
+            kind: 'split' as const,
+            source: 'shift-0',
+            proposed: [
+              boundary('clock_in', from),
+              boundary('clock_out', splitAt),
+              boundary('clock_in', splitAt),
+              boundary('clock_out', recordedEnd),
+            ],
+          },
+          pause: { kind: 'edit' as const, source: 'shift-1', proposed: [boundary('break_start', end)] },
+        };
+        const candidates = [corrections.split, corrections.pause].map((correction) =>
+          candidateFor(recorded, correction),
+        );
+        const [waiting, movedBreak] = candidates;
+        if (!waiting || !movedBreak) throw new Error('Each alone can be filed.');
+        const steps =
+          order === 'in one batch'
+            ? [[waiting, movedBreak]]
+            : order === 'the split first'
+              ? [[waiting], [movedBreak]]
+              : [[movedBreak], [waiting]];
+        let time = recorded;
+        const answers = steps.map((step) => {
+          const answer = refusalOf(time, ...step);
+          if (answer === null) time = approved(time, ...step);
+          return answer;
+        });
+        const isKept = parts.every(isLongEnough);
+        expect(answers.at(-1)).toBe(isKept ? null : 'correction_timeline_conflict');
+        if (!isKept) return;
+        for (const [index, jobId] of HALVES.entries()) {
+          const applied = time.applications.at(-1);
+          const application = time.applications.find(({ snapshot }) => snapshot.facts.length === 3);
+          const source = index === 0 ? application : applied;
+          if (!source) throw new Error('The split is approved.');
+          time = acceptedCorrection(time, {
+            kind: 'reallocate',
+            source: appliedFact(source.applicationId, index * 2),
+            proposed: [boundary('clock_in', from, { jobId, activityKind: 'work' })],
+          }).time;
+        }
+        const entries = effectiveEntries(time);
+        const billed = HALVES.map((job) =>
+          jobActivityIntervals(entries, job, new Date(time.now)).reduce(
+            (sum, interval) => sum + (interval.state === 'closed' ? intervalMinutes(interval) : NaN),
+            0,
+          ),
+        );
+        expect(billed.map((minutes) => Math.round(minutes * 60))).toEqual(
+          parts.map((part) => Math.round(minutesOf([part]) * 60)),
+        );
+      },
+    ),
+  );
+});
+
 test('splits of any work of a shift change no minute, and one half takes its minutes to another job', () => {
   fc.assert(
     fc.property(shiftsWithBreaksArbitrary, ({ localDate, start, parts, splits }) => {

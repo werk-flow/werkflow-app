@@ -115,6 +115,7 @@ export async function checkCorrectionTimeline(
       appliedBy: '',
       sourceFingerprint: '',
       snapshot: candidate.proposed,
+      before: candidate.before,
       sources: candidate.sources,
     })),
     running: recorded.running,

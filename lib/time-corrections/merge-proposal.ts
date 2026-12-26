@@ -6,6 +6,7 @@ import {
   atMidnight,
   canEndAtLastBreak,
   canSplitAt,
+  isFromClock,
   isOpenTooLong,
   isSession,
   partsOfShiftEnd,
@@ -572,7 +573,8 @@ const newSessionFact = (
  *
  * - A reclassification or reallocation changes the fact that starts the
  *   activity and the clock-out that ends it; it never makes it a break.
- * - A split adds a clock-out and clock-in at the split time (`splitAt`).
+ * - A split adds a clock-out and clock-in at the split time (`splitAt`), beside a break only in time
+ *   from the clock (`isFromClock`).
  * - A deletion: `deleteSessionActivity`.
  *
  * Refused: a break itself, any other shape than such a session, and a deletion of time whose start or
@@ -596,6 +598,7 @@ function changeSessionActivity(input: {
   }
   const activity = { session, startIndex, opening, closing, newFactIdPrefix: input.newFactIdPrefix };
   if (kind === 'split') {
+    if (!isSession(session) && !isFromClock(opening.activity, opening.isManual)) return REACHES_PAST_INTERVAL;
     const split = splitTimeOf(opening, closing, proposed);
     return split.success
       ? { success: true, facts: splitAt(session, opening, split.at, input.newFactIdPrefix) }

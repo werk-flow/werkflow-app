@@ -18,6 +18,7 @@ import { todayRunningSince } from '@/lib/time-tracking/helpers';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntryStatus, TimeEntryType } from '@/lib/time-tracking/types';
 import { buildWeeklyTimeData, getWeekBounds } from '@/lib/time-tracking/weekly';
+import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { ORGANIZATION_A, installActionWorld, signInAs, type ActionWorld } from './action-boundary-world';
 import { openTimeAccountRows } from './open-time-account';
@@ -383,6 +384,8 @@ const { submitTimeCorrection, reviewTimeCorrection, reviewTimeCorrectionsBatch }
 const { recordTimeTransition } = await import('@/lib/time-tracking/transition-core');
 const { readTimeEntriesWindow } = await import('@/lib/time-tracking/entry-window-read');
 const { buildTimePeriodPreparation } = await import('@/lib/time-accounts/period-preparation');
+const { getTimeEntriesForJob } = await import('@/lib/time-tracking/entry-read-actions');
+const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
 const { getCurrentClockState } = await import('@/lib/time-tracking/clock-state-actions');
 const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
 const { POST } = await import('@/app/api/field-sync/v1/operations/route');
@@ -648,5 +651,19 @@ export async function minutes() {
     blockedBy: prepared.findingPayload
       .filter((row) => row.employee_record_id === workerRecordId && row.severity === 'close_blocked')
       .map((row) => row.finding_kind),
+  };
+}
+
+/** A job's minutes on its card and in its billing proposal. */
+export async function jobMinutes(id: string) {
+  as('admin');
+  const read = await getTimeEntriesForJob(id);
+  assert.ok(read.success, JSON.stringify(read));
+  const total = (values: ReadonlyArray<number | null>) =>
+    values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  const billed = approvedTimeOfJob(id, read.entries, new Date(now()));
+  return {
+    card: total(calculateWorkSessions(read.entries).map(({ durationMinutes }) => durationMinutes)),
+    billing: Math.round(total(billed.map(({ thousandths }) => thousandths * 0.06))),
   };
 }

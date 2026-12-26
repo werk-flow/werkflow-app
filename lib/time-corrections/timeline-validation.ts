@@ -4,7 +4,7 @@ import type { RunningActivity } from '@/lib/time-tracking/segments';
 import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import { applyCorrectionFacts, openFactOf, replacedSegmentIds } from './projection';
-import { atMidnight, isOpenTooLong } from './shift-end';
+import { atMidnight, canSplitAt, isOpenTooLong } from './shift-end';
 import {
   correctionFactIdOf,
   type TimeCorrectionApplicationProjection,
@@ -329,13 +329,20 @@ function stopsRunningActivity(
   });
 }
 
+/** The clock-outs inside a day where the next boundary clocks in again at once. */
+const switchesIn = <Entry extends Pick<TimeEntry, 'entryType' | 'timestamp'>>(entries: readonly Entry[]) =>
+  entries.filter((close, index) => {
+    const next = entries[index + 1];
+    const isSwitch = close.entryType === 'clock_out' && next?.entryType === 'clock_in' && !atMidnight(close);
+    return isSwitch && Date.parse(next.timestamp) === Date.parse(close.timestamp);
+  });
+
 /**
- * Whether a candidate parts a split from the activity it splits: other time then starts between the
- * activity's opening and the split time, or there. Work beside a break stores no end, so once the break
- * lies before the split time, its later piece would run on in the time after the break. An added break
- * goes with none of that time, and time with an end of its own keeps it.
+ * Whether a split loses its activity or a piece that a job counts: it stands between its own opening and the
+ * next boundary, with room on both sides (`canSplitAt`). A switch inside a correction is a split when a
+ * candidate adds it, or when a break ends the corrected time. An added break takes no piece from its job.
  */
-function partsSplit(input: {
+function breaksSplit(input: {
   entries: readonly TimeEntry[];
   applications: readonly TimeCorrectionApplicationProjection[];
   candidates: readonly TimeCorrectionApplicationProjection[];
@@ -343,30 +350,29 @@ function partsSplit(input: {
   const applicationById = new Map(
     [...input.applications, ...input.candidates].map((entry) => [entry.applicationId, entry]),
   );
-  const candidateIds = new Set(input.candidates.map(({ applicationId }) => applicationId));
-  const isCandidate = ({ correctionApplicationId: id = '' }: TimeEntry) => candidateIds.has(id);
+  const candidateOf = (entry: TimeEntry | undefined) =>
+    input.candidates.find(({ applicationId }) => applicationId === entry?.correctionApplicationId);
   const counted = input.entries.filter(({ status }) => status !== 'rejected' && status !== 'pending_delete');
   return [...Map.groupBy(counted, ({ userId }) => userId).values()].some((timeline) =>
-    [...Map.groupBy(timeline, (entry) => entry.correctionApplicationId)].some(([id, own]) => {
-      if (id === undefined || own.at(-1)?.entryType === 'clock_out') return false;
-      return own.some((close, index) => {
-        const [opening, next] = [own[index - 1], own[index + 1]];
-        const at = Date.parse(close.timestamp);
-        if (!opening || close.entryType !== 'clock_out' || !next || Date.parse(next.timestamp) !== at)
-          return false;
-        // At midnight a day closes, and the break of the next one may start there.
-        const until = atMidnight(close)
-          ? timeline.indexOf(close)
-          : timeline.findLastIndex(({ timestamp }) => Date.parse(timestamp) === at) + 1;
-        return timeline
-          .slice(timeline.indexOf(opening) + 1, until)
-          .some(
-            (other) =>
-              other.correctionApplicationId !== id &&
-              (isCandidate(close) || isCandidate(other)) &&
-              !onlyAddsTime(other.correctionApplicationId, applicationById),
-          );
-      });
+    switchesIn(timeline).some((close) => {
+      const isOwn = (entry: TimeEntry | undefined) =>
+        entry?.correctionApplicationId === close.correctionApplicationId;
+      const isAdded = (entry: TimeEntry) =>
+        !isOwn(entry) && onlyAddsTime(entry.correctionApplicationId, applicationById);
+      const at = new Date(close.timestamp);
+      const around = timeline.filter((entry) => !isAdded(entry) || Date.parse(entry.timestamp) !== +at);
+      const place = around.indexOf(close);
+      const [previous, reopening, next] = [place - 1, place + 1, place + 2].map((index) => around[index]);
+      const { before, snapshot } = candidateOf(close) ?? {};
+      const isSplit =
+        timeline.findLast(isOwn)?.entryType !== 'clock_out' ||
+        (before?.facts.length && switchesIn(snapshot?.facts ?? []).length > switchesIn(before.facts).length);
+      if (!close.correctionApplicationId || !isOwn(reopening) || !isSplit || !previous || !next) return false;
+      const opening = around.slice(0, place).findLast((entry) => !isAdded(entry));
+      return (
+        [opening, previous, close, next].some(candidateOf) &&
+        !(isOwn(opening) && canSplitAt(new Date(previous.timestamp), at, new Date(next.timestamp)))
+      );
     }),
   );
 }
@@ -416,7 +422,7 @@ export function validateCorrectionTimeline(input: {
   const daysAfter = affected.map(([, day]) => day);
   if (affected.every(([key, day]) => validateDayEntrySequence(day, daysBefore.get(key)).valid)) {
     return reopensEndedShift({ before, applications, daysAfter, candidates, organizationId }) ||
-      partsSplit({ entries, applications, candidates })
+      breaksSplit({ entries, applications, candidates })
       ? 'correction_timeline_conflict'
       : null;
   }

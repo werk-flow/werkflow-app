@@ -11,6 +11,7 @@ import {
   atMidnight,
   breakThatEnds,
   canSplitAt,
+  isFromClock,
   isOpenTooLong,
   isSession,
   partsOfShiftEnd,
@@ -110,6 +111,8 @@ export type SplitInterval = {
   canDelete?: boolean;
   /** Whether the interval is its whole source: the server moves a correction to another person whole. */
   canReassign?: boolean;
+  /** False for corrected time beside a break that did not come from the clock (`isFromClock`). */
+  canSplit?: boolean;
   /** Whether a break holds a boundary of corrected time: the server makes no other break of it. */
   besideBreak?: boolean;
 };
@@ -168,6 +171,7 @@ function indexApplication(stored: TimeEntry[], entries: TimeEntry[], intervals: 
         end,
         canDelete: isWhole && canDeleteSessionActivity(session, i),
         canReassign: isWhole && session.length === entries.length,
+        canSplit: isWhole || isFromClock(start.activitySelection, start.isManual),
         besideBreak: storedTypeOf.get(start.id) !== 'clock_in' || storedTypeOf.get(end.id) !== 'clock_out',
       };
       intervals.set(start.id, interval);
@@ -257,7 +261,8 @@ const holdsClosedMonth = (rows: readonly TimeEntry[], { closedPeriods = [] }: Hi
  * server accepts (`canSplitAt`, `isOpenTooLong`): the last full minute that leaves a second piece and
  * that the first piece may run to.
  */
-const canSplit = ({ start, end }: SplitInterval): boolean => {
+const canSplit = ({ start, end, canSplit: isAllowed = true }: SplitInterval): boolean => {
+  if (!isAllowed) return false;
   const from = new Date(start.timestamp);
   const until = new Date(end.timestamp);
   const longest = Math.max(from.getTime() + UNUSUALLY_LONG_SESSION_MS, getLocalDayEnd(from).getTime() + 1);

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import {
+  appliedFact,
   approved,
   boundary,
   candidateFor,
@@ -66,6 +67,9 @@ const outputSchema = z.object({
     z.record(z.string(), z.object({ answer: z.string(), job: jobMinutes, otherJob: jobMinutes })),
   ),
   shortPieces: z.record(z.string(), z.unknown()),
+  breakWithinAMinute: z.record(z.string(), z.array(z.string())),
+  shortSplitOfAnOlderBuild: z.object({ answer: z.string(), later: z.array(z.string()) }),
+  movedDayWithShortSwitch: z.string(),
   madeBreaks: z.record(z.string(), z.unknown()),
   splitOfCorrectedBreak: z.array(z.unknown()),
   twoCorrections: z.object({ split: secondCorrection, job: secondCorrection }),
@@ -266,6 +270,26 @@ describe('A split of live-recorded work beside a break', () => {
     });
   });
 
+  test('and a break that then starts within a minute of it exclude each other in every order', () => {
+    const conflict = 'correction_timeline_conflict';
+    expect(output.breakWithinAMinute).toEqual({
+      '45 seconds after the split time': [conflict, conflict, conflict],
+      '45 seconds after a split time from the phone': [conflict, conflict, conflict],
+      'a minute after the split time': ['approved', 'approved', 'approved'],
+    });
+  });
+
+  test('into a piece too short to count is refused at its approval too, and one approved before locks no day', () => {
+    expect(output.shortSplitOfAnOlderBuild).toEqual({
+      answer: 'correction_timeline_conflict',
+      later: ['approved', 'approved'],
+    });
+  });
+
+  test('is no switch of seconds that the clock recorded, so the calendar still moves that day', () => {
+    expect(output.movedDayWithShortSwitch).toBe('approved');
+  });
+
   test('leaves „Pause“ to the pieces that the server makes a break', () => {
     const refused = 'time_correction_multiple_intervals';
     expect(output.madeBreaks).toEqual({
@@ -340,7 +364,8 @@ function answerTo(time: RecordedTime, correction: Parameters<typeof candidateFor
   return refusalOf(time, candidate);
 }
 
-test('a split morning takes an added break in its first piece, which leaves both pieces their time', () => {
+/** Work from 08:00 to 12:00, split at 10:00, a break until 12:30 and work until 16:00. */
+function splitMorning() {
   const day = liveShift('day', berlin(8), [
     { kind: 'work', until: berlin(12) },
     { kind: 'break', until: berlin(12.5) },
@@ -348,8 +373,60 @@ test('a split morning takes an added break in its first piece, which leaves both
   ]);
   const split = splitOf(day, 'day-0', [8, 10, 12]);
   if (!split) throw new Error('The split was refused.');
-  const proposed = [boundary('break_start', berlin(9)), boundary('break_end', berlin(9.5))];
-  expect(answerTo(approved(day, split), { kind: 'add', source: null, proposed })).toBeNull();
+  return { time: approved(day, split), split };
+}
+
+test('a split morning takes an added break that leaves both pieces their time, and none seconds beside the split', () => {
+  const { time } = splitMorning();
+  const added = (from: number, until: number) => {
+    const proposed = [boundary('break_start', berlin(from)), boundary('break_end', berlin(until))];
+    return answerTo(time, { kind: 'add', source: null, proposed });
+  };
+  const seconds = 45 / 3600;
+  expect([added(9, 9.5), added(9.5, 10), added(10, 10.5), added(10.5, 11)]).toEqual([null, null, null, null]);
+  expect([added(9.5, 10 - seconds), added(10 + seconds, 10.5)]).toEqual([
+    'correction_timeline_conflict',
+    'correction_timeline_conflict',
+  ]);
+});
+
+test('a half on another job still keeps the break after the split time, and its own start before it', () => {
+  const { time, split } = splitMorning();
+  const second = appliedFact(split.application.applicationId, 2);
+  const proposed = [boundary('clock_in', berlin(10), { jobId: 'job', activityKind: 'work' })];
+  const moved = candidateFor(time, { kind: 'reallocate', source: second, proposed });
+  if (!moved) throw new Error('The new job was refused.');
+  const onTwoJobs = approved(time, moved);
+  const breakAt = (hours: number) =>
+    answerTo(onTwoJobs, {
+      kind: 'edit',
+      source: 'day-1',
+      proposed: [boundary('break_start', berlin(hours))],
+    });
+  const startAt = (hours: number) =>
+    answerTo(onTwoJobs, {
+      kind: 'edit',
+      source: appliedFact(moved.application.applicationId, 0),
+      proposed: [boundary('clock_in', berlin(hours))],
+    });
+  const conflict = 'correction_timeline_conflict';
+  expect([breakAt(9.5), breakAt(10), breakAt(10.01), breakAt(10.5)]).toEqual([
+    conflict,
+    conflict,
+    conflict,
+    null,
+  ]);
+  expect([startAt(9.99), startAt(9.5)]).toEqual([conflict, null]);
+});
+
+test('a day that already holds a piece of seconds beside a split keeps its other corrections', () => {
+  const { time } = splitMorning();
+  const proposed = [boundary('break_start', berlin(10.01))];
+  const pause = candidateFor(time, { kind: 'edit', source: 'day-1', proposed });
+  if (!pause) throw new Error('The break was refused before the check.');
+  expect(refusalOf(time, pause)).toBe('correction_timeline_conflict');
+  const later = { kind: 'edit' as const, source: 'day-2', proposed: [boundary('clock_out', berlin(17))] };
+  expect(answerTo(approved(time, pause), later)).toBeNull();
 });
 
 test('a break after corrected night work can still start at midnight, where that work is cut anyway', () => {
