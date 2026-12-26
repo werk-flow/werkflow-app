@@ -65,7 +65,7 @@ export async function readCorrectionRequestList(input: {
   callerUserId: string;
   callerRole: OrgRole;
   filter: CorrectionListFilter;
-  resolveBreakEnds?: boolean;
+  readBreakEnds?: typeof readApprovalBreakEnds | undefined;
 }): Promise<TimeCorrectionListResult> {
   const { organizationId, callerUserId, callerRole, filter } = input;
   const admin = createSupabaseAdminClient();
@@ -109,7 +109,7 @@ export async function readCorrectionRequestList(input: {
     callerRole,
     holder,
     roots: listed,
-    resolveBreakEnds: input.resolveBreakEnds ?? false,
+    readBreakEnds: input.readBreakEnds,
     recordByUser: state.recordByUser,
   });
 }
@@ -261,7 +261,7 @@ export async function hydrateCorrectionRequests(
     admin: AdminClient;
     organizationId: string;
     roots: RequestRow[];
-    resolveBreakEnds?: boolean;
+    readBreakEnds?: typeof readApprovalBreakEnds | undefined;
     /** The employee record each person holds in the organization now (`loadResponsibilityRuntimeState`). */
     recordByUser: ReadonlyMap<string, string>;
   },
@@ -289,8 +289,8 @@ export async function hydrateCorrectionRequests(
   }
   const [jobLabels, ends] = await Promise.all([
     readJobLabels(admin, organizationId, requests),
-    input.resolveBreakEnds
-      ? readBreakEnds(admin, organizationId, requests, input.recordByUser).catch((error: unknown) => {
+    input.readBreakEnds
+      ? input.readBreakEnds(admin, organizationId, requests, input.recordByUser).catch((error: unknown) => {
           logReadFailure('getTimeCorrectionRequests: break lookup failed', error);
           return null;
         })
@@ -320,7 +320,7 @@ export async function hydrateCorrectionRequests(
 
 // Work before a break has no end in its own snapshot. Only the cards the caller can review
 // need the approved timeline, shared by everyone with an open activity on the same Berlin day.
-async function readBreakEnds(
+export async function readApprovalBreakEnds(
   admin: AdminClient,
   organizationId: string,
   requests: readonly TimeCorrectionRequest[],

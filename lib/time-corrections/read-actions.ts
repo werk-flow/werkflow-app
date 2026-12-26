@@ -16,7 +16,7 @@ import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { correctionHistoryVisibility } from './history-visibility';
-import { hydrateCorrectionRequests, readCorrectionRequestList } from './request-list';
+import { hydrateCorrectionRequests, readApprovalBreakEnds, readCorrectionRequestList } from './request-list';
 import { readCorrectionSources } from './correction-sources';
 import { summarizePendingTime, type PendingTime, type ProvisionalTimeSummary } from './provisional-summary';
 import { readRecordedTimeWindow } from './recorded-time';
@@ -78,7 +78,7 @@ export async function getTimeCorrectionRequests(
     callerUserId: user.id,
     callerRole,
     filter: { status: 'submitted' },
-    resolveBreakEnds: true,
+    readBreakEnds: readApprovalBreakEnds,
   });
 }
 

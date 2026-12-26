@@ -48,7 +48,7 @@ async function readCorrectionList(
 // their relink re-reads it (their own signal row); an approver's queue does not
 // depend on who holds a record.
 const CORRECTION_LIVE_TABLES = {
-  approvals: ['time_correction_requests'],
+  approvals: ['time_correction_requests', 'time_entries', 'time_segments'],
   history: ['time_correction_requests', 'employment_target_signals'],
 } as const satisfies Record<TimeCorrectionRequestsProps['mode'], readonly RealtimeTable[]>;
 
