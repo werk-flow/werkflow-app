@@ -43,7 +43,7 @@ const ARTIFACT_COPY = {
     unit: 'Aufmaßeinheit',
     severity: 'Schweregrad',
     authorization: 'Autorisierungsstand',
-    instruction: 'Zugehörige Aufgabe oder Checkliste',
+    instruction: 'Zugehöriger Arbeitsschritt',
     document: 'Dokument auswählen',
     timeEntry: 'Zeiteintrag auswählen',
     customerDecision: 'Entscheidung',
