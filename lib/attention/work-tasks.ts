@@ -7,15 +7,15 @@ import 'server-only';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type { ActionContext } from '@/lib/org/action-context';
-import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import {
-  getEffectiveResponsibilityHolderForActor,
+  findEffectiveResponsibilityHolder,
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
 import { resolveProjectHandoverExecutionState } from '@/lib/work-handover/project-state';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type { Tables } from '@werkflow/database-types';
 import { isHiddenCoworkerDraft } from '@/lib/work-artifacts/field-visibility';
+import { reviewHolders } from '@/lib/work-artifacts/review-authority';
 import { getWorkLeadScope, type WorkLeadScope } from '@/lib/responsibilities/work-lead';
 import { logError } from '@/lib/logging';
 import type { AttentionFirstSets } from './first-sets';
@@ -28,6 +28,7 @@ import {
   type HandoverJobRow,
   type HandoverProjectRow,
 } from './handover-tasks';
+import { canAdminister } from '@/lib/org/can-administer';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type DerivedTasks = { tasks: AttentionTask[]; failed: boolean };
@@ -41,26 +42,6 @@ type WorkArtifactRevisionAttentionRow = Pick<
   'id' | 'title' | 'kind' | 'revision_number' | 'created_by' | 'visibility'
 >;
 type WorkDefectAttentionRow = AttentionFirstSets['due_defects'][number];
-
-/**
- * The caller as a holder of the approval, null when they hold none, or
- * `load_failed`. Without approvals in the first sets nobody named them, so
- * they hold none and nothing is read.
- */
-async function readApprovalHolder(
-  context: ActionContext,
-  approvals: AttentionFirstSets['approvals'],
-  responsibility: 'work_artifact_approval' | 'work_handover_review',
-): Promise<EffectiveResponsibilityHolder | null | 'load_failed'> {
-  if (!approvals) return null;
-  // The holder lookup answers null for "not responsible" and for a failed read alike.
-  if (!(await loadResponsibilityRuntimeState(context.orgId))) return 'load_failed';
-  return getEffectiveResponsibilityHolderForActor({
-    organizationId: context.orgId,
-    responsibility,
-    actorUserId: context.userId,
-  });
-}
 
 /** The jobs, projects and assignments that decide who may see an artifact task. */
 async function readWorkArtifactAttentionTargets(
@@ -172,12 +153,33 @@ function reviewTarget(
     : { leads: false, targetHref };
 }
 
+/**
+ * Whether `Aufgaben` lists the review of this author's submitted revision for
+ * the viewer: to who may do it, and to every Admin while no holder of the
+ * approval may, so that it never waits unseen. That fallback only lists the
+ * task; `authorizeReviewer` decides who approves. Without `holdersFor` the
+ * viewer holds no approval.
+ */
+function listsReview(
+  context: ActionContext,
+  authorId: string,
+  holdersFor: ReturnType<typeof reviewHolders> | null,
+  viewer: { leads: boolean; canAccessTarget: boolean },
+): boolean {
+  const holders = holdersFor ? holdersFor(authorId) : [];
+  if (canAdminister(context.role) && !holders?.length) return true;
+  if (!holders || authorId === context.userId) return false;
+  return (
+    viewer.leads || (viewer.canAccessTarget && holders.some((holder) => holder.userId === context.userId))
+  );
+}
+
 type AttentionTargets = NonNullable<Awaited<ReturnType<typeof readWorkArtifactAttentionTargets>>>;
 
 function toWorkArtifactTasks(
   context: ActionContext,
   isManager: boolean,
-  isApprovalHolder: boolean,
+  holdersFor: ReturnType<typeof reviewHolders> | null,
   artifacts: WorkArtifactAttentionRow[],
   revisionRows: WorkArtifactRevisionAttentionRow[],
   defectRows: WorkDefectAttentionRow[],
@@ -207,8 +209,7 @@ function toWorkArtifactTasks(
     const { leads, targetHref } = reviewTarget(artifact, job, project, leadScope, canAccessTarget);
     if (
       artifact.status === 'submitted' &&
-      ((isApprovalHolder && canAccessTarget) || leads) &&
-      revision.created_by !== context.userId
+      listsReview(context, revision.created_by, holdersFor, { leads, canAccessTarget })
     ) {
       tasks.push({
         sourceType: 'work_artifact_review',
@@ -315,15 +316,16 @@ export async function deriveWorkArtifactTasks(
     ).values(),
   ];
   if (!artifacts.length) return { tasks: [], failed: false };
-  const [holder, facts] = await Promise.all([
-    readApprovalHolder(context, first.approvals, 'work_artifact_approval'),
+  const [responsibilities, facts] = await Promise.all([
+    // Without approvals in the first sets nobody named the caller, so they hold none and nothing is read.
+    first.approvals ? loadResponsibilityRuntimeState(context.orgId) : ('none' as const),
     readWorkArtifactTaskFacts(admin, context, isManager, artifacts),
   ]);
-  if (holder === 'load_failed' || !facts) return { tasks: [], failed: true };
+  if (!responsibilities || !facts) return { tasks: [], failed: true };
   const tasks = toWorkArtifactTasks(
     context,
     isManager,
-    Boolean(holder),
+    responsibilities === 'none' ? null : reviewHolders(responsibilities),
     artifacts,
     facts.revisions,
     first.due_defects,
@@ -489,8 +491,12 @@ export async function deriveWorkHandoverTasks(
   if (!jobs.length && !explicitProjects.length && !derivedProjectIds.length) {
     return { tasks: [], failed: false };
   }
-  const holder = await readApprovalHolder(context, approvals, 'work_handover_review');
-  if (holder === 'load_failed') return { tasks: [], failed: true };
+  const responsibilities = await loadResponsibilityRuntimeState(context.orgId);
+  if (!responsibilities) return { tasks: [], failed: true };
+  const holder = findEffectiveResponsibilityHolder(responsibilities, {
+    responsibility: 'work_handover_review',
+    actorUserId: context.userId,
+  });
   if (!holder) return { tasks: [], failed: false };
   const admin = createSupabaseAdminClient();
   const handCompletions = new Map(
