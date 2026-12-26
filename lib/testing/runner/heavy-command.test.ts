@@ -199,6 +199,10 @@ test('a speech-to-text model is refused outside a heavy slot, also through wsl.e
     `python3 -I ${folder}/setup/cut.py`,
     `python3 ${folder}/setup/missing.py`,
     `bash ${folder}/missing.sh`,
+    // The command replaces the script before it runs it; the file on disk is the old one.
+    `cat > ${folder}/setup/tr.py <<'EOF'\nprint(1)\nEOF\npython3 ${folder}/setup/tr.py`,
+    `echo true > ${folder}/job.sh; wsl.exe bash -lc 'bash ${folder}/job.sh'`,
+    `wsl.exe bash -c 'echo true > ${folder}/job.sh'; wsl.exe bash ${folder}/job.sh`,
     'python3 -m venv venv',
     'whisper --help',
     'python3 -m whisper --help',
@@ -216,6 +220,9 @@ test('a type check sent through wsl.exe or a shell script file is refused like a
     `wsl.exe -e bash -l ${script}`,
     `bash ${script}`,
     `bash -euo pipefail ${script}`,
+    // An append keeps the heavy command.
+    `echo '# note' >> ${script}; bash ${script}`,
+    `echo '# note' | tee -a ${script}; bash ${script}`,
   ].filter((command) => !refusal(command)?.includes('bun run typecheck'));
   expect(passed).toEqual([]);
   const refused = [

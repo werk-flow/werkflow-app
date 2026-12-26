@@ -323,15 +323,26 @@ const DELIBERATE =
  * `assignments` are the `NAME=value` words in force when it starts, oldest first: those of the shells
  * around it, an earlier `export` or bare assignment of its own script, and its own prefix or `env` words.
  */
-export type StartedProgram = { name: string; args: string[]; folder: string; assignments: readonly string[] };
+export type StartedProgram = {
+  name: string;
+  args: string[];
+  folder: string;
+  assignments: readonly string[];
+  /** Script files the whole command writes before this start: on disk they still hold their old text. */
+  written: ReadonlySet<string>;
+};
 
 /** The largest script the guard reads; an agent's own script is a few KiB. */
 const READABLE_SCRIPT_BYTES = 256 * 1024;
 
-/** The text of a script a command names, or undefined when it is no readable file of a script's size. */
-function scriptText(path: string, folder: string): string | undefined {
+/**
+ * The text of a script a command names, or undefined when it is no readable file of a script's size
+ * or the command itself writes it first.
+ */
+function scriptText(path: string, folder: string, written: ReadonlySet<string>): string | undefined {
+  const file = resolve(folder, expandHome(path));
+  if (written.has(file)) return undefined;
   try {
-    const file = resolve(folder, expandHome(path));
     const found = statSync(file);
     return found.isFile() && found.size <= READABLE_SCRIPT_BYTES ? readFileSync(file, 'utf8') : undefined;
   } catch {
@@ -353,7 +364,7 @@ const SPEECH_IMPORT = /(?:^|[\n;])\s*(?:import|from)\s+(?:faster_whisper|whisper
  * threads each, ran on the PC beside a type check in its heavy slot, and the machine stalled for half
  * an hour (werk-flow/werkflow-app#1644).
  */
-function runsSpeechModel({ name, args, folder }: StartedProgram): boolean {
+function runsSpeechModel({ name, args, folder, written }: StartedProgram): boolean {
   if (args.some((arg) => arg === '--help' || arg === '-h' || arg === '--version')) return false;
   if (SPEECH_PROGRAMS.has(name)) return true;
   if (!PYTHON.test(name)) return false;
@@ -363,7 +374,7 @@ function runsSpeechModel({ name, args, folder }: StartedProgram): boolean {
     if (arg === '-m') return SPEECH_PROGRAMS.has(value);
     if (arg === '-c') return SPEECH_IMPORT.test(value);
     if (PYTHON_VALUE_FLAGS.has(arg)) index++;
-    else if (!arg.startsWith('-')) return SPEECH_IMPORT.test(scriptText(arg, folder) ?? '');
+    else if (!arg.startsWith('-')) return SPEECH_IMPORT.test(scriptText(arg, folder, written) ?? '');
   }
   return false;
 }
@@ -427,14 +438,15 @@ export function heavyCommandRefusal(command: string, cwd: string): string | unde
   return startedProgramRefusal(command, cwd, programRefusal);
 }
 
-/** The files a simple command writes: the targets of `>` and `>>`, attached or not, and the operands of `tee`. */
+/** The files a simple command replaces: the targets of `>`, attached or not, and the operands of `tee`. An append keeps the old text. */
 function writtenFiles(words: readonly ShellWord[]): string[] {
   const targets = words.flatMap((word, index) => {
-    const attached = /^\d*>{1,2}\|?(.*)$/.exec(word.text)?.[1];
-    return attached === undefined ? [] : [attached || (words[index + 1]?.text ?? '')];
+    const redirection = /^\d*>\|?([^>|].*)?$/.exec(word.text);
+    return redirection ? [redirection[1] ?? words[index + 1]?.text ?? ''] : [];
   });
   const call = program([...words]);
-  return call?.name === 'tee' ? [...targets, ...call.args.map((arg) => arg.text)] : targets;
+  const operandsOfTee = call?.name === 'tee' ? call.args.map((arg) => arg.text) : [];
+  return operandsOfTee.includes('-a') ? targets : [...targets, ...operandsOfTee];
 }
 
 /** Runs a program with `input` on its stdin. */
@@ -478,6 +490,7 @@ export function startedProgramRefusal(
   cwd: string,
   judge: (started: StartedProgram) => string | undefined,
   inherited: readonly string[] = [],
+  written: Set<string> = new Set(),
   depth = 0,
 ): string | undefined {
   const reading = readShell(command);
@@ -489,8 +502,6 @@ export function startedProgramRefusal(
   // applied: the guard keeps every folder the shell may be in and judges from each.
   const scoped = SUBSHELL.test(command);
   let folders = new Set([cwd]);
-  // A script file this command writes before it runs it: the file on disk is still the old one.
-  const written = new Set<string>();
   for (const words of reading.commands) {
     const call = program(words);
     for (const file of writtenFiles(words))
@@ -516,15 +527,11 @@ export function startedProgramRefusal(
         let reason: string | undefined;
         // A nested shell's script starts from this folder, and its own cd stays inside it.
         if ('name' in started)
-          reason = judge({ name: started.name, args: started.args, folder, assignments });
+          reason = judge({ name: started.name, args: started.args, folder, assignments, written });
         else if (depth < 4) {
           const script =
-            'script' in started
-              ? started.script
-              : written.has(resolve(folder, expandHome(started.scriptFile)))
-                ? undefined
-                : scriptText(started.scriptFile, folder);
-          if (script) reason = startedProgramRefusal(script, folder, judge, assignments, depth + 1);
+            'script' in started ? started.script : scriptText(started.scriptFile, folder, written);
+          if (script) reason = startedProgramRefusal(script, folder, judge, assignments, written, depth + 1);
         }
         if (reason) return reason;
       }
@@ -532,7 +539,7 @@ export function startedProgramRefusal(
   return undefined;
 }
 
-/** An opening parenthesis that is no `$(` substitution, `$((` arithmetic or `name()` definition: a subshell, roughly. */
+/** An opening parenthesis that is no `$(` substitution, `$((` arithmetic or `name()` definition: a subshell, roughly. A `cd` in a function's body counts as run where it stands. */
 const SUBSHELL = /(?:^|[^$(])\((?![()])/;
 
 const expandHome = (path: string): string =>
