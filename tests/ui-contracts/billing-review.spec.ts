@@ -610,6 +610,35 @@ for (const { kind, press, arrives, link } of [
     expect(second?.attemptKey).not.toBe(first?.attemptKey);
   });
 
+test('a lost answer leaves no failure beside its Schlussrechnung while another step keeps the button', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Fremden Schritt laden', exact: true }).click();
+  const failure = 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.';
+  await finalInvoice(page).click();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep');
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(visibleText(page, failure)).toBeVisible();
+  // A refresh without the invoice says nothing about the press: the failure and its key stay.
+  await page.getByRole('button', { name: 'Abschlag laden', exact: true }).click();
+  await expect(visibleText(page, failure)).toBeVisible();
+  await page.getByRole('button', { name: 'Schluss laden', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Schlussrechnung ohne Nummer', exact: true })).toBeVisible();
+  await expect(finalInvoice(page)).toBeEnabled();
+  await expect(textInDom(page, failure)).toHaveCount(0);
+
+  // The next press bills the other step under a key of its own, and its failure stays beside the first draft.
+  await finalInvoice(page).click();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep', 'createInvoiceDraftFromStep');
+  const [first, second] = (await writes(page)).map(({ input }) =>
+    z.object({ attemptKey: z.string() }).parse(input),
+  );
+  expect(second?.attemptKey).not.toBe(first?.attemptKey);
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(visibleText(page, failure)).toBeVisible();
+});
+
 test('a step whose positions are all handed back offers no invoice and no correction to save', async ({
   page,
 }) => {

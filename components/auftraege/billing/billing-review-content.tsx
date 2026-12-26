@@ -227,17 +227,26 @@ function nextInvoice(steps: readonly InvoicedBillingStep[]) {
 }
 
 /** The one Schlussrechnung of the work, while a draft still takes a position. */
-function useFinalInvoice(stepId: string | null, disabled: boolean) {
+function useFinalInvoice({ finalInvoiceStepId: stepId, steps }: InvoicedBillingReview, disabled: boolean) {
   const { create, forget, attempted, hydrated, isPending, error } = useInvoiceFromStep();
-  // A lost answer's draft arrived with a refresh: a button that comes back later starts anew.
-  if (!stepId && attempted && !isPending) forget();
+  const drafted = steps.flatMap(({ invoices }) =>
+    invoices.filter(({ kind }) => kind === 'schlussrechnung').map(({ invoiceId }) => invoiceId),
+  );
+  const [draftedAtPress, setDraftedAtPress] = useState(drafted);
+  // A lost answer's draft arrived with a refresh: the next press starts anew. Another step's new
+  // positions may keep the button there meanwhile.
+  const arrived = !stepId || drafted.some((id) => !draftedAtPress.includes(id));
+  if (arrived && attempted && !isPending) forget();
   const action = stepId && {
     label: 'Schlussrechnung über alle Schritte',
     icon: ReceiptText,
     outline: true as const,
     pending: isPending,
     disabled: disabled || !hydrated,
-    onClick: () => create(stepId, 'schlussrechnung'),
+    onClick: () => {
+      setDraftedAtPress(drafted);
+      create(stepId, 'schlussrechnung');
+    },
   };
   return { action, error };
 }
@@ -277,7 +286,7 @@ export function BillingReviewContent({
   const next = nextInvoice(steps);
   // A running save or an outdated page holds every write of a saved step.
   const held = read.stale || stepSave.isPending || correctionSave.isPending;
-  const finalInvoice = useFinalInvoice(review.finalInvoiceStepId, held);
+  const finalInvoice = useFinalInvoice(review, held);
   return (
     <>
       <RecordPage
