@@ -38,3 +38,19 @@ test('a goods receipt marks its invalid fields and focuses the first rendered on
   await expect(other).toHaveCount(1);
   await expect(other).not.toBeFocused();
 });
+
+test('a refused receipt gives the focus back to the button that sent it', async ({ page }) => {
+  await openContractFixture(page, 'inventory-goods-receipt', { stylesheet: true });
+  await page.getByRole('button', { name: 'Wareneingang öffnen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Wareneingang buchen' });
+  await dialog.getByRole('combobox', { name: 'Wohin geht die Ware?' }).click();
+  await page.getByRole('option', { name: 'Hauptlager', exact: true }).click();
+  const submit = dialog.getByRole('button', { name: 'Wareneingang buchen', exact: true });
+
+  // The form reports its request to the dialog with `useReportPending`.
+  await submit.press('Enter');
+
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(submit).toBeEnabled();
+  await expect(submit).toBeFocused();
+});

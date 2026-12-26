@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { specifiedFiles } from '../../conventions/module-specifier';
 import { UNKNOWN_IMPORT_DEPENDENCY, sourceImportGraph } from '../evidence/group-evidence';
+import { changedDependencyInputs } from '../publication/dependency-audit';
 import { UNIT_TEST, scannerTestsFor } from './convention-test-inputs';
 import { namesFileOutsideLib } from './repository-listing-guard';
 import { errorCode } from './error-code';
@@ -39,6 +40,8 @@ const MOCKED_MODULE = /\bmock\.module\(\s*(resolve\([\w.]+,\s*)?['"]([^'"\n]+)['
 export type ChangedCheckPlan = {
   formatted: string[];
   linted: string[];
+  /** Whether the change answers for the advisories of its dependency tree. */
+  auditsDependencies: boolean;
   /**
    * Changed tests, tests beside changed modules, tests that declare a scan of changed files or name
    * one by path outside lib/, tests that replace one with `mock.module`, and tests that reach a
@@ -210,6 +213,7 @@ export function changedCheckPlan(
   return {
     formatted: present.filter((file) => FORMATTED.test(file)),
     linted: present.filter((file) => LINTED.test(file)),
+    auditsDependencies: changedDependencyInputs(changed).length > 0,
     unitTests: [...unitTests].map((file) => `./${file}`).sort(),
   };
 }

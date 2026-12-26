@@ -1,18 +1,12 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 
-import {
-  SUPPORT_AREA,
-  SUPPORT_QUEUE_CRUMB,
-  SupportReportPageSkeleton,
-} from '@/components/loading-states/support-page-skeletons';
+import { SupportReportPageSkeleton } from '@/components/loading-states/support-report-skeleton';
 import { ProblemReportSignalsLive } from '@/components/problem-reports/problem-report-signals-live';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { RecordPage } from '@/components/shared/record-page';
+import { REPORT_PAGE, SUPPORT_AREA, SUPPORT_QUEUE_CRUMB } from '@/components/support/report-labels';
 import { SupportReportDetail } from '@/components/support/support-report-detail';
 import { TriageDraftProvider } from '@/components/support/support-triage-form';
-import { RefreshButton } from '@/components/ui/refresh-button';
 import { readSupportProblemReport } from '@/lib/problem-reports/support-actions';
 import { isSupportRefusal } from '@/lib/problem-reports/support-messages';
 
@@ -31,30 +25,16 @@ async function ReportData({ params }: { params: ReportParams }) {
     )
       notFound();
     return (
-      <PageShell>
-        <PageHeader eyebrow={SUPPORT_AREA} breadcrumbs={[SUPPORT_QUEUE_CRUMB]} title="Meldung" />
-        <PageBody>
-          <RegionLoadError title="Die Meldung konnte nicht geladen werden" />
-        </PageBody>
-      </PageShell>
+      <RecordPage
+        variant="standard"
+        back={SUPPORT_QUEUE_CRUMB}
+        eyebrow={SUPPORT_AREA}
+        fallback={REPORT_PAGE.fallback}
+        state={{ kind: 'failed', message: 'Die Meldung konnte nicht geladen werden' }}
+      />
     );
   }
-  const { report } = result;
-  const name = `Nr. ${report.number}`;
-  return (
-    <PageShell>
-      <PageHeader
-        eyebrow={SUPPORT_AREA}
-        breadcrumbs={[SUPPORT_QUEUE_CRUMB, { label: name }]}
-        title={`Meldung ${name}`}
-        subtitle={report.organizationName}
-        actions={<RefreshButton label="Meldung aktualisieren" />}
-      />
-      <PageBody>
-        <SupportReportDetail key={report.id} report={report} />
-      </PageBody>
-    </PageShell>
-  );
+  return <SupportReportDetail key={result.report.id} report={result.report} />;
 }
 
 export default function SupportReportPage({ params }: { params: ReportParams }) {

@@ -7,6 +7,7 @@ import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
 import { cn } from '@/lib/utils';
 import { buttonVariants } from '@/components/ui/button';
 import { RegisterOpenDialog } from '@/components/ui/open-dialog-context';
+import { useFocusAfterPending } from '@/components/ui/pending-focus';
 import { useReturnFocus } from '@/components/ui/return-focus';
 import { Spinner } from '@/components/ui/spinner';
 import { ErrorText } from '@/components/ui/error-text';
@@ -72,6 +73,7 @@ function AlertDialogContent({
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
   const pending = React.useContext(AlertDialogPendingContext);
+  const rememberFocus = useFocusAfterPending(pending);
   const returnFocus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus });
   return (
     <AlertDialogPortal>
@@ -88,6 +90,7 @@ function AlertDialogContent({
         )}
         {...props}
         {...returnFocus}
+        onFocus={rememberFocus}
         // The refused dismissal is observable: assistive technology and the
         // browser tests' settle step wait on it instead of on time.
         aria-busy={pending || undefined}

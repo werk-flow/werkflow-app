@@ -61,15 +61,12 @@ function declaredTiming(files: readonly string[]): GroupTimingRequirements {
   const requireReadiness = files.some((file) => readinessSources[file] !== undefined);
   const requiredScenarios = scenariosForFiles(files).map((scenario) => scenario.id);
   const requiredLabSteps = labStepsForFiles(files).map((step) => step.id);
-  // Both keep the checkout's KI organization for the whole run. A neighbour's first KI test replaces it.
-  const ki = files.some((file) => /audit\/visual\/(acceptance-company|references)\.spec\.ts$/.test(file));
   return {
     requireFreshness,
     requireReadiness,
     requiredScenarios,
     requiredLabSteps,
-    exclusive:
-      requireFreshness || requireReadiness || ki || requiredScenarios.length + requiredLabSteps.length > 0,
+    exclusive: requireFreshness || requireReadiness || requiredScenarios.length + requiredLabSteps.length > 0,
   };
 }
 
@@ -437,6 +434,8 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'document_retention.sql',
       'document_origin.sql',
       'document_registration_after_deletion.sql',
+      'document_names.sql',
+      'document_names_concurrency.sql',
     ],
     ['documents', 'work'],
   ],
@@ -610,7 +609,7 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
   return groups;
 }
 
-/** Static gates run in every plan; each runs its package script. */
+/** Static gates run in every plan, `dependencies` only with changed inputs; each runs its package script. */
 export function staticGates(): (TestGroup & { script: string })[] {
   const gate = (id: string, files: readonly string[], script: string): TestGroup & { script: string } => ({
     id: `static:${id}`,

@@ -17465,39 +17465,65 @@ export type Database = {
       time_entry_audit_events: {
         Row: {
           action: string;
+          actor_employee_record_id: string | null;
           actor_id: string;
           after_entry: Json | null;
           before_entry: NonNullable<Json>;
           created_at: string;
+          employee_record_id: string | null;
           entry_id: string;
           entry_timestamp: string;
           id: string;
+          is_own_change: boolean;
           organization_id: string;
+          user_id: string | null;
         };
         ComputedFields: never;
         Insert: {
           action: string;
+          actor_employee_record_id?: string | null;
           actor_id: string;
           after_entry?: Json | null;
           before_entry: NonNullable<Json>;
           created_at?: string;
+          employee_record_id?: string | null;
           entry_id: string;
           entry_timestamp: string;
           id?: string;
+          is_own_change?: never;
           organization_id: string;
+          user_id?: string | null;
         };
         Update: {
           action?: string;
+          actor_employee_record_id?: string | null;
           actor_id?: string;
           after_entry?: Json | null;
           before_entry?: NonNullable<Json>;
           created_at?: string;
+          employee_record_id?: string | null;
           entry_id?: string;
           entry_timestamp?: string;
           id?: string;
+          is_own_change?: never;
           organization_id?: string;
+          user_id?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "time_entry_audit_events_actor_employee_record_fkey";
+            columns: ["actor_employee_record_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "employee_records";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "time_entry_audit_events_employee_record_fkey";
+            columns: ["employee_record_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "employee_records";
+            referencedColumns: ["id", "organization_id"];
+          },
           {
             foreignKeyName: "time_entry_audit_events_organization_id_fkey";
             columns: ["organization_id"];
@@ -31058,7 +31084,9 @@ export type Database = {
         | "rest_duration"
         | "night_work"
         | "sunday_work"
-        | "public_holiday_work";
+        | "public_holiday_work"
+        | "time_outside_employment"
+        | "left_since_close";
       time_period_state: "prepared" | "closed" | "reopened";
       time_policy_warning_kind:
         | "break_duration"
@@ -31800,6 +31828,8 @@ export const Constants = {
         "night_work",
         "sunday_work",
         "public_holiday_work",
+        "time_outside_employment",
+        "left_since_close",
       ],
       time_period_state: ["prepared", "closed", "reopened"],
       time_policy_warning_kind: [

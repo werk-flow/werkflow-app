@@ -82,6 +82,9 @@ declare
   personnel_document_id uuid;
   test_document_id constant uuid := '24000000-0000-0000-0000-000000000020';
   release_id uuid;
+  release_before jsonb;
+  refused_document_id uuid;
+  refusal text;
   acknowledgement_id uuid;
   template_id uuid;
 begin
@@ -255,6 +258,27 @@ begin
     '24000000-0000-0000-0000-000000000039', repeat('4', 64)
   );
   if release_id is null then raise exception 'document release was not created'; end if;
+  -- The Admin of another organization withdraws neither this release nor an unknown one.
+  select to_jsonb(release) into release_before
+  from public.personnel_document_releases release where release.id = release_id;
+  foreach refused_document_id in array array[
+    personnel_document_id, '24000000-0000-0000-0000-000000000099'
+  ]::uuid[] loop
+    refusal := null;
+    begin
+      perform public.set_personnel_document_release(
+        '24000000-0000-0000-0000-000000000004', '24000000-0000-0000-0000-000000000011',
+        refused_document_id, 1, false, 'Fremde Rücknahme', gen_random_uuid(), repeat('6', 64)
+      );
+    exception when others then
+      refusal := sqlerrm;
+    end;
+    if (select to_jsonb(release) from public.personnel_document_releases release
+        where release.id = release_id) is distinct from release_before
+      then raise exception 'another organization changed a personnel document release'; end if;
+    if refusal is distinct from 'personnel_document_not_found'
+      then raise exception 'a foreign or unknown document release was not refused as not found: %', refusal; end if;
+  end loop;
   acknowledgement_id := public.acknowledge_personnel_item(
     employee_user_id, test_organization_id, 'requirement_completed',
     null, null, requirement_id, 1, 'Gelesen und erledigt.',

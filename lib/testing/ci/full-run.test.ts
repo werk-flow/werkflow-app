@@ -303,6 +303,7 @@ test('a full-run failure counts as unselected unless CI selected its group on a 
         'ui:contracts:time',
         'sql:grants',
         'static:typecheck',
+        'static:dependencies',
         'sql:pr-only',
         'sql:failed-plan',
         'sql:other-tree',
