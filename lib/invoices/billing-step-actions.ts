@@ -15,7 +15,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { draftAmountsOrNull, storedDraftLines } from './amounts';
 import { draftOfAttempt } from './draft-attempt';
-import { readHeldBillingPositions } from './billing-position-reads';
+import { readInvoicedWork } from './billing-position-reads';
 import {
   billingPositionCorrectionsSchema,
   invoiceLineOfPosition,
@@ -128,16 +128,16 @@ export async function createInvoiceDraftFromStep(
     if (earlier) return drafted(earlier, work);
     if (work === 'load_failed') return loadFailed;
     if (!work) return { success: false, error: 'billing_step_not_found' };
-    const [reviewed, held, corrections] = await Promise.all([
+    const [reviewed, invoiced, corrections] = await Promise.all([
       readReviewedPositions(work),
-      readHeldBillingPositions(orgId, work),
+      readInvoicedWork(orgId, work),
       readPositionCorrections(orgId, work),
     ]);
     if (!reviewed.success) return reviewed;
-    if (!held || !corrections) return { success: false, error: 'load_failed' };
+    if (!invoiced || !corrections) return { success: false, error: 'load_failed' };
     if (!reviewed.positions.some((position) => position.stepId === input.stepId))
       return { success: false, error: 'billing_step_not_found' };
-    const positions = positionsToDraft(reviewed.positions, held, input.stepId, input.kind, corrections);
+    const positions = positionsToDraft(reviewed.positions, invoiced, input.stepId, input.kind, corrections);
     if (typeof positions === 'string') {
       // The first press of an overlapping retry may have committed after the lookup above.
       const committed = await draftOfAttempt(orgId, userId, input.attemptKey);

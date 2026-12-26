@@ -42,6 +42,9 @@ const held = (id: string, kind: HeldBillingPosition['kind']): HeldBillingPositio
   submitted: false,
 });
 
+/** The work's invoices, without an issued Schlussrechnung unless named. */
+const on = (positions: readonly HeldBillingPosition[], finalIssued = false) => ({ positions, finalIssued });
+
 describe('a reviewed position becomes a draft line with its frozen values', () => {
   test.each([
     ['three decimals', position('80', { quantity: '2.125' }), '2.125', 1250, 1, 1900, 2656],
@@ -185,27 +188,6 @@ describe('a draft takes each billable position no other invoice bills', () => {
       'abschlagsrechnung',
       ['80', '81'],
     ],
-    [
-      'an Abschlagsrechnung takes nothing beside an issued Schlussrechnung',
-      [{ ...held('80', 'schlussrechnung'), status: 'ausgestellt' }],
-      STEP_1,
-      'abschlagsrechnung',
-      'final_issued',
-    ],
-    [
-      'a second Schlussrechnung takes nothing beside an issued one',
-      [{ ...held('80', 'schlussrechnung'), status: 'ausgestellt' }],
-      STEP_2,
-      'schlussrechnung',
-      'final_issued',
-    ],
-    [
-      'a Rechnung still takes those an issued Schlussrechnung does not hold',
-      [{ ...held('80', 'schlussrechnung'), status: 'ausgestellt' }],
-      STEP_1,
-      'rechnung',
-      ['81'],
-    ],
     ['an Anzahlung holds no position', [held('83', 'anzahlungsrechnung')], STEP_2, 'rechnung', ['83']],
     [
       'a step with no billable position',
@@ -215,9 +197,20 @@ describe('a draft takes each billable position no other invoice bills', () => {
       'nothing_billable',
     ],
   ] as const)('%s', (_label, taken, stepId, kind, expected) => {
-    expect(ids(positionsToDraft(positions, taken, stepId, kind, []))).toEqual(
+    expect(ids(positionsToDraft(positions, on(taken), stepId, kind, []))).toEqual(
       typeof expected === 'string' ? expected : [...expected],
     );
+  });
+
+  test.each([
+    ['one drawn from the steps', [held('80', 'schlussrechnung')], ['81']],
+    ['one written by hand, which holds no position', [], ['80', '81']],
+  ] as const)('beside an issued Schlussrechnung only a Rechnung takes any: %s', (_label, taken, free) => {
+    const drafts = (kind: 'rechnung' | 'abschlagsrechnung' | 'schlussrechnung') =>
+      ids(positionsToDraft(positions, on(taken, true), STEP_1, kind, []));
+    expect(drafts('rechnung')).toEqual([...free]);
+    expect(drafts('abschlagsrechnung')).toBe('final_issued');
+    expect(drafts('schlussrechnung')).toBe('final_issued');
   });
 });
 
@@ -236,14 +229,14 @@ describe('a draft bills only the quantity corrections left on the original posit
           position('81', { stepId: STEP_2, quantity: '-0.500' }),
           position('82', { stepId: STEP_2, quantity: '-0.375' }),
         ],
-        [],
+        on([]),
         STEP_1,
         kind,
         corrections,
       );
       expect(result).toEqual([{ ...original, quantity: '1.625', amountCents: 2031 }]);
       expect(
-        positionsToDraft([original], [], STEP_1, kind, [
+        positionsToDraft([original], on([]), STEP_1, kind, [
           { positionId: position('81').id, correctsPositionId: original.id, quantity: '-2.500' },
         ]),
       ).toBe('nothing_billable');
@@ -253,11 +246,11 @@ describe('a draft bills only the quantity corrections left on the original posit
   test('an unlinked negative position remains a credit and a corrected credit keeps its sign', () => {
     const original = position('80', { quantity: '-2.500', amountCents: -3125 });
     expect(
-      positionsToDraft([original], [], STEP_1, 'rechnung', [
+      positionsToDraft([original], on([]), STEP_1, 'rechnung', [
         { positionId: position('81').id, correctsPositionId: original.id, quantity: '1.000' },
       ]),
     ).toEqual([{ ...original, quantity: '-1.5', amountCents: -1875 }]);
-    expect(positionsToDraft([original], [], STEP_1, 'rechnung', [])).toEqual([original]);
+    expect(positionsToDraft([original], on([]), STEP_1, 'rechnung', [])).toEqual([original]);
   });
 });
 
@@ -372,29 +365,34 @@ describe('the review names each step’s invoices and offers the kinds a draft t
     OwnStepInvoiceKind[],
     string | null,
   ][])('%s', (_label, list, taken, numbers, kinds, finalStep) => {
-    const invoiced = withStepInvoices(review(list), taken);
+    const finalIssued = taken.some(
+      ({ kind, status }) => kind === 'schlussrechnung' && status === 'ausgestellt',
+    );
+    const invoiced = withStepInvoices(review(list), on(taken, finalIssued));
     expect(invoiced.steps[0]?.invoices.map(({ invoiceNumber }) => invoiceNumber)).toEqual(numbers);
     expect(invoiced.steps[0]?.draftKinds).toEqual([...kinds]);
     expect(invoiced.finalInvoiceStepId).toBe(finalStep);
   });
 
   test('a step saved after the Schlussrechnung was issued offers only a Rechnung until that is cancelled', () => {
-    const offers = (taken: HeldBillingPosition[]) => {
-      const invoiced = withStepInvoices(review([...steps, second]), taken);
+    const offers = (taken: HeldBillingPosition[], finalIssued: boolean) => {
+      const invoiced = withStepInvoices(review([...steps, second]), on(taken, finalIssued));
       return [...invoiced.steps.map(({ draftKinds }) => draftKinds), invoiced.finalInvoiceStepId];
     };
-    expect(offers([issued('80', 'schlussrechnung'), issued('81', 'schlussrechnung')])).toEqual([
+    expect(offers([issued('80', 'schlussrechnung'), issued('81', 'schlussrechnung')], true)).toEqual([
       [],
       ['rechnung'],
       null,
     ]);
-    // A cancelled invoice holds no position.
-    expect(offers([])).toEqual([own, own, STEP_1]);
+    // One written by hand holds no position.
+    expect(offers([], true)).toEqual([['rechnung'], ['rechnung'], null]);
+    // Neither does a cancelled one.
+    expect(offers([], false)).toEqual([own, own, STEP_1]);
   });
 
   test('a draft that waits for its release says so', () => {
     const waiting = { ...held('80', 'rechnung'), submitted: true };
-    const [step] = withStepInvoices(review(steps), [waiting, issued('81', 'rechnung')]).steps;
+    const [step] = withStepInvoices(review(steps), on([waiting, issued('81', 'rechnung')])).steps;
     expect(step?.invoices.map(({ status, submitted }) => [status, submitted])).toEqual([
       ['ausgestellt', false],
       ['entwurf', true],
@@ -403,7 +401,7 @@ describe('the review names each step’s invoices and offers the kinds a draft t
 
   test('two drafts stand in the order they are billed, whatever order they were read in', () => {
     const schluss = { ...held('80', 'schlussrechnung'), invoiceId: '46200000-0000-4000-8000-000000000097' };
-    const [step] = withStepInvoices(review(steps), [schluss, held('80', 'abschlagsrechnung')]).steps;
+    const [step] = withStepInvoices(review(steps), on([schluss, held('80', 'abschlagsrechnung')])).steps;
     expect(step?.invoices.map(({ kind }) => kind)).toEqual(['abschlagsrechnung', 'schlussrechnung']);
   });
 
@@ -415,7 +413,7 @@ describe('the review names each step’s invoices and offers the kinds a draft t
     const correction = (quantity: string) =>
       saved(STEP_2, 2, [back('84', PIPE, quantity), back('85', SEALS, quantity)], STEP_1);
     const offers = (list: BillingStep[], taken: HeldBillingPosition[] = []) => {
-      const invoiced = withStepInvoices(review(list), taken);
+      const invoiced = withStepInvoices(review(list), on(taken));
       return [...invoiced.steps.map(({ draftKinds }) => draftKinds), invoiced.finalInvoiceStepId];
     };
     expect(offers([])).toEqual([null]);
@@ -441,7 +439,7 @@ describe('the review names each step’s invoices and offers the kinds a draft t
     ];
     const everyStep = [STEP_1, STEP_2, correction, excluded];
     const through = (taken: HeldBillingPosition[]) =>
-      everyStep.map((stepId) => positionsToDraft(reviewed, taken, stepId, 'schlussrechnung', returned));
+      everyStep.map((stepId) => positionsToDraft(reviewed, on(taken), stepId, 'schlussrechnung', returned));
     for (const taken of [
       [],
       [held('81', 'rechnung')],

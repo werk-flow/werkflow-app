@@ -28,7 +28,7 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   billing_position_invoiced:
     'Diese Positionen stehen schon auf einer anderen Rechnung, auch ein Entwurf zählt. Entferne sie dort, wenn sie hierher gehören.',
   invoice_final_issued:
-    'Für diese Arbeit steht schon eine Schlussrechnung. Erstelle aus dem Schritt eine Rechnung oder storniere zuerst die Schlussrechnung.',
+    'Für diesen Auftrag oder dieses Projekt steht schon eine Schlussrechnung. Erstelle aus dem Schritt eine normale Rechnung oder storniere zuerst die Schlussrechnung.',
   invoice_too_many_lines:
     'Eine Rechnung nimmt höchstens 500 Positionen auf. Fasse Positionen zusammen und lege die Rechnung unter „Rechnungen“ von Hand an.',
   billing_position_not_found: 'Die Positionen haben sich inzwischen geändert. Lade die Seite neu.',
@@ -39,9 +39,14 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   save_failed: CREATE_FAILED,
 };
 
-const CHOICES: ReadonlyArray<{ kind: OwnStepInvoiceKind; label: string }> = [
-  { kind: 'rechnung', label: 'Rechnung aus diesem Schritt' },
-  { kind: 'abschlagsrechnung', label: 'Abschlagsrechnung aus diesem Schritt' },
+/** `alone` names the button when no other kind is left to choose from. */
+const CHOICES: ReadonlyArray<{ kind: OwnStepInvoiceKind; label: string; alone: string }> = [
+  { kind: 'rechnung', label: 'Rechnung aus diesem Schritt', alone: 'Rechnung erstellen' },
+  {
+    kind: 'abschlagsrechnung',
+    label: 'Abschlagsrechnung aus diesem Schritt',
+    alone: 'Abschlagsrechnung erstellen',
+  },
 ];
 
 /**
@@ -101,8 +106,8 @@ export function useInvoiceFromStep(kinds: readonly StepInvoiceKind[], invoices: 
 /**
  * „Rechnung erstellen“ on a saved billing step: a plain Rechnung or an
  * Abschlagsrechnung of the step's billable positions, each while a draft still
- * takes one (`kinds`). The Schlussrechnung bills every step and stands beside
- * their heading.
+ * takes one (`kinds`); the only kind left needs no menu. The Schlussrechnung
+ * bills every step and stands beside their heading.
  */
 export function InvoiceFromStepButton({
   stepId,
@@ -117,36 +122,44 @@ export function InvoiceFromStepButton({
   disabled: boolean;
 }) {
   const { create, hydrated, isPending, error } = useInvoiceFromStep(kinds, invoices);
+  const choices = CHOICES.filter(({ kind }) => kinds.includes(kind));
+  const only = choices.length === 1 ? choices[0] : undefined;
+  const button = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="gap-1.5"
+      disabled={disabled || !hydrated}
+      pending={isPending}
+      onClick={only && (() => create(stepId, only.kind))}
+    >
+      <ReceiptText className="size-4" />
+      {only ? only.alone : 'Rechnung erstellen'}
+      {!only && <ChevronDown className="size-4" />}
+    </Button>
+  );
   return (
     // Beside a step's other actions, at the end of its header row.
     <div className="ml-auto flex flex-col items-end gap-1">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            disabled={disabled || !hydrated}
-            pending={isPending}
-          >
-            <ReceiptText className="size-4" />
-            Rechnung erstellen
-            <ChevronDown className="size-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {CHOICES.filter(({ kind }) => kinds.includes(kind)).map((choice) => (
-            <DropdownMenuItem
-              key={choice.kind}
-              disabled={disabled}
-              onSelect={() => create(stepId, choice.kind)}
-            >
-              {choice.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {only ? (
+        button
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {choices.map((choice) => (
+              <DropdownMenuItem
+                key={choice.kind}
+                disabled={disabled}
+                onSelect={() => create(stepId, choice.kind)}
+              >
+                {choice.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <ErrorText className="max-w-xs text-right">{error}</ErrorText>
     </div>
   );

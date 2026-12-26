@@ -103,15 +103,13 @@ describe('the positions a draft takes', () => {
         positionsArbitrary,
         heldArbitrary,
         fc.constantFrom('rechnung' as const, 'abschlagsrechnung' as const, 'schlussrechnung' as const),
-        (shapes, held: HeldBillingPosition[], kind) => {
+        fc.boolean(),
+        (shapes, held: HeldBillingPosition[], kind, finalIssued) => {
           const positions = shapes.map((shape) => ({ ...positionFixture, ...shape }));
-          const taken = positionsToDraft(positions, held, STEP, kind, []);
+          const taken = positionsToDraft(positions, { positions: held, finalIssued }, STEP, kind, []);
           if (typeof taken === 'string') return;
           // Beside an issued Schlussrechnung only a plain Rechnung takes anything.
-          if (kind !== 'rechnung')
-            expect(held).not.toContainEqual(
-              expect.objectContaining({ kind: 'schlussrechnung', status: 'ausgestellt' }),
-            );
+          if (kind !== 'rechnung') expect(finalIssued).toBe(false);
           for (const position of taken) {
             expect(position.decision).toBe('billable');
             if (kind !== 'schlussrechnung') expect(position.stepId).toBe(STEP);
@@ -171,7 +169,13 @@ test('corrections never leave a draft billing more than the net quantity at the 
           unitPriceCents,
           priceQuantity,
         };
-        const result = positionsToDraft([position], [], STEP, 'rechnung', corrections);
+        const result = positionsToDraft(
+          [position],
+          { positions: [], finalIssued: false },
+          STEP,
+          'rechnung',
+          corrections,
+        );
         if (remaining === 0) expect(result).toBe('nothing_billable');
         else {
           expect(typeof result).not.toBe('string');

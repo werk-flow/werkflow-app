@@ -7,7 +7,8 @@
 // a Schlussrechnung the database refuses because a step was saved meanwhile
 // reads as billing_changed; every answer with a draft, and no refusal,
 // revalidates the review the press leaves; the billed reader lists issued
-// invoices and drafts. supabase/tests/invoice_billing_positions.sql proves the
+// invoices and drafts, and whether the work's own Schlussrechnung is issued, also
+// one written by hand, which leaves a step only a plain Rechnung. supabase/tests/invoice_billing_positions.sql proves the
 // function's refusals, grants and the issue guard.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
@@ -17,6 +18,7 @@ import {
   ORGANIZATION_B,
   installActionWorld,
   signInAs,
+  tableRows,
 } from './action-boundary-world';
 import { assertRefused } from './operations-boundary-refusals';
 
@@ -34,7 +36,31 @@ const seals = '96200000-0000-4000-8000-000000000081';
 const excluded = '96200000-0000-4000-8000-000000000082';
 const montage = '96200000-0000-4000-8000-000000000083';
 
+const final = {
+  id: '96200000-0000-4000-8000-000000000093',
+  organization_id: ORGANIZATION_A,
+  job_id: ownJob,
+  project_id: null,
+  kind: 'schlussrechnung',
+  status: 'ausgestellt',
+  cancels_invoice_id: null,
+};
+
 const world = installActionWorld({
+  // None of these is the job's issued Schlussrechnung.
+  invoices: [
+    {
+      ...final,
+      id: '96200000-0000-4000-8000-000000000094',
+      organization_id: ORGANIZATION_B,
+      job_id: foreignJob,
+    },
+    { ...final, id: '96200000-0000-4000-8000-000000000095', job_id: '96200000-0000-4000-8000-000000000051' },
+    { ...final, id: '96200000-0000-4000-8000-000000000096', kind: 'abschlagsrechnung' },
+    { ...final, id: '96200000-0000-4000-8000-000000000097', status: 'entwurf' },
+    { ...final, id: '96200000-0000-4000-8000-000000000098', status: 'storniert' },
+    { ...final, id: '96200000-0000-4000-8000-000000000099', cancels_invoice_id: issuedId },
+  ],
   jobs: [
     {
       id: ownJob,
@@ -339,28 +365,32 @@ for (const role of ['admin', 'buero'] as const) {
   assert.deepEqual(await fromStep(secondStep), { success: false, error: 'billing_position_invoiced' });
   assert.equal(createCalls().length, 0);
 
-  // The Schlussrechnung is issued on step 1: step 2 drafts a Rechnung, no Abschlags- or second Schlussrechnung.
-  world.rpc = (call) =>
-    call.name === 'get_work_invoiced_billing_positions'
-      ? {
-          data: [pipe, seals].map((positionId) => ({
-            positionId,
-            invoiceId: issuedId,
-            invoiceNumber: 'RE-2026-0008',
-            kind: 'schlussrechnung',
-            status: 'ausgestellt',
-            submitted: false,
-          })),
-          error: null,
-        }
-      : plainRpc(call);
+  // The job's Schlussrechnung is issued, written by hand, so it holds no position: a step drafts a
+  // Rechnung, no Abschlags- or second Schlussrechnung.
+  tableRows(world, 'invoices').push(final);
   world.rpcCalls.length = 0;
   for (const kind of ['abschlagsrechnung', 'schlussrechnung'] as const)
-    assert.deepEqual(await fromStep(secondStep, kind), { success: false, error: 'invoice_final_issued' });
+    assert.deepEqual(await fromStep(ownStep, kind), { success: false, error: 'invoice_final_issued' });
   assert.equal(createCalls().length, 0);
-  assert.deepEqual(await fromStep(secondStep), { success: true, invoiceId: draftId });
+  assert.deepEqual(await readInvoicedBillingPositions({ targetType: 'job', targetId: ownJob }), {
+    success: true,
+    positions: held,
+    finalIssued: true,
+  });
+  assert.deepEqual(await fromStep(ownStep), { success: true, invoiceId: draftId });
   revalidatedSince();
-  world.rpc = plainRpc;
+  tableRows(world, 'invoices').pop();
+
+  // Whether it is issued could not be read: neither the page nor a press goes on without it.
+  world.failingTables.add('invoices');
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await fromStep(ownStep), { success: false, error: 'load_failed' });
+  assert.equal(createCalls().length, 0);
+  assert.deepEqual(await readInvoicedBillingPositions({ targetType: 'job', targetId: ownJob }), {
+    success: false,
+    error: 'load_failed',
+  });
+  world.failingTables.delete('invoices');
 
   // The product caller nets corrections by exact position id, keeps the original price,
   // and refuses a failed correction read rather than drafting the uncorrected quantity.
@@ -409,11 +439,13 @@ for (const role of ['admin', 'buero'] as const) {
   assert.deepEqual(await readInvoicedBillingPositions({ targetType: 'job', targetId: ownJob }), {
     success: true,
     positions: held,
+    finalIssued: false,
   });
   assert.ok(world.rpcCalls.every((call) => call.args.p_organization_id === ORGANIZATION_A));
   assert.deepEqual(await readInvoicedBillingPositions({ targetType: 'job', targetId: foreignJob }), {
     success: true,
     positions: [],
+    finalIssued: false,
   });
 }
 

@@ -40,6 +40,16 @@ export type HeldBillingPosition = {
   submitted: boolean;
 };
 
+/** What a work's invoices leave a new draft. */
+export type InvoicedWork = {
+  positions: readonly HeldBillingPosition[];
+  /**
+   * The work's Schlussrechnung is issued, also one written by hand, which holds no position. While it
+   * stands, the database issues only a plain Rechnung for the work (app_private.guard_final_invoice).
+   */
+  finalIssued: boolean;
+};
+
 /** Correction links keep time sources private while matching each original position exactly. */
 export const billingPositionCorrectionsSchema = z
   .array(
@@ -53,13 +63,6 @@ export const billingPositionCorrectionsSchema = z
 type BillingPositionCorrection = z.infer<typeof billingPositionCorrectionsSchema>[number];
 
 /**
- * Whether the work's Schlussrechnung is issued. While it stands, the database
- * issues only a plain Rechnung for the work (app_private.guard_final_invoice).
- */
-const finalIssued = (held: readonly HeldBillingPosition[]) =>
-  held.some((entry) => entry.kind === 'schlussrechnung' && entry.status === 'ausgestellt');
-
-/**
  * The billable positions a draft of `kind` takes, in step order: the step's
  * own, or for a Schlussrechnung every step's of the work, without those an
  * invoice holds in conflict, a draft included. `nothing_billable` when
@@ -68,7 +71,7 @@ const finalIssued = (held: readonly HeldBillingPosition[]) =>
  */
 export function positionsToDraft(
   positions: readonly ReviewedPosition[],
-  held: readonly HeldBillingPosition[],
+  { positions: held, finalIssued }: InvoicedWork,
   stepId: string,
   kind: StepInvoiceKind,
   corrections: readonly BillingPositionCorrection[],
@@ -106,7 +109,7 @@ export function positionsToDraft(
       position.decision === 'billable' && (kind === 'schlussrechnung' || position.stepId === stepId),
   );
   if (billable.length === 0) return 'nothing_billable';
-  if (kind !== 'rechnung' && finalIssued(held)) return 'final_issued';
+  if (kind !== 'rechnung' && finalIssued) return 'final_issued';
   const free = billable.filter((position) => !taken.has(position.id));
   return free.length ? free : 'all_held';
 }
@@ -152,20 +155,17 @@ function correctionsOf(steps: readonly BillingStep[]): BillingPositionCorrection
  * the positions do not name it. A Schlussrechnung is the same through every step, which only
  * names its work.
  */
-export function withStepInvoices(
-  review: BillingReview,
-  held: readonly HeldBillingPosition[],
-): InvoicedBillingReview {
+export function withStepInvoices(review: BillingReview, invoiced: InvoicedWork): InvoicedBillingReview {
   const positions = review.steps.flatMap((step) =>
     step.positions.map((position) => ({ ...position, stepId: step.id, stepNumber: step.number })),
   );
   const corrections = correctionsOf(review.steps);
   const drafts = (stepId: string, kind: StepInvoiceKind) =>
-    typeof positionsToDraft(positions, held, stepId, kind, corrections) !== 'string';
+    typeof positionsToDraft(positions, invoiced, stepId, kind, corrections) !== 'string';
   const steps = review.steps.map((step) => {
     const own = new Set(step.positions.map(({ id }) => id));
     const invoices = new Map(
-      held
+      invoiced.positions
         .filter(({ positionId }) => own.has(positionId))
         .map(({ invoiceId, invoiceNumber, kind, status, submitted }) => [
           invoiceId,
