@@ -50,25 +50,10 @@ for (const width of [375, 1280]) {
   test(
     'two unfinished duplicates stay first, retry skips both and the reason reuses the PUT at ' + width,
     async ({ page }) => {
-      await open(page, width);
-      await page.evaluate(() => {
-        window.uiContractDocumentUpload = {
-          tickets: [],
-          registered: [],
-          versions: [],
-          filed: false,
-          failFinalize: [],
-          loseFinalizeAnswer: [],
-          completions: [],
-        };
-      });
-      let puts = 0;
-      await page.route('http://localhost/storage/**', (route) => {
-        puts++;
-        return route.fulfill({ status: 200, body: '' });
-      });
+      const putCount = await prepareUpload(page, width);
       const calls: string[] = [];
       const id = '40000000-0000-4000-8000-000000000001';
+      const second = '40000000-0000-4000-8000-000000000002';
       await page.route('**/api/eingangsrechnungen', (route) => {
         const body = route.request().postData() ?? '';
         calls.push(body);
@@ -78,32 +63,19 @@ for (const width of [375, 1280]) {
             status: 409,
             json: {
               error: 'supplier_invoice_duplicate',
-              knownInvoices: [
-                {
-                  id,
-                  invoiceNumber: calls.length === 3 ? 'G-240' : 'F-110',
-                  supplierName: null,
-                  grossCents: 119500,
-                  state: 'approved',
-                  registeredAt: '2026-12-03T10:00:00Z',
-                },
-              ],
+              knownInvoices: (calls.length === 3 ? [id, second] : [id]).map((id, i) => ({
+                id,
+                invoiceNumber: calls.length === 3 ? 'G-240' : 'F-110',
+                supplierName: i ? 'Handel Süd' : 'Handel Nord',
+                grossCents: 119500,
+                state: 'approved',
+                registeredAt: i ? '2026-12-04T10:00:00Z' : '2026-12-03T10:00:00Z',
+              })),
             },
           });
         return route.fulfill({ json: { supplierInvoiceId: id } });
       });
-      const chooser = page.waitForEvent('filechooser');
-      await page.getByRole('button', { name: 'Rechnung hochladen', exact: true }).click();
-      await (
-        await chooser
-      ).setFiles(
-        ['Beleg.pdf', 'Scan.pdf', 'G-240.pdf', 'F-110.pdf'].map((name) => ({
-          name,
-          mimeType: 'application/pdf',
-          buffer: Buffer.from(name),
-        })),
-      );
-      const dialog = page.getByRole('dialog', { name: 'Rechnungen hochladen' });
+      const dialog = await pickFiles(page, ['Beleg.pdf', 'Scan.pdf', 'G-240.pdf', 'F-110.pdf']);
       await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
       await expect(dialog).toContainText(
         '2 Rechnungen sind aufgenommen. Bei 2 Dateien musst du entscheiden.',
@@ -116,11 +88,11 @@ for (const width of [375, 1280]) {
         'Beleg.pdf',
         'Scan.pdf',
       ]);
+      const match = listed.filter({ hasText: 'G-240.pdf' });
+      await expect(match).toContainText('Handel Nord, 03.12.2026');
+      await expect(match).toContainText('Handel Süd, 04.12.2026');
       expect(calls[4]).toEqual(calls[0]);
-      await listed
-        .filter({ hasText: 'G-240.pdf' })
-        .getByRole('button', { name: 'Trotzdem aufnehmen' })
-        .click();
+      await match.getByRole('button', { name: 'Trotzdem aufnehmen' }).click();
       const reason = page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' });
       const submit = reason.getByRole('button', { name: 'Trotzdem aufnehmen' });
       await submit.click();
@@ -130,12 +102,83 @@ for (const width of [375, 1280]) {
       await expect(dialog).toContainText('3 von 4 abgeschlossen');
       expect(calls).toHaveLength(6);
       expect(calls[5]).toBe(
-        calls[2]?.slice(0, -1) + ',"duplicateOf":{"invoiceIds":["' + id + '"],"reason":"Zweite Lieferung"}}',
+        calls[2]?.slice(0, -1) +
+          `,"duplicateOf":{"invoiceIds":["${id}","${second}"],"reason":"Zweite Lieferung"}}`,
       );
-      expect(puts).toBe(4);
+      expect(putCount()).toBe(4);
       expect(await page.evaluate(() => window.uiContractDocumentUpload.registered)).toEqual([]);
     },
   );
+  test('closing asks before losing an open decision at ' + width, async ({ page }) => {
+    const putCount = await prepareUpload(page, width);
+    let calls = 0;
+    await page.route('**/api/eingangsrechnungen', (route) =>
+      route.fulfill({
+        status: 409,
+        json: {
+          error: 'supplier_invoice_duplicate',
+          knownInvoices: Array.from({ length: ++calls === 1 ? 1 : 101 }, () => ({
+            id: crypto.randomUUID(),
+            invoiceNumber: null,
+            supplierName: null,
+            grossCents: null,
+            state: 'to_check',
+            registeredAt: '2026-12-03T10:00:00Z',
+          })),
+        },
+      }),
+    );
+    const dialog = await pickFiles(page, ['Scan.pdf', 'Zu viele.pdf']);
+    await expect(dialog).toContainText('Zu viele Rechnungen stimmen überein.');
+    await expect(dialog.getByRole('button', { name: 'Trotzdem aufnehmen' })).toHaveCount(1);
+    const leaving = () =>
+      page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+    expect(await leaving()).toBe(true);
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Zurück zu den Dateien' }).click();
+    await expect(dialog).toContainText('1 von 2 abgeschlossen');
+    await dialog.locator('[data-slot="dialog-footer"]').getByRole('button', { name: 'Schließen' }).click();
+    await dialog.getByRole('button', { name: 'Trotzdem schließen' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await leaving()).toBe(false);
+    expect(putCount()).toBe(2);
+    expect(calls).toBe(2);
+  });
+}
+async function prepareUpload(page: Page, width: number) {
+  await open(page, width);
+  await page.evaluate(() => {
+    window.uiContractDocumentUpload = {
+      tickets: [],
+      registered: [],
+      versions: [],
+      filed: false,
+      failFinalize: [],
+      loseFinalizeAnswer: [],
+      completions: [],
+    };
+  });
+  let puts = 0;
+  await page.route('http://localhost/storage/**', (route) => {
+    puts++;
+    return route.fulfill({ status: 200, body: '' });
+  });
+
+  return () => puts;
+}
+async function pickFiles(page: Page, names: string[]) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Rechnung hochladen', exact: true }).click();
+  await (
+    await chooser
+  ).setFiles(
+    names.map((name) => ({
+      name,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(name),
+    })),
+  );
+  return page.getByRole('dialog', { name: 'Rechnungen hochladen' });
 }
 async function open(page: Page, width: number) {
   await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });

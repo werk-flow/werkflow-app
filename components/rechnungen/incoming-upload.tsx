@@ -75,13 +75,17 @@ function DuplicateDialog({
 function question(row: InvoiceUpload, busy: boolean, choose: () => void) {
   return (
     <div className="grid gap-2">
-      {row.known?.map((invoice) => (
+      {row.known?.map((invoice, _, matches) => (
         <Marker key={invoice.id} name="review" secondary wrap>
           Diese Rechnung gibt es schon:{' '}
           {[
-            invoice.invoiceNumber ?? invoice.supplierName ?? formatBerlinDateTime(invoice.registeredAt),
+            matches.length > 1
+              ? invoice.invoiceNumber
+              : (invoice.invoiceNumber ?? invoice.supplierName ?? formatBerlinDateTime(invoice.registeredAt)),
             invoice.grossCents !== null ? formatEuroCents(invoice.grossCents) : null,
             incomingLabels[invoice.state].toLowerCase(),
+            matches.length > 1 && invoice.supplierName,
+            matches.length > 1 && formatBerlinDateTime(invoice.registeredAt),
           ]
             .filter(Boolean)
             .join(', ')}

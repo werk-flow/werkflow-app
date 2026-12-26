@@ -2,6 +2,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import type { DocumentUploadRow } from '@/components/dokumente/document-upload-rows';
 import { stageDocumentUpload } from '@/lib/documents/upload-client';
 import { incomingStates } from '@/lib/incoming-invoices/list';
+import { MAX_DUPLICATE_INVOICES } from '@/lib/incoming-invoices/model';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
@@ -73,8 +74,15 @@ export async function transferInvoice(
     if (response.ok && z.object({ supplierInvoiceId: uuidSchema }).safeParse(data).success)
       return { ...base, status: 'done' };
     const question = duplicate.safeParse(data);
-    if (response.status === 409 && question.success)
+    if (response.status === 409 && question.success) {
+      if (question.data.knownInvoices.length > MAX_DUPLICATE_INVOICES)
+        return {
+          ...base,
+          status: 'error',
+          failureText: 'Zu viele Rechnungen stimmen überein. Prüfe die vorhandenen Rechnungen im Eingang.',
+        };
       return { ...base, status: 'decision', known: question.data.knownInvoices, request };
+    }
     const refusal = z.object({ error: z.string() }).safeParse(data);
     const code = refusal.data?.error ?? 'unknown';
     return {

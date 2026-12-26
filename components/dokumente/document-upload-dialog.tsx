@@ -98,18 +98,22 @@ export function DocumentUploadDialog({
   onCancel,
   onClose,
 }: DocumentUploadDialogProps): ReactElement {
-  const [cancelRequested, setCancelRequested] = useState(false);
-  // A cancel request belongs to the run it interrupted; a later run asks again.
-  if (cancelRequested && !isRunning) setCancelRequested(false);
-  const confirmingCancel = cancelRequested && isRunning;
+  const unfinished = isRunning ? 'upload' : rows.some((row) => row.status === 'decision') ? 'decision' : null;
+  const [confirming, setConfirming] = useState<typeof unfinished>(null);
+  // An answer to the upload warning must never also discard a newly arrived decision.
+  if (confirming && confirming !== unfinished) setConfirming(null);
+  function requestClose() {
+    if (unfinished) setConfirming(unfinished);
+    else onClose();
+  }
   const { completedCount, progressPercentage } = summarizeUploadProgress(rows);
-  useLeavePageWarning(open && isRunning);
+  useLeavePageWarning(open && !!unfinished);
 
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
+        if (!nextOpen) requestClose();
       }}
       pending={isRunning}
     >
@@ -127,25 +131,27 @@ export function DocumentUploadDialog({
           />
           {notice}
           <DocumentUploadRowList rows={rows} />
-          {confirmingCancel && (
+          {confirming && (
             <ErrorText className="rounded-md border border-destructive-line bg-destructive-soft px-3 py-2">
-              Dateien, die noch nicht hochgeladen sind, gehen verloren.
+              {confirming === 'upload'
+                ? 'Dateien, die noch nicht hochgeladen sind, gehen verloren.'
+                : 'Wenn du jetzt schließt, musst du die noch nicht aufgenommenen Rechnungen erneut hochladen.'}
             </ErrorText>
           )}
         </div>
 
         <DocumentUploadFooter
           isRunning={isRunning}
-          confirmingCancel={confirmingCancel}
+          confirmingCancel={!!confirming}
           canRetry={rows.some(isRetryableUploadRow)}
-          onConfirmCancel={() => setCancelRequested(true)}
-          onKeepUploading={() => setCancelRequested(false)}
+          onContinue={() => setConfirming(null)}
           onCancel={() => {
-            setCancelRequested(false);
-            onCancel();
+            setConfirming(null);
+            if (isRunning) onCancel();
+            else onClose();
           }}
           onRetry={onRetry}
-          onClose={onClose}
+          onClose={requestClose}
         />
       </DialogContent>
     </Dialog>

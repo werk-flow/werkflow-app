@@ -192,8 +192,7 @@ export function DocumentUploadFooter({
   isRunning,
   confirmingCancel,
   canRetry,
-  onConfirmCancel,
-  onKeepUploading,
+  onContinue,
   onCancel,
   onRetry,
   onClose,
@@ -201,25 +200,24 @@ export function DocumentUploadFooter({
   isRunning: boolean;
   confirmingCancel: boolean;
   canRetry: boolean;
-  onConfirmCancel: () => void;
-  onKeepUploading: () => void;
+  onContinue: () => void;
   onCancel: () => void;
   onRetry: () => void;
   onClose: () => void;
 }): ReactElement {
-  const keepUploadingRef = useRef<HTMLButtonElement>(null);
+  const continueRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (confirmingCancel) keepUploadingRef.current?.focus();
+    if (confirmingCancel) continueRef.current?.focus();
   }, [confirmingCancel]);
 
-  if (isRunning && confirmingCancel) {
+  if (confirmingCancel) {
     return (
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
-          Trotzdem abbrechen
+          {isRunning ? 'Trotzdem abbrechen' : 'Trotzdem schließen'}
         </Button>
-        <Button ref={keepUploadingRef} type="button" onClick={onKeepUploading}>
-          Weiter hochladen
+        <Button ref={continueRef} type="button" onClick={onContinue}>
+          {isRunning ? 'Weiter hochladen' : 'Zurück zu den Dateien'}
         </Button>
       </DialogFooter>
     );
@@ -227,7 +225,7 @@ export function DocumentUploadFooter({
   if (isRunning) {
     return (
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onConfirmCancel}>
+        <Button type="button" variant="outline" onClick={onClose}>
           Abbrechen
         </Button>
       </DialogFooter>

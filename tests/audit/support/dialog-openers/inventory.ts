@@ -1,3 +1,4 @@
+import { pressKey } from '../../../golden/support/steps/interaction';
 import { offerDuplicate, uploadLayer } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
@@ -553,7 +554,12 @@ export const COMMERCIAL_OPENERS = {
   'commercial.incoming-duplicate': {
     trigger: ({ page }) => offerDuplicate(page),
     layer: (page) => page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' }),
-    parents: (page) => [uploadLayer(page)],
+    discardParent: async (page) => {
+      const upload = uploadLayer(page);
+      await pressKey(upload, 'Escape');
+      await upload.getByRole('button', { name: 'Trotzdem schließen' }).click();
+      await expect(upload).toBeHidden();
+    },
   },
   'commercial.invoice': {
     trigger: async ({ page }) =>
