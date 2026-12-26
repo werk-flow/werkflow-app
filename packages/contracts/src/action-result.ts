@@ -13,6 +13,7 @@ export type SharedFailureCode =
   | 'not_a_member'
   | 'not_authorized'
   | 'invalid_input'
+  | 'recorded_time_too_old'
   | 'period_closed'
   | 'attempt_changed'
   | 'load_failed'

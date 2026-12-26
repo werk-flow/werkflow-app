@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 const CONFLICT = 'correction_timeline_conflict';
 const AHEAD = 'future_timestamp';
+const TOO_OLD = ['recorded_time_too_old', true];
 
 /** The answer of a case and its minutes, which the week and the Zeitkonto count alike. */
 const counted = (answer: unknown, work: number, pause: number, blockedBy: string[] = []) => ({
@@ -34,7 +35,7 @@ const ORDERS = [
 
 // docs/features/time-tracking.md: time added to a day never starts inside time recorded there, and a
 // start without its end counts nothing and blocks the month.
-test('time added to a recorded day counts alike in the week and the Zeitkonto, or blocks the month', async () => {
+test('new time goes back at most ten years and counts alike in the week and the Zeitkonto or blocks the month', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/time-added-to-recorded-day.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },
@@ -121,6 +122,23 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
       ),
     },
     repairs: Object.fromEntries(ORDERS.map((ends) => [ends.join(' '), repairedInTurn(ends)])),
+    age: {
+      'manual start': TOO_OLD,
+      'short year': TOO_OLD,
+      'one millisecond before Berlin midnight': TOO_OLD,
+      'moving a block': TOO_OLD,
+      'new break in old work': TOO_OLD,
+      'added time': TOO_OLD,
+      'missed clock on the phone': ['invalid', true],
+      'edited time': TOO_OLD,
+      'calendar move': TOO_OLD,
+      'Berlin midnight': 'saved',
+      'leap day clamps to February 28': 'saved',
+      'move forward': 'saved',
+      'keep old block start with another offset': 'saved',
+      'delete old block': 'deleted',
+      'keep old instant with another offset': 'accepted',
+    },
     ahead: {
       'later that day': { web: AHEAD, phone: 'invalid', early: AHEAD, later: 'approved' },
       'five minutes ahead': { web: 'accepted', phone: 'accepted', early: 'approved', later: 'approved' },

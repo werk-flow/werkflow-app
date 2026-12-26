@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import { readerMinutes } from '@/lib/testing/fixtures/shift-ended-in-break';
@@ -40,8 +40,8 @@ const tables = {
 mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => createInMemoryAdmin(tables) }));
 const { proposeSubmission } = await import('./submission');
 
-// The weekly view leaves out entries that lie in the future; the drawn dates run up to 2099.
-beforeAll(() => setSystemTime(new Date('2101-01-01T00:00:00Z')));
+// The week omits future entries. File each split after its shift and within the recording window.
+beforeEach(() => setSystemTime(new Date('2026-10-17T00:00:00Z')));
 afterAll(() => setSystemTime());
 
 const KEEPS_BOUNDS = { error: 'time_correction_split_keeps_session_bounds' };
@@ -160,6 +160,11 @@ describe('A split of recorded time without a break', () => {
       ['clock_in', '10-14T07:00:00'],
       ['clock_out', '10-14T10:00:00'],
     ]);
+  });
+
+  test.each(sources)('cannot add a split point to %s more than ten years back', async (_, kind, facts) => {
+    setSystemTime(new Date('2036-10-15T00:00:00Z'));
+    expect(await split(kind, [...facts], wholeMorning)).toEqual({ error: 'recorded_time_too_old' });
   });
 
   test.each(sources)('that ends %s earlier is refused', async (_, kind, facts) => {
@@ -392,6 +397,7 @@ test('an accepted split keeps the minutes of the week and of the Zeitkonto, and 
     fc.asyncProperty(
       splitArbitrary,
       async ({ kind, activity, recorded, named, recordedMinutes, proposal, keepsBounds }) => {
+        setSystemTime(new Date(proposal.end + 2 * 24 * 60 * MINUTE_MS));
         const facts = await split(kind, recorded, proposal, activity, named);
         expect(Array.isArray(facts)).toBe(keepsBounds);
         if (!Array.isArray(facts)) return;

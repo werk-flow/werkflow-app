@@ -1,4 +1,6 @@
 import { formatEmployeeRecordName } from '@/lib/personnel/types';
+import { earliestOpeningDate } from '@/lib/time-accounts/opening-dates';
+import { getBusinessTodayIso, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { z } from '@/lib/zod';
 import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -18,6 +20,15 @@ const timestampSchema = z
 
 /** An instant, never a bare day or wall time, which each zone reads differently. */
 const instantSchema = z.iso.datetime({ offset: true }).max(64);
+
+// Take one Berlin cutoff per write. Older instants already on record may stay or be removed.
+export function recordingTimeLimit(): (timestamp: string) => boolean {
+  const firstDay = earliestOpeningDate(getBusinessTodayIso());
+  const midnight = resolveBerlinWallTime(`${firstDay}T00:00`);
+  if (!midnight) throw new Error('invalid_berlin_midnight');
+  const earliest = midnight.instant.getTime();
+  return (timestamp) => Date.parse(timestamp) < earliest;
+}
 
 const entryTypeSchema = z.enum(['clock_in', 'clock_out', 'break_start', 'break_end']);
 

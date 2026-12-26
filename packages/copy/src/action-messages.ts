@@ -10,6 +10,7 @@ export const SHARED_FAILURE_MESSAGES: Readonly<Record<SharedFailureCode, string>
   not_a_member: 'Du bist kein Mitglied dieser Organisation.',
   not_authorized: 'Du hast keine Berechtigung für diese Aktion.',
   invalid_input: 'Bitte prüfe deine Eingaben.',
+  recorded_time_too_old: 'Bitte prüfe deine Eingaben.',
   period_closed: 'Der Monat ist bereits abgeschlossen. Ein Admin muss die Periode zuerst wieder öffnen.',
   attempt_changed:
     'Ein früherer Versuch hat andere Werte gespeichert. Lade die Seite neu und prüfe, was gespeichert ist.',

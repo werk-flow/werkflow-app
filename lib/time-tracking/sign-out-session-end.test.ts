@@ -34,7 +34,15 @@ async function runFixture(): Promise<void> {
     ended_at: null,
   });
   const tables: InMemoryTables = {
-    time_entries: [],
+    time_entries: [
+      {
+        user_id: user,
+        organization_id: '10000000-0000-4000-8000-000000000004',
+        entry_type: 'break_end',
+        timestamp: '2026-03-03T23:00:00.000Z',
+        status: 'approved',
+      },
+    ],
     time_sessions: [
       openSession(sessions.thirtyHours, 30 * HOUR_MS, 'open'),
       openSession(sessions.twoHours, 2 * HOUR_MS, 'open'),
@@ -61,6 +69,12 @@ async function runFixture(): Promise<void> {
   const result = await clockOutBeforeSignOut();
   assert.equal(result.success, true, JSON.stringify(result));
 
+  assert.equal(
+    tables.time_entries?.length,
+    1,
+    'sign-out adds no clock-out after a break ended at Berlin midnight',
+  );
+
   const sent = (session: { id: string }) =>
     transitions
       .filter((args) => args.p_expected_session_id === session.id)
@@ -85,7 +99,7 @@ async function runFixture(): Promise<void> {
 if (process.env[FIXTURE_FLAG] === '1') {
   await runFixture();
 } else {
-  test('sign-out ends a session open longer than 24 hours through recover_end, a shorter one through end', async () => {
+  test('sign-out ignores a midnight break end and uses recovery for sessions open longer than 24 hours', async () => {
     const child = Bun.spawn([process.execPath, import.meta.path], {
       cwd: `${import.meta.dir}/../..`,
       env: { ...process.env, [FIXTURE_FLAG]: '1' },

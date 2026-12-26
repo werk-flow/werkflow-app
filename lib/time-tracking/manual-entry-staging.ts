@@ -6,7 +6,7 @@ import { formatBerlinLocalDate, getBusinessTodayIso, getLocalDayEnd } from '@wer
 import type { z } from '@/lib/zod';
 import { verifyCurrentMembership } from './action-access';
 import type { addManualEntryInputSchema } from './action-schemas';
-import { determineApprovalStatus, hasOpenSession } from './helpers';
+import { deriveCurrentClockState, determineApprovalStatus } from './helpers';
 import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
 import { faultOfNewEntries, readRecordedDay } from './recorded-days';
 import type { AddManualEntryResult, ManualEntryInput, TimeEntry, TimeEntryType } from './types';
@@ -63,9 +63,8 @@ function simulatedEntries(
 async function refuseOpenSessionElsewhere(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   target: { userId: string; organizationId: string; day: Date },
-  dayEntries: TimeEntry[],
+  wouldBeClockedIn: boolean,
 ): Promise<AddManualEntryResult | null> {
-  const wouldBeClockedIn = hasOpenSession(dayEntries, getLocalDayEnd(target.day));
   if (!wouldBeClockedIn) return null;
   const openOrgs = await getOpenSessionOrgsForUserOnDay(admin, target.userId, target.day);
   if (!openOrgs) return { success: false, error: 'fetch_failed' };
@@ -139,6 +138,17 @@ export async function stageManualEntries(
   const fault = faultOfNewEntries(dayEntries, new Set(added.map(({ id }) => id)));
   if (fault) return { refusal: { success: false, ...fault } };
 
+  const { isClockedIn, clockInTime } = deriveCurrentClockState(dayEntries, getLocalDayEnd(targetDay));
+  const openStart = clockInTime === null ? null : Date.parse(clockInTime);
+  if (
+    openStart !== null &&
+    openStart > Date.now() &&
+    entries.some(
+      ({ entryType, timestamp }) => entryType === 'clock_in' && Date.parse(timestamp) === openStart,
+    )
+  )
+    return { refusal: { success: false, error: 'future_start_without_end' } };
+
   const withJob = await attachManualEntryJob(params, targetRole);
   if ('refusal' in withJob) return withJob;
   const normalizedEntries = withJob.entries;
@@ -155,7 +165,7 @@ export async function stageManualEntries(
   const otherOrgRefusal = await refuseOpenSessionElsewhere(
     admin,
     { userId: targetUserId, organizationId, day: targetDay },
-    dayEntries,
+    isClockedIn,
   );
   if (otherOrgRefusal) return { refusal: otherOrgRefusal };
   return { entries: normalizedEntries, status };

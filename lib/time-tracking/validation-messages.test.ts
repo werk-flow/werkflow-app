@@ -52,6 +52,7 @@ const EXPECTED: ReadonlyArray<readonly [TimeValidationFailure, string]> = [
   ],
   [{ error: 'manual_entries_missing' }, 'Mindestens ein Eintrag ist erforderlich.'],
   [{ error: 'manual_timestamp_invalid' }, 'Ungültiges Datum oder Uhrzeit.'],
+  [{ error: 'future_start_without_end' }, SHARED_FAILURE_MESSAGES.invalid_input],
   [{ error: 'manual_entry_in_future' }, 'Manuelle Einträge können nicht in der Zukunft liegen.'],
   [{ error: 'manual_entries_span_days' }, 'Manuelle Einträge müssen innerhalb desselben Tages liegen.'],
   [

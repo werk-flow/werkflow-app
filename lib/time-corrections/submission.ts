@@ -5,6 +5,8 @@ import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@werkflow/database-types';
 import { readInBatches } from '@/lib/supabase/query-batches';
+import { recordingTimeLimit } from '@/lib/time-tracking/action-schemas';
+import { keepsRecordedTime } from './recorded-time';
 import { proposeCalendarCorrection } from './calendar-proposal';
 import {
   CROSSES_MIDNIGHT,
@@ -402,6 +404,9 @@ export async function proposeSubmission(input: {
   if (!hasValidChronology(merged.snapshot)) {
     return { success: false, error: 'invalid_time_order' };
   }
+  const tooOld = recordingTimeLimit();
+  if (merged.snapshot.facts.some((fact) => tooOld(fact.timestamp) && !keepsRecordedTime(before.facts, fact)))
+    return { success: false, error: 'recorded_time_too_old' };
   if (exceedsLongestOpenTime(merged.snapshot.facts)) {
     return { success: false, error: 'correction_open_time_too_long' };
   }
