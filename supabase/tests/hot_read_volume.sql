@@ -29,10 +29,10 @@ lock table public.inventory_items, public.job_material_lines, public.inventory_r
   public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
   public.personnel_documents, public.time_entries, public.planning_occurrences, public.account_deletion_requests,
   public.planning_occurrence_assignments, public.maintenance_due_work,
-  public.time_correction_requests, public.time_correction_applications, public.time_correction_application_spans,
+  public.time_correction_applications, public.time_correction_application_spans, public.time_correction_requests,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
   public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
-  public.job_visit_reports, public.time_sessions, public.time_segments in share row exclusive mode;
+  public.field_sync_refusals, public.job_visit_reports, public.time_sessions, public.time_segments in share row exclusive mode;
 create temp table hot_ids as select gen_random_uuid() run, gen_random_uuid() owner,
   gen_random_uuid() large_org, gen_random_uuid() small_org, gen_random_uuid() large_worker, gen_random_uuid() small_worker;
 grant select on hot_ids to service_role;
@@ -223,7 +223,8 @@ create function pg_temp.seed_ki() returns void language sql as $$
   from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
 $$;
 -- What waits in Aufgaben for the worker and the office: a vacation decision and a sickness report of last week,
--- an Arbeitsnachweis to review and a defect that is due (number 0), and the worker's account deletion request.
+-- an Arbeitsnachweis to review and a defect that is due (number 0), the worker's account deletion request, and a
+-- clocked time the server refused, which looks for the correction the worker filed since. The history's were settled.
 -- The history's vacations were taken or rejected, and the rest was reported, approved and resolved long ago. The
 -- worker's own dispatches have none: their read grows with that person's past, which attention_pending_sets.sql
 -- pins to the row.
@@ -248,6 +249,10 @@ create function pg_temp.seed_attention() returns void language sql as $$
     case when n=0 then 'open' else 'resolved' end::public.work_artifact_defect_state,case when n>0 then 'Abgedichtet' end
   from generate_series(1,2) o, generate_series(0,300) n where (o=1 or n=0);
   insert into public.account_deletion_requests(organization_id,user_id) select pg_temp.org(o),pg_temp.worker(o) from generate_series(1,2) o;
+  insert into public.field_sync_refusals(organization_id,operation_id,user_id,kind,outcome,code,fingerprint,captured_at,sent_at,received_at,settled_at,settled_by_kind)
+  select pg_temp.org(o),pg_temp.id('operation',o,n),pg_temp.worker(o),'time.transition','conflict','correction_required',repeat('a',64),
+    now()-n*interval '1 hour',now(),now()-n*interval '1 hour',case when n>0 then now() end,case when n>0 then 'office' end
+  from generate_series(1,2) o, generate_series(0,300) n where (o=1 or n=0);
 $$;
 -- The worker's visits of jobs. Every open job has one that is over and one still to come, in both; the
 -- history's finished jobs had one each. None lies in the measured week.
@@ -332,6 +337,9 @@ insert into public.time_correction_application_spans(application_id,organization
 select id,company,'after',person,tstzrange(at,at+interval '8 hours') from young;
 insert into public.personnel_documents(organization_id,employee_record_id,document_id,document_type,access_class)
 select company,person,id,'contract','personnel_standard' from young;
+insert into public.field_sync_refusals(organization_id,operation_id,user_id,kind,outcome,code,fingerprint,captured_at,sent_at,received_at,settled_at,settled_by_kind)
+select company,id,person,'time.transition','conflict','correction_required',repeat('a',64),at,at,at,case when not waits then at end,
+  case when not waits then 'office' end from young;
 -- An account deletion request has no past: it goes when it is settled.
 insert into public.account_deletion_requests(organization_id,user_id) select company,person from young where waits;
 -- One visit of one person: a company and a person look as selective as a week, so a planner that is
@@ -366,6 +374,7 @@ analyze public.time_correction_applications;
 analyze public.time_correction_application_spans;
 analyze public.personnel_documents;
 analyze public.account_deletion_requests;
+analyze public.field_sync_refusals;
 -- 40 more in the measured week after the statistics, so a read that forgets the organization shows.
 select pg_temp.seed_young_visits(2,41,'2026-10-05T06:00:00Z');
 select pg_temp.seed_ki();
@@ -437,7 +446,7 @@ do $$ declare
     -- Aufgaben: what waits for the office, the work to hand over, the due maintenance and the caller's own
     -- WerkFlow KI changes among it (lib/attention/first-sets.ts, readAttentionFirstSets).
     'aufgaben-office-sets', jsonb_build_array(
-      '{jobs,projects,planning_occurrences,maintenance_due_work,ai_approvals,time_entries,vacation_requests,sickness_reports,work_artifacts,time_correction_requests,account_deletion_requests}',
+      '{jobs,projects,planning_occurrences,maintenance_due_work,ai_approvals,time_entries,vacation_requests,sickness_reports,work_artifacts,time_correction_requests,account_deletion_requests,field_sync_refusals}',
       format(first_sets, 'true')),
     -- Aufgaben: the same read for a field worker whom nobody named as an approver.
     'aufgaben-worker-sets', jsonb_build_array('{sickness_reports,work_artifacts}', format(first_sets, 'false')),

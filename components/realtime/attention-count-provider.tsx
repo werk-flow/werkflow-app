@@ -91,6 +91,7 @@ export function AttentionCountProvider({
       'organization_capabilities',
       'organization_join_requests',
       'account_deletion_requests',
+      'field_sync_refusals',
       'client_requests',
       'client_follow_ups',
       'site_access_proposals',

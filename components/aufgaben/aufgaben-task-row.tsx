@@ -125,6 +125,10 @@ export function TaskRow({ task }: { task: AttentionTask }) {
     // The personnel record ends the membership.
     case 'account_deletion_request':
       return <AccountDeletionTaskRow task={task} />;
+    // Its row opens a dialog with a step, which only the Aufgaben page has (RefusedPhoneTaskRow). A start page never
+    // shows a row of personnel data (isPersonnelSection).
+    case 'field_sync_refusal':
+      return null;
   }
 }
 

@@ -3,7 +3,7 @@ import { VERIFY_ADDRESS_COOKIE } from '@/lib/auth/address-cookies';
 /**
  * The screens outside the app shell: sign-in and sign-up, onboarding, the
  * upgrade offer, the invitation error, the unavailable sign-in, the offline
- * fallback and the root not-found page (`StandaloneScreen`), and WerkFlow
+ * fallback, the customer's page behind a photo link and the root not-found page (`StandaloneScreen`), and WerkFlow
  * support's area (`SupportFrame`). Each entry names the session the screen needs
  * and the address the audit opens, because these screens refuse or redirect
  * every other visitor.
@@ -63,6 +63,9 @@ export const STANDALONE_SCREENS = [
   { route: '/invite-error', session: 'anonymous', path: '/invite-error?error=invite_expired' },
   { route: '/auth/unavailable', session: 'anonymous', path: '/auth/unavailable' },
   { route: '/offline', session: 'anonymous', path: '/offline', unreachable: true },
+  // Without a link the page asks for a code. What a link opens needs a token: tests/golden/e20.spec.ts.
+  { route: '/fotos', session: 'anonymous', path: '/fotos' },
+  { route: '/fotos/datenschutz', session: 'anonymous', path: '/fotos/datenschutz' },
   { route: 'not-found', session: 'anonymous', path: '/diese-seite-gibt-es-nicht' },
   { route: '/onboarding/start', session: 'newcomer', path: '/onboarding/start' },
   { route: '/onboarding/join-organization', session: 'newcomer', path: '/onboarding/join-organization' },

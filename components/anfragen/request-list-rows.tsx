@@ -42,6 +42,8 @@ function Assignee({ name }: { name: string | null }) {
   );
 }
 
+export const NARROW_REQUEST_LIST = '(width < 96rem)';
+
 type RowProps = {
   entry: RequestListEntry;
   overdue: boolean;
@@ -70,7 +72,8 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
       open={current}
       className="text-action"
       onClick={() => {
-        if (preview) return preview(request.id);
+        // During hydration the preview button can be present while CSS hides the pane.
+        if (preview && !window.matchMedia(NARROW_REQUEST_LIST).matches) return preview(request.id);
         onNavigate();
         router.push(href);
       }}
@@ -93,10 +96,6 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
               aria-label={`Vorschau: ${request.summary}, ${label}`}
               aria-pressed={current}
               className="block w-full truncate text-left"
-              onClick={(event) => {
-                event.stopPropagation();
-                preview(request.id);
-              }}
             >
               {identity}
             </PlainButton>
