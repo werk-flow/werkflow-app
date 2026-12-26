@@ -16,13 +16,15 @@ select dblink_exec('credit_first', statement) from credit_cleanup;
 -- The schema of the registration is about to change, so the search path finds it.
 select dblink_exec('credit_first', 'set search_path = app_private, public');
 -- Documents 101 to 105 are invoices with an expected credit of 100 each, 106 to 110 credit notes of 100. All
--- are approved, so at version 2. Document 111 is an invoice for all ten ordered of one article.
+-- are approved, so at version 2. Document 111 is an invoice for all ten ordered of one article. Documents 113 to
+-- 115 are invoices with an expected credit of 100, 116 to 119 credit notes of 100 that nobody checked.
 select dblink_exec('credit_first', $setup$
 do $$
 declare
   actor constant uuid := '10662000-0000-4000-8000-000000000001';
   org constant uuid := '10662000-0000-4000-8000-000000000010';
   invoice uuid;
+  n integer;
 begin
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -45,14 +47,17 @@ begin
   values (org, '10662000-0000-4000-8000-000000000040', 1, 'SO-1', 'Sonderteil', 10, 'Kolli');
   insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by)
   select ('10662000-0000-4000-8000-000000000' || n)::uuid, org, org || '/' || n, 'beleg.pdf', 'Beleg ' || n, 10, actor
-  from generate_series(101, 112) n;
-  for n in 101 .. 110 loop
+  from generate_series(101, 119) n;
+  foreach n in array array[101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 113, 114, 115, 116,
+    117, 118, 119] loop
     invoice := register_supplier_invoice(actor, org, gen_random_uuid(), ('10662000-0000-4000-8000-000000000' || n)::uuid,
       org || '/' || n, encode(sha256(n::text::bytea), 'hex'), 'typed', jsonb_build_object('kind',
-        case when n > 105 then 'credit_note' else 'invoice' end, 'supplier_id', '10662000-0000-4000-8000-000000000020',
+        case when n between 106 and 110 or n > 115 then 'credit_note' else 'invoice' end, 'supplier_id', '10662000-0000-4000-8000-000000000020',
         'invoice_number', 'R ' || n, 'net_cents', 100, 'tax_cents', 0, 'gross_cents', 100,
         'taxes', '[{"tax_category":"O","net_cents":100,"tax_cents":0}]'::jsonb));
-    if n > 105 then
+    if n > 115 then
+      continue;
+    elsif n between 106 and 110 then
       perform app_private.decide_supplier_invoice(actor, org, invoice, 1, gen_random_uuid(), 'approve');
     else
       perform app_private.expect_supplier_credit(actor, org, gen_random_uuid(), invoice, 1, 100, 'Preis', true);
@@ -90,9 +95,9 @@ end $$
 $setup$);
 select * from dblink('credit_first', 'select pg_temp.bill(111, 10)') as billed(id text);
 
--- Runs `held` in the first session's open transaction, sends `waiting` in the second, commits the first once the
--- second waits for it, and answers how the second ended: its value, or its refusal.
-create function pg_temp.race(held text, waiting text) returns text language plpgsql as $$
+-- Runs `held` in the first session's open transaction, sends `waiting` in the second, runs `meanwhile` in the first and
+-- commits it once the second waits for it, and answers how the second ended: its value, or its refusal.
+create function pg_temp.race(held text, waiting text, meanwhile text default 'select null') returns text language plpgsql as $$
 declare
   second_pid integer;
   answer text;
@@ -106,6 +111,7 @@ begin
       raise exception 'the second session never waited for the first: %', waiting;
     end if;
   end loop;
+  perform * from dblink('credit_first', meanwhile) as also(value text);
   perform dblink_exec('credit_first', 'commit');
   select value into answer from dblink_get_result('credit_second', false) as second(value text);
   if answer is null then answer := split_part(dblink_error_message('credit_second'), E'\n', 1); end if;
@@ -133,6 +139,12 @@ create function pg_temp.settle(credit integer, note integer) returns text langua
   select pg_temp.call('settle_expected_supplier_credit', format('%s, ''received'', 100, %s, 2', pg_temp.credit(credit),
     pg_temp.document(note)));
 $$;
+-- Approves the unchecked note and assigns it, in one call.
+create function pg_temp.assign(note integer, credit integer, key uuid default gen_random_uuid()) returns text language sql as $$
+  select format('select app_private.assign_supplier_credit_note(%L, %L, %L, %s, 1, %s, 100, true)::text',
+    '10662000-0000-4000-8000-000000000001', '10662000-0000-4000-8000-000000000010', key, pg_temp.document(note),
+    pg_temp.credit(credit));
+$$;
 create function pg_temp.reopen(n integer) returns text language sql as $$
   select format('select app_private.decide_supplier_invoice(%L, %L, %s, 2, gen_random_uuid(), ''reopen'', ''Grund'')::text',
     '10662000-0000-4000-8000-000000000001', '10662000-0000-4000-8000-000000000010', pg_temp.document(n));
@@ -143,6 +155,7 @@ declare
   link constant text := pg_temp.call('link_supplier_invoice_order', pg_temp.document(101)
     || ', ''10662000-0000-4000-8000-000000000040''');
   take_back constant text := pg_temp.call('reverse_expected_supplier_credit_entry', pg_temp.entry(103) || ', ''Irrtum''');
+  key constant uuid := '10662000-0000-4000-8000-000000000901';
   answer text;
   step text;
 begin
@@ -187,12 +200,42 @@ begin
       invoice.original_document_id) from app_private.expected_supplier_credit_balances(
         '10662000-0000-4000-8000-000000000010') balance
       join public.supplier_invoices invoice on invoice.id = balance.supplier_invoice_id$q$) as seen(balances text))
-    is distinct from '0 0 100 100 0' then
+    is distinct from '0 0 100 100 0 100 100 100' then
     raise exception 'each race must leave what its first session wrote';
   end if;
 
+  -- The invoice is locked before the credit note, as a settlement and a set-off do it: the note is still free while the
+  -- call waits. The other order could deadlock.
+  begin
+    answer := pg_temp.race(format('select id::text from public.supplier_invoices where id = %s for update', pg_temp.document(113)),
+      pg_temp.assign(116, 113),
+      format('select id::text from public.supplier_invoices where id = %s for update nowait', pg_temp.document(116)));
+  exception when lock_not_available then
+    raise exception 'an assignment must wait for the invoice before it locks the credit note';
+  end;
+  if answer like 'ERROR:%' then raise exception 'an assignment must go on once the invoice is free: %', answer; end if;
+  answer := pg_temp.race(pg_temp.assign(117, 114, key), pg_temp.assign(117, 114, key));
+  if answer is distinct from (select id from dblink('credit_first', format(
+      'select id::text from public.supplier_expected_credit_entries where attempt_key = %L', key)) as found(id text)) then
+    raise exception 'one assignment sent twice at once must answer the one settlement: %', answer;
+  end if;
+  answer := pg_temp.race(pg_temp.assign(118, 115), pg_temp.assign(119, 115));
+  if answer is distinct from 'ERROR:  expected_credit_changed' then
+    raise exception 'two credit notes at once must not both settle one expected credit: %', answer;
+  end if;
+  if (select seen.state from dblink('credit_first', format('select state || version from public.supplier_invoices
+      where id = %s', pg_temp.document(119))) as seen(state text)) is distinct from 'to_check1' then
+    raise exception 'the refused call must leave its credit note unapproved';
+  end if;
+  if (select seen.set_offs from dblink('credit_first', $q$select string_agg(entry.amount_cents::text, ' ')
+      from public.supplier_credit_set_offs entry
+      where entry.organization_id = '10662000-0000-4000-8000-000000000010'$q$) as seen(set_offs text))
+    is distinct from '100 100 100' then
+    raise exception 'three assignments must leave one set-off each';
+  end if;
+
   -- Under another isolation level a wait would end with the old snapshot and miss what the first session left.
-  foreach step in array array[link, pg_temp.settle(104, 110),
+  foreach step in array array[link, pg_temp.settle(104, 110), pg_temp.assign(110, 104),
     pg_temp.call('expect_supplier_credit', pg_temp.document(105) || ', 3, 1, ''x''')] loop
     perform dblink_exec('credit_second', 'begin isolation level repeatable read');
     perform * from dblink('credit_second', step, false) as refused(value text);
@@ -208,6 +251,8 @@ begin
     pg_temp.call('write_supplier_invoice_order', pg_temp.document(102) || ', ''10662000-0000-4000-8000-000000000040''', '2'),
     pg_temp.call('write_expected_supplier_credit_entry', pg_temp.credit(104)
       || ', ''given_up'', 100, null, null, ''Kulanz''', '2'),
+    pg_temp.call('write_supplier_credit_assignment', format('%s, 2, %s, 100, false', pg_temp.document(108), pg_temp.credit(103)),
+      '2'),
     pg_temp.call('write_expected_supplier_credit', pg_temp.document(104) || ', 2, 100, ''Preis''', '2')
   ] loop
     answer := pg_temp.race(step, $q$update public.organization_members set role = role
