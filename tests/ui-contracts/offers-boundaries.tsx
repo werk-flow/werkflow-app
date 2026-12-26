@@ -39,6 +39,7 @@ declare global {
     uiContractOfferProfileId: string | null;
     uiContractOfferMovedOnRender: ((version: number) => void) | null;
     uiContractOfferSent?: boolean;
+    uiContractOfferRevised?: boolean;
     uiContractOfferSkontoTiers?: boolean;
     uiContractOfferAccepted?: boolean;
     uiContractOfferLegacyRecipient?: boolean;
@@ -150,6 +151,7 @@ export function OffersContractFixture(): React.JSX.Element {
         ? LEGACY_RECIPIENT_OFFER
         : OFFER,
   );
+  const status = window.uiContractOfferRevised ? 'entwurf' : 'gesendet';
   const [converted, setConverted] = useState(false);
   const [movedOn, setMovedOn] = useState(false);
   useEffect(() => {
@@ -176,7 +178,7 @@ export function OffersContractFixture(): React.JSX.Element {
           <>
             <StartOfferRevisionButton offer={{ ...OFFER, version }} sentRevision={1} startable={!movedOn} />
             <AcceptOfferButton
-              offer={{ ...OFFER, status: 'gesendet', version }}
+              offer={{ ...OFFER, status, version }}
               revision={{ revision: 1, sentOn: '2026-01-02', validUntil: '2099-12-31' }}
               sent={movedOn ? null : { content: SENT_CONTENT, skontoTiers }}
             />

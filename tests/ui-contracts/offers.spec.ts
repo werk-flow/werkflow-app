@@ -879,6 +879,38 @@ test('starting revision 2 of a sent offer confirms first and keeps the dialog on
   await expect(confirm).toBeEnabled();
 });
 
+for (const width of [375, 1280]) {
+  test(`at ${width} px the acceptance of a previous revision keeps the draft warning and the proof reachable`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.addInitScript(() => {
+      window.uiContractOfferSent = true;
+      window.uiContractOfferRevised = true;
+      window.uiContractOfferSkontoTiers = true;
+    });
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+    await expect(dialog.getByText(/Revision 2 ist noch ein Entwurf/)).toBeInViewport();
+    await expectRow(
+      [
+        dialog.getByRole('group', { name: 'Angenommen am' }),
+        dialog.getByRole('combobox', { name: 'Angenommen per' }),
+      ],
+      width === 375 ? 'stacked' : 'side by side',
+    );
+    await dialog.getByRole('checkbox', { name: /Neutralisationsbox/ }).check();
+    await expect(dialog.getByText(/6.039,25/)).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Notiz' }).fill('Telefonisch bestätigt');
+    await expect(dialog.getByText('Datei auswählen')).toBeInViewport();
+    await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
+    await dialog.getByRole('button', { name: 'Annahme erfassen' }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Angenommen von' })).toBeFocused();
+    await expect(dialog.getByRole('textbox', { name: 'Notiz' })).toHaveValue('Telefonisch bestätigt');
+  });
+}
+
 // „Annahme erfassen“: it records against the version it opened on, its fields wait while it is sent
 // and keep their values after a failure. A
 // press repeated after a failure keeps its retry key, so an Annahme recorded
