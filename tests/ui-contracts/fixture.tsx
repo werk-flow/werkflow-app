@@ -38,6 +38,7 @@ import {
   AbsencePickerContractFixture,
   ScheduleParkedPickerContractFixture,
   SicknessRecordContractFixture,
+  SicknessSectionsContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
 import { ClockOverviewContractFixture } from './clock-overview-boundaries';
@@ -969,15 +970,17 @@ createRoot(root).render(
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (
     <OfferDeliveryContractFixture />
-  ) : window.uiContractFixture === 'approvals' ? (
+  ) : window.uiContractFixture === 'approvals' || window.uiContractFixture === 'approvals-earlier-role' ? (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <VacationApprovals plansWork />
+        <VacationApprovals plansWork={window.uiContractFixture === 'approvals'} />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'sickness-record' ? (
     <SicknessRecordContractFixture />
+  ) : window.uiContractFixture === 'sickness-sections' ? (
+    <SicknessSectionsContractFixture />
   ) : window.uiContractFixture === 'absence-picker' ? (
     <AbsencePickerContractFixture />
   ) : window.uiContractFixture === 'schedule-parked-picker' ? (
