@@ -78,19 +78,22 @@ test('an app that is too old offers neither „Jetzt senden“ nor the clock bef
     leavingWords('signOut', { counts: { here, elsewhere }, stopped, outdated: true, tried: false });
   const waiting =
     'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben. Sie werden erst gesendet, wenn du dich hier wieder anmeldest.';
-  const alsoElsewhere =
-    'Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin, um sie zu senden.';
+  const alsoElsewhere = 'Auch für eine andere Organisation warten noch Zeiten.';
   const stopped = 'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.';
-  const update = 'Aktualisiere vorher die App.';
+  const updateThenChange =
+    'Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation, um die Zeiten zu senden.';
   for (const [asked, message] of [
-    [words(1, 0, false), `${waiting} ${update}`],
-    [words(1, 1, false), `${waiting} ${alsoElsewhere} ${update}`],
+    [words(1, 0, false), `${waiting} Aktualisiere vorher die App.`],
+    [words(1, 1, false), `${waiting} ${alsoElsewhere} ${updateThenChange}`],
     [
       words(0, 1, false),
-      `Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden. ${update}`,
+      `Auf diesem Gerät warten noch Zeiten für eine andere Organisation. ${updateThenChange}`,
     ],
     [words(2, 0, true), stopped],
-    [words(2, 1, true), `${stopped} ${alsoElsewhere} ${update}`],
+    [
+      words(2, 1, true),
+      `${stopped} ${alsoElsewhere} Aktualisiere zuerst die App. Öffne dann die Uhr, um die nicht erfassten Zeiten zu klären. Wechsle danach zur anderen Organisation, um die übrigen Zeiten zu senden.`,
+    ],
   ] as const)
     expect(asked).toEqual({ title: 'Noch nicht übertragen', message, propose: null });
 });
@@ -99,7 +102,7 @@ test('an app that is too old says how to save a tap while the phone’s clock is
   expect(tapNotSaved(null)).toBe(TAP_NOT_SAVED);
   expect(tapNotSaved('unproven')).toBe(TAP_NOT_SAVED);
   expect(tapNotSaved('refused')).toBe(
-    `${TAP_NOT_SAVED} Um sie zu speichern, stelle zuerst die Uhr deines Geräts auf automatisch.`,
+    'Deine Zeit ist noch nicht gespeichert. Stelle die Uhr deines Geräts auf automatisch. Tippe dann auf „Erneut versuchen“. Die ursprüngliche Uhrzeit bleibt erhalten.',
   );
 });
 

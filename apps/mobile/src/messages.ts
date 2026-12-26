@@ -119,6 +119,11 @@ export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): Lea
 
 const NOT_AT_OFFICE = 'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben.';
 
+const CHANGE_AFTER_UPDATE =
+  'Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation, um die Zeiten zu senden.';
+const SETTLE_AFTER_UPDATE =
+  'Aktualisiere zuerst die App. Öffne dann die Uhr, um die nicht erfassten Zeiten zu klären. Wechsle danach zur anderen Organisation, um die übrigen Zeiten zu senden.';
+
 /** The question before somebody leaves unsent time behind. */
 export function leavingWords(
   way: LeavingWay,
@@ -135,26 +140,30 @@ export function leavingWords(
     };
   const title = 'Noch nicht übertragen';
   const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${SENT_LATER[way]}.`;
-  const update = outdated ? ' Aktualisiere vorher die App.' : '';
+  // An app that is too old changes no organization, so the update comes first.
+  const change = outdated ? CHANGE_AFTER_UPDATE : 'Wechsle dorthin, um sie zu senden.';
   if (counts.here === 0)
     return {
       title,
-      message: `Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.${update}`,
+      message: `Auf diesem Gerät warten noch Zeiten für eine andere Organisation. ${change}`,
       propose: null,
     };
   // Those stay behind also when everything of this organization goes out.
-  const elsewhere =
-    counts.elsewhere > 0
-      ? ' Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin, um sie zu senden.'
-      : '';
-  if (outdated)
+  const others = counts.elsewhere > 0 ? ' Auch für eine andere Organisation warten noch Zeiten.' : '';
+  if (outdated && stopped)
     return {
       title,
       // The update alone sends nothing of what is stopped.
-      message:
-        stopped && !elsewhere ? TIME_STOPPED : `${stopped ? TIME_STOPPED : waiting}${elsewhere}${update}`,
+      message: others ? `${TIME_STOPPED}${others} ${SETTLE_AFTER_UPDATE}` : TIME_STOPPED,
       propose: null,
     };
+  if (outdated)
+    return {
+      title,
+      message: others ? `${waiting}${others} ${change}` : `${waiting} Aktualisiere vorher die App.`,
+      propose: null,
+    };
+  const elsewhere = others && `${others} ${change}`;
   if (stopped)
     return {
       title,
@@ -184,7 +193,9 @@ export const TIME_KEPT =
 export const unsentTimeNotice = (outdated: boolean): string => (outdated ? TIME_KEPT : UNSENT_TIME_WAITS);
 /** Beside a tap that waits to be saved. `WRONG_CLOCK` would promise that the clock then takes taps again. */
 export const tapNotSaved = (wrongClock: ClockState['wrongClock']): string =>
-  wrongClock === 'refused' ? `${TAP_NOT_SAVED} ${SET_CLOCK_FIRST}` : TAP_NOT_SAVED;
+  wrongClock === 'refused'
+    ? 'Deine Zeit ist noch nicht gespeichert. Stelle die Uhr deines Geräts auf automatisch. Tippe dann auf „Erneut versuchen“. Die ursprüngliche Uhrzeit bleibt erhalten.'
+    : TAP_NOT_SAVED;
 export const RECORD_ON_WEB = 'Bis dahin kannst du deine Zeiten im Browser erfassen.';
 
 /** New words: what „Löschen und neu anfangen“ also costs. */
