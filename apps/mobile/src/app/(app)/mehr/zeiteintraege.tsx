@@ -19,8 +19,7 @@ import {
   NO_ENTRIES,
   REVIEW_LABELS,
 } from '@/own-time-messages';
-import { reviewOf, type OwnActivity } from '@/own-time/own-time';
-import { useDay } from '@/session/phone-session';
+import { reviewOf, type OwnActivity, type OwnTimeView } from '@/own-time/own-time';
 
 const STATUS_PILLS = {
   approved: null,
@@ -35,7 +34,8 @@ const styles = StyleSheet.create({
 });
 
 /** One activity: from when to when and how long, its job, and what the office decides or decided about it. */
-function ActivityRow({ activity, job }: { activity: OwnActivity; job: string | null }) {
+function ActivityRow({ activity, time }: { activity: OwnActivity; time: OwnTimeView }) {
+  const job = activity.jobId && time.jobs.find(({ id }) => id === activity.jobId);
   const pill = STATUS_PILLS[activity.status];
   const review = reviewOf(activity);
   const notes = [
@@ -49,7 +49,7 @@ function ActivityRow({ activity, job }: { activity: OwnActivity; job: string | n
         <Text>{intervalSpanLabel(activity)}</Text>
         <Text tone="quiet">{intervalDurationLabel(activity)}</Text>
       </View>
-      {job && <Text tone="quiet">{job}</Text>}
+      {job && <Text tone="quiet">{jobLabel(job)}</Text>}
       {(pill || review === 'in_review') && (
         <View style={styles.line}>
           {pill && <StatusPill state={pill} label={TIME_ENTRY_STATUS_LABELS[activity.status]} />}
@@ -79,22 +79,16 @@ const SKELETON = ['a', 'b', 'c'].map((day) => (
 
 /** The person's recorded days, the newest first, as the web's Verlauf shows an employee theirs. */
 export default function ZeiteintraegeScreen() {
-  // The read names a job by its id alone; the phone knows the jobs of today.
-  const visits = useDay().day?.assignments ?? [];
-  const jobOf = (jobId: string | null): string | null => {
-    const visit = visits.find((assignment) => assignment.jobId === jobId);
-    return visit ? jobLabel(visit) : null;
-  };
   return (
     <OwnTimePage testID="screen-zeiteintraege" failed={ENTRIES_FAILED} skeleton={SKELETON}>
-      {({ from, to, days }) => (
+      {(time) => (
         <>
-          <Text tone="quiet">{dateRange(from, to)}</Text>
-          {days.length === 0 && <EmptyState {...NO_ENTRIES} />}
-          {days.map(({ date, intervals }) => (
+          <Text tone="quiet">{dateRange(time.from, time.to)}</Text>
+          {time.days.length === 0 && <EmptyState {...NO_ENTRIES} />}
+          {time.days.map(({ date, intervals }) => (
             <Section key={date} title={formatBerlin(date, 'longWeekdayDate')}>
               {intervals.map((activity) => (
-                <ActivityRow key={activity.id} activity={activity} job={jobOf(activity.jobId)} />
+                <ActivityRow key={activity.id} activity={activity} time={time} />
               ))}
             </Section>
           ))}

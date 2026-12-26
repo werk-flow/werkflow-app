@@ -32,7 +32,7 @@ export function createOwnTime({
   let open = 0;
   /** Counts the loads. Only the latest one changes the state. */
   let latest = 0;
-  /** The load that the last check of the person's access started. */
+  /** The latest read triggered by a screen, an access check or recorded time. */
   let asked = Promise.resolve();
   const listeners = new Set<() => void>();
 
@@ -88,6 +88,10 @@ export function createOwnTime({
       open += 1;
       start();
       return () => void (open -= 1);
+    },
+    /** An open screen may still show the clock before the server recorded the last tap. */
+    recorded(): void {
+      if (open > 0) asked = load();
     },
     /** Asks the server again. */
     reload: load,

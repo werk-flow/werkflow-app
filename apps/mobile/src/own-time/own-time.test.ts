@@ -47,6 +47,7 @@ test('entries become days of activities, the newest first; only the server’s t
       ['2026-12-22', ['closed']],
     ],
   );
+  expect(answer.value.jobs).toEqual(ownTimeAnswer().jobs);
   expect(answer.value.account.periods.map(({ state }) => state)).toEqual(['closed', 'prepared']);
 });
 

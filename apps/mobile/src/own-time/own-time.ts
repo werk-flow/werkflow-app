@@ -1,7 +1,7 @@
 import { ownTimeSchema, type OwnTimeRange } from '@werkflow/contracts/own-time';
 import { z } from '@werkflow/contracts/zod';
 import { activityDays, type RecordedDay } from '@werkflow/domain/activity-days';
-import { intervalAnchor, type RecordedInterval } from '@werkflow/domain/activity-intervals';
+import { intervalActionEntry, type RecordedInterval } from '@werkflow/domain/activity-intervals';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import type { RecordedTimeEntry } from '@werkflow/domain/time-entries';
 import type { Answer, createFieldSyncClient } from '@/api/field-sync-client';
@@ -52,7 +52,11 @@ type OwnEntry = RecordedTimeEntry & OwnTimeAnswer['entries'][number];
 export type OwnActivity = RecordedInterval<OwnEntry>;
 export type OwnTimeAccount = OwnTimeAnswer['timeAccount'];
 /** A person's own days with their activities, as the web's Verlauf shows them, and their Zeitkonto. */
-export type OwnTimeView = OwnTimeRange & { days: RecordedDay<OwnEntry>[]; account: OwnTimeAccount };
+export type OwnTimeView = OwnTimeRange & {
+  days: RecordedDay<OwnEntry>[];
+  jobs: OwnTimeAnswer['jobs'];
+  account: OwnTimeAccount;
+};
 
 /** The days the web's Verlauf opens with: the last 30 and the next 14 (components/zeiterfassung/entry-history-range.ts). */
 export const ownTimeRange = (today: string): OwnTimeRange => ({
@@ -72,26 +76,19 @@ export async function readOwnTime(
     answerSchema,
   );
   if (answer.kind !== 'ok') return answer;
-  const { userId, organizationId, confirmedAt, entries, timeAccount } = answer.value;
+  const { userId, organizationId, confirmedAt, entries, jobs, timeAccount } = answer.value;
   // Another person's or organization's time is a fault of the server.
   if (userId !== binding.userId || organizationId !== binding.organizationId) return { kind: 'failed' };
   const own = entries.map((recorded): OwnEntry => ({ ...recorded, userId }));
   // What runs today is the server's to say: this phone's clock may be wrong.
   return {
     kind: 'ok',
-    value: { from, to, days: activityDays(own, new Date(confirmedAt)), account: timeAccount },
+    value: { from, to, days: activityDays(own, new Date(confirmedAt)), jobs, account: timeAccount },
   };
 }
 
-/** The entry an activity's state is read from, as in the web's Verlauf (components/zeiterfassung/entry-history-activities.tsx). */
-function stateEntry(activity: OwnActivity): OwnEntry {
-  const edges = [activity.start, activity.end].filter((edge) => edge !== null);
-  return (
-    edges.find((edge) => edge.pendingCorrection) ??
-    edges.find((edge) => edge.status === 'pending' && edge.isManual) ??
-    intervalAnchor(activity)
-  );
-}
+const stateEntry = (activity: OwnActivity): OwnEntry =>
+  intervalActionEntry(activity, (edge) => Boolean(edge.pendingCorrection));
 
 /** Whether the office checks a correction of the activity, or its closed month allows none; null when neither holds. */
 export function reviewOf(activity: OwnActivity): 'in_review' | 'month_closed' | null {

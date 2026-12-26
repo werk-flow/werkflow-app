@@ -78,20 +78,24 @@ tags:
     stopApp: false
 - assertVisible:
     id: screen-heute
-# An iPhone simulator has no phone app, and there React Native keeps the refusal of a call to itself: only a
-# real iPhone starts the call or says „Anruf nicht möglich“.
-- assertVisible: Familie Musterhuber-Beispiel anrufen
+- tapOn: Familie Musterhuber-Beispiel anrufen
 - runFlow:
     when:
       platform: Android
     commands:
-      - tapOn: Familie Musterhuber-Beispiel anrufen
       - assertNotVisible:
           id: screen-heute
       - launchApp:
           stopApp: false
-      - assertVisible:
-          id: screen-heute
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: Anruf nicht möglich
+      - assertVisible: .*030 23125 012\.
+      - tapOn: OK
+- assertVisible:
+    id: screen-heute
 # The second visit has neither an address nor a number, so it offers neither.
 - scrollUntilVisible:
     element: Waschbecken tauschen
