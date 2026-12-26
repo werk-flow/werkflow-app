@@ -22,10 +22,11 @@ export type Header = { title: string; description?: string } & (
 export type EmbeddedFormState = FormState & { stale?: never };
 type Frame =
   | { header: Header; cancel?: false; dialog?: never; state: FormState }
+  | { header?: never; dialog?: never; cancel?: () => void; state: EmbeddedFormState }
   | {
       header?: never;
       cancel?: never;
-      dialog?: {
+      dialog: {
         onCancel?: () => void;
         tabs?: ReactElement | undefined;
         fullSubmit?: boolean;
@@ -126,6 +127,7 @@ function FormActions({
   look,
   state,
   cancel,
+  inlineCancel,
   secondaryAction,
   reasonId,
 }: {
@@ -134,10 +136,11 @@ function FormActions({
   look: { size: 'form-submit' | 'dialog-action' } | typeof OUTLINED;
   state: Edit | Loading;
   cancel?: string | (() => void) | undefined;
+  inlineCancel?: boolean;
 }) {
   const Icon = state.submit.icon;
   const glyph = Icon && <Icon aria-hidden="true" className="size-4" />;
-  const cancelSize = 'max-md:hidden';
+  const cancelSize = inlineCancel ? '' : 'max-md:hidden';
   if (state.kind === 'loading') {
     return (
       <>
@@ -179,7 +182,11 @@ function FormActions({
         variant={submit.variant}
         // The footer becomes a row at sm, but form actions still stack until md.
         className={
-          secondaryAction && look.size === 'form-submit' ? 'sm:order-first md:order-last' : undefined
+          inlineCancel
+            ? 'shrink px-3'
+            : secondaryAction && look.size === 'form-submit'
+              ? 'sm:order-first md:order-last'
+              : undefined
         }
         {...look}
         pending={submit.pending}
@@ -259,7 +266,8 @@ export function FormBody({ header, cancel, dialog, state }: Frame) {
             secondaryAction={dialog?.secondaryAction}
             look={{ size: dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit' }}
             state={state}
-            cancel={cancel === false ? undefined : (header?.back?.href ?? dialog?.onCancel)}
+            inlineCancel={!!cancel}
+            cancel={cancel === false ? undefined : (header?.back?.href ?? dialog?.onCancel ?? cancel)}
           />
         </Actions>
       )}

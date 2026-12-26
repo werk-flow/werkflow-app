@@ -104,6 +104,39 @@ for (const width of [1280, 1920] as const) {
 }
 
 for (const width of [375, 1280, 1920] as const) {
+  test(`comparison cancel discards the draft at ${width} px`, async ({ page }) => {
+    await openComparison(page, width, 'read');
+    const edit = page.getByRole('button', { name: 'Werte korrigieren' });
+    await edit.click();
+    const supplier = page.getByRole('textbox', { name: 'Lieferant' });
+    await supplier.fill('Nachtrag');
+    const cancel = page.getByRole('button', { name: 'Abbrechen' });
+    const save = page.getByRole('button', { name: 'Werte speichern' });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    const box = await cancel.boundingBox();
+    const submit = await save.boundingBox();
+    expect(
+      box &&
+        submit &&
+        box.x + box.width <= submit.x &&
+        box.y < submit.y + submit.height &&
+        submit.y < box.y + box.height,
+    ).toBe(true);
+    await cancel.click();
+    await expect(edit).toBeVisible();
+    await expect(supplier).toHaveCount(0);
+    await edit.click();
+    await expect(supplier).toHaveValue('Musterhandel Nord');
+  });
+  test(`comparison fields follow the usual form heading gap at ${width} px`, async ({ page }) => {
+    await openComparison(page, width, 'form');
+    const heading = page.getByRole('heading', { name: 'Rechnungsdaten' });
+    const gap = await heading.evaluate((node) => {
+      const form = node.closest('section')?.querySelector('form');
+      return form && form.getBoundingClientRect().top - node.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(14);
+  });
   test(`tab through the form, return and correct the first error at ${width} px`, async ({ page }) => {
     await openComparison(page, width, 'form');
     const fields = page.getByRole('textbox');
@@ -116,10 +149,16 @@ for (const width of [375, 1280, 1920] as const) {
       await expect.poll(() => bounds(page)).toEqual({ aboveDock: true, visible: true, clear: true });
     }
     await page.keyboard.press('Tab');
+    const cancel = page.getByRole('button', { name: 'Abbrechen' });
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(submit).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(cancel).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     await expect(page.getByRole('textbox', { name: 'Ort', exact: true })).toBeFocused();
     expect(await bounds(page)).toEqual({ aboveDock: true, visible: true, clear: true });
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await expect(first).toBeFocused();
@@ -154,6 +193,7 @@ test('a short original alone lets the comparison form grow back after a resize',
       ),
   ).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Öffnen/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Abbrechen' })).toHaveCount(0);
   const facts = page.getByRole('region', { name: 'Angaben' });
   const height = () => facts.evaluate((node) => node.clientHeight);
   const original = await height();
@@ -173,7 +213,9 @@ test('retry replaces the failed check beside the same original', async ({ page }
 test('on phones Tab follows the values to the original', async ({ page }) => {
   await openComparison(page, 375, 'read');
   await page.getByRole('link', { name: 'Freigeben' }).focus();
-  for (const name of [/Werte korrigieren/, /Musterhandel Nord/, /Öffnen/]) {
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Werte korrigieren' })).toBeFocused();
+  for (const name of [/Musterhandel Nord/, /Öffnen/]) {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name })).toBeFocused();
   }

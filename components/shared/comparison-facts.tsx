@@ -39,13 +39,13 @@ export function ComparisonFacts({ children }: { children: ReactNode }) {
   return (
     <div className="record-track contents self-stretch">
       {/* Extend the sticky track through the record body's bottom padding. */}
-      <div className="record-facts min-w-0 self-stretch @4xl/detail:-mb-10" style={{ order: 0 }}>
+      <div className="record-facts min-w-0 self-stretch record-rail">
         <div
           ref={ref}
           role="region"
           aria-label="Angaben"
           data-pattern-region="facts"
-          className="record-stack gap-6 focus-surface @4xl/detail:sticky @4xl/detail:top-0 @4xl/detail:overflow-y-auto scroll-pb-24 [&_form>[data-pattern-region=actions]]:sticky [&_form>[data-pattern-region=actions]]:bottom-0 [&_form>[data-pattern-region=actions]]:bg-background [&_form>[data-pattern-region=actions]]:pb-3"
+          className="record-pin record-stack gap-6 focus-surface"
         >
           {children}
         </div>

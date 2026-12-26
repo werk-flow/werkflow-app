@@ -1,6 +1,6 @@
 import { type ComponentProps, Fragment, type ReactElement, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { ComparisonFacts } from './comparison-facts';
+import type { ComparisonFacts } from './comparison-facts';
 import { SectionTitle } from './section-title';
 import { Section, type RegionState } from '@/components/shared/section';
 import { KindIcon } from '@/components/ui/kind-icon';
@@ -27,6 +27,7 @@ type Group = readonly ({ id: string } & (
   | { image: { src: string; alt: string }; region?: never }
   | (Region & { image?: never })
 ))[];
+type ComparisonMode = { original: Group; pane: typeof ComparisonFacts };
 export type RecordGroups = {
   main?: Group;
   side?: { afterMain?: Group; afterFacts?: Group };
@@ -34,10 +35,10 @@ export type RecordGroups = {
   history?: Group;
 } & (
   | { facts?: Group; compareFacts?: never }
-  | { facts: Group; compareFacts: { mode: 'read'; original: Group } }
+  | { facts: Group; compareFacts: ComparisonMode & { mode: 'read' } }
   | {
       facts: Group;
-      compareFacts: { mode: 'form'; original: Group };
+      compareFacts: ComparisonMode & { mode: 'form' };
       /** The embedded form owns the filled action. */
       next?: (RecordStep & { action?: never }) | (LoadingStep & { action?: never }) | Region;
     }
@@ -138,7 +139,7 @@ function groupState(state: RegionState, stacked?: true): RegionState {
     : shown;
 }
 
-function sections(group?: Group, fact = false) {
+function sections(group?: Group, density?: 'fact' | 'form') {
   return group?.map(({ id, ...item }) => {
     if (item.region) return <Fragment key={id}>{item.region}</Fragment>;
     if (item.image)
@@ -150,7 +151,7 @@ function sections(group?: Group, fact = false) {
     const { stacked, ...section } = item;
     return (
       <div key={id} id={id} tabIndex={-1} className="min-w-0">
-        <Section {...(fact && { density: 'fact' })} {...section} state={groupState(section.state, stacked)} />
+        <Section {...(density && { density })} {...section} state={groupState(section.state, stacked)} />
       </div>
     );
   });
@@ -232,7 +233,9 @@ function Comparison({
   work: ReactNode;
 }) {
   const { compareFacts, facts, side, continuation, history } = groups;
-  const values = <ComparisonFacts>{sections(facts, true)}</ComparisonFacts>;
+  const values = (
+    <compareFacts.pane>{sections(facts, compareFacts.mode === 'form' ? 'form' : 'fact')}</compareFacts.pane>
+  );
   return (
     <>
       {work && (
@@ -275,7 +278,7 @@ export function RecordContent({ groups }: { groups: RecordGroups }) {
   return (
     <RecordStacks
       main={work}
-      facts={facts?.length ? sections(facts, true) : null}
+      facts={facts?.length ? sections(facts, 'fact') : null}
       afterMain={side?.afterMain?.length ? sections(side.afterMain) : null}
       afterFacts={side?.afterFacts?.length ? sections(side.afterFacts) : null}
       tail={

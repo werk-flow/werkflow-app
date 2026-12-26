@@ -1,6 +1,7 @@
 import { FoundationRecord } from './foundation-record';
 import { Check, SquarePen } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
+import { ComparisonFacts } from '@/components/shared/comparison-facts';
 import { FormLayout } from '@/components/shared/form-layout';
 import { RecordPage } from '@/components/shared/record-page';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
@@ -43,10 +44,11 @@ const values = [
   ['PLZ', '10115'],
   ['Ort', 'Berlin'],
 ] as const;
-function ValuesForm() {
+function ValuesForm({ onCancel }: { onCancel?: () => void }) {
   const [error, setError] = useState<string>();
   return (
     <FormLayout
+      {...(onCancel && { cancel: onCancel })}
       state={{
         kind: 'ready',
         sections: [
@@ -61,7 +63,7 @@ function ValuesForm() {
                     htmlFor={`value-${index}`}
                     error={index === 0 ? error : undefined}
                   >
-                    <Input name={label} defaultValue={value} />
+                    <Input name={label} defaultValue={onCancel ? value : ''} />
                   </Field>
                 ))}
               </>
@@ -151,7 +153,7 @@ function ComparisonPage({ example }: { example: ComparisonExample }) {
   const [failed, setFailed] = useState(example === 'retry' || example === 'failed');
   const loading = example === 'loading';
   const minimal = example === 'minimal';
-  const form = example === 'form' || minimal;
+  const [form, setForm] = useState(example === 'form' || minimal);
   const page = {
     variant: 'standard',
     number: 'RE-42',
@@ -187,7 +189,7 @@ function ComparisonPage({ example }: { example: ComparisonExample }) {
       'values',
       'Rechnungsdaten',
       form ? (
-        <ValuesForm />
+        <ValuesForm {...(!minimal && { onCancel: () => setForm(false) })} />
       ) : (
         <MetadataSection
           isEditable={false}
@@ -241,7 +243,9 @@ function ComparisonPage({ example }: { example: ComparisonExample }) {
       ],
     }),
   };
-  const read = window.ordinaryRecord ? {} : { compareFacts: { mode: 'read' as const, original } };
+  const read = window.ordinaryRecord
+    ? {}
+    : { compareFacts: { mode: 'read' as const, original, pane: ComparisonFacts } };
   if (loading)
     return (
       <RecordPageFrame
@@ -262,7 +266,9 @@ function ComparisonPage({ example }: { example: ComparisonExample }) {
         title: 'Musterhandel Nord für Sanitärbedarf',
         ...(form
           ? {
-              ...(window.ordinaryRecord ? {} : { compareFacts: { mode: 'form' as const, original } }),
+              ...(window.ordinaryRecord
+                ? {}
+                : { compareFacts: { mode: 'form' as const, original, pane: ComparisonFacts } }),
               ...(!minimal && { next: { title: 'Werte eintragen' } }),
             }
           : {
@@ -270,7 +276,9 @@ function ComparisonPage({ example }: { example: ComparisonExample }) {
               next: {
                 title: '238,00 € prüfen',
                 action,
-                secondary: [{ id: 'edit', label: 'Werte korrigieren', icon: SquarePen, href: '#values' }],
+                secondary: [
+                  { id: 'edit', label: 'Werte korrigieren', icon: SquarePen, onClick: () => setForm(true) },
+                ],
               },
             }),
         ...groups,
