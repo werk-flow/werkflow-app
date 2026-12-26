@@ -81,7 +81,9 @@ async function readPhoto(
         progress: () => undefined,
         // The token count sends the photo too, so both ask first.
         admit: () => maySend(admin, link, id),
-        modelCall: async (call) => ((await maySend(admin, link, id)) ? call(record) : 'stopped'),
+        // Time that ran out during the question makes no call either, so nothing is charged.
+        modelCall: async (call) =>
+          (await maySend(admin, link, id)) && !signal.aborted ? call(record) : 'stopped',
       },
     );
     return result.status === 'read' ? cappedCustomerPhoto(slot, result.answer) : null;

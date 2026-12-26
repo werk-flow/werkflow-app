@@ -272,16 +272,37 @@ for (const [recorded, outcome] of [
   );
 }
 
-// Past its time the check is missing and its call is charged at the caps.
-reset();
+// Past its time the check is missing. A call that was made is charged at the caps, and one that was not costs nothing.
 const { timeout } = AbortSignal;
-const late = new AbortController();
-AbortSignal.timeout = (ms) =>
-  ms === AI_PHOTO_CHECK_LIMITS.totalTimeoutMs ? late.signal : timeout.call(AbortSignal, ms);
-duringCall = () => late.abort(new DOMException('late', 'TimeoutError'));
-assert.deepEqual((await checkPhoto('foto-langsam')).body, { verdict: null });
-AbortSignal.timeout = timeout;
-assert.deepEqual([outcomes(), callsOf('save_photo_check'), settled()], [['extract_stopped'], [], ['failed']]);
+for (const during of ['call', 'question']) {
+  reset();
+  const late = new AbortController();
+  const expire = () => late.abort(new DOMException('late', 'TimeoutError'));
+  AbortSignal.timeout = (ms) =>
+    ms === AI_PHOTO_CHECK_LIMITS.totalTimeoutMs ? late.signal : timeout.call(AbortSignal, ms);
+  if (during === 'call') duringCall = expire;
+  else
+    duringCount = () => {
+      const photos = world.tables.photo_case_files;
+      // The question before the call reads the photo's row, and the time runs out meanwhile.
+      Object.defineProperty(world.tables, 'photo_case_files', {
+        configurable: true,
+        get: () => {
+          expire();
+          return photos;
+        },
+      });
+    };
+  assert.deepEqual((await checkPhoto('foto-langsam')).body, { verdict: null }, during);
+  AbortSignal.timeout = timeout;
+  delete world.tables.photo_case_files;
+  assert.ok(late.signal.aborted, during);
+  assert.deepEqual(
+    [counts.length, outcomes(), callsOf('save_photo_check'), settled()],
+    [1, during === 'call' ? ['extract_stopped'] : [], [], ['failed']],
+    during,
+  );
+}
 
 // Without budget, for a photo that had its check and for a photo of another case, nothing reaches the provider.
 for (const verdict of ['budget_exhausted', 'repeated', 'photo_missing']) {
