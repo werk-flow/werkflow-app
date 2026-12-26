@@ -8,6 +8,7 @@ import {
   dragGhost,
   dragPointer,
   expectBanner,
+  expectNewWarningUnconfirmed,
   isDragging,
   openCalendarContract,
   saving,
@@ -188,6 +189,20 @@ test('the form cancels the visit it showed, and a refusal closes with a fresh ca
   await expect.poll(reads).toBe(before + 1);
   await expect(card(page, TITLE)).toContainText('11:00');
 });
+
+for (const from of ['the button', 'a field'] as const) {
+  test(`a visit whose warnings changed meanwhile is not saved by a second Enter from ${from}`, async ({
+    page,
+  }) => {
+    const dialog = await openEditForm(page);
+    const save = dialog.getByRole('button', { name: 'Änderung speichern' });
+    await save.click();
+    await expectNewWarningUnconfirmed(page, dialog, {
+      from: from === 'the button' ? save : dialog.getByRole('textbox', { name: 'Dauer' }),
+      confirm: save,
+    });
+  });
+}
 
 test('a transport rejection restores the card and names the connection', async ({ page }) => {
   await dragPointer(page, card(page, TITLE), boardCell(page, 'r1', '2026-09-10'));
