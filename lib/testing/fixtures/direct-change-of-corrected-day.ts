@@ -124,13 +124,23 @@ const eveningEndedAt = async (end: string, deletedAt: string) => {
   goTo(deletedAt);
   return remove([start]);
 };
-/** Deletes a block at 17:00, and answers with it since when the person's own clock runs, before and after. */
-const removeToday = async (ids: readonly string[]) => {
-  goTo('17:00');
+/** Plays a change, and answers with it since when the person's own clock runs, before and after. */
+const besideClock = async (change: () => Promise<string>) => {
   const { since: before } = (await readClock()).shows;
-  const answer = await remove(ids);
+  const answer = await change();
   const { since: after } = (await readClock()).shows;
   return `${answer}, clock ${before} then ${after}`;
+};
+const removeToday = (ids: readonly string[], time = '17:00') => {
+  goTo(time);
+  return besideClock(() => remove(ids));
+};
+/** A live shift from 16:00, and entered work from 12:00 to 15:00 after a start at 08:00 without an end. */
+const besideLiveShift = async (shiftEnd: string | null) => {
+  await clock('16:00', 'start', 'work');
+  if (shiftEnd) await clock(shiftEnd, 'end');
+  enter('clock_in', '08:00', jobId);
+  return work('12:00', '15:00', otherJobId);
 };
 /** Work on a job from 08:00, a break from 12:00, and work on another job from the break's end at 12:30. */
 const sharedBreakEnd = (): [string, string, string] => [
@@ -235,6 +245,60 @@ const cases: Record<string, () => Promise<string>> = {
     enter('clock_in', '08:00', jobId);
     return removeToday([enter('clock_in', '12:00', otherJobId)]);
   },
+  'work deleted between a start without an end and a finished live shift': async () =>
+    removeToday(await besideLiveShift('17:00'), '18:00'),
+  'work deleted between a start without an end and a running live shift': async () => {
+    const answer = await removeToday(await besideLiveShift(null));
+    await clock('18:00', 'end');
+    return `${answer}, after the shift ${(await readClock()).shows.since}`;
+  },
+  'work deleted after a start that the calendar shows within an earlier block': () => {
+    sharedBreakEnd();
+    return removeToday(work('13:00', '16:00', otherJobId));
+  },
+  'work deleted after a start without an end that a correction moved': async () => {
+    const start = enter('clock_in', '08:00', jobId);
+    const block = work('13:00', '16:00', otherJobId);
+    await move(start, 'clock_in', '09:00');
+    return removeToday(block);
+  },
+  'work deleted whose break end starts running work, before a start still to come': () => {
+    const block = sharedBreakEnd();
+    enter('clock_in', '15:00', otherJobId);
+    return removeToday(block, '13:00');
+  },
+  'a break removed whose end starts running work, before a start still to come': () => {
+    const block = sharedBreakEnd();
+    enter('clock_in', '15:00', otherJobId);
+    goTo('13:00');
+    return besideClock(() => removeLastBreak(block));
+  },
+  'work deleted whose break end the clock runs from, before running work that a correction moved there':
+    async () => {
+      const block = [
+        enter('clock_in', '08:00', jobId),
+        enter('break_start', '12:00'),
+        enter('break_end', '12:30', jobId),
+      ];
+      await move(enter('clock_in', '32:00', otherJobId), 'clock_in', '12:30');
+      return removeToday(block);
+    },
+  'a running break removed and another added': () => {
+    const block = [enter('clock_in', '08:00', jobId), enter('break_start', '16:00')];
+    goTo('17:00');
+    const addedBreaks = [{ start: at('12:00'), end: at('12:30') }];
+    return besideClock(() => save(block, { removedIds: block.slice(1), addedBreaks }));
+  },
+  ...Object.fromEntries(
+    [otherJobId, null].map((job) => [
+      `a break removed that ends at midnight with its work, ${job ? 'on another job' : 'without a job'}`,
+      () => {
+        const start = enter('clock_in', '20:00', jobId);
+        const workBreak = [enter('break_start', '23:30'), enter('break_end', '24:00', job)];
+        return save([start, ...workBreak, enter('clock_out', '24:00')], { removedIds: workBreak });
+      },
+    ]),
+  ),
   "today's start without an end deleted before other work": () => {
     const start = enter('clock_in', '08:00', jobId);
     const [next] = work('12:00', '16:00', otherJobId);

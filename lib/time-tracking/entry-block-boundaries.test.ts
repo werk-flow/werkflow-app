@@ -751,7 +751,7 @@ async function runFixture(): Promise<void> {
   assert.equal(calls, 1);
 
   // Today's work after a break without an end: without it the person would be on that break again.
-  // Clocked work after both keeps the clock as it was.
+  // A live shift after both hides the break only in the calendar: the clock reads the entries as recorded.
   const laterBlock = [uuid(4, 7), uuid(4, 8)].map((id) => ({ id, version: VERSION }));
   const afterOpenBreak = () => {
     reset();
@@ -766,7 +766,7 @@ async function runFixture(): Promise<void> {
   const runsSince = { at: '2026-07-15T05:00:00.000Z' };
   await expectNotDeleted('earlier_block_without_end', { entries: laterBlock }, runsSince);
   tables.time_segments = [segment('2026-07-15T14:00:00.000Z', '2026-07-15T15:00:00.000Z')];
-  assert.deepEqual(await remove({ entries: laterBlock }), { success: true });
+  await expectNotDeleted('earlier_block_without_end', { entries: laterBlock }, runsSince);
   setSystemTime();
 
   // A correction replaced a time of the block since.

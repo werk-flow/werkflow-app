@@ -105,6 +105,15 @@ const THREE_STARTS_UNTIL_MIDNIGHT: Drawn[] = [
   { letter: 'o', day: 0, minute: DAY_MINUTES, isRemoved: false },
 ];
 
+/** A break start right before a whole break belongs to no break of its own. */
+const TWO_BREAK_STARTS: Drawn[] = [
+  { letter: 'i', day: 0, minute: 1, isRemoved: false },
+  { letter: 's', day: 0, minute: 2, isRemoved: true },
+  { letter: 's', day: 0, minute: 3, isRemoved: true },
+  { letter: 'e', day: 0, minute: 4, isRemoved: true },
+  { letter: 'o', day: 0, minute: 5, isRemoved: false },
+];
+
 /** Whether nothing but whole breaks goes, each on one day: a start with the end right after it, or up to a clock-out. */
 const removesBreaks = (entries: readonly Drawn[]) =>
   [0, 1].every((day) => {
@@ -112,7 +121,7 @@ const removesBreaks = (entries: readonly Drawn[]) =>
       .filter((entry) => entry.day === day)
       .map(({ letter, isRemoved }) => (isRemoved ? letter.toUpperCase() : letter))
       .join('');
-    return !/[A-Z]/.test(word.replaceAll('SE', '').replaceAll('So', 'o'));
+    return !/[A-Z]/.test(word.replace(/SE|S(?=o)/g, ''));
   });
 
 describe('A save that only removes entries', () => {
@@ -141,7 +150,7 @@ describe('A save that only removes entries', () => {
           after.every((word, day) => isInOrder(word, before[day]) || !isInOrder(before[day] ?? ''));
         expect(isSaved).toBe(isAllowed);
       }),
-      { examples: [[THREE_STARTS_UNTIL_MIDNIGHT]] },
+      { examples: [[THREE_STARTS_UNTIL_MIDNIGHT], [TWO_BREAK_STARTS]] },
     );
   });
 });

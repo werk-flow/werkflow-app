@@ -147,6 +147,12 @@ export async function refuseBlockEdit(
     canAdminister(callerRole),
   );
   if (rule) return { success: false, ...rule };
+  // A removed break can stop the work that starts at its end. The sentences of a refused clock are
+  // about a deletion, so a save says only that it cannot be.
+  const ownIds = new Set([...edit.entries, ...newBreaks.flat()].map(({ id }) => id));
+  const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
+  if (edit.removedIds.length > 0 && brokenClock(ownIds, { recorded, kept: saved, shown }))
+    return blockRefusal('invalid_input');
 
   for (const jobId of new Set(edit.changes.flatMap((entry) => entry.jobId ?? []))) {
     const jobRefusal = await refuseForeignJob(admin, organizationId, jobId);
@@ -202,11 +208,9 @@ export async function planBlockDeletion(
   const kept = keptEntries(recorded, deletion);
   if (!keepsOtherWork(deletion, startId, { recorded: counted, kept: entered.counted(kept) }))
     return blockRefusal('stale_version');
-  for (const day of stampedDays) {
-    const [before, after] = [timeOnDay(named, day, recorded), timeOnDay(named, day, kept)];
-    const clock = brokenClock({ recorded: before, kept: after });
-    if (clock) return { success: false, ...clock };
-  }
+  const shown = stampedDays.map((day) => timeOnDay(named, day, recorded));
+  const clock = brokenClock(namedIds, { recorded, kept, shown });
+  if (clock) return { success: false, ...clock };
 
   const writtenIds = new Set([...deletion.changes.map(({ id }) => id), ...deletion.removedIds]);
   const written = recorded.filter(({ id }) => writtenIds.has(id));

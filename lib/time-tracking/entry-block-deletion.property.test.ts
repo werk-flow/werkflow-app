@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import { approvedTimeOfJob } from '@/lib/orders/billing-time';
 import {
@@ -10,14 +10,16 @@ import {
 import { enteredTimeThatCounts } from '@/lib/time-corrections/entered-time';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
-import { splitIntoBlocks } from './calendar-blocks';
+import { calculateCalendarWorkBlocks, splitIntoBlocks } from './calendar-blocks';
 import { blockDeletion, brokenClock, keepsOtherWork, keptEntries } from './entry-block-rules';
+import { deriveCurrentClockState } from './helpers';
 import type { TimeEntry, TimeEntryType } from './types';
 
 // Property test (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
 // "Calendar edits": deleting one block takes the minutes of that block and leaves every other minute
-// of work on its job. On a day that still goes on, it is refused where an earlier block would run again.
-// The oracle reads the times as they were drawn, and shares no code with the rule.
+// of work on its job. The oracle reads the times as they were drawn, and shares no code with the rule.
+// On a day that still goes on, a deletion starts and stops no time on the person's clock but its own.
+// There the oracle is the clock's own reader, before and after the deletion.
 
 const FIRST_DAY = Date.parse('2026-07-14T22:00:00.000Z');
 const NOW = new Date('2026-07-20T12:00:00.000Z');
@@ -100,6 +102,23 @@ function drawRecorded(draw: fc.GeneratorValue, marks: readonly Mark[]) {
   return { recorded, applications };
 }
 
+/** Live-captured work in a gap between the entered times, or after them; it may still run. */
+function drawLiveSession(draw: fc.GeneratorValue, marks: readonly Mark[]): TimeEntry[] {
+  const gaps = marks.flatMap(({ entryType, minute }, index) => {
+    const next = marks[index + 1];
+    const until = Math.min(next?.minute ?? Infinity, (Math.floor(minute / DAY_MINUTES) + 1) * DAY_MINUTES);
+    const isFree = entryType === 'clock_out' || !next || next.entryType === 'clock_in';
+    return isFree && until - minute > 10 ? [{ from: minute + 5, until: until - 5 }] : [];
+  });
+  if (gaps.length === 0 || draw(fc.boolean)) return [];
+  const { from, until } = draw(fc.constantFrom<typeof gaps>, ...gaps);
+  const ofSegment = { canonicalSegmentId: 'live' };
+  const start = recordedEntry('live-start', 'clock_in', instantOf(from), ofSegment);
+  return draw(fc.boolean)
+    ? [start]
+    : [start, recordedEntry('live-end', 'clock_out', instantOf(until), ofSegment)];
+}
+
 const dayOf = ({ entryType, minute }: Mark) =>
   Math.floor((minute - (entryType === 'clock_out' ? 1 : 0)) / DAY_MINUTES);
 const ORDER: readonly TimeEntryType[] = ['break_end', 'clock_out', 'clock_in', 'break_start'];
@@ -127,22 +146,6 @@ function readDays(marks: readonly Mark[]) {
     for (let minute = mark.minute; minute < next.minute; minute += 1) minutes.set(minute, mark.jobId);
   });
   return { minutes, withoutEnd };
-}
-
-/** Since when work or a break runs at a minute of the day, or null: the last start that nothing ended. */
-function runsSince(marks: readonly Mark[], now: number): string | null {
-  let since: string | null = null;
-  for (const { entryType, minute } of inTimeOrder(marks)) {
-    if (minute > now || Math.floor(minute / DAY_MINUTES) !== Math.floor(now / DAY_MINUTES)) continue;
-    if (entryType === 'clock_out') since = null;
-    // A break starts and ends within work only, and a second start leaves it running.
-    else if (
-      entryType === 'clock_in' ||
-      (since !== null && !(entryType === 'break_start' && since.startsWith('break')))
-    )
-      since = `${entryType === 'break_start' ? 'break' : 'work'} ${minute}`;
-  }
-  return since;
 }
 
 const marksOf = (entries: readonly TimeEntry[]): Mark[] =>
@@ -173,7 +176,6 @@ describe('Deleting one block', () => {
         ]);
         const counted = time.counted(recorded);
         const before = readDays(marks);
-        const now = draw(fc.integer, { min: 0, max: 2 * DAY_MINUTES - 1 });
         const recordedIds = new Set(recorded.map(({ id }) => id));
 
         for (const block of splitIntoBlocks(getEffectiveTimeEntries(counted))) {
@@ -202,13 +204,6 @@ describe('Deleting one block', () => {
           expect([...after.minutes]).toEqual([...before.minutes].filter(([minute]) => !isOwn(minute)));
           expect(after.withoutEnd.filter((minute) => !before.withoutEnd.includes(minute))).toEqual([]);
 
-          // The same deletion while the day still goes on starts no clock again.
-          const [ranSince, runs] = [runsSince(marks, now), runsSince(marksOf(kept), now)];
-          const clock = brokenClock({ recorded: counted, kept }, new Date(instantOf(now)));
-          expect(clock !== null).toBe(runs !== null && runs !== ranSince);
-          if (clock) reach('clock');
-          else if (runs) reach('clock goes on');
-
           const own = [...before.minutes].filter(([minute]) => isOwn(minute));
           expect(billedMinutes(kept)).toEqual(
             billedMinutes(counted).map(
@@ -227,9 +222,64 @@ describe('Deleting one block', () => {
       'clock_in',
       'clock_out',
       'break_in_corrected_time',
-      'clock',
-      'clock goes on',
     ];
     expect(shapes.filter((shape) => !reached.has(shape))).toEqual([]);
+  });
+
+  test('starts and stops nothing on the clock but its own time, at any time of the day', () => {
+    const reached = new Set<string>();
+    fc.assert(
+      fc
+        .property(fc.gen(), (draw) => {
+          const marks = [...drawDay(draw, 0), ...drawDay(draw, 1)];
+          const { recorded, applications } = drawRecorded(draw, marks);
+          const around = draw(fc.constantFrom<number[]>, 0, ...marks.map(({ minute }) => minute));
+          setSystemTime(new Date(instantOf(Math.min(around + draw(fc.nat, 90), 2 * DAY_MINUTES - 1))));
+          const live = drawLiveSession(draw, marks);
+          const counted = enteredTimeThatCounts({ organizationId: 'org', userId: 'person' }, [
+            { window: { fromMs: 0, toMs: 0 }, stamped: [], applications },
+          ]).counted;
+          const recordedIds = new Set(recorded.map(({ id }) => id));
+          const shown = [...counted(recorded), ...live];
+
+          for (const { start, end, startEntry, sourceEntries } of calculateCalendarWorkBlocks(shown)) {
+            const named = sourceEntries.filter(({ id }) => !id.endsWith('-day-end'));
+            if (!named.every(({ id }) => recordedIds.has(id))) continue;
+            const namedIds = new Set(named.map(({ id }) => id));
+            const deletion = blockDeletion(startEntry.id, counted(recorded));
+            // The action refuses these before it asks for the clock.
+            if ('error' in deletion || deletion.removedIds.some((id) => !namedIds.has(id))) continue;
+            const kept = keptEntries(recorded, deletion);
+            const [before, after] = [deriveCurrentClockState(recorded), deriveCurrentClockState(kept)];
+            const isUnchanged =
+              before.status === after.status && before.statusStartedAt === after.statusStartedAt;
+            const since = before.statusStartedAt;
+            const ranInBlock =
+              named.some(({ timestamp }) => timestamp === since) &&
+              since !== null &&
+              since >= start &&
+              (end === null || since < end);
+            const endsOwnTime = ranInBlock && !after.isClockedIn;
+            const refusal = brokenClock(namedIds, { recorded, kept, shown: [shown] });
+            expect(refusal === null).toBe(isUnchanged || endsOwnTime);
+            if (refusal) reached.add(refusal.error);
+            else if (endsOwnTime) reached.add('its own time ends');
+            else reached.add(after.isClockedIn ? 'other time goes on' : 'nothing runs');
+            if (refusal && live.length > 0) reached.add('refused beside a live session');
+          }
+        })
+        .afterEach(() => {
+          setSystemTime();
+        }),
+    );
+    expect([...reached].toSorted()).toEqual([
+      'earlier_block_without_end',
+      'hidden_block_without_end',
+      'invalid_input',
+      'its own time ends',
+      'nothing runs',
+      'other time goes on',
+      'refused beside a live session',
+    ]);
   });
 });

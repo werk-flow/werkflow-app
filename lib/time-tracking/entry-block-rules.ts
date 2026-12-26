@@ -9,7 +9,7 @@ import {
   resumesAtBreakEnd,
   sortTimeEntries,
 } from '@werkflow/domain/time-entries';
-import { splitIntoBlocks } from './calendar-blocks';
+import { calculateCalendarWorkBlocks, splitIntoBlocks } from './calendar-blocks';
 import { deriveCurrentClockState } from './helpers';
 import type { TimeEntry } from './types';
 import { validateDayEntrySequence, validateManualEntries, validateTimestampUpdate } from './validation';
@@ -86,20 +86,16 @@ export function removesOnlyWholeBreaks(
   const inOrder = sortTimeEntries(recorded.filter(countsAsTime));
   const removed = new Set(removedIds);
   const closing = new Set(changes.flatMap(({ id, entryType }) => (entryType === 'clock_out' ? [id] : [])));
-  // The break end that starts the next block never becomes the end of the one before.
-  if (splitIntoBlocks(inOrder).some(({ startEntry }) => closing.has(startEntry.id))) return false;
-  const inWholeBreaks = inOrder.flatMap((breakStart, index) => {
+  // The break end that starts the next block never goes, nor becomes the end of the one before.
+  const blockStarts = new Set(splitIntoBlocks(inOrder).map(({ startEntry }) => startEntry.id));
+  if (!closing.isDisjointFrom(blockStarts)) return false;
+  const inWholeBreaks = inOrder.flatMap((breakStart) => {
     if (breakStart.entryType !== 'break_start' || !removed.has(breakStart.id)) return [];
     const end = nextOnDay(inOrder, breakStart);
-    const isWhole = end
-      ? end.entryType === 'clock_out' || (end.entryType === 'break_end' && closing.has(end.id))
-      : entryBusinessDate(breakStart) === formatBerlinLocalDate(now);
-    if (isWhole) return [breakStart.id];
-    // An end that starts work on another job starts the next block, so it never goes.
-    const interrupted = inOrder.slice(0, index).findLast(startsWork);
-    return end?.entryType === 'break_end' && (!interrupted || interrupted.jobId === end.jobId)
-      ? [breakStart.id, end.id]
-      : [];
+    if (!end) return entryBusinessDate(breakStart) === formatBerlinLocalDate(now) ? [breakStart.id] : [];
+    if (end.entryType === 'clock_out') return [breakStart.id];
+    if (end.entryType !== 'break_end' || blockStarts.has(end.id)) return [];
+    return closing.has(end.id) ? [breakStart.id] : [breakStart.id, end.id];
   });
   // Every removed entry belongs to such a break, and every such break goes whole.
   return removed.symmetricDifference(new Set(inWholeBreaks)).size === 0;
@@ -170,26 +166,53 @@ export function keepsOtherWork(
   return endedWork(recorded, own).join() === endedWork(kept).join();
 }
 
-/** What the clock reads of the entries now: since when time runs, and the block it runs in. */
-function runningNow(entries: readonly TimeEntry[], now: Date) {
-  const { isClockedIn, status, statusStartedAt } = deriveCurrentClockState([...entries], now);
-  const today = getEffectiveTimeEntries([...entries], { referenceDate: now, sameLocalDayOnly: true });
-  const start = isClockedIn ? splitIntoBlocks(today).at(-1)?.startEntry.timestamp : undefined;
-  return start === undefined ? null : { start, activity: `${status} ${statusStartedAt}` };
+/** The entry since which the person's clock runs: it reads today's entries as they are recorded, without corrections. */
+function runningSince(recorded: readonly TimeEntry[]): TimeEntry | undefined {
+  const { isClockedIn, statusStartedAt } = deriveCurrentClockState([...recorded]);
+  return isClockedIn
+    ? getEffectiveTimeEntries(recorded, { sameLocalDayOnly: true }).findLast(
+        ({ entryType, timestamp }) => entryType !== 'clock_out' && timestamp === statusStartedAt,
+      )
+    : undefined;
 }
 
 /**
- * Why a deletion may not leave the time as it would, or null. A block of today that lacks its end
- * runs as soon as nothing follows it, so the person would be clocked in since its start again.
+ * Why a change of one block may not leave the person's clock as it would, or null: it starts or stops
+ * no time but that of the block. An earlier block of today that lacks its end would run again as soon
+ * as nothing follows it, also under a live session, which hides it only until the session ends.
+ * `shown` is the time of each touched day as the calendar shows it now, before the change.
  */
 export function brokenClock(
-  { recorded, kept }: { recorded: readonly TimeEntry[]; kept: readonly TimeEntry[] },
-  now = new Date(),
-): TimeValidationFailure | null {
-  const runs = runningNow(kept, now);
-  return runs && runs.activity !== runningNow(recorded, now)?.activity
-    ? { error: 'earlier_block_without_end', at: runs.start }
-    : null;
+  namedIds: ReadonlySet<string>,
+  {
+    recorded,
+    kept,
+    shown,
+  }: { recorded: readonly TimeEntry[]; kept: readonly TimeEntry[]; shown: readonly TimeEntry[][] },
+): TimeValidationFailure | { error: 'invalid_input' } | null {
+  const [before, after] = [runningSince(recorded), runningSince(kept)];
+  if (before?.id === after?.id) return null;
+  // What runs from the entry where a block ends is the work after it, also where that entry is the block's.
+  const bounds = new Set(
+    shown
+      .flatMap((entries) => splitIntoBlocks(getEffectiveTimeEntries(entries)))
+      .flatMap(({ startEntry, endEntry }) => [startEntry.id, endEntry?.id]),
+  );
+  const [first] = sortTimeEntries(recorded.filter(({ id }) => namedIds.has(id)));
+  const isOwn = ({ id }: TimeEntry) => namedIds.has(id) && (id === first?.id || !bounds.has(id));
+  if (after && !isOwn(after)) {
+    const block = shown
+      .flatMap((entries) => calculateCalendarWorkBlocks(entries))
+      .find(
+        ({ startEntry, sourceEntries }) =>
+          startEntry.id === after.id ||
+          (after.entryType !== 'clock_in' && sourceEntries.some(({ id }) => id === after.id)),
+      );
+    return block
+      ? { error: 'earlier_block_without_end', at: block.start }
+      : { error: 'hidden_block_without_end' };
+  }
+  return before && !isOwn(before) ? { error: 'invalid_input' } : null;
 }
 
 /**

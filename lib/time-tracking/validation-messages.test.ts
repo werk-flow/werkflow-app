@@ -43,6 +43,10 @@ const EXPECTED: ReadonlyArray<readonly [TimeValidationFailure, string]> = [
     'Für diese Zeit gibt es schon eine Zeitkorrektur. Weitere Änderungen gehen nur mit einer neuen Zeitkorrektur.',
   ],
   [
+    { error: 'hidden_block_without_end' },
+    'Einem früheren Arbeitsblock an diesem Tag fehlt das Ende. Trage es zuerst nach oder lösche den früheren Block. Danach kannst du diesen Block löschen.',
+  ],
+  [
     { error: 'start_without_end_moved' },
     'Diesem Arbeitsblock fehlt das Ende. Du kannst seinen Beginn nur am selben Tag und vor der nächsten erfassten Zeit ändern. Für einen anderen Tag lösche den Block und trage die Zeit dort neu ein.',
   ],
