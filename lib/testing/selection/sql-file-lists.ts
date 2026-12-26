@@ -4,6 +4,7 @@
 /** Work execution boundaries, a project's handover and its state from its jobs, the customer's decisions on work artifacts, the draft attachment and the handover's time warning (`sql:work-execution`). */
 export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_execution_boundaries.sql',
+  'work_handover_reviewer_exit.sql',
   'work_handover_project_state.sql',
   'work_handover_project_state_concurrency.sql',
   'project_state_from_jobs.sql',
