@@ -9,6 +9,7 @@ import type { RecordAction, RecordTools } from '@/components/shared/record-actio
 import { contactTelHref } from '@/lib/clients/contact-phone';
 import { formatSiteAddress, type ClientContact, type ClientSite } from '@/lib/clients/types';
 import type { Client } from '@/lib/jobs/types';
+import { routeHref } from '@/lib/ui/contact-links';
 
 import type { useClientRemoval } from './use-client-deletion';
 import type { useCommunicationContactGuard } from './use-communication-contact-guard';
@@ -126,7 +127,8 @@ export function clientQuickActions(
       id: 'route',
       label: 'Route',
       icon: Navigation,
-      href: `geo:0,0?q=${encodeURIComponent(address)}`,
+      href: routeHref(address),
+      accessibleName: `Route zu ${address} öffnen`,
     });
   return actions;
 }
