@@ -2,6 +2,12 @@
 # who exists and what each of them is answered.
 appId: ${APP_ID}
 ---
+# An iPhone's Keychain outlives the app, as after a reinstall. KEYCHAIN: kept leaves it so. Android has none.
+- runFlow:
+    when:
+      true: ${KEYCHAIN != 'kept'}
+    commands:
+      - clearKeychain
 - launchApp:
     clearState: true
 # The app's first start needs up to 5 s on a CI emulator, too near Maestro's fixed 7 s wait. This
