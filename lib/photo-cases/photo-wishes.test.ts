@@ -63,6 +63,26 @@ test('a removal is kept from the press on, and a reload repeats it before sendin
   expect(reloaded.unsettled()).toEqual([]);
 });
 
+test('a late photo_missing after removal leaves no failed photo to show or retry', async () => {
+  const { photos, calls, answer, unsettled } = open();
+  photos.choose(DEVICE, picture);
+  await flush();
+  const id = photos.photoOf(DEVICE)?.id;
+  photos.remove(DEVICE);
+  await answer(0, { success: false, error: 'photo_missing' });
+  expect(photos.photoOf(DEVICE)).toBeUndefined();
+  expect(calls()).toEqual([
+    ['store', id],
+    ['remove', id],
+  ]);
+  await answer(1, { success: true });
+  photos.reconnect();
+  expect(photos.progressOf(DEVICE)).toBe('none');
+  expect(photos.isHeldBack('heizung', [])).toBe(false);
+  expect(unsettled()).toEqual([]);
+  expect(calls()).toHaveLength(2);
+});
+
 test('a removal that fails again is the reason why nothing is sent', async () => {
   const { photos, answer } = open([stored], [{ ...stored, wanted: false }]);
   const settled = photos.settle('heizung');

@@ -1,7 +1,7 @@
 'use client';
 
 import { Check } from 'lucide-react';
-import { useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -93,8 +93,8 @@ const REMOVAL_STATES: readonly PhotoProgress[] = ['removing', 'undeleted', 'none
 /** Keeps the room of every text its place can hold, so another text moves nothing. */
 function RoomFor({ texts, children }: { texts: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid text-sm *:col-start-1 *:row-start-1">
-      <div aria-hidden="true" className="invisible grid *:col-start-1 *:row-start-1">
+    <div className="grid text-sm">
+      <div aria-hidden="true" className="invisible col-start-1 row-start-1 grid">
         {texts}
       </div>
       {children}
@@ -104,8 +104,13 @@ function RoomFor({ texts, children }: { texts: ReactNode; children: ReactNode })
 
 function PhotoSentence({ title, progress }: { title: string; progress: PhotoProgress }) {
   return (
-    <p className={cn('flex items-start gap-2 [&>svg]:mt-0.5', progress === 'failed' && 'text-destructive')}>
-      {progress === 'stored' && <Check aria-hidden="true" className="size-4 shrink-0 text-success" />}
+    <p
+      className={cn(
+        'col-start-1 row-start-1 flex items-start gap-2',
+        progress === 'failed' && 'text-destructive',
+      )}
+    >
+      {progress === 'stored' && <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />}
       {`Das Foto „${title}“ ${PHOTO_WORDS[progress]}`}
     </p>
   );
@@ -150,13 +155,17 @@ function SendProgress({
   error: string | null;
 }) {
   return (
-    <div aria-live="polite" className="space-y-4 empty:mb-0">
+    <div aria-live="polite" className="space-y-4">
       {lines.map((line) => (
         <PhotoLineNotice key={line.title} line={line} disabled={isPending} />
       ))}
       {notice !== null && (
-        <RoomFor texts={<p>{LONGEST_REASON}</p>}>
-          {error ? <ErrorText>{error}</ErrorText> : notice && <p>{notice}</p>}
+        <RoomFor texts={<p className="col-start-1 row-start-1">{LONGEST_REASON}</p>}>
+          {error ? (
+            <ErrorText className="col-start-1 row-start-1">{error}</ErrorText>
+          ) : (
+            notice && <p className="col-start-1 row-start-1">{notice}</p>
+          )}
         </RoomFor>
       )}
     </div>
@@ -223,9 +232,6 @@ function ContactFields({
   );
 }
 
-/** Leaving a field can show its sentence and push the buttons down, so the press would land beside its button. */
-const keepFocus = (event: MouseEvent): void => event.preventDefault();
-
 /** Address and phone. A press names each gap, also a photo that did not arrive; „Trotzdem senden“ then sends the rest. */
 export function ContactStep({
   draft,
@@ -268,41 +274,35 @@ export function ContactStep({
         disabled={isPending}
         onChange={onChange}
       />
-      <SendProgress lines={lines} notice={notice} isPending={isPending} error={error} />
-      <StepActions>
-        <Button
-          ref={main}
-          type="submit"
-          size="form-submit"
-          // Beside each other the buttons keep their places when the spinner comes and goes.
-          className="md:min-w-32"
-          pending={isPending}
-          onMouseDown={keepFocus}
-        >
-          Absenden
-        </Button>
-        {attempted && incomplete && (
+      <div className={notice !== null ? 'space-y-4' : undefined}>
+        <SendProgress lines={lines} notice={notice} isPending={isPending} error={error} />
+        <StepActions>
           <Button
-            type="button"
-            variant="outline"
+            ref={main}
+            type="submit"
             size="form-submit"
-            disabled={isPending}
-            onClick={() => onPress(contactOf(draft), true)}
+            // Beside each other the buttons keep their places when the spinner comes and goes.
+            className="min-w-32"
+            pending={isPending}
           >
-            Trotzdem senden
+            Absenden
           </Button>
-        )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="form-submit"
-          disabled={isPending}
-          onMouseDown={keepFocus}
-          onClick={onBack}
-        >
-          Zurück
-        </Button>
-      </StepActions>
+          {attempted && incomplete && (
+            <Button
+              type="button"
+              variant="outline"
+              size="form-submit"
+              disabled={isPending}
+              onClick={() => onPress(contactOf(draft), true)}
+            >
+              Trotzdem senden
+            </Button>
+          )}
+          <Button type="button" variant="ghost" size="form-submit" disabled={isPending} onClick={onBack}>
+            Zurück
+          </Button>
+        </StepActions>
+      </div>
     </form>
   );
 }
