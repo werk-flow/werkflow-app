@@ -159,6 +159,16 @@ test('phone links never contain the disclosure, trailing action or extra content
   expect(html).toContain('Ausführliche Meldung');
 });
 
+test('a draft and its confirmed phone row both keep the title on one line', () => {
+  const title = 'Wohnungsbaugenossenschaft Neckartal eG';
+  const draft = renderToStaticMarkup(<ListResultRow title={title} pending />);
+  const confirmed = renderToStaticMarkup(<ListResultRow title={title} link={{ href: '/kunden/1' }} />);
+  const titleClass = (html: string) => html.match(/<span class="([^"]+)">Wohnungsbau/)?.[1];
+  expect(titleClass(draft)).toContain('truncate');
+  expect(titleClass(draft)).toBe(titleClass(confirmed));
+  expect(draft).not.toContain('<a ');
+});
+
 test('grouped headings announce only the active sort and selected wins over open', () => {
   const columns = [
     {

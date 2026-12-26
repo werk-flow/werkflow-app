@@ -38,6 +38,7 @@ declare global {
       | 'planning-options'
       | 'presentation'
       | 'interaction-registry'
+      | 'list-drafts'
       | 'focus'
       | 'return-focus'
       | 'return-focus-month'
