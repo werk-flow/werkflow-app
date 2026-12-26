@@ -99,13 +99,6 @@ export function leavingWords(
       send: 'Erneut versuchen',
     };
   const title = 'Noch nicht übertragen';
-  if (stopped)
-    return {
-      title,
-      message:
-        'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden. Öffne die Uhr, um sie zu klären.',
-      send: null,
-    };
   if (counts.here === 0)
     return {
       title,
@@ -113,11 +106,22 @@ export function leavingWords(
         'Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
       send: null,
     };
+  // Those stay behind also when everything of this organization goes out.
+  const elsewhere =
+    counts.elsewhere > 0
+      ? ' Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin, um sie zu senden.'
+      : '';
+  if (stopped)
+    return {
+      title,
+      message: `Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden. Öffne die Uhr, um sie zu klären.${elsewhere}`,
+      send: null,
+    };
   return {
     title,
     message: tried
-      ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${SENT_LATER[way]}.`
-      : `Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben. Sie werden erst gesendet, ${SENT_LATER[way]}.`,
+      ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${SENT_LATER[way]}.${elsewhere}`
+      : `Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben. Sie werden erst gesendet, ${SENT_LATER[way]}.${elsewhere}`,
     send: 'Jetzt senden',
   };
 }

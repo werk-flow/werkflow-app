@@ -92,9 +92,8 @@ export function createLeaving({
           stopped = here > 0 && (!next || next.verdict !== null);
         }
       } catch (error) {
-        // Unsent time may lie in a store nobody can read. A change of organization leaves it as it is.
-        if (error instanceof StoreRefusedError && error.reason === 'unreadable')
-          counts = scope === 'person' ? 'unreadable' : { here: 0, elsewhere: 0 };
+        // Unsent time may lie in a store nobody can read.
+        if (error instanceof StoreRefusedError && error.reason === 'unreadable') counts = 'unreadable';
       }
       if (!isWanted()) return false;
       if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0) {
