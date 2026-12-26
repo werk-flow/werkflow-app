@@ -24,7 +24,7 @@ describe('app variants', () => {
   test('only the test app talks to the stand-in, and only it may talk without TLS', () => {
     for (const [name, { backendUrl, supabaseUrl }] of Object.entries(APP_VARIANTS))
       for (const url of [backendUrl, supabaseUrl])
-        if (url !== null) expect(new URL(url).protocol, name).toBe(name === 'test' ? 'http:' : 'https:');
+        expect(new URL(url).protocol, name).toBe(name === 'test' ? 'http:' : 'https:');
     expect(new URL(APP_VARIANTS.test.backendUrl).hostname).toBe('localhost');
   });
 
@@ -39,10 +39,14 @@ describe('app variants', () => {
     }
   });
 
-  test('a build without its Supabase key fails with the place to enter it; reading its config does not', async () => {
+  test('each build has public sign-in settings and only development and staging share a project', async () => {
+    const staging = supabaseOf('staging');
+    expect(supabaseOf('development')).toEqual(staging);
+    expect(supabaseOf('production').url).not.toBe(staging.url);
+    expect(supabaseOf('production').publishableKey).not.toBe(staging.publishableKey);
     for (const variant of ['development', 'staging', 'production'] as const) {
-      expect(() => supabaseOf(variant)).toThrow('apps/mobile/src/variant.ts');
-      await expect(buildManifest(variant)).rejects.toThrow(`The ${variant} app cannot sign anyone in`);
+      expect(supabaseOf(variant).publishableKey).toMatch(/^sb_publishable_.+$/);
+      expect(JSON.stringify(await buildManifest(variant))).not.toContain('usesCleartextTraffic');
     }
     expect(JSON.stringify(await buildManifest('test'))).toContain('"android:usesCleartextTraffic":"true"');
   });

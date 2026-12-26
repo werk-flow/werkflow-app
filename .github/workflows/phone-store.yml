@@ -1,0 +1,76 @@
+name: Android store build
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: App to build
+        required: true
+        type: choice
+        options: [staging, production]
+      sha:
+        description: Full commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      APP_VARIANT: ${{ inputs.variant }}
+      COMMIT: ${{ inputs.sha }}
+      AAB: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+    steps:
+      - name: Require an exact revision and a store variant
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$APP_VARIANT" == staging || "$APP_VARIANT" == production ]]
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the release commit and reserve a higher build number
+        shell: bash
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$COMMIT" ]]
+          prefix="phone/android/$APP_VARIANT"
+          number=$((1000 + GITHUB_RUN_NUMBER))
+          tags=$(git tag --list "$prefix/*")
+          released=false
+          while read -r tag; do
+            [[ -n "$tag" ]] || continue
+            code=${tag#"$prefix/"}
+            [[ "$code" =~ ^[1-9][0-9]{0,9}$ ]] || { echo "Invalid build tag $tag"; exit 1; }
+            (( number > code )) || { echo "Build $number must exceed $tag"; exit 1; }
+            if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" == "$COMMIT" ]]; then released=true; fi
+          done <<< "$tags"
+          if [[ "$APP_VARIANT" == production && "$released" == false ]]; then
+            [[ "$(git rev-parse refs/remotes/origin/production)" == "$COMMIT" ]]
+          fi
+          echo "APP_BUILD_NUMBER=$number" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+      - name: Build every Android architecture
+        working-directory: apps/mobile
+        env:
+          NODE_ENV: production
+        run: |
+          ../../node_modules/.bin/expo prebuild --clean --no-install --platform android
+          cd android
+          ./gradlew app:bundleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64
+      - name: Remove the template's debug signature and check the unsigned bundle
+        run: |
+          zip -d "$AAB" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF'
+          curl -fsSL https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o bundletool.jar
+          echo 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar' | sha256sum --check
+          bun scripts/ci/phone-binary-check.ts "$AAB" "$APP_VARIANT" "$APP_BUILD_NUMBER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-${{ env.APP_VARIANT }}-${{ env.APP_BUILD_NUMBER }}
+          path: ${{ env.AAB }}
+          if-no-files-found: error
+          compression-level: 0
