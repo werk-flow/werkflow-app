@@ -15,7 +15,7 @@ import {
   overlapsNeighbours,
   runGroupSchedule,
 } from './group-schedule';
-import { workflowsFolder } from '../ci-workflow';
+import { WORKFLOWS_FOLDER } from '../ci-workflow';
 import { resolveBusinessDate } from './business-date';
 
 const MINUTE_MS = 60_000;
@@ -192,7 +192,7 @@ test('the next midnight window opens at 23:40 Berlin, in winter, in summer and a
 });
 
 test('ci.yml keeps the Browser timeout the start rule is built on', () => {
-  const workflow = readFileSync(resolve(import.meta.dir, '../../..', workflowsFolder(), 'ci.yml'), 'utf8');
+  const workflow = readFileSync(resolve(import.meta.dir, '../../..', WORKFLOWS_FOLDER, 'ci.yml'), 'utf8');
   const timeoutOf = (job: string): number =>
     Number(new RegExp(`\\n  ${job}:\\n(?:    .*\\n|\\n)*?    timeout-minutes: (\\d+)`).exec(workflow)?.[1]);
   expect(timeoutOf('browser') * MINUTE_MS).toBe(CI_BROWSER_JOB_TIMEOUT_MS);

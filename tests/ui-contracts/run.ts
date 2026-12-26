@@ -431,8 +431,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('settings-nav.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
+                args.importer.endsWith('list-page-frame.tsx') ||
                 args.importer.endsWith('invoices-list.tsx') ||
                 args.importer.endsWith('list-result-frame.tsx') ||
+                args.importer.endsWith('support-queue.tsx') ||
                 args.importer.endsWith('record-rows.tsx') ||
                 args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||
@@ -442,6 +444,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('reset-password-form.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
                 args.importer.endsWith('account-deletion-task-row.tsx') ||
+                args.importer.endsWith('refused-phone-task-dialog.tsx') ||
                 args.importer.endsWith('account-deletion-card.tsx') ||
                 args.importer.endsWith('aufgaben-notifications-section.tsx') ||
                 args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
@@ -460,6 +463,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 /\/components\/service\/equipment-[^/]+\.tsx$/.test(args.importer)
               )
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
+            });
+            builder.onResolve({ filter: /^@\/lib\/ui\/module-download$/ }, (args) => {
+              if (args.importer.endsWith('metadata-section.tsx'))
+                return { path: join(import.meta.dir, 'field-editor-boundary.ts') };
             });
             // The job list's phone rows keep their real markup; their row menus open dialogs outside the contract.
             builder.onResolve({ filter: /^\.\/(?:job|project)-actions-menu$/ }, (args) => {
@@ -486,7 +493,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('use-list-navigation.ts') ||
                 args.importer.endsWith('use-document-library-navigation.ts') ||
                 args.importer.endsWith('job-event-popover.tsx') ||
-                args.importer.endsWith('support-filing-form.tsx')
+                args.importer.endsWith('support-filing-form.tsx') ||
+                args.importer.endsWith('support-queue.tsx')
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
             });
@@ -758,6 +766,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'aufgaben-boundaries.tsx') };
               },
             );
+            // Aufgaben settles refused phone work through this action; the contract holds each write.
+            builder.onResolve({ filter: /^@\/lib\/field-sync\/refusal-actions$/ }, () => ({
+              path: join(import.meta.dir, 'aufgaben-boundaries.tsx'),
+            }));
             // The field worker's start page: its device day, saved signal, clock, counts and the on-call
             // card's organization answer from the spec.
             builder.onResolve(

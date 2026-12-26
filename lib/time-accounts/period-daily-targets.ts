@@ -1,3 +1,4 @@
+import { employmentOf, type EmploymentRow } from '@/lib/personnel/employment';
 import { toEmploymentCondition } from '@/lib/personnel/types';
 import { toWorkSchedule } from '@/lib/personnel/schedule';
 import { resolveDailyTargets, type DailyTarget } from '@/lib/personnel/targets';
@@ -11,11 +12,11 @@ import type { DailyTargetInput } from './types';
 
 /**
  * One employee's resolved targets for the period's dates, bounded by the
- * record's entry and exit dates (werk-flow/werkflow-planning#79), and the
+ * record's employments (werk-flow/werkflow-planning#79), and the
  * daily target rows the calculation reads.
  */
 export function resolveEmployeeDailyTargets(
-  employee: Pick<PeriodEmployee, 'id' | 'entry_date' | 'exit_date'>,
+  employee: Pick<PeriodEmployee, 'id'> & EmploymentRow,
   policiesByDate: PeriodPolicies,
   shared: {
     sources: Pick<
@@ -42,7 +43,7 @@ export function resolveEmployeeDailyTargets(
     schedules: employeeSchedules,
     conditions: employeeConditions,
     calendar,
-    employment: { entryDate: employee.entry_date, exitDate: employee.exit_date },
+    employment: employmentOf(employee),
     absences: absenceSpans,
   });
   // A school day relieves its target whatever absence keeps the attribution:

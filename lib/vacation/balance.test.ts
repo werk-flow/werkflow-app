@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { isValidIsoDate } from '@/lib/calendar/date-range';
 
+import type { EmploymentInterval } from '@/lib/personnel/employment';
 import type { EmploymentCondition } from '@/lib/personnel/types';
 import type { WorkSchedule } from '@/lib/personnel/schedule';
 import {
   EMPTY_HOLIDAY_CALENDAR,
   resolveDailyTarget,
-  type EmploymentInterval,
   type OrganizationHolidayCalendar,
 } from '@/lib/personnel/targets';
 import {
@@ -85,7 +85,7 @@ const FULL_TIME = [480, 480, 480, 480, 480, 0, 0];
 // Mo/Mi/Fr part-time pattern: Tuesday and Thursday are schedule-free.
 const THREE_DAY_WEEK = [240, 0, 240, 0, 240, 0, 0];
 
-const OPEN_EMPLOYMENT: EmploymentInterval = { entryDate: null, exitDate: null };
+const OPEN_EMPLOYMENT: EmploymentInterval = { entryDate: null, exitDate: null, earlier: [] };
 
 const FULL_TIME_CONTEXT: VacationCountingContext = {
   schedules: [makeSchedule('2026-01-01', FULL_TIME)],
@@ -335,7 +335,7 @@ describe('absence-extended resolveDailyTarget', () => {
       schedules: [makeSchedule('2026-01-01', FULL_TIME)],
       conditions: [],
       calendar: BAVARIA_CALENDAR,
-      employment: { entryDate: null, exitDate: null },
+      employment: { entryDate: null, exitDate: null, earlier: [] },
       absences: [
         {
           type: 'vacation',
@@ -363,7 +363,7 @@ describe('vacation days outside employment', () => {
   test('a day after the exit date costs no entitlement; the exit day itself does', () => {
     const context: VacationCountingContext = {
       ...FULL_TIME_CONTEXT,
-      employment: { entryDate: null, exitDate: '2026-08-10' },
+      employment: { entryDate: null, exitDate: '2026-08-10', earlier: [] },
     };
     // Thu, Fri and the exit Monday consume; Tue and Wed lie after the exit.
     expect(countVacationDays(range, context)).toBe(3);
@@ -371,10 +371,23 @@ describe('vacation days outside employment', () => {
     expect(doesDateConsumeVacation('2026-08-11', context)).toBe(false);
   });
 
+  test('a day between an exit and the return costs no entitlement; the days of both employments do', () => {
+    const context: VacationCountingContext = {
+      ...FULL_TIME_CONTEXT,
+      employment: {
+        entryDate: '2026-08-12',
+        exitDate: null,
+        earlier: [{ firstDay: null, lastDay: '2026-08-07' }],
+      },
+    };
+    // Thu and Fri before the exit and the Wednesday of the return consume; Mon and Tue lie between.
+    expect(countVacationDays(range, context)).toBe(3);
+  });
+
   test('a day before the entry date costs no entitlement; the entry day itself does', () => {
     const context: VacationCountingContext = {
       ...FULL_TIME_CONTEXT,
-      employment: { entryDate: '2026-08-07', exitDate: null },
+      employment: { entryDate: '2026-08-07', exitDate: null, earlier: [] },
     };
     // Thursday lies before the entry; Fri, Mon, Tue and Wed consume.
     expect(countVacationDays(range, context)).toBe(4);

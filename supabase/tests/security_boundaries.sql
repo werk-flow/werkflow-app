@@ -358,6 +358,7 @@ language sql as $$
     ('get_user_visible_responsibility_configuration_ids(uuid)', 'RLS helper: the caller''s own responsibilities across their organizations; the policy also checks the row''s organization'),
     ('get_invite_by_code(text)', 'An invite code names its own organization; the caller has none yet'),
     ('redeem_organization_invite_for_user(text,uuid)', 'An invite code names its own organization; the caller has none yet'),
+    ('lock_photo_case_by_link(text)', 'The hash of a photo link names its own organization; the caller has no account'),
     ('prune_realtime_deletions()', 'Maintenance across every organization by age, from no request'),
     ('delete_expired_ai_thread_items()', 'Maintenance across every organization by age, from the daily cron, from no request'),
     ('delete_expired_ai_memory_versions()', 'Maintenance across every organization by age, from the daily cron, from no request'),
@@ -795,6 +796,8 @@ declare
   reviewed constant text[] := array[
     -- no table's policy: the memberships of the token's own person
     'app_private.get_caller_memberships()',
+    -- storage.objects: a deleted login uploads nothing with a token that outlives it
+    'app_private.caller_login_is_live()',
     -- documents, document_links, document_versions, document_audit_events
     'app_private.can_access_document(uuid, uuid)',
     -- inventory_movements, job_material_lines

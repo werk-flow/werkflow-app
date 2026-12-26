@@ -138,8 +138,8 @@ test('a waiting completion names every failing gate with the step that clears it
   );
   await expect(gates.getByRole('listitem')).toHaveText([
     /^Deine Zeit und eine weitere Zeiterfassung laufen noch auf diesem Auftrag\.\s*Zeit beenden$/,
-    /^2 Pflichtpunkte der Arbeitsanweisungen sind offen\.Hake sie unter „Arbeitsanweisungen & Notizen“ ab\.$/,
-    /^Ein erledigter Punkt hängt an einem Vorgänger, der wieder offen ist\.Erledige den Vorgänger unter „Arbeitsanweisungen & Notizen“\.$/,
+    /^2 erforderliche Arbeitsschritte sind offen\.Hake sie unter „Arbeitsschritte“ ab\.$/,
+    /^Ein erledigter Schritt hängt an einem Vorgänger, der wieder offen ist\.Erledige den Vorgänger unter „Arbeitsschritte“\.$/,
     /^Ein Pflichtnachweis fehlt\.Erfasse ihn unter „Arbeitsnachweise“/,
     /^Ein Blocker ist offen\.Blocker klären$/,
     /^3 Abschlussvoraussetzungen sind offen\.Voraussetzungen ansehen$/,

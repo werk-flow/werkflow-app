@@ -10,8 +10,10 @@ import {
   at,
   boundary,
   clock,
+  correctListed,
   goTo,
   jobId,
+  jobMinutes,
   minutes,
   otherJobId,
   startCase,
@@ -77,6 +79,35 @@ const breakMoved = async () => {
   await move(breakEnd, 'break_end', '10:30');
   return start;
 };
+/** Work from 08:00 to 14:00 whose break from 12:00 to 13:00 a correction made work. */
+const breakMadeWork = async (): Promise<[string, string]> => {
+  enter('clock_in', '08:00');
+  const breakStart = enter('break_start', '12:00');
+  const after: [string, string] = [enter('break_end', '13:00'), enter('clock_out', '14:00')];
+  await correct(breakStart, {
+    kind: 'reclassify',
+    proposedFacts: [boundary('break_start', '12:00', { activityKind: 'work' })],
+  });
+  return after;
+};
+/** The day after it, 08:00 to 14:00 with an ordinary break from 12:00 to 13:00. */
+const dayAfterBreakMadeWork = async () => {
+  await breakMadeWork();
+  const start = enter('clock_in', '32:00');
+  const [breakStart, breakEnd] = [enter('break_start', '36:00'), enter('break_end', '37:00')];
+  return { breakStart, breakEnd, block: [start, breakStart, breakEnd, enter('clock_out', '38:00')] };
+};
+/** The same day, once a second correction moved the start of the former break to 11:00. */
+const breakMadeWorkAndMoved = async () => {
+  const [, end] = await breakMadeWork();
+  const start = { entryType: 'clock_in', at: '12:00' } as const;
+  const answer = await correctListed('42:00', start, {
+    kind: 'edit',
+    proposedFacts: [boundary('break_start', '11:00')],
+  });
+  assert.equal(answer, 'approved');
+  return end;
+};
 /** Work from 08:00 whose missing end a correction added at 12:00. */
 const endAdded = async () => {
   const start = enter('clock_in', '08:00');
@@ -103,6 +134,21 @@ const endAddedAtClockedWork = async () => {
   });
   return { breakEnd, resumed };
 };
+
+/**
+ * Entered work from 08:00 to 16:00, on a job up to its break from 12:00 to 12:30. Corrections move its start
+ * to 08:01 and change that work once more, then a save moves the break to 09:00 until 09:30.
+ */
+async function breakEarlierAfter(change: Parameters<typeof correctListed>[2]): Promise<string> {
+  const start = enter('clock_in', '08:00', jobId);
+  const pause: [string, string] = [enter('break_start', '12:00'), enter('break_end', '12:30')];
+  enter('clock_out', '16:00');
+  await move(start, 'clock_in', '08:01');
+  const answer = await correctListed('42:00', { entryType: 'clock_in', at: '08:01' }, change);
+  const saved = await saveBlock(pause, '09:00', '09:30');
+  const { card, billing } = await jobMinutes(jobId);
+  return `${answer}, ${saved}, on the job ${card} and ${billing}`;
+}
 
 /** An evening until midnight, as entered or as corrected, and work from 07:00 to 09:00 on the day after. */
 const evenings = {
@@ -157,6 +203,28 @@ const cases: Record<string, () => Promise<string>> = {
   },
   'break moved, a new one in its old place': async () => addBreak(await breakMoved(), '12:10', '12:20'),
   'break moved, a new one in it': async () => addBreak(await breakMoved(), '10:10', '10:20'),
+  'break made work and moved, a new one in it': async () =>
+    addBreak(await breakMadeWorkAndMoved(), '11:15', '11:30'),
+  'break made work, a new one after it': async () => addBreak((await breakMadeWork())[1], '13:15', '13:30'),
+  'break made work, other work in it': async () => {
+    await breakMadeWork();
+    return saveBlock(work('15:00', '16:00'), '12:15', '12:45');
+  },
+  'break made work, the work after it later': async () => saveBlock(await breakMadeWork(), '15:00', '16:00'),
+  'break made work, its end removed': async () => {
+    const [breakEnd, end] = await breakMadeWork();
+    return save([breakEnd, end], { removedIds: [breakEnd] });
+  },
+  'break made work, the end of the work after it later': async () =>
+    saveTime((await breakMadeWork())[1], '14:30'),
+  'break made work, the break of the next day longer': async () => {
+    const { block, breakEnd } = await dayAfterBreakMadeWork();
+    return save(block, { changes: [{ id: breakEnd, timestamp: at('37:15') }] });
+  },
+  'break made work, the break of the next day removed': async () => {
+    const { block, breakStart, breakEnd } = await dayAfterBreakMadeWork();
+    return save(block, { removedIds: [breakStart, breakEnd] });
+  },
   'missing end added, the start later': async () => saveTime(await endAdded(), '09:00'),
   'missing end added, the start after it': async () => saveTime(await endAdded(), '12:30'),
   'missing end added, the break and the start after it later': async () => {
@@ -191,6 +259,25 @@ const cases: Record<string, () => Promise<string>> = {
   },
   'an end made the end of a break': async () =>
     edit((await startCorrected()).end, { entryType: 'break_end' }),
+  'start before a break corrected and split, the break earlier': async () => {
+    const times = ['08:01', '10:00', '10:00', '12:00'];
+    return breakEarlierAfter({
+      kind: 'split',
+      proposedFacts: times.map((time, index) =>
+        boundary(index % 2 ? 'clock_out' : 'clock_in', time, { jobId, activityKind: 'work' }),
+      ),
+    });
+  },
+  'start before a break corrected and on another job, the break earlier': async () =>
+    breakEarlierAfter({
+      kind: 'reallocate',
+      proposedFacts: [boundary('clock_in', '08:01', { jobId: null })],
+    }),
+  'start before a break corrected and made a call-out, the break earlier': async () =>
+    breakEarlierAfter({
+      kind: 'reclassify',
+      proposedFacts: [boundary('clock_in', '08:01', { activityKind: 'callout' })],
+    }),
   'the job of a corrected start': async () => edit((await startCorrected()).start, { jobId }),
 };
 for (const [evening, enterEvening] of Object.entries(evenings)) {
