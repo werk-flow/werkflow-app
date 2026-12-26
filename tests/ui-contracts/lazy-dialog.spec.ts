@@ -46,6 +46,34 @@ test('a lazy dialog downloads on intent only, and an early open shows pending un
   expect(await page.evaluate(() => window.uiContractLazyDialog.menuLoads)).toBe(0);
 });
 
+for (const { way, inside } of [
+  { way: 'nobody touched', inside: false },
+  { way: 'the Tab key moved into', inside: true },
+]) {
+  test(`closing a form that replaced a loading window ${way} focuses the button that opened it`, async ({
+    page,
+  }) => {
+    await openFixture(page);
+    const create = page.getByRole('button', { name: 'Neu', includeHidden: true });
+    await create.focus();
+    await page.keyboard.press('Enter');
+    const loading = page.getByRole('dialog', { name: 'Formular wird geladen' });
+    await expect(loading).toBeVisible();
+    if (inside) {
+      await page.keyboard.press('Tab');
+      await expect(loading.getByRole('button', { name: 'Schließen' })).toBeFocused();
+    }
+
+    await answer(page, true);
+    const loaded = page.getByRole('dialog', { name: 'Geladener Dialog' });
+    await expect(loaded).toBeVisible();
+    await expect(loading).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(loaded).toHaveCount(0);
+    await expect(create).toBeFocused();
+  });
+}
+
 test('an edit chosen while its form downloads shows a busy row, and only the latest choice opens', async ({
   page,
 }) => {

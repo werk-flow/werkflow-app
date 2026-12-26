@@ -29,6 +29,10 @@ import { isTextField } from '@/lib/ui/interaction-hold';
  * hides doesn't count: a list that turned from table to stacked rows meanwhile
  * keeps the table's button in the document.
  *
+ * A dialog can take the place of another one: a form replaces the window that
+ * showed while it downloaded. When the focused control went with that window,
+ * the form takes over the window's own way back.
+ *
  * What the dialog deleted or moved out of view has no control left. Then the
  * next control on the same page takes the focus, else the one before it. In a
  * popover that closed too, that is the control next to its button or card. Also
@@ -118,6 +122,15 @@ function openingControls(): Origin {
   if (active instanceof HTMLElement && active !== document.body && !isLayerContainer(active))
     return originOf(active);
   return lastFocusOrigin;
+}
+
+/** The way back of each layer that has opened, for the one that takes its place. */
+const pathOfLayer = new WeakMap<Element, ReturnPath>();
+
+/** The way back of the layer that left the page together with the focused control. */
+function pathOfReplacedLayer({ controls }: Origin): ReturnPath | undefined {
+  const layer = controls[0]?.closest('[role="dialog"], [role="alertdialog"]');
+  return layer && !layer.isConnected ? pathOfLayer.get(layer) : undefined;
 }
 
 /** The shown controls that carry a remembered focus key now. */
@@ -246,7 +259,12 @@ export function useReturnFocus(handlers: {
   return {
     onOpenAutoFocus: (event) => {
       const origin = openingControls();
-      path.current = { ...origin, neighbours: neighboursOfChain(origin), pathname: window.location.pathname };
+      path.current = pathOfReplacedLayer(origin) ?? {
+        ...origin,
+        neighbours: neighboursOfChain(origin),
+        pathname: window.location.pathname,
+      };
+      if (event.currentTarget instanceof Element) pathOfLayer.set(event.currentTarget, path.current);
       onOpenAutoFocus?.(event);
     },
     onCloseAutoFocus: (event) => {
