@@ -26,6 +26,10 @@ const REFUSALS: Readonly<Record<string, string>> = {
 export const describeOpenFailure = (code: string): string =>
   describeFailure(code, REFUSALS, `Die Seite konnte nicht geladen werden. ${NO_CONNECTION}`);
 
+/** The privacy page misses only its business: every other line of it stands. */
+export const describeBusinessFailure = (code: string): string =>
+  describeFailure(code, REFUSALS, `Name und Anschrift konnten nicht geladen werden. ${NO_CONNECTION}`);
+
 export const describeSendFailure = (code: string): string =>
   describeFailure(
     code,

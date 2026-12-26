@@ -114,6 +114,9 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
+      // The privacy page of the photo link asks for its business at Playwright's network boundary.
+      if (window.uiContractFixture === 'customer-photos' && input === '/api/fotos/oeffnen')
+        return browserFetch(input, init);
       // The report dialog's contract answers its storage PUTs at Playwright's network boundary.
       if (
         window.uiContractFixture === 'problem-report' &&

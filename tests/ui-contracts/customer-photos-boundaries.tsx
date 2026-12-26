@@ -1,3 +1,6 @@
+import { Activity, useEffect, useState, type MouseEvent } from 'react';
+
+import PhotoPrivacyPage from '@/app/fotos/datenschutz/page';
 import { PhotoLinkPage } from '@/components/fotos/photo-link-page';
 import type { CustomerActions } from '@/lib/photo-cases/customer-client';
 import type { PhotoVerdict } from '@/lib/photo-cases/photo-check';
@@ -5,7 +8,11 @@ import { holdWrite } from './held-write-boundary';
 
 /** The office's words, which no page turns into a link or a tag. */
 const WANTED = 'Ein Foto vom <b>Typenschild</b>:\nhttps://boese.example.test/klick';
-const BUSINESS = { name: 'Musterbetrieb Haustechnik GmbH', phone: '0221 5550100' };
+const BUSINESS = {
+  name: 'Musterbetrieb Haustechnik GmbH',
+  address: ['Musterweg 1', '12345 Musterstadt'],
+  phone: '0221 5550100',
+};
 
 /** Two photos upload at once, and the gate answers only the newest call: `contract-photo-answered` answers one by its id. */
 const answeredByName = (id: string) =>
@@ -87,4 +94,47 @@ const actions: CustomerActions = {
   checkPhoto: (_token, id) => photoVerdict(id),
 };
 
-export const CustomerPhotosContractFixture = () => <PhotoLinkPage actions={actions} />;
+const PRIVACY = '/fotos/datenschutz';
+
+/**
+ * Both pages as the router shows them: it keeps the page that was left, hidden, and shows it again on the way back, but
+ * only for a history entry it wrote itself (`handlePopState` in Next's `app-router`). The privacy page asks the server
+ * itself, so a spec answers its request.
+ */
+export function CustomerPhotosContractFixture() {
+  const [isPrivacyShown, setIsPrivacyShown] = useState(false);
+  const [wasPrivacyShown, setWasPrivacyShown] = useState(false);
+  useEffect(() => {
+    const replaceState = window.history.replaceState.bind(window.history);
+    window.history.replaceState = (_data, unused, url) => replaceState({ __NA: true }, unused, url);
+    window.history.replaceState(null, '');
+    const show = (event: PopStateEvent) => {
+      if (event.state?.__NA) setIsPrivacyShown(window.location.pathname === PRIVACY);
+    };
+    window.addEventListener('popstate', show);
+    return () => {
+      window.history.replaceState = replaceState;
+      window.removeEventListener('popstate', show);
+    };
+  }, []);
+  const follow = (event: MouseEvent) => {
+    const link = event.target instanceof Element ? event.target.closest('a') : null;
+    if (link?.pathname !== PRIVACY) return;
+    event.preventDefault();
+    window.history.pushState({ __NA: true }, '', link.href);
+    setIsPrivacyShown(true);
+    setWasPrivacyShown(true);
+  };
+  return (
+    <div onClickCapture={follow}>
+      <Activity mode={isPrivacyShown ? 'hidden' : 'visible'}>
+        <PhotoLinkPage actions={actions} />
+      </Activity>
+      {wasPrivacyShown && (
+        <Activity mode={isPrivacyShown ? 'visible' : 'hidden'}>
+          <PhotoPrivacyPage />
+        </Activity>
+      )}
+    </div>
+  );
+}

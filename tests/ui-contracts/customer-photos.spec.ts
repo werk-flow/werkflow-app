@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { PhotoVerdict } from '@/lib/photo-cases/photo-check';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { visibleText } from '../golden/support/steps/shared';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { choosePhoto, photoInput } from './customer-photo-steps';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -245,10 +245,21 @@ test('a link that opens nothing leads to the code, whose repeat is the same atte
   await expectHeldWrite(page, 'open', 'redeem', 'redeem');
   const [, first, repeat] = await inputs(page);
   expect(repeat).toEqual(first);
+  // A refused code is marked where it stands, until it changes.
+  await answerHeldWrite(page, 'photo_link_invalid');
+  const code = page.getByRole('textbox', { name: 'Code' });
+  await expect(code).toBeFocused();
+  await expect(code).toHaveAttribute('aria-invalid', 'true');
+  await expect(code).toHaveAccessibleDescription(/^Dieser Code passt nicht\./);
+  await code.fill('ACDEFGHK');
+  await expect(code).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(textInDom(page, 'Dieser Code passt nicht.')).toHaveCount(0);
+  await press(page, 'Weiter');
+  await expectHeldWrite(page, 'open', 'redeem', 'redeem', 'redeem');
   await answerHeldWrite(page, null);
   // The link takes the code's place in the address, so a reload keeps the customer in.
   await expect(page).toHaveURL(/#fromCode$/);
-  await expectHeldWrite(page, 'open', 'redeem', 'redeem', 'open');
+  await expectHeldWrite(page, 'open', 'redeem', 'redeem', 'redeem', 'open');
   await answerHeldWrite(page, null);
   await expect(heading(page, 'Was ist bei Ihnen los?')).toBeVisible();
 });
@@ -540,7 +551,10 @@ test('the returning connection repeats the removal of a photo, never its upload'
   await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'removePhoto');
   await answerHeldWrite(page, null);
   await expect(
-    visibleText(page, 'Bitte ohne Personen. Ein Programm prüft gleich, ob alles zu erkennen ist.'),
+    visibleText(
+      page,
+      'Bitte ohne Personen und ohne Papiere. Eine KI prüft gleich, ob alles zu erkennen ist.',
+    ),
   ).toBeVisible();
 });
 
@@ -566,7 +580,10 @@ test('a photo that was taken back is still removed after the one in its place fa
   await expect.poll(async () => (await photoCalls(page)).length).toBe(6);
   await answerHeldWrite(page, null);
   await expect(
-    visibleText(page, 'Bitte ohne Personen. Ein Programm prüft gleich, ob alles zu erkennen ist.'),
+    visibleText(
+      page,
+      'Bitte ohne Personen und ohne Papiere. Eine KI prüft gleich, ob alles zu erkennen ist.',
+    ),
   ).toBeVisible();
   const calls = await photoCalls(page);
   const [first, second] = [calls[0]?.[1], calls[2]?.[1]];
@@ -1340,7 +1357,7 @@ test('the late answer to a replaced or removed photo shows on no step', async ({
   await expect(visibleText(page, RUNNING_CHECK)).toBeVisible();
   await press(page, 'Foto entfernen');
   await answerCheck(page, second, 'unscharf');
-  await expect(visibleText(page, 'Bitte ohne Personen.')).toBeVisible();
+  await expect(visibleText(page, 'Bitte ohne Personen und ohne Papiere.')).toBeVisible();
   await press(page, 'Ohne Foto weiter');
   await press(page, 'Ohne Foto weiter');
   await press(page, 'Trotzdem weiter');

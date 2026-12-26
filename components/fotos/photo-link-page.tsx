@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -27,22 +27,10 @@ import { NothingMissing, Received } from './link-outcome';
 import { GuidedPhoto } from './photo-step';
 import { SendStep } from './send-step';
 import { useCustomerPhotos } from './use-customer-photos';
+import { useLinkToken } from './use-link-token';
 
 const START_TITLE = 'Was ist bei Ihnen los?';
 const BEGIN = 'Los geht’s';
-
-function subscribeToHash(listener: () => void): () => void {
-  window.addEventListener('hashchange', listener);
-  return () => window.removeEventListener('hashchange', listener);
-}
-
-/** The token after the `#`: null until the browser took over, because the server never sees it. */
-const useLinkToken = (): string | null =>
-  useSyncExternalStore(
-    subscribeToHash,
-    () => window.location.hash.slice(1),
-    () => null,
-  );
 
 /** The first screen while its link opens. The gas warning is part of the server's HTML and never waits. */
 export function PhotoLinkLoading() {
@@ -219,8 +207,15 @@ function CustomerSteps({
 }
 
 function OpenedLink({ token, actions }: { token: string; actions: CustomerActions }) {
+  // The way back from „Datenschutz“ runs this read again. It answers from memory, so the step stays as it was left; the
+  // server decides again on every photo and on sending.
+  const opened = useRef<Awaited<ReturnType<CustomerActions['open']>> | null>(null);
   const { data, failure } = useClientRead({
-    read: (signal) => actions.open(token, signal),
+    read: async (signal) => {
+      const answer = opened.current ?? (await actions.open(token, signal));
+      if (answer.success) opened.current = answer;
+      return answer;
+    },
     deps: [token],
     failureMessage: describeOpenFailure,
   });

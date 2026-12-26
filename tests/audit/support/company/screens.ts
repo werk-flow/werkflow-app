@@ -759,7 +759,8 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
   'not-found': NO_COMPANY,
   '/fotos':
     'Its visitor is a customer without an account. The capture set `automationen-2026-12-25` opens every step behind a link.',
-  '/fotos/datenschutz': 'It is a fixed text, the same for every customer.',
+  '/fotos/datenschutz':
+    'It is a fixed text; only the business above it comes from a link, which the company does not hold.',
   '/onboarding/start': NO_COMPANY,
   '/onboarding/join-organization': NO_COMPANY,
   '/onboarding/create-organization': NO_COMPANY,
