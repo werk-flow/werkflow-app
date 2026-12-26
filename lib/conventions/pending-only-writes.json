@@ -1171,6 +1171,10 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/open-item-payment.tsx::recordOpenItemPayment": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/rechnungen/release-queue.tsx::releaseUnremarkableInvoices": {
     "pending": "dialog",
     "reason": "money"
