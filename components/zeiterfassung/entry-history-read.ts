@@ -21,13 +21,13 @@ export type EntryHistoryQuery = {
   dateTo: Date | undefined;
   statusFilter: string;
   memberFilter: string;
-  /** Also read the Admins' own direct changes of the window (Admin and Büro). */
-  withOwnChanges: boolean;
+  /** Also read direct changes of the window (Admin and Büro). */
+  withDirectChanges: boolean;
 };
 
 export type EntryHistoryData = {
   entries: EntryWithProfile[];
-  ownChanges: TimeEntryAuditEvent[];
+  directChanges: TimeEntryAuditEvent[];
   /** The activities layout's days, and the labels of the jobs they name. */
   days: ActivityDay[];
   jobLabels: Record<string, string>;

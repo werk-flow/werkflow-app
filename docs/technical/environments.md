@@ -8,22 +8,24 @@ WerkFlow runs on two cloud backends ([decision 0003](../decisions/0003-dev-prod-
 | --- | --- | --- |
 | Supabase project | `jbgaqpdjauzoocplgdsn` | `mbkkzuqjbdvzelqvuzcn` ("WerkFlow App Dev") |
 | Supabase organization | "WerkFlow" (`svxdwqapsmvfkchswonc`), Pro plan | The same |
-| Region | AWS eu-central-1 | The same, on purpose |
+| Region | AWS eu-central-1 | The same |
 | R2 bucket (EU jurisdiction) | `werkflow-documents-prod` | `werkflow-documents-dev` (CORS allows localhost and the staging URL) |
 | Serves | The deployed app and real customers | Local development, the cloud canary, the partner preview, scoped provider checks |
 | Auth site URL | `https://app.werk-flow.app` | `http://localhost:3000` |
 
-Both run Micro compute for one business. Latency rises steeply with concurrency; canary timings prove no capacity.
+Both run Micro compute for one business. Latency rises with concurrency; canary timings prove no capacity.
 
 ### Vercel
 
 - Set variables for Production (PROD project, bucket and domain) and Preview (DEV project, bucket and staging as `NEXT_PUBLIC_SITE_URL`, the [IDS basket return](../features/inventory.md#opening-a-wholesalers-shop)'s origin).
-- Staging (`https://werkflow-app-git-main-werkflows-projects.vercel.app`, behind Vercel Authentication) can lag behind `main`. Allow DEV Auth redirects there for invites and passwords.
+- Staging (`https://werkflow-app-git-main-werkflows-projects.vercel.app`, behind Vercel Authentication) can lag behind `main`. Allow DEV Auth redirects there for invites and passwords. The phone app has [its own address](phone-setup.md).
 - Git builds `production` on [release](#release-and-rollback). At 17:00 Berlin the nightly dispatches `staging.yml` if `main` changed since the last successful dispatch or none succeeded. [Deploy manually](../../.claude/skills/staging-journey/SKILL.md#before-you-start) with `gh workflow run staging.yml --ref main`.
 - The Ignored Build Step cancels other builds without failure mail, even without `vercel.json` (`git.deploymentEnabled`). Health fails if it differs from `.github/vercel/ignored-build-step.sh`. Update both together.
 - `SUPABASE_ACCESS_TOKEN` is never on Vercel.
 
 ### Provider configuration
+
+A dashboard step is done when its owner doc says, the same day, what is set, where, why and how to undo it. Whoever asked for it writes it.
 
 Match Auth settings, mail templates, SMTP and rate limits across projects in their dashboards.
 
@@ -49,6 +51,7 @@ Every owner step for a new key asks for its expiry date and the old key's revoca
 | `DEV_AUTH_SYNC_SUPABASE_TOKEN` | Unset in environment `production` | [PROD inspection](#which-tool-reaches-what), `auth: apply` | Unset | Supabase token scoped to DEV with Auth config and Project settings write. `gh secret set --env production`. |
 | [Agent keys](machine-setup.md#agent-keys) | Agent machines | Agents | Per key | [There](machine-setup.md#agent-keys) |
 | `VERCEL_TOKEN` | GitHub repository secret | Staging deploys, release and rollback promote | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Vercel Tokens, team-scoped; `gh secret set`; revoke the old. Update its `credential-expiry.tsv` date. |
+| [`EXPO_TOKEN`](phone-setup.md#expo) | GitHub environments | Phone app updates | [There](phone-setup.md#expo) | [There](phone-setup.md#expo) |
 | `PROD_WATCH_VERCEL_TOKEN` | Environment `production` | The [production watcher](recovery-and-incidents.md#monitoring) | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Vercel Tokens: `werkflow-PROD-watch-github`, team-scoped; `gh secret set --env production`, run `prod-watch.yml`, revoke the old. Update its `credential-expiry.tsv` date. |
 | Boat API key | `~/.config/werkflow/boat-api-key`, [mode 600](boat-verification.md#the-key-contract) | [Boat](boat-verification.md) | `boat-api-key.expires` (the Boat runner warns) | [Renew](boat-verification.md#renew-the-key) |
 | `WERKFLOW_DATANORM_TOKEN` | Vercel, Production and Preview, Sensitive | Vercel builds fetch the private reader (`lib/inventory/wholesaler-reader-install.ts`) | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Owner's fine-grained GitHub token: `werk-flow/werkflow-datanorm` only, Contents read-only, longest expiry. Set both Vercel rows, redeploy, revoke old. Update its `credential-expiry.tsv` date. Delete once the reader moves here. |
@@ -79,12 +82,11 @@ Supabase injects `SUPABASE_SECRET_KEYS` into every function. `supabase_secret_ke
 
 ## The local test stack
 
-Test groups run on the Supabase CLI's Docker composition: Docker Engine in WSL Ubuntu, Colima on macOS. `supabase/config.toml` owns ports, auth posture, storage bucket and mail capture.
+Test groups run on the Supabase CLI's Docker composition: Docker Engine in WSL Ubuntu, Colima on macOS. `supabase/config.toml` owns ports, auth posture, storage bucket and mail capture (Mailpit).
 
 - A workstation's stack holds only `main`'s schema. `check:changed` fails on any other change.
-- The keys are the CLI's shared defaults, not secrets.
-- Auth mail lands in Mailpit.
-- Analytics is off (Logflare filled the disk); the lab recorder reads Kong's access log through `docker logs`.
+- The keys are the CLI's defaults, not secrets.
+- Analytics is off; the lab recorder reads Kong's access log through `docker logs`.
 - PostgREST truncates at its row limit without an error, locally and hosted. Read in pages ([add a list](realtime-and-caching.md#add-a-list)). Never raise the limit to hide the bound.
 - The stack answers on `http://127.0.0.1:54321`. `bun run env:local` writes that origin and this checkout's test-server origin into `.env.local`. Rebuild after a switch: `NEXT_PUBLIC_*` values are baked into the build.
 - A reset or crash stops the edge runtime; the test server and CI wait start it.
@@ -108,13 +110,12 @@ Agents never read PROD data through any tool: results reach the model provider; 
 | --- | --- | --- | --- |
 | claude.ai Supabase connector | no | no | Organization-wide: the MCP hook refuses it here, `deniedMcpServers` in `~/.claude/settings.json` elsewhere. |
 | MCP server `supabase` | never | read only | `scripts/mcp/supabase-dev.ts` on the [agent token](machine-setup.md#agent-keys) ([step 4](machine-setup.md#set-up-a-new-machine)). |
-| Supabase CLI (`bunx supabase`) | never link or push | read only | The repository links to the DEV ref only. Migrations and edge functions reach DEV through `staging.yml`. |
+| Supabase CLI (`bunx supabase`) | never link or push | read only | The repository links to the DEV ref only. |
 | PROD inspection (`prod-inspect.yml`) | structure only | compared | |
 | Management API | through the PROD inspection only | read only | The `*:check` scripts, through `lib/security/dev-management-api.ts`. |
 | R2 tokens | prod bucket only | dev bucket only | Runtime tokens cannot manage bucket settings. `scripts/setup-r2-cors.ts` needs a bucket-admin token. |
 | Local stack | n/a | n/a | The Supabase CLI and psql through `docker exec`. MCP cannot reach it. |
 | Vercel MCP connector | metadata and counts only | yes; staging build logs | Deployment state, aliases and `vercel.request.count` counts by the hook's `SAFE_DIMENSIONS` (`lib/security/production-access.ts`). The MCP hook refuses a decrypted environment value. |
-| Vercel CLI | never | never | Not installed on agent machines. |
 | Staging bypass, Stripe sandbox key | protected links only; never | staging; sandbox | [Agent keys](machine-setup.md#agent-keys) |
 
 ## The migration rule
@@ -135,7 +136,7 @@ Between releases, a `@destructive` migration waits only for a production release
 T3 Code gives every thread its own worktree and runs `scripts/setup-worktree.ts`.
 
 - Wait for `.t3/setup-done` before any command. While setup itself waits, `.t3/setup-running` says why (`lib/testing/runner/setup-turn.ts`). On `.t3/setup-failed`, fix it and rerun `bun scripts/setup-worktree.ts`.
-- After `bun.lock` or `lib/inventory/wholesaler-reader-pin.json` changes, run `bun install --frozen-lockfile`; until then `check:changed` and `test:verify` refuse.
+- After `bun.lock` or `lib/inventory/wholesaler-reader-pin.json` changes, run `bun install --frozen-lockfile`.
 - A checkout keeps its own `.next`, workspace lock, `.agent-logs/` and ports (`lib/testing/runner/app-port.ts`).
 - Every worktree shares one local stack. Worktrees' browser groups run side by side, except one that measures or restarts a stack service: it holds the stack alone (`lib/testing/runner/stack-lock.ts`).
 - `bun run check:changed`, `test:verify`, `typecheck`, `build` (a test server's too), `lint` over 150 files or without room, and `test:unit` over 20 convention tests take a machine-wide slot (`lib/testing/runner/heavy-slot.ts`): the first unless the machine is blocked, further ones with room under the load line (`bun run room`). The PC refuses `typecheck` and `check:changed`. Serving and CI take none. A hook refuses direct whole-repository `tsc`, any `eslint` or `next build` (`lib/testing/runner/heavy-command.ts`). Other work: `bun scripts/heavy.ts -- <command>`.
@@ -151,7 +152,7 @@ T3 Code gives every thread its own worktree and runs `scripts/setup-worktree.ts`
 
 Vercel serves `production` on `app.werk-flow.app` ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#releases)).
 
-1. `.github/workflows/release.yml` ships a `main` commit to PROD only after a green full run ([release gate](testing.md#ci)). PROD is live weekdays by 05:00 Berlin: `ops/ci-alert.py` in `werk-flow/werkflow-planning` dispatches the release at 03:30 (`-f scheduled=true`). A scheduled run ships its starting commit only when `main` moved since `production` and its newest full run, or its own, passed. By hand, when a green `main` should not wait ("release main"): `gh workflow run release`, then `gh run watch`; `-f dry_run=true` prints a scheduled run's decision and checks a candidate's serving build (step 3). On failure, repair `main` by PR and release again; a rerun is safe.
+1. `.github/workflows/release.yml` ships a `main` commit to PROD only after a green full run ([release gate](testing.md#ci)). Weekdays at 03:30 Berlin, `ops/ci-alert.py` in `werk-flow/werkflow-planning` dispatches it (`-f scheduled=true`). A scheduled run ships its starting commit only when `main` moved since `production` and its newest full run, or its own, passed. By hand, when a green `main` should not wait: `gh workflow run release`, then `gh run watch`; `-f dry_run=true` prints a scheduled run's decision and checks a candidate's serving build (step 3). On failure, repair `main` by PR and release again; a rerun is safe.
 2. Rollback: `gh workflow run rollback.yml -f dry_run=false` switches the domain to the previous release's build (Vercel Instant Rollback), then redeploys that commit's edge functions. `-f target=<sha>` names an older release, or resumes one whose functions failed; without `dry_run=false` it only names the build. It takes only a build that served production, never older than a `@destructive` migration's release. It never moves `production` or touches the database (migration rule 6).
 3. The last job checks production without reading data (`.github/scripts/release-smoke.sh`). If it fails, the coordinator thread, else the owner, runs the rollback (step 2) and reports. A failed rollback opens `CI alert: rollback` for the owner.
 4. While the issue `Rollback in place` is open, scheduled releases hold. A release by hand, once `main` holds the fix, closes it.

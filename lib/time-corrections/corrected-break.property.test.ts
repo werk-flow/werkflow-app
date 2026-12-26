@@ -19,7 +19,7 @@ import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitrar
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
 import { sortTimeEntries } from '@/lib/time-tracking/effective-entries';
 import type { TimeEntryStatus, TimeEntryType } from '@/lib/time-tracking/types';
-import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
+import { isInEntryWindow, windowReadEnd } from '@/lib/time-tracking/work-sessions';
 import { pairActivityIntervals } from '@werkflow/domain/activity-intervals';
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
@@ -107,16 +107,20 @@ test('an entry that waits or was refused changes nothing of a corrected break, a
 });
 
 /**
- * The entries of one day of the time, read whole and read alone. A read of one day holds that day's
- * entries, and the corrections of the days around it with every fact they hold.
+ * The entries of one day of the time, read whole and read alone. A read of one day holds the entries up
+ * to the midnight that closes it, and the corrections of the days around it with every fact they hold.
  */
 function readOfDay(time: RecordedTime, day: string) {
   const window = { fromMs: berlinMidnightMs(day), toMs: berlinMidnightMs(addLocalDays(day, 1)) - 1 };
   const ofDay = (entries: RecordedTime['entries']) =>
     entries.filter((entry) => isInEntryWindow(entry, window));
+  const read = time.entries.filter(({ timestamp }) => {
+    const instant = Date.parse(timestamp);
+    return instant >= window.fromMs && instant <= windowReadEnd(window.toMs);
+  });
   return {
     whole: ofDay(effectiveEntries(time)),
-    alone: ofDay(effectiveEntries({ ...time, entries: ofDay(time.entries) })),
+    alone: ofDay(effectiveEntries({ ...time, entries: read })),
   };
 }
 
@@ -139,8 +143,10 @@ test('a day read alone counts as it does in the whole stretch, whatever a correc
       const parts = shifts.flatMap(({ expected }) => expected);
       fc.pre(parts.every(({ startedAt }, index) => startedAt >= (parts[index - 1]?.until ?? 0)));
       const time = together(...shifts.map((shift) => shift.time));
-      const days = new Set(parts.map(({ startedAt }) => formatBerlinLocalDate(new Date(startedAt))));
-      for (const day of days) {
+      // Every day up to the end of the last part: the second day of a night may hold no start of a part.
+      const dayOf = (instant: number) => formatBerlinLocalDate(new Date(instant));
+      const lastDay = dayOf((parts.at(-1)?.until ?? 0) - 1);
+      for (let day = dayOf(parts[0]?.startedAt ?? 0); day <= lastDay; day = addLocalDays(day, 1)) {
         const { whole, alone } = readOfDay(time, day);
         expect(alone).toEqual(whole);
       }
@@ -148,26 +154,33 @@ test('a day read alone counts as it does in the whole stretch, whatever a correc
   );
 });
 
-test('a break after midnight stays a break when only its own day is read and the evening held a corrected one', () => {
-  const evening = berlinMidnightMs('2025-06-10') + 20 * 60 * MINUTE_MS;
-  const after = (hours: number) => evening + hours * 60 * MINUTE_MS;
-  const drawn = olderShift('night', evening, [
-    { kind: 'work', until: after(2) },
-    { kind: 'break', until: after(3) },
-    { kind: 'work', until: after(6) },
-    { kind: 'break', until: after(7) },
-    { kind: 'work', until: after(9) },
+// Work from 20:00 to 05:00, whose first break became work. The second day is read alone.
+test.each<[name: string, corrected: [number, number], after: [number, number][], types: TimeEntryType[]]>([
+  [
+    'a break after midnight stays a break when the evening held a corrected one',
+    [22, 23],
+    [[26, 27]],
+    ['break_start', 'break_end', 'clock_out'],
+  ],
+  ['a corrected break over midnight ends as work', [23.5, 24.5], [], ['clock_out', 'clock_in', 'clock_out']],
+])('older time over midnight: %s', (_, corrected, after, types) => {
+  const at = (hour: number) => berlinMidnightMs('2025-06-10') + hour * 60 * MINUTE_MS;
+  const drawn = olderShift('night', at(20), [
+    ...[corrected, ...after].flatMap(([from, until]) => [
+      { kind: 'work' as const, until: at(from) },
+      { kind: 'break' as const, until: at(until) },
+    ]),
+    { kind: 'work', until: at(29) },
   ]);
   // Time from before live capture was not closed and opened again at midnight.
   const night = { ...drawn, entries: drawn.entries.filter((entry) => !atMidnight(entry)) };
-  const eveningBreak = night.entries.find(({ timestamp }) => Date.parse(timestamp) === after(2));
   const candidate = candidateFor(night, {
     kind: 'reclassify',
-    source: eveningBreak?.id ?? null,
-    proposed: [boundary('break_start', after(2), { activityKind: 'work' })],
+    source: night.entries.find(({ entryType }) => entryType === 'break_start')?.id ?? null,
+    proposed: [boundary('break_start', at(corrected[0]), { activityKind: 'work' })],
   });
   if (!candidate) throw new Error('The correction was refused.');
   const { whole, alone } = readOfDay(approved(night, candidate), '2025-06-11');
   expect(alone).toEqual(whole);
-  expect(alone.filter(({ entryType }) => entryType.startsWith('break'))).toHaveLength(2);
+  expect(alone.map(({ entryType }) => entryType)).toEqual(types);
 });

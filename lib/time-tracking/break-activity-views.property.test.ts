@@ -82,6 +82,7 @@ function provisionalWork(facts: Facts): number {
   return summarizePendingCorrections(
     [
       {
+        kind: 'reclassify',
         revision: {
           revision: 1,
           reason: 'Pause',

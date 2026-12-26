@@ -17,7 +17,7 @@ import { E_INVOICE_STEP, eInvoiceReason } from '../selection/e-invoice-selection
 import { browserPlannedFiles, fastTierPlan } from '../selection/fast-tier';
 import type { GroupDurations } from '../selection/group-durations';
 import { getTestGroups, type TestGroup } from '../selection/test-groups';
-import { CI_DAG, CI_JOBS, type CiEvent, type CiJob, DEVICE_STEPS, isDeviceJob } from './dag';
+import { ANDROID_STEP, CI_DAG, CI_JOBS, type CiEvent, type CiJob } from './dag';
 import type { RunPlan } from './results';
 import { isStep, jobShards, plannedGroups, planRun } from './run-plan';
 
@@ -117,7 +117,7 @@ function planOf(input: {
     plan: browser,
     fast,
     selectedInvoices: invoices ? E_INVOICE_STEP : '',
-    selectedDevices: devices ? Object.values(DEVICE_STEPS).join() : '',
+    selectedDevices: devices ? ANDROID_STEP : '',
     componentShards: componentShards(fast.components, DURATIONS),
   });
   return planRun({ event: input.event, outputs, passedTree: input.passedTree });
@@ -172,8 +172,8 @@ test('a pull request runs the fast tier, the queue the browser groups once, the 
   // A push without a passed queue run tests what the queue would have.
   expect(workOf(RUNS.push.plan)).toEqual(workOf(RUNS.queue.plan));
   expect(RUNS.landed.plan.jobs).toEqual(['plan', 'check']);
-  // The release waits for the full run, so the phone's jobs stay out of it.
-  expect(RUNS.full.plan.jobs).toEqual(CI_JOBS.filter((job) => !isDeviceJob(job)));
+  // The release waits for the full run, so Android stays out of it.
+  expect(RUNS.full.plan.jobs).toEqual(CI_JOBS.filter((job) => job !== 'android'));
 });
 
 test('every plan is well formed: its event runs each job, each other job says why not, shards count from 1', () => {

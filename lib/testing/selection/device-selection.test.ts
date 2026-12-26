@@ -1,4 +1,4 @@
-// A landing builds the phone app on Android and iOS when its diff can change the app, and whenever it cannot tell.
+// A landing builds the phone app on Android when its diff can change the app, and whenever it cannot tell.
 // check:changed scans **
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
@@ -18,10 +18,10 @@ const reason = (changedFiles: readonly string[] | undefined, imports = graph) =>
     graph: imports,
     changedFiles,
     dependency: undefined,
-    actionJobs: { mobile: ['android', 'ios'], setup: ['fast', 'android'], playwright: ['browser'] },
+    actionJobs: { mobile: ['android'], setup: ['fast', 'android'], playwright: ['browser'] },
   });
 
-test('a change to the app or to a workspace package it imports selects the device jobs', () => {
+test('a change to the app or to a workspace package it imports selects Android', () => {
   for (const file of [
     'apps/mobile/app.config.ts',
     'apps/mobile/src/app/ueber.tsx',
@@ -46,7 +46,7 @@ test('a migration with its generated types, a web-only change and a docs change 
     expect(reason(changed), changed.join()).toBe(undefined);
 });
 
-test('the workflow, the actions and the job body of the device jobs select them, and so does an unreadable diff or import', () => {
+test('changes to Android tooling and unreadable diffs or imports select Android', () => {
   for (const file of [
     '.github/workflows/mobile.yml',
     '.github/workflows/ci.yml',
@@ -64,7 +64,7 @@ test('the workflow, the actions and the job body of the device jobs select them,
   expect(reason(['packages/database-types/database.types.ts'], unresolved)).toContain('packages/');
 });
 
-test("a moved package selects them only when the app's own tree installs it", () => {
+test("a moved package selects Android only when the app's own tree installs it", () => {
   const lock = readFileSync(join(repository, 'bun.lock'), 'utf8');
   const bump = (name: string): string => {
     const entry = `    "${name}": ["${name}@`;
