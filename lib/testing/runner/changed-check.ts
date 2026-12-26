@@ -37,6 +37,10 @@ const FIXTURE_DIRECTORY = 'lib/testing/fixtures/';
 /** The module a `mock.module` call replaces: a specifier, or a path resolved from a folder. */
 const MOCKED_MODULE = /\bmock\.module\(\s*(resolve\([\w.]+,\s*)?['"]([^'"\n]+)['"]/g;
 
+/** A file whose tests are found through the import graph: a workspace package's file or a test fixture. */
+export const isFollowedByImport = (file: string): boolean =>
+  WORKSPACE_PACKAGE_FILE.test(file) || file.startsWith(FIXTURE_DIRECTORY);
+
 export type ChangedCheckPlan = {
   formatted: string[];
   linted: string[];
@@ -45,7 +49,7 @@ export type ChangedCheckPlan = {
   /**
    * Changed tests, tests beside changed modules, tests that declare a scan of changed files or name
    * one by path outside lib/, tests that replace one with `mock.module`, and tests that reach a
-   * changed workspace package file, in the runner's sorted order.
+   * changed workspace package file or test fixture, in the runner's sorted order.
    */
   unitTests: string[];
 };
@@ -106,17 +110,19 @@ function importersOf(graph: ReadonlyMap<string, readonly string[]>, files: reado
   return reached;
 }
 
-/** The unit tests that reach one of the changed workspace package files, by import or through a spawned fixture. */
+/** The unit tests that reach a changed workspace package file or test fixture, by import or through a spawned fixture. */
 function unitTestsReaching(
   changed: readonly string[],
   unitTestSources: ReadonlyMap<string, string>,
   graph: ReadonlyMap<string, readonly string[]>,
 ): string[] {
-  const packageFiles = changed.filter((file) => WORKSPACE_PACKAGE_FILE.test(file));
-  if (packageFiles.length === 0) return [];
+  const followed = changed.filter(isFollowedByImport);
+  if (followed.length === 0) return [];
   // An import of a changed package that the graph cannot follow to a file may reach any of its files.
   const manifests = new Set(
-    packageFiles.map((file) => file.split('/').slice(0, 2).join('/') + '/package.json'),
+    followed
+      .filter((file) => WORKSPACE_PACKAGE_FILE.test(file))
+      .map((file) => file.split('/').slice(0, 2).join('/') + '/package.json'),
   );
   const unfollowed = [...graph]
     .filter(
@@ -124,8 +130,9 @@ function unitTestsReaching(
         imports.includes(UNKNOWN_IMPORT_DEPENDENCY) && imports.some((file) => manifests.has(file)),
     )
     .map(([file]) => file);
-  const reached = importersOf(graph, [...packageFiles, ...unfollowed]);
-  return unitTestsRunning(reached, unitTestSources, fixtureFiles(graph.keys()));
+  const reached = importersOf(graph, [...followed, ...unfollowed]);
+  // A deleted or renamed fixture is in no graph, but a test may still start it by its old name.
+  return unitTestsRunning(reached, unitTestSources, fixtureFiles(new Set([...graph.keys(), ...followed])));
 }
 
 /** The unit tests among `files`, and those that spawn a fixture among them. */
