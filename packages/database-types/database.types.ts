@@ -40,6 +40,36 @@ export type Database = {
   };
   public: {
     Tables: {
+      account_deletion_requests: {
+        Row: {
+          id: string;
+          organization_id: string;
+          requested_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          organization_id: string;
+          requested_at?: string;
+          user_id: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          requested_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "account_deletion_requests_member_fkey";
+            columns: ["user_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organization_members";
+            referencedColumns: ["user_id", "organization_id"];
+          },
+        ];
+      };
       accounting_export_events: {
         Row: {
           actor_id: string;
@@ -15844,6 +15874,7 @@ export type Database = {
           event_type: string;
           id: string;
           organization_id: string;
+          reading: Json | null;
           reason: string | null;
           state: string;
           supplier_invoice_id: string;
@@ -15858,6 +15889,7 @@ export type Database = {
           event_type: string;
           id?: string;
           organization_id: string;
+          reading?: Json | null;
           reason?: string | null;
           state: string;
           supplier_invoice_id: string;
@@ -15871,6 +15903,7 @@ export type Database = {
           event_type?: string;
           id?: string;
           organization_id?: string;
+          reading?: Json | null;
           reason?: string | null;
           state?: string;
           supplier_invoice_id?: string;
@@ -27190,6 +27223,7 @@ export type Database = {
           p_duplicate_of_ids?: string[];
           p_duplicate_reason?: string;
           p_organization_id: string;
+          p_reading?: Json;
           p_storage_path: string;
           p_value_source?: string;
           p_values?: Json;

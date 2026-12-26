@@ -68,6 +68,8 @@ export function InvoiceFromStepButton({ stepId, disabled }: { stepId: string; di
         setError(result ? describeFailure(result.error, FAILURE_MESSAGES, CREATE_FAILED) : CREATE_FAILED);
         return;
       }
+      // The draft opened: a press on the page Back shows is a new one.
+      setAttempt(null);
       router.push(`/rechnungen/${result.invoiceId}`);
       return untilPageLeaves();
     });

@@ -193,7 +193,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('use-suggested-record-number.ts') ||
                 args.importer.endsWith('use-request-work-targets.ts') ||
-                args.importer.endsWith('use-work-billing-parties.ts')
+                args.importer.endsWith('use-work-billing-parties.ts') ||
+                args.importer.endsWith('use-work-lifecycle-dependency-form.ts')
               )
                 return { path: join(import.meta.dir, 'calendar-service-boundaries.tsx') };
             });
@@ -385,6 +386,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('login-form.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
+                args.importer.endsWith('account-deletion-task-row.tsx') ||
+                args.importer.endsWith('account-deletion-card.tsx') ||
                 args.importer.endsWith('aufgaben-notifications-section.tsx') ||
                 args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
                 args.importer.endsWith('office-start-sections.tsx') ||
@@ -419,6 +422,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('use-list-navigation.ts') ||
                 args.importer.endsWith('use-document-library-navigation.ts') ||
+                args.importer.endsWith('job-event-popover.tsx') ||
                 args.importer.endsWith('support-filing-form.tsx')
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
@@ -479,6 +483,26 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('offer-acceptance-dialog.tsx'))
                 return { path: join(import.meta.dir, 'offers-service-boundaries.ts') };
             });
+            // The job page's saves and the create form's answer with a warning, whose download the contract can fail or hold.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(lib\/(?:jobs|projects)\/actions|lib\/data\/background-read-client|components\/organization\/organization-context|components\/shared\/lazy-dialog)$/,
+              },
+              (args) => {
+                const writes =
+                  /(?:use-job-detail-(?:assignments|metadata-fields)|job-detail-(?:relation|delete)-dialogs?|use-(?:edit-project|create-job)-submit|job-actions-menu)\.tsx?$/;
+                const reads = /job-detail-assign-dialog-sections\.tsx$/;
+                const warnings = /(?:qualification-warning-dialog-lazy|use-planning-warning-dialog)\.tsx$/;
+                const importers = args.path.endsWith('/lazy-dialog')
+                  ? warnings
+                  : args.path.endsWith('/actions')
+                    ? writes
+                    : reads;
+                if (importers.test(args.importer))
+                  return { path: join(import.meta.dir, 'warning-download-boundaries.tsx') };
+              },
+            );
             // The job edit dialog's save, which its focus contract never reaches,
             // and the job header's handle on the lazily loaded dialog.
             builder.onResolve(
@@ -587,6 +611,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('components/ki/ki-approval-card.tsx'))
                 return { path: join(import.meta.dir, 'ki-approval-boundaries.ts') };
             });
+            // „Konto löschen“ asks and withdraws through a held stand-in whose response renders the route.
+            builder.onResolve({ filter: /^@\/lib\/account-deletion\/actions$/ }, () => ({
+              path: join(import.meta.dir, 'account-deletion-service-boundaries.ts'),
+            }));
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
@@ -598,17 +626,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/invoices\/actions$/ }, () => ({
               path: join(import.meta.dir, 'invoice-service-boundaries.ts'),
             }));
-            // „Alles Offene abrechnen“ drafts its step and opens the draft through held stand-ins.
+            // The two buttons that draft an invoice from a billing step open it through held stand-ins.
             builder.onResolve(
               { filter: /^(?:@\/lib\/invoices\/billing-step-actions|next\/navigation)$/ },
               (args) => {
-                if (args.importer.endsWith('invoice-from-work-button.tsx'))
+                if (/invoice-from-(?:work|step)-button\.tsx$/.test(args.importer))
                   return { path: join(import.meta.dir, 'work-invoice-from-remaining-service-boundaries.ts') };
               },
             );
-            builder.onResolve({ filter: /^@\/lib\/invoices\/billing-step-actions$/ }, () => ({
-              path: join(import.meta.dir, 'invoice-from-step-service-boundaries.ts'),
-            }));
             builder.onResolve({ filter: /^@\/lib\/qualifications\/actions$/ }, () => ({
               path: join(import.meta.dir, 'qualification-service-boundaries.ts'),
             }));
@@ -751,11 +776,19 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
               (args) => {
                 if (
-                  /manual-entry-(?:dialog|form-content)\.tsx$|use-manual-entry-form-submit\.ts$/.test(
+                  /manual-entry-(?:copy\.ts|form-content\.tsx)$|use-manual-entry-form-submit\.ts$/.test(
                     args.importer,
                   )
                 )
                   return { path: join(import.meta.dir, 'manual-entry-service-boundaries.ts') };
+              },
+            );
+            // Its button's download waits for the spec, and its clock only counts the reads after a save.
+            builder.onResolve(
+              { filter: /^@\/components\/(?:clock-state-context|shared\/lazy-dialog)$/ },
+              (args) => {
+                if (args.importer.endsWith('zeiterfassung/manual-entry-button.tsx'))
+                  return { path: join(import.meta.dir, 'manual-entry-button-boundaries.ts') };
               },
             );
             builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, (args) => ({
