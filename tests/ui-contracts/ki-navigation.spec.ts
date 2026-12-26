@@ -330,7 +330,7 @@ for (const from of ['the end', 'an earlier entry'] as const)
     await expect.poll(() => heldReads(page)).toBe(1);
   });
 
-for (const change of ['narrower', 'wider', 'two entries grow'] as const)
+for (const change of ['narrower', 'wider', 'two entries grow', 'jump back to the end'] as const)
   test(`the chat keeps following the end when entries reflow: ${change}`, async ({ page }) => {
     const wide = { width: 1280, height: 900 };
     const narrow = { width: 780, height: 900 };
@@ -360,6 +360,15 @@ for (const change of ['narrower', 'wider', 'two entries grow'] as const)
         first.style.paddingBottom = '80px';
         last.style.paddingBottom = '64px';
       });
+    } else if (change === 'jump back to the end') {
+      await answer.evaluate(async (entry) => {
+        const body = entry.closest<HTMLElement>('[data-page-body]');
+        if (!body) throw new Error('The timeline needs a scroll region.');
+        body.scrollTop -= 180;
+        await new Promise(requestAnimationFrame);
+        body.scrollTop = body.scrollHeight;
+        entry.style.paddingBottom = '64px';
+      });
     } else await page.setViewportSize(change === 'wider' ? wide : narrow);
     expect(await height(), 'the answer changed height').not.toBe(before);
     await expect.poll(distance, 'the reflow keeps the latest answer in view').toBe(0);
@@ -368,6 +377,49 @@ for (const change of ['narrower', 'wider', 'two entries grow'] as const)
       entry.style.paddingBottom = '128px';
     });
     await expect.poll(distance, 'the growing answer is still followed').toBe(0);
+  });
+
+for (const movement of ['rounding during reflow', 'slow scrolling'] as const)
+  test(`the chat follows fractional movement correctly: ${movement}`, async ({ page }) => {
+    await openChat(page);
+    // Double scale gives Chromium half-pixel scroll steps. Scale the boxes back so the
+    // timeline measures them in the same CSS pixels as scrollTop, as at browser zoom.
+    await pageBody(page).evaluate((body) => {
+      body.style.zoom = '2';
+      body.style.transform = 'scale(0.5)';
+    });
+    await setWindow(page, THREAD_A, longHistory(100, 2, false));
+    await threadLink(page, 'Material für die Heizung').click();
+    await expect(timeline(page).getByText('Antwort 101, Absatz 4')).toBeInViewport();
+
+    const result = await timeline(page).evaluate(async (list, kind) => {
+      const body = list.closest<HTMLElement>('[data-page-body]');
+      if (!body) throw new Error('The timeline needs a scroll region.');
+      await new Promise(requestAnimationFrame);
+      const start = body.scrollTop;
+      const height = body.scrollHeight;
+      body.scrollTop -= 0.5;
+      const step = start - body.scrollTop;
+      if (kind === 'slow scrolling') {
+        for (let i = 1; i < 20; i++) {
+          await new Promise(requestAnimationFrame);
+          body.scrollTop -= 0.5;
+        }
+        await new Promise(requestAnimationFrame);
+      }
+      list.style.width = '70%';
+      await new Promise(requestAnimationFrame);
+      return {
+        step,
+        growth: body.scrollHeight - height,
+        moved: start - body.scrollTop,
+        gap: body.scrollHeight - body.clientHeight - body.scrollTop,
+      };
+    }, movement);
+    expect(result.step).toBe(0.5);
+    expect(result.growth).toBeGreaterThan(0);
+    if (movement === 'slow scrolling') expect(result.moved).toBe(10);
+    else expect(Math.abs(result.gap), 'rounding must not stop following').toBeLessThan(1);
   });
 
 /** A read of turn `c`, saved after the turn's answer, which its turn saves when it starts. */
