@@ -63,7 +63,7 @@ export function RefusedPhoneTaskRow({
             onClick={() => setOpen(true)}
           >
             <span className="mt-0.5 shrink-0">
-              <KindIcon action={Smartphone} />
+              <KindIcon action={Smartphone} selected={events.selected} />
             </span>
             <span
               className={cn(

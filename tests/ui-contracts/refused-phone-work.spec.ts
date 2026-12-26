@@ -118,6 +118,7 @@ test('an entry names person, work, reason and origin, and opens with its ways on
   await expect(section(page).getByRole('button')).toHaveCount(2);
   const detail = page.getByRole('main').locator('[data-pattern-region="detail"]');
   await expect(detail).toContainText(LATE_TIME.reason);
+  await expect(detail.getByRole('link', { name: 'Zur Zeitkorrektur' })).toHaveClass(/bg-primary/);
   await entry(page, MATERIAL).hover();
   await expect(detail).toContainText(MATERIAL.reason);
   await expect(entry(page, LATE_TIME)).toContainText('Max Mustermann · Stempelzeit');

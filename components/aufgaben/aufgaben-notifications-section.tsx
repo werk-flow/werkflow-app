@@ -4,6 +4,7 @@ import Link from 'next/link';
 
 import { Check, CheckCheck } from 'lucide-react';
 
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { Button } from '@/components/ui/button';
 import { Section } from '@/components/shared/section';
 import { KindIcon } from '@/components/ui/kind-icon';
@@ -48,6 +49,7 @@ function certificationNotificationText(
 type AufgabenBusyIds = Pick<ReturnType<typeof useBusyIds>, 'isBusy' | 'anyBusy'>;
 
 type AufgabenNotificationsSectionProps = {
+  preview: boolean;
   notifications: AttentionNotification[];
   busy: AufgabenBusyIds;
   isMarkingAllRead: boolean;
@@ -56,32 +58,43 @@ type AufgabenNotificationsSectionProps = {
 };
 
 export function AufgabenNotificationsSection({
+  preview,
   notifications,
   busy,
   isMarkingAllRead,
   handleMarkRead,
   handleMarkAllRead,
 }: AufgabenNotificationsSectionProps) {
+  const wide = useMediaQuery('(min-width: 48rem)');
   const unreadCount = notifications.filter((notification) => notification.unread).length;
 
+  const action =
+    unreadCount > 1 || isMarkingAllRead
+      ? {
+          icon: CheckCheck,
+          label: 'Alle als gelesen markieren',
+          outline: true as const,
+          pending: isMarkingAllRead,
+          disabled: busy.anyBusy,
+          onClick: () => void handleMarkAllRead(),
+        }
+      : null;
+  const sideColumn = useMediaQuery('(min-width: 96rem)') && preview;
   const content = (
     <>
-      {(unreadCount > 1 || isMarkingAllRead) && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1.5"
-          onClick={() => void handleMarkAllRead()}
-          disabled={busy.anyBusy}
-          data-pending={isMarkingAllRead ? 'true' : 'false'}
-        >
-          {isMarkingAllRead ? (
-            <InlinePending active label="Benachrichtigungen werden markiert" />
-          ) : (
-            <CheckCheck className="size-3.5" />
-          )}
-          Alle als gelesen markieren
-        </Button>
+      {sideColumn && action && (
+        <div className="mb-2 flex justify-end">
+          <Button
+            size="sm"
+            variant="outline"
+            pending={action.pending}
+            disabled={action.disabled}
+            onClick={action.onClick}
+          >
+            <action.icon aria-hidden />
+            {action.label}
+          </Button>
+        </div>
       )}
       {notifications.length === 0 ? (
         <EmptyState
@@ -97,6 +110,7 @@ export function AufgabenNotificationsSection({
               key={`${notification.sourceType}:${notification.sourceId}`}
               notification={notification}
               busy={busy}
+              wide={wide}
               handleMarkRead={handleMarkRead}
             />
           ))}
@@ -104,7 +118,15 @@ export function AufgabenNotificationsSection({
       )}
     </>
   );
-  return <Section title="Benachrichtigungen" count={unreadCount} state={{ kind: 'ready', content }} />;
+  const state = { kind: 'ready' as const, content };
+  return (
+    <Section
+      title="Benachrichtigungen"
+      count={unreadCount}
+      state={state}
+      {...(!sideColumn && action && { action })}
+    />
+  );
 }
 
 const NOTIFICATION_KIND = {
@@ -113,13 +135,20 @@ const NOTIFICATION_KIND = {
   employee_certification_expiry: 'organization',
 } as const;
 
-function AufgabenNotificationRow({
-  notification,
-  busy,
-  handleMarkRead,
-}: Pick<AufgabenNotificationsSectionProps, 'busy' | 'handleMarkRead'> & {
+type NotificationRowProps = Pick<AufgabenNotificationsSectionProps, 'busy' | 'handleMarkRead'> & {
   notification: AttentionNotification;
-}) {
+  wide: boolean;
+};
+
+function AufgabenNotificationRow({ notification, busy, handleMarkRead, wide }: NotificationRowProps) {
+  const qualification = notification.sourceType === 'employee_certification_expiry' && (
+    <Link
+      href={`/mitarbeiter/${notification.employeeRecordId}`}
+      className="inline-flex min-h-11 items-center text-xs text-primary-text hover:underline md:min-h-0"
+    >
+      Qualifikation ansehen
+    </Link>
+  );
   const isMarkingRead = busy.isBusy(notification.sourceId);
   const range =
     notification.sourceType === 'sickness_report'
@@ -129,17 +158,20 @@ function AufgabenNotificationRow({
         : formatGermanDateRange(notification.startDate, notification.endDate);
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-2 py-2"
+      className="flex items-start gap-2 py-2"
       data-notification-source={notification.sourceId}
       data-unread={notification.unread ? 'true' : 'false'}
       {...unconfirmedMarker(isMarkingRead || busy.isBusy(ALL_NOTIFICATIONS_ID))}
     >
-      <div className="flex min-w-0 items-start gap-2">
-        <KindIcon kind={NOTIFICATION_KIND[notification.sourceType]} />
-        {notification.unread && (
-          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />
-        )}
-        <div className="min-w-0">
+      <KindIcon kind={NOTIFICATION_KIND[notification.sourceType]} />
+      <span
+        className={
+          notification.unread ? 'mt-1.5 size-2 shrink-0 rounded-full bg-muted-foreground' : 'size-2 shrink-0'
+        }
+        aria-hidden="true"
+      />
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2">
+        <div className="min-w-0 basis-full md:flex-1">
           <p className={`text-action wrap-anywhere ${notification.unread ? 'font-medium' : ''}`}>
             {notification.sourceType === 'sickness_report'
               ? sicknessNotificationText(notification)
@@ -157,36 +189,28 @@ function AufgabenNotificationRow({
               Grund: {notification.comment}
             </p>
           )}
-          {notification.sourceType === 'employee_certification_expiry' && (
-            // The detail route resolves both user IDs and
-            // employee-record IDs for personnel without a login.
-            <Link
-              href={`/mitarbeiter/${notification.employeeRecordId}`}
-              className="mt-0.5 inline-block text-xs text-primary-text hover:underline"
-            >
-              Qualifikation ansehen
-            </Link>
-          )}
+          {wide && qualification}
         </div>
+        {!wide && qualification}
+        {(notification.unread || isMarkingRead) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto gap-1.5 text-muted-foreground"
+            onClick={() => void handleMarkRead(notification)}
+            disabled={isMarkingRead || busy.isBusy(ALL_NOTIFICATIONS_ID)}
+            data-pending={isMarkingRead ? 'true' : 'false'}
+            aria-label={`Benachrichtigung vom ${range} als gelesen markieren`}
+          >
+            {isMarkingRead ? (
+              <InlinePending active label="Wird als gelesen markiert" />
+            ) : (
+              <Check className="size-3.5" />
+            )}
+            Gelesen
+          </Button>
+        )}
       </div>
-      {(notification.unread || isMarkingRead) && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="gap-1.5 text-muted-foreground"
-          onClick={() => void handleMarkRead(notification)}
-          disabled={isMarkingRead || busy.isBusy(ALL_NOTIFICATIONS_ID)}
-          data-pending={isMarkingRead ? 'true' : 'false'}
-          aria-label={`Benachrichtigung vom ${range} als gelesen markieren`}
-        >
-          {isMarkingRead ? (
-            <InlinePending active label="Wird als gelesen markiert" />
-          ) : (
-            <Check className="size-3.5" />
-          )}
-          Gelesen
-        </Button>
-      )}
     </div>
   );
 }

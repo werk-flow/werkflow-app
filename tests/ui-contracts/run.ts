@@ -892,6 +892,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   /^@\/(lib\/supabase\/client|components\/organization\/organization-context|components\/user\/user-profile-context)$/,
               },
               (args) => {
+                if (args.importer.endsWith('aufgaben-page-skeleton.tsx'))
+                  return { path: join(import.meta.dir, 'aufgaben-boundaries.tsx') };
                 if (
                   args.importer.endsWith('work-artifact-customer-decision.tsx') ||
                   args.importer.endsWith('realtime-provider.tsx') ||

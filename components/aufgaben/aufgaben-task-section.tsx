@@ -187,8 +187,9 @@ function useTaskTab() {
 type TaskSectionProps = {
   tasks: AttentionTask[];
   settlement: RefusedPhoneSettlement;
-  notices?: React.ReactNode;
+  notices?: (preview: boolean) => React.ReactNode;
   own?: React.ReactNode;
+  businessDate?: string;
   ownCount?: number;
   unread?: number;
 };
@@ -206,11 +207,12 @@ export function AufgabenTaskSection(props: TaskSectionProps) {
         tabIndex={-1}
         aria-label="Offene Aufgaben"
         role="region"
-        className="mb-4 focus-control"
+        className={desktop ? 'mb-4 focus-control' : 'focus-control'}
       >
         {tasks.length === 0 ? (
           <EmptyState
             size="compact"
+            className="pt-4"
             title="Alles erledigt."
             reason="Keine Aufgabe wartet auf dich; neue erscheinen hier sofort."
             done
@@ -218,6 +220,7 @@ export function AufgabenTaskSection(props: TaskSectionProps) {
         ) : groups.length === 0 ? (
           <EmptyState
             size="compact"
+            className="pt-4"
             title="Keine Aufgaben gefunden"
             reason="Keine Aufgabe passt zu deiner Auswahl."
             onReset={() => setArea('Alle')}
@@ -235,7 +238,7 @@ export function AufgabenTaskSection(props: TaskSectionProps) {
           ))
         )}
       </div>
-      {desktop ? <TimeLink /> : own}
+      {desktop ? <TimeLink /> : <div className="mt-7.5">{own}</div>}
     </>
   );
   return (
@@ -254,11 +257,16 @@ export function AufgabenTaskSection(props: TaskSectionProps) {
           <ListFilters filters={[{ label: 'Bereich', value: area, icon: Layers, fields: () => filter }]} />
         )
       }
-      results={{ kind: 'ready', content: value === 'notes' ? notices : value === 'own' ? own : list }}
+      results={{
+        kind: 'ready',
+        content: value === 'notes' ? notices?.(false) : value === 'own' ? own : list,
+      }}
       detail={
-        value === 'tasks' && selected && current && <TaskPreview section={current.section} task={selected} />
+        value === 'tasks' &&
+        selected &&
+        current && <TaskPreview section={current.section} task={selected} businessDate={props.businessDate} />
       }
-      notes={value === 'tasks' && desktop && notices}
+      notes={value === 'tasks' && desktop && notices?.(Boolean(current))}
     />
   );
 }

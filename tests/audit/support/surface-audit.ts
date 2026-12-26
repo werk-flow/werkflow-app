@@ -106,7 +106,10 @@ async function auditPageTab(context: SurfaceContext, value: string): Promise<voi
     );
     if (route === '/aufgaben' && !['tasks', 'notes'].includes(value) && viewport.width < 1280) {
       await expect(trigger).toBeHidden();
-      if (value === 'own') await expect(page.getByRole('region', { name: 'Meine Anträge' })).toBeVisible();
+      if (value === 'own')
+        await expect(
+          page.getByRole('region', { name: /^(Meine Anträge|Keine Urlaubsanträge von dir)$/ }),
+        ).toBeVisible();
       else await expect(page.getByRole('button', { name: `Bereich: ${value}` })).toBeVisible();
     } else if (narrowOnly && viewport.width >= NARROW_ONLY_HIDDEN_FROM)
       await softly(`${at}: the pane switch gives way to both panes`, () => expect(trigger).toBeHidden());

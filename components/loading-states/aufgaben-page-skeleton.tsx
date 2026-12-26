@@ -6,6 +6,7 @@ import { Section } from '@/components/shared/section';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 import { TaskTabs, AreaTabs } from '@/components/aufgaben/aufgaben-tabs';
+import { useOrganization } from '@/components/organization/organization-context';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 export function AufgabenListSkeleton() {
@@ -40,9 +41,24 @@ export function AufgabenListSkeleton() {
     />
   );
 }
+export function useHideTaskSummary(count?: number) {
+  const { activeOrg, switchTarget } = useOrganization();
+  const wide = useMediaQuery('(min-width: 48rem)');
+  return !wide && (count === 0 || (count === undefined && (switchTarget ?? activeOrg)?.role === 'employee'));
+}
+
+export function PhoneSummarySkeleton() {
+  return <ButtonSkeleton size="nav">Zur Prüfung</ButtonSkeleton>;
+}
+
 export function AufgabenPageSkeleton() {
+  const hide = useHideTaskSummary();
   return (
-    <ListPageSkeleton title="Aufgaben" summary={null} phoneSummary={null}>
+    <ListPageSkeleton
+      title="Aufgaben"
+      summary={hide ? undefined : null}
+      phoneSummary={hide ? undefined : <PhoneSummarySkeleton />}
+    >
       <AufgabenListSkeleton />
     </ListPageSkeleton>
   );

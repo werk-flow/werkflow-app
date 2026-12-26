@@ -1,6 +1,5 @@
 'use client';
 import { createContext, useContext, type ReactNode } from 'react';
-import { formatOpenSince } from '@/lib/attention/task-sections';
 import Link from 'next/link';
 import { ListRow } from '@/components/ui/list-row';
 
@@ -28,8 +27,4 @@ export function TaskLink(props: TaskLinkProps) {
       </Link>
     </ListRow>
   );
-}
-
-export function StartAge({ days }: { days: number }) {
-  return useContext(TaskPresentation) ? null : ` · ${formatOpenSince(days)}`;
 }

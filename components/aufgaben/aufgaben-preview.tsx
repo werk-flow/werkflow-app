@@ -2,7 +2,8 @@ import { FigureMarker } from '@/components/ui/figure-marker';
 import { figureClass } from '@/components/ui/figure';
 import { getInitials } from '@/lib/members/profile-name';
 import Link from 'next/link';
-import { ArrowUpRight, type LucideIcon } from 'lucide-react';
+import { TaskFacts, taskLine, taskFacts, taskHeading } from './aufgaben-facts';
+import { ArrowUpRight, Wrench, KeyRound, FileCheck, Euro, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { ListPreview, ListPreviewRow } from '@/components/shared/list-rows';
@@ -51,6 +52,28 @@ const LABELS: Partial<Record<AttentionTask['sourceType'], string>> = {
   time_correction_approval: 'Zeitkorrektur',
   work_handover_review: 'Übergabe prüfen',
   client_request_open: 'Anfrage',
+  organization_join_request: 'Beitrittsanfrage',
+  dispatch_acknowledgement: 'Einsatz bestätigen',
+  order_extra_open: 'Nachtrag',
+  time_session_approval: 'Zeitfreigabe',
+  time_change_request_approval: 'Änderungsantrag',
+  planning_visit_replan: 'Einsatz umplanen',
+  job_past_last_visit: 'Überfälliger Auftrag',
+  maintenance_due: 'Fällige Wartung',
+  account_deletion_request: 'Kontolöschung',
+  dispatch_challenge_open: 'Offene Rückfrage',
+  work_blocker_review: 'Wiedervorlage',
+  client_follow_up: 'Nachfassaktion',
+  work_defect_due: 'Fälliger Mangel',
+  work_artifact_review: 'Arbeitsnachweis prüfen',
+  work_artifact_correction: 'Arbeitsnachweis korrigieren',
+};
+
+const ICONS: Partial<Record<AttentionTaskSection['key'], LucideIcon>> = {
+  visitReview: Wrench,
+  siteAccess: KeyRound,
+  handover: FileCheck,
+  extra: Euro,
 };
 
 type Leave = Extract<AttentionTask, { sourceType: 'vacation_request_approval' }>;
@@ -75,35 +98,32 @@ export function TaskEntry(props: Row & { events: PreviewEvents; desktop: boolean
     section.key === 'vacation' ? (
       <KindIcon kind="vacation" selected={events.selected} />
     ) : (
-      <KindIcon action={section.icon} />
+      <KindIcon action={ICONS[section.key] ?? section.icon} selected={events.selected} />
     );
   const age = 'openSinceDays' in task ? formatOpenSince(task.openSinceDays) : '';
   return (
     <TaskPresentation
-      value={({ href, ariaLabel, sourceId, title, children }) => {
+      value={({ href, ariaLabel, sourceId, title: original }) => {
+        const { title, number } = taskHeading(task, original);
         const link = { href, 'aria-label': ariaLabel, 'data-task-source': sourceId };
         const leave = task.sourceType === 'vacation_request_approval' ? task : null;
-        const wrap = desktop ? 'truncate' : 'whitespace-normal wrap-anywhere';
-        const date = leave && formatGermanDateRange(leave.startDate, leave.endDate);
+        const description = leave
+          ? `${leave.personName} · ${leave.totalDays.toLocaleString('de-DE')} ${leave.totalDays === 1 ? 'Arbeitstag' : 'Arbeitstage'}${leave.dayPortion === 'half_day' ? ' (halbtags)' : ''}`
+          : taskLine(task, number);
+        const date = leave ? formatGermanDateRange(leave.startDate, leave.endDate) : null;
         return (
           <ListPreviewRow
             {...events}
-            link={{ ...link, 'aria-description': date ?? undefined }}
+            link={{ ...link, 'aria-description': [date, description, age].filter(Boolean).join(' · ') }}
             kind={kind}
             icon={icon}
             age={age}
-            title={<span className={wrap}>{leave ? leaveTitle(leave) : title}</span>}
-            description={
-              leave ? (
-                <span className={wrap}>
-                  {title} · {leave.totalDays.toLocaleString('de-DE')}{' '}
-                  {leave.totalDays === 1 ? 'Arbeitstag' : 'Arbeitstage'}
-                  {leave.dayPortion === 'half_day' ? ' (halbtags)' : ''}
-                </span>
-              ) : (
-                <div className={desktop ? 'line-clamp-1' : wrap}>{children}</div>
-              )
+            title={
+              <span className={desktop ? 'truncate' : 'whitespace-normal wrap-anywhere'}>
+                {leave ? leaveTitle(leave) : title}
+              </span>
             }
+            description={description}
           />
         );
       }}
@@ -112,10 +132,10 @@ export function TaskEntry(props: Row & { events: PreviewEvents; desktop: boolean
     </TaskPresentation>
   );
 }
-export function TaskPreview({ task, section }: Row) {
+export function TaskPreview({ task, section, businessDate }: Row & { businessDate: string | undefined }) {
   const heading = (
     <>
-      <KindIcon action={section.icon} />
+      <KindIcon action={ICONS[section.key] ?? section.icon} />
       {LABELS[task.sourceType] ?? section.title} · {AREA[section.key]}
     </>
   );
@@ -123,56 +143,54 @@ export function TaskPreview({ task, section }: Row) {
   const vacation = task.sourceType === 'vacation_request_approval' ? task : null;
   return (
     <TaskPresentation
-      value={({ href, title, children }) => (
-        <ListPreview
-          heading={heading}
-          title={vacation ? leaveTitle(vacation) : title}
-          meta={
-            vacation ? (
+      value={({ href, title: original }) => {
+        const { title, number } = taskHeading(task, original);
+        return (
+          <ListPreview
+            heading={heading}
+            title={vacation ? leaveTitle(vacation) : title}
+            meta={
+              vacation ? (
+                <>
+                  <Applicant name={vacation.personName} /> · {formatOpenSince(vacation.openSinceDays)}
+                  <StatusPill domain="vacation" state="pending">
+                    Zur Prüfung
+                  </StatusPill>
+                </>
+              ) : (
+                'openSinceDays' in task && formatOpenSince(task.openSinceDays)
+              )
+            }
+            facts={
               <>
-                <Applicant name={vacation.personName} /> · {formatOpenSince(vacation.openSinceDays)}
-                <StatusPill domain="vacation" state="pending">
-                  Zur Prüfung
-                </StatusPill>
+                {vacation && (
+                  <p className="mb-4 text-muted-foreground">
+                    <span className={figureClass('key', 'text-foreground')}>
+                      {vacation.totalDays.toLocaleString('de-DE')}
+                    </span>{' '}
+                    {vacation.totalDays === 1 ? 'Arbeitstag' : 'Arbeitstage'}
+                  </p>
+                )}
+                <TaskFacts facts={taskFacts(task, number, businessDate)} />
               </>
-            ) : (
-              <>
-                {children}
-                {'openSinceDays' in task && formatOpenSince(task.openSinceDays)}
-              </>
-            )
-          }
-          facts={
-            vacation && (
-              <>
-                <p className="mb-4 text-muted-foreground">
-                  <span className={figureClass('key', 'text-foreground')}>
-                    {vacation.totalDays.toLocaleString('de-DE')}
-                  </span>{' '}
-                  {vacation.totalDays === 1 ? 'Arbeitstag' : 'Arbeitstage'}
-                </p>
-                <span className="text-muted-foreground">Zeitraum</span> ·{' '}
-                {formatGermanDateRange(vacation.startDate, vacation.endDate)}
-                {vacation.dayPortion === 'half_day' ? ' (halbtags)' : ''}
-              </>
-            )
-          }
-        >
-          <Button asChild>
-            <Link href={href}>
-              {href === '/zeiterfassung?tab=approvals' ? 'Zur Zeiterfassung' : 'Öffnen'}
-            </Link>
-          </Button>
-          {vacation && (
-            <Button variant="link" className="ml-auto" asChild>
-              <Link href={'/kalender?date=' + vacation.startDate}>
-                Im Kalender ansehen
-                <ArrowUpRight />
+            }
+          >
+            <Button asChild>
+              <Link href={href}>
+                {href === '/zeiterfassung?tab=approvals' ? 'Zur Zeiterfassung' : 'Öffnen'}
               </Link>
             </Button>
-          )}
-        </ListPreview>
-      )}
+            {vacation && (
+              <Button variant="link" className="ml-auto" asChild>
+                <Link href={'/kalender?date=' + vacation.startDate}>
+                  Im Kalender ansehen
+                  <ArrowUpRight />
+                </Link>
+              </Button>
+            )}
+          </ListPreview>
+        );
+      }}
     >
       <TaskRow task={task} />
     </TaskPresentation>
@@ -182,7 +200,7 @@ export function PhoneSummary({ count }: { count: number }) {
   return (
     <span className="flex items-center gap-1.5">
       <FigureMarker family="waiting" />
-      {count} zur Prüfung
+      <span className={figureClass('key', 'text-foreground')}>{count}</span> zur Prüfung
     </span>
   );
 }
@@ -203,10 +221,10 @@ function Refusal({ task, heading }: { task: RefusedPhoneTask; heading: React.Rea
       heading={heading}
       title={task.personName + ' · ' + task.workName}
       meta={refusedPhoneOrigin(task)}
-      facts={task.reason}
+      facts={<TaskFacts facts={taskFacts(task, null)} />}
     >
-      {task.links.map((link) => (
-        <Button variant="outline" asChild key={link.href}>
+      {task.links.map((link, index) => (
+        <Button variant={index === 0 ? 'default' : 'outline'} asChild key={link.href}>
           <Link href={link.href}>{link.label}</Link>
         </Button>
       ))}

@@ -1,13 +1,14 @@
-import { TaskLink, StartAge } from './task-link';
+import { TaskLink } from './task-link';
 import type { AttentionTask } from '@/lib/attention/types';
 import { formatVacationDays } from '@/lib/vacation/balance';
 import { REQUEST_STATUS_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/types';
 import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
 import { CALENDAR_DISPATCH_STATE_LABELS } from '@/lib/calendar/board';
 import { formatGermanDate, formatGermanDateRange, formatBerlinDateTime } from '@/lib/utils';
+import { formatOpenSince } from '@/lib/attention/task-sections';
 import { AccountDeletionTaskRow } from './account-deletion-task-row';
 
-type AttentionApprovalTask = Extract<
+export type AttentionApprovalTask = Extract<
   AttentionTask,
   {
     sourceType:
@@ -21,7 +22,7 @@ type AttentionDispatchTask = Extract<
   AttentionTask,
   { sourceType: 'dispatch_acknowledgement' | 'dispatch_challenge_open' }
 >;
-type AttentionWorkTask = Extract<
+export type AttentionWorkTask = Extract<
   AttentionTask,
   {
     sourceType:
@@ -33,7 +34,7 @@ type AttentionWorkTask = Extract<
   }
 >;
 type AttentionMaintenanceDueTask = Extract<AttentionTask, { sourceType: 'maintenance_due' }>;
-type AttentionClientTask = Extract<
+export type AttentionClientTask = Extract<
   AttentionTask,
   { sourceType: 'client_follow_up' | 'client_request_open' | 'client_request_callback_overdue' }
 >;
@@ -238,7 +239,7 @@ function AttentionApprovalTaskRow({ task }: { task: AttentionApprovalTask }) {
         <p className="text-xs text-muted-foreground tabular-nums">
           {formatGermanDate(task.date)}
           {task.jobTitle ? ` · ${task.jobTitle}` : ''}
-          <StartAge days={task.openSinceDays} />
+          {` · ${formatOpenSince(task.openSinceDays)}`}
         </p>
       </TaskLink>
     );
@@ -254,7 +255,7 @@ function AttentionApprovalTaskRow({ task }: { task: AttentionApprovalTask }) {
       >
         <p className="text-xs text-muted-foreground">
           {task.requestType === 'delete' ? 'Löschung eines Zeiteintrags' : 'Änderung eines Zeiteintrags'}
-          <StartAge days={task.openSinceDays} />
+          {` · ${formatOpenSince(task.openSinceDays)}`}
         </p>
       </TaskLink>
     );
@@ -270,7 +271,7 @@ function AttentionApprovalTaskRow({ task }: { task: AttentionApprovalTask }) {
       >
         <p className="text-xs text-muted-foreground">
           {task.correctionLabel}
-          <StartAge days={task.openSinceDays} />
+          {` · ${formatOpenSince(task.openSinceDays)}`}
         </p>
       </TaskLink>
     );
@@ -287,7 +288,7 @@ function AttentionApprovalTaskRow({ task }: { task: AttentionApprovalTask }) {
         {formatGermanDateRange(task.startDate, task.endDate)}
         {task.dayPortion === 'half_day' ? ' (halbtags)' : ''}
         {` · ${formatVacationDays(task.totalDays)}`}
-        <StartAge days={task.openSinceDays} />
+        {` · ${formatOpenSince(task.openSinceDays)}`}
       </p>
     </TaskLink>
   );
@@ -444,7 +445,7 @@ function AttentionClientTaskRow({ task }: { task: AttentionClientTask }) {
       <p className="text-xs text-muted-foreground">
         {REQUEST_STATUS_LABELS[task.status]}
         {` · ${REQUEST_URGENCY_LABELS[task.urgency]}`}
-        <StartAge days={task.openSinceDays} />
+        {` · ${formatOpenSince(task.openSinceDays)}`}
         {task.assignedToMe
           ? ' · Mir zugewiesen'
           : task.assigneeName

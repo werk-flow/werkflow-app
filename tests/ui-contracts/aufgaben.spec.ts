@@ -3,6 +3,7 @@ import type {
   PersonnelLifecycleRequirement,
   ProtectedPersonnelDocument,
 } from '@/lib/personnel/lifecycle-rows';
+import { appFonts } from './app-fonts';
 import { settleTransitions } from '../../lib/testing/scheme';
 import { openContractFixture, expectHeldWrite, answerHeldWrite } from './open-fixture';
 
@@ -141,8 +142,106 @@ async function openInbox(page: Page, width: number, query = '') {
     },
     { leave, handover, note, query },
   );
-  await openContractFixture(page, 'aufgaben', { stylesheet: true });
+  await openContractFixture(page, 'aufgaben', { stylesheet: true, extraCss: appFonts() });
   await expect(page.getByTestId('aufgaben-content')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+test('a known employee has no phone approval figure while loading or at zero', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    window.uiContractTaskRole = 'employee';
+  });
+  await openContractFixture(page, 'aufgaben', { stylesheet: true });
+  await expect.poll(() => page.evaluate(() => !!window.uiContractAufgaben.releaseOverview)).toBe(true);
+  const header = page.getByRole('main').locator('[data-page-header]');
+  await expect(header).toHaveText('Aufgaben');
+  await page.evaluate(() => window.uiContractAufgaben.releaseOverview?.());
+  await expect(page.getByTestId('aufgaben-content')).toBeVisible();
+  await expect(header).toHaveText('Aufgaben');
+});
+
+for (const width of [375, 1280, 1920]) {
+  test(`Aufgaben at ${width} separates the visit number and clips only the row detail`, async ({ page }) => {
+    await openInbox(page, width);
+    const main = page.getByRole('main');
+    const header = main.locator('[data-page-header]');
+    if (width === 375) await expect(header.locator('.text-figure-key')).toHaveText('1');
+    const detail = 'Ersatzteil fehlt. Der neue Heizkörper wird erst nächste Woche geliefert.';
+    await page.evaluate((detail) => {
+      const answer = window.uiContractAttentionRead;
+      if (answer)
+        answer.tasks = [
+          {
+            sourceType: 'job_visit_review',
+            sourceId: 'visit',
+            jobLabel: 'AUF-2026-014 · Heizung warten',
+            outcome: 'partial',
+            detail,
+            reporterName: 'Max Mustermann',
+            reportedAt: '2026-10-10T09:00:00Z',
+            maintenanceHref: null,
+            jobHref: '/auftraege/AUF-2026-014',
+          },
+        ];
+    }, detail);
+    await refreshInbox(page);
+    const row = main.getByRole('link', { name: /Auftrag AUF-2026-014/ });
+    await expect(row.getByText('Heizung warten', { exact: true })).toBeVisible();
+    const meta = row.getByText(/Teilweise erledigt/);
+    await expect(meta).toContainText(detail + ' · AUF-2026-014 · Max Mustermann');
+    await expect(meta).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(meta).toHaveCSS('white-space', 'nowrap');
+    if (width === 375) await expect(header).toHaveText('Aufgaben');
+    else {
+      await expect(row.locator('[data-slot=kind-icon]')).toHaveClass(/bg-background/);
+      const preview = main.locator('[data-pattern-region=detail]');
+      await expect(preview.getByText('Heizung warten', { exact: true })).toBeVisible();
+      await expect(preview.locator('dd')).toContainText([detail, 'AUF-2026-014', 'Max Mustermann']);
+    }
+  });
+
+  test(`Aufgaben at ${width} aligns the notice actions and reserves the unread marker`, async ({ page }) => {
+    await openInbox(page, width, width === 375 ? '?tab=notes' : '');
+    await page.evaluate(() => {
+      const answer = window.uiContractAttentionRead;
+      if (answer)
+        answer.notifications = [0, 1, 2].map((i) => ({
+          sourceType: 'employee_certification_expiry',
+          sourceId: String(i),
+          employeeRecordId: 'person',
+          personName: 'Erika Musterfrau',
+          capabilityName: 'Kälteschein',
+          validUntil: '2026-12-20',
+          phase: 'approaching',
+          stateVersion: '1',
+          occurredAt: '2026-12-10T09:00:00Z',
+          unread: i < 2,
+        }));
+    });
+    await refreshInbox(page);
+    const section = page.getByRole('region', { name: 'Benachrichtigungen' });
+    const all = section.getByRole('button', { name: 'Alle als gelesen markieren' });
+    await expect(all).toBeVisible();
+    await settleTransitions(page);
+    const box = (locator: Locator) =>
+      locator.evaluate((el) => {
+        const { x, y, right, bottom, top } = el.getBoundingClientRect();
+        return { x, y, right, bottom, top };
+      });
+    const heading = await box(section.getByRole('heading'));
+    const bulk = await box(all);
+    expect(bulk.top < heading.bottom).toBe(width === 1280);
+    const first = section.locator('[data-notification-source="0"][data-unread=true]');
+    const text = await box(first.getByText(/Kälteschein/));
+    expect((await box(section.locator('[data-unread=false]').getByText(/Kälteschein/))).x).toBe(text.x);
+    const mark = await box(first.getByRole('button'));
+    if (width === 375) expect(mark.y).toBe((await box(first.getByRole('link'))).y);
+    else {
+      expect(mark.y).toBe(text.y);
+      expect(mark.right).toBe((await box(first)).right);
+    }
+  });
 }
 
 test('Aufgaben defaults an unknown tab to tasks, follows history and resets a missed area', async ({
@@ -222,7 +321,8 @@ test('bulk reading stays in the content width at 375, including during the write
   await inside();
   await button.click();
   await expectHeldWrite(page, 'read-all');
-  await expect(button).toHaveAttribute('data-pending', 'true');
+  await expect(button).toHaveAttribute('aria-busy', 'true');
+  await expect(button).toBeDisabled();
   await inside();
   await answerHeldWrite(page, null);
   await expect(button).toHaveCount(0);

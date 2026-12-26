@@ -8,6 +8,7 @@ import { holdWrite } from './held-write-boundary';
 
 declare global {
   interface Window {
+    uiContractTaskRole?: 'admin' | 'buero' | 'employee';
     uiContractAufgaben: {
       /** Reads of the own personnel actions, one per mounted section. */
       ownActionReads: number;
@@ -70,6 +71,10 @@ export async function settleRefusedPhoneWork(
   const answer = window.uiContractAttentionRead;
   if (answer) answer.tasks = answer.tasks.filter((task) => task.sourceId !== refusalId);
   return { success: true };
+}
+
+export function useOrganization() {
+  return { activeOrg: { role: window.uiContractTaskRole ?? 'admin' } };
 }
 
 export function AufgabenContractFixture() {

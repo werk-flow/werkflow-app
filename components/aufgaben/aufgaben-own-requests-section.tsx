@@ -2,7 +2,7 @@ import { Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Section } from '@/components/shared/section';
 import Link from 'next/link';
-import { EmptyState } from '@/components/ui/empty-state';
+import { StatusPill } from '@/components/ui/badge';
 
 import type { AttentionOverview } from '@/lib/attention/types';
 import { VACATION_STATUS_LABELS } from '@/lib/vacation/types';
@@ -15,14 +15,11 @@ export function AufgabenOwnRequestsSection({
   ownRequests: AttentionOverview['ownRequests'];
 }) {
   const content = (
-    <>
+    <div className="grid gap-4">
       {ownRequests.length === 0 ? (
-        <EmptyState
-          size="compact"
-          title="Keine eigenen Urlaubsanträge."
-          reason="Du hast noch keinen Urlaub beantragt."
-          nextStep="Das machst du in der Zeiterfassung."
-        />
+        <p className="text-sm text-muted-foreground">
+          Urlaub beantragst du in der Zeiterfassung. Hier siehst du dann, ob er genehmigt ist.
+        </p>
       ) : (
         <div className="divide-y" data-testid="attention-own-requests">
           {ownRequests.map((request) => (
@@ -41,15 +38,24 @@ export function AufgabenOwnRequestsSection({
                   <p className="mt-0.5 text-xs text-muted-foreground">Grund: {request.decisionReason}</p>
                 )}
               </div>
-              <p className="text-sm text-muted-foreground">{VACATION_STATUS_LABELS[request.status]}</p>
+              <StatusPill domain="vacation" state={request.status} size="sm">
+                {VACATION_STATUS_LABELS[request.status]}
+              </StatusPill>
             </div>
           ))}
         </div>
       )}
-      <TimeLink />
-    </>
+      <div>
+        <TimeLink />
+      </div>
+    </div>
   );
-  return <Section title="Meine Anträge" state={{ kind: 'ready', content }} />;
+  return (
+    <Section
+      title={ownRequests.length ? 'Meine Anträge' : 'Keine Urlaubsanträge von dir'}
+      state={{ kind: 'ready', content }}
+    />
+  );
 }
 
 export function TimeLink() {
