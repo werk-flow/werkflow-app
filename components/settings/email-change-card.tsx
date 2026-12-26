@@ -29,11 +29,13 @@ export function EmailChangeCard({ initialState }: EmailChangeCardProps) {
   const startButton = useRef<HTMLButtonElement>(null);
   const shownStep = useRef(wizardState.step);
 
-  // The steps are gone, and the control that had the focus with them. A page that opens keeps its focus.
+  // The person's own action ended the steps, and the control that had the focus is gone with them.
+  // A page that opens and a refreshed one (`initialState`) keep their focus.
   useLayoutEffect(() => {
-    if (wizardState.step === 'idle' && shownStep.current !== 'idle') focusLateArrival(startButton.current);
+    const ended = wizardState.step === 'idle' && shownStep.current !== 'idle';
     shownStep.current = wizardState.step;
-  }, [wizardState.step]);
+    if (ended && wizardState !== initialState) focusLateArrival(startButton.current);
+  }, [wizardState, initialState]);
 
   return (
     <AccountSecurityCard card="email">

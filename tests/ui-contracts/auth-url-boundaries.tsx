@@ -23,7 +23,9 @@ function StoredSessionProbe(): React.JSX.Element {
   return <output aria-label="Angemeldetes Konto">{account}</output>;
 }
 
+/** The button stands for a refresh of the page: the server says that no change is open any more. */
 function EmailChangeFixture({ state }: { state: typeof CURRENT_CODE }): React.JSX.Element {
+  const [serverState, setServerState] = useState(state);
   return (
     <BannerProvider>
       <UserProfileProvider
@@ -36,7 +38,10 @@ function EmailChangeFixture({ state }: { state: typeof CURRENT_CODE }): React.JS
           avatarUrl: null,
         }}
       >
-        <EmailChangeCard initialState={state} />
+        <EmailChangeCard initialState={serverState} />
+        <button type="button" onClick={() => setServerState(emailChangeState('idle'))}>
+          Seite neu lesen
+        </button>
       </UserProfileProvider>
     </BannerProvider>
   );

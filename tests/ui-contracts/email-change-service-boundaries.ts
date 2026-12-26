@@ -3,14 +3,17 @@ import { holdWrite, unexpectedWrite } from './held-write-boundary';
 
 type EmailChangeActions = typeof import('@/lib/settings/email-change-actions');
 
-/** An email change that waits for the code of the current or of the new address, or none. */
-export function emailChangeState(step: 'idle' | 'verify_current' | 'verify_new'): EmailChangeWizardState {
-  const sentAt = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+/** The state the server answers for a step; only a step that waits for a code has deadlines. */
+export function emailChangeState(
+  step: 'idle' | 'verify_current' | 'verify_new' | 'completion_pending',
+): EmailChangeWizardState {
+  const waits = step === 'verify_current' || step === 'verify_new';
+  const sentAt = waits ? new Date().toISOString() : null;
+  const expiresAt = waits ? new Date(Date.now() + 10 * 60 * 1000).toISOString() : null;
   return {
     step,
     currentEmail: 'alt@example.test',
-    newEmail: step === 'verify_new' ? 'neu@example.test' : null,
+    newEmail: step === 'verify_new' || step === 'completion_pending' ? 'neu@example.test' : null,
     currentOtpExpiresAt: expiresAt,
     currentOtpResendAvailableAt: sentAt,
     currentEmailVerifiedExpiresAt: null,
@@ -19,7 +22,10 @@ export function emailChangeState(step: 'idle' | 'verify_current' | 'verify_new')
   };
 }
 
-/** Both checks of a code wait for the spec. It refuses with `code`, `fault` or `attempts`, which ends the change. */
+/**
+ * Both checks of a code wait for the spec. It refuses with `code`, `fault`, `attempts`, which ends the change,
+ * or `pending`: the new address is asked for, but not confirmed.
+ */
 async function checkCode(
   step: 'verify_current' | 'verify_new',
   code: string,
@@ -30,6 +36,8 @@ async function checkCode(
     return { success: false, error: `${prefix}invalid_code`, state: emailChangeState(step) };
   if (refusal === 'attempts')
     return { success: false, error: `${prefix}too_many_attempts`, state: emailChangeState('idle') };
+  if (refusal === 'pending')
+    return { success: false, error: 'completion_pending', state: emailChangeState('completion_pending') };
   if (refusal === 'fault')
     return { success: false, error: 'unexpected_error', state: emailChangeState(step) };
   return unexpectedWrite();

@@ -359,3 +359,20 @@ for (const { fixture, confirm, busy, wrong, spent } of [
     );
   });
 }
+
+test('a refreshed page that finds no open change drops the old sentence and leaves the focus alone', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'auth-url-email-new', { stylesheet: true });
+  await page.getByRole('textbox', { name: 'Bestätigungscode' }).fill('123456');
+  await page.getByRole('button', { name: 'Neue E-Mail-Adresse bestätigen' }).click();
+  await expect(page.getByRole('button', { name: 'Neue Adresse wird bestätigt…' })).toBeDisabled();
+  await answerHeldWrite(page, 'pending');
+  await expect(page.getByRole('status')).toContainText('Bestätigung der E-Mail-Änderung steht aus');
+
+  await page.getByRole('button', { name: 'Seite neu lesen' }).dispatchEvent('click');
+  const start = page.getByRole('button', { name: 'E-Mail-Adresse ändern' });
+  await expect(start).toBeEnabled();
+  await expect(start).not.toBeFocused();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

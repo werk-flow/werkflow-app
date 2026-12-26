@@ -137,7 +137,11 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
   );
   const tasks = useEmailChangeTasks();
   const now = useWallClockTick(1000, true, countdownEnd(wizardState));
-  const emailForm = useNewEmailForm(initialState, setWizardState);
+  const emailForm = useNewEmailForm(initialState, (serverState) => {
+    setWizardState(serverState);
+    // What went wrong in a step the server has left since no longer holds.
+    if (serverState.step !== wizardState.step) setFormError(null);
+  });
 
   const currentEmail = profile?.email ?? wizardState.currentEmail ?? '';
   const pendingNewEmail = wizardState.newEmail;
