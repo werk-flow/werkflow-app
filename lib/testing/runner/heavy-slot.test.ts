@@ -17,12 +17,14 @@ import {
   type HeavySlot,
 } from './heavy-slot';
 import {
+  heavySlotGroups,
   heavyStarts,
   runningHeavyCommands,
   UNIT_PHASE_COST,
   type HeavyCommand,
   type RoomReading,
 } from './machine-room';
+import { groupExists } from '../local-stack/test-session';
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 import { temporaryDirectory } from '../temporary-directory';
 import { wholeCommands } from './heavy-command-fixture';
@@ -488,6 +490,56 @@ if (hasFlock()) {
     cancelled.kill('SIGTERM');
     expect(await exited(cancelled)).toBe(0);
     expect(await cleaned).toContain('cleaned');
+  });
+
+  /** A fresh process that runs `command` as `scripts/heavy.ts` does, in slot 0. */
+  const heavyRun = (directory: string, command: readonly string[]): ChildProcess =>
+    slotScript(
+      directory,
+      `const { runInHeavySlot } = await import(${JSON.stringify(resolve(import.meta.dir, 'heavy-slot.ts'))});
+      process.exit(await runInHeavySlot([${JSON.stringify(command)}]));`,
+    );
+
+  // werk-flow/werkflow-app#1681: SIGKILL ended `scripts/heavy.ts` with the shell around it. Its tsc lived on
+  // without a slot, and the next command started beside it.
+  test('the command of a killed owner ends before its slot frees', async () => {
+    const directory = slotDirectory();
+    const cleaned = join(directory, 'cleaned');
+    const killed = heavyRun(directory, [
+      'sh',
+      '-c',
+      `trap ': > "$1"; exit' TERM; echo "command $$"; while :; do sleep 1; done`,
+      'command',
+      cleaned,
+    ]);
+    const command = Number(/command (\d+)/.exec(await printed(killed, 'command '))?.[1]);
+    expect(groupExists(command)).toBe(true);
+    killed.kill('SIGKILL');
+    const next = spawn('flock', [join(directory, 'slot-0'), 'true'], { stdio: 'ignore' });
+    processes.push(next);
+    expect(await exited(next)).toBe(0);
+    const outlived = groupExists(command);
+    if (outlived) process.kill(-command, 'SIGKILL');
+    expect(outlived).toBe(false);
+    // SIGTERM came first: a `test:verify` deletes its Boat machine on it.
+    expect(readFileSync(cleaned, 'utf8')).toBe('');
+    expect(readdirSync(heavySlotGroups(directory, '0'))).toEqual([]);
+  });
+
+  test('an ended command leaves no record, and a new owner of the slot never ends what an old record names', async () => {
+    const directory = slotDirectory();
+    expect(await exited(heavyRun(directory, ['true']))).toBe(0);
+    const groups = heavySlotGroups(directory, '0');
+    expect(readdirSync(groups)).toEqual([]);
+    // A record from before a restart: its id may be any process's by now.
+    const bystander = spawn('cat', [], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
+    processes.push(bystander);
+    writeFileSync(join(groups, String(bystander.pid)), '');
+    const { pid, child } = owner();
+    const slot = await held(directory, 0, pid);
+    child.kill('SIGKILL');
+    await slot.released;
+    expect(bystander.signalCode).toBeNull();
   });
 
   /** Holds as many slots as this machine has without the load watch, from the slot `first` on. */

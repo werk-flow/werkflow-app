@@ -9,6 +9,7 @@ import {
   admission,
   heavyStarts,
   heavySlotDirectory,
+  heavySlotGroups,
   processTable,
   readMachine,
   runningHeavyCommands,
@@ -27,8 +28,11 @@ import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 // 82 on 14 cores). Each takes one of the machine's heavy slots first and
 // waits for a free one. A slot is a kernel `flock` on a file, held by a small
 // holder process that watches its owner: the slot frees on release, and within
-// a second of the owner's exit, also when it is killed. The owner keeps its own
-// signal handling and exit code.
+// a second of the owner's exit, also when it is killed. A killed owner's
+// commands live on in process groups of their own, so the holder ends them before
+// the slot frees: on 2026-12-26 a tsc without its owner held 5.7 GB on the PC for
+// 19 minutes, and the next command started beside it (werk-flow/werkflow-app#1681).
+// The owner keeps its own signal handling and exit code.
 //
 // A free slot is not enough to start. The count below comes from total memory
 // and never sees what the agents hold: on 2026-11-11 it allowed two heavy
@@ -152,12 +156,38 @@ export function heavySlotSkip(
 export type HeldLock = { release(): void; readonly released: Promise<void> };
 
 /**
+ * Holds the lock while the owner ($1) lives. Then each process group recorded in the folder $2 gets SIGTERM,
+ * so that a `test:verify` can still delete its Boat machine, and SIGKILL after 30 s, as terminateTree does
+ * (lib/testing/local-stack/test-session.ts). A release ends this script and signals no group.
+ */
+const HOLD_LOCK = String.raw`echo held
+while kill -0 "$1" 2>/dev/null; do sleep 1; done
+[ -n "$2" ] || exit 0
+signal_groups() {
+  found=1
+  for record in "$2"/*; do
+    group=${'$'}{record##*/}
+    case "$group" in ''|*[!0-9]*) continue ;; esac
+    if kill -s "$1" -- "-$group" 2>/dev/null; then found=0; else rm -f "$record"; fi
+  done
+  return $found
+}
+signal_groups TERM "$2"
+waited=0
+while signal_groups 0 "$2"; do
+  if [ "$waited" -ge 30 ]; then signal_groups KILL "$2"; fi
+  waited=$((waited + 1))
+  sleep 1
+done`;
+
+/**
  * Takes the kernel lock on `file` for the process `owner` unless another
  * process holds it. Resolves with the held lock, or null when it is taken.
  * The lock frees on release and within a second of the owner's exit, also when
- * the owner is killed, so no holder is ever stale.
+ * the owner is killed, so no holder is ever stale. The process groups recorded
+ * in the folder `groups` end with a killed owner, before the lock frees.
  */
-export function tryFlock(file: string, owner: number): Promise<HeldLock | null> {
+export function tryFlock(file: string, owner: number, groups = ''): Promise<HeldLock | null> {
   mkdirSync(dirname(file), { recursive: true });
   const holder = spawn(
     'flock',
@@ -168,9 +198,10 @@ export function tryFlock(file: string, owner: number): Promise<HeldLock | null> 
       file,
       'sh',
       '-c',
-      'echo held; while kill -0 "$1" 2>/dev/null; do sleep 1; done',
+      HOLD_LOCK,
       'heavy-slot',
       String(owner),
+      groups,
     ],
     // Its own process group: flock's shell inherits the lock, so a release ends the whole group.
     { stdio: ['ignore', 'pipe', 'inherit'], detached: true },
@@ -218,8 +249,11 @@ export async function tryHeavySlot(
   owner: number,
 ): Promise<HeavySlot | null> {
   const slotFile = join(directory, `slot-${slot}`);
-  const held = await tryFlock(slotFile, owner);
+  const groups = heavySlotGroups(directory, String(slot));
+  const held = await tryFlock(slotFile, owner, groups);
   if (!held) return null;
+  // A record that outlived its holder, as after a restart, may name another process's group by now.
+  rmSync(groups, { recursive: true, force: true });
   writeFileSync(slotFile, `${owner}\n`);
   return {
     slot,

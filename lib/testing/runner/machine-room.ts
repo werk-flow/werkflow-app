@@ -109,6 +109,12 @@ const gib = (bytes: number): string => (bytes / GIB).toFixed(1);
 export const heavySlotDirectory = (environment: Environment): string =>
   environment.WERKFLOW_HEAVY_SLOT_DIR ?? join(homedir(), '.cache', 'werkflow-heavy');
 
+/**
+ * The folder with one file per process group that runs a command in this slot, named by the group's id.
+ * Such a group outlives an owner that is killed, so the slot's holder ends it (heavy-slot.ts).
+ */
+export const heavySlotGroups = (directory: string, slot: string): string => join(directory, `groups-${slot}`);
+
 const watchScript = (environment: Environment): string =>
   environment.WERKFLOW_LOAD_WATCH ?? join(homedir(), 'code/werkflow-planning/ops/workstation-load.py');
 
