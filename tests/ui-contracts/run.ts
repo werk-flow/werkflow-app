@@ -261,6 +261,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('inventar-page-skeleton.tsx'))
                 return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
             });
+            // The office's /inventar takes each read from its contract and writes nothing there.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(?:hooks\/use-realtime-router-refresh|lib\/inventory\/(?:catalog-|order-)?actions)$/,
+              },
+              (args) => {
+                if (
+                  /components\/inventar\/(?:inventory-content|order-list-view|order-create-dialog|use-inventory-editing|use-article-terms)\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'inventory-office-boundaries.ts') };
+              },
+            );
             // The basket takeover and its OMD lookup answer through their contract's stand-ins: a line refusal, a
             // router whose refresh reads the fixture's next basket, and inert realtime.
             builder.onResolve(
