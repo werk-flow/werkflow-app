@@ -126,6 +126,28 @@ async function refresh(page: Page) {
   await expect(page.getByRole('main').getByText(/von Jan Muster/)).toBeVisible();
 }
 
+test('a failed refresh hides the form but keeps newer edits through retry', async ({ page }) => {
+  await open(page, 'saved');
+  const save = page.getByRole('button', { name: 'Speichern' });
+  const client = page.getByLabel('Mandantennummer');
+  await client.fill('54321');
+  await save.click();
+  await expectHeldWrite(page, 'mapping');
+  await client.fill('12345');
+  await answerHeldWrite(page, null);
+  await page.evaluate(() => window.refreshAccounting('failed'));
+  await expect(page.getByRole('button', { name: /erneut versuchen/i })).toBeVisible();
+  await expect(page.getByRole('form')).toHaveCount(0);
+  await refresh(page);
+  await expect(client).toHaveValue('12345');
+  await save.click();
+  await expectHeldWrite(page, 'mapping', 'mapping');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toMatchObject({
+    version: 3,
+    draft: { client: '12345' },
+  });
+});
+
 test('reverting an edit adopts both the fresh version and its account before saving', async ({ page }) => {
   await open(page, 'saved');
   const client = page.getByLabel('Mandantennummer');
@@ -148,9 +170,13 @@ for (const refusal of [null, 'stale_version'] as const)
     const fold = page.getByRole('button', { name: /3 Fälle/ });
     await fold.click();
     const account = card(page, 'Anzahlungsrechnungen mit 0 %').getByLabel('Konto');
+    await account.fill('0000');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(account).toBeFocused();
     await account.fill('4321');
     await page.getByRole('button', { name: 'Speichern' }).click();
     await expectHeldWrite(page, 'mapping');
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
     await answerHeldWrite(page, refusal);
     await refresh(page);
     await expect(fold).toHaveAttribute('aria-expanded', 'true');
@@ -253,18 +279,17 @@ for (const state of ['empty', 'failed', 'loading'] as const)
           path: info.outputPath(`buero-${width}-${state}-${scheme}.png`),
           animations: 'disabled',
         });
-        if (state === 'empty') {
-          await main
-            .getByRole('button', { name: 'Speichern' })
-            .evaluate((el) => el.scrollIntoView({ block: 'center' }));
-          await page.screenshot({
-            path: info.outputPath(`buero-${width}-initial-accounts-${scheme}.png`),
-            animations: 'disabled',
-          });
-          await main
-            .getByRole('heading', { name: 'Buchhaltung' })
-            .evaluate((el) => el.scrollIntoView({ block: 'start' }));
-        }
+      }
+      if (state !== 'empty') return;
+      await main
+        .getByRole('button', { name: 'Speichern' })
+        .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      for (const scheme of ['light', 'dark'] as const) {
+        await switchScheme(page, scheme);
+        await page.screenshot({
+          path: info.outputPath(`buero-${width}-initial-accounts-${scheme}.png`),
+          animations: 'disabled',
+        });
       }
     });
   }

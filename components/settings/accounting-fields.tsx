@@ -16,7 +16,7 @@ export const submit = { label: 'Speichern' };
 type Editor = {
   draft: AccountingDraft;
   edit: (change: Partial<AccountingDraft>) => void;
-  validation: number;
+  disclosureKey: number;
   errors: Record<string, string>;
   rows: ReturnType<typeof accountRows>;
 };
@@ -201,7 +201,6 @@ export function accountRows(used: number[]) {
 
 function accounts(editor: Editor | null) {
   const { open, folded } = editor?.rows ?? accountRows([0, 1, 2, 3, 4, 6]);
-  const invalid = folded.some((i) => editor?.errors[`number-${i}`] || editor?.errors[`key-${i}`]);
   return (
     <>
       <p className="text-action text-muted-foreground">
@@ -213,8 +212,8 @@ function accounts(editor: Editor | null) {
       ) : (
         folded.length > 0 && (
           <FormDisclosure
-            key={invalid ? editor.validation : 'closed'}
-            defaultOpen={invalid}
+            key={editor.disclosureKey}
+            defaultOpen={editor.disclosureKey > 0}
             label={
               folded.length === 1
                 ? '1 Fall, den es bei euch noch nicht gab'

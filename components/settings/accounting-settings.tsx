@@ -28,32 +28,45 @@ export function AccountingSettings({
 }) {
   const header = useSettingsHeader('buchhaltung');
   const { activeOrg } = useOrganization();
+  const [first, setFirst] = useState(mapping);
   if (activeOrg?.orgId !== organizationId || !canDoOfficeWork(activeOrg.role)) return null;
-  if (!mapping)
-    return (
-      <FormGroupsLayout
-        header={header}
-        groups={[
-          { ...group, state: { kind: 'failed', message: 'Die Angaben konnten nicht geladen werden' } },
-        ]}
-      />
-    );
-  return <Editor header={header} organizationId={organizationId} mapping={mapping} />;
+  // The page is keyed by organization. Once opened, keep this editor through a failed refresh.
+  if (!first && mapping) setFirst(mapping);
+  return first ? (
+    <Editor header={header} organizationId={organizationId} initial={first} mapping={mapping} />
+  ) : (
+    <ReadFailure header={header} />
+  );
 }
 
-type EditorProps = { header: Header; organizationId: string; mapping: AccountingForm };
+function ReadFailure({ header }: { header: Header }) {
+  return (
+    <FormGroupsLayout
+      header={header}
+      groups={[{ ...group, state: { kind: 'failed', message: 'Die Angaben konnten nicht geladen werden' } }]}
+    />
+  );
+}
 
-function Editor({ header, organizationId, mapping }: EditorProps) {
+type EditorProps = {
+  header: Header;
+  organizationId: string;
+  initial: AccountingForm;
+  mapping: AccountingForm | null;
+};
+
+function Editor({ header, organizationId, initial, mapping }: EditorProps) {
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(saveAccounting);
   const attempt = usePayloadAttemptKey();
-  const form = useFormDraft(() => mapping.draft);
-  const [rows] = useState(() => accountRows(mapping.open));
-  const [version, setVersion] = useState(mapping.version);
-  const [last, setLast] = useState(mapping);
+  const form = useFormDraft(() => initial.draft);
+  const [rows] = useState(() => accountRows(initial.open));
+  const [version, setVersion] = useState(initial.version);
+  const [last, setLast] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const [validation, setValidation] = useState(0);
+  const [disclosureKey, setDisclosureKey] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  if (!mapping) return <ReadFailure header={header} />;
   // A refresh never advances the base of an unsaved draft. An accepted write alone can
   // advance that base while the person is already typing the next change.
   if (mapping !== last) {
@@ -70,7 +83,8 @@ function Editor({ header, organizationId, mapping }: EditorProps) {
     setError(null);
     const fields = Object.keys(invalid);
     if (fields.length) {
-      setValidation((current) => current + 1);
+      if (rows.folded.some((i) => invalid[`number-${i}`] || invalid[`key-${i}`]))
+        setDisclosureKey((current) => current + 1);
       requestAnimationFrame(() =>
         focusFirstVisibleInvalid(fields.flatMap((field) => [field, `row-${field}`, `card-${field}`])),
       );
@@ -95,7 +109,7 @@ function Editor({ header, organizationId, mapping }: EditorProps) {
     draft: form.draft,
     edit: form.edit,
     errors,
-    validation,
+    disclosureKey,
     rows,
   });
   return (

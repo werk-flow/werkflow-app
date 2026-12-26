@@ -31,7 +31,7 @@ declare global {
   interface Window {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
-    refreshAccounting: () => void;
+    refreshAccounting: (result?: 'failed') => void;
     accountingState?: 'saved' | 'failed' | 'empty' | 'loading';
     sidebarTasksOpen?: boolean;
     sidebarSettings?: 'section' | 'form' | 'loading';
@@ -168,9 +168,10 @@ function RenderedPath(): ReactElement {
 }
 
 function AccountingFixture() {
-  const [refreshed, setRefreshed] = useState(false);
+  const [read, setRead] = useState<'failed' | 'refreshed'>();
+  const refreshed = read === 'refreshed';
   useEffect(() => {
-    window.refreshAccounting = () => setRefreshed(true);
+    window.refreshAccounting = (result) => setRead(result ?? 'refreshed');
   }, []);
   if (!refreshed && window.accountingState === 'loading') return <AccountingSettingsSkeleton />;
   const empty = window.accountingState === 'empty';
@@ -200,7 +201,7 @@ function AccountingFixture() {
   return (
     <AccountingSettings
       organizationId={ORGANIZATION}
-      mapping={window.accountingState === 'failed' ? null : mapping}
+      mapping={(read ?? window.accountingState) === 'failed' ? null : mapping}
     />
   );
 }
