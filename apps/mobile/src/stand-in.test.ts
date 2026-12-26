@@ -2,12 +2,17 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
+import { readOwnClock } from './clock/own-clock';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
-import { memoryVault, signedOut } from './session/fixtures';
+import { memoryVault, signedOut, THIS_APP } from './session/fixtures';
+import { createOutbox, type ClockTap } from './outbox/outbox';
+import { createOutboxStore } from './outbox/outbox-store';
 import { createSession, type SessionState } from './session/session';
 import { createSessionStore } from './session/session-store';
 import { daySchema } from './store/day-schema';
+import { createDeviceStore } from './store/device-store';
+import { memoryDatabase } from './store/fixtures';
 import { supabaseOf } from './variant';
 
 let standIn: Awaited<ReturnType<typeof startStandIn>>;
@@ -16,8 +21,8 @@ beforeAll(async () => {
 });
 afterAll(() => standIn.close());
 
-const network = (connected: boolean) =>
-  fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}`);
+const network = (connected: boolean, more = '') =>
+  fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}${more}`);
 beforeEach(() => network(false));
 
 /** The app of a person who just signed in with the right password. */
@@ -28,7 +33,7 @@ async function phoneOf(name: string) {
     auth: createAuth(backend),
   });
   await session.restore();
-  const client = createFieldSyncClient({ session, backendUrl: backend.url });
+  const client = createFieldSyncClient({ session, app: THIS_APP, backendUrl: backend.url });
   const result = await session.signIn(`${name}@example.com`, PASSWORD);
   await client.checkAccess();
   return { session, client, result };
@@ -97,6 +102,70 @@ test('the day belongs to the chosen organization and breaks off with the connect
   expect(await jobs()).toBe(0);
   await network(false);
   expect(await jobs()).toBe('offline');
+});
+
+test('the clock starts clocked out, records each tap once, and refuses while the flow says so', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  const store = createOutboxStore(createDeviceStore(memoryDatabase().parts));
+  const outbox = createOutbox({ session, client, store, createId: () => crypto.randomUUID() });
+  const clock = async () => {
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    const answer = await readOwnClock(client.request, binding);
+    if (answer.kind !== 'ok') throw new Error(answer.kind);
+    return { state: answer.value, readAt: null };
+  };
+  const press = async (action: ClockTap['action'], selection: ClockTap['selection']) => {
+    const tap = outbox.tap(action, selection, await clock());
+    if (!tap) throw new Error('Nobody is signed in.');
+    await outbox.save(tap);
+    await outbox.send();
+    const { state } = await clock();
+    return [state.status, state.activeJobInfo?.title];
+  };
+  const recorded = async () => (await fetch(`${supabaseOf('test').url}/stand-in/time`)).json();
+  const jobId = 'c0000000-0000-4000-8000-000000000001';
+  expect((await clock()).state.status).toBe('clocked_out');
+  expect(await press('start', { kind: 'work', allocationKind: 'job', jobId })).toEqual([
+    'working',
+    'Heizung warten',
+  ]);
+  // The phone's own state of a break goes on from it.
+  expect((await clock()).state.resumeJobInfo?.title).toBe('Heizung warten');
+  expect(await press('switch', { kind: 'break', allocationKind: 'none' })).toEqual(['on_break', undefined]);
+  expect((await clock()).state.resumeJobInfo?.title).toBe('Heizung warten');
+  expect(await press('end', null)).toEqual(['clocked_out', undefined]);
+  expect(await recorded()).toEqual({ recorded: 3 });
+  await network(true, '&refuses=true');
+  expect(await press('start', { kind: 'work', allocationKind: 'unallocated', jobId: null })).toEqual([
+    'clocked_out',
+    undefined,
+  ]);
+  expect(await recorded()).toEqual({ recorded: 3 });
+  // The next person's sign-in ends the refusals.
+  const next = await phoneOf('monteur');
+  const later = createOutbox({
+    ...next,
+    store: createOutboxStore(createDeviceStore(memoryDatabase().parts)),
+    createId: () => crypto.randomUUID(),
+  });
+  const tap = later.tap('start', { kind: 'work', allocationKind: 'unallocated', jobId: null }, null);
+  if (!tap) throw new Error('Nobody is signed in.');
+  await later.save(tap);
+  await later.send();
+  expect(await recorded()).toEqual({ recorded: 1 });
+});
+
+test('the server stops answering an app that is too old until the flow ends that', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  await network(true, '&outdated=true');
+  await client.checkAccess();
+  expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+  await network(true);
+  await client.checkAccess();
+  expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
 });
 
 test('a wrong password and a sign-in without network stay signed out', async () => {

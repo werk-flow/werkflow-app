@@ -2,6 +2,9 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { AndroidConfig, withAndroidManifest, withInfoPlist, type ExportedConfig } from 'expo/config-plugins';
 import { APP_VARIANTS, appVariantNamed, supabaseOf, type AppVariant } from './src/variant.ts';
 
+/** The store build's number, one for both phones. It only rises (decision 0013). */
+const BUILD = 1;
+
 /** One family per font, with the weights the design uses. iOS reads both names from the file. */
 const FONTS = [
   { fontFamily: 'Inter', weights: { Regular: 400, Medium: 500, SemiBold: 600 } },
@@ -65,10 +68,11 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
     scheme: applicationId,
     orientation: 'portrait',
     userInterfaceStyle: 'automatic',
-    ios: { bundleIdentifier: applicationId, supportsTablet: false },
+    ios: { bundleIdentifier: applicationId, buildNumber: String(BUILD), supportsTablet: false },
     // Nothing of the app belongs in a backup: a new phone signs in.
     android: {
       package: applicationId,
+      versionCode: BUILD,
       allowBackup: false,
       // expo-secure-store brings the first two for keys behind a face or a finger, expo-network the third,
       // which its code never needs. This app uses none of them.

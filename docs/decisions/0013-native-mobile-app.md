@@ -331,3 +331,30 @@ The owner moved the iPhone job out of the merge queue. It runs every night on `m
 From 24 to 26 December, the iPhone job ran in 47 of 435 completed queue runs and failed 7 times. The simulator or its driver caused 4 failures. Two remain unexplained. The nightly also caught the one app fault, already on `main`. We know of no case where the job blocked a fault introduced by the PR.
 
 An iPhone-only fault can now stay on `main` for up to a day. Revisit this decision before the first release to customers.
+
+## Amendment 2026-12-25: leaving with unsent time
+
+Decided for werk-flow/werkflow-planning#700. Sign-out, handover and a change of organization first say what is not sent yet. The person may send it, stay, or leave it. What they leave stays on the phone, and the app sends it once they sign in there again and work in its organization. The app does not offer to discard it there: a tap is recorded work, and a hurried handover is a bad moment to delete it. The sign-in says that unsent time waits, without a name.
+
+**An exception to the deletion at a sign-out.** [Decision 0010](0010-offline-field-sync-contract.md#device-data) deletes the stored day at a sign-out and at a change of organization. In a store that is damaged, the day stays on the phone, encrypted, with its key and without a time limit, until a person taps „Löschen und neu anfangen“. Deleting it would delete the whole store, in which unsent work may lie, and the app shows nobody anything of it.
+
+## Amendment 2026-12-24: the phone's clock
+
+Decided for werk-flow/werkflow-planning#700. The raised button opens the clock as a sheet over the open screen, as on the web. Both apps take the actions, their words and their order from `@werkflow/copy/clock-actions`, and what the clock shows from `@werkflow/domain/shown-clock-rule`. The phone differs in five points:
+
+- **Every tap goes through the outbox**, with signal too: the phone stores it, then sends it. So behind time that stopped, a new tap waits until its person settles the stop, and every screen says that time stopped. The web records such a tap online beside the stop.
+- **A wrong phone clock takes no tap with signal.** The server refuses such a tap, and it would then block every later one until its person deletes it. So the actions, the job picker, „Erneut versuchen“ for a tap that is not saved, and „Erfassung beenden“ before a sign-out wait until an answer of the server finds the clock right. The app asks at each return, so setting the clock right needs no further tap. Without signal they stay live, because the phone cannot learn that its clock was set right. The web records a tap with signal by the server's time.
+- **The last clock stays on the phone**, so a start without signal shows it and goes on from it. With bad signal the buttons wait at most 3 seconds for the server's clock.
+- **A sign-out never ends the clock by itself.** The web ends the session at the sign-out. The phone asks first and offers „Erfassung beenden“, because a phone that changes hands signs its person out in the middle of a shift. A tap that the phone's store did not take lives only in the open app, so the phone asks about it too before a sign-out, a handover or a change of organization.
+- **What needs a list or a form stays on the web for now**: a job outside today's visits, the rarer activities, a `Zeitkorrektur` and an unusually long session. The phone opens the browser for the last two.
+
+## Amendment 2026-12-24: an app the server no longer answers
+
+Decided for werk-flow/werkflow-planning#701. It adds the app's side to "Minimum version" and to [Release and versions](#release-and-versions).
+
+- **The block is the app's, not the person's.** Any answer with the whole `update_required` verdict and status 426 closes the app, and a 426 without it, as from a proxy, does not. The block outlives a sign-out, so a phone that changes hands stays closed for the next person too. While it holds, only the read of `/me` goes out, at each return to the app and when the network returns. Its yes opens the app without a restart and sends what waited.
+- **The phone does not remember it over a restart.** Without signal nobody can update, so a remembered block would only stop the person from recording their time. A new version must not start blocked either. With signal, the first answer closes the app again.
+- **What stays.** The session, the day and the unsent time stay as they are. The update screen shows the unsent time with its state. A person may still delete a time the server refused, save a tap the phone's store did not take, and sign out. No step that needs the server is offered, and the clock takes no tap.
+- **Recording in the browser** is offered only while none of the person's own time waits on the phone. Time recorded beside it would make the server refuse what the phone holds.
+- **The store's page.** Each variant names its page per platform, or none. Without a page, the screen tells the person to ask their office for the new version.
+- **The version** comes from the configuration embedded in the build. An over-the-air update brings its own configuration, so once updates exist, the build number must come from the installed app (werk-flow/werkflow-planning#705).

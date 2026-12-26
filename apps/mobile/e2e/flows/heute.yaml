@@ -1,0 +1,113 @@
+# „Heute“ from a field worker's side: the greeting, the time card, which starts, pauses and ends the same
+# clock as the sheet and asks before the end, and today's visits with their ways to the maps and the
+# phone. A pull asks the server again; without signal the day stays, with its age.
+appId: ${APP_ID}
+name: Heute
+tags:
+  - E16-F04
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: ../steps/signed-in.yaml
+- assertVisible: Guten (Morgen|Tag|Abend), Kim\.
+- assertVisible: Nicht eingestempelt
+# The card takes no tap while an answer is due, so each tap waits for its button.
+- tapOn:
+    text: Arbeit starten
+    enabled: true
+- assertVisible: Arbeit seit .* Uhr
+- tapOn:
+    text: Pause
+    enabled: true
+- assertVisible: Pause seit .* Uhr
+- tapOn:
+    text: "Weiter: Arbeit"
+    enabled: true
+- assertVisible: Arbeit seit .* Uhr
+# The sheet goes on from there, and what it does stands on the card and on the visit.
+- tapOn: Laufende Zeiterfassung öffnen
+- tapOn:
+    text: Auftrag zuordnen …
+    enabled: true
+- tapOn: Heizung warten · AUF-2026-1 · .*
+- assertNotVisible:
+    id: screen-uhr
+- assertVisible: Heizung warten · AUF-2026-1 · .*
+- assertVisible: Läuft
+- assertVisible: Jetzt · .*
+# The end asks first.
+- tapOn:
+    text: Erfassung beenden
+    enabled: true
+- assertVisible: Erfassung beenden\?
+- tapOn: Abbrechen
+- assertVisible: Arbeit seit .* Uhr
+- tapOn: Erfassung beenden
+- tapOn:
+    text: Erfassung beenden
+    below: Erfassung beenden\?
+- assertVisible: Nicht eingestempelt
+- evalScript: ${output.time = json(http.get('http://localhost:4698/stand-in/time').body)}
+- assertTrue: ${output.time.recorded === 5}
+# The ways out of a visit, and back. A simulator has no phone app, so there the app names the number.
+- scrollUntilVisible:
+    element: Navigation zu Ahornweg 7, 34117 Kassel öffnen
+    centerElement: true
+- tapOn: Navigation zu Ahornweg 7, 34117 Kassel öffnen
+- assertNotVisible:
+    id: screen-heute
+- launchApp:
+    stopApp: false
+- assertVisible:
+    id: screen-heute
+- tapOn: Familie Musterhuber-Beispiel anrufen
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertNotVisible:
+          id: screen-heute
+      - launchApp:
+          stopApp: false
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: Anruf nicht möglich
+      - assertVisible: .*030 23125 012\.
+      - tapOn: OK
+- assertVisible:
+    id: screen-heute
+# The second visit has neither an address nor a number, so it offers neither.
+- scrollUntilVisible:
+    element: Waschbecken tauschen
+- assertNotVisible:
+    text: Navigation zu .*
+    below: Waschbecken tauschen
+- assertNotVisible:
+    text: .* anrufen
+    below: Waschbecken tauschen
+# Without signal the pull says so, and the day stays with its age.
+- scrollUntilVisible:
+    element: Guten .*
+    direction: UP
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- swipe:
+    start: 50%,35%
+    end: 50%,85%
+- assertVisible: Gerade kein Netz
+- scrollUntilVisible:
+    element: Offline · Stand ..:..
+- assertVisible: Heizung warten
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- scrollUntilVisible:
+    element: Guten .*
+    direction: UP
+- swipe:
+    start: 50%,35%
+    end: 50%,85%
+- assertNotVisible: Gerade kein Netz
+- assertNotVisible: Offline · Stand ..:..
