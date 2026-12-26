@@ -93,12 +93,12 @@ const SYNCHRONOUS_TABLES = [
   'components/mitarbeiter/personnel-records-section.tsx',
   // Renders from the members page payload; its unused skeleton was removed on 2026-09-14.
   'components/mitarbeiter/invitations-table.tsx',
-  // Per-person forms of the time rules page, rendered from its page payload;
-  // the route's loading.tsx owns the skeleton of the whole page.
-  'components/zeiterfassung/time-account-person-table.tsx',
-  // The Admins' own direct changes, rendered from the Verlauf's read in
+  // A table of input fields, rendered from its page's payload; the route's
+  // loading.tsx owns the skeleton of the whole page.
+  'components/shared/field-table.tsx',
+  // Direct changes, rendered from the Verlauf's read in
   // entry-history.tsx, whose skeleton and failure cover the section.
-  'components/zeiterfassung/own-entry-changes.tsx',
+  'components/zeiterfassung/direct-entry-changes.tsx',
   // The price history of one Leistung, rendered from the list page's payload
   // inside its dialog; the list's skeleton and failure cover the read.
   'components/angebote/leistungen/leistung-price-dialog.tsx',

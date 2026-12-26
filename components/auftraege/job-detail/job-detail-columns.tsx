@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Building2, FolderOpen } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
+import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { EntityLinkCard } from '@/components/shared/entity-link-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -17,6 +18,8 @@ import type { WorkBillingParties } from '@/lib/billing-parties/types';
 import { WorkBillingPartiesSection } from '../shared/work-billing-parties-loaders';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
+import { resolveChildState } from '@/lib/work-handover/project-state';
+import { isTerminalWorkExecutionState } from '@/lib/work-lifecycle/types';
 import {
   type JobWithDetails,
   type JobInstructionItemWithDetails,
@@ -201,7 +204,12 @@ export function JobDetailMainColumn({
 
   return (
     <div className="space-y-6">
-      <MetadataSection title="Details" fields={metadataFields} isEditable={isAdminOrManager} />
+      <MetadataSection
+        title="Details"
+        fields={metadataFields}
+        isEditable={isAdminOrManager}
+        editor={MetadataFieldEditor}
+      />
 
       {isAdminOrManager && ordersSection}
 
@@ -213,7 +221,7 @@ export function JobDetailMainColumn({
           currentUserActor={currentUserActor}
         />
       ) : (
-        <RegionLoadError title="Arbeitsanweisungen konnten nicht geladen werden" />
+        <RegionLoadError title="Arbeitsschritte konnten nicht geladen werden" />
       )}
 
       {initialArtifacts ? (
@@ -234,7 +242,9 @@ export function JobDetailMainColumn({
         <RegionLoadError title="Arbeitsnachweise konnten nicht geladen werden" />
       )}
 
-      {isAdminOrManager && <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />}
+      {isAdminOrManager && !isTerminalWorkExecutionState(resolveChildState(liveJob)) && (
+        <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />
+      )}
 
       <JobDetailClientCard
         client={liveJob.client}

@@ -5,8 +5,8 @@ import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { CreateRequestCustomerFields } from './create-request-customer-fields';
-import { CreateRequestFurtherFields } from './create-request-further-fields';
 import { RequestCallbackField } from './request-callback-field';
+import { RequestFurtherFields } from './request-further-fields';
 import { RequestTriageFields } from './request-triage-fields';
 import { useCreateRequestForm } from './use-create-request-form';
 
@@ -87,7 +87,7 @@ function RequestCaptureDialog({
             { title: 'Anrufer', fields: <CreateRequestCustomerFields form={form} /> },
             {
               title: 'Weitere Angaben',
-              fields: <CreateRequestFurtherFields assignees={assignees} form={form} />,
+              fields: <RequestFurtherFields idPrefix="request" assignees={assignees} form={form} />,
             },
           ],
         },

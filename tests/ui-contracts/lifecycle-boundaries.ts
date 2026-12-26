@@ -170,6 +170,7 @@ declare global {
       | 'leistungen-packages'
       | 'textbausteine'
       | 'automations'
+      | 'customer-photos'
       | 'customer-conditions'
       | 'customer-conditions-section'
       | 'customer-payment-terms'

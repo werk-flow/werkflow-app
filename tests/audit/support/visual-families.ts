@@ -554,6 +554,8 @@ export const STANDALONE_FAMILIES: readonly StandaloneFamily[] = [
     heading: 'Anmeldung gerade nicht erreichbar',
   },
   { id: 'kein-netz', screen: '/offline', heading: 'Gerade kein Netz' },
+  { id: 'fotos-code', screen: '/fotos', heading: 'Geben Sie Ihren Code ein' },
+  { id: 'fotos-datenschutz', screen: '/fotos/datenschutz', heading: 'Datenschutz' },
   { id: 'nicht-gefunden', screen: 'not-found', heading: 'Seite nicht gefunden' },
   { id: 'onboarding-start', screen: '/onboarding/start', heading: 'Willkommen bei WerkFlow' },
   { id: 'onboarding-beitreten', screen: '/onboarding/join-organization', heading: 'Organisation beitreten' },
