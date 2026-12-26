@@ -1,3 +1,10 @@
+import { OfficeStartLayout } from '@/components/dashboard/office-start-layout';
+import { CalendarContainer } from '@/components/kalender/calendar-container';
+import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { BannerProvider } from '@/components/ui/banner';
+import { DEFAULT_CALENDAR_PREFERENCES } from '@/lib/calendar/preferences';
+import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { OfficeStartView, type OfficeStartRead } from '@/components/dashboard/office-start-sections';
 import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
 import type { AttentionTask } from '@/lib/attention/types';
@@ -96,6 +103,37 @@ const CASES = [
 const COLUMN_AT_768 = { width: 512, height: 900, display: 'flex', flexDirection: 'column' } as const;
 
 export function OfficeStartContractFixture() {
+  const view = location.hash.slice(1);
+  if (view === 'calendar' || view === 'week' || view === 'day' || view === 'month') {
+    const calendar = (
+      <CalendarContainer
+        organizationId="org-a"
+        currentUserId="contract-caller"
+        currentUserRole="buero"
+        isAdminOrManager
+        members={[]}
+        organizationSettings={getDefaultTimeTrackingSettings('org-a')}
+        initialPreferences={DEFAULT_CALENDAR_PREFERENCES}
+        initialView={view === 'calendar' ? 'week' : view}
+      />
+    );
+    return (
+      <main className="flex h-dvh flex-col">
+        <RealtimeProvider>
+          <BannerProvider>
+            {view !== 'calendar' ? (
+              calendar
+            ) : (
+              <OfficeStartLayout
+                calendar={<EmbeddedCalendarContext value>{calendar}</EmbeddedCalendarContext>}
+                tasks="Offene Aufgaben"
+              />
+            )}
+          </BannerProvider>
+        </RealtimeProvider>
+      </main>
+    );
+  }
   return (
     <>
       {CASES.map(([name, attention]) => (

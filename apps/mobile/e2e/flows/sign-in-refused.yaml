@@ -36,9 +36,14 @@ tags:
     start: 50%,45%
     end: 50%,15%
 - tapOn: Anmelden
-# The first field with a problem has the cursor. This check comes first: when the simulator stalls, iOS gives
-# up on the keyboard after 5 s and takes the cursor away again.
-- runFlow: ../steps/email-focused.yaml
+# The first field with a problem has the cursor. Only Android is asked, because it names the field. An iPhone
+# shows it by the keyboard alone, and a stalled simulator takes keyboard and cursor away after 5 s, before
+# Maestro looks. That the app can move the cursor on an iPhone shows at each sign-in (steps/sign-in.yaml),
+# and which field it picks is proven in src/components/sign-in-form.test.ts.
+- runFlow:
+    when:
+      platform: Android
+    file: ../steps/email-focused.yaml
 - assertVisible: Bitte gib eine gültige E-Mail-Adresse ein.
 - assertVisible: Bitte gib dein Passwort ein.
 - tapOn: E-Mail, Pflichtfeld

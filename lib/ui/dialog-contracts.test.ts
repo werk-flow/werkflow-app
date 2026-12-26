@@ -38,10 +38,6 @@ const exceptions: Record<string, DialogException> = {
       kind: 'command',
       reason: 'Confirms conversion of existing request data; there are no editable fields.',
     },
-  'components/anfragen/request-detail-content.tsx#RequestDetailContent|Kunden zuordnen': {
-    kind: 'command',
-    reason: 'Enter in the staged customer picker selects a result; assignment is explicit.',
-  },
   'components/on-call/on-call-history-dialog.tsx#OnCallHistoryDialog|Verlauf der Bereitschaft': {
     kind: 'command',
     reason: 'Read-only history of one shift; its only button closes it, there is nothing to submit.',

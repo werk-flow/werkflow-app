@@ -54,17 +54,55 @@ test('Enter in a date submits its form, and not during a save', async ({ page })
   await expect(savedDates(page)).toHaveText('Wartung 2027-11-15, Wartung 2027-11-15');
 });
 
-test('Enter completes a year still being typed, and only the next one submits it', async ({ page }) => {
+test('a year of two digits is completed by Enter, and only the next Enter submits it', async ({ page }) => {
+  await page.clock.install();
   await formDate(page).focus();
-  await page.keyboard.type('1511202');
+  await page.keyboard.type('151126');
+  // A pause completes nothing: the person may still type the rest.
+  await page.clock.runFor(5000);
+  await expect(formDate(page)).toContainText('15.11.26––');
   await page.keyboard.down('Enter');
-  await expect(formDate(page)).toContainText('15.11.0202');
+  await expect(formDate(page)).toContainText('15.11.2026');
   // A key held down repeats, which is no second press.
   await page.keyboard.down('Enter');
   await expect(savedDates(page)).toBeEmpty();
   await page.keyboard.up('Enter');
   await page.keyboard.press('Enter');
-  await expect(savedDates(page)).toHaveText('Wartung 0202-11-15');
+  await expect(savedDates(page)).toHaveText('Wartung 2026-11-15');
+});
+
+for (const [way, leave] of [
+  ['Tab', (page: Page) => page.keyboard.press('Tab')],
+  ['Shift+Tab', (page: Page) => page.keyboard.press('Shift+Tab')],
+  ['the left arrow', (page: Page) => page.keyboard.press('ArrowLeft')],
+  ['the right arrow', (page: Page) => page.keyboard.press('ArrowRight')],
+  ['the up arrow', (page: Page) => page.keyboard.press('ArrowUp')],
+  ['the calendar', (page: Page) => formDate(page).getByRole('button', { name: 'Kalender öffnen' }).click()],
+  ['another segment', (page: Page) => formDate(page).locator('[data-segment="day"]').click()],
+  ['another field', (page: Page) => page.getByRole('textbox', { name: 'Telefon' }).click()],
+] as const) {
+  test(`a year of two digits is completed when the person moves on with ${way}`, async ({ page }) => {
+    await formDate(page).locator('[data-segment="year"]').click();
+    await page.keyboard.type('28');
+    await leave(page);
+    await expect(formDate(page)).toContainText('10.12.2028');
+  });
+}
+
+test('a day picked in the calendar replaces a year still being typed', async ({ page }) => {
+  // The calendar opens on today's month or on the typed one: here both are December 2027.
+  await page.clock.setFixedTime(new Date('2027-12-10T10:00:00+01:00'));
+  await formDate(page).locator('[data-segment="year"]').click();
+  await page.keyboard.type('27');
+  await formDate(page).getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page.getByRole('button', { name: 'Zum nächsten Monat' }).click();
+  await page
+    .getByRole('grid')
+    .getByRole('button', { name: /17\. Januar/ })
+    .click();
+  await expect(formDate(page)).toContainText('17.01.2028');
+  await page.getByRole('textbox', { name: 'Telefon' }).click();
+  await expect(formDate(page)).toContainText('17.01.2028');
 });
 
 test('Enter in a date picks none of several submit buttons', async ({ page }) => {
@@ -76,15 +114,72 @@ test('Enter in a date picks none of several submit buttons', async ({ page }) =>
   await expect(page.getByLabel('Gewählte Regel')).toHaveText('Gesendet');
 });
 
+test('a form refuses a year before 1900, says so and saves the corrected one', async ({ page }) => {
+  const year = formDate(page).locator('[data-segment="year"]');
+  const message = page
+    .getByRole('region', { name: 'Termin', exact: true })
+    .getByText('Bitte wähle ein gültiges Datum.');
+  await year.click();
+  await page.keyboard.type('202');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(message).toBeVisible();
+  await expect(formDate(page)).toContainText('10.12.0202');
+  await expect(formDate(page)).toBeFocused();
+  await expect(savedDates(page)).toBeEmpty();
+  await year.click();
+  await page.keyboard.type('2027');
+  await expect(message).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(savedDates(page)).toHaveText('Wartung 2027-12-10');
+});
+
+for (const [variant, title] of [
+  ['card', 'Angaben'],
+  ['compact', 'Fakten'],
+] as const) {
+  test(`${variant} details refuse a year before 1900 at the date and save a year of two digits`, async ({
+    page,
+  }) => {
+    const details = page.getByRole('region', { name: title, exact: true });
+    const year = details.locator('[data-segment="year"]');
+    const save = details.getByRole('button', { name: 'Speichern' });
+    await details.getByRole('button', { name: /Eintritt/ }).click();
+    await year.click();
+    await page.keyboard.type('202');
+    await page.keyboard.press('Enter');
+    await save.click();
+    await expect(details.getByText('Bitte wähle ein gültiges Datum.')).toBeVisible();
+    await expect(details.getByRole('group', { name: 'Datum', exact: true })).toBeFocused();
+    await year.click();
+    await page.keyboard.type('2026');
+    // Nothing has changed, so the button waits. The press leaves the field, which completes the year and enables it.
+    await expect(save).toBeDisabled();
+    await year.click();
+    await page.keyboard.type('28');
+    await save.click({ force: true });
+    await expect(details.getByText('2028-12-10')).toBeVisible();
+  });
+}
+
+test('a date with a time shows the year it stores', async ({ page }) => {
+  const start = page.getByRole('group', { name: 'Beginn', exact: true });
+  const stored = page.getByLabel('Gespeicherter Beginn');
+  const year = start.locator('[data-segment="year"]');
+  await year.click();
+  await page.keyboard.type('27');
+  await page.keyboard.press('Enter');
+  await expect(stored).toHaveText('2027-12-10T12:34');
+  await expect(start).toContainText('10.12.2027');
+  await year.click();
+  await page.keyboard.type('0026');
+  await expect(stored).toHaveText('0026-12-10T12:34');
+  await expect(start).toContainText('10.12.0026');
+});
+
 test('a date its owner reads differently keeps the digits typed', async ({ page }) => {
-  await page.clock.install();
-  await page.getByRole('group', { name: 'Beginn', exact: true }).locator('[data-segment="year"]').click();
-  await page.keyboard.type('20');
-  await page.clock.runFor(1000);
-  await expect(page.getByLabel('Gespeicherter Beginn')).toHaveText('0020-12-10T12:34');
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.type('07');
-  await expect(page.getByLabel('Gespeicherter Beginn')).toHaveText('0020-07-10T12:34');
+  await page.getByRole('group', { name: 'Verschobener Tag' }).focus();
+  await page.keyboard.type('15072027');
+  await expect(page.getByLabel('Gespeicherter Tag')).toHaveText('2027-07-15');
 });
 
 test('the calendar opens on the month of the date the field holds, not on the current one', async ({
@@ -121,11 +216,11 @@ test('a year being typed outlives a replaced draft and changes nothing else in i
   await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
   await page.clock.pauseAt(new Date('2026-12-11T09:00:01Z'));
   await formDate(page).locator('[data-segment="year"]').click();
-  await page.keyboard.type('202');
+  await page.keyboard.type('28');
   await openRepair(page);
-  await expect(formDate(page)).toContainText('20.05.202–');
-  await page.clock.runFor(1000);
-  await expect(formDate(page)).toContainText('20.05.0202');
+  await expect(formDate(page)).toContainText('20.05.28––');
+  await page.keyboard.press('Tab');
+  await expect(formDate(page)).toContainText('20.05.2028');
   await expect(page.getByLabel('Offener Termin')).toHaveText('Reparatur');
 });
 

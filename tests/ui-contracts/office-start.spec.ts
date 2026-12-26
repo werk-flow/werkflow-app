@@ -1,10 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { expectNoSidewaysOverflow } from '../audit/support/layout-measure';
+import { expectNoSidewaysOverflow, expectTouchTargets } from '../audit/support/layout-measure';
 import { loadContractBundle } from './open-fixture';
 
-test.beforeEach(async ({ page }) => {
+async function openStart(
+  page: Page,
+  calendarTime?: string,
+  standaloneWidth?: number,
+  view: CalendarNavigationView = 'week',
+) {
   assertWorkspaceTestLock();
+  if (calendarTime) {
+    await page.setViewportSize({ width: standaloneWidth ?? 375, height: 812 });
+    await page.clock.install({ time: new Date(calendarTime) });
+  }
   const url = 'http://localhost/ui-contracts';
   await page.route(url, (route) =>
     route.fulfill({
@@ -12,7 +22,7 @@ test.beforeEach(async ({ page }) => {
       body: '<html lang="de"><body><div id="root"></div></body></html>',
     }),
   );
-  await page.goto(url);
+  await page.goto(standaloneWidth ? url + '#' + view : calendarTime ? url + '#calendar' : url);
   await page.evaluate(() => {
     window.uiContractFixture = 'office-start';
   });
@@ -21,11 +31,12 @@ test.beforeEach(async ({ page }) => {
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.addStyleTag({ path: css });
-});
+}
 
 test('the office start shows each Aufgaben section with its count, its first three items and the way into Aufgaben, never personnel approvals', async ({
   page,
 }) => {
+  await openStart(page);
   const filled = page.getByTestId('office-start-filled');
   await expect(filled.getByRole('heading', { name: 'Zeitfreigaben' })).toHaveCount(0);
   await expect(filled.getByRole('heading', { name: 'Urlaubsanträge' })).toHaveCount(0);
@@ -64,11 +75,13 @@ test('the office start shows each Aufgaben section with its count, its first thr
 });
 
 test('the due maintenance follows the jobs past their last visit, as in Aufgaben', async ({ page }) => {
+  await openStart(page);
   const headings = page.getByTestId('office-start-filled').getByRole('heading', { level: 3 });
   await expect(headings).toHaveText([/^Überfällige Aufträge/, /^Fällige Wartungen/]);
 });
 
 test('with nothing open the office start says so, but only while its read is current', async ({ page }) => {
+  await openStart(page);
   await expect(page.getByTestId('office-start-empty').getByText('Alles erledigt.')).toBeVisible();
   await expect(
     page.getByTestId('office-start-attention-stale-empty').getByText('Alles erledigt.'),
@@ -78,6 +91,7 @@ test('with nothing open the office start says so, but only while its read is cur
 test('with only personnel tasks open the office start leads to Aufgaben instead of saying that all is done', async ({
   page,
 }) => {
+  await openStart(page);
   const start = page.getByTestId('office-start-personnel-only');
   await expect(
     start.getByText('Hier steht gerade nichts an. Andere offene Aufgaben findest du unter „Aufgaben“.'),
@@ -88,6 +102,7 @@ test('with only personnel tasks open the office start leads to Aufgaben instead 
 });
 
 test('a failed Aufgaben read shows its retry; a loading one its placeholder', async ({ page }) => {
+  await openStart(page);
   const failed = page.getByTestId('office-start-attention-failed');
   await expect(
     failed.getByText('Deine offenen Aufgaben konnten nicht geladen werden', { exact: false }),
@@ -101,6 +116,7 @@ test('a failed Aufgaben read shows its retry; a loading one its placeholder', as
 test('a stale read keeps its last tasks, due maintenance included, marked stale with one retry', async ({
   page,
 }) => {
+  await openStart(page);
   const region = page.getByTestId('office-start-attention-stale');
   const due = region.getByRole('link', { name: /^Wartung Gasbrennwertkessel, Speicher / });
   await expect(due).toBeVisible();
@@ -108,9 +124,259 @@ test('a stale read keeps its last tasks, due maintenance included, marked stale 
   await expect(region.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
 });
 
+async function resolveCalendarRead(page: Page, index: number, title: string, success = true) {
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(index + 1);
+  await page.evaluate(
+    ({ index, title, success }) => window.calendarContract.resolveRead(index, title, success),
+    { index, title, success },
+  );
+}
+
+async function failCalendarRefresh(page: Page, standaloneWidth?: number) {
+  await openStart(page, '2026-09-08T10:00:00Z', standaloneWidth);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const visit = page.getByRole('main').getByText('Rohrprüfung');
+  await expect(visit).toBeVisible();
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await resolveCalendarRead(page, 1, '', false);
+  const alert = page
+    .getByRole('main')
+    .getByRole('alert')
+    .filter({ hasText: 'Kalender konnte nicht aktualisiert werden' });
+  await expect(alert).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aktualisieren' })).toHaveCount(0);
+  return { alert, visit, calendarStale: true };
+}
+
+async function retryCalendar(
+  page: Page,
+  { alert, visit, calendarStale }: Awaited<ReturnType<typeof failCalendarRefresh>>,
+) {
+  const retry = alert.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+  await expect(retry).toHaveAttribute('aria-busy', 'true');
+  await expect(retry).toBeDisabled();
+  if (!calendarStale) {
+    await page.getByRole('button', { name: 'Parkplatz schließen' }).click();
+    await expect(retry).toBeDisabled();
+    await page.getByRole('button', { name: 'Parkplatz', exact: true }).click();
+    await expect(retry).toHaveAttribute('aria-busy', 'true');
+  }
+  const grid = page.getByRole('main').locator('[data-calendar-scroll-container]');
+  await expect(grid).toHaveJSProperty('inert', calendarStale);
+  await expect(visit).toBeVisible();
+  await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung bestätigt'));
+  await expect(grid).toHaveJSProperty('inert', false);
+  await expect(page.getByRole('main').getByText('Rohrprüfung bestätigt')).toBeVisible();
+  await expect(alert).toHaveCount(0);
+}
+
+for (const width of [375, 1280]) {
+  test(`a failed refresh leaves the calendar heading, Heute and planning action uncovered at ${width} px`, async ({
+    page,
+  }) => {
+    const failed = await failCalendarRefresh(page, width);
+    const main = page.getByRole('main');
+    const views = main.getByRole('tablist', { name: 'Kalenderansicht' });
+    if (width === 375) await expectTouchTargets(views, 'calendar views');
+    expect(
+      await views.evaluate((strip) => strip.scrollWidth - strip.clientWidth),
+      'all three views fit',
+    ).toBe(0);
+    await main.getByRole('heading', { name: 'Kalender', level: 1 }).click({ trial: true });
+    await main.getByRole('button', { name: 'Heute', exact: true }).click({ trial: true });
+    await main.getByRole('button', { name: 'Einsatz planen' }).click({ trial: true });
+    await retryCalendar(page, failed);
+  });
+}
+
+for (const [view, next, previous] of [
+  ['week', 'Nächste Woche', 'Vorherige Woche'],
+  ['day', 'Nächster Tag', 'Vorheriger Tag'],
+  ['month', 'Nächster Monat', 'Vorheriger Monat'],
+] as const) {
+  test(`returning to a failed ${view} with j then t or the arrows keeps edits locked until recovery`, async ({
+    page,
+  }) => {
+    await openStart(page, '2026-09-08T10:00:00Z', 375, view);
+    await resolveCalendarRead(page, 0, 'Rohrprüfung');
+    const grid = page.getByRole('main').locator('[data-calendar-scroll-container]');
+    await expect(grid).toHaveAttribute('data-calendar-state', 'ready');
+    await page.evaluate(() => window.calendarContract.emit('jobs'));
+    await resolveCalendarRead(page, 1, '', false);
+    const retry = page.getByRole('alert').getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    let index = 2;
+    for (const back of ['t', 'k', 'arrows']) {
+      if (back === 'arrows') await page.getByRole('button', { name: next }).click();
+      else await page.keyboard.press('j');
+      await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(index + 1);
+      if (back === 'arrows') await page.getByRole('button', { name: previous }).click();
+      else await page.keyboard.press(back);
+      await expect
+        .poll(() => page.evaluate((i) => window.calendarContract.windowSignals[i]?.aborted, index))
+        .toBe(true);
+      await resolveCalendarRead(page, index++, 'Veraltete Antwort');
+      await expect(grid).toHaveJSProperty('inert', true);
+      await expect(retry).toBeEnabled();
+    }
+    await retry.click();
+    await resolveCalendarRead(page, index, 'Bestätigt');
+    await expect(grid).toHaveJSProperty('inert', false);
+    await expect(retry).toHaveCount(0);
+  });
+}
+
+test('embedded calendar keeps Aufgaben clickable through a failed refresh and recovers in place', async ({
+  page,
+}) => {
+  const failed = await failCalendarRefresh(page);
+  await page.getByRole('tab', { name: 'Aufgaben' }).click();
+  await expect(page.getByRole('main').getByText('Offene Aufgaben')).toBeVisible();
+  await page.getByRole('tab', { name: 'Kalender' }).click();
+  await expect(failed.visit).toBeVisible();
+  await retryCalendar(page, failed);
+});
+
+test('a rejected parking refresh has one inline retry and leaves the calendar usable', async ({ page }) => {
+  await openStart(page, '2026-09-08T10:00:00Z', 375);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const visit = page.getByRole('main').getByText('Rohrprüfung');
+  await expect(visit).toBeVisible();
+  await page.evaluate(() => {
+    window.calendarContract.rejectParked = true;
+    window.calendarContract.emit('jobs');
+  });
+  await resolveCalendarRead(page, 1, 'Rohrprüfung');
+  const alert = page.getByRole('main').getByRole('alert');
+  await expect(alert).toContainText('Der Parkplatz konnte nicht aktualisiert werden');
+  await expect(page.getByRole('alert')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Kalenderansicht' })).not.toHaveAttribute('inert', '');
+  await page.getByRole('button', { name: 'Parkplatz', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Parkplatz' });
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(panel.getByText('Noch keine geparkten Aufträge')).toHaveCount(0);
+  await expect(alert).toHaveCount(1);
+  await page.evaluate(() => {
+    window.calendarContract.rejectParked = false;
+  });
+  await retryCalendar(page, { alert, visit, calendarStale: false });
+  await expect(panel.getByText('Noch keine geparkten Aufträge')).toBeVisible();
+});
+
+async function expectDayInCalendar(day: Locator) {
+  await expect
+    .poll(() =>
+      day.evaluate((element) => {
+        const calendar = element.closest('[data-calendar-scroll-container]')?.getBoundingClientRect();
+        const top = element.getBoundingClientRect().top;
+        return !!calendar && top >= calendar.top - 1 && top < calendar.bottom;
+      }),
+    )
+    .toBe(true);
+}
+
+test('embedded calendar reveals today repeatedly and waits for an uncovered week', async ({ page }) => {
+  await openStart(page, '2026-09-08T10:00:00Z');
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const today = page.getByRole('button', { name: 'Heute', exact: true });
+  const day = page.getByRole('region', { name: /Di 8\.9\./ });
+  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
+  await expect(page.getByRole('main').getByText('Rohrprüfung')).toBeVisible();
+  await scroller.evaluate((el) => {
+    el.style.maxHeight = '180px';
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(today).toBeEnabled();
+  await today.click();
+  await expectDayInCalendar(day);
+  await scroller.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await page.keyboard.press('t');
+  await expectDayInCalendar(day);
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.keyboard.press('j');
+  await resolveCalendarRead(page, 1, 'Andere Woche');
+  await expect(page.getByRole('main').getByText('Rohrprüfung')).toHaveCount(0);
+  await today.click();
+  await resolveCalendarRead(page, 2, 'Rohrprüfung');
+  await expectDayInCalendar(day);
+  await expect(page.getByRole('main').locator('[data-calendar-live-region]')).toContainText('08.09.2026');
+});
+
+test('Heute reveals a hidden Saturday after Berlin midnight without saving a new weekend preference', async ({
+  page,
+}) => {
+  await openStart(page, '2026-09-11T21:59:00Z');
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  await expect(page.getByRole('main').getByText('Rohrprüfung')).toBeVisible();
+  const filter = page.getByRole('button', { name: /^Filter/ });
+  await filter.click();
+  const weekends = page.getByRole('checkbox', { name: 'Wochenende ausblenden' });
+  await weekends.check();
+  await page.keyboard.press('Escape');
+  const saturday = page.getByRole('region', { name: /Sa 12\.9\./ });
+  await expect(saturday).toHaveCount(0);
+  await page.clock.fastForward(60_000);
+  await page.getByRole('button', { name: 'Heute', exact: true }).click();
+  await expect(saturday).toBeFocused();
+  await expectDayInCalendar(saturday);
+  await expect(page.getByRole('region', { name: /So 13\.9\./ })).toHaveCount(0);
+  await filter.click();
+  await expect(weekends).toBeChecked();
+  await weekends.uncheck();
+  await weekends.check();
+  await page.keyboard.press('Escape');
+  await expect(saturday).toHaveCount(0);
+  expect(await page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+});
+
+test('the open Parkplatz retains stale cards without offering their actions until recovery', async ({
+  page,
+}) => {
+  await openStart(page, '2026-09-08T10:00:00Z', 1280);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  await page.evaluate(() => {
+    window.calendarContract.holdParked = true;
+    window.calendarContract.emit('jobs');
+  });
+  await resolveCalendarRead(page, 1, 'Rohrprüfung');
+  await expect.poll(() => page.evaluate(() => window.calendarContract.parkedReads)).toBe(2);
+  await page.evaluate(() => window.calendarContract.resolveParked('Heizkörper tauschen'));
+  await page.getByRole('button', { name: 'Parkplatz, 1 geparkter Auftrag' }).click();
+  const panel = page.getByRole('complementary', { name: 'Parkplatz' });
+  const card = panel.getByText('Heizkörper tauschen');
+  await expect(card).toBeVisible();
+  await page.evaluate(() => {
+    window.calendarContract.rejectParked = true;
+    window.calendarContract.emit('jobs');
+  });
+  await resolveCalendarRead(page, 2, 'Rohrprüfung');
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(card).toBeVisible();
+  expect(await card.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
+});
+
+test('repeated Heute keeps the desktop day timeline at its working-hour offset', async ({ page }) => {
+  await openStart(page, '2026-09-08T10:00:00Z', 1280);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  await page.getByRole('tab', { name: 'Tag', exact: true }).click();
+  await expect(page.getByRole('grid', { name: 'Tageskalender' })).toBeVisible();
+  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
+  const offset = () => scroller.evaluate((element) => element.scrollLeft);
+  await expect.poll(offset).toBeGreaterThan(0);
+  const opening = await offset();
+  await page.getByRole('button', { name: 'Heute', exact: true }).click();
+  await page.keyboard.press('t');
+  expect(await offset()).toBe(opening);
+});
+
 test('the placeholder the office sees first fits its column at 768 px, the calendar skeleton included', async ({
   page,
 }) => {
+  await openStart(page);
   await page.setViewportSize({ width: 768, height: 1024 });
   await expect(
     page.getByTestId('office-start-placeholder').getByRole('status', { name: 'Kalender wird geladen' }),
