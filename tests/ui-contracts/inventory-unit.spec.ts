@@ -98,6 +98,21 @@ test('the header names no filtered count before the filtered read answers', asyn
   await expect(count).toHaveCount(0);
 });
 
+for (const next of ['Alle Typen', 'Werkzeug']) {
+  test(`the previous count disappears while switching from Material to ${next}`, async ({ page }) => {
+    await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('material'));
+    const count = page.getByRole('status', { name: 'Eintragsanzahl' });
+    await expect(count).toHaveText('1–1 von 1');
+    const type = page.getByRole('button', { name: 'Typ: Material', exact: true });
+    await type.click();
+    await page.getByRole('radio', { name: next, exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(type).toHaveCount(0);
+    await expect(count).toHaveCount(0);
+  });
+}
+
 test('a narrow table keeps type and reserved amount without their columns', async ({ page }) => {
   await openUnitFixture(page);
   const row = page.getByLabel(`Zeile ${LISTED}`);

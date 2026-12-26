@@ -5,10 +5,8 @@ import type { ReactElement, ReactNode } from 'react';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { Section, type RegionState } from '@/components/shared/section';
-import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
@@ -16,7 +14,7 @@ import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { TransferStockButton } from './inventory-item-row-parts';
 import { EMPLOYEE_INVENTORY, StockRow } from './inventory-parts';
-import { useLastRead } from './use-last-read';
+import { InventoryReadRegion, useLastRead } from './inventory-read';
 
 const PLACES_PER_PAGE = 12;
 
@@ -47,7 +45,6 @@ export function EmployeeInventoryContent({
 }
 
 function LoadedStock({ stock, stale }: { stock: EmployeeInventoryStock; stale: boolean }) {
-  const { refresh, isPending } = useRouterRefresh();
   const navigation = useListNavigation();
   useRealtimeRouterRefresh({
     tables: ['inventory_locations', 'inventory_items', 'inventory_stock_levels', 'inventory_page_signals'],
@@ -64,9 +61,9 @@ function LoadedStock({ stock, stale }: { stock: EmployeeInventoryStock; stale: b
     onPageChange: (page: number) => navigation.navigate({ stock_places_page: Math.min(page, lastPage) }),
   };
   return (
-    <StaleRegion stale={stale} onRetry={async () => refresh()} retryPending={isPending}>
+    <InventoryReadRegion stale={stale}>
       <ListPageContent results={placesState(stock, navigation)} {...(pagination && { pagination })} />
-    </StaleRegion>
+    </InventoryReadRegion>
   );
 }
 

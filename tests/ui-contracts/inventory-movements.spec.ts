@@ -128,31 +128,51 @@ test('a failed refresh keeps the open transfer with its entries and the last pla
   await openContractFixture(page, 'inventory-employee-stock', { stylesheet: true });
   const answer = (read: Parameters<Window['uiContractAnswerStockRead']>[0]) =>
     page.evaluate((next) => window.uiContractAnswerStockRead(next), read);
-  // The open dialog hides the page behind it from assistive technology.
-  const stale = page.getByRole('status', { includeHidden: true }).filter({ hasText: 'nicht aktualisiert' });
   const bus = page.getByRole('region', { name: 'Bus 1', exact: true });
   await bus
     .locator('[data-slot=list-row]')
     .filter({ hasText: 'Kupferrohr' })
     .getByRole('button', { name: 'Umlagern', exact: true })
     .click();
-  const note = page
-    .getByRole('dialog', { name: 'Bestand umlagern' })
-    .getByRole('textbox', { name: /^Notiz/ });
+  const dialog = page.getByRole('dialog', { name: 'Bestand umlagern' });
+  const note = dialog.getByRole('textbox', { name: /^Notiz/ });
+  const submit = dialog.getByRole('button', { name: 'Umlagern', exact: true });
+  const stale = dialog.getByRole('status').filter({ hasText: 'nicht aktualisiert' });
+  await dialog.getByText('Ziellager wählen').click();
+  await page.getByRole('option', { name: 'Lager Werkstraße' }).click();
   await note.fill('Für den Notdienst');
 
   await answer('failed');
-  await expect(stale).toHaveCount(1);
+  await expect(
+    page.getByRole('main', { includeHidden: true }).locator('[data-slot=stale-content]'),
+  ).toHaveAttribute('inert', '');
+  // A submit through the form must also respect the stale read.
+  await dialog.locator('form').evaluate((form) => {
+    if (!(form instanceof HTMLFormElement)) throw new Error('Missing transfer form');
+    form.requestSubmit();
+  });
+  const writes = () => page.evaluate(() => window.uiContractWrites.calls);
+  expect(await writes()).toEqual([]);
+  await expect(submit).toHaveCount(0);
   await expect(note).toHaveValue('Für den Notdienst');
+  await stale.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
   await answer('loaded');
   await expect(stale).toHaveCount(0);
   await expect(note).toHaveValue('Für den Notdienst');
-  await page.keyboard.press('Escape');
+  await submit.click();
+  await expect
+    .poll(writes)
+    .toMatchObject([{ kind: 'transfer', input: { note: 'Für den Notdienst', quantity: 1 } }]);
+  await page.evaluate(() => window.uiContractWrites.answer?.(null));
+  await expect(dialog).toHaveCount(0);
 
   // Another page's failed read shows no stock of the page before.
   await expect(bus).toBeVisible();
   await answer('other-page-failed');
-  await expect(page.getByRole('alert')).toContainText('Die Bestände konnten nicht geladen werden');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'Die Bestände konnten nicht geladen werden',
+  );
   await expect(bus).toHaveCount(0);
 });
 

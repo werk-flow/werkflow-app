@@ -11,8 +11,6 @@ import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/li
 import { ListRange } from '@/components/shared/list-pagination';
 import { RecordToolsMenu, type RecordTools } from '@/components/shared/record-actions';
 import type { RegionState } from '@/components/shared/section';
-import { StaleRegion } from '@/components/shared/stale-region';
-import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
@@ -36,8 +34,8 @@ import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
-import { filtersItems, useInventoryFilters } from './use-inventory-filters';
-import { useLastRead } from './use-last-read';
+import { useInventoryFilters } from './use-inventory-filters';
+import { InventoryReadRegion, useLastRead } from './inventory-read';
 
 // The history's code (date range, people, links, retry) loads only when its tab
 // opens, so the office's other tabs and every other page carry none of it.
@@ -161,7 +159,7 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
   return (
     <ListPage
       {...OFFICE_INVENTORY}
-      {...inventorySummary(overview)}
+      {...inventorySummary(overview, filters)}
       menu={<RecordToolsMenu menu={rareActions(layers, overview.omdOffered)} />}
       primary={{
         ...inventoryPrimary(filters.tab),
@@ -313,23 +311,33 @@ function rareActions(layers: Layers, omdOffered: boolean): NonNullable<RecordToo
   ];
 }
 
-/**
- * How many articles the filters leave, where neither a pager nor an empty state says it. The filters
- * are those of the read: a filter just set has not counted anything yet.
- */
-function filteredCount({ page }: InventoryOverview): ReactElement | null {
-  const listsItems = page.query.tab === 'all' || page.query.tab === 'planned';
-  const oneFilledPage = page.query.page === 1 && page.total > 0 && lastListPage(page.total) === 1;
-  return listsItems && filtersItems(page.query) && oneFilledPage ? <ListRange total={page.total} /> : null;
+/** A single filtered page has no pager. Show its count only beside the inputs that produced it. */
+function filteredCount({ page }: InventoryOverview, filters: Filters): ReactElement | null {
+  const { query } = page;
+  if (!filters.itemsFiltered || (query.tab !== 'all' && query.tab !== 'planned')) return null;
+  if (
+    filters.tab !== query.tab ||
+    filters.search !== query.search ||
+    filters.typeFilter !== query.type ||
+    filters.stockFilter !== query.stock ||
+    filters.locationFilter !== query.location
+  )
+    return null;
+  return query.page === 1 && page.total > 0 && lastListPage(page.total) === 1 ? (
+    <ListRange total={page.total} />
+  ) : null;
 }
 
 /** The organization's totals. On a phone one line: the figure below names the planned articles. */
-function inventorySummary(overview: InventoryOverview): {
+function inventorySummary(
+  overview: InventoryOverview,
+  filters: Filters,
+): {
   summary: ReactElement;
   phoneSummary: ReactElement;
 } {
   const { summary, locations } = overview;
-  const count = filteredCount(overview);
+  const count = filteredCount(overview, filters);
   const totals = `${summary.totalItems} Artikel · ${locations.length} Lager`;
   return {
     summary: (
@@ -363,7 +371,6 @@ function InventoryTabFrame({
 }): ReactElement {
   const { query } = overview.page;
   const { tab } = filters;
-  const { refresh, isPending } = useRouterRefresh();
   // A clicked tab takes its own frame at once, and only its results wait for the read.
   const waiting = tab !== query.tab;
   const results = (content: ReactElement): RegionState =>
@@ -371,11 +378,7 @@ function InventoryTabFrame({
       ? { kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> }
       : {
           kind: 'ready',
-          content: (
-            <StaleRegion stale={stale} onRetry={async () => refresh()} retryPending={isPending}>
-              {content}
-            </StaleRegion>
-          ),
+          content: <InventoryReadRegion stale={stale}>{content}</InventoryReadRegion>,
         };
   const frame = {
     totals: { summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure },

@@ -21,7 +21,7 @@ declare global {
   interface Window {
     uiContractInventorySaves: string[];
     uiContractAdjustment: StockDialogState;
-    uiContractAnswerInventoryRead: (answer: 'loaded' | 'failed' | 'other-query-failed') => void;
+    uiContractAnswerInventoryRead: (answer: 'loaded' | 'material' | 'failed' | 'other-query-failed') => void;
   }
 }
 
@@ -177,7 +177,8 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     window.uiContractAnswerInventoryRead = (answer) => {
       const next = {
         readKey: answer === 'other-query-failed' ? 'planned' : 'all',
-        overview: answer === 'loaded' ? officeOverview() : null,
+        overview:
+          answer === 'material' ? officeOverview('material') : answer === 'loaded' ? officeOverview() : null,
       };
       if (settle) settle(next);
       else setRead(next);
@@ -200,10 +201,10 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
   );
 }
 
-function officeOverview(): InventoryOverview {
+function officeOverview(type = 'all'): InventoryOverview {
   return {
     page: {
-      query: inventoryPageQuerySchema.parse({}),
+      query: inventoryPageQuerySchema.parse({ type }),
       ids: [listedItem.id],
       total: 1,
       locationIds: [],
