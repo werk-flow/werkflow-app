@@ -55,12 +55,13 @@ const NO_TIME: TimeBreakdown = { workMinutes: 0, breakMinutes: 0, overtimeMinute
 /**
  * One member's status on a Berlin day (`localDate`), from that member's
  * entries of the day. Only the shift start can reach into the evening before.
+ * The list passes null to skip that calculation.
  */
 export function memberStatusOf(
   memberEntries: TimeEntry[],
   settings: BreakPolicy,
   localDate: string,
-  shiftEntries: TimeEntry[] = memberEntries,
+  shiftEntries: TimeEntry[] | null = memberEntries,
 ): MemberStatus {
   const currentState = deriveCurrentClockState(memberEntries);
   const breakPolicy = dayBreakPolicy(settings, memberEntries, currentState.isClockedIn);
@@ -82,7 +83,7 @@ export function memberStatusOf(
     isOnBreak: currentState.isOnBreak,
     isPending: currentState.isClockedIn && latestClockInEntry(memberEntries)?.status === 'pending',
     clockInTime:
-      currentState.isClockedIn && currentState.statusStartedAt
+      shiftEntries && currentState.isClockedIn && currentState.statusStartedAt
         ? runsWithoutGapSince(shiftEntries, currentState.statusStartedAt)
         : null,
     statusStartedAt: currentState.statusStartedAt,

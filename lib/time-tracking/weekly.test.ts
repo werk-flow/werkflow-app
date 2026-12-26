@@ -150,59 +150,67 @@ describe('the shift start on a member’s detail page', () => {
     },
   );
 
-  test('reads one person once from yesterday and keeps yesterday out of today’s minutes', async () => {
-    setSystemTime(now);
-    const entries = entriesOf(overnight);
-    for (const entry of entries) {
-      if (entry.entryType === 'clock_in' && entry.timestamp === noon) entry.status = 'pending';
-    }
-    const read = spyOn(background, 'readInBackground').mockResolvedValue({ success: true, entries });
-    const view = spyOn(liveView, 'useLiveView').mockReturnValue({
-      data: undefined,
-      isLoading: true,
-      isRefreshing: false,
-      isStale: false,
-      error: null,
-      refresh: async () => {},
-      replace: async () => {},
-      invalidate: () => {},
-      setData: () => {},
-    });
-    try {
-      const options = { organizationId: 'org', memberIds: ['user'], breakPolicy: manual };
-      const request = { signal: new AbortController().signal, invalidatedAt: 0, onlyEvents: false };
-      const window = { organizationId: 'org', to: MONDAY_END.toISOString() };
-      useMemberStatus(options);
-      const result = await view.mock.calls[0]?.[0].read(request);
-      expect(read.mock.calls).toEqual([
-        ['time-entries', { ...window, userId: 'user', from: yesterday.toISOString() }, request.signal],
-      ]);
-      expect(result).toMatchObject({
-        ok: true,
-        data: {
-          user: {
-            clockInTime: evening,
-            statusStartedAt: noon,
-            todayMinutes: 720,
-            status: 'working',
-            isPending: true,
-          },
-        },
+  test.each([
+    ['default', {}],
+    ['explicit', { enabled: true }],
+  ] as const)(
+    'only the detail reads yesterday and counts just today with %s enablement',
+    async (_, enabled) => {
+      setSystemTime(now);
+      const entries = entriesOf(overnight);
+      for (const entry of entries) {
+        if (entry.entryType === 'clock_in' && entry.timestamp === noon) entry.status = 'pending';
+      }
+      const read = spyOn(background, 'readInBackground').mockResolvedValue({ success: true, entries });
+      const view = spyOn(liveView, 'useLiveView').mockReturnValue({
+        data: undefined,
+        isLoading: true,
+        isRefreshing: false,
+        isStale: false,
+        error: null,
+        refresh: async () => {},
+        replace: async () => {},
+        invalidate: () => {},
+        setData: () => {},
       });
+      try {
+        const options = { organizationId: 'org', memberIds: ['user'], breakPolicy: manual, ...enabled };
+        const request = { signal: new AbortController().signal, invalidatedAt: 0, onlyEvents: false };
+        const window = { organizationId: 'org', to: MONDAY_END.toISOString() };
+        useMemberStatus({ ...options, includeShiftStart: true });
+        const result = await view.mock.calls[0]?.[0].read(request);
+        expect(read.mock.calls).toEqual([
+          ['time-entries', { ...window, userId: 'user', from: yesterday.toISOString() }, request.signal],
+        ]);
+        expect(result).toMatchObject({
+          ok: true,
+          data: {
+            user: {
+              clockInTime: evening,
+              statusStartedAt: noon,
+              todayMinutes: 720,
+              status: 'working',
+              isPending: true,
+            },
+          },
+        });
 
-      // Even a list of one still reads just today.
-      useMemberStatus({ ...options, enabled: true });
-      await view.mock.calls[1]?.[0].read(request);
-      expect(read.mock.calls[1]).toEqual([
-        'time-entries',
-        { ...window, from: MONDAY.toISOString() },
-        request.signal,
-      ]);
-    } finally {
-      view.mockRestore();
-      read.mockRestore();
-    }
-  });
+        // Even a list of one still reads just today.
+        read.mockResolvedValueOnce({ success: true, entries: liveDayEntriesOf([first, second], now) });
+        useMemberStatus(options);
+        const list = await view.mock.calls[1]?.[0].read(request);
+        expect(read.mock.calls[1]).toEqual([
+          'time-entries',
+          { ...window, from: MONDAY.toISOString() },
+          request.signal,
+        ]);
+        expect(list).toMatchObject({ ok: true, data: { user: { status: 'working', clockInTime: null } } });
+      } finally {
+        view.mockRestore();
+        read.mockRestore();
+      }
+    },
+  );
 });
 
 describe('standby in the day and the week', () => {

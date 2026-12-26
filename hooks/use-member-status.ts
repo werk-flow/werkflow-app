@@ -27,6 +27,8 @@ interface UseMemberStatusOptions {
   memberIds: string[];
   /** The break rule with its earlier versions: a day after clock-out counts by the one at its last entry. */
   breakPolicy: BreakPolicy;
+  /** Include the start of one member's shift, also when it began yesterday. */
+  includeShiftStart?: boolean;
   /** Enable or disable fetching. Default: true */
   enabled?: boolean;
 }
@@ -35,7 +37,8 @@ export function useMemberStatus({
   organizationId,
   memberIds,
   breakPolicy,
-  enabled,
+  includeShiftStart = false,
+  enabled = true,
 }: UseMemberStatusOptions): {
   statusMap: MemberStatusMap;
   isLoading: boolean;
@@ -45,8 +48,7 @@ export function useMemberStatus({
   /** A person's retry: replaces a read in flight, so a stuck read never holds it up. */
   refetch: () => Promise<void>;
 } {
-  // The list passes its enabled flag even when it contains just one member.
-  const userId = enabled === undefined && memberIds.length === 1 ? memberIds[0] : undefined;
+  const userId = includeShiftStart && memberIds.length === 1 ? memberIds[0] : undefined;
   const view = useLiveView<MemberStatusMap>({
     // An approved correction changes the day: its approval updates the request.
     // The filter below reads only for the shown members' requests.
@@ -93,7 +95,12 @@ export function useMemberStatus({
           const dayEntries = userId
             ? memberEntries.filter((entry) => isInEntryWindow(entry, today))
             : memberEntries;
-          newStatusMap[memberId] = memberStatusOf(dayEntries, breakPolicy, localDate, memberEntries);
+          newStatusMap[memberId] = memberStatusOf(
+            dayEntries,
+            breakPolicy,
+            localDate,
+            userId ? memberEntries : null,
+          );
         }
 
         return { ok: true, data: newStatusMap };
@@ -102,7 +109,7 @@ export function useMemberStatus({
         return { ok: false, error: 'Failed to fetch status' };
       }
     },
-    enabled: enabled ?? true,
+    enabled,
     // Membership or break-policy changes must discard the old map and read
     // fresh. The read then uses the current inputs through its closure.
     resetKey: `${organizationId}:${userId ? 'detail' : 'list'}:${[...memberIds].sort().join(',')}:${breakPolicyKey(breakPolicy)}`,
