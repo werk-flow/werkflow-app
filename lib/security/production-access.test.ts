@@ -329,11 +329,11 @@ test('the hook finds a staging dispatch behind 100 newer pushes to main and refu
   expect(staging.exitCode, staging.output).toBe(0);
   writePage(0, []);
   const empty = call('dpl_red');
-  expect(empty.exitCode).toBe(2);
+  expect(empty.exitCode, empty.output).toBe(2);
   expect(empty.output).toContain('dpl_red is no staging build');
   writePage(2, nodes.slice(1, 2));
   const partial = call('dpl_red');
-  expect(partial.exitCode).toBe(2);
+  expect(partial.exitCode, partial.output).toBe(2);
   expect(partial.output).toContain("could not read staging's deployments");
 });
 
@@ -631,7 +631,7 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
   ]) {
     writePage(nodes.length, nodes, change);
     const refused = call('dpl_red');
-    expect(refused.exitCode).toBe(2);
+    expect(refused.exitCode, refused.output).toBe(2);
     expect(refused.output).toContain("could not read staging's deployments");
   }
   writePage(nodes.length, nodes);
