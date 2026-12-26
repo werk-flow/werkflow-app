@@ -48,9 +48,16 @@ type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 type RequestRow = Tables<'time_correction_requests'>;
 type RevisionRow = Tables<'time_correction_request_revisions'>;
 
-type CallerView = {
+export const approvalCards = { readBreakEnds: readApprovalBreakEnds };
+
+type ListScope = {
+  organizationId: string;
+  approvals?: typeof approvalCards;
   callerUserId: string;
   callerRole: OrgRole;
+};
+
+type CallerView = ListScope & {
   holder: EffectiveResponsibilityHolder | null;
 };
 
@@ -61,14 +68,11 @@ type RequestDetails = {
   revisionByKey: Map<string, RevisionRow>;
 };
 
-export async function readCorrectionRequestList(input: {
-  organizationId: string;
-  callerUserId: string;
-  callerRole: OrgRole;
-  filter: CorrectionListFilter;
-  readBreakEnds?: typeof readApprovalBreakEnds | undefined;
-}): Promise<TimeCorrectionListResult> {
-  const { organizationId, callerUserId, callerRole, filter } = input;
+export async function readCorrectionRequestList(
+  input: ListScope & { filter: CorrectionListFilter },
+): Promise<TimeCorrectionListResult> {
+  const { filter, ...scope } = input;
+  const { organizationId, callerUserId, callerRole } = scope;
   const admin = createSupabaseAdminClient();
   // The holder lookup answers null for "not responsible" and for a failed
   // read alike; a failed read must not hide the requests the caller reviews.
@@ -105,12 +109,9 @@ export async function readCorrectionRequestList(input: {
     : roots;
   return hydrateCorrectionRequests({
     admin,
-    organizationId,
-    callerUserId,
-    callerRole,
+    ...scope,
     holder,
     roots: listed,
-    readBreakEnds: input.readBreakEnds,
     recordByUser: state.recordByUser,
   });
 }
@@ -260,14 +261,12 @@ function toCorrectionRequest(
 export async function hydrateCorrectionRequests(
   input: CallerView & {
     admin: AdminClient;
-    organizationId: string;
     roots: RequestRow[];
-    readBreakEnds?: typeof readApprovalBreakEnds | undefined;
     /** The employee record each person holds in the organization now (`loadResponsibilityRuntimeState`). */
     recordByUser: ReadonlyMap<string, string>;
   },
 ): Promise<TimeCorrectionListResult> {
-  const { admin, organizationId, roots } = input;
+  const { admin, organizationId, roots, approvals } = input;
   if (!roots.length) return { success: true, requests: [] };
   const details = await readRequestDetails(admin, organizationId, roots);
   if (!details) return { success: false, error: 'fetch_failed' };
@@ -290,12 +289,10 @@ export async function hydrateCorrectionRequests(
   }
   const [jobLabels, ends] = await Promise.all([
     readJobLabels(admin, organizationId, requests),
-    input.readBreakEnds
-      ? input.readBreakEnds(admin, organizationId, requests, input.recordByUser).catch((error: unknown) => {
-          logReadFailure('getTimeCorrectionRequests: break lookup failed', error);
-          return null;
-        })
-      : new Map<TimeCorrectionSnapshot, string>(),
+    approvals?.readBreakEnds(admin, organizationId, requests, input.recordByUser).catch((error: unknown) => {
+      logReadFailure('getTimeCorrectionRequests: break lookup failed', error);
+      return null;
+    }) ?? new Map<TimeCorrectionSnapshot, string>(),
   ]);
   if (!jobLabels || !ends) return { success: false, error: 'fetch_failed' };
   const activities = (snapshot: TimeCorrectionSnapshot): CorrectionActivity[] =>
@@ -321,7 +318,7 @@ export async function hydrateCorrectionRequests(
 
 // Work before a break has no end in its own snapshot. Only the cards the caller can review
 // need the approved timeline, shared by everyone with an open activity on the same Berlin day.
-export async function readApprovalBreakEnds(
+async function readApprovalBreakEnds(
   admin: AdminClient,
   organizationId: string,
   requests: readonly TimeCorrectionRequest[],

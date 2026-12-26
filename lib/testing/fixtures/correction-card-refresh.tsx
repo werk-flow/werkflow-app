@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createLiveReads } from '@/lib/realtime/live-reads';
 import type { UseLiveViewOptions } from '@/hooks/use-live-view';
 import { shouldScheduleRealtimeRefresh, type RealtimeChangeEvent } from '@/lib/realtime/events';
 import type { TimeCorrectionRequest } from '@/lib/time-corrections/types';
 
-// Capture what the real approvals view gives useLiveView. Deliver each event alone, with
-// the hook's filter and commit boundary, so no wall clock or debounce enters the assertion.
+// Drive the approval view's filter and real read coordinator without a clock or debounce.
 export async function checkApprovalRefresh(cards: TimeCorrectionRequest[]): Promise<void> {
   const views: UseLiveViewOptions<unknown>[] = [];
   let requests: TimeCorrectionRequest[] = [];
   let reads = 0;
+  let delay = Promise.resolve();
   mock.module('@/hooks/use-live-view', () => ({
     useLiveView: (options: UseLiveViewOptions<unknown>) => {
       views.push(options);
@@ -20,6 +21,7 @@ export async function checkApprovalRefresh(cards: TimeCorrectionRequest[]): Prom
   mock.module('@/lib/data/background-read-client', () => ({
     readInBackground: async () => {
       reads++;
+      await delay;
       return { success: true, requests };
     },
   }));
@@ -28,35 +30,53 @@ export async function checkApprovalRefresh(cards: TimeCorrectionRequest[]): Prom
   renderToStaticMarkup(<TimeCorrectionRequests organizationId="org" mode="approvals" />);
   const [view] = views;
   assert.ok(view);
-  const emit = async (table: RealtimeChangeEvent['table'], commit = true) => {
+  let hold = false;
+  const live = createLiveReads({
+    read: (signal, onlyEvents) => view.read({ signal, invalidatedAt: 0, onlyEvents }),
+    readKey: () => 'approvals',
+    reading: () => {},
+    commit: (result) => result.onCommit?.(),
+    fail: (error) => assert.fail(String(error)),
+    holdEventResult: () => hold,
+    holdFollowUp: () => false,
+  });
+  const emit = (table: RealtimeChangeEvent['table']) => {
     const event: RealtimeChangeEvent = { table, eventType: 'UPDATE', new: { id: 'row' }, old: null };
-    if (!view.tables.includes(table) || !shouldScheduleRealtimeRefresh(event, view.eventFilter)) return;
-    const result = await view.read({
-      signal: new AbortController().signal,
-      invalidatedAt: 0,
-      onlyEvents: true,
-    });
-    assert.ok(result.ok);
-    if (commit) result.onCommit?.();
+    if (view.tables.includes(table) && shouldScheduleRealtimeRefresh(event, view.eventFilter)) {
+      return live.request('event');
+    }
+    return Promise.resolve();
   };
   await emit('time_entries');
   assert.equal(reads, 1, 'events pass before the first commit');
   await emit('time_entries');
   await emit('time_segments');
   assert.equal(reads, 1, 'an empty approvals list ignores recorded time');
+  requests = cards;
+  const first = Promise.withResolvers<void>();
+  delay = first.promise;
+  const arriving = emit('time_correction_requests');
+  const pause = emit('time_segments');
+  assert.equal(reads, 2, 'the first correction is still loading');
+  delay = Promise.resolve();
+  first.resolve();
+  await Promise.all([arriving, pause]);
+  assert.equal(reads, 3, 'a break during the first correction read queues one follow-up');
+  await emit('time_entries');
+  assert.equal(reads, 4, 'a card with an end held by a break reads once');
   requests = cards.filter(
     (request) => request.revision.beforeSnapshot.facts.at(-1)?.entryType === 'clock_out',
   );
   assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.activities.before[0]?.times, '12:30–16:00');
+  assert.equal(requests[0]?.activities.proposed[0]?.times, '12:30–16:15');
   await emit('time_correction_requests');
   await emit('time_entries');
-  assert.equal(reads, 2, 'a card with an explicit end needs no recorded time');
+  assert.equal(reads, 5, 'a card with an explicit end needs no recorded time');
   requests = cards;
-  await emit('time_correction_requests', false);
-  await emit('time_entries');
-  assert.equal(reads, 3, 'a discarded result cannot change the filter');
+  hold = true;
   await emit('time_correction_requests');
-  assert.equal(reads, 4, 'a new correction still loads');
+  hold = false;
   await emit('time_entries');
-  assert.equal(reads, 5, 'a card with an end held by a break reads once');
+  assert.equal(reads, 6, 'a discarded result cannot change the filter');
 }

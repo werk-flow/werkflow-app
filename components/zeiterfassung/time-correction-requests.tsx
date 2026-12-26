@@ -30,18 +30,24 @@ type CorrectionList = { requests: TimeCorrectionRequest[]; total: number };
 
 function useCorrectionListRead({ organizationId, mode }: TimeCorrectionRequestsProps, page: number) {
   const needsRecordedTime = useRef(true);
+  const pending = useRef<AbortSignal | null>(null);
   useLayoutEffect(() => {
     needsRecordedTime.current = true;
   }, [organizationId, mode]);
   const eventFilter = ({ table }: RealtimeChangeEvent) =>
-    needsRecordedTime.current || (table !== 'time_entries' && table !== 'time_segments');
+    pending.current !== null ||
+    needsRecordedTime.current ||
+    (table !== 'time_entries' && table !== 'time_segments');
   const read: UseLiveViewOptions<CorrectionList>['read'] = async ({ signal }) => {
     if (mode === 'history') {
       const result = await readInBackground('time-correction-history', { organizationId, page }, signal);
       return result.success ? { ok: true, data: result.page } : { ok: false };
     }
     const input = { organizationId, scope: mode };
-    const result = await readInBackground('time-correction-requests', input, signal);
+    pending.current = signal;
+    const result = await readInBackground('time-correction-requests', input, signal).finally(() => {
+      if (pending.current === signal) pending.current = null;
+    });
     if (!result.success) return { ok: false };
     return {
       ok: true,
@@ -54,9 +60,8 @@ function useCorrectionListRead({ organizationId, mode }: TimeCorrectionRequestsP
   return { read, eventFilter };
 }
 
-// A person's own history lists only requests of the record they hold now, so
-// their relink re-reads it (their own signal row); an approver's queue does not
-// depend on who holds a record.
+// Relinking a record changes which requests appear in the person's own history.
+// It does not change which requests an approver may review.
 const CORRECTION_LIVE_TABLES = {
   approvals: ['time_correction_requests', 'time_entries', 'time_segments'],
   history: ['time_correction_requests', 'employment_target_signals'],

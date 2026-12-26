@@ -1,6 +1,6 @@
 import 'server-only';
 import { keepEffectiveFacts } from '@/lib/time-corrections/person-corrections';
-import { applyCorrectionFacts } from '@/lib/time-corrections/projection';
+import { applyCorrectionFacts, correctionsReadFrom } from '@/lib/time-corrections/projection';
 import { readRecordedTimeWindow } from '@/lib/time-corrections/recorded-time';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import { mapInWindows } from '@/lib/supabase/query-batches';
@@ -30,10 +30,13 @@ async function readWindow(
   recordByUser?: ReadonlyMap<string, string>,
 ): Promise<TimeEntry[] | null> {
   const { organizationId, userIds, fromMs, toMs } = window;
+  const from = new Date(fromMs).toISOString();
   const recorded = await readRecordedTimeWindow(admin, {
     organizationId,
     userIds,
-    from: new Date(fromMs).toISOString(),
+    from,
+    // The approval card follows a start corrected before midnight into the requested day.
+    applicationsFrom: recordByUser ? correctionsReadFrom(from) : from,
     to: new Date(windowReadEnd(toMs)).toISOString(),
   });
   if (!recorded) return null;
