@@ -59,7 +59,9 @@ export function ChatConversation({
     | { panelHeader: ReactElement; recent?: never; recentAction?: never; recentRef?: never; width: 'narrow' }
   )) {
   const body = (
-    <PageBody className="flex flex-col sm:py-4 md:px-8 2xl:px-10">
+    // The timeline anchors the whole thread, including the phone's trailing disclaimer.
+    // Native anchoring would move scrollTop during reflow just like a reader's scroll.
+    <PageBody className={cn('flex flex-col sm:py-4 md:px-8 2xl:px-10', !start && '[overflow-anchor:none]')}>
       <div className={cn(column, 'shrink-0 space-y-4', start && 'md:mt-auto md:pb-2')}>
         <RegionContent state={conversation} />
         {!start && disclaimer && <div className={cn(disclaimerLine, 'md:hidden')}>{disclaimer}</div>}

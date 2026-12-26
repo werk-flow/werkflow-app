@@ -330,6 +330,46 @@ for (const from of ['the end', 'an earlier entry'] as const)
     await expect.poll(() => heldReads(page)).toBe(1);
   });
 
+for (const change of ['narrower', 'wider', 'two entries grow'] as const)
+  test(`the chat keeps following the end when entries reflow: ${change}`, async ({ page }) => {
+    const wide = { width: 1280, height: 900 };
+    const narrow = { width: 780, height: 900 };
+    await page.setViewportSize(change === 'wider' ? narrow : wide);
+    await openChat(page);
+    await setWindow(page, THREAD_A, longHistory(100, 40, false));
+    await threadLink(page, 'Material für die Heizung').click();
+    const distance = () =>
+      pageBody(page).evaluate((body) => body.scrollHeight - body.clientHeight - body.scrollTop);
+    await expect(timeline(page).getByText('Antwort 139, Absatz 1')).toBeInViewport();
+    await expect.poll(distance).toBe(0);
+
+    const answer = timeline(page).locator(':scope > li').filter({ hasText: 'Antwort 139, Absatz 1' });
+    const height = () => answer.evaluate((entry) => entry.getBoundingClientRect().height);
+    const before = await height();
+    if (change === 'two entries grow') {
+      await timeline(page).evaluate(async (list) => {
+        // Grow both entries after this frame's scroll events, before ResizeObserver runs.
+        await new Promise(requestAnimationFrame);
+        const first = list.firstElementChild;
+        const last = list.lastElementChild;
+        const body = list.closest('[data-page-body]');
+        if (!(first instanceof HTMLElement) || !(last instanceof HTMLElement) || !body)
+          throw new Error('The timeline needs rendered entries.');
+        if (first.getBoundingClientRect().bottom > body.getBoundingClientRect().top)
+          throw new Error('The first rendered entry must be above the view.');
+        first.style.paddingBottom = '80px';
+        last.style.paddingBottom = '64px';
+      });
+    } else await page.setViewportSize(change === 'wider' ? wide : narrow);
+    expect(await height(), 'the answer changed height').not.toBe(before);
+    await expect.poll(distance, 'the reflow keeps the latest answer in view').toBe(0);
+
+    await answer.evaluate((entry) => {
+      entry.style.paddingBottom = '128px';
+    });
+    await expect.poll(distance, 'the growing answer is still followed').toBe(0);
+  });
+
 /** A read of turn `c`, saved after the turn's answer, which its turn saves when it starts. */
 const turnRead = (key: string, sequence: number, label: string, summary: string): AiToolRow => ({
   key,
