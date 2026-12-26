@@ -338,9 +338,17 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this;
   }
 
+  /** A row that joins its `person` by `employee_record_id` reads the seeded employee record, unless the row seeds one. */
+  private withPerson(row: Row): Row {
+    if (!this.innerEmbeds.has('person') || 'person' in row || !('employee_record_id' in row)) return row;
+    const person = this.tables.employee_records?.find(({ id }) => id === row.employee_record_id);
+    return { ...row, person: person ?? null };
+  }
+
   private run(): QueryResult {
     if (this.operation === 'update' || this.operation === 'delete') this.beforeWrite(this.table);
-    const rows = this.tables[this.table] ?? [];
+    const stored = this.tables[this.table] ?? [];
+    const rows = this.operation === 'select' ? stored.map((row) => this.withPerson(row)) : stored;
     let affected: Row[];
     if (this.operation === 'insert') {
       affected = (Array.isArray(this.payload) ? this.payload : [this.payload]).map((row) => ({
@@ -469,6 +477,24 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       .then(() => this.run())
       .then(onFulfilled, onRejected);
   }
+}
+
+// A direct change of an entry an approved correction replaced is stale, and a
+// block save also when it leaves that entry as it is. In SQL:
+// supabase/tests/corrected_entry_direct_changes.sql.
+function refuseCorrectedEntries(tables: InMemoryTables, name: string, args: Row): QueryResult | null {
+  const entryIds: Record<string, unknown[]> = {
+    update_time_entry: [args.p_entry_id],
+    delete_time_entries: Array.isArray(args.p_entry_ids) ? args.p_entry_ids : [],
+    save_time_entry_block: rowsOf(args.p_versions).map((version) => version.id),
+  };
+  const isCorrected = (tables.time_correction_applied_sources ?? []).some(
+    (source) =>
+      source.organization_id === args.p_organization_id &&
+      source.source_kind === 'legacy_entry' &&
+      (entryIds[name] ?? []).includes(source.source_id),
+  );
+  return isCorrected ? { data: null, error: { code: 'P0001', message: 'stale_version' }, count: null } : null;
 }
 
 // The batched time-entry functions write every named entry of the
@@ -652,6 +678,8 @@ export function createInMemoryAdmin(
     visitsInPeriod: (args) => visitsInPeriod(tables, args),
     rpc: (name, args = {}) => {
       if (name === 'list_planning_occurrences_in_period') return visitsInPeriod(tables, args);
+      const correctedRefusal = refuseCorrectedEntries(tables, name, args);
+      if (correctedRefusal) return Promise.resolve(correctedRefusal);
       if (
         name === 'review_time_entries' ||
         name === 'delete_time_entries' ||
