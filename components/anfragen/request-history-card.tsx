@@ -7,6 +7,7 @@ import type { RequestEventEntry } from './request-detail-content';
 
 const EVENT_LABELS: Record<string, string> = {
   created: 'Anfrage erfasst',
+  sent_by_customer: 'Vom Kunden geschickt',
   updated: 'Anfrage bearbeitet',
   status_changed: 'Status geändert',
   matched: 'Kunde zugeordnet',

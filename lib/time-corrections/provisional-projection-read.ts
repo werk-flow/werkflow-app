@@ -4,6 +4,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { TimeEntry } from '@/lib/time-tracking/types';
+import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 import {
   createPendingProjectionPort,
   loadPendingCorrectionProjection,
@@ -28,18 +29,19 @@ export type ProvisionalTimeCorrectionProjection = {
   }>;
 };
 
-/** The proposed facts of the pending requests as provisional entries inside the window. */
+/**
+ * The proposed facts of the pending requests as provisional entries inside the window, an end at
+ * midnight with the day it closes, as the recorded entries count it (`isInEntryWindow`).
+ */
 function provisionalEntries(
   pending: PendingCorrectionRequest[],
-  window: { organizationId: string; from: number; to: number; userId?: string | undefined },
+  window: { organizationId: string; fromMs: number; toMs: number; userId?: string | undefined },
   recordByUser: ReadonlyMap<string, string>,
 ): TimeEntry[] {
   return pending.flatMap((request) =>
     request.proposedSnapshot.facts.flatMap((fact) => {
-      const timestamp = Date.parse(fact.timestamp);
       if (
-        timestamp < window.from ||
-        timestamp > window.to ||
+        !isInEntryWindow(fact, window) ||
         (window.userId && fact.userId !== window.userId) ||
         !isEffectiveFact(fact, recordByUser)
       ) {
@@ -80,9 +82,9 @@ export async function readProvisionalTimeCorrectionProjection(
   context: ActionContext,
   input: { from: string; to: string; userId?: string | undefined },
 ): Promise<ProvisionalTimeCorrectionProjection> {
-  const from = Date.parse(input.from);
-  const to = Date.parse(input.to);
-  if (!Number.isFinite(from) || !Number.isFinite(to))
+  const fromMs = Date.parse(input.from);
+  const toMs = Date.parse(input.to);
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs))
     throw new Error('The window of the pending time corrections is no date range.');
   const organizationId = context.orgId;
   const callerRole = context.role;
@@ -136,7 +138,11 @@ export async function readProvisionalTimeCorrectionProjection(
       : [];
   });
   return {
-    entries: provisionalEntries(pending, { organizationId, from, to, userId: input.userId }, recordByUser),
+    entries: provisionalEntries(
+      pending,
+      { organizationId, fromMs, toMs, userId: input.userId },
+      recordByUser,
+    ),
     sources,
   };
 }

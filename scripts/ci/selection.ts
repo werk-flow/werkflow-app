@@ -65,7 +65,7 @@ function phoneDependency(git: GitRead, mergeBase: string, head: string): string 
       PHONE_WORKSPACE,
     );
   } catch {
-    // -- The reason selects the device jobs, so an unreadable lock never skips them.
+    // -- The reason selects Android, so an unreadable lock never skips it.
     return 'bun.lock is new or gone';
   }
 }

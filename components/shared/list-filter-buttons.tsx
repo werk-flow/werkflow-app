@@ -45,10 +45,10 @@ export function ListFiltersSkeleton({ filters }: { filters: readonly FilterButto
   ));
 }
 
-export function ListFilterSheetSkeleton(): ReactElement {
+export function ListFilterSheetSkeleton({ count = 0 }: { count?: number }): ReactElement {
   return (
     <ButtonSkeleton variant="outline" buttonClassName={FILTER_SHEET_TRIGGER}>
-      <FilterSheetWords count={0} />
+      <FilterSheetWords count={count} />
     </ButtonSkeleton>
   );
 }

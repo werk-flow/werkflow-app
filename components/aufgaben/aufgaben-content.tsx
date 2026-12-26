@@ -13,7 +13,8 @@ import { AufgabenTaskSection, AufgabenTaskSectionFrame } from './aufgaben-task-s
 import { useAufgabenOverview } from './use-aufgaben-overview';
 
 export function AufgabenContent() {
-  const { view, overview, busy, isMarkingAllRead, handleMarkRead, handleMarkAllRead } = useAufgabenOverview();
+  const { view, overview, settlement, busy, isMarkingAllRead, handleMarkRead, handleMarkAllRead } =
+    useAufgabenOverview();
 
   const loaded = !view.isLoading && Boolean(overview);
   // The personnel section keeps one place while the overview loads, so it mounts and reads once.
@@ -33,7 +34,7 @@ export function AufgabenContent() {
       ) : (
         <UsableContent name="aufgaben" count={overview.tasks.length}>
           <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-8">
-            <AufgabenTaskSection tasks={overview.tasks} />
+            <AufgabenTaskSection tasks={overview.tasks} settlement={settlement} />
 
             <AufgabenNotificationsSection
               notifications={overview.notifications}

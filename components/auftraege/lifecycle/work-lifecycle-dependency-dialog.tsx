@@ -57,7 +57,7 @@ function DependencyTypeField({
         <SelectContent>
           <SelectItem value="job">Auftrag</SelectItem>
           <SelectItem value="project">Projekt</SelectItem>
-          <SelectItem value="instruction">Aufgabe / Checklistenpunkt</SelectItem>
+          <SelectItem value="instruction">Arbeitsschritt</SelectItem>
           <SelectItem value="declared">Deklarierte Voraussetzung</SelectItem>
         </SelectContent>
       </Select>

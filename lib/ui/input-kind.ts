@@ -23,6 +23,52 @@ export type InputKind = {
   bind: (props: InputProps, field: ProblemReport | null) => InputProps;
 };
 
+/** What waits for the press that is down to end, or `null` without one. A finger's tap sends the same events. */
+let waiting: (() => void)[] | null = null;
+
+function endPress() {
+  const reports = waiting ?? [];
+  waiting = null;
+  for (const report of reports) report();
+}
+
+if (typeof document !== 'undefined') {
+  // Only the main button can miss its target. Another one opens a menu, which may swallow the `mouseup`.
+  document.addEventListener(
+    'mousedown',
+    ({ button }) => {
+      if (button === 0) waiting ??= [];
+    },
+    true,
+  );
+  // A press that turns into a drag ends without a `mouseup`.
+  for (const end of ['mouseup', 'dragend']) document.addEventListener(end, endPress, true);
+  // Nor does a disabled field send a `mouseup`. The timer runs after the click of an ordinary press, and
+  // ends only the press it was set for.
+  document.addEventListener(
+    'pointerup',
+    () => {
+      const press = waiting;
+      setTimeout(() => {
+        if (waiting === press) endPress();
+      });
+    },
+    true,
+  );
+}
+
+/**
+ * Reports a problem, but never while a press is down. The press takes the focus at its start; a sentence
+ * appearing then would push the pressed button away, and the press would miss it.
+ */
+function reportAfterPress(input: HTMLInputElement, report: () => void) {
+  if (!waiting) return report();
+  waiting.push(() => {
+    // Whoever is back in the field may have changed it. It reports when it is left again.
+    if (document.activeElement !== input) report();
+  });
+}
+
 /** Writes a normalized value the way typing does, so `onChange` and form libraries see it. */
 function replaceTypedValue(input: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
@@ -52,9 +98,9 @@ export function inputKind(
         if (field?.controlError) field.setControlError(normalize(event.target.value).invalid ?? null);
       },
       onBlur: (event) => {
-        const normalized = normalize(event.target.value);
-        if (normalized.value !== event.target.value) replaceTypedValue(event.target, normalized.value);
-        field?.setControlError(normalized.invalid ?? null);
+        const { value, invalid } = normalize(event.target.value);
+        if (value !== event.target.value) replaceTypedValue(event.target, value);
+        reportAfterPress(event.target, () => field?.setControlError(invalid ?? null));
         props.onBlur?.(event);
       },
     }),

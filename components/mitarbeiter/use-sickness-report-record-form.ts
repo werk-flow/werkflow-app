@@ -14,10 +14,13 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 export type SicknessReportRecordForm = ReturnType<typeof useSicknessReportRecordForm>;
 
-/** The saved report, whether it overlaps approved vacation, and the closed months that miss it. */
+/**
+ * The saved report, whether it overlaps approved vacation (`null` when that could not be checked), and
+ * the closed months that miss it.
+ */
 export type RecordedSickness = {
   report: SicknessReport;
-  vacationOverlap: boolean;
+  vacationOverlap: boolean | null;
   closedMonths: ClosedMonths;
 };
 

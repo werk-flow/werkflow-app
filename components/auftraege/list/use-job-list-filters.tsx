@@ -52,7 +52,7 @@ function DateFields({
   const bound = (label: string, key: 'dateFrom' | 'dateTo', controlId?: string) => (
     <Field density="form" label={label} {...(controlId && { htmlFor: controlId })}>
       <DatePicker
-        size="filter"
+        size="list-filter"
         value={filters[key] ? new Date(`${filters[key]}T00:00:00`) : undefined}
         onChange={(date) =>
           onChange({ ...filters, undated: false, [key]: date ? toLocalDateString(date) : '' })
@@ -85,7 +85,7 @@ export function useJobListFilters({
   members,
   offersUndated,
 }: JobListFiltersInput): ComponentProps<typeof ListFilters>['filters'] {
-  const customers = useJobEntityOptions({ kind: 'clients', purpose: 'filter' }, filters.clientIds);
+  const customers = useJobEntityOptions({ kind: 'clients' }, filters.clientIds);
   const workers = members.map(({ userId, firstName, lastName }) => ({
     value: userId,
     label: `${firstName} ${lastName}`,

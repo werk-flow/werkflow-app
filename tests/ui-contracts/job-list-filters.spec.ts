@@ -97,6 +97,10 @@ test('„Ohne Termin“ and the date bounds replace each other, and each section
   await expect(filter(list(page), 'Monteur')).toHaveText('Monteur: Alle');
   expect(Object.fromEntries(await settle(page))).toEqual({ active_page: '1', parked_type: 'jobs' });
   const parked = page.getByRole('region', { name: 'Parkplatz' });
+  const search = await parked.getByRole('textbox').boundingBox();
+  const worker = await filter(parked, 'Monteur').boundingBox();
+  if (!search || !worker) throw new Error('The parked section needs a search and filters.');
+  expect(worker.y).toBeGreaterThanOrEqual(search.y + search.height);
   await expect(filter(parked, 'Typ')).toHaveText('Typ: Nur Aufträge');
   await filter(parked, 'Termin').click();
   await expect(popover).toBeVisible();

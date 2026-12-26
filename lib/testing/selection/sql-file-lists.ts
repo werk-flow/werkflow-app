@@ -156,6 +156,7 @@ export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
   'supplier_invoice_comparison_concurrency.sql',
   'supplier_invoice_comparison_credits.sql',
   'supplier_invoice_comparison_volume.sql',
+  'supplier_invoice_credit_assignment.sql',
   'supplier_invoice_pages.sql',
   'supplier_invoice_pages_volume.sql',
   'supplier_invoice_writes.sql',
@@ -252,6 +253,7 @@ export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
   'late_chain_replacement.sql',
   'time_correction_shift_end.sql',
   'clock_switch_after_correction.sql',
+  'clock_open_start_of_earlier_day.sql',
   'job_delete_recorded_time.sql',
   'job_delete_recorded_time_concurrency.sql',
 ];

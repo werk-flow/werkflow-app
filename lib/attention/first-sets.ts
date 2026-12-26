@@ -23,6 +23,7 @@ import { overdueJobSetSchema } from './job-tasks';
 import { pendingApprovalSetSchema } from './ki-approval-tasks';
 import { dueMaintenanceSetSchema } from './maintenance-due-tasks';
 import { notificationWindowStartIso } from './resolution';
+import { refusedPhoneSetSchema } from './refused-phone-tasks';
 import { visitReportSetSchema } from './visit-report-tasks';
 
 const enums = Constants.public.Enums;
@@ -137,6 +138,7 @@ const officeSetsSchema = z.object({
   ...pendingApprovalSetSchema.shape,
   ...visitReportSetSchema.shape,
   ...accountDeletionSetSchema.shape,
+  ...refusedPhoneSetSchema.shape,
   approvals: approvalsSchema,
   requests: setOf(
     z.object({

@@ -18,16 +18,37 @@ declare global {
       /** What the affected-visits read answers next; null fails it. */
       affected: AbsenceAffectedVisits | null;
       reads: AbsenceAffectedVisitsInput[];
+      /** The person's own reports, as the next read of them answers; null fails it. */
+      ownReports: SicknessReport[] | null;
       closed: boolean | null;
       refusal?: 'overlap_conflict' | 'start_too_far_future';
-      /** The closed months the next save misses, and whether it overlaps approved vacation. */
+      /** The closed months the next save misses, and whether it overlaps approved vacation; null: unread. */
       closedMonths: ClosedMonths;
-      vacationOverlap: boolean;
+      vacationOverlap: boolean | null;
       /** Each accepted save, by its action. */
       saves: string[];
     };
   }
 }
+
+const savedReport: SicknessReport = {
+  id: 'contract-sickness',
+  organizationId: 'contract-organization',
+  employeeRecordId: ABSENT_RECORD_ID,
+  absenceType: 'krankheit',
+  startDate: '2026-06-29',
+  endDate: '2026-07-03',
+  dayPortion: 'full',
+  status: 'reported',
+  evidenceRequired: false,
+  evidenceStatus: 'not_required',
+  reportedBy: 'contract-user',
+  cancelledBy: null,
+  cancelledAt: null,
+  cancellationReason: null,
+  createdAt: '2026-10-30T05:45:00.000Z',
+  updatedAt: '2026-10-30T05:45:00.000Z',
+};
 
 window.uiContractAbsence = {
   affected: {
@@ -52,39 +73,23 @@ window.uiContractAbsence = {
     ],
   },
   reads: [],
+  ownReports: [savedReport],
   closed: null,
   closedMonths: [],
   vacationOverlap: false,
   saves: [],
 };
 
-const savedReport: SicknessReport = {
-  id: 'contract-sickness',
-  organizationId: 'contract-organization',
-  employeeRecordId: ABSENT_RECORD_ID,
-  absenceType: 'krankheit',
-  startDate: '2026-06-29',
-  endDate: '2026-07-03',
-  dayPortion: 'full',
-  status: 'reported',
-  evidenceRequired: false,
-  evidenceStatus: 'not_required',
-  reportedBy: 'contract-user',
-  cancelledBy: null,
-  cancelledAt: null,
-  cancellationReason: null,
-  createdAt: '2026-10-30T05:45:00.000Z',
-  updatedAt: '2026-10-30T05:45:00.000Z',
-};
-
 /** The person's one saved report, as their own section and the office's list read it. */
 export function readOwnSicknessContract(): OwnSicknessOverviewResult {
+  const { ownReports } = window.uiContractAbsence;
+  if (!ownReports) return { success: false, error: 'load_failed' };
   return {
     success: true,
     overview: {
       employeeRecordId: ABSENT_RECORD_ID,
       businessDate: '2026-10-30',
-      reports: [structuredClone(savedReport)],
+      reports: structuredClone(ownReports),
     },
   };
 }

@@ -65,9 +65,13 @@ export type ListPageToolbarProps<Value extends string> = {
   search?: Search;
   phoneFilter?: ReactNode;
   filters?: ReactNode;
+  /** Keep a full row for a section's filters even when it has no tabs. */
+  filtersBelowSearch?: boolean;
   chips?: ReactNode;
   count?: ReactNode;
   notice?: ReactNode;
+  /** Only for a list without a search; `search.refresh` owns it beside one. */
+  refresh?: { label: string; loading?: boolean };
 };
 
 // When refresh always sits beside search, both controls share the original half-row limit.
@@ -110,6 +114,10 @@ function SearchTools({ search, phoneFilter }: { search: Search; phoneFilter: boo
   );
 }
 
+// Without a phone button the filters keep a row of their own below `md`, 4 px under the search and 12 px
+// from `sm`: the margin takes the difference to the row's gap.
+const FILTERS_UNDER_SEARCH = 'flex w-full -mt-1.5 sm:-mt-3 md:mt-0 md:w-auto';
+
 /**
  * The jump opens a separate section and stays out of the filter strip's arrow-key order. It stands at the
  * end of the row; one that grows (`grow-999`) follows the last tab and draws the rest of the strip's line.
@@ -120,30 +128,42 @@ export function ListPageToolbar<Value extends string>({
   search,
   phoneFilter,
   filters,
+  filtersBelowSearch,
   chips,
   count,
   notice,
+  refresh,
 }: ListPageToolbarProps<Value>) {
+  // Tabs fill the search row, so only a list without them has room for its filters there.
+  const besideSearch = Boolean(filters && search && !tabs && !filtersBelowSearch);
+  const ownRefresh = search ? undefined : refresh;
   return (
     <>
-      {(search || tabs || phoneFilter || jump) && (
+      {(search || tabs || phoneFilter || jump || ownRefresh) && (
         <div
           className={cn(
+            besideSearch && 'md:gap-2',
             'mb-1 flex flex-col sm:mb-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6',
             phoneFilter ? 'list-tools gap-1' : 'gap-2.5',
+            besideSearch && !phoneFilter && 'mb-3.5 sm:mb-3.5 md:mb-3',
           )}
         >
-          {(search || phoneFilter) && (
+          {(search || phoneFilter || ownRefresh) && (
             <div
               data-pattern-region="tools"
               className={cn(
                 'min-w-0 items-center gap-2',
-                search ? 'flex' : 'flex md:hidden',
+                search || ownRefresh ? 'flex' : 'flex md:hidden',
                 hasInlineRefresh(search, phoneFilter) && 'sm:w-82 sm:max-w-1/2',
               )}
             >
               {search && <SearchTools search={search} phoneFilter={Boolean(phoneFilter)} />}
               {phoneFilter && <div className="md:hidden">{phoneFilter}</div>}
+              {ownRefresh && (
+                <div className="ml-auto">
+                  {ownRefresh.loading ? <IconButtonSkeleton /> : <RefreshButton label={ownRefresh.label} />}
+                </div>
+              )}
             </div>
           )}
           {(tabs || jump) && (
@@ -156,9 +176,20 @@ export function ListPageToolbar<Value extends string>({
               {jump}
             </div>
           )}
+          {besideSearch && (
+            <div
+              data-pattern-region="filters"
+              className={cn(
+                'min-w-0 flex-wrap items-center gap-2.5',
+                phoneFilter ? 'hidden md:flex' : FILTERS_UNDER_SEARCH,
+              )}
+            >
+              {filters}
+            </div>
+          )}
         </div>
       )}
-      {filters && (
+      {filters && !besideSearch && (
         <div
           data-pattern-region="filters"
           className={cn('mb-3.5 flex-wrap items-center gap-2.5', phoneFilter ? 'hidden md:flex' : 'flex')}

@@ -8,6 +8,7 @@ import { logReadFailure } from '@/lib/data/read-request-cache';
 import type { z } from '@/lib/zod';
 
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
+import { EMPLOYMENT_COLUMNS, type EmploymentInterval, employmentOf } from '@/lib/personnel/employment';
 import { toWorkSchedule } from '@/lib/personnel/schedule';
 import { toEmploymentCondition } from '@/lib/personnel/types';
 import {
@@ -133,8 +134,8 @@ type PendingVacationRow = Pick<
   'employee_record_id' | 'start_date' | 'end_date' | 'day_portion'
 >;
 
-/** An employee record with the entry and exit dates that bound its targets. */
-export type EmployedRecord = Pick<Tables<'employee_records'>, 'id' | 'entry_date' | 'exit_date'>;
+/** An employee record's id with the employment that bounds its targets. */
+export type EmployedRecord = { id: string; employment: EmploymentInterval };
 
 export type DailyTargetsByRecord = {
   /** Keyed by `${employeeRecordId}:${date}`. */
@@ -142,7 +143,7 @@ export type DailyTargetsByRecord = {
   pendingVacation: PendingVacationRow[];
 };
 
-/** What the daily targets are resolved from, beside each person's entry and exit dates. */
+/** What the daily targets are resolved from, beside each person's employment. */
 type DailyTargetRows = {
   scheduleRows: Tables<'work_schedules'>[];
   conditionRows: Tables<'employment_conditions'>[];
@@ -185,7 +186,7 @@ function resolveTargetsByEmployeeDate(
           schedules: schedulesByRecord.get(employeeRecordId) ?? [],
           conditions: conditionsByRecord.get(employeeRecordId) ?? [],
           calendar,
-          employment: { entryDate: employee.entry_date, exitDate: employee.exit_date },
+          employment: employee.employment,
           absences: [
             ...(vacationSpans.get(employeeRecordId) ?? []),
             ...(sicknessSpans.get(employeeRecordId) ?? []),
@@ -356,7 +357,7 @@ async function emptyPlanningAssessment(): Promise<PlanningAssessment> {
 
 /** What the assessment reads of each person's record. */
 export const ASSESSED_RECORD_SELECT =
-  'id, user_id, first_name, last_name, entry_date, exit_date, personnel_access_lifecycles!personnel_access_lifecycles_employee_org_fkey(state, state_effective_at, scheduled_state, scheduled_for)';
+  `id, user_id, first_name, last_name, ${EMPLOYMENT_COLUMNS}, personnel_access_lifecycles!personnel_access_lifecycles_employee_org_fkey(state, state_effective_at, scheduled_state, scheduled_for)` as const;
 export type AssessedRecord = NonNullable<Awaited<ReturnType<typeof loadAssessedRecords>>>[number];
 
 /** The assessed people's records; null when one is missing or the read failed. */
@@ -590,7 +591,11 @@ export async function assessPlanningOccurrences(input: {
     employeeRecordIds,
     uniqueDates,
     targets: {
-      targetByEmployeeDate: resolveTargetsByEmployeeDate(records, uniqueDates, targetRows),
+      targetByEmployeeDate: resolveTargetsByEmployeeDate(
+        records.map((record) => ({ id: record.id, employment: employmentOf(record) })),
+        uniqueDates,
+        targetRows,
+      ),
       pendingVacation: targetRows.pendingVacation,
     },
     accessEndDateByRecord: accessEndDatesByRecord(records),

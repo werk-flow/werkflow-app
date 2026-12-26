@@ -22,7 +22,7 @@ interface DatePickerProps {
   value: Date | undefined;
   onChange: (date: Date | undefined) => void;
   placeholder?: string;
-  size?: 'filter';
+  size?: 'list-filter';
   disabled?: boolean;
   // Lets a form Label point at the picker (htmlFor/id) and gives the group a
   // field-specific accessible name instead of the generic "Datum".
@@ -195,11 +195,11 @@ export function DatePicker({
         const segment = clickedSegment(event.target, DATE_SEGMENTS);
         if (segment) handleSegmentClick(segment);
       }}
-      className={datePickerClassName(disabled, size === 'filter', field)}
+      className={datePickerClassName(disabled, size === 'list-filter', field)}
     >
       <DatePickerCalendarPopover
         open={open}
-        filter={size === 'filter'}
+        filter={size === 'list-filter'}
         setOpen={setOpen}
         disabled={disabled}
         value={value}

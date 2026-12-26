@@ -12,7 +12,7 @@ export type WorkHandoverGates = {
 };
 
 const OVERRIDEABLE_GATES: Array<[string, string]> = [
-  ['incompleteRequiredInstructions', 'Pflichtanweisungen offen'],
+  ['incompleteRequiredInstructions', 'Erforderliche Arbeitsschritte offen'],
   ['reopenedInstructionPredecessors', 'Vorgänger erneut offen'],
   ['incompleteInstructionEvidence', 'Pflichtnachweise fehlen'],
   ['openBlockers', 'Blocker offen'],
