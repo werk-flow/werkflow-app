@@ -44,9 +44,10 @@ export function ContextualDocumentsFrame({
     >
       <div
         data-slot="contextual-documents-header"
-        className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+        // Wraps by the frame's own width: it also stands in a narrow record column on a wide screen.
+        className="mb-4 flex flex-wrap items-start gap-3"
       >
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-64">
           {/* It takes the focus of the last file's dialog when that file is gone. */}
           <h3 id={titleId} tabIndex={-1} data-focus-key={titleId} {...sectionTitleProps('focus-control')}>
             <FileText className="size-4" />

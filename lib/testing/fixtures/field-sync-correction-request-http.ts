@@ -82,11 +82,6 @@ const world = installActionWorld({
   time_correction_events: [],
 });
 world.accessTokens = { [accessToken]: CALLER_ID };
-const canonicalEntries = { ...(await import('@/lib/time-tracking/canonical-entries')) };
-mock.module('@/lib/time-tracking/canonical-entries', () => ({
-  ...canonicalEntries,
-  getCanonicalTimeEntries: async () => ({ success: true, entries: [], runningSegments: new Map() }),
-}));
 mock.module('@/lib/time-corrections/approved-projection', () => ({
   loadApprovedCorrectionProjection: async () => [],
 }));

@@ -190,6 +190,7 @@ export const COLUMN_LABELS_N_TO_Z = {
   quantity_delta: 'Mengenänderung',
   quantity_on_hand: 'Bestand',
   read_at: 'Gelesen am',
+  reading: 'Befunde',
   readiness_fingerprint: 'Prüfsumme Bereitschaft',
   readiness_snapshot: 'Stand Bereitschaft',
   ready_at: 'Bereit am',
