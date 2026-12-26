@@ -20,13 +20,13 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
     kind: 'group',
     route: 'cloud',
     id: 'canary:providers',
-    reason: 'Requires the explicit cloud target and DEV provider credentials.',
+    reason: 'Requires the cloud target and staging credentials.',
   },
   {
     kind: 'group',
     route: 'cloud',
     id: 'canary:security',
-    reason: 'Requires the explicit cloud target and DEV credentials.',
+    reason: 'Requires the cloud target and staging credentials.',
   },
   {
     kind: 'script',

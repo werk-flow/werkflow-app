@@ -73,8 +73,7 @@ export function focusedLocalReason(args: readonly string[], env: Environment): s
   if (env.WERKFLOW_BOAT_MACHINE === '1' || env.CI === 'true') return '';
   if (env.WERKFLOW_VERIFY_LOCAL === '1') return 'WERKFLOW_VERIFY_LOCAL=1 asks for a local run.';
   if (option(args, '--reuse-run')) return "a retained world lives on this workstation's stack.";
-  if (option(args, '--target') === 'cloud')
-    return 'a cloud run reaches DEV, whose secrets stay on this workstation.';
+  if (option(args, '--target') === 'cloud') return 'staging credentials stay on this workstation.';
   return undefined;
 }
 

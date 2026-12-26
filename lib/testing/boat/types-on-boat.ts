@@ -55,11 +55,11 @@ export function committedTypesHeader(types: string): string {
 }
 
 /**
- * A types file without what DEV's generator writes differently for the same schema: the hosted API
+ * Account for differences in staging's generator. The hosted API
  * calls every view column nullable, while the pinned CLI keeps the table's `not null`, and their
  * blank lines differ. A table's columns stay exact.
  */
-export function comparableWithDev(types: string): string {
+export function comparableWithStaging(types: string): string {
   return types.replace(/\n{2,}/g, '\n').replace(/\n {4}Views: \{\n[\s\S]*?\n {4}\};\n/g, (views) =>
     views
       .replace(/NonNullable<(\w+)>/g, '$1')
