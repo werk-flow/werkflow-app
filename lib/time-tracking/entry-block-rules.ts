@@ -86,8 +86,11 @@ export function removesOnlyWholeBreaks(
   const inOrder = sortTimeEntries(recorded.filter(countsAsTime));
   const removed = new Set(removedIds);
   const closing = new Set(changes.flatMap(({ id, entryType }) => (entryType === 'clock_out' ? [id] : [])));
-  // The break end that starts the next block never goes, nor becomes the end of the one before.
-  const blockStarts = new Set(splitIntoBlocks(inOrder).map(({ startEntry }) => startEntry.id));
+  // The break end that starts the next block never goes, nor becomes the end of the one before. A start
+  // still to come hides the block that runs now, so the day counts both as a whole and until now.
+  const untilNow = getEffectiveTimeEntries(recorded, { referenceDate: now });
+  const blocks = [...splitIntoBlocks(inOrder), ...splitIntoBlocks(untilNow)];
+  const blockStarts = new Set(blocks.map(({ startEntry }) => startEntry.id));
   if (!closing.isDisjointFrom(blockStarts)) return false;
   const inWholeBreaks = inOrder.flatMap((breakStart) => {
     if (breakStart.entryType !== 'break_start' || !removed.has(breakStart.id)) return [];

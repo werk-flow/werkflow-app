@@ -248,15 +248,12 @@ describe('Deleting one block', () => {
             if (!named.every(({ id }) => recordedIds.has(id))) continue;
             const namedIds = new Set(named.map(({ id }) => id));
             const deletion = blockDeletion(startEntry.id, counted(recorded));
-            const refused =
-              'error' in deletion
-                ? deletion.error
-                : deletion.removedIds.some((id) => !namedIds.has(id)) && 'stale_version';
-            if ('error' in deletion || refused) {
+            if ('error' in deletion || deletion.removedIds.some((id) => !namedIds.has(id))) {
               // Only an end that the calendar does not show yet makes a block it shows a stale one.
               const ahead = inTimeOrder(marksOf(counted(recorded))).find(({ minute }) => minute > now);
               const endsAhead = end === null && ahead !== undefined && ahead.entryType !== 'clock_in';
-              if (refused === 'stale_version') expect(endsAhead).toBe(true);
+              const isStale = !('error' in deletion) || deletion.error === 'stale_version';
+              if (isStale) expect(endsAhead).toBe(true);
               continue;
             }
             const kept = keptEntries(recorded, deletion);

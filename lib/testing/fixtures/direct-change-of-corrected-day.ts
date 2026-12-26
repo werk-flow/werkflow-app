@@ -278,6 +278,29 @@ const cases: Record<string, () => Promise<string>> = {
     goTo('13:00');
     return besideClock(() => removeLastBreak(block));
   },
+  // The recorded clock stands still at 12:00; the work that counts runs from the break end.
+  'a break removed whose end starts running work that only a correction shows, before a start still to come':
+    () => {
+      const block: [string, string, string] = [
+        enter('clock_in', '05:00', jobId),
+        enter('break_start', '06:00'),
+        enter('break_end', '06:30', otherJobId),
+      ];
+      storeForBlock('delete', work('08:00', '12:00'), []);
+      enter('clock_in', '15:00', otherJobId);
+      goTo('13:00');
+      return besideClock(() => removeLastBreak(block));
+    },
+  'a break removed within running work, before a start still to come': () => {
+    const block = [
+      enter('clock_in', '08:00', jobId),
+      enter('break_start', '12:00'),
+      enter('break_end', '12:30', jobId),
+    ];
+    enter('clock_in', '15:00', otherJobId);
+    goTo('13:00');
+    return besideClock(() => save(block, { removedIds: block.slice(1) }));
+  },
   'work deleted whose break end the clock runs from, before running work that a correction moved there':
     async () => {
       const block = [
