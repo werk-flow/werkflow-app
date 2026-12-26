@@ -550,11 +550,13 @@ export async function setPlanningOccurrenceStatus(
   occurrenceId: string,
   status: 'skipped' | 'cancelled',
   reason: string,
+  shownVersion?: number,
 ): Promise<ActionResult<{ version: number }>> {
   const parsed = planningOccurrenceStatusSchema.safeParse({
     occurrenceId,
     status,
     reason,
+    shownVersion,
   });
   if (!parsed.success) return { success: false as const, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
@@ -570,6 +572,8 @@ export async function setPlanningOccurrenceStatus(
     .eq('id', occurrenceId)
     .single();
   if (error || !occurrence) return { success: false as const, error: 'not_found' };
+  // Only the version: a change of the people alone does not stop a cancellation.
+  if (parsed.data.shownVersion !== undefined && parsed.data.shownVersion !== occurrence.version) return STALE;
   const { data: version, error: updateError } = await admin.rpc('set_planning_occurrence_status', {
     p_organization_id: auth.context.orgId,
     p_actor_id: auth.context.userId,
@@ -580,7 +584,7 @@ export async function setPlanningOccurrenceStatus(
   });
   if (updateError) {
     logError('Failed to change planning occurrence status', updateError);
-    return { success: false as const, error: 'update_failed' };
+    return { success: false as const, error: occurrenceUpdateFailure(updateError.message) };
   }
   return { success: true as const, version };
 }

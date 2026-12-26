@@ -57,9 +57,9 @@ declare global {
         row?: Record<string, unknown>,
         commitTimestamp?: string,
       ) => void;
-      /** While true, each parked-jobs read waits for `resolveParked`. */
       /** Once set, every read answers at once with this plan instead of waiting for `resolveRead`. */
       plan?: { jobs: CalendarJob[]; board: CalendarBoardContext };
+      /** While true, each parked-jobs read waits for `resolveParked`. */
       holdParked: boolean;
       parkedReads: number;
       resolveParked: (label: string) => void;

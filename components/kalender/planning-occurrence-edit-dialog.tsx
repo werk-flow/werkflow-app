@@ -105,7 +105,6 @@ function usePlanningOccurrenceEdit({
     job.occurrenceId,
     job.plannedDate,
     job.plannedTime,
-    job.version,
     open,
     resetSeriesExtension,
   ]);
@@ -208,7 +207,7 @@ async function submitOccurrenceStatus({
 }: OccurrenceCommand): Promise<void> {
   const { showBanner, review, submit, status } = edit;
   const { reason } = review;
-  const { runSubmit, setSubmitError } = submit;
+  const { runSubmit, setSubmitError, setOutdated } = submit;
   const { statusIntent, setStatusReasonError } = status;
   const { occurrenceId } = job;
   if (!occurrenceId || !statusIntent) return;
@@ -218,9 +217,15 @@ async function submitOccurrenceStatus({
   setSubmitError(null);
   await runSubmit(async () => {
     try {
-      const result = await setPlanningOccurrenceStatus(occurrenceId, statusIntent, reason);
+      const result = await setPlanningOccurrenceStatus(occurrenceId, statusIntent, reason, job.version);
       if (!result.success) {
-        setSubmitError('Der Terminstatus konnte nicht geändert werden.');
+        const changedMeanwhile = result.error === 'stale_occurrence';
+        setOutdated(changedMeanwhile);
+        setSubmitError(
+          changedMeanwhile
+            ? planningEditRefusalMessage(result.error)
+            : 'Der Terminstatus konnte nicht geändert werden.',
+        );
         return;
       }
       onOpenChange(false);

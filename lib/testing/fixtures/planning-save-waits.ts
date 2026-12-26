@@ -273,7 +273,8 @@ const entry = {
 const create = (changes: Row = {}) => createPlanningEntry({ ...entry, ...changes });
 const reschedule = (changes: Parameters<typeof reschedulePlanningSeries>[2] = {}, visitId = seriesVisit) =>
   reschedulePlanningSeries(visitId, 'series', { plannedTime: '11:00', ...changes });
-const cancel = (visitId = visit) => setPlanningOccurrenceStatus(visitId, 'cancelled', 'Termin entfällt');
+const cancel = (visitId = visit, shownVersion?: number) =>
+  setPlanningOccurrenceStatus(visitId, 'cancelled', 'Termin entfällt', shownVersion);
 
 const withChanged = (table: string, changes: Row, match: (row: Row) => boolean) => () => {
   for (const row of world.tables[table] ?? []) if (match(row)) Object.assign(row, changes);
@@ -634,3 +635,14 @@ for (const save of saves) {
 const untouched = { shown: { version: 3, employeeRecordIds: [mehmet, erik] } };
 await savesIn('a move of the visit as shown', () => move(untouched), { waits: 6, requests: 18 });
 await savesIn('a series as shown', () => reschedule(untouched), { waits: 7, requests: 21 });
+
+// A cancellation compares the version alone: a change of the people does not stop it.
+await refused('a cancelled visit moved meanwhile', () => cancel(visit, 3), 'stale_occurrence', newerVersion);
+await savesIn('a cancellation of the visit as shown', () => cancel(visit, 3), { waits: 3, requests: 3 });
+const staleCancel = await run(
+  () => cancel(visit, 3),
+  () => {
+    world.rpc = () => ({ data: null, error: { message: 'stale_planning_occurrence' } });
+  },
+);
+assert.deepEqual(staleCancel.answer, { success: false, error: 'stale_occurrence' });

@@ -170,6 +170,8 @@ export const planningOccurrenceStatusSchema = z.object({
   occurrenceId: uuidSchema,
   status: z.enum(['skipped', 'cancelled']),
   reason: z.string().trim().min(8).max(1000),
+  /** The version the form showed; optional like `shown`. */
+  shownVersion: z.number().int().nonnegative().optional(),
 });
 
 export type CreatePlanningEntryInput = z.infer<typeof createPlanningEntrySchema>;

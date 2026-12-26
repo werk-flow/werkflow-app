@@ -168,6 +168,27 @@ test('a form refused because the visit changed keeps its input, and closing it b
   await expect(dialog).toHaveCount(0);
 });
 
+test('the form cancels the visit it showed, and a refusal closes with a fresh calendar', async ({ page }) => {
+  const dialog = await openEditForm(page);
+  const reads = (): Promise<number> => page.evaluate(() => window.calendarContract.reads.length);
+  await dialog.getByRole('button', { name: 'Termin absagen' }).click();
+  await dialog.getByRole('textbox', { name: 'Begründung' }).fill('Kunde hat abgesagt');
+  await dialog.getByRole('button', { name: 'Status speichern' }).click();
+  await expect.poll(() => writeCount(page)).toBe(1);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[0])).toMatchObject({
+    kind: 'status',
+    input: { status: 'cancelled', shownVersion: 3 },
+  });
+  const before = await reads();
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'failure', 'stale_occurrence'));
+  await expect(
+    dialog.getByText('Der Termin wurde inzwischen geändert. Schließe den Dialog und prüfe ihn erneut.'),
+  ).toBeVisible();
+  await dialog.locator('form').getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect.poll(reads).toBe(before + 1);
+  await expect(card(page, TITLE)).toContainText('11:00');
+});
+
 test('a transport rejection restores the card and names the connection', async ({ page }) => {
   await dragPointer(page, card(page, TITLE), boardCell(page, 'r1', '2026-09-10'));
   await expect.poll(() => writeCount(page)).toBe(1);
