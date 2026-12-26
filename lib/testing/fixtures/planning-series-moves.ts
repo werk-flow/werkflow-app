@@ -77,10 +77,11 @@ async function move(
   { series, visits }: ReturnType<typeof seed>,
   change: { plannedDate?: string; plannedTime?: string },
   from = 0,
+  scope: 'series' | 'future' = from ? 'future' : 'series',
 ) {
   const chosen = visits[from];
   assert.ok(chosen);
-  const answer = await reschedulePlanningSeries(chosen.id, from ? 'future' : 'series', change);
+  const answer = await reschedulePlanningSeries(chosen.id, scope, change);
   assert.ok(answer.success, JSON.stringify(answer));
   const args = world.rpcCalls.pop()?.args;
   assert.ok(args && isJsonRecord(args.p_series));
@@ -92,7 +93,7 @@ async function move(
     occurrence_count: draft.occurrenceCount,
     generated_through_local: draft.generatedThroughLocal,
   });
-  if (from) series.segment_start_local = chosen.original_start_local;
+  if (scope === 'future') series.segment_start_local = chosen.original_start_local;
   const items = writtenVisits(args.p_occurrences);
   for (const item of items) {
     const row = visits.find((v) => v.original_start_local.slice(0, 16) === item.key);
@@ -255,6 +256,17 @@ assert.deepEqual(
   [['2099-11-07T08:00', '2099-11-07T10:00']],
   'a second split must not deduct the predecessor twice',
 );
+
+const rejoined = seed([3, 4, 5, 6]);
+await move(rejoined, { plannedTime: '09:00' }, 1);
+assert.equal(rejoined.series.occurrence_count, 4);
+await move(rejoined, { plannedTime: '10:00' }, 2, 'series');
+assert.equal(
+  rejoined.series.occurrence_count,
+  5,
+  'a whole-series move from the successor keeps the final visit',
+);
+assert.deepEqual(await extend(rejoined), [['2099-11-07T08:00', '2099-11-07T10:00']]);
 
 const limited = seed([3, 4, 5], { occurrence_count: null, until_local_date: '2099-11-05' }, [5]);
 const chosen = limited.visits[0];

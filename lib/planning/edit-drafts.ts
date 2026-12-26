@@ -223,12 +223,11 @@ export function planSeriesReschedule(input: {
   const startsAtLocal = `${addLocalDays(currentVisitStartLocal(boundary).slice(0, 10), dayShift)}T${requestedTime}`;
   // Assign dates before dropping exceptions. Each exception still consumes a recurrence slot.
   const positions = lineageOccurrences.slice(first);
-  // A split already deducted the positions in the preceding segments.
-  const used = lineageOccurrences
-    .slice(0, first)
-    .filter(
-      (visit) => visit.original_start_local && visit.original_start_local >= series.segment_start_local,
-    ).length;
+  // A whole-series move can include earlier segments. Only the ungenerated
+  // remainder comes from the selected segment's count.
+  const generatedSinceSegmentStart = lineageOccurrences.filter(
+    (visit) => visit.original_start_local && visit.original_start_local >= series.segment_start_local,
+  ).length;
   const draft = buildRescheduledSeriesDraft({
     series,
     selected,
@@ -236,7 +235,7 @@ export function planSeriesReschedule(input: {
     startsAtLocal,
     dayShift,
     remainingOccurrenceCount: series.occurrence_count
-      ? Math.max(positions.length, series.occurrence_count - used)
+      ? positions.length + Math.max(0, series.occurrence_count - generatedSinceSegmentStart)
       : null,
   });
   const horizon = addLocalMonthsClamped(startsAtLocal.slice(0, 10), 18);
