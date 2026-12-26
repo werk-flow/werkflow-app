@@ -121,6 +121,8 @@ function useCustomerCardActions(
   const [customerActionError, setCustomerActionError] = useState<string | null>(null);
   const [armedCaller, setArmedCaller] = useState<string | null>(null);
   const caller = callerOf(request);
+  // Another caller ends the confirmation for good: it does not come back with the first one.
+  if (armedCaller !== null && armedCaller !== caller) setArmedCaller(null);
   const promoteArmed = armedCaller === caller;
   // One promotion until it succeeds: a retry after a lost answer returns its customer.
   const promotion = useAttemptKey();
