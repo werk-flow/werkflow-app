@@ -49,13 +49,21 @@ export function correctionSource(entry: TimeEntry | undefined): EntrySource | nu
  * correction the applied fact whose interval it changes. Null when an entry
  * of an approved correction does not name its fact.
  */
-export function entryCorrectionTarget(
-  entry: TimeEntry | undefined,
-): (EntrySource & { factId?: string }) | null {
+function namedSource(entry: TimeEntry | undefined): (EntrySource & { factId?: string }) | null {
   const source = correctionSource(entry);
   if (!entry || source?.kind !== 'correction_application') return source;
   const factId = correctionFactIdOf(entry);
   return factId ? { ...source, factId } : null;
+}
+
+/** The source as the dialog names it: with the recorded time of the opened entry for live time. */
+export function entryCorrectionTarget(
+  entry: TimeEntry | undefined,
+): (EntrySource & { factId?: string; originalTimestamp?: string }) | null {
+  const source = namedSource(entry);
+  return entry && source?.kind === 'canonical_segment'
+    ? { ...source, originalTimestamp: new Date(boundaryOf(entry).timestamp).toISOString() }
+    : source;
 }
 
 /**
@@ -76,7 +84,7 @@ export function entrySourceVersion(entry: TimeEntry): string | undefined {
 export function entryCorrectionSource(
   entry: TimeEntry,
 ): (EntrySource & { factId?: string; version: string }) | null {
-  const target = entryCorrectionTarget(entry);
+  const target = namedSource(entry);
   const version = entrySourceVersion(entry);
   if (target && !target.factId && recordedTypeOf(entry) !== entry.entryType) return null;
   return target && version ? { ...target, version } : null;

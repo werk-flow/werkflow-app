@@ -12,6 +12,7 @@ import {
   isActivityContextMissing,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
+  mergeLiveEdit,
   movesStartOfRunningBreak,
   splitSource,
 } from './merge-proposal';
@@ -331,11 +332,14 @@ async function mergeProposal(
     });
   }
   if (submission.kind === 'split') return splitSource(before, proposed, end, submission.operationId);
+  if (submission.kind === 'edit') {
+    const edited = mergeLiveEdit(before, proposed, submission.source?.originalTimestamp);
+    return edited.success && movesStartOfRunningBreak(before.facts, edited.snapshot.facts)
+      ? CROSSES_MIDNIGHT
+      : edited;
+  }
   const snapshot = mergeCorrectionProposal(submission.kind, before, proposed);
-  if (!snapshot) return { success: false, error: 'activity_context_required' };
-  if (submission.kind === 'edit' && movesStartOfRunningBreak(before.facts, snapshot.facts))
-    return CROSSES_MIDNIGHT;
-  return { success: true, snapshot };
+  return snapshot ? { success: true, snapshot } : { success: false, error: 'activity_context_required' };
 }
 
 /**

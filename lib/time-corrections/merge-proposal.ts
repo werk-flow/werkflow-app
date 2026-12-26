@@ -379,39 +379,112 @@ function movesFirstSwitch(facts: readonly TimeCorrectionFact[], newEnd: number):
   );
 }
 
+/** Whether the clock-out at `index` only closes the day of time that runs on over midnight. */
+function closesDayOnly(facts: readonly TimeCorrectionFact[], index: number): boolean {
+  const [close, open] = [facts[index], facts[index + 1]];
+  return (
+    close !== undefined &&
+    open?.entryType === 'clock_in' &&
+    atOneInstant(close, open) &&
+    dayOf(open) !== dayOf(close)
+  );
+}
+
+/**
+ * Whether the fact at `index` is an end of the whole time: its last end, or the end that it has at
+ * 00:00 because it runs on over midnight. A new time of either ends the time there.
+ */
+function endsWholeTime(facts: readonly TimeCorrectionFact[], index: number): boolean {
+  const fact = facts[index];
+  if (fact?.entryType === 'clock_out') return index === facts.length - 1 || closesDayOnly(facts, index);
+  return (
+    fact?.entryType === 'break_end' &&
+    (joinsBreakAtMidnight(facts, index) ||
+      (index === facts.length - 2 && endsInBreak(facts, facts.length - 1)))
+  );
+}
+
 /**
  * Time that runs into another Berlin day with its end moved: the facts before the new end stay,
  * breaks and gaps among them, the activity that runs then closes there, and all after it goes.
  * A break that the time ended in ends there too, as in `moveBreakWithEnd`. Submission splits the
- * result at midnight again. Null when the edit moves another boundary.
+ * result at midnight again. Null when the edit moves another boundary: the one at `opened`, or
+ * without it the one that the type and the new time point to.
  */
 function endOvernightTime(
   facts: readonly TimeCorrectionFact[],
   patch: TimeCorrectionFact,
+  opened?: number,
 ): TimeCorrectionFact[] | null {
   const [opening] = facts;
   const closing = facts.at(-1);
   const pausedAtEnd = endsInBreak(facts, facts.length - 1);
   const newEnd = Date.parse(patch.timestamp);
-  if (
-    !(patch.entryType === 'clock_out' || (patch.entryType === 'break_end' && endsOnlyBreak(facts, newEnd))) ||
-    closing?.entryType !== 'clock_out' ||
-    !opening ||
-    dayOf(opening) === dayOf(closing) ||
-    movesFirstSwitch(facts, newEnd)
-  )
+  const movesEnd =
+    opened !== undefined
+      ? endsWholeTime(facts, opened)
+      : patch.entryType === 'clock_out'
+        ? !movesFirstSwitch(facts, newEnd)
+        : patch.entryType === 'break_end' && endsOnlyBreak(facts, newEnd);
+  if (!movesEnd || closing?.entryType !== 'clock_out' || !opening || dayOf(opening) === dayOf(closing))
     return null;
   // The source's own close goes too, also when the new end is later.
   const ends = facts.slice(pausedAtEnd ? -2 : -1);
   const kept = facts.slice(0, -ends.length).filter((fact) => Date.parse(fact.timestamp) < newEnd);
   const running = kept.at(-1);
-  if (!running) return null;
+  // A break end closes a break, so a time at which another activity ran is no new time of it.
+  if (!running || (patch.entryType === 'break_end' && running.entryType !== 'break_start')) return null;
   // An end before that break leaves no break to end.
   const closes = running.entryType === 'break_start' ? ends : [closing];
   return [
     ...kept,
     ...closes.map(({ factId, entryType }) => ({ ...running, factId, entryType, timestamp: patch.timestamp })),
   ];
+}
+
+/** The facts with one boundary moved, and with it the break boundary that is the same start or end. */
+const moveBoundary = (facts: readonly TimeCorrectionFact[], index: number, timestamp: string) =>
+  moveBreakWithEnd(
+    facts,
+    moveStartWithBreak(
+      facts,
+      facts.map((fact, at) => (at === index ? { ...fact, timestamp } : fact)),
+    ),
+  );
+
+const STALE_SOURCE = { success: false, error: 'time_correction_stale_source' } as const;
+
+/**
+ * An edit of one boundary of live time. `originalTimestamp` names the opened entry by its recorded
+ * time, since a live fact has no id of its own. A request without it names only the type and the new
+ * time and keeps the reading of `mergeCorrectionProposal`. When an entry of that type already has that
+ * time, the request may mean to leave it as it is, so a reading that changes another one is refused.
+ */
+export function mergeLiveEdit(
+  before: TimeCorrectionSnapshot,
+  proposed: TimeCorrectionSnapshot,
+  originalTimestamp: string | undefined,
+): ActionResult<{ snapshot: TimeCorrectionSnapshot }> {
+  const [patch, ...more] = proposed.facts;
+  if (!patch || !before.facts.length) return { success: true, snapshot: proposed };
+  const recordedAt = (timestamp: string) =>
+    before.facts.findIndex(
+      (fact) => fact.entryType === patch.entryType && Date.parse(fact.timestamp) === Date.parse(timestamp),
+    );
+  const isUnchanged = (facts: readonly TimeCorrectionFact[]) =>
+    facts.length === before.facts.length &&
+    facts.every((fact, index) => atOneInstant(fact, before.facts[index]));
+  if (more.length || originalTimestamp === undefined) {
+    const snapshot = editSource(before, proposed, patch);
+    const isUnclear = !more.length && recordedAt(patch.timestamp) >= 0;
+    return isUnclear && !isUnchanged(snapshot.facts) ? STALE_SOURCE : { success: true, snapshot };
+  }
+  const opened = recordedAt(originalTimestamp);
+  if (opened < 0) return STALE_SOURCE;
+  if (recordedAt(patch.timestamp) === opened) return { success: true, snapshot: before };
+  const facts =
+    endOvernightTime(before.facts, patch, opened) ?? moveBoundary(before.facts, opened, patch.timestamp);
+  return { success: true, snapshot: { schemaVersion: 1, facts } };
 }
 
 // An edit changes times only; the source's activity and job stay.
@@ -453,13 +526,7 @@ function editSource(
   );
   const targetIndex = exactIndex >= 0 ? exactIndex : directionIndex;
   if (targetIndex < 0) return proposed;
-  const moved = before.facts.map((fact, index) =>
-    index === targetIndex ? { ...fact, timestamp: patch.timestamp } : fact,
-  );
-  return {
-    schemaVersion: 1,
-    facts: moveBreakWithEnd(before.facts, moveStartWithBreak(before.facts, moved)),
-  };
+  return { schemaVersion: 1, facts: moveBoundary(before.facts, targetIndex, patch.timestamp) };
 }
 
 /**

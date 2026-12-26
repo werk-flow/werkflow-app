@@ -13,7 +13,7 @@ import { createActivitySelection } from '@/lib/time-tracking/segments';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { TimeSegmentKind } from '@/lib/time-tracking/types';
 import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
-import { mergeApplicationCorrection, mergeCorrectionProposal } from './merge-proposal';
+import { mergeApplicationCorrection, mergeCorrectionProposal, mergeLiveEdit } from './merge-proposal';
 import { splitCorrectionFactsAtMidnight } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 
@@ -652,6 +652,42 @@ describe('A correction of one interval of an approved correction', () => {
           });
         },
       ),
+    );
+  });
+});
+
+describe('An edit that names the opened entry of time over midnight by its recorded time', () => {
+  const recordedAt = (facts: readonly TimeCorrectionFact[]) =>
+    facts.map(({ entryType, timestamp }) => [entryType, timestamp]);
+  const edit = (before: TimeCorrectionSnapshot, opened: TimeCorrectionFact, to: number) => {
+    const patch = correctionFact('patch', opened.entryType, to, contextOf(createActivitySelection('work')));
+    const merged = mergeLiveEdit(before, snapshot([patch]), opened.timestamp);
+    return merged.success ? recordedAt(merged.snapshot.facts) : merged.error;
+  };
+
+  test('changes nothing when it keeps the time, whichever entry it opened', () => {
+    fc.assert(
+      fc.property(nightArbitrary, ({ before }) => {
+        for (const opened of before.facts)
+          expect(edit(before, opened, Date.parse(opened.timestamp))).toEqual(recordedAt(before.facts));
+      }),
+    );
+  });
+
+  test('moves only the opened start, also the one at 00:00', () => {
+    fc.assert(
+      fc.property(nightArbitrary, fc.nat(), ({ before }, draw) => {
+        for (const [index, opened] of before.facts.entries()) {
+          const from = Date.parse(opened.timestamp);
+          const next = before.facts[index + 1];
+          // A break that began on the day before starts at 00:00 with two entries; its start does not move.
+          if (opened.entryType !== 'clock_in' || !next || Date.parse(next.timestamp) === from) continue;
+          const to = from + (1 + (draw % ((Date.parse(next.timestamp) - from) / MINUTE_MS))) * MINUTE_MS;
+          expect(edit(before, opened, to)).toEqual(
+            recordedAt(before.facts.with(index, { ...opened, timestamp: new Date(to).toISOString() })),
+          );
+        }
+      }),
     );
   });
 });

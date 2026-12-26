@@ -693,3 +693,11 @@ Decided for werk-flow/werkflow-planning#721. It gives the office settlement of [
 ## Amendment 2026-12-25: a refused material booking keeps its job
 
 Decided for werk-flow/werkflow-planning#721. It changes one column of [the refusal record](#amendment-2026-12-11-the-refusal-record), and so the sentence above that what is recorded is unchanged. A use or a return names only its material line. The record now also keeps that line's job in `job_id`, so the office reads the job from the record like for every other kind. Older records stay as they are.
+
+## Amendment 2026-12-26: a correction request names the opened live entry by its time
+
+Decided for werk-flow/werkflow-planning#1134. It adds to [a correction request names the source version it was built on](#amendment-2026-12-10-a-correction-request-names-the-source-version-it-was-built-on).
+
+- **The payload.** The payload's `source` may carry `originalTimestamp`: the recorded time of the live entry that an `edit` opened. A live source has no `factId`, and over midnight it holds several entries of one type. A phone takes the time from the entry's `timestamp` in the own-time read, whose shape does not change.
+- **An entry without that time.** When the source holds no entry of the proposed type at `originalTimestamp`, the request answers `conflict` with `version_conflict` and files nothing.
+- **Without the field.** A payload without it files as before, with one exception. When the source already has an entry of that type at the proposed time and the server would change another one, the request does not say which it means. It answers `conflict` with `version_conflict`. A phone that lets a person correct an entry at 00:00 therefore sends the field.
