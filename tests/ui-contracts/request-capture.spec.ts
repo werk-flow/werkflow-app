@@ -183,6 +183,50 @@ test('a caller who comes back after another one is not armed again', async ({ pa
   });
 });
 
+test('the message about a match leaves the page with the caller it speaks of', async ({ page }) => {
+  await openRequest(page);
+  const create = page.getByRole('button', { name: 'Als neuen Kunden anlegen' });
+  const message = page.getByRole('main').getByText('Inzwischen passt ein vorhandener Kunde');
+  await create.click();
+  await answerHeldWrite(page, 'caller_matches_customer');
+  await expect(message).toBeVisible();
+  await refreshRequest(page, 'known-caller');
+  await expect(message).toBeVisible();
+
+  await refreshRequest(page, 'changed-caller');
+  await expect(page.getByRole('main')).toContainText('Bernd Beispiel');
+  await expect(create).toBeVisible();
+  await expect(message).toHaveCount(0);
+  await refreshRequest(page, 'known-caller');
+  await expect(page.getByRole('main')).toContainText('Ines Imhof');
+  await expect(message).toHaveCount(0);
+});
+
+test('a second press for a caller who changed meanwhile creates nothing and shows the new caller', async ({
+  page,
+}) => {
+  await openRequest(page, { read: 'known-caller' });
+  const create = page.getByRole('button', { name: 'Als neuen Kunden anlegen' });
+  await create.click();
+  await page.getByRole('button', { name: 'Trotzdem neu anlegen' }).click();
+  await expectHeldWrite(page, 'promoteCallerToClient');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    createDespiteMatches: true,
+    confirmedCaller: expect.stringContaining('0561 555 0134'),
+  });
+
+  // The refusal reads the request again by itself; no live update is needed.
+  await page.evaluate(() => {
+    window.uiContractRequestRead = 'changed-caller';
+  });
+  await answerHeldWrite(page, 'request_changed');
+  await expect(page.getByRole('main')).toContainText('Bernd Beispiel');
+  await expect(create).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText('Die Kontaktdaten der Anfrage haben sich gerade geändert.'),
+  ).toBeVisible();
+});
+
 test('a region that fails to refresh keeps its last answer and says so', async ({ page }) => {
   await openRequest(page);
   await refreshRequest(page, 'regions-failed');

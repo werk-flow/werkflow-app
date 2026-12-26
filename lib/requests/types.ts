@@ -379,6 +379,16 @@ export function toClientRequest(row: ClientRequestRow): ClientRequest {
   };
 }
 
+/** What tells one caller of a request from another. The page sends it with a confirmation and the server compares it. */
+export function requestCallerKey({
+  callerName,
+  callerPhone,
+  callerEmail,
+  callerAddress,
+}: Pick<ClientRequest, 'callerName' | 'callerPhone' | 'callerEmail' | 'callerAddress'>): string {
+  return JSON.stringify([callerName, callerPhone, callerEmail, callerAddress]);
+}
+
 /** The caller matches come from the customer matcher, so they read as its rows. */
 export const toCallerMatch = toClientMatch;
 
