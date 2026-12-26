@@ -162,6 +162,8 @@ test('the conversion names its customer on every target, while the list loads an
   const customer = dialog.getByRole('combobox', { name: 'Kunde' });
   await expect(customer).toHaveText('Familie Imhof');
   await customer.click();
+  // Opening reads the list after a short pause; both reads must wait before they are answered.
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(2);
   await page.evaluate(() => {
     window.optionContract.requests.forEach((_, index) =>
       window.optionContract.resolve(index, [
