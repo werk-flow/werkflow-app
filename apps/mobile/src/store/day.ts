@@ -42,6 +42,7 @@ export function createDay({
 
   function set(change: Partial<DayState>): void {
     state = { ...state, ...change };
+    if (store.damaged() && session.binding()) state = { ...state, storage: 'unreadable' };
     for (const listener of listeners) listener();
   }
   const refusal = (error: unknown): DayState['storage'] =>
@@ -142,9 +143,11 @@ export function createDay({
     if (now.status !== 'signedIn' || now.check === 'entering') return;
     // The server just answered, so an earlier missing answer no longer counts.
     if (now.check === 'confirmed') set({ loading: true, noAnswer: null });
-    void load(now.check === 'confirmed' ? 'ask' : now.check === 'restored' ? 'keep' : now.check);
+    if (now.check === 'confirmed') void load('ask');
+    else void load(now.check === 'restored' || now.check === 'outdated' ? 'keep' : now.check);
   }
   session.subscribe(follow);
+  store.onDamage(() => set({}));
 
   return {
     subscribe(listener: () => void): () => void {

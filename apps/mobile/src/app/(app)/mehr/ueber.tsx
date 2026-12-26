@@ -1,10 +1,10 @@
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
-import Constants from 'expo-constants';
 import { View } from 'react-native';
 import { Facts } from '@/components/facts';
 import { Screen } from '@/components/ui/screen';
 import { Heading } from '@/components/ui/text';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
+import { RUNNING_APP } from '@/running-app';
 import { APP_VARIANTS, type AppVariant } from '@/variant';
 
 const VARIANT_LABELS: Record<AppVariant, string> = {
@@ -17,7 +17,7 @@ const VARIANT_LABELS: Record<AppVariant, string> = {
 /** Which build this is and which WerkFlow server it talks to. */
 export default function UeberScreen() {
   const rows: [string, string][] = [
-    ['Version', Constants.expoConfig?.version ?? 'unbekannt'],
+    ['Version', RUNNING_APP.version],
     ['Variante', VARIANT_LABELS[EMBEDDED_VARIANT]],
     ['Server', new URL(FIELD_SYNC_OPERATIONS_PATH, APP_VARIANTS[EMBEDDED_VARIANT].backendUrl).href],
   ];

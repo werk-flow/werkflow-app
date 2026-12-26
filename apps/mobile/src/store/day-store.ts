@@ -1,5 +1,6 @@
 import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
+import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
 import type { SessionStore } from '@/session/session-store';
 import { daySchema } from '@/store/day-schema';
 import { inTransaction, type DeviceStore } from '@/store/device-store';
@@ -44,10 +45,18 @@ export function createDayStore(device: DeviceStore) {
       return daySchema.safeParse(JSON.parse(rowSchema.parse(row).snapshot)).data ?? null;
     });
 
-  /** Deletes every stored day. */
-  const wipe = (): Promise<void> => device.wipe((database) => database.exec('DELETE FROM day_snapshots'));
+  /** Deletes what the phone keeps only to show it: every stored day, and each clock no unsent time stands on. */
+  const wipe = (): Promise<void> =>
+    device.wipe((database) =>
+      inTransaction(database, async () => {
+        await database.exec('DELETE FROM day_snapshots');
+        await database.exec(
+          'DELETE FROM time_clocks WHERE (user_id, organization_id) NOT IN (SELECT user_id, organization_id FROM time_events)',
+        );
+      }),
+    );
 
-  return { save, read, wipe, startNew: device.replace };
+  return { save, read, wipe, startNew: device.replace, damaged: device.damaged, onDamage: device.onDamage };
 }
 
 export type DayStore = ReturnType<typeof createDayStore>;
@@ -56,7 +65,7 @@ export type DayStore = ReturnType<typeof createDayStore>;
 export const clearingDay = (session: SessionStore, day: DayStore): SessionStore => ({
   ...session,
   clear: async () => {
-    const deletions = await Promise.allSettled([session.clear(), day.wipe()]);
+    const deletions = await Promise.allSettled([session.clear(), inTime(day.wipe(), STORE_WAIT_MS)]);
     for (const deletion of deletions) if (deletion.status === 'rejected') throw deletion.reason;
   },
 });

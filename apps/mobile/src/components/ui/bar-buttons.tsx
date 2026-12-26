@@ -40,19 +40,26 @@ export function BarEntry({ label, symbol, selected, ...press }: BarButtonProps &
   );
 }
 
-/** The raised round clock in the middle of the bar. */
-export function ClockButton({ label, selected, ...press }: BarButtonProps) {
+/** The raised round clock in the middle of the bar. Its symbol says what the clock does now. */
+export function ClockButton({
+  label,
+  symbol,
+  onPress,
+}: {
+  label: string;
+  symbol: SymbolName;
+  onPress: () => void;
+}) {
   return (
     <View className="rounded-full bg-sidebar" style={styles.ring}>
       <Pressable
-        {...press}
-        accessibilityRole={ROLE}
+        accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityState={{ selected }}
+        onPress={onPress}
         className="rounded-full bg-sidebar-primary active:translate-y-0.5"
         style={styles.clock}
       >
-        <Icon symbol="timer" size={24} role="sidebar" />
+        <Icon symbol={symbol} size={24} role="sidebar" />
       </Pressable>
     </View>
   );

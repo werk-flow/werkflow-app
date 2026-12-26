@@ -29,7 +29,7 @@ export function useOrganizationChoice({
     const result = await choose(organizationId);
     running.current = false;
     setBusy(false);
-    if (result === 'replaced') return;
+    if (result === 'replaced' || result === 'stayed') return;
     // Kept also while another tab is in front: the reason stands here when the person returns.
     if (result !== 'chosen') setFailure(CHOICE_FAILURES[result]);
     if (!isOpen()) return;

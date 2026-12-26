@@ -4,7 +4,7 @@ import { createFieldSyncClient } from '../src/api/field-sync-client';
 import { createOutbox } from '../src/outbox/outbox';
 import { createOutboxStore } from '../src/outbox/outbox-store';
 import { createAuth } from '../src/session/auth';
-import { memoryVault } from '../src/session/fixtures';
+import { memoryVault, THIS_APP } from '../src/session/fixtures';
 import { createSession } from '../src/session/session';
 import { createSessionStore } from '../src/session/session-store';
 import { clearingDay, createDayStore } from '../src/store/day-store';
@@ -49,7 +49,7 @@ const session = createSession({
   store: clearingDay(createSessionStore(memoryVault().vault), createDayStore(device)),
   auth: createAuth({ url: supabaseUrl, publishableKey }, overNetwork),
 });
-const client = createFieldSyncClient({ session, backendUrl, send: overNetwork });
+const client = createFieldSyncClient({ session, app: THIS_APP, backendUrl, send: overNetwork });
 const outbox = createOutbox({ session, client, store, createId: () => crypto.randomUUID() });
 
 async function run(command: z.infer<typeof commandSchema>): Promise<unknown> {

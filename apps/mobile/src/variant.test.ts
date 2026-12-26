@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { AndroidConfig } from 'expo/config-plugins';
+import { AndroidConfig, IOSConfig } from 'expo/config-plugins';
 import appConfig, { allowCleartextForTest } from '../app.config';
+import { appVersionSchema } from './app-version';
 import { APP_VARIANTS, appVariantNamed, supabaseOf, type AppVariant } from './variant';
 
 describe('app variants', () => {
@@ -19,6 +20,18 @@ describe('app variants', () => {
     expect(development.backendUrl).toBe(staging.backendUrl);
     expect(staging.backendUrl).not.toBe(production.backendUrl);
     expect(new Set(Object.values(APP_VARIANTS).map((variant) => variant.applicationId)).size).toBe(4);
+  });
+
+  test('the version is one the server can compare, and both phones carry the same build number', () => {
+    for (const number of [undefined, '42']) {
+      const config = configWithBuildNumber(number);
+      const { version, android, ios } = appVersionSchema.parse(config);
+      expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(android.versionCode).toBeGreaterThan(0);
+      expect(ios.buildNumber).toBe(String(android.versionCode));
+      expect(android.versionCode).toBe(AndroidConfig.Version.getVersionCode(config));
+      expect(ios.buildNumber).toBe(IOSConfig.Version.getBuildNumber(config));
+    }
   });
 
   test('only the test app talks to the stand-in, and only it may talk without TLS', () => {

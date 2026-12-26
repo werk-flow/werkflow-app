@@ -15,11 +15,15 @@ tags:
 - assertVisible:
     text: Heute
     selected: true
-- tapOn: Zeiterfassung öffnen
+# The clock opens over the screen and leads back to it.
+- tapOn: Zeiterfassung starten
 - assertVisible:
-    id: screen-zeit
+    id: screen-uhr
+- tapOn: Schließen
+- assertNotVisible:
+    id: screen-uhr
 - assertVisible:
-    text: Zeiterfassung öffnen
+    text: Heute
     selected: true
 - tapOn: Mehr
 - assertVisible:
@@ -67,6 +71,12 @@ tags:
       - back
       - assertVisible:
           id: screen-mehr
+      - tapOn: Zeiterfassung starten
+      - assertVisible:
+          id: screen-uhr
+      - back
+      - assertVisible:
+          id: screen-mehr
       - back
       - assertVisible:
           id: screen-heute
@@ -80,3 +90,10 @@ tags:
       - tapOn: Zurück
       - assertVisible:
           id: screen-mehr
+      # An unknown link takes the person out of Mehr and back to Heute.
+      - openLink: ${APP_ID}://unbekannt
+      - assertVisible:
+          id: screen-heute
+      - assertVisible:
+          text: Heute
+          selected: true

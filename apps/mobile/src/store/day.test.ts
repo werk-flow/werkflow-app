@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
+import { createOutboxStore } from '../outbox/outbox-store';
 import { createFieldSyncClient } from '../api/field-sync-client';
 import {
   ANNA,
@@ -12,6 +13,7 @@ import {
   scriptedAuth,
   settled,
   tokensOf,
+  THIS_APP,
 } from '../session/fixtures';
 import { createSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
@@ -111,7 +113,8 @@ function app(phone = { database: memoryDatabase(), vault: memoryVault().vault })
       tokens: tokensOf(email.startsWith('ben') ? BEN : ANNA, 'token'),
     }),
   });
-  const store = createDayStore(createDeviceStore(phone.database.parts));
+  const device = createDeviceStore(phone.database.parts);
+  const store = createDayStore(device);
   const session = createSession({ store: clearingDay(createSessionStore(phone.vault), store), auth });
   const request: Request = async (binding, _, schema) => {
     server.asked += 1;
@@ -138,7 +141,7 @@ function app(phone = { database: memoryDatabase(), vault: memoryVault().vault })
     session.choose(binding, meOf(binding.userId, OTHER_ORGANIZATION));
     await settled();
   };
-  return { phone, server, store, session, day, checked, choose, signIn };
+  return { phone, server, store, device, session, day, checked, choose, signIn };
 }
 const file = ({ phone }: ReturnType<typeof app>) => phone.database.phone;
 
@@ -289,6 +292,42 @@ describe('the day on „Heute“', () => {
     }
   });
 
+  test('a stalled day wipe reports failure and a retry can finish the sign-out', async () => {
+    const running = app();
+    await running.signIn('anna');
+    const { wipe } = running.store;
+    running.store.wipe = () => new Promise<never>(() => undefined);
+    running.session.signOutHere();
+    await settled();
+    jest.advanceTimersByTime(3000);
+    await settled();
+    expect(running.session.state()).toMatchObject({ status: 'signedOut', wipeFailed: true });
+    running.store.wipe = wipe;
+    await running.session.wipe();
+    expect(running.session.state()).toMatchObject({ wipeFailed: false });
+    expect(rows(file(running))).toEqual([]);
+  });
+
+  test('damage confined to time_events offers a fresh store on Heute even after a successful day load', async () => {
+    const running = app();
+    await running.signIn('anna');
+    const disk = file(running);
+    const original = disk.file;
+    disk.meddle = (sql) => {
+      if (disk.file === original && /time_events|quick_check/.test(sql)) throw new Error(DAMAGES[0]);
+    };
+    const outbox = createOutboxStore(running.device);
+    expect(await failureOf(outbox.count(anna))).toMatchObject({ reason: 'unreadable' });
+    expect(running.day.state().storage).toBe('unreadable');
+    await running.day.reload();
+    expect(running.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'unreadable' });
+    expect(disk.file).toBe(original);
+    await running.day.startNewStore();
+    expect(disk.file).not.toBe(original);
+    expect(running.day.state().storage).toBe('ok');
+    expect(await outbox.holdsAny()).toBe(false);
+  });
+
   test('a wipe that fails shows as a failed sign-out, and the return to the app repeats it', async () => {
     const running = app();
     await running.signIn('anna');
@@ -343,19 +382,6 @@ describe('the day on „Heute“', () => {
     await running.checked('offline');
     expect(running.day.state()).toMatchObject({ storage: 'ok' });
     expect(rows(file(running))).toEqual([]);
-  });
-
-  test('a damaged store is gone after a sign-out, file and key', async () => {
-    for (const damage of DAMAGES.slice(0, 2)) {
-      const running = app();
-      await running.signIn('anna');
-      const phone = file(running);
-      if (phone.file) phone.file.damage = damage;
-      running.session.signOutHere();
-      await settled();
-      expect(running.session.state()).toMatchObject({ status: 'signedOut', wipeFailed: false });
-      expect([phone.key, phone.file]).toEqual([null, null]);
-    }
   });
 
   test('a change of organization leaves nothing of the old one, neither on the screen nor in the file', async () => {
@@ -455,7 +481,12 @@ test('a start asks the server once who the person is and once for their day', as
     );
     const store = createDayStore(createDeviceStore(database.parts));
     const session = createSession({ store: clearingDay(createSessionStore(vault), store), auth });
-    const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
+    const client = createFieldSyncClient({
+      session,
+      app: THIS_APP,
+      backendUrl: 'https://server.example.test',
+      send,
+    });
     const day = createDay({ session, request: client.request, store });
     return { asked, session, client, day };
   };

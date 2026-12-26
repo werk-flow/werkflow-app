@@ -1,4 +1,13 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
+import {
+  LOST_ACCESS,
+  RETURN_TO_ORGANIZATION,
+  RETURN_TO_SETTLE,
+  TAP_NOT_SAVED,
+  TIME_STOPPED,
+} from '@/clock-messages';
+import type { ClockState } from '@/clock/clock';
+import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
 import type { EndReason, SignInFailure } from '@/session/session';
 
@@ -55,6 +64,168 @@ export function dayCount(visits: number): string {
   return visits === 1 ? '1 Einsatz' : `${visits} Einsätze`;
 }
 /** New words (werk-flow/werkflow-planning#700): the web has no store that a person starts anew. */
-export const STORE_UNREADABLE =
-  'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden. Mit „Löschen und neu anfangen“ löschst du es endgültig.';
+const NOT_READABLE = 'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.';
+/** New words, for the notice and for the question before a sign-out (werk-flow/werkflow-planning#700). */
+const TIME_MAY_BE_LOST = 'Zeiten, die noch nicht übertragen sind, können verloren gehen.';
+export const STORE_UNREADABLE = `${NOT_READABLE} ${TIME_MAY_BE_LOST}`;
 export const START_NEW_STORE = 'Löschen und neu anfangen';
+
+// Unsent time. „Noch nicht übertragen“, „Abbrechen“, „Jetzt senden“, the advice after a send that left something and
+// the sentence before the next sign-in are the web's (components/shared/unsent-work-prompt.tsx,
+// components/auth/unsent-work-landing-notice.tsx), „Endgültig löschen“ is from components/clock-unsent-events.tsx and
+// „Erneut versuchen“ from app/offline/retry-button.tsx. The rest is new (werk-flow/werkflow-planning#700), also the
+// „Trotzdem …“ buttons: on the phone, unsent time stays with its person instead of being discarded.
+export const CANCEL = 'Abbrechen';
+export const DELETE_FOR_GOOD = 'Endgültig löschen';
+const UNSENT_TIME_WAITS =
+  'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Melde dich an, damit sie gesendet werden.';
+
+export type LeavingWay = 'signOut' | 'handOver' | 'changeOrganization';
+export const LEAVE_ANYWAY: Record<LeavingWay, string> = {
+  signOut: 'Trotzdem abmelden',
+  handOver: 'Trotzdem übergeben',
+  changeOrganization: 'Trotzdem wechseln',
+};
+const SENT_LATER: Record<LeavingWay, string> = {
+  signOut: 'wenn du dich hier wieder anmeldest',
+  handOver: 'wenn du dich hier wieder anmeldest',
+  changeOrganization: 'wenn du wieder in dieser Organisation arbeitest',
+};
+
+/** A question before somebody leaves. `propose` is the step that settles it, or null where none can help. */
+export type LeavingWords = { title: string; message: string; propose: string | null };
+
+/** New words but the button and the failure: the web ends the clock with the session, the phone asks. */
+export function runningWords({ canEnd, failed }: RunningQuestion): LeavingWords {
+  return {
+    title: 'Deine Zeiterfassung läuft noch',
+    message:
+      failed && canEnd
+        ? 'Die Erfassung konnte nicht beendet werden. Bitte versuche es erneut.'
+        : 'Sie läuft nach der Abmeldung weiter, bis du sie beendest.',
+    propose: canEnd ? 'Erfassung beenden' : null,
+  };
+}
+
+const LOST_WHEN: Record<LeavingWay, string> = {
+  signOut: 'wenn du dich jetzt abmeldest',
+  handOver: 'wenn du das Gerät jetzt übergibst',
+  changeOrganization: 'wenn du jetzt die Organisation wechselst',
+};
+const SET_CLOCK_FIRST = 'Um sie zu speichern, stelle zuerst die Uhr deines Geräts auf automatisch.';
+/** New words: the phone's store did not take the last tap, so it is lost once its person leaves. */
+export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): LeavingWords {
+  const lost = `Eine Zeit ist noch nicht auf diesem Gerät gespeichert. Sie geht verloren, ${LOST_WHEN[way]}.`;
+  return {
+    title: 'Noch nicht gespeichert',
+    message: canSave ? lost : `${lost} ${SET_CLOCK_FIRST}`,
+    propose: canSave ? 'Erneut versuchen' : null,
+  };
+}
+
+const NOT_AT_OFFICE = 'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben.';
+
+const CHANGE_AFTER_UPDATE =
+  'Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation und öffne die Uhr.';
+const SETTLE_AFTER_UPDATE =
+  'Aktualisiere zuerst die App. Öffne dann die Uhr und kläre die nicht erfassten Zeiten. Wechsle danach zur anderen Organisation und öffne auch dort die Uhr.';
+
+/** The question before somebody leaves unsent time behind. */
+export function leavingWords(
+  way: LeavingWay,
+  { counts, stopped, outdated, tried }: LeavingQuestion,
+  multipleOrganizations = false,
+): LeavingWords {
+  const unknown = 'Vielleicht nicht alles übertragen';
+  if (counts === 'unreadable')
+    return { title: unknown, message: `${NOT_READABLE} ${TIME_MAY_BE_LOST}`, propose: null };
+  if (!counts)
+    return {
+      title: unknown,
+      message: 'Wir konnten nicht prüfen, ob auf diesem Gerät noch etwas nicht übertragen ist.',
+      propose: 'Erneut versuchen',
+    };
+  const title = 'Noch nicht übertragen';
+  if (counts.lostAccess) {
+    const { here, elsewhere } = counts;
+    if (!here && !elsewhere) return { title, message: LOST_ACCESS, propose: null };
+    const rest = leavingWords(
+      way,
+      { counts: { here, elsewhere }, stopped, outdated, tried },
+      multipleOrganizations,
+    );
+    return { ...rest, message: `${rest.message} ${LOST_ACCESS}` };
+  }
+  const returnHere = multipleOrganizations && way !== 'changeOrganization';
+  const whenSent = returnHere ? RETURN_TO_ORGANIZATION : SENT_LATER[way];
+  const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${whenSent}.`;
+  // An app that is too old changes no organization, so the update comes first. Neither sentence promises a send:
+  // the server may have refused what waits elsewhere, and only the clock there says so.
+  const change = outdated ? CHANGE_AFTER_UPDATE : 'Wechsle dorthin und öffne die Uhr.';
+  if (counts.here === 0)
+    return {
+      title,
+      message: `Auf diesem Gerät warten noch Zeiten für eine andere Organisation. ${change}`,
+      propose: null,
+    };
+  // Those stay behind also when everything of this organization goes out.
+  const others = counts.elsewhere > 0 ? ' Auch für eine andere Organisation warten noch Zeiten.' : '';
+  if (stopped && returnHere) {
+    const update = outdated ? ' Aktualisiere zuerst die App.' : '';
+    const next = others && `${others} Wechsle dorthin und öffne die Uhr.`;
+    return { title, message: `${TIME_STOPPED}${update} ${RETURN_TO_SETTLE}${next}`, propose: null };
+  }
+  if (outdated && stopped)
+    return {
+      title,
+      // The update alone sends nothing of what is stopped.
+      message: others ? `${TIME_STOPPED}${others} ${SETTLE_AFTER_UPDATE}` : TIME_STOPPED,
+      propose: null,
+    };
+  if (outdated)
+    return {
+      title,
+      message: others ? `${waiting}${others} ${change}` : `${waiting} Aktualisiere vorher die App.`,
+      propose: null,
+    };
+  const elsewhere = others && `${others} ${change}`;
+  if (stopped)
+    return {
+      title,
+      message: `${TIME_STOPPED} Öffne die Uhr, um sie zu klären.${elsewhere}`,
+      propose: null,
+    };
+  return {
+    title,
+    message: tried
+      ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${whenSent}.${elsewhere}`
+      : `${waiting}${elsewhere}`,
+    propose: 'Jetzt senden',
+  };
+}
+
+// The screen of an app the server no longer answers. New words (werk-flow/werkflow-planning#701): the web updates itself.
+export const UPDATE_TITLE = 'Bitte aktualisiere die App';
+export const UPDATE_REASON =
+  'Diese Version von WerkFlow wird nicht mehr unterstützt. Nach dem Update arbeitest du hier weiter. Was auf diesem Gerät gespeichert ist, bleibt erhalten.';
+export const UPDATE_APP = 'App aktualisieren';
+/** Where the store has no page of the app to open. */
+export const UPDATE_HELP = 'Frag in deinem Büro, wie du die neue Version bekommst.';
+/** Of anybody, or of the person's other organization, so it names nobody. */
+export const TIME_KEPT =
+  'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.';
+/** Before the next sign-in, which sends nothing from an app that is too old. */
+export const unsentTimeNotice = (outdated: boolean): string => (outdated ? TIME_KEPT : UNSENT_TIME_WAITS);
+/** Beside a tap that waits to be saved. `WRONG_CLOCK` would promise that the clock then takes taps again. */
+export const tapNotSaved = (wrongClock: ClockState['wrongClock']): string =>
+  wrongClock === 'refused'
+    ? 'Deine Zeit ist noch nicht gespeichert. Stelle die Uhr deines Geräts auf automatisch. Tippe dann auf „Erneut versuchen“. Die ursprüngliche Uhrzeit bleibt erhalten.'
+    : TAP_NOT_SAVED;
+export const RECORD_ON_WEB = 'Bis dahin kannst du deine Zeiten im Browser erfassen.';
+
+/** New words: what „Löschen und neu anfangen“ also costs. */
+export const NEW_STORE_QUESTION = {
+  title: 'Gespeichertes löschen?',
+  message:
+    'Noch nicht übertragene Zeiten gehen verloren, auch die anderer Personen. Wie viele es sind, kann das Gerät nicht mehr lesen.',
+};
