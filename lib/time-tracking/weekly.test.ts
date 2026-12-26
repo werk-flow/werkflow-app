@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 
+import * as liveView from '@/hooks/use-live-view';
+import { useMemberStatus } from '@/hooks/use-member-status';
+import * as background from '@/lib/data/background-read-client';
 import {
   LIVE_DAY_END,
   LIVE_DAY_START,
@@ -13,6 +16,8 @@ import { applyApprovedTimeCorrections, correctedEntriesInWindow } from '@/lib/ti
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { applyTransitionEcho } from '@werkflow/domain/clock-echo';
 import { liveMinutes } from '@werkflow/domain/live-minutes';
+import { projectedTransitionEntries } from './canonical-entries';
+import { isInEntryWindow } from './work-sessions';
 import { computeZeiterfassungLiveTotals } from './live-totals';
 import { memberLiveDay, memberStatusOf } from './member-day';
 import { createActivitySelection, type TimeSegmentFact } from './segments';
@@ -81,6 +86,7 @@ function segment(
   kind: 'work' | 'standby' | 'break',
   startedAt: string,
   endedAt: string | null,
+  jobId: string | null = null,
 ): TimeSegmentFact {
   return {
     id,
@@ -89,9 +95,115 @@ function segment(
     employeeRecordId: 'record',
     startedAt,
     endedAt,
-    ...createActivitySelection(kind),
+    ...createActivitySelection(kind, jobId),
   };
 }
+
+describe('the shift start on a member’s detail page', () => {
+  const manual: BreakPolicy = { ...STANDBY_POLICY, breakMode: 'manual' };
+  const now = new Date('2026-09-07T12:00:00.000Z'); // 14:00 Berlin
+  const yesterday = new Date('2026-09-05T22:00:00.000Z');
+  const evening = '2026-09-06T20:00:00.000Z';
+  const morning = '2026-09-07T06:00:00.000Z';
+  const noon = '2026-09-07T10:00:00.000Z';
+  const afterGap = '2026-09-07T10:15:00.000Z';
+  const resumed = '2026-09-07T10:30:00.000Z';
+  const afternoon = '2026-09-07T11:00:00.000Z';
+  const first = segment('first', 'work', morning, noon, 'A');
+  const second = segment('second', 'work', noon, null, 'B');
+  const pause = segment('pause', 'break', noon, null);
+  const back = segment('back', 'work', resumed, null, 'A');
+  const thenBreak = [
+    { ...second, endedAt: afternoon },
+    { ...pause, startedAt: afternoon },
+  ];
+  const overnight = [{ ...first, startedAt: evening }, second];
+  const entriesOf = (segments: readonly TimeSegmentFact[]) =>
+    projectedTransitionEntries(
+      segments.map((fact) => ({
+        segment: fact,
+        row: { created_at: fact.startedAt, updated_at: fact.startedAt },
+      })),
+      new Map([['record', 'user']]),
+      { from: yesterday, to: MONDAY_END, now },
+    );
+
+  test.each([
+    ['switch', [first, second], morning, noon, 360],
+    ['break', [first, pause], morning, noon, 240],
+    ['return from break', [first, { ...pause, endedAt: resumed }, back], morning, resumed, 330],
+    ['switch then break', [first, ...thenBreak], morning, afternoon, 300],
+    ['gap', [first, { ...second, startedAt: afterGap }], afterGap, afterGap, 345],
+    ['overnight switch', overnight, evening, noon, 840],
+    ['clock-out', [first], null, null, 240],
+  ] as const)(
+    '%s preserves the shift start until a gap and counts only today’s work',
+    (_, segments, start, running, minutes) => {
+      setSystemTime(now);
+      const entries = entriesOf(segments);
+      const today = entries.filter((entry) =>
+        isInEntryWindow(entry, { fromMs: MONDAY.getTime(), toMs: MONDAY_END.getTime() }),
+      );
+      const status = memberStatusOf(today, manual, LIVE_DAY_DATE, entries);
+      expect(status).toMatchObject({ clockInTime: start, statusStartedAt: running });
+      expect(memberLiveDay(status, undefined, now.getTime()).breakdown.workMinutes).toBe(minutes);
+    },
+  );
+
+  test('reads one person once from yesterday and keeps yesterday out of today’s minutes', async () => {
+    setSystemTime(now);
+    const entries = entriesOf(overnight);
+    for (const entry of entries) {
+      if (entry.entryType === 'clock_in' && entry.timestamp === noon) entry.status = 'pending';
+    }
+    const read = spyOn(background, 'readInBackground').mockResolvedValue({ success: true, entries });
+    const view = spyOn(liveView, 'useLiveView').mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isRefreshing: false,
+      isStale: false,
+      error: null,
+      refresh: async () => {},
+      replace: async () => {},
+      invalidate: () => {},
+      setData: () => {},
+    });
+    try {
+      const options = { organizationId: 'org', memberIds: ['user'], breakPolicy: manual };
+      const request = { signal: new AbortController().signal, invalidatedAt: 0, onlyEvents: false };
+      const window = { organizationId: 'org', to: MONDAY_END.toISOString() };
+      useMemberStatus(options);
+      const result = await view.mock.calls[0]?.[0].read(request);
+      expect(read.mock.calls).toEqual([
+        ['time-entries', { ...window, userId: 'user', from: yesterday.toISOString() }, request.signal],
+      ]);
+      expect(result).toMatchObject({
+        ok: true,
+        data: {
+          user: {
+            clockInTime: evening,
+            statusStartedAt: noon,
+            todayMinutes: 720,
+            status: 'working',
+            isPending: true,
+          },
+        },
+      });
+
+      // Even a list of one still reads just today.
+      useMemberStatus({ ...options, enabled: true });
+      await view.mock.calls[1]?.[0].read(request);
+      expect(read.mock.calls[1]).toEqual([
+        'time-entries',
+        { ...window, from: MONDAY.toISOString() },
+        request.signal,
+      ]);
+    } finally {
+      view.mockRestore();
+      read.mockRestore();
+    }
+  });
+});
 
 describe('standby in the day and the week', () => {
   // 07:00–14:00 work, then 14:00–17:00 standby: ten hours of working time.

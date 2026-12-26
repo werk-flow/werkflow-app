@@ -2,8 +2,10 @@
 
 import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
+import { correctionsReadFrom } from '@/lib/time-corrections/projection';
 import { isCorrectionEventFor } from '@/lib/time-tracking/clock-state-events';
 import { memberStatusOf, type MemberStatus } from '@/lib/time-tracking/member-day';
+import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 import { readInBackground, type BackgroundReadFailure } from '@/lib/data/background-read-client';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { breakPolicyKey, type BreakPolicy } from '@/lib/time-tracking/settings';
@@ -33,7 +35,7 @@ export function useMemberStatus({
   organizationId,
   memberIds,
   breakPolicy,
-  enabled = true,
+  enabled,
 }: UseMemberStatusOptions): {
   statusMap: MemberStatusMap;
   isLoading: boolean;
@@ -43,6 +45,8 @@ export function useMemberStatus({
   /** A person's retry: replaces a read in flight, so a stuck read never holds it up. */
   refetch: () => Promise<void>;
 } {
+  // The list passes its enabled flag even when it contains just one member.
+  const userId = enabled === undefined && memberIds.length === 1 ? memberIds[0] : undefined;
   const view = useLiveView<MemberStatusMap>({
     // An approved correction changes the day: its approval updates the request.
     // The filter below reads only for the shown members' requests.
@@ -60,18 +64,18 @@ export function useMemberStatus({
       }
 
       try {
-        // Today's Berlin day, wherever the browser's clock is set.
         const now = new Date();
+        const start = getLocalDayStart(now);
+        const end = getLocalDayEnd(now);
+        const today = { fromMs: start.getTime(), toMs: end.getTime() };
+        const from = start.toISOString();
 
-        // Fetch all entries for today
-        // A route handler keeps this live client read independent from the
-        // current React Server Component tree. A server-action read can
-        // complete after a link click and restore the page it started from.
+        // Only the detail needs the previous evening for an overnight shift.
         const result = await fetchTimeEntries(
           {
             organizationId,
-            from: getLocalDayStart(now).toISOString(),
-            to: getLocalDayEnd(now).toISOString(),
+            ...(userId ? { userId, from: correctionsReadFrom(from) } : { from }),
+            to: end.toISOString(),
           },
           signal,
         );
@@ -80,13 +84,16 @@ export function useMemberStatus({
           return { ok: false, error: result.error };
         }
 
-        // Group entries by user and calculate status
         const newStatusMap: MemberStatusMap = {};
+        const localDate = formatBerlinLocalDate(now);
 
         for (const memberId of memberIds) {
           const memberEntries = result.entries.filter((e) => e.userId === memberId);
 
-          newStatusMap[memberId] = memberStatusOf(memberEntries, breakPolicy, formatBerlinLocalDate(now));
+          const dayEntries = userId
+            ? memberEntries.filter((entry) => isInEntryWindow(entry, today))
+            : memberEntries;
+          newStatusMap[memberId] = memberStatusOf(dayEntries, breakPolicy, localDate, memberEntries);
         }
 
         return { ok: true, data: newStatusMap };
@@ -95,10 +102,10 @@ export function useMemberStatus({
         return { ok: false, error: 'Failed to fetch status' };
       }
     },
-    enabled,
+    enabled: enabled ?? true,
     // Membership or break-policy changes must discard the old map and read
     // fresh. The read then uses the current inputs through its closure.
-    resetKey: `${organizationId}:${[...memberIds].sort().join(',')}:${breakPolicyKey(breakPolicy)}`,
+    resetKey: `${organizationId}:${userId ? 'detail' : 'list'}:${[...memberIds].sort().join(',')}:${breakPolicyKey(breakPolicy)}`,
   });
 
   return {
