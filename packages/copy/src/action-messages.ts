@@ -19,6 +19,12 @@ export const SHARED_FAILURE_MESSAGES: Readonly<Record<SharedFailureCode, string>
   unexpected_error: 'Ein unerwarteter Fehler ist aufgetreten.',
 };
 
+/**
+ * The connection dropped, so nobody knows whether the server wrote or checked anything. Only where the
+ * same press is safe to repeat: a check, or a write that repeats its attempt key.
+ */
+export const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
+
 function isSharedFailureCode(code: string): code is SharedFailureCode {
   return Object.hasOwn(SHARED_FAILURE_MESSAGES, code);
 }

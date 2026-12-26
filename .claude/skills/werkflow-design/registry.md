@@ -35,7 +35,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Sheet, menu, popover | `Sheet`, `DropdownMenu`, `ContextMenu`, `Popover`. Use `SheetContent size="panel"` for a right panel that fills the phone without a side border. A `DropdownMenu` item that opens a dialog needs no focus handling: the menu leaves focus in the dialog, which returns it to the trigger on close |
 | Row menu that survives an optimistic replace or a Realtime remount | `RowActionsMenu` |
 | Table | `Table`, `SortableTableHead`, `TableRow interactive` (`"select"`: click selects, double click opens); an interactive row's menu or toggle sits in `TableActionsCell`; a number column passes `numeric` to `TableHead` and `TableCell` (tabular figures, a dash when empty; lint refuses `text-right`) |
-| Card row on phones, row in a divided card | `ListRow` (`variant="plain"` inside `divide-y`, `variant="panel"` for a surface without a border); its menu or checkbox sits in `ListRowActions` |
+| Card row on phones, row in a divided card | `ListRow` (`variant="plain"` inside `divide-y`, `variant="panel"` without a border); its menu or checkbox sits in `ListRowActions` |
 | Form per person in a list | `Table` with a `ListRow` card on phones; the controls join the form through the `form` attribute (`components/zeiterfassung/time-account-person-table.tsx`) |
 | List skeleton | `SkeletonTable`, `SkeletonRows`, `SkeletonList` fed by the list's columns; `hiddenHeader` for a column without a title |
 | Page skeleton | `Skeleton` in `components/loading-states/` |
@@ -54,7 +54,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Date, month, time, date with time | `DatePicker`, `MonthPicker`, `TimeInput`, `DateTimeField` |
 | Hours, quantity, other number | `DurationHoursInput`, `QuantityStepper`, `Input inputMode="decimal"` with `lib/ui/decimal` |
 | Phone, IBAN, PLZ, euro amount | `Input kind` (`PHONE_KIND`, `IBAN_KIND`, `POSTAL_CODE_KIND` from `lib/ui/forgiving-input.ts`, `AMOUNT_KIND` from `lib/ui/amount-input.ts`): the keyboard, the normalized value and its problem in `Field` when left; lint refuses `type="tel"` |
-| Yes or no, long text, password, one-time code | `Checkbox`, `Textarea`, `PasswordInput`, `InputOTP`; a `maxLength` of 20 or more shows the characters left in `Field` |
+| Yes or no, checklist step, long text, password, one-time code | `Checkbox`, `ChecklistRow`, `Textarea`, `PasswordInput`, `InputOTP`; a `maxLength` of 20 or more shows the characters left in `Field` |
 | Photo tiles, full screen | `PhotoGrid`, `PhotoViewer`; inside another viewer `ZoomableImage` (pinch, double tap, swipe down closes) |
 | File choice in a form | `FileInput` inside `Field`, its button naming what to choose („Bild auswählen“); it shows the chosen file in German. A picker behind its own button stays a raw `<input type="file">` with `className="hidden"` or `"sr-only"`; lint refuses a visible one |
 | Hide parts of an image before it leaves the device | `ScreenshotRedactor` (`components/problem-reports/`): drawn boxes burn into the pixels (`burnRedactions`) |
@@ -87,7 +87,7 @@ Use them instead of re-implementing: focus return to opener or neighbour (re-ren
 Use the pattern for the page and its loading view. Pass the same labels, columns and available actions to both. The parts set `data-pattern` on their roots and `data-pattern-region` on the regions you use. Keep the marks and the layout inside the parts.
 
 - `PageHeader` aligns the title and the scrolling `PageBody` on desktop. Both sit in one `PageShell`. Give the header its subtitle and route navigation. It owns inset, divider and spacing. Phone header actions can wrap. `ListPage` owns its separate bottom action.
-- `ListPage` and `ListPageContent` in `components/shared/list-page` draw `list-page`. Give the frame a German title and at most one `primary`. Its create dialog uses `usePageAction`. While loading, pass `kind: 'loading'` with the same label. Put the count in the `summary`, `null` while it loads. `ListPageRows` holds the phone links and placeholders. Show `pagination` only for multiple pages or a stale page. Desktop puts `primary` in `header`, then `figures`, `tabs` beside the search and refresh `tools`, `filters`, `results` and `pagination`. Wide screens can add `detail`. On phones `tools` precede `tabs` and `primary` follows the body.
+- `ListPage` and `ListPageContent` in `components/shared/list-page` draw `list-page`. Give the frame a German title and at most one `primary`. Its create dialog uses `usePageAction`. While loading, pass `kind: 'loading'` with its label. Put the count in `summary`, `null` while it loads. `ListPageRows` holds the phone links and placeholders. Show `pagination` only for multiple pages; past the end, `pagePastTheEnd` replaces it. Desktop puts `primary` in `header`, then `figures`, `tabs` beside the search and refresh `tools`, `filters`, `results` and `pagination`. Wide screens can add `detail`. On phones `tools` precede `tabs` and `primary` follows the body.
 - `primary` with `kind: 'link'` opens a creation page.
 - `eyebrow` names the area above the title.
 - `refresh` serves lists without `search`.

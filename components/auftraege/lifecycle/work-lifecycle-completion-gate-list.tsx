@@ -18,7 +18,7 @@ function counted(count: number, one: string, many: (count: number) => string): s
   return count === 1 ? one : many(count);
 }
 
-const INSTRUCTIONS_SECTION = '„Arbeitsanweisungen & Notizen“';
+const INSTRUCTIONS_SECTION = '„Arbeitsschritte“';
 
 /** What each gate says and how to clear it, except the running clock, which depends on whose time runs. */
 const GATE_COPY: Record<
@@ -28,16 +28,16 @@ const GATE_COPY: Record<
   incompleteRequiredInstructions: (count) => ({
     sentence: counted(
       count,
-      'Ein Pflichtpunkt der Arbeitsanweisungen ist offen.',
-      (n) => `${n} Pflichtpunkte der Arbeitsanweisungen sind offen.`,
+      'Ein erforderlicher Arbeitsschritt ist offen.',
+      (n) => `${n} erforderliche Arbeitsschritte sind offen.`,
     ),
     hint: `Hake ${count === 1 ? 'ihn' : 'sie'} unter ${INSTRUCTIONS_SECTION} ab.`,
   }),
   reopenedInstructionPredecessors: (count) => ({
     sentence: counted(
       count,
-      'Ein erledigter Punkt hängt an einem Vorgänger, der wieder offen ist.',
-      (n) => `${n} erledigte Punkte hängen an Vorgängern, die wieder offen sind.`,
+      'Ein erledigter Schritt hängt an einem Vorgänger, der wieder offen ist.',
+      (n) => `${n} erledigte Schritte hängen an Vorgängern, die wieder offen sind.`,
     ),
     hint: `Erledige ${count === 1 ? 'den Vorgänger' : 'die Vorgänger'} unter ${INSTRUCTIONS_SECTION}.`,
   }),

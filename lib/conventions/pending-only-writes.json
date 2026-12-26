@@ -771,19 +771,11 @@
     "pending": "dialog",
     "reason": "baseline"
   },
-  "components/kalender/entry-details-commands.ts::deleteEntriesBatch": {
-    "pending": "inline",
-    "reason": "recorded-time"
-  },
   "components/kalender/entry-details-commands.ts::deleteEntry": {
     "pending": "inline",
     "reason": "recorded-time"
   },
   "components/kalender/entry-details-commands.ts::reviewEntries": {
-    "pending": "inline",
-    "reason": "recorded-time"
-  },
-  "components/kalender/entry-details-commands.ts::updateEntry": {
     "pending": "inline",
     "reason": "recorded-time"
   },
