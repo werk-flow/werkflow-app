@@ -1,5 +1,7 @@
 'use client';
 
+import { useLayoutEffect, useRef } from 'react';
+
 import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
 import { EmailChangeStepIndicator } from '@/components/settings/email-change-step-indicator';
 import {
@@ -15,6 +17,7 @@ import { useEmailChangeWizard } from '@/components/settings/use-email-change-wiz
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { type EmailChangeWizardState } from '@/lib/settings/email-change.types';
+import { focusLateArrival } from '@/lib/ui/focus-on-mount';
 
 type EmailChangeCardProps = {
   initialState: EmailChangeWizardState;
@@ -23,6 +26,14 @@ type EmailChangeCardProps = {
 export function EmailChangeCard({ initialState }: EmailChangeCardProps) {
   const wizard = useEmailChangeWizard(initialState);
   const { wizardState, completionState, formError } = wizard;
+  const startButton = useRef<HTMLButtonElement>(null);
+  const shownStep = useRef(wizardState.step);
+
+  // The steps are gone, and the control that had the focus with them. A page that opens keeps its focus.
+  useLayoutEffect(() => {
+    if (wizardState.step === 'idle' && shownStep.current !== 'idle') focusLateArrival(startButton.current);
+    shownStep.current = wizardState.step;
+  }, [wizardState.step]);
 
   return (
     <AccountSecurityCard card="email">
@@ -32,12 +43,16 @@ export function EmailChangeCard({ initialState }: EmailChangeCardProps) {
         <EmailChangeCompletedNotice completionState={completionState} onDismiss={wizard.dismissCompletion} />
       ) : null}
 
+      {/* A refused start, or a code refused so often that the server ended the change. */}
+      {wizardState.step === 'idle' && <ErrorText>{formError}</ErrorText>}
+
       <AccountSecurityPanel
         card="email"
         value={wizard.currentEmail || '—'}
         action={
           wizardState.step === 'idle' ? (
             <Button
+              ref={startButton}
               type="button"
               onClick={wizard.handleStartFlow}
               pending={wizard.isStarting}

@@ -285,7 +285,7 @@ for (const { fixture, confirm, busy, wrong, spent } of [
     confirm: 'Neue E-Mail-Adresse bestätigen',
     busy: 'Neue Adresse wird bestätigt…',
     wrong: 'Der Code für die neue E-Mail-Adresse ist ungültig.',
-    spent: 'Zu viele falsche Versuche für die neue E-Mail-Adresse. Bitte sende einen neuen Code.',
+    spent: 'Zu viele falsche Versuche für die neue E-Mail-Adresse. Bitte starte die Änderung erneut.',
   },
 ] satisfies {
   fixture: AuthUrlFixtureName;
@@ -310,8 +310,8 @@ for (const { fixture, confirm, busy, wrong, spent } of [
     await expectRefusedCode(page, code, wrong);
     await send.click();
     await expect(page.getByRole('button', { name: busy })).toBeDisabled();
-    await answerHeldWrite(page, 'attempts');
-    await expectUnmarkedCode(page, code, spent);
+    await answerHeldWrite(page, 'fault');
+    await expectUnmarkedCode(page, code, 'Ein unerwarteter Fehler ist aufgetreten.');
   });
 
   test(`${fixture}: a refused code says nothing about the one typed meanwhile`, async ({ page }) => {
@@ -329,10 +329,33 @@ for (const { fixture, confirm, busy, wrong, spent } of [
     await send.click();
     await expect(page.getByRole('button', { name: busy })).toBeDisabled();
     await retypeCode(code, '333333');
-    await answerHeldWrite(page, 'attempts');
-    await expectUnmarkedCode(page, code, spent);
+    await answerHeldWrite(page, 'fault');
+    await expectUnmarkedCode(page, code, 'Ein unerwarteter Fehler ist aufgetreten.');
     await expect(code).toHaveValue('333333');
     const sent = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
     expect(sent).toEqual(['111111', '222222']);
+  });
+
+  test(`${fixture}: too many wrong codes end the change and say so where it starts again`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, fixture, { stylesheet: true });
+    await page.getByRole('textbox', { name: 'Bestätigungscode' }).fill('123456');
+    await page.getByRole('button', { name: confirm }).click();
+    await expect(page.getByRole('button', { name: busy })).toBeDisabled();
+    await answerHeldWrite(page, 'attempts');
+    const start = page.getByRole('button', { name: 'E-Mail-Adresse ändern' });
+    await expect(start).toBeFocused();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveText(spent);
+
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Startet…' })).toBeDisabled();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await answerHeldWrite(page, 'cooldown');
+    await expect(start).toBeEnabled();
+    await expect(page.getByRole('alert')).toHaveText(
+      'Bitte warte kurz, bevor du einen neuen Code anforderst.',
+    );
   });
 }

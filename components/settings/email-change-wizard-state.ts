@@ -72,7 +72,7 @@ const EMAIL_CHANGE_ERROR_MESSAGES: Readonly<
     'Der Code für die neue E-Mail-Adresse ist abgelaufen. Bitte fordere einen neuen Code an.',
   new_email_invalid_code: 'Der Code für die neue E-Mail-Adresse ist ungültig.',
   new_email_too_many_attempts:
-    'Zu viele falsche Versuche für die neue E-Mail-Adresse. Bitte sende einen neuen Code.',
+    'Zu viele falsche Versuche für die neue E-Mail-Adresse. Bitte starte die Änderung erneut.',
   not_authenticated: 'Du bist nicht mehr angemeldet. Bitte lade die Seite neu.',
   no_active_email: 'Für dieses Konto ist aktuell keine bestätigte E-Mail-Adresse verfügbar.',
   completion_pending:
