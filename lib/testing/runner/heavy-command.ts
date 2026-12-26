@@ -405,9 +405,15 @@ const runWithInput: RunWithInput = (command, args, input) =>
 /**
  * The refusal of a hook call from a Claude session on Windows, judged inside WSL by the hook of the
  * checkout there. Such a session starts its work through `wsl.exe`, and only WSL can read the
- * Linux paths its commands name. A WSL that gives no refusal passes the call.
+ * Linux paths its commands name. A WSL that gives no refusal passes the call. A command that does not
+ * name `wsl` skips the question, which takes 1 to 2 s (measured on the PC).
  */
-export function refusalInWsl(call: string, run: RunWithInput = runWithInput): string | undefined {
+export function refusalInWsl(
+  command: string,
+  call: string,
+  run: RunWithInput = runWithInput,
+): string | undefined {
+  if (!/\bwsl\b/i.test(command)) return undefined;
   const hook = '"$HOME/code/werkflow-app/.claude/hooks/refuse-heavy-commands.ts"';
   const judged = run('wsl.exe', ['-e', 'bash', '-c', `PATH="$HOME/.bun/bin:$PATH" exec bun ${hook}`], call);
   return judged.status === 2 ? judged.stderr.trim() : undefined;

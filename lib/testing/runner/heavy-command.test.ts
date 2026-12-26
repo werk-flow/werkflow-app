@@ -14,7 +14,6 @@ import {
   lintedFileCount,
   lintLanes,
   lintRuns,
-  refusalInWsl,
   WHOLE_LINT_PARTS,
   withHeavyNodeHeap,
 } from './heavy-command';
@@ -215,13 +214,18 @@ test('a type check sent through wsl.exe or a shell script file is refused like a
   expect(passed).toEqual([]);
 });
 
-test('on Windows the hook in WSL judges the call, and only its refusal counts', () => {
+test('on Windows the hook in WSL judges the call, and only its refusal counts', async () => {
+  // Loaded at run time, so on a base without it this test fails instead of the import.
+  const { refusalInWsl } = await import('./heavy-command');
   const asked: { command: string; input: string }[] = [];
-  const answer = (status: number | null, stderr: string) =>
-    refusalInWsl('{"tool_name":"Bash"}', (command, _args, input) => {
+  const answer = (status: number | null, stderr: string, sent = 'wsl.exe bash -l job.sh') =>
+    refusalInWsl(sent, '{"tool_name":"Bash"}', (command, _args, input) => {
       asked.push({ command, input });
       return { status, stderr };
     });
+  // A command that never reaches WSL does not wait for its answer.
+  expect(answer(2, 'Refused: a reason\n', 'git status')).toBeUndefined();
+  expect(asked).toEqual([]);
   expect(answer(2, 'Refused: a reason\n')).toBe('Refused: a reason');
   expect(answer(0, '')).toBeUndefined();
   expect(answer(127, 'bun: not found')).toBeUndefined();

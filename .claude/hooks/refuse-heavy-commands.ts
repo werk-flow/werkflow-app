@@ -24,7 +24,7 @@ const command = shellCommand({ tool_name: Reflect.get(call, 'tool_name'), tool_i
 const cwd: unknown = Reflect.get(call, 'cwd');
 const reason = command
   ? (heavyCommandRefusal(command, typeof cwd === 'string' && cwd ? cwd : process.cwd()) ??
-    (process.platform === 'win32' ? refusalInWsl(input) : undefined))
+    (process.platform === 'win32' ? refusalInWsl(command, input) : undefined))
   : undefined;
 if (reason) {
   console.error(reason);
