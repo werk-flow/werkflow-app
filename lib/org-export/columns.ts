@@ -328,6 +328,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   site_access_proposals: 'Kunden_Zugangsvorschläge',
   standby_allowance_rules: 'Zeiterfassung_Bereitschaftspauschale',
   standby_working_time_rules: 'Zeiterfassung_Bereitschaftsregel',
+  supplier_credit_set_offs: 'Eingangsrechnungen_Verrechnungen',
   supplier_expected_credit_entries: 'Eingangsrechnungen_Gutschriften_Verlauf',
   supplier_expected_credits: 'Eingangsrechnungen_Erwartete_Gutschriften',
   supplier_invoice_events: 'Eingangsrechnungen_Verlauf',
@@ -440,6 +441,7 @@ const TABLE_COLUMN_LABELS: Partial<Record<ExportTable, Readonly<Record<string, s
   inventory_goods_receipts: { order_id: 'Bestellung (ID)' },
   inventory_ids_baskets: { order_id: 'Bestellung (ID)' },
   inventory_purchase_order_lines: { order_id: 'Bestellung (ID)' },
+  supplier_credit_set_offs: { reverses_id: 'Zurückgenommene Verrechnung (ID)' },
   supplier_expected_credit_entries: { reverses_id: 'Zurückgenommener Eintrag (ID)' },
   supplier_invoice_lines: {
     price_quantity: 'Preismenge (angegebene Einheit)',

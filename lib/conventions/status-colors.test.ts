@@ -235,12 +235,12 @@ test('each sign has one owner', () => {
   ]);
   // The dot for running work: render <LiveDot>. Another pulse is `animate-live`.
   expect(filesWith(/\banimate-ping\b/)).toEqual(['components/ui/live-dot.tsx']);
-  // A round of a kind symbol's size without a border: render <KindIcon>. The delete dialog's round is a warning.
+  // A round of a kind symbol's size without a border: render <KindIcon>.
   expect(
     filesWith(
       /(['"`])(?=[^'"`]*\b(?:size-8|size-10|[hw]-8 [hw]-8|[hw]-10 [hw]-10)\b)(?=[^'"`]*\brounded-full\b)(?=[^'"`]*\b(?:justify|place-items)-center\b)(?![^'"`]*\bborder\b)[^'"`]*\1/,
     ),
-  ).toEqual(['components/onboarding/delete-account-button.tsx', 'components/ui/kind-icon.tsx']);
+  ).toEqual(['components/ui/kind-icon.tsx']);
 });
 
 // Job, project and work states take their colors from one owner, so a state
