@@ -8,15 +8,12 @@ import { CI_EVENTS, CI_JOBS, type CiJob } from './dag';
 const shardSchema = z.object({ shard: z.number().int().positive(), groups: z.string().min(1) });
 export type CiShard = z.infer<typeof shardSchema>;
 
-/** A job CI no longer has: the plans in artifacts from before 2026-12-26, kept for 30 days, skip it. */
-const RETIRED_JOB = 'midnight';
-
 /** What the plan decided for the run; only the plan's own result carries it. */
 const runPlanSchema = z.object({
   /** The jobs this run executes. */
   jobs: z.array(z.enum(CI_JOBS)),
   /** Why each other job does not run. `Check` passes a skipped job only with its reason here. */
-  skips: z.partialRecord(z.enum([...CI_JOBS, RETIRED_JOB]), z.string().min(1)),
+  skips: z.partialRecord(z.enum(CI_JOBS), z.string().min(1)),
   /** The browser shards this run executes. */
   shards: z.array(shardSchema),
   /** The planner's outputs, `$GITHUB_OUTPUT` keys of scripts/ci-plan.ts with the run's changes. */
@@ -106,11 +103,10 @@ export function resultFileName(job: CiJob, shard: number | null): string {
   return shard === null ? `${job}.json` : `${job}-${shard}.json`;
 }
 
-/** The result in `path`, or why it cannot count. */
-export function readResult(path: string): CiResult | { unreadable: string } {
+function parseFile<Result>(path: string, schema: z.ZodType<Result>): Result | { unreadable: string } {
   if (!existsSync(path)) return { unreadable: `${path} is missing` };
   try {
-    const parsed = ciResultSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
+    const parsed = schema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
     return parsed.success
       ? parsed.data
       : { unreadable: `${path} is no valid result: ${parsed.error.message}` };
@@ -121,6 +117,30 @@ export function readResult(path: string): CiResult | { unreadable: string } {
   }
 }
 
+/** The result in `path`, or why it cannot count. */
+export const readResult = (path: string): CiResult | { unreadable: string } =>
+  parseFile(path, ciResultSchema);
+
+/** A job CI no longer has. Artifacts from before 2026-12-26, kept for 30 days, hold its results and name it in their plans. */
+const RETIRED_JOB = 'midnight';
+const keptJobSchema = z.enum([...CI_JOBS, RETIRED_JOB]);
+const keptResultSchema = ciResultSchema.extend({
+  job: keptJobSchema,
+  plan: runPlanSchema
+    .extend({ jobs: z.array(keptJobSchema), skips: z.partialRecord(keptJobSchema, z.string().min(1)) })
+    .optional(),
+});
+
+/** A kept result without the retired job, or none for that job's own: it ran no group. */
+function withoutRetiredJob({ job, plan, ...result }: z.infer<typeof keptResultSchema>): CiResult[] {
+  if (job === RETIRED_JOB) return [];
+  if (!plan) return [{ ...result, job }];
+  const skips = { ...plan.skips };
+  delete skips[RETIRED_JOB];
+  const jobs = plan.jobs.filter((planned) => planned !== RETIRED_JOB);
+  return [{ ...result, job, plan: { ...plan, jobs, skips } }];
+}
+
 /**
  * Every result under `folder`, at any depth, oldest first: the `ci-result-*` artifacts of one or more
  * runs, as `gh run download <run id> -p 'ci-result-*'` leaves them. An unreadable file throws.
@@ -128,10 +148,10 @@ export function readResult(path: string): CiResult | { unreadable: string } {
 export function readResults(folder: string): CiResult[] {
   return readdirSync(folder, { recursive: true, encoding: 'utf8' })
     .filter((file) => file.endsWith('.json'))
-    .map((file) => {
-      const result = readResult(join(folder, file));
+    .flatMap((file) => {
+      const result = parseFile(join(folder, file), keptResultSchema);
       if ('unreadable' in result) throw new Error(result.unreadable);
-      return result;
+      return withoutRetiredJob(result);
     })
     .toSorted((left, right) => left.startedAt.localeCompare(right.startedAt));
 }

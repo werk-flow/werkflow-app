@@ -69,9 +69,8 @@ const CONFIGS: readonly { config: string | undefined; appId: number | null | 're
 ];
 
 test('the gates read one App or none from the configuration, and refuse a missing or malformed one', () => {
-  // The committed file names an App.
   const committed = readFileSync(join(repositoryRoot, '.github/scripts/check-app.json'), 'utf8');
-  const { appId: committedApp } = z.object({ appId: z.number() }).parse(JSON.parse(committed));
+  const { appId: committedApp } = z.object({ appId: z.number().nullable() }).parse(JSON.parse(committed));
   for (const { config, appId } of [...CONFIGS, { config: committed, appId: committedApp }]) {
     const scripts = gates(config);
     const shell = spawnSync(
