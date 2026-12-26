@@ -544,15 +544,16 @@ export async function getServiceCaseDetailByNumber(rawCaseNumber: string): Promi
       contact?.is_active && (contact.site_id === null || contact.site_id === site.id)
         ? contact.phone?.trim()
         : null;
+    const siteAddress = formatSiteRowAddress(site);
     const serviceCase: ServiceCaseDetail = {
       ...listItems[0],
+      siteName: site.name,
+      siteAddress,
       contactId: row.contact_id,
       contactName: contact?.name ?? null,
       contactPhone: phone && /\d/.test(phone) ? phone : null,
       routeAddress:
-        site.street?.trim() && (site.city?.trim() || site.postal_code?.trim())
-          ? formatSiteRowAddress(site)
-          : null,
+        site.street?.trim() && (site.city?.trim() || site.postal_code?.trim()) ? siteAddress : null,
       originalStatement: row.original_statement,
       originalDetails: row.original_details,
       accessInstructions: row.access_instructions,

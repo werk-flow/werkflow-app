@@ -5,12 +5,8 @@ import { ServiceCaseBilling } from '@/components/service/service-case-detail-sec
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { ResolvedBillingVersion } from '@/lib/billing-parties/resolve';
+import { initialParties } from './billing-parties-service-boundaries';
 
-const weg = {
-  id: 'contract-client-weg',
-  name: 'WEG Lindenstraße 5',
-  address: 'Lindenstraße 5, 10115 Berlin',
-};
 const lindenhof = { id: 'contract-client-lindenhof', name: 'Hausverwaltung Lindenhof GmbH', address: null };
 const birkenhain = {
   id: 'contract-client-birkenhain',
@@ -18,16 +14,6 @@ const birkenhain = {
   address: null,
 };
 
-// The default: the Auftraggeber receives the invoice. The Einsatzort records
-// the Hausverwaltung Lindenhof as its Rechnungsempfänger
-// (billing-parties-service-boundaries.ts).
-const seen: ResolvedBillingVersion = {
-  version: 1,
-  source: 'auftraggeber',
-  setAt: '2026-11-12T08:00:00Z',
-  auftraggeber: weg,
-  recipient: weg,
-};
 /** What another office user saved meanwhile: another Auftraggeber. */
 const saved: ResolvedBillingVersion = {
   version: 2,
@@ -46,12 +32,13 @@ let releaseReread: (() => void) | null = null;
 export function BillingPartiesContractFixture(): React.JSX.Element {
   const [caseStale, setCaseStale] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
-  const [current, setCurrent] = useState(seen);
+  const [current, setCurrent] = useState(initialParties);
   // As the live view does, a failed read marks the parties stale until one lands.
   const [stale, setStale] = useState(false);
   // The other user's save reaches this page while the dialog is open.
   useEffect(() => {
     const deliver = (): void => setCurrent(saved);
+    const failCase = (): void => setCaseStale(true);
     const failNextReread = (): void => {
       failingRereads = 1;
     };
@@ -62,11 +49,13 @@ export function BillingPartiesContractFixture(): React.JSX.Element {
     };
     const release = (): void => releaseReread?.();
     window.addEventListener('contract-billing-newer', deliver);
+    window.addEventListener('contract-case-stale', failCase);
     window.addEventListener('contract-billing-reread-fails', failNextReread);
     window.addEventListener('contract-billing-reread-hold', holdNextReread);
     window.addEventListener('contract-billing-reread-release', release);
     return () => {
       window.removeEventListener('contract-billing-newer', deliver);
+      window.removeEventListener('contract-case-stale', failCase);
       window.removeEventListener('contract-billing-reread-fails', failNextReread);
       window.removeEventListener('contract-billing-reread-hold', holdNextReread);
       window.removeEventListener('contract-billing-reread-release', release);
@@ -81,7 +70,10 @@ export function BillingPartiesContractFixture(): React.JSX.Element {
           {caseStale === null ? 'Servicefall öffnen' : 'Servicefall aktualisieren'}
         </Button>
         {caseStale !== null && (
-          <ServiceCaseBilling item={{ id: 'case', clientId: weg.id }} isStale={caseStale} />
+          <ServiceCaseBilling
+            item={{ id: 'case', clientId: initialParties.auftraggeber.id }}
+            live={{ isStale: caseStale, replace: async () => setCaseStale(false) }}
+          />
         )}
         <WorkBillingPartiesDialog
           open={open}

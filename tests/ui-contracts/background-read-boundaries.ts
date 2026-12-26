@@ -37,7 +37,10 @@ import { instructionSteps } from './instruction-service-boundaries';
 import { readServiceReportDeliveryContract } from './service-report-delivery-boundaries';
 import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
-import { readSiteBillingRecipientContract } from './billing-parties-service-boundaries';
+import {
+  readCaseBillingContract,
+  readSiteBillingRecipientContract,
+} from './billing-parties-service-boundaries';
 import { readMaintenanceEvidenceContract } from './maintenance-dialog-boundaries';
 import { readShopChoicesContract } from './ids-shop-boundaries';
 import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
@@ -51,8 +54,6 @@ declare global {
     uiContractReleaseInstructionRead: () => void;
   }
 }
-
-let caseBillingReads = 0;
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
   if (kind === 'parking-responsible-options')
@@ -148,12 +149,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
   if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
-  if (kind === 'work-billing-parties' && window.uiContractFixture === 'billing-parties') {
-    caseBillingReads += 1;
-    return caseBillingReads === 1
-      ? { success: false, error: 'background_read_failed' }
-      : { success: true, parties: { hasClient: true, versions: [], site: null, accessContacts: [] } };
-  }
+  if (kind === 'work-billing-parties' && window.uiContractFixture === 'billing-parties')
+    return readCaseBillingContract();
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)
     return getPersonnelLifecycle(String(input.employeeRecordId));

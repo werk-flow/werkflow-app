@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { TextLink } from '@/components/ui/text-link';
+import type { LiveViewState } from '@/hooks/use-live-view';
 import {
   SERVICE_CASE_CHARGE_CONTEXT_LABELS,
   SERVICE_CASE_RELATION_LABELS,
@@ -224,21 +225,23 @@ export function ServiceCaseCustomer({ item, isStale }: CaseProps & { isStale: bo
   );
 }
 
+export const CASE_REFRESH_FAILED = 'Der Servicefall konnte nicht aktualisiert werden';
+
 // At desktop widths a case keeps the parties in the narrow facts column.
 // Keep the independent read, edit dialog and full earlier-version history.
 export function ServiceCaseBilling({
   item,
-  isStale,
+  live,
 }: {
   item: Pick<ServiceCaseDetail, 'id' | 'clientId'>;
-  isStale: boolean;
+  live: Pick<LiveViewState<unknown>, 'isStale' | 'replace'>;
 }) {
   return (
     <WorkBillingPartiesSection
       kind="service_case"
       id={item.id}
       workClientId={item.clientId}
-      workStale={isStale}
+      workStale={live.isStale ? { title: CASE_REFRESH_FAILED, onRetry: live.replace } : undefined}
       className="[&>section]:border-0 [&>section]:p-0 [&>section>dl]:grid-cols-1 [&>section>div]:flex-wrap"
     />
   );

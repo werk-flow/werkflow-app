@@ -19,6 +19,7 @@ import { formatSiteAddress } from '@/lib/clients/types';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { RecipientFact, partyName } from './work-billing-parties-facts';
 import { WorkBillingPartiesSkeleton } from './work-billing-parties-skeleton';
+import type { WorkBillingPartiesDialogProps } from './work-billing-parties-dialog';
 import { lazyWorkBillingPartiesDialog } from './work-billing-parties-lazy-dialog';
 import { WORK_BILLING_PARTIES_LOAD_FAILED, useWorkBillingParties } from './use-work-billing-parties';
 
@@ -158,7 +159,7 @@ export function WorkBillingPartiesSection({
   site,
   workClient = null,
   workClientId,
-  workStale = false,
+  workStale,
   className = '',
 }: {
   kind: Exclude<BillingWorkKind, 'request'>;
@@ -172,7 +173,7 @@ export function WorkBillingPartiesSection({
   /** The work's own customer, which the page links already. */
   workClientId: string | null;
   /** A failed work refresh blocks edits but leaves the parties' own retry available. */
-  workStale?: boolean;
+  workStale?: WorkBillingPartiesDialogProps['workStale'];
   className?: string;
 }) {
   const view = useWorkBillingParties(kind, id, initialParties);
@@ -197,7 +198,7 @@ export function WorkBillingPartiesSection({
             versions,
             site: shownSite,
             workClientId,
-            stale: view.isStale || workStale,
+            stale: view.isStale || Boolean(workStale),
             onEdit: openEditor,
           }),
     [id, parties, versions, shownSite, workClientId, view.isStale, workStale, openEditor],
@@ -228,6 +229,7 @@ export function WorkBillingPartiesSection({
           onSaved={view.refresh}
           onReread={view.refresh}
           stale={view.isStale}
+          workStale={workStale}
         />
       )}
     </StaleRegion>

@@ -36,6 +36,7 @@ import {
 import { FollowUpDialog, RelationDialog } from './service-case-detail-dialogs';
 import { caseContactLinks } from '@/lib/service-cases/contact-links';
 import {
+  CASE_REFRESH_FAILED,
   ServiceCaseBilling,
   ServiceCaseCustomer,
   ServiceCaseEquipment,
@@ -110,18 +111,18 @@ function ServiceCaseDocuments({
 
 type CaseLive = ReturnType<typeof useServiceCaseDetailLive>;
 
-function caseFacts(item: ServiceCaseItem, isStale: boolean): NonNullable<RecordGroups['facts']> {
+function caseFacts(item: ServiceCaseItem, live: CaseLive): NonNullable<RecordGroups['facts']> {
   return [
     {
       id: 'kunde',
       title: 'Kunde & Einsatzort',
-      state: { kind: 'ready', content: <ServiceCaseCustomer item={item} isStale={isStale} /> },
+      state: { kind: 'ready', content: <ServiceCaseCustomer item={item} isStale={live.isStale} /> },
     },
     {
       id: 'rechnung',
       state: {
         kind: 'ready',
-        content: <ServiceCaseBilling item={item} isStale={isStale} />,
+        content: <ServiceCaseBilling item={item} live={live} />,
       },
     },
   ];
@@ -179,7 +180,7 @@ function caseSections(
       },
       { id: 'zusammenhaenge', state: { kind: 'ready', content: relations } },
     ],
-    facts: caseFacts(item, live.isStale),
+    facts: caseFacts(item, live),
     side: {
       afterMain: [
         {
@@ -203,7 +204,7 @@ function CaseFeedback({ live, item, busy }: { live: CaseLive; item: ServiceCaseI
         <InlinePending active={busy} label="Änderungen werden übernommen" />
       </p>
       {live.isStale && (
-        <SectionError title="Der Servicefall konnte nicht aktualisiert werden" onRetry={live.replace}>
+        <SectionError title={CASE_REFRESH_FAILED} onRetry={live.replace}>
           Angezeigt wird der letzte bekannte Stand.
         </SectionError>
       )}

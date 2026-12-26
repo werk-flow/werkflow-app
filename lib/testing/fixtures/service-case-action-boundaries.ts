@@ -185,6 +185,16 @@ for (const role of ['admin', 'buero'] as const) {
   ])
     assert.equal((await readCaseContact(mismatch)).contactPhone, null, JSON.stringify(mismatch));
 }
+// A site can change between list hydration and the customer-scoped detail read.
+let siteRead = 0;
+world.readAnswers.set('client_sites', () => {
+  const street = `Testweg ${++siteRead}`;
+  return { data: [{ ...site, name: street, street }], error: null };
+});
+const moved = await readCaseContact({});
+assert.equal(moved.siteAddress, moved.routeAddress);
+assert.equal(moved.siteAddress, `${moved.siteName}, Kassel`);
+world.readAnswers.delete('client_sites');
 world.tables.client_sites = [{ ...site, street: ' ' }];
 assert.equal((await readCaseContact({})).routeAddress, null);
 world.tables.client_sites = [{ ...site, client_id: foreignClientId }];

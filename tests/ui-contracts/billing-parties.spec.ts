@@ -11,10 +11,33 @@ test('a stale service case keeps the billing retry available but locks editing u
   await retry.focus();
   await expect(retry).toBeFocused();
   await page.keyboard.press('Enter');
-  const edit = page.getByRole('button', { name: 'Auftraggeber und Rechnungsempfänger ändern' });
+  const edit = page.getByRole('button', {
+    name: 'Auftraggeber und Rechnungsempfänger ändern',
+    includeHidden: true,
+  });
   await expect(edit).toBeDisabled();
   await page.getByRole('button', { name: 'Servicefall aktualisieren' }).click();
   await expect(edit).toBeEnabled();
+  await edit.click();
+
+  const dialog = page.getByRole('dialog', { name: 'Auftraggeber und Rechnungsempfänger' });
+  await dialog.getByRole('button', { name: /Lindenhof GmbH/ }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event('contract-case-stale')));
+  await expect(edit).toBeDisabled();
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  expect(await page.evaluate(() => window.uiContractBillingSaves)).toBe(0);
+  const retryCase = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retryCase).toBeFocused();
+  await retryCase.click();
+  await expect(retryCase).toHaveCount(0);
+  await expect(dialog.getByRole('combobox', { name: 'Rechnungsempfänger', exact: true })).toContainText(
+    'Lindenhof GmbH',
+  );
+  await save.click();
+  expect(await page.evaluate(() => window.uiContractBillingRecipients)).toEqual([
+    'contract-client-lindenhof',
+  ]);
 });
 
 // Two office users opened the same Auftraggeber and Rechnungsempfänger: a

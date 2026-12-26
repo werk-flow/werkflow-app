@@ -1,3 +1,29 @@
+import type { ResolvedBillingVersion } from '@/lib/billing-parties/resolve';
+
+const weg = {
+  id: 'contract-client-weg',
+  name: 'WEG Lindenstraße 5',
+  address: 'Lindenstraße 5, 10115 Berlin',
+};
+// The Auftraggeber receives the invoice until the office chooses another recipient.
+export const initialParties: ResolvedBillingVersion = {
+  version: 1,
+  source: 'auftraggeber',
+  setAt: '2026-11-12T08:00:00Z',
+  auftraggeber: weg,
+  recipient: weg,
+};
+
+let caseBillingReads = 0;
+export function readCaseBillingContract() {
+  if (++caseBillingReads === 1) return { success: false, error: 'background_read_failed' };
+  const site = { id: 'contract-site', name: 'Werk', street: null, city: null, postalCode: null };
+  return {
+    success: true,
+    parties: { hasClient: true, versions: [initialParties], site, accessContacts: [] },
+  };
+}
+
 // The billing parties dialog's Server Action and its Einsatzort read in the
 // contract fixture: a save from version 1 finds that another save landed
 // first, as set_work_billing_parties refuses it; any other save succeeds.
