@@ -59,6 +59,9 @@ const request = {
   converted_offer_id: null,
 };
 
+// Photos of motifs an earlier version asked for: more than the page knows today, and none may be missing.
+const FORMER = Array.from({ length: 12 }, (_, index) => id(String(60 + index)));
+
 const world = installActionWorld({
   photo_cases: [
     photoCaseRow(OPEN_CASE, ORGANIZATION_A, { link_opened_at: AT, photos_at: AT }),
@@ -68,6 +71,7 @@ const world = installActionWorld({
   photo_case_files: [
     file(OPEN_CASE, 'geraet', 'Ganzes Gerät', 'lesbar', id('41')),
     file(SENT_CASE, 'typenschild', 'Typenschild', 'nicht_zu_sehen', id('32')),
+    ...FORMER.map((documentId, index) => file(SENT_CASE, `frueher${index}`, 'Heizkörper', null, documentId)),
     file(SENT_CASE, 'geraet', 'Ganzes Gerät', null, id('31')),
   ],
   photo_case_tokens: [
@@ -78,7 +82,11 @@ const world = installActionWorld({
       expires_at: '2026-12-15T08:00:00.000Z',
     },
   ],
-  documents: [document(id('31'), null), document(id('32'), AT)],
+  documents: [
+    document(id('31'), null),
+    document(id('32'), AT),
+    ...FORMER.map((documentId) => document(documentId, null)),
+  ],
   client_requests: [request],
   jobs: [{ id: JOB, organization_id: ORGANIZATION_A, job_number: 'A-2026-0031', title: 'Heizung prüfen' }],
 });
@@ -111,7 +119,11 @@ assert.equal((await readPhotoCaseDetail(ORGANIZATION_A, OPEN_CASE))?.linkExpired
 
 const sent = (await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE))?.sent;
 assert.ok(sent);
-assert.deepEqual(sent.photos, [
+assert.deepEqual(
+  sent.photos.slice(2).map(({ documentId }) => documentId),
+  FORMER,
+);
+assert.deepEqual(sent.photos.slice(0, 2), [
   {
     documentId: id('31'),
     title: 'Ganzes Gerät',

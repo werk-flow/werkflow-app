@@ -16,6 +16,7 @@ import {
   type WorkTargetKind,
 } from '@/lib/requests/types';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
+import { readCompleteRows, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { z } from '@/lib/zod';
 import type { Tables } from '@werkflow/database-types';
 import {
@@ -26,7 +27,7 @@ import {
   type SentPhotoCase,
 } from './case-page';
 import { PHOTO_TOPIC_LABELS, PHOTO_TOPICS } from './customer-form';
-import { PHOTO_MOTIFS, PHOTO_SLOTS } from './customer-motifs';
+import { PHOTO_MOTIFS } from './customer-motifs';
 import { countUnsentPhotos, photoCaseEntry } from './list-page-server';
 import { PHOTO_READABILITIES } from './photo-check';
 import { stageOf } from './stages';
@@ -47,14 +48,19 @@ async function readLinkExpired(admin: AdminClient, row: CaseRow, readAt: Date): 
   return !data.some((link) => Date.parse(link.expires_at) > readAt.getTime());
 }
 
+/** Every photo of the case, also one of a motif the app no longer asks for. */
 const readFiles = (admin: AdminClient, row: CaseRow) =>
-  admin
-    .from('photo_case_files')
-    .select('slot, title, readability, document_id, documents(deleted_at)')
-    .eq('organization_id', row.organization_id)
-    .eq('case_id', row.id)
-    // A sent case keeps one topic's photos, one for each slot.
-    .limit(PHOTO_SLOTS.length);
+  readCompleteRows(
+    (from, to) =>
+      admin
+        .from('photo_case_files')
+        .select('slot, title, readability, document_id, documents(deleted_at)')
+        .eq('organization_id', row.organization_id)
+        .eq('case_id', row.id)
+        .order('id')
+        .range(from, to),
+    ROW_PAGE_SIZE,
+  );
 type CaseFile = NonNullable<Awaited<ReturnType<typeof readFiles>>['data']>[number];
 
 const storedTopic = (row: CaseRow) => z.enum(PHOTO_TOPICS).parse(row.topic);
@@ -62,7 +68,10 @@ const storedTopic = (row: CaseRow) => z.enum(PHOTO_TOPICS).parse(row.topic);
 /** The photos in the order the customer was asked for them, each with its address from the document access. */
 async function readPhotos(row: CaseRow, files: readonly CaseFile[]): Promise<CasePhoto[]> {
   const motifs = PHOTO_MOTIFS[storedTopic(row)];
-  const position = (file: CaseFile) => motifs.findIndex(({ slot }) => slot === file.slot);
+  const position = (file: CaseFile) => {
+    const index = motifs.findIndex(({ slot }) => slot === file.slot);
+    return index < 0 ? motifs.length : index;
+  };
   return Promise.all(
     files
       .toSorted((one, other) => position(one) - position(other))
