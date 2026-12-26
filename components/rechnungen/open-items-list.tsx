@@ -13,7 +13,7 @@ import { Marker } from '@/components/ui/marker';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { contactTelHref } from '@/lib/clients/contact-phone';
-import { formatEuroCents } from '@/lib/document-rendering/format';
+import { formatScreenEuroCents } from '@/lib/document-rendering/format';
 import type { CustomerOpenItem, OpenItem, OpenItemPage, SupplierOpenItem } from '@/lib/invoices/open-items';
 import { INVOICE_KIND_LABELS, INVOICE_STATUS_LABELS, billsWorkChain } from '@/lib/invoices/types';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
@@ -61,8 +61,9 @@ function openItemRowOf(item: OpenItem): Row {
     recipient: customer && item.recipientName ? `Rechnung an ${item.recipientName}` : null,
     number: item.number ?? 'Ohne Nummer',
     kind: customer ? customerKind(item) : supplierKind(item),
-    amount: formatEuroCents(item.creditCents > 0 ? -item.creditCents : item.openCents),
-    whole: item.openCents > 0 && item.openCents < item.owedCents ? formatEuroCents(item.owedCents) : null,
+    amount: formatScreenEuroCents(item.creditCents > 0 ? -item.creditCents : item.openCents),
+    whole:
+      item.openCents > 0 && item.openCents < item.owedCents ? formatScreenEuroCents(item.owedCents) : null,
     credit: item.creditCents > 0,
     day: day && formatGermanDate(day),
     skonto,
@@ -70,7 +71,7 @@ function openItemRowOf(item: OpenItem): Row {
     overdue: overdue ? `${item.daysOverdue} ${item.daysOverdue === 1 ? 'Tag' : 'Tage'} überfällig` : null,
     expectedCredit:
       item.expectedCreditCents > 0
-        ? `Gutschrift über ${formatEuroCents(item.expectedCreditCents)} erwartet`
+        ? `Gutschrift über ${formatScreenEuroCents(item.expectedCreditCents)} erwartet`
         : null,
     phone: customer && overdue ? item.phone : null,
     href: customer ? `/rechnungen/${item.id}` : null,

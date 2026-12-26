@@ -12,7 +12,11 @@ import { RadioGroup } from '@/components/ui/radio-group';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import type { ActionResult } from '@/lib/action-result';
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import {
+  formatGroupedEuroAmount,
+  formatScreenEuroCents,
+  formatTaxRate,
+} from '@/lib/document-rendering/format';
 import { recordOpenItemPayment } from '@/lib/invoices/open-item-actions';
 import type { OpenItem } from '@/lib/invoices/open-items';
 import { parseEuroCents } from '@/lib/price-catalog/money';
@@ -53,13 +57,10 @@ function documentLabel(item: OpenItem) {
       : (item.supplierName ?? 'Unbekannter Lieferant');
   return (item.number ?? 'Ohne Nummer') + ', ' + name;
 }
-function amountText(cents: number) {
-  return formatEuroCents(cents).replace(' €', '');
-}
 function amountOf(text: string) {
   return parseEuroCents(AMOUNT_KIND.normalize(text).value, Number.MAX_SAFE_INTEGER);
 }
-const amountError = 'Gib einen Betrag über 0 € ein.';
+const amountError = 'Gib einen Betrag über 0\u00a0€ ein.';
 
 function usePaymentSave(onClose: () => void) {
   const { showBanner } = useBanner();
@@ -101,7 +102,7 @@ function restOf(item: OpenItem, amount: number, day: string, choice: Rest | null
     description =
       terms.basisPoints === null || terms.amountCents === null
         ? `Skontofrist bis ${until}.`
-        : `Vereinbart ${within ? 'sind' : 'waren'} ${formatTaxRate(terms.basisPoints)} Skonto bis ${until}, das sind ${formatEuroCents(terms.amountCents)}.`;
+        : `Vereinbart ${within ? 'sind' : 'waren'} ${formatTaxRate(terms.basisPoints)} Skonto bis ${until}, das sind ${formatScreenEuroCents(terms.amountCents)}.`;
   }
   return { kind, description, rest };
 }
@@ -114,11 +115,11 @@ function usePayment(props: PaymentProps) {
   const description =
     documentLabel(item) +
     (refund
-      ? ', ' + formatEuroCents(balance) + ' Guthaben.'
-      : '. Offen sind ' + formatEuroCents(balance) + '.');
+      ? ', ' + formatScreenEuroCents(balance) + ' Guthaben.'
+      : '. Offen sind ' + formatScreenEuroCents(balance) + '.');
   const { draft, edit } = useFormDraft<{ amount: string; day: string; choice: Rest | null; reason: string }>(
     () => ({
-      amount: amountText(balance),
+      amount: formatGroupedEuroAmount(balance),
       day: getBusinessTodayIso(),
       choice: null,
       reason: '',
@@ -197,7 +198,7 @@ function PaymentFields({ payment }: { payment: ReturnType<typeof usePayment> }) 
       </Field>
       {partial && (
         <Field
-          label={`Was ist mit dem Rest von ${formatEuroCents(rest)}?`}
+          label={`Was ist mit dem Rest von ${formatScreenEuroCents(rest)}?`}
           required
           htmlFor="rest"
           description={terms}

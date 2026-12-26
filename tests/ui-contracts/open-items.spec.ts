@@ -67,6 +67,7 @@ test('a customer row names who owes what since when, and opens the invoice', asy
     '2.380,00 €von 4.760,00 €',
     'Zahlung erfassen',
   ]);
+  expect(await rowOf(page, 'RE-2026-0131').textContent()).toContain('2.380,00\u00a0€von 4.760,00\u00a0€');
   await expect(partPaid.getByRole('link', { name: '0555 01 20 31' })).toHaveAttribute(
     'href',
     'tel:0555012031',
@@ -393,9 +394,10 @@ for (const width of [768, 1280]) {
     await expect(dialog.getByRole('radio')).toHaveCount(0);
     await amount.fill('5831,00');
     await expect(dialog.getByRole('radio', { name: 'Skonto' })).toBeChecked();
-    await expect(
-      dialog.getByText('Vereinbart sind 2 % Skonto bis 29.12.2026, das sind 119,00 €.'),
-    ).toBeVisible();
+    // Playwright's text matchers normalize a non-breaking space to an ordinary one.
+    const terms = dialog.getByText('Vereinbart sind 2 % Skonto bis 29.12.2026, das sind 119,00 €.');
+    await expect(terms).toBeVisible();
+    expect(await terms.textContent()).toContain('119,00\u00a0€.');
     await amount.fill('5800,00');
     await expect(dialog.getByRole('radio', { name: 'Bleibt offen' })).toBeChecked();
     await dialog.getByRole('radio', { name: 'Nachlass' }).check();
@@ -446,6 +448,7 @@ for (const width of [768, 1280]) {
     });
     await credit.getByRole('button', { name: 'Erstattung erfassen' }).click();
     const refund = page.getByRole('dialog', { name: 'Erstattung erfassen' });
+    expect(await refund.textContent()).toContain('214,20\u00a0€ Guthaben.');
     await expect(refund.getByRole('textbox', { name: 'Betrag' })).toHaveValue('214,20');
     await refund.getByRole('button', { name: 'Erstattung erfassen' }).click();
     await expectHeldWrite(page, 'payment');
