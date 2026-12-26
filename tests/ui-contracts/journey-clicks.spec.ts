@@ -178,6 +178,26 @@ test('a page whose only control leads back is a dead end where the journey ends'
   expect(await tally.read()).toEqual({ presses: 1, fields: 0, backs: 0, deadEnds: ['/end main'] });
 });
 
+test('a browser back while a page change shows no screen is no dead end', async ({ page }) => {
+  await serve(page, {
+    '/list': `<main><button onclick="history.pushState({}, '', '/job')">Auftrag</button></main>`,
+  });
+  await page.goto(`${ORIGIN}/list`);
+  const tally = await startJourneyTally(page);
+  await page.getByRole('button', { name: 'Auftrag' }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/job`);
+  // No main is shown when the browser reports the back; the list shows right after.
+  await page.evaluate(() => {
+    const main = document.querySelector('main');
+    if (!main) throw new Error('The page has no main.');
+    main.hidden = true;
+    window.addEventListener('popstate', () => (main.hidden = false));
+  });
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Auftrag' })).toBeVisible();
+  expect(await tally.read()).toEqual({ presses: 1, fields: 0, backs: 1, deadEnds: [] });
+});
+
 for (const forward of [false, true]) {
   test(`a browser back across a full document load counts, and its page ${forward ? 'with an action is no' : 'without one is a'} dead end`, async ({
     page,

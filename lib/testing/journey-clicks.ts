@@ -79,13 +79,14 @@ function installScreenRead({ key, control }: ProbeInput): void {
       .find(Boolean) ?? '';
   const leadsBack = (element: Element): boolean =>
     element.matches(BACK_CONTROL) || BACK_NAME.test(label(element));
-  /** The screen shown now as `<path> <screen>` when nothing on it leads forward, else null. */
+  /** The screen shown now as `<path> <screen>` when nothing on it leads forward, else null, also while a page change shows none. */
   const deadEnd = (): string | null => {
     const dialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]'))
       .filter((candidate) => candidate.getAttribute('data-state') !== 'closed' && shown(candidate))
       .at(-1);
     const scope = dialog ?? Array.from(document.querySelectorAll('main')).find(shown);
-    const forward = Array.from(scope?.querySelectorAll(control) ?? []).some(
+    if (!scope) return null;
+    const forward = Array.from(scope.querySelectorAll(control)).some(
       (candidate) =>
         !candidate.matches(':disabled, [aria-disabled="true"]') && shown(candidate) && !leadsBack(candidate),
     );
