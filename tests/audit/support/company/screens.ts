@@ -265,6 +265,18 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Per Post an Familie Hartmann-Lindner.', 'USt. 19 % auf 3.468,00 €'],
   },
   {
+    id: 'admin-offene-posten',
+    role: 'admin',
+    route: '/rechnungen/offene-posten',
+    shows: ['Familie Hartmann-Lindner'],
+  },
+  {
+    id: 'buero-offene-posten',
+    role: 'buero',
+    route: '/rechnungen/offene-posten',
+    shows: ['Familie Hartmann-Lindner'],
+  },
+  {
     id: 'admin-rechnungen-freigabe',
     role: 'admin',
     route: '/rechnungen/freigabe',
