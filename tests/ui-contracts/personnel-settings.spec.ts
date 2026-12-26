@@ -3,6 +3,7 @@ import type { ResponsibilityDelegation } from '@/lib/responsibilities/resolution
 import {
   datePickerDigits,
   selectFromSearchable,
+  textInDom,
   typeIntoDatePicker,
   visibleText,
 } from '../golden/support/steps/shared';
@@ -71,7 +72,9 @@ test('a changed responsibility is previewed first, and only the confirmation sav
   await expectHeldWrite(page, 'previewResponsibilityConfiguration');
   expect(await inputs(page)).toEqual([chosen]);
   await answerHeldWrite(page, 'responsibility_requires_active_holder');
-  await expect(visibleText(page, 'Mindestens eine aktive Person muss verantwortlich bleiben.')).toBeVisible();
+  await expect(
+    visibleText(dialog, 'Mindestens eine aktive Person muss verantwortlich bleiben.'),
+  ).toBeVisible();
   await expect(dialog.getByRole('checkbox', { name: /Emil Einsatz/ })).toBeChecked();
 
   await preview.click();
@@ -96,17 +99,26 @@ test('a changed responsibility is previewed first, and only the confirmation sav
   const saved = { ...chosen, expectedConfigurationId: id('e9') };
   expect(await inputs(page)).toEqual([chosen, chosen, chosen, saved]);
   await answerHeldWrite(page, 'responsibility_configuration_changed');
-  await expect(
-    visibleText(
-      page,
-      'Die Verantwortlichkeit wurde zwischenzeitlich geändert. Bitte prüfe die aktuelle Wirkung erneut.',
-    ),
-  ).toBeVisible();
-  await expect(confirm).toBeEnabled();
-  await confirm.click();
+  const refusal =
+    'Die Verantwortlichkeit wurde zwischenzeitlich geändert. Bitte prüfe die aktuelle Wirkung erneut.';
+  await expect(visibleText(dialog, refusal)).toBeVisible();
+  await expect(textInDom(page, refusal)).toHaveCount(1);
+});
+
+test('a refused save after the responsibility dialog unmounts still reaches the owner once', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel-settings');
+  const dialog = await openHolderChecklist(page);
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
   await answerHeldWrite(page, null);
+  await dialog.getByRole('button', { name: 'Änderung bestätigen' }).click();
+  await expectHeldWrite(page, 'previewResponsibilityConfiguration', 'applyResponsibilityConfiguration');
+  await show(page, { data: { currentUserRole: 'employee', isOwner: false } });
   await expect(dialog).toHaveCount(0);
-  await expect(visibleText(page, 'Zeitfreigaben wurden gespeichert.')).toBeVisible();
+  await expect(rule(page)).toHaveCount(0);
+  await answerHeldWrite(page, 'save_failed');
+  await expect(page.getByRole('alert')).toHaveText('Die Änderung konnte nicht gespeichert werden.');
 });
 
 test('a change during preview discards both the old effect and a late refusal', async ({ page }) => {
@@ -127,7 +139,7 @@ test('a change during preview discards both the old effect and a late refusal', 
   await emil.uncheck();
   await answerHeldWrite(page, 'responsibility_requires_active_holder');
   await expect(preview).toBeEnabled();
-  await expect(dialog).not.toContainText('Mindestens eine aktive Person muss verantwortlich bleiben.');
+  await expect(textInDom(page, 'Mindestens eine aktive Person muss verantwortlich bleiben.')).toHaveCount(0);
 });
 
 test('an empty holder selection focuses the group and names the error until a person is chosen', async ({
@@ -178,6 +190,9 @@ test('a phone shows the effect below a long list and a double click on preview c
   expect(await inputs(page)).toHaveLength(1);
   await confirm.press('Enter');
   await expectHeldWrite(page, 'previewResponsibilityConfiguration', 'applyResponsibilityConfiguration');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await expect(visibleText(page, 'Zeitfreigaben wurden gespeichert.')).toBeVisible();
 });
 
 test('a dismissed change is forgotten, and focus returns to its button', async ({ page }) => {

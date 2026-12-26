@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 
+import { useScopeActive } from '@/components/kalender/use-scope-active';
 import { ERROR_MESSAGES, responsibilityErrorMessage } from '@/components/settings/responsibility-display';
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -133,6 +134,7 @@ export function useResponsibilityConfigurationForm({
   onOpenChange: (open: boolean) => void;
 }): ResponsibilityConfigurationForm {
   const { showBanner } = useBanner();
+  const { isScopeActive } = useScopeActive();
   const current = data.effective[responsibility];
   const baseHolderIds = useMemo(
     () =>
@@ -153,26 +155,24 @@ export function useResponsibilityConfigurationForm({
   const handleSave = async () => {
     if (!preview) return;
     setError(null);
-    try {
-      const result = await runSave({
-        responsibility,
-        mode,
-        employeeRecordIds: mode === 'selected' ? selectedIds : [],
-        expectedConfigurationId: preview.expectedConfigurationId,
-      });
-      if (!result.success) {
-        setError(responsibilityErrorMessage(result.error));
-        return;
-      }
-      // The action's response renders the route with the saved holders.
-      handleOpenChange(false);
-      showBanner({
-        message: `${RESPONSIBILITY_LABELS[responsibility]} wurden gespeichert.`,
-        variant: 'success',
-      });
-    } catch {
-      setError(ERROR_MESSAGES.save_failed);
+    const result = await runSave({
+      responsibility,
+      mode,
+      employeeRecordIds: mode === 'selected' ? selectedIds : [],
+      expectedConfigurationId: preview.expectedConfigurationId,
+    }).catch(() => null);
+    if (!result?.success) {
+      const message = result ? responsibilityErrorMessage(result.error) : ERROR_MESSAGES.save_failed;
+      if (isScopeActive()) setError(message);
+      else showBanner({ variant: 'error', message });
+      return;
     }
+    // The action's response renders the route with the saved holders.
+    handleOpenChange(false);
+    showBanner({
+      message: `${RESPONSIBILITY_LABELS[responsibility]} wurden gespeichert.`,
+      variant: 'success',
+    });
   };
 
   return {
