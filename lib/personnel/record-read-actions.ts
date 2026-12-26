@@ -6,7 +6,6 @@ import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/qu
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
-  getEmploymentState,
   hasPendingInviteEmbed,
   toEmployeeRecord,
   toEmploymentCondition,
@@ -87,21 +86,15 @@ export async function getPersonnelRecords(): Promise<
       }
     }
 
-    // Only a person who left can delete their login, so most lists need no further read.
-    const formerUserIds = recordsResult.data.flatMap((row) => {
-      const record = toEmployeeRecord(row);
-      return record.userId && getEmploymentState(record) === 'ausgeschieden' ? [record.userId] : [];
-    });
-    const formerLogins = await readInBatches(formerUserIds, (batch) =>
-      admin.from('profiles').select('id, login_deleted_at').in('id', batch),
+    const deletedLogins = await readInBatches(
+      recordsResult.data.flatMap((row) => (row.user_id ? [row.user_id] : [])),
+      (batch) => admin.from('profiles').select('id').in('id', batch).not('login_deleted_at', 'is', null),
     );
-    if (formerLogins.error) {
-      logReadFailure('getPersonnelRecords: logins of former employees failed', formerLogins.error);
+    if (deletedLogins.error) {
+      logReadFailure('getPersonnelRecords: deleted logins failed', deletedLogins.error);
       return { success: false, error: 'load_failed' };
     }
-    const deletedLoginIds = new Set(
-      formerLogins.data.flatMap((login) => (login.login_deleted_at ? [login.id] : [])),
-    );
+    const deletedLoginIds = new Set(deletedLogins.data.map((login) => login.id));
 
     const entries: PersonnelListEntry[] = recordsResult.data.map((row) => {
       return {

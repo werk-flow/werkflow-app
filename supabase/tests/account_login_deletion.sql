@@ -234,7 +234,7 @@ begin
     'public.read_login_deletion_rule(uuid)', 'app_private.erase_deleted_login()',
     'app_private.erase_auth_log_of_login()',
     'app_private.lock_login_is_deleted(uuid)', 'app_private.refuse_membership_of_deleted_login()',
-    'app_private.refuse_access_of_deleted_login()', 'public.list_unfinished_login_deletions()']::regprocedure[]
+    'app_private.refuse_access_of_deleted_login()', 'public.list_unfinished_login_deletions(integer)']::regprocedure[]
   loop
     if has_function_privilege('anon', v_function, 'EXECUTE')
       or has_function_privilege('authenticated', v_function, 'EXECUTE') then
@@ -531,20 +531,23 @@ declare
   v_erna constant uuid := '34700000-0000-4000-8000-000000000002';
   v_wanda constant uuid := '34700000-0000-4000-8000-000000000008';
   v_sven constant uuid := '34700000-0000-4000-8000-000000000003';
-  v_due uuid[] := array(select public.list_unfinished_login_deletions());
+  v_due uuid[] := array(select public.list_unfinished_login_deletions(1000));
 begin
   if v_due && array[v_erna, v_wanda, v_sven] then raise exception 'finished deletions are due: %', v_due; end if;
   insert into storage.objects (bucket_id, name) values
   ('profile-avatars', v_erna || '/spaet.png'), ('profile-avatars', v_sven || '/bild.png');
-  v_due := array(select public.list_unfinished_login_deletions());
+  v_due := array(select public.list_unfinished_login_deletions(1000));
   if not v_due @> array[v_erna] or v_due && array[v_wanda, v_sven] then
     raise exception 'with a late picture of one deleted login these are due: %', v_due;
   end if;
 
   delete from public.organizations where id = '34700000-0000-4000-8000-000000000010';
-  v_due := array(select public.list_unfinished_login_deletions());
+  v_due := array(select public.list_unfinished_login_deletions(1000));
   if not v_due @> array[v_erna, v_wanda] or v_due && array[v_sven] then
     raise exception 'without a personnel record these are due: %', v_due;
+  end if;
+  if (select count(*) from public.list_unfinished_login_deletions(1)) is distinct from 1 then
+    raise exception 'the list ignores its limit';
   end if;
   if public.read_login_deletion_rule(v_wanda) is distinct from 'erase'
     or public.read_login_deletion_rule(v_sven) is distinct from 'erase' then

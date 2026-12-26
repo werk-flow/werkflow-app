@@ -26119,7 +26119,7 @@ export type Database = {
         Returns: Json;
       };
       list_unfinished_login_deletions: {
-        Args: Record<PropertyKey, never>;
+        Args: { p_limit: number };
         Returns: string[];
       };
       mark_attention_notifications_read: {

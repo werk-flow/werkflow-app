@@ -179,12 +179,12 @@ function createBucketStandIn(world: ActionWorld, bucket: string) {
     list: async (folder: string) => {
       if (world.storageFails) return failure;
       const names = (world.files[bucket] ?? [])
-        .filter((path) => path.startsWith(`${folder}/`))
-        .map((path) => path.slice(folder.length + 1));
+        .filter((path) => path.startsWith(folder))
+        .map((path) => path.slice(folder.length));
       const entries = new Map(
         names.map((name) => {
           const [entry = name, ...rest] = name.split('/');
-          return [entry, { name: entry, id: rest.length > 0 ? null : `${folder}/${entry}` }];
+          return [entry, { name: entry, id: rest.length > 0 ? null : `${folder}${entry}` }];
         }),
       );
       return { data: [...entries.values()].slice(0, 100), error: null };

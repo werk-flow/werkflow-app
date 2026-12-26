@@ -50,7 +50,8 @@ async function removeProfileFiles(admin: AdminClient, folder: string): Promise<v
   const bucket = admin.storage.from(PROFILE_AVATAR_BUCKET);
   // One listing holds at most 100 entries; the removed ones make room for the next.
   for (;;) {
-    const { data: entries, error } = await bucket.list(folder);
+    // The slash makes Storage list a folder without a name as well, which `<folder>//x.png` creates.
+    const { data: entries, error } = await bucket.list(`${folder}/`);
     if (error) throw error;
     if (entries.length === 0) return;
     // Storage lists a subfolder without an id.
@@ -77,10 +78,15 @@ export async function finishLoginDeletion(admin: AdminClient, userId: string): P
   if (deleteError) throw deleteError;
 }
 
-/** The nightly run over every deletion that is not finished (app/api/storage-purge/route.ts). */
+// Far more than one night leaves; the rest waits for the next one, the oldest first.
+const UNFINISHED_PER_NIGHT = 500;
+
+/** The nightly run over the deletions that are not finished (app/api/storage-purge/route.ts). */
 export async function finishLoginDeletions(): Promise<{ finished: number; failed: number }> {
   const admin = createSupabaseAdminClient();
-  const { data: userIds, error } = await admin.rpc('list_unfinished_login_deletions');
+  const { data: userIds, error } = await admin.rpc('list_unfinished_login_deletions', {
+    p_limit: UNFINISHED_PER_NIGHT,
+  });
   if (error) {
     logError('finishLoginDeletions: list failed', error);
     return { finished: 0, failed: 1 };

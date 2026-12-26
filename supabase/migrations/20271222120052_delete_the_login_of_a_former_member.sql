@@ -201,7 +201,7 @@ create trigger personnel_access_lifecycles_refuse_deleted_login
 -- personnel record needs it. The action finishes both at once; the nightly run
 -- (lib/auth/account-erasure.ts) finishes what failed, an upload that landed
 -- during the deletion, and a login whose last personnel record went later.
-create function public.list_unfinished_login_deletions()
+create function public.list_unfinished_login_deletions(p_limit integer)
 returns setof uuid
 language sql
 stable
@@ -216,10 +216,11 @@ as $$
       where object.bucket_id = 'profile-avatars' and split_part(object.name, '/', 1) = profile.id::text
     )
   )
-  order by profile.login_deleted_at;
+  order by profile.login_deleted_at
+  limit greatest(p_limit, 0);
 $$;
-revoke all on function public.list_unfinished_login_deletions() from public, anon, authenticated;
-grant execute on function public.list_unfinished_login_deletions() to service_role;
+revoke all on function public.list_unfinished_login_deletions(integer) from public, anon, authenticated;
+grant execute on function public.list_unfinished_login_deletions(integer) to service_role;
 
 -- An access token outlives its login until it expires, and PostgREST and
 -- Storage check only its signature. The profile's own column decides for its

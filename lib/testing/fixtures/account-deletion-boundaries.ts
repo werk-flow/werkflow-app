@@ -38,6 +38,7 @@ const storeFiles = (): void => {
   world.files['profile-avatars'] = [
     ...Array.from({ length: 130 }, (_, index) => `${CALLER_ID}/old-${index}.png`),
     `${CALLER_ID}/folder/deep/picture.png`,
+    `${CALLER_ID}//nameless.png`,
     `${colleagueId}/picture.png`,
   ];
 };
@@ -60,7 +61,7 @@ for (const [answer, error] of [
   assert.deepEqual(await deleteAccount(), { success: false, error });
 }
 assert.deepEqual(world.deletedUserIds, []);
-assert.equal(ownFiles().length, 131, 'a refused deletion removed files');
+assert.equal(ownFiles().length, 132, 'a refused deletion removed files');
 
 // Auth's refusal, as when access came back at the same moment, keeps the pictures too.
 rule = { data: 'erase', error: null };
@@ -70,27 +71,27 @@ world.deleteUser = (_userId, softly) => {
 };
 assert.deepEqual(await deleteAccount(), { success: false, error: 'delete_failed' });
 assert.deepEqual(steps.splice(0), ['refused soft']);
-assert.equal(ownFiles().length, 131, 'a deletion Auth refused removed files');
+assert.equal(ownFiles().length, 132, 'a deletion Auth refused removed files');
 world.deleteUser = deleteUser;
 
 // The login goes first, then every file, also past one listing and in subfolders; a colleague's stays.
 rule = { data: 'keep_record', error: null };
 assert.deepEqual(await deleteAccount(), { success: true });
-assert.deepEqual(steps.splice(0), ['soft with 131 files']);
+assert.deepEqual(steps.splice(0), ['soft with 132 files']);
 assert.deepEqual(world.files['profile-avatars'], [`${colleagueId}/picture.png`]);
 
 // Nobody's records name the person: the emptied login goes completely, after its files.
 storeFiles();
 rule = { data: 'erase', error: null };
 assert.deepEqual(await deleteAccount(), { success: true });
-assert.deepEqual(steps.splice(0), ['soft with 131 files', 'hard with 0 files']);
+assert.deepEqual(steps.splice(0), ['soft with 132 files', 'hard with 0 files']);
 
 // Once the login is gone the person cannot try again: a failure is logged for the nightly run.
 storeFiles();
 errors.length = 0;
 world.storageFails = true;
 assert.deepEqual(await deleteAccount(), { success: true });
-assert.deepEqual(steps.splice(0), ['soft with 131 files']);
+assert.deepEqual(steps.splice(0), ['soft with 132 files']);
 assert.equal(errors.length, 1);
 world.storageFails = false;
 

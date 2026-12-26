@@ -69,9 +69,9 @@ mock.module('@/lib/supabase/admin', () => ({
         return {
           list: async (folder: string) => ({
             data: [...pictures]
-              .filter((path) => path.startsWith(`${folder}/`))
-              .map((path) => ({ id: path, name: path.slice(folder.length + 1) })),
-            error: folder === failingLogin ? { message: privatePath } : null,
+              .filter((path) => path.startsWith(folder))
+              .map((path) => ({ id: path, name: path.slice(folder.length) })),
+            error: folder === `${failingLogin}/` ? { message: privatePath } : null,
           }),
           remove: async (paths: string[]) => {
             for (const path of paths) pictures.delete(path);
