@@ -38,6 +38,10 @@ const EXPECTED: ReadonlyArray<readonly [TimeValidationFailure, string]> = [
     'Ein manueller Arbeitsblock kann nur beginnen, wenn zu diesem Zeitpunkt keine laufende Arbeitszeit besteht.',
   ],
   [{ error: 'break_start_not_before_end' }, 'Der Pausenbeginn muss vor dem Pausenende liegen.'],
+  [
+    { error: 'break_in_corrected_time' },
+    'Für diese Zeit gibt es schon eine Zeitkorrektur. Weitere Änderungen gehen nur mit einer neuen Zeitkorrektur.',
+  ],
   [{ error: 'manual_entries_missing' }, 'Mindestens ein Eintrag ist erforderlich.'],
   [{ error: 'manual_timestamp_invalid' }, 'Ungültiges Datum oder Uhrzeit.'],
   [{ error: 'manual_entry_in_future' }, 'Manuelle Einträge können nicht in der Zukunft liegen.'],

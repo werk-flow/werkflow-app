@@ -11,7 +11,6 @@ import { readableDocumentLinks, type AuthorizedDocumentContext } from './access'
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@werkflow/database-types';
 import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import {
   toDocumentFolder,
@@ -354,86 +353,6 @@ function buildDocumentLinksByDocumentId(
     linksByDocumentId.set(linkRow.document_id, links);
   }
   return linksByDocumentId;
-}
-
-export type OrdinaryDocumentViewRow = Database['public']['Views']['ordinary_documents']['Row'];
-
-/**
- * Rows of the `ordinary_documents` view as `documents` rows. The view selects
- * NOT NULL table columns, but Postgres reports every view column as nullable,
- * so a row without its required columns is dropped and logged.
- */
-export function documentRowsFromOrdinaryView(rows: readonly OrdinaryDocumentViewRow[]): DocumentRow[] {
-  const documents = rows.flatMap((row): DocumentRow[] => {
-    const {
-      id,
-      organization_id,
-      category,
-      created_at,
-      current_version_number,
-      display_name,
-      document_date,
-      metadata,
-      original_file_name,
-      size_bytes,
-      storage_bucket,
-      storage_path,
-      updated_at,
-      uploaded_by,
-    } = row;
-    if (
-      id === null ||
-      organization_id === null ||
-      category === null ||
-      created_at === null ||
-      current_version_number === null ||
-      display_name === null ||
-      document_date === null ||
-      metadata === null ||
-      original_file_name === null ||
-      size_bytes === null ||
-      storage_bucket === null ||
-      storage_path === null ||
-      updated_at === null ||
-      uploaded_by === null
-    ) {
-      return [];
-    }
-    return [
-      {
-        id,
-        organization_id,
-        category,
-        created_at,
-        current_version_number,
-        display_name,
-        document_date,
-        metadata,
-        original_file_name,
-        size_bytes,
-        storage_bucket,
-        storage_path,
-        updated_at,
-        uploaded_by,
-        copied_from_document_id: row.copied_from_document_id,
-        delete_reason: row.delete_reason,
-        deleted_at: row.deleted_at,
-        deleted_by: row.deleted_by,
-        folder_id: row.folder_id,
-        mime_type: row.mime_type,
-        retention_class: row.retention_class,
-        retention_ends_on: row.retention_ends_on,
-        filed_at: row.filed_at,
-        filed_by: row.filed_by,
-        source_system: row.source_system,
-        source_reference: row.source_reference,
-      },
-    ];
-  });
-  if (documents.length !== rows.length) {
-    logError(`Dropped ${rows.length - documents.length} ordinary_documents rows without required columns`);
-  }
-  return documents;
 }
 
 /** The documents with the links the caller may see (`readableDocumentLinks`) resolved to their targets. */

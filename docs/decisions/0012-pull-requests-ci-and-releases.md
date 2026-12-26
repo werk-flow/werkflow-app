@@ -166,3 +166,11 @@ The price is one restart of the running entries, about 20 minutes for the queue.
 ## Amendment 2026-12-25: A new advisory stops releases and dependency changes only
 
 Owner decision, 2026-12-25 (werk-flow/werkflow-planning#1229). Every run with code asked for new advisories, so one published at any hour failed every finished pull request, although the affected package was already on `main`. From 21 to 24 December this removed 6 queue entries. Only a release, a full run and a change to the dependency inputs audit now. The nightly and the date look-ahead audit `main` twice a day under an alert of their own. The accepted cost: an advisory may be noticed up to about half a day later. No release ships an unreviewed one.
+
+## Amendment 2026-12-26: The queue builds 6
+
+The owner decided on 25 December that the queue builds 6 entries at once instead of 5. The merge size stays 2. The projection of 67 jobs was too high: with 6 entries, a full run of `main` and the date look-ahead at the same time, 54 of the 60 jobs ran at the peak, and no other job waited for a runner (werk-flow/werkflow-planning#1274). The queue goes back to 5 when a job waits more than 10 minutes or GitHub refuses one.
+
+## Amendment 2026-12-26: No approval for integration cost
+
+The owner decided on 26 December to remove the cost gate (werk-flow/werkflow-planning#1274). This withdraws both amendments of 2026-12-03 on integration cost: Plan compares no selection with a limit, and a PR needs no `CI cost:` line and no `approved: ci cost` label. The approval was never refused, so it only made PRs wait. The gate also failed at random, because GitHub cannot always name the PR of a queue commit right after a merge, and PRs with nothing wrong left the queue. The weekly cost report, the selection of tests and the approvals for growing lists stay.

@@ -180,7 +180,7 @@ export default async function TimePeriodDetailPage({ params }: { params: Promise
         periodId={periodId}
         findings={detail.findings}
         liveSessions={liveSessions}
-        absenceDifferences={detail.absenceDifferences}
+        monthDifferences={detail.monthDifferences}
         viewer={{ isAdmin: access.isAdmin, isOffice: access.isOffice }}
       />
 

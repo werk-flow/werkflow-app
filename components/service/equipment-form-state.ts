@@ -6,6 +6,8 @@ import {
   type EquipmentIdentifierInput,
 } from '@/lib/installed-equipment/types';
 import type { ServiceCaseClientOption } from '@/lib/service-cases/types';
+import { earlyDateError } from '@/lib/ui/date-segments';
+import { parseIsoLocalDate } from '@/lib/utils';
 
 export type EquipmentFormMode = 'create' | 'edit' | 'replace';
 
@@ -58,24 +60,45 @@ export function equipmentErrorMessage(code: string): string {
   );
 }
 
-export type EquipmentRequiredField = 'clientId' | 'siteId' | 'name' | 'parentEquipmentId' | 'reason';
+export type EquipmentDateKey =
+  | 'installationDate'
+  | 'commissioningDate'
+  | 'warrantyStartDate'
+  | 'warrantyEndDate';
+export type EquipmentCheckedField =
+  | 'clientId'
+  | 'siteId'
+  | 'name'
+  | 'parentEquipmentId'
+  | EquipmentDateKey
+  | 'reason';
+
+const EQUIPMENT_DATE_FIELD_IDS: ReadonlyArray<[EquipmentDateKey, string]> = [
+  ['installationDate', 'equipment-installation-date'],
+  ['commissioningDate', 'equipment-commissioning-date'],
+  ['warrantyStartDate', 'equipment-warranty-start'],
+  ['warrantyEndDate', 'equipment-warranty-end'],
+];
 
 // Focus order on a failed submit; the ids double as the spec selectors.
-export const EQUIPMENT_REQUIRED_FIELD_IDS: Array<[EquipmentRequiredField, string]> = [
+export const EQUIPMENT_CHECKED_FIELD_IDS: ReadonlyArray<[EquipmentCheckedField, string]> = [
   ['clientId', 'equipment-client'],
   ['siteId', 'equipment-site'],
   ['name', 'equipment-name'],
   ['parentEquipmentId', 'equipment-parent'],
+  ...EQUIPMENT_DATE_FIELD_IDS,
   ['reason', 'equipment-reason'],
 ];
 
 // Mirrors equipmentFormSchema and the update/replace reason rule so the user
-// sees the missing field instead of "Bitte prüfe die markierten Angaben".
-export function missingEquipmentFields(
+// sees the missing field instead of "Bitte prüfe die markierten Angaben". The
+// dates are checked here because their fields are gone while the section is
+// closed, so none of them refuses its own year before 1900.
+export function equipmentFieldErrors(
   form: EquipmentFormState,
   mode: EquipmentFormMode,
-): Partial<Record<EquipmentRequiredField, string>> {
-  const errors: Partial<Record<EquipmentRequiredField, string>> = {};
+): Partial<Record<EquipmentCheckedField, string>> {
+  const errors: Partial<Record<EquipmentCheckedField, string>> = {};
   if (!form.clientId) errors.clientId = 'Bitte wähle einen Kunden.';
   if (!form.siteId) errors.siteId = 'Bitte wähle einen Einsatzort.';
   if (form.name.trim().length < 2) {
@@ -83,6 +106,10 @@ export function missingEquipmentFields(
   }
   if (form.category === 'system_component' && !form.parentEquipmentId) {
     errors.parentEquipmentId = 'Bitte wähle die übergeordnete Anlage.';
+  }
+  for (const [key] of EQUIPMENT_DATE_FIELD_IDS) {
+    const early = earlyDateError(parseIsoLocalDate(form[key] ?? ''));
+    if (early) errors[key] = early;
   }
   if (mode !== 'create' && (form.reason ?? '').trim().length < 3) {
     errors.reason = 'Bitte gib einen Grund mit mindestens 3 Zeichen an.';
@@ -157,6 +184,11 @@ export function toEquipmentFormPayload(form: EquipmentFormState): EquipmentFormI
       value: form.operatorNumber,
     });
   return { ...form, identifiers };
+}
+
+/** Whether a date in the „Installation, Inbetriebnahme und Gewährleistung“ section keeps the form from saving. */
+export function hasEquipmentDateError(errors: Partial<Record<EquipmentCheckedField, string>>): boolean {
+  return EQUIPMENT_DATE_FIELD_IDS.some(([key]) => errors[key] !== undefined);
 }
 
 export type EquipmentSiteOption = { value: string; label: string; description: string };
