@@ -1,6 +1,7 @@
 'use client';
 
 import { formatDuration } from '@/lib/time-tracking/helpers';
+import { phoneHref } from '@/lib/ui/contact-links';
 import { CalendarClock, ClipboardCopy, MapPin, Navigation, Phone, UserRound } from 'lucide-react';
 import { useEffect, useRef, type ReactElement } from 'react';
 
@@ -168,15 +169,12 @@ function FieldWorkPackOverviewActions({
   onCopyAddress: () => void;
 }): ReactElement {
   const phone = job.contactPhone ?? job.customerPhone;
-  const telephoneHref = phone
-    ? `${phone.trimStart().startsWith('+') ? '+' : ''}${phone.replace(/\D/g, '')}`
-    : null;
   return (
     <div className="mt-3 flex gap-2 border-t pt-3 sm:mt-4 sm:pt-4">
       {phone && (
         <Button asChild className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4">
           <a
-            href={`tel:${telephoneHref}`}
+            href={phoneHref(phone)}
             aria-label={`${job.contactName ?? job.customerName ?? 'Kontakt'} anrufen`}
           >
             <Phone className="size-4" />
