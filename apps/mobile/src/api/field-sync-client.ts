@@ -1,5 +1,5 @@
 import { APP_HEADERS, type AppPlatform } from '@werkflow/contracts/app-headers';
-import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema } from '@werkflow/contracts/me';
+import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema, type FieldSyncMe } from '@werkflow/contracts/me';
 import { FORBIDDEN, UPDATE_REQUIRED, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { z } from '@werkflow/contracts/zod';
 import { parsed, REQUEST_TIMEOUT_MS, type NoAnswer } from '@/session/auth';
@@ -11,11 +11,20 @@ export type Answer<T> =
   | { kind: 'refused'; status: number; verdict: Verdict }
   | { kind: 'ended' | 'offline' | 'failed' };
 
+/** `replaced`: a newer tap took the place of this choice. */
+export type ChoiceResult = 'chosen' | 'replaced' | NoAnswer;
+
 /** Each request names the app by it, so the server can ask an old version to update. */
 export type RunningApp = { platform: AppPlatform; version: string; build: string };
 
 /** The path starts with the API's own, so none can name another server, as `//other.example` would. */
-type FieldSyncRequest = { path: `/api/field-sync/v1/${string}`; method?: 'GET' | 'POST'; body?: string };
+type FieldSyncRequest = {
+  path: `/api/field-sync/v1/${string}`;
+  method?: 'GET' | 'POST';
+  body?: string;
+  /** Starts only while the app is open, also when the app is left during the wait for a new token. */
+  onlyOpen?: boolean;
+};
 
 const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
 type Verdict = z.infer<typeof verdictSchema>;
@@ -66,10 +75,10 @@ export function createFieldSyncClient({
     token: string,
     binding: Binding,
     organizationId: string | null,
-    { path, method = 'GET', body }: FieldSyncRequest,
+    { path, method = 'GET', body, onlyOpen = false }: FieldSyncRequest,
   ) {
-    // The session may have ended since its token was handed out.
-    if (!session.isLive(binding)) return null;
+    // The session may have ended, or the app been left, since the token was handed out.
+    if (!session.isLive(binding) || (onlyOpen && session.visit() === null)) return null;
     const stopped = new AbortController();
     const stop = () => stopped.abort();
     const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
@@ -92,11 +101,19 @@ export function createFieldSyncClient({
       return { status: response.status, ok: response.ok, json, verdict };
     } catch {
       // No signal, no answer in time, or the session ended.
+      if (session.isLive(binding)) onOffline?.();
       return null;
     } finally {
       clearTimeout(timer);
       unsubscribe();
     }
+  }
+
+  /** The token for a request, a new one where the server refused `refused`. None without signal is no signal too. */
+  async function tokenOf(binding: Binding, refused?: string) {
+    const access = await session.accessToken(binding, refused);
+    if (access.kind === 'offline') onOffline?.();
+    return access;
   }
 
   /** `organizationId` is the one of `binding`, except where a choice asks for another. */
@@ -108,21 +125,17 @@ export function createFieldSyncClient({
   ): Promise<Answer<T>> {
     // The server would refuse anything else too. Its yes to this read ends the block.
     if (session.isOutdated() && asked.path !== FIELD_SYNC_ME_PATH) return { kind: 'failed' };
-    let access = await session.accessToken(binding);
-    if (access.kind === 'offline') onOffline?.();
+    let access = await tokenOf(binding);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
-      access = await session.accessToken(binding, access.token);
+      access = await tokenOf(binding, access.token);
       if (access.kind !== 'token') return access;
       answer = await call(access.token, binding, organizationId, asked);
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
     }
     if (!session.isLive(binding)) return { kind: 'ended' };
-    if (!answer) {
-      onOffline?.();
-      return { kind: 'offline' };
-    }
+    if (!answer) return { kind: 'offline' };
     if (answer.ok) {
       const value = schema.safeParse(answer.json);
       return value.success ? { kind: 'ok', value: value.data } : { kind: 'failed' };
@@ -143,16 +156,8 @@ export function createFieldSyncClient({
   const request = <T>(binding: Binding, asked: FieldSyncRequest, schema: z.ZodType<T>): Promise<Answer<T>> =>
     ask(binding, binding.organizationId, asked, schema);
 
-  /** Waits until the app is open or the session of `binding` is over. */
-  async function opened(binding: Binding): Promise<void> {
-    while (session.visit() === null && session.isLive(binding))
-      await new Promise<void>((resolve) => {
-        const stop = session.subscribe(() => {
-          stop();
-          resolve();
-        });
-      });
-  }
+  /** Waits until the app is open and names that stay in it; null when the session of `binding` is over. */
+  const opened = (binding: Binding): Promise<number | null> => session.opened(() => session.isLive(binding));
 
   /**
    * An answer counts only in the stay in the app that asked for it. In the background nothing is renewed
@@ -160,8 +165,7 @@ export function createFieldSyncClient({
    * that the person left waits for the return and asks again.
    */
   async function check(binding: Binding): Promise<void> {
-    await opened(binding);
-    const visit = session.visit();
+    const visit = await opened(binding);
     const answer = await request(binding, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
     if (answer.kind === 'ended') return;
     if (session.visit() !== visit) return check(binding);
@@ -197,21 +201,34 @@ export function createFieldSyncClient({
     return started.done;
   }
 
+  let choices = 0;
+
   /**
    * Moves the session to another of the person's organizations. The server says first that they are in it,
-   * so without its answer nothing changes and the session goes on in the old one.
+   * so without its answer nothing changes and the session goes on in the old one. As in `check`, an answer
+   * to an earlier stay in the app is none. The person can go back while the server is asked and choose
+   * again: the newest tap wins, also one on the organization they are in, which needs no server.
    */
-  async function chooseOrganization(organizationId: string): Promise<'chosen' | NoAnswer> {
+  async function chooseOrganization(organizationId: string): Promise<ChoiceResult> {
+    choices += 1;
+    const choice = choices;
     const binding = session.binding();
     if (!binding) return 'failed';
-    const visit = session.visit();
-    const answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
+    if (organizationId === binding.organizationId) return 'chosen';
+    let visit: number | null;
+    let answer: Answer<FieldSyncMe>;
+    do {
+      visit = await opened(binding);
+      if (choice !== choices) return 'replaced';
+      answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
+      if (choice !== choices) return 'replaced';
+      if (answer.kind === 'ended') return 'failed';
+    } while (session.visit() !== visit);
     if (answer.kind !== 'ok') return answer.kind === 'offline' ? 'offline' : 'failed';
     const chosen = answer.value.userId === binding.userId && answer.value.organizationId === organizationId;
     if (chosen) session.choose(binding, answer.value);
     // Without the membership the server answers with another organization, and the list is out of date.
-    // An answer to an earlier stay in the app says nothing about this one.
-    if (!chosen || session.visit() !== visit) void checkAccess();
+    else void checkAccess();
     return chosen ? 'chosen' : 'failed';
   }
 

@@ -1,4 +1,4 @@
-import { withVerificationReport } from '../lib/testing/runner/verification-lifecycle';
+import { PLANNED_GROUPS_FILE, withVerificationReport } from '../lib/testing/runner/verification-lifecycle';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -17,6 +17,7 @@ import {
   type GroupResult,
 } from '../lib/testing/evidence/group-evidence';
 import { ADVISORY_GROUP_ID, freshAdvisoryPass } from '../lib/testing/evidence/advisory-freshness';
+import { groupSecondsOf, readGroupDurations } from '../lib/testing/selection/group-durations';
 import { expandGroupAliases } from '../lib/testing/selection/component-areas';
 import {
   getGroupTimingRequirements,
@@ -27,6 +28,7 @@ import {
 import {
   createGroupQualification,
   directGroupRetryProblem,
+  SUPPORT_FIXTURE,
 } from '../lib/testing/evidence/group-qualification';
 import { writeJsonAtomically } from '../lib/testing/runner/file-lock';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
@@ -86,7 +88,8 @@ import { PLAYWRIGHT_SUITES } from '../lib/testing/runner/run-policy';
 import { ensureRealtimeHealthy } from '../lib/testing/local-stack/realtime-health';
 import { formatCampaignSummary, summarizeCampaign } from '../lib/testing/evidence/campaign-summary';
 import { runPlaywrightPreflight } from './playwright-preflight';
-import { branchInputChanges } from '../lib/testing/selection/branch-changes';
+import { branchBase, branchInputChanges, reportsOnBase } from '../lib/testing/selection/branch-changes';
+import { branchRowChanges } from '../lib/testing/selection/row-changes';
 import { lastCommitTime, readCampaignReports } from './campaign-summary';
 import { probeRealtimeReadiness, restartLocalRealtimeContainer } from './realtime-probe';
 import { requireEnv } from '../tests/golden/support/env';
@@ -102,7 +105,11 @@ import {
 import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
 import { unavailableNotice } from '../lib/testing/boat/boat-unavailable';
 import { heldBackHere, verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
-import { localDriftNotice } from '../lib/testing/local-stack/migration-drift';
+import {
+  lacksTreeMigrations,
+  localDriftNotice,
+  readMigrationDrift,
+} from '../lib/testing/local-stack/migration-drift';
 import { localSchemaChangeRefusal } from '../lib/testing/local-stack/stack-sync';
 
 // A run goes to a Boat machine when this workstation has a Boat key (lib/testing/boat/verify-on-boat.ts).
@@ -138,6 +145,8 @@ const reportSchema = z.object({
   status: z.enum(['running', 'passed', 'failed']),
   snapshot: inputSnapshotSchema,
   scope: z.enum(['selected-groups', 'all-required-groups']),
+  /** The merge base with origin/main of the checkout that ran, a Boat machine's included; absent when git named none. */
+  mergeBase: z.string().optional(),
   jobs: z.number().int().min(1).max(MAX_JOBS),
   selected: z.array(z.string()),
   results: z.array(groupResultSchema),
@@ -157,6 +166,7 @@ function parseArguments(): {
   jobs: number;
   fresh: boolean;
   untimed: boolean;
+  stopAtFailure: boolean;
   groupIds?: string[];
 } {
   const args = process.argv.slice(2);
@@ -166,6 +176,7 @@ function parseArguments(): {
   const values: Record<string, string> = {};
   let fresh = false;
   let untimed = false;
+  let stopAtFailure = false;
   for (let name = args.shift(); name !== undefined; name = args.shift()) {
     // `--fresh` runs the selected groups even when a proof exists: harness measurement and calibration need real executions.
     if (name === '--fresh') {
@@ -175,6 +186,11 @@ function parseArguments(): {
     // `--untimed` runs a wall-clock group's steps on any machine: CI's full runs (lib/testing/selection/ci-plan.ts).
     if (name === '--untimed') {
       untimed = true;
+      continue;
+    }
+    // `--stop-at-failure` starts no group after a failed one: the merge queue's shards (scripts/ci/job.ts).
+    if (name === '--stop-at-failure') {
+      stopAtFailure = true;
       continue;
     }
     if (!['--mode', '--target', '--group', '--jobs'].includes(name) || values[name])
@@ -190,6 +206,7 @@ function parseArguments(): {
     execute,
     fresh,
     untimed,
+    stopAtFailure,
     jobs: z.coerce
       .number()
       .int()
@@ -290,10 +307,15 @@ async function main(): Promise<void> {
     report.results.map((result) => ({ ...result, snapshot: report.snapshot })),
   );
   const browserHistory = listRunManifests();
-  const baseline = selectionBaseline(history);
+  const mergeBase = branchBase(repository);
+  const baseline = selectionBaseline(history, mergeBase);
+  // A plan that was killed recorded no result for its open groups, so it covers nothing.
+  const newBase = !reportsOnBase(history, mergeBase).some(
+    (report) => report.scope === 'all-required-groups' && report.status !== 'running',
+  );
   const changed = baseline
     ? changedInputs(baseline.snapshot, snapshot)
-    : branchInputChanges(repository, snapshot.files);
+    : branchInputChanges(repository, snapshot.files, mergeBase);
   console.log(
     `[verify] Inputs and history read in ${((performance.now() - planningStarted) / 1000).toFixed(1)}s; qualifying groups...`,
   );
@@ -351,7 +373,9 @@ async function main(): Promise<void> {
       renderedFiles: rendered.get(entry.group.id),
     })),
     changedFiles: changed,
+    rowChanges: branchRowChanges(repository, changed, mergeBase),
     unresolvedGroupIds: unresolved,
+    newBase,
   });
   const automatic = !options.groupIds && options.target !== 'cloud';
   const planning = (automatic ? qualified.filter((entry) => selections.has(entry.group.id)) : qualified).map(
@@ -399,19 +423,24 @@ async function main(): Promise<void> {
       return { ...entry, reusable };
     },
   );
-  // Without Boat the heavy groups never run here by default; they are recorded blocked.
+  // Without Boat the heavy groups, and SQL groups the stack cannot answer, never run here by default; they are recorded blocked.
+  const stackLacksMigration =
+    boatUnavailable !== undefined && lacksTreeMigrations(readMigrationDrift(repository));
   const heldBack = new Set(
     boatUnavailable === undefined
       ? []
       : planning
-          .filter((entry) => !entry.reusable && heldBackHere(entry.group.id, options.untimed))
+          .filter(
+            (entry) => !entry.reusable && heldBackHere(entry.group.id, options.untimed, stackLacksMigration),
+          )
           .map((entry) => entry.group.id),
   );
-  const heldBackReason = `Boat was unavailable (${boatUnavailable ?? ''}), and a heavy group never runs on this workstation by default. Run it on Boat, or here with WERKFLOW_VERIFY_LOCAL=1.`;
+  const heldBackReason = `Boat was unavailable (${boatUnavailable ?? ''}), and this group does not run on this workstation by default. Run it on Boat, or here with WERKFLOW_VERIFY_LOCAL=1.`;
   const freshBrowserEntries = planning.filter(
     (entry) => !entry.reusable && BROWSER_KINDS.has(entry.group.kind) && !heldBack.has(entry.group.id),
   );
   const repairing =
+    !newBase &&
     automatic &&
     options.mode === 'change' &&
     planning.some((entry) => selections.get(entry.group.id)?.reason.startsWith('Repair'));
@@ -439,11 +468,13 @@ async function main(): Promise<void> {
       `${entry.reusable ? 'REUSE' : 'RUN  '} ${entry.group.id} | ${automatic ? (selections.get(entry.group.id)?.reason ?? 'Explicit selection') : 'Explicit selection'} | ${entry.inputs.length} proof inputs | ${proof}`,
     );
   }
-  // Every worktree shares one local stack; a local plan that reads it names any migration drift first.
+  // Every worktree shares one local stack; a local plan that reads it, or that waits for Boat because
+  // the stack lacks a migration, names any migration drift first.
   const fresh = planning
     .filter((entry) => !entry.reusable && !heldBack.has(entry.group.id))
     .map((entry) => entry.group.id);
-  const drift = options.target === 'local' ? localDriftNotice(repository, fresh) : undefined;
+  const reading = stackLacksMigration ? [...fresh, ...heldBack] : fresh;
+  const drift = options.target === 'local' ? localDriftNotice(repository, reading) : undefined;
   if (drift) console.log(`[verify] ${drift}`);
   // A schema change committed outside the sync is invisible to the ledger: no local plan reads that stack.
   const altered = options.target === 'local' ? localSchemaChangeRefusal(fresh) : undefined;
@@ -562,6 +593,7 @@ async function main(): Promise<void> {
       jobs: options.jobs,
       status: 'running',
       snapshot,
+      mergeBase,
       selected: planning.map((entry) => entry.group.id),
       results: [],
       measurements: {},
@@ -585,13 +617,16 @@ async function main(): Promise<void> {
       // 2026-10-23 every copy carried its report's whole snapshot, and one plan's report grew to 39 MB.
       writeJsonAtomically(resolve(directory, 'report.json'), reportSchema.parse(report));
     };
+    const plannedGroups = planning.map((entry) => ({
+      groupId: entry.group.id,
+      fingerprint: entry.fingerprint,
+      logPath: resolve(directory, `${entry.group.id.replaceAll(':', '-')}.log`),
+    }));
+    // A Boat run that is given up reads it to record its unfinished groups (lib/testing/boat/finished-groups.ts).
+    writeJsonAtomically(resolve(directory, PLANNED_GROUPS_FILE), plannedGroups);
     await withVerificationReport({
       report,
-      groups: planning.map((entry) => ({
-        groupId: entry.group.id,
-        fingerprint: entry.fingerprint,
-        logPath: resolve(directory, `${entry.group.id.replaceAll(':', '-')}.log`),
-      })),
+      groups: plannedGroups,
       publish,
       run: async (signal) => {
         // The shared work of a browser run happens once here: the server and backend preflight, one
@@ -640,13 +675,18 @@ async function main(): Promise<void> {
           process.env[PREPARED_PLAN_ENV] = preparedPath;
         };
         // Only a failed shared prerequisite blocks the groups after it: a static gate, a drift of the
-        // inputs, or an interruption. A browser group's own failure never blocks its neighbours.
+        // inputs, or an interruption. A browser group's own failure never blocks its neighbours, except
+        // with `--stop-at-failure`.
         let globalBlock: string | undefined;
         const failedFirstTier: string[] = [];
+        const seconds = groupSecondsOf(readGroupDurations(repository));
         await runGroupSchedule({
           entries: planning,
           jobs: options.jobs,
-          tier: (entry) => entry.tier,
+          // Finish Fast before a long component group can start ahead of a static prerequisite.
+          tier: (entry) => (['static', 'unit'].includes(entry.group.kind) ? -2 : entry.tier),
+          seconds: (entry) => (entry.reusable ? 0 : seconds(entry.group.id)),
+          sharedFixtures: (entry) => entry.sharedFixtures,
           canOverlap: (entry) => overlapsNeighbours(entry.group.kind, Boolean(entry.timing.exclusive)),
           run: async (entry) => {
             if (entry.reusable) {
@@ -719,16 +759,6 @@ async function main(): Promise<void> {
             if (browser) {
               preparation ??= sharedHold('browser preparation', prepareBrowsers);
               await preparation;
-              const midnightBlock = await holdOutsideMidnightWindow({
-                groupId: entry.group.id,
-                ci: process.env.CI === 'true',
-                signal,
-                log: (line) => console.log(`[verify] ${line}`),
-              });
-              if (midnightBlock) {
-                recordBlocked(midnightBlock);
-                return;
-              }
               // The preflight proved the backend once per run; one that died since blocks the group instead of failing it.
               const before = await sharedHold(`${entry.group.id} backend probe`, () =>
                 backendHealthBeforeGroup({
@@ -741,16 +771,12 @@ async function main(): Promise<void> {
                 return;
               }
             }
-            const startedAt = new Date().toISOString();
             const runKey = runKeys.get(entry.group.id);
-            console.log(
-              `[verify] starting ${entry.group.id}${runKey ? ` as run ${runKey}` : ''}; log ${logPath}`,
-            );
-            const log = createWriteStream(logPath);
-            log.on('error', () => undefined);
-            let errorMessage: string | undefined;
-            let exitCode = 1;
-            const execute = async (holdEnvironment: Readonly<Record<string, string>>): Promise<void> => {
+            const launch = async (holdEnvironment: Readonly<Record<string, string>>) => {
+              const startedAt = new Date().toISOString();
+              console.log(
+                `[verify] starting ${entry.group.id}${runKey ? ` as run ${runKey}` : ''}; log ${logPath}`,
+              );
               // A timing-sensitive group measures against the local Realtime service; a lagging tenant is
               // restarted before the group, never blamed on the group afterwards.
               if (browser && entry.timing.exclusive && options.target === 'local') {
@@ -766,8 +792,10 @@ async function main(): Promise<void> {
                   log: (line) => console.log(`[verify] ${entry.group.id}: ${line}`),
                 });
               }
+              const log = createWriteStream(logPath);
+              log.on('error', () => undefined);
               try {
-                exitCode = await runWithLogCleanup({
+                const exitCode = await runWithLogCleanup({
                   command: () =>
                     runSessionCommand(commandForGroup(entry.group, options.target), {
                       cwd: repository,
@@ -783,22 +811,37 @@ async function main(): Promise<void> {
                   reportSecondaryFailure: (error) =>
                     console.error(`Log finalization failed: ${String(error)}`),
                 });
+                return { startedAt, exitCode };
               } catch (error) {
-                errorMessage = error instanceof Error ? error.message : String(error);
+                return {
+                  startedAt,
+                  exitCode: 1,
+                  errorMessage: error instanceof Error ? error.message : String(error),
+                };
               }
             };
-            // Other worktrees share the local stack; a measuring group holds it alone (stack-lock.ts).
-            if (browser && options.target === 'local')
-              await withStackLock(
-                {
-                  mode: entry.timing.exclusive ? 'exclusive' : 'shared',
-                  operation: entry.group.id,
-                  repositoryRoot: repository,
+            const result = browser
+              ? await holdOutsideMidnightWindow({
+                  groupId: entry.group.id,
+                  ci: process.env.CI === 'true',
                   signal,
-                },
-                execute,
-              );
-            else await execute({});
+                  log: (line) => console.log(`[verify] ${line}`),
+                  localStack:
+                    options.target === 'local'
+                      ? {
+                          mode: entry.timing.exclusive ? 'exclusive' : 'shared',
+                          support: entry.sharedFixtures.includes(SUPPORT_FIXTURE),
+                          repositoryRoot: repository,
+                        }
+                      : undefined,
+                  launch,
+                })
+              : await launch({});
+            if (typeof result === 'string') {
+              recordBlocked(result);
+              return;
+            }
+            const { startedAt, exitCode, errorMessage } = result;
             const run = runKey ? readRunManifestIfPresent(runKey) : undefined;
             const current = captureInputSnapshot(repository);
             const drift = changedInputs(snapshot, current);
@@ -879,6 +922,8 @@ async function main(): Promise<void> {
             if (!passed && browser && entry.tier === 0) failedFirstTier.push(entry.group.id);
             if (!passed && (entry.group.kind === 'static' || drift.length || signal.aborted)) {
               globalBlock = `Required setup or source validity failed in ${entry.group.id}. ${reason}`;
+            } else if (!passed && options.stopAtFailure) {
+              globalBlock ??= `${entry.group.id} failed, and this run stops at its first failed group.`;
             }
           },
         });
@@ -936,7 +981,7 @@ async function main(): Promise<void> {
   // The run's last line, after the summary and the archive pruning.
   if (heldBack.size)
     console.log(
-      `[verify] NOT A PASS: ${heldBack.size} heavy groups did not run because Boat was unavailable (${boatUnavailable ?? ''}). See the block after the plan.`,
+      `[verify] NOT A PASS: ${heldBack.size} groups did not run because Boat was unavailable (${boatUnavailable ?? ''}). See the block after the plan.`,
     );
 }
 

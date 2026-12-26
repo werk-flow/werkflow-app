@@ -19,8 +19,8 @@ import {
   typeIntoTimeInput,
   visibleText,
 } from './shared';
-import { TIME_ENTRY_COPY, fillManualEntryTimes, manualEntryMemberPicker } from './time-tracking';
-import { fillJobNumber, jobFormField, workCreateSubmit, workCreateTab } from './work';
+import { TIME_ENTRY_COPY, fillManualEntryTimes, manualEntryMemberPicker } from './time-entries';
+import { fillJobNumber, jobFormField, workCreateSubmit } from './work';
 
 /**
  * Copy of the planning form, the occurrence edit dialog and the calendar's
@@ -28,7 +28,7 @@ import { fillJobNumber, jobFormField, workCreateSubmit, workCreateTab } from './
  * labels come from their product owners instead.
  */
 const PLANNING_COPY = {
-  newEntry: 'Kalendereintrag',
+  newEntry: 'Einsatz planen',
   entryDialog: 'Kalendereintrag erstellen',
   internalEntry: 'Interner Termin',
   repeat: 'Wiederholen',
@@ -61,10 +61,11 @@ const PLANNING_COPY = {
 /** The tabs of the calendar's entry dialog; the job tab is the work area's creation form. */
 const ENTRY_DIALOG_TABS = {
   plan: 'Termin planen',
+  job: 'Auftrag erstellen',
   manual: TIME_ENTRY_COPY.manualEntry,
 } as const;
 
-type EntryDialogTab = keyof typeof ENTRY_DIALOG_TABS | 'job';
+type EntryDialogTab = keyof typeof ENTRY_DIALOG_TABS;
 
 /** The internal entry types, in the order the form offers them. */
 export const PLANNING_INTERNAL_TYPE_LABELS = {
@@ -135,7 +136,6 @@ export function calendarEntryHeading(dialog: Locator): Locator {
 }
 
 export function entryDialogTab(dialog: Locator, tab: EntryDialogTab): Locator {
-  if (tab === 'job') return workCreateTab(dialog, 'job');
   return dialog.getByRole('tab', { name: ENTRY_DIALOG_TABS[tab] });
 }
 

@@ -1,10 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { deriveClockActions } from '@werkflow/copy/clock-actions';
 import { createActivitySelection } from '@werkflow/domain/activity-selection';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { CLOCKED_OUT, WORKING } from '@werkflow/domain/fixtures/clock-state';
-import { app } from '../outbox/fixtures';
-import { settled } from '../session/fixtures';
+import { app, CONFIRMED, quiet, tooOld } from '../outbox/fixtures';
 import { cardActions, cardFigure, endAfterQuestion } from './time-card';
 
 const labels = (clock: LiveClockState): string[] => cardActions(clock).map(({ label }) => label);
@@ -62,11 +61,14 @@ describe('the card’s figure', () => {
 });
 
 describe('an end the person confirmed in a dialog', () => {
+  beforeEach(() => void setSystemTime(CONFIRMED));
+  afterEach(() => void setSystemTime());
+
   async function signedIn() {
     const phone = app();
     phone.server.reply = () => 'cut';
     await phone.signIn('anna');
-    await settled();
+    await quiet();
     return phone;
   }
 
@@ -91,5 +93,14 @@ describe('an end the person confirmed in a dialog', () => {
     expect(phone.clock.state().shown.state?.isClockedIn).toBe(false);
     await phone.clock.act(createActivitySelection('work'));
     expect(await endAfterQuestion(refusing)).toBe('refused');
+  });
+
+  test('ends nothing and stores nothing once the app is too old, and says so', async () => {
+    const phone = await signedIn();
+    phone.server.me = tooOld;
+    await phone.client.checkAccess();
+    expect(await endAfterQuestion(phone.clock)).toBe('refused');
+    expect(await phone.operationsOf()).toEqual([]);
+    expect(phone.server.sent).toEqual([]);
   });
 });

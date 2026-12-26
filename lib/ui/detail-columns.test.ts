@@ -41,6 +41,11 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx',
   },
   {
+    route: '/auftraege/abrechnung/[targetType]/[targetId]',
+    pages: ['components/auftraege/billing/billing-review-content.tsx'],
+    skeleton: 'components/loading-states/billing-review-skeleton.tsx',
+  },
+  {
     route: '/kunden/[clientId]',
     pages: ['components/kunden/kunden-detail-content.tsx'],
     skeleton: 'app/(app)/kunden/[clientId]/loading.tsx',
@@ -75,7 +80,7 @@ const OUTSIDE_SHELL_DETAIL_PAGES: readonly (Omit<DetailPage, 'route'> & { route:
   {
     route: '/support/meldungen/[reportId]',
     pages: ['components/support/support-report-detail.tsx'],
-    skeleton: 'components/loading-states/support-page-skeletons.tsx',
+    skeleton: 'components/loading-states/support-report-skeleton.tsx',
   },
 ];
 const ALL_DETAIL_PAGES = [...DETAIL_PAGES, ...OUTSIDE_SHELL_DETAIL_PAGES];
@@ -84,6 +89,8 @@ const ALL_DETAIL_PAGES = [...DETAIL_PAGES, ...OUTSIDE_SHELL_DETAIL_PAGES];
 const VARIANT_PAGES: Readonly<Record<string, string>> = {
   'components/mitarbeiter/personnel-record-detail-content.tsx':
     'the record without a login at /mitarbeiter/[userId]; the skeleton mirrors the member detail',
+  'components/zeiterfassung/zeiterfassung-dashboard-layout.tsx':
+    'the overview at /zeiterfassung, no detail route; the page and its skeleton both render this frame',
 };
 
 /** Detail routes without page columns, with the reason. */
@@ -97,7 +104,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/auftraege/projekt/[projectNumber]/[jobNumber]': 'the job detail page of /auftraege/[jobNumber]',
   '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
-  '/auftraege/abrechnung/[targetType]/[targetId]': 'the billing review is one form of sources and its steps',
   '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',
   '/inventar/zaehlung/[countId]': 'a count is one list of articles, built for a phone at the shelf',
   '/inventar/bestellungen/[orderId]': 'an order is its facts above one list of lines',

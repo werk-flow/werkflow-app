@@ -250,6 +250,11 @@ for (const width of [375, 1280]) {
     const message = banner.getByText(
       'Deine Einsätze von heute sind auf diesem Gerät nicht für offline gespeichert.',
     );
+    await expect(message).toBeVisible();
+    // The banner slides in: boxes read one after the other must not catch it at different heights.
+    await banner.evaluate((element) =>
+      Promise.all(element.getAnimations().map((animation) => animation.finished)),
+    );
     const messageBox = await message.boundingBox();
     const actionBox = await banner.getByRole('button', { name: 'Für offline neu laden' }).boundingBox();
     const close = banner.getByRole('button', { name: 'Hinweis schließen' });
@@ -410,6 +415,19 @@ test('a scrolling page body becomes a tab stop while its only reachable control 
   // The button inside the hidden subtree cannot take focus either, so the body must.
   await expect(bodyRegion).toHaveAttribute('tabindex', '0');
   await section.getByRole('button', { name: 'Knopf umschalten' }).click();
+  await expect(bodyRegion).toHaveCount(0);
+});
+
+test('a page body is a tab stop only while it draws the frame, though the element stays', async ({
+  page,
+}) => {
+  const section = page.getByRole('region', { name: 'Rahmenwechsel' });
+  const bodyRegion = section.getByRole('region', { name: 'Seiteninhalt' });
+  const switchFrame = section.getByRole('button', { name: 'Rahmen umschalten' });
+  await expect(bodyRegion).toHaveCount(0);
+  await switchFrame.click();
+  await expect(bodyRegion).toHaveAttribute('tabindex', '0');
+  await switchFrame.click();
   await expect(bodyRegion).toHaveCount(0);
 });
 

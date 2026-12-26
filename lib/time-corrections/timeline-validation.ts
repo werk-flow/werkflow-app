@@ -1,8 +1,10 @@
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkflow/domain/berlin';
-import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
+import type { RunningActivity } from '@/lib/time-tracking/segments';
+import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
-import { applyApprovedTimeCorrections } from './projection';
+import { applyApprovedTimeCorrections, openFactOf, replacedSegmentIds } from './projection';
+import { isOpenTooLong } from './shift-end';
 import {
   correctionFactIdOf,
   type TimeCorrectionApplicationProjection,
@@ -39,12 +41,7 @@ export function exceedsLongestOpenTime(facts: readonly TimeCorrectionFact[]): bo
   const opened = new Map<string, TimeCorrectionFact>();
   for (const fact of facts) {
     const start = opened.get(fact.userId);
-    if (
-      start &&
-      Date.parse(fact.timestamp) - Date.parse(start.timestamp) > UNUSUALLY_LONG_SESSION_MS &&
-      formatBerlinLocalDate(correctionDayOwner(start)) !== formatBerlinLocalDate(correctionDayOwner(fact))
-    )
-      return true;
+    if (start && isOpenTooLong(start, fact)) return true;
     if (fact.entryType === 'clock_out') opened.delete(fact.userId);
     // A clock_in right after break_end resumes the same open time, so only a clock_in after
     // a clock_out starts a new one.
@@ -161,12 +158,16 @@ type Shift = { entries: TimeEntry[]; ended: boolean };
  * end that `mayResume` admits goes on with the shift, any other one starts the next. Entries before
  * the first clock-in belong to none.
  */
-function shiftsOf(day: readonly TimeEntry[], mayResume: (clockIn: TimeEntry) => boolean): Shift[] {
+function shiftsOf(
+  day: readonly TimeEntry[],
+  mayResume: (clockIn: TimeEntry, breakEnd: TimeEntry) => boolean,
+): Shift[] {
   const shifts: Shift[] = [];
   for (const [index, entry] of day.entries()) {
     const current = shifts.at(-1);
     const running = current?.ended === false ? current : undefined;
-    const resumes = running && day[index - 1]?.entryType === 'break_end' && mayResume(entry);
+    const previous = day[index - 1];
+    const resumes = running && previous && resumesAtBreakEnd(previous, entry) && mayResume(entry, previous);
     if (entry.entryType === 'clock_in' && !resumes) {
       shifts.push({ entries: [entry], ended: false });
     } else if (running) {
@@ -217,21 +218,44 @@ function originsOfCorrected(
   );
 }
 
+/** Whether a correction only adds time: it replaces nothing recorded, itself or through earlier ones. */
+function onlyAddsTime(
+  applicationId: string | undefined,
+  applicationById: ReadonlyMap<string, TimeCorrectionApplicationProjection>,
+): boolean {
+  const application = applicationById.get(applicationId ?? '');
+  return (
+    application?.sources.every(
+      ({ kind, id }) => kind === 'correction_application' && onlyAddsTime(id, applicationById),
+    ) ?? false
+  );
+}
+
 /**
  * Whether the candidates leave a shift without its end that had one. A shift is known by its
  * clock-in: one left open needs a shift that was open that day for itself alone, unless it is added
  * time, which replaces nothing. Other entries of an ended shift may move into open time while an
  * end of their own shift stays. A clock-in goes on after a break only when it, or one it replaces,
- * did so before, so another shift's start never stands in for a lost end.
+ * did so before, so another shift's start never stands in for a lost end. Added work is a shift of
+ * its own also at another shift's break end: deleted, it leaves the shift before it open, as it was.
  */
 function reopensEndedShift(input: {
   before: readonly TimeEntry[];
+  applications: readonly TimeCorrectionApplicationProjection[];
   daysAfter: readonly (readonly TimeEntry[])[];
   candidates: readonly TimeCorrectionApplicationProjection[];
   organizationId: string;
 }): boolean {
   const { before, candidates, organizationId } = input;
-  const recorded = [...entriesByDay(before).values()].flatMap((day) => shiftsOf(day, () => true));
+  const applicationById = new Map(input.applications.map((entry) => [entry.applicationId, entry]));
+  const recorded = [...entriesByDay(before).values()].flatMap((day) =>
+    shiftsOf(
+      day,
+      (clockIn, breakEnd) =>
+        clockIn.correctionApplicationId === breakEnd.correctionApplicationId ||
+        !onlyAddsTime(clockIn.correctionApplicationId, applicationById),
+    ),
+  );
   const shiftOf = new Map(recorded.flatMap((shift) => shift.entries.map((entry) => [entry, shift] as const)));
   const origins = new Map(
     candidates.flatMap((candidate) => {
@@ -240,7 +264,8 @@ function reopensEndedShift(input: {
       const replaced = before.filter((entry) => !kept.has(entry));
       // In the order of the facts, which `compareTimeEntries` changes for equal times.
       const place = new Map(candidate.snapshot.facts.map(({ factId }, index) => [factId, index]));
-      const placeOf = (entry: TimeEntry) => place.get(correctionFactIdOf(entry) ?? '') ?? 0;
+      // What live capture recorded after the correction has no fact and follows them all.
+      const placeOf = (entry: TimeEntry) => place.get(correctionFactIdOf(entry) ?? '') ?? place.size;
       const corrected = input.daysAfter
         .flat()
         .filter((entry) => entry.correctionApplicationId === candidate.applicationId)
@@ -275,11 +300,50 @@ function reopensEndedShift(input: {
     });
 }
 
-type CorrectionTimelineRefusal = 'correction_timeline_conflict' | 'correction_crosses_midnight';
+type CorrectionTimelineRefusal =
+  | 'correction_timeline_conflict'
+  | 'correction_crosses_midnight'
+  | 'correction_ends_running_time';
+
+/**
+ * Whether a candidate corrects an activity that still runs and does not leave it running: a deletion,
+ * an end, another person, or a break in place of work. The clock runs on in all of these, and what it
+ * records after them would count nowhere or as something else.
+ */
+function stopsRunningActivity(
+  running: ReadonlyMap<string, RunningActivity>,
+  applications: readonly TimeCorrectionApplicationProjection[],
+  candidates: readonly TimeCorrectionApplicationProjection[],
+): boolean {
+  const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
+  return candidates.some((candidate) => {
+    const open = openFactOf(candidate.snapshot.facts);
+    return replacedSegmentIds(candidate, applicationById).some((segmentId) => {
+      const activity = running.get(segmentId);
+      return (
+        activity !== undefined &&
+        (open?.userId !== activity.userId ||
+          (open.entryType === 'break_start') !== (activity.kind === 'break'))
+      );
+    });
+  });
+}
+
+/**
+ * Whether a kept entry is the recorded start of running time that a candidate corrected. At a Berlin
+ * midnight it looks like time that goes on (`recordedAfterOpenFact`), but the candidate replaced it.
+ */
+function isReplacedStart(
+  entry: TimeEntry,
+  running: ReadonlyMap<string, RunningActivity> | undefined,
+): boolean {
+  const activity = entry.correctionApplicationId ? running?.get(entry.canonicalSegmentId ?? '') : undefined;
+  return activity !== undefined && Date.parse(entry.timestamp) === Date.parse(activity.startedAt);
+}
 
 /**
  * Validate the composed result, including both employees of a reassignment. Null when every affected
- * day keeps a valid sequence and no shift loses its end, else the rule it breaks.
+ * day keeps a valid sequence, no shift loses its end and running time runs on, else the rule it breaks.
  */
 export function validateCorrectionTimeline(input: {
   entries: readonly TimeEntry[];
@@ -287,20 +351,31 @@ export function validateCorrectionTimeline(input: {
   candidates: readonly TimeCorrectionApplicationProjection[];
   organizationId: string;
   affectedDays: ReadonlySet<string>;
+  /** The live segments without an end; `entries` holds them as if they ended now. */
+  running?: ReadonlyMap<string, RunningActivity>;
+  /** The candidates that corrected open time: they did not know an end recorded since. */
+  correctedOpenTime?: ReadonlySet<string>;
 }): CorrectionTimelineRefusal | null {
-  const { candidates, organizationId } = input;
-  const before = applyApprovedTimeCorrections(input.entries, input.applications, organizationId);
+  const { applications, candidates, organizationId, running, correctedOpenTime } = input;
+  if (running?.size && stopsRunningActivity(running, applications, candidates))
+    return 'correction_ends_running_time';
+  const before = applyApprovedTimeCorrections(input.entries, applications, organizationId);
   // The candidates replace entries of `before` itself, so an entry they leave alone stays the same object.
-  const entries = applyApprovedTimeCorrections(before, candidates, organizationId);
-  const daysAfter = [...entriesByDay(entries)].flatMap(([key, day]) =>
-    input.affectedDays.has(key) ? [day] : [],
-  );
-  if (daysAfter.every((day) => validateDayEntrySequence(day).valid)) {
-    return reopensEndedShift({ before, daysAfter, candidates, organizationId })
+  const candidateIds = new Set(candidates.map((candidate) => candidate.applicationId));
+  const entries = applyApprovedTimeCorrections(
+    before,
+    candidates,
+    organizationId,
+    new Set([...candidateIds].filter((id) => !correctedOpenTime?.has(id))),
+  ).filter((entry) => !isReplacedStart(entry, running));
+  const daysBefore = entriesByDay(before);
+  const affected = [...entriesByDay(entries)].filter(([key]) => input.affectedDays.has(key));
+  const daysAfter = affected.map(([, day]) => day);
+  if (affected.every(([key, day]) => validateDayEntrySequence(day, daysBefore.get(key)).valid)) {
+    return reopensEndedShift({ before, applications, daysAfter, candidates, organizationId })
       ? 'correction_timeline_conflict'
       : null;
   }
-  const candidateIds = new Set(candidates.map((candidate) => candidate.applicationId));
   return closesAcrossMidnight(entries, candidateIds)
     ? 'correction_crosses_midnight'
     : 'correction_timeline_conflict';

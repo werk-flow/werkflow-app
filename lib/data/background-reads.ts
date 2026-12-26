@@ -114,6 +114,7 @@ import {
   getWorkLifecycleSnapshot,
   searchWorkPredecessors,
 } from '@/lib/work-lifecycle/actions';
+import { predecessorQuerySchema } from '@/lib/work-lifecycle/options';
 import {
   getPublishedWorkTemplates,
   getWorkTemplate,
@@ -360,9 +361,8 @@ export const BACKGROUND_READS = {
   'attachable-documents': defineRead(attachableDocumentsInputSchema, (input) =>
     getAttachableDocuments(input),
   ),
-  // The first unsearched office page sets up the inventory defaults, a write
-  // that stays with the page render; the background read only searches or
-  // resolves one item.
+  // The unsearched office page comes with the page render; the background read
+  // only searches or resolves one item.
   'inventory-picker-page': defineRead(
     z
       .object({ search: pickerSearchSchema, exactItemId: uuidSchema.optional() })
@@ -447,13 +447,9 @@ export const BACKGROUND_READS = {
       ? getProjectInstructionItems(input.targetId)
       : getJobInstructionItems(input.targetId),
   ),
-  // The predecessor search of the dependency dialog, from two typed characters on.
+  // The dependency dialog's predecessors of one kind: the first ones as it opens, then its search.
   'work-predecessor-search': defineRead(
-    z.object({
-      organizationId: uuidSchema,
-      type: z.enum(['job', 'project', 'instruction']),
-      query: z.string().trim().min(2).max(100),
-    }),
+    predecessorQuerySchema.extend({ organizationId: uuidSchema }),
     (input) => searchWorkPredecessors({ type: input.type, query: input.query }),
   ),
   // The header search: one settled query through every domain list the caller's role reaches.

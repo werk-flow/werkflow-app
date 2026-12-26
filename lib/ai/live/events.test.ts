@@ -11,5 +11,5 @@ test('the live protocol version moves with the shapes of its events', () => {
   expect(
     { version: KI_LIVE_PROTOCOL, fingerprint },
     'An event shape changed: raise KI_LIVE_PROTOCOL in lib/ai/live/events.ts, then pin both here.',
-  ).toEqual({ version: 6, fingerprint: '310d362f9617a819' });
+  ).toEqual({ version: 7, fingerprint: 'b685ceb81fc41661' });
 });

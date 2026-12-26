@@ -50,6 +50,34 @@ test('a file outside lib/ runs the unit tests that name it or its folder by path
   expect(plan(['tests/golden/p1-01.spec.ts', 'docs/README.md'])).toEqual([]);
 });
 
+test('a changed file selects the unit tests that replace it with mock.module', () => {
+  const sources = new Map([
+    ['lib/a/alias.test.ts', "mock.module('@/lib/rules/entries', () => ({}));"],
+    ['lib/rules/relative.test.ts', "mock.module(\n  './entries', () => ({}));"],
+    ['lib/a/resolved.test.ts', "mock.module(resolve(root, 'lib/rules/entries.ts'), () => ({}));"],
+    ['lib/a/other.test.ts', "mock.module('@/lib/rules/entries-page', () => ({}));"],
+    ['lib/a/importer.test.ts', "import { entries } from '@/lib/rules/entries';"],
+  ]);
+  expect(changedCheckPlan(['lib/rules/entries.ts'], () => false, sources).unitTests).toEqual([
+    './lib/a/alias.test.ts',
+    './lib/a/resolved.test.ts',
+    './lib/rules/relative.test.ts',
+  ]);
+});
+
+test('a changed file selects the unit tests whose spawned fixture replaces it with mock.module', () => {
+  // werk-flow/werkflow-app#1306: the replacement lacked an export the change added.
+  const sources = new Map([
+    ['lib/a/http.test.ts', "Bun.spawn(['bun', 'lib/testing/fixtures/entries-http.ts']);"],
+    ['lib/a/other-http.test.ts', "Bun.spawn(['bun', 'lib/testing/fixtures/other-http.ts']);"],
+    ['lib/testing/fixtures/entries-http.ts', "mock.module('@/lib/rules/entries', () => ({}));"],
+    ['lib/testing/fixtures/other-http.ts', "mock.module('@/lib/rules/other', () => ({}));"],
+  ]);
+  expect(changedCheckPlan(['lib/rules/entries.ts'], () => false, sources).unitTests).toEqual([
+    './lib/a/http.test.ts',
+  ]);
+});
+
 test('a tracked unit test deleted before it is staged is not read', () => {
   const read = (file: string): string => {
     if (file === 'lib/a/gone.test.ts') throw new Error(`ENOENT: ${file}`);
@@ -77,6 +105,7 @@ test('a directory replacing a tracked test is omitted from source reads and comm
   expect(changedCheckPlan([removed, kept], isFile, sources)).toEqual({
     formatted: [kept],
     linted: [kept],
+    auditsDependencies: false,
     unitTests: [`./${kept}`],
   });
 });
@@ -103,15 +132,28 @@ test('a changed offer component selects the EmptyState copy test that scans its 
     () => false,
     sources,
   );
-  expect(deleted).toEqual({ formatted: [], linted: [], unitTests: [`./${cacheTest}`, `./${copyTest}`] });
+  expect(deleted).toEqual({
+    formatted: [],
+    linted: [],
+    auditsDependencies: false,
+    unitTests: [`./${cacheTest}`, `./${copyTest}`],
+  });
 });
 
 test('a change without sources runs no unit test', () => {
   expect(changedCheckPlan(['docs/README.md'], () => true)).toEqual({
     formatted: [],
     linted: [],
+    auditsDependencies: false,
     unitTests: [],
   });
+});
+
+test('a change to the dependency inputs audits them, also a file no formatter reads', () => {
+  const audits = (file: string): boolean => changedCheckPlan([file], () => true).auditsDependencies;
+  for (const file of ['package.json', 'bun.lock', 'bunfig.toml', '.npmrc'])
+    expect(audits(file), file).toBe(true);
+  expect(audits('app/layout.tsx')).toBe(false);
 });
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
@@ -259,7 +301,7 @@ test('the product walker does not select its scanners for generated and harness 
   expect(plan.unitTests).not.toContain('./lib/conventions/duplicate-helpers.test.ts');
 });
 
-test('a change in a workspace package runs the unit tests that reach it, through an import or a fixture they spawn', () => {
+test('a change in a workspace package or a test fixture runs the unit tests that reach it, through an import or a fixture they spawn', () => {
   const root = resolve(import.meta.dir, '../../..');
   const tests = [
     'lib/field-sync/operations-http.test.ts',
@@ -293,6 +335,14 @@ test('a change in a workspace package runs the unit tests that reach it, through
   // instruction-items-actions.test.ts passes the fixture folder and file name as separate arguments.
   expect(plan(['packages/contracts/src/zod.ts'])).toContain('./lib/jobs/instruction-items-actions.test.ts');
   expect(plan(['packages/contracts/src/zod.ts'])).not.toContain('./lib/inventory/line-amount.test.ts');
+  // #1433 changed the in-memory database, which these tests reach only through the fixture they spawn.
+  const database = plan(['lib/testing/fixtures/in-memory-admin.ts']);
+  expect(database).toContain('./lib/ai/turn-route.test.ts');
+  expect(database).toContain('./lib/jobs/instruction-items-actions.test.ts');
+  expect(database).not.toContain('./lib/inventory/line-amount.test.ts');
+  // Deleted or renamed, the fixture is gone from the graph, and only its name in the test is left.
+  graph.delete('lib/testing/fixtures/ai-turn-route.ts');
+  expect(plan(['lib/testing/fixtures/ai-turn-route.ts'])).toContain('./lib/ai/turn-route.test.ts');
 });
 
 test('every source extension a package may hold is formatted and linted', () => {

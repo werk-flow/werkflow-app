@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectDockedActions } from './dialog-actions';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -80,6 +81,25 @@ test('an unmapped unit text rejects its articles until the office picks a unit, 
   ]);
 });
 
+test('the phone preview keeps the delivery warning and lets the office choose other files without confirming', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  const dialog = await openPreview(page);
+  await expect(dialog.getByText('Vorschau der Lieferung. Noch ist nichts übernommen.')).toBeInViewport({
+    ratio: 1,
+  });
+  await prices(dialog).scrollIntoViewIfNeeded();
+  const footer = dialog.locator('[data-pattern="form"] [data-pattern-region="actions"]');
+  await expectDockedActions(footer);
+  const back = footer.getByRole('button', { name: 'Andere Dateien wählen' });
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await back.click();
+  await expect(footer.getByRole('button', { name: 'Vorschau anzeigen' })).toBeVisible();
+  await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
+  expect((await contract(page)).confirmations).toEqual([]);
+});
+
 test('the unit choice is locked while the confirm runs, so the preview never shows a choice it did not send', async ({
   page,
 }) => {
@@ -100,6 +120,7 @@ test('the unit choice is locked while the confirm runs, so the preview never sho
         priceFingerprint: (3000).toString(16).padStart(32, '0'),
       },
     ]);
+  await expect(dialog.getByRole('button', { name: 'Andere Dateien wählen' })).toBeDisabled();
   await expect(unit).toBeDisabled();
   await expect(dialog.getByRole('textbox', { name: /Rabatt in % für „CU1“/ })).toBeDisabled();
 });
@@ -181,6 +202,25 @@ test('prices changed since the price preview are shown again before anything is 
   expect((await contract(page)).confirmations).toHaveLength(2);
 });
 
+for (const { name, role } of [
+  { name: 'Übernehmen', role: 'button' },
+  { name: 'Rabatt in % für „CU1“', role: 'textbox' },
+] as const) {
+  test(`a second Enter after „${name}“ accepts no price that changed meanwhile`, async ({ page }) => {
+    await page.evaluate(() => {
+      window.uiContractWholesalerImport.confirmError = 'prices_changed';
+    });
+    const dialog = await openPreview(page);
+    await dialog.getByRole(role, { name }).press('Enter');
+    await expect(dialog.getByText(/haben sich seit der Vorschau geändert/)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Übernehmen', exact: true })).toBeEnabled();
+    await expect(dialog).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).not.toHaveAttribute('aria-busy');
+    expect((await contract(page)).confirmations).toHaveLength(1);
+  });
+}
+
 test('a cleared rebate drops the purchase price from the list price', async ({ page }) => {
   const dialog = await openPreview(page);
   const rebate = dialog.getByRole('textbox', { name: /Rabatt in % für „CU1“/ });
@@ -188,6 +228,20 @@ test('a cleared rebate drops the purchase price from the list price', async ({ p
   await rebate.blur();
   await expect(prices(dialog).getByText(/Listenpreis minus/)).toHaveCount(0);
   await expect(count(dialog, 'Preise eigener Artikel')).toContainText('2');
+});
+
+test('an Enter refused by a rebate is forgotten, so pricing the corrected rebate keeps its field', async ({
+  page,
+}) => {
+  const dialog = await openPreview(page);
+  const rebate = dialog.getByRole('textbox', { name: /Rabatt in % für „CU1“/ });
+  await rebate.fill('abc');
+  await rebate.press('Enter');
+  await expect(rebate).toHaveAttribute('aria-invalid', 'true');
+  await rebate.fill('25');
+  await page.keyboard.press('Tab');
+  await expect(prices(dialog).getByText(/Listenpreis minus 25 %/)).toBeVisible();
+  await expect(rebate).toBeFocused();
 });
 
 test('a rebate that is no percentage marks its field and focuses it, and nothing is confirmed', async ({

@@ -140,6 +140,7 @@ export function FilterBar({
             aria-label="Aufträge durchsuchen"
             value={localSearch}
             onValueChange={handleSearchValueChange}
+            className="h-11 md:h-9"
           />
         ),
         toggle: <FilterBarToggleButton activeCount={activeCount} onClick={handleFilterToggle} />,

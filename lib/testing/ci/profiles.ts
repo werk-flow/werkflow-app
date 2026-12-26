@@ -147,13 +147,13 @@ const FLEET: CiProfile = {
   window: undefined,
   jobs: {
     plan: { executor: 'fleet', atOnce: 1 },
+    lint: { executor: 'fleet', atOnce: 'all' },
     fast: { executor: 'fleet', atOnce: 'all' },
     sql: { executor: 'fleet', atOnce: 'all' },
     components: { executor: 'fleet', atOnce: 'all' },
     invoices: { executor: 'fleet', atOnce: 'all' },
     android: { executor: 'fleet', atOnce: 'all' },
     ios: { executor: 'fleet', atOnce: 'all' },
-    midnight: { executor: 'fleet', atOnce: 'all' },
     browser: { executor: 'fleet', atOnce: 'all' },
     check: { executor: 'fleet', atOnce: 1 },
   },
@@ -178,6 +178,12 @@ const FLEET: CiProfile = {
     nightly: { executor: 'fleet', atOnce: 'all', clock: 'dispatch', dispatchedBy: nightlyDispatch },
     'nightly-quarantine': { executor: 'fleet', atOnce: 1, clock: 'dispatch', dispatchedBy: nightlyDispatch },
     'nightly-mobile': { executor: 'fleet', atOnce: 'all', clock: 'dispatch', dispatchedBy: nightlyDispatch },
+    'dependency-advisories': {
+      executor: 'fleet',
+      atOnce: 1,
+      clock: 'dispatch',
+      dispatchedBy: 'With the nightly and the date look-ahead, daily, by ci-alert.timer.',
+    },
     'main-full-run': {
       executor: 'fleet',
       atOnce: 'all',
@@ -212,6 +218,7 @@ const FLEET: CiProfile = {
     'pr-screenshots': { executor: 'fleet', atOnce: 1 },
     'main-green-notice': { executor: 'fleet', atOnce: 1 },
     'merge-queue-notice': { executor: 'fleet', atOnce: 1 },
+    'merge-queue-cleanup': { executor: 'fleet', atOnce: 1 },
     'retarget-notice': { executor: 'fleet', atOnce: 1 },
   },
 };
@@ -232,13 +239,13 @@ const LOCAL: CiProfile = {
   window: { from: '22:00', to: '06:00' },
   jobs: {
     plan: { executor: 'local', atOnce: 1 },
+    lint: { executor: 'local', atOnce: 1 },
     fast: { executor: 'local', atOnce: 1 },
     sql: { executor: 'local', atOnce: 1 },
     components: { executor: 'local', atOnce: 1 },
     invoices: { executor: 'local', atOnce: 1 },
     android: { executor: 'local', atOnce: 1 },
     ios: { executor: 'local', atOnce: 1 },
-    midnight: { executor: 'local', atOnce: 1 },
     browser: { executor: 'local', atOnce: 1 },
     check: { executor: 'local', atOnce: 1 },
   },
@@ -258,6 +265,7 @@ const LOCAL: CiProfile = {
     nightly: { executor: 'local', atOnce: 1, clock: 'conductor', timing: nightly },
     'nightly-quarantine': { executor: 'local', atOnce: 1, clock: 'planned', timing: nightly },
     'nightly-mobile': { executor: 'local', atOnce: 1, clock: 'planned', timing: nightly },
+    'dependency-advisories': { executor: 'local', atOnce: 1, clock: 'planned', timing: nightly },
     'date-lookahead': {
       executor: 'local',
       atOnce: 1,
@@ -282,6 +290,7 @@ const LOCAL: CiProfile = {
     'pr-screenshots': { executor: 'local', atOnce: 1 },
     'main-green-notice': { executor: 'local', atOnce: 1 },
     'merge-queue-notice': { executor: 'local', atOnce: 1 },
+    'merge-queue-cleanup': { executor: 'local', atOnce: 1 },
     'retarget-notice': { executor: 'local', atOnce: 1 },
   },
 };

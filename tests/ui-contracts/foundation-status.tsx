@@ -282,10 +282,6 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
       unreadable: 'Nicht lesbar',
     },
   },
-  clockActivity: {
-    title: 'Arbeitszeit heute',
-    words: { active: 'arbeitet', break: 'Pause', idle: 'inaktiv' },
-  },
   timeEntry: { title: 'Zeiteintrag', words: { ...TIME_ENTRY_STATUS_LABELS, draft: 'Neu' } },
   timeCorrection: { title: 'Zeitkorrektur', words: TIME_CORRECTION_STATUS_LABELS },
   timePeriod: { title: 'Zeitperiode', words: PERIOD_STATE_LABELS },

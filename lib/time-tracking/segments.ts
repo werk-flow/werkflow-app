@@ -9,13 +9,7 @@ import type { TimeAllocationKind, TimeSegmentKind, TimeEntryType } from './types
 import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
 
 export { createActivitySelection } from '@werkflow/domain/activity-selection';
-
-/**
- * A session open longer than this is unusually long: live capture asks for its
- * recovery, and a time correction refuses open time over midnight beyond it.
- * The database's segment transition holds the same 24 hours.
- */
-export const UNUSUALLY_LONG_SESSION_MS = 24 * 60 * 60 * 1000;
+export { UNUSUALLY_LONG_SESSION_MS } from '@werkflow/domain/kept-clock';
 
 export type TimeSegmentFact = TimeActivitySelection & {
   id: string;
@@ -25,6 +19,9 @@ export type TimeSegmentFact = TimeActivitySelection & {
   startedAt: string;
   endedAt: string | null;
 };
+
+/** Who does what since when in a segment without an end. */
+export type RunningActivity = { userId: string } & Pick<TimeSegmentFact, 'kind' | 'startedAt'>;
 
 export type TimeSegmentProjectionPoint = {
   segmentId: string;
@@ -125,6 +122,13 @@ function invalidSegmentShape(row: SegmentRow): never {
   throw new Error(`Invalid canonical time segment shape: ${row.id}`);
 }
 
+/** The same activity without its job. */
+export function withoutJob(activity: TimeActivitySelection): TimeActivitySelection {
+  return activity.allocationKind === 'job'
+    ? { ...activity, allocationKind: 'unallocated', jobId: null }
+    : activity;
+}
+
 export function toTimeActivitySelection(segment: TimeSegmentFact): TimeActivitySelection {
   switch (segment.kind) {
     case 'work':
@@ -163,6 +167,14 @@ export function toTimeActivitySelection(segment: TimeSegmentFact): TimeActivityS
         internalType: segment.internalType,
       };
   }
+}
+
+/**
+ * `now` for a segment that a correction reads: never before the segment has begun to run. In its first
+ * millisecond, or on a server whose clock is behind the database's, it would have no time and count as absent.
+ */
+export function readOnceStarted(startedAt: string, now: Date): Date {
+  return new Date(Math.max(now.getTime(), Date.parse(startedAt) + 1));
 }
 
 export function splitSegmentAtLocalDayBoundaries(

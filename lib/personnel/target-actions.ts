@@ -28,12 +28,12 @@ const weeklyTargetsInputSchema = z.object({ userId: uuidSchema });
 async function loadAbsencesByRecord(
   orgId: string,
   window: { start: string; end: string },
-  employeeRecordId?: string,
+  employeeRecordIds?: readonly string[],
 ): Promise<((recordId: string) => ApprovedAbsenceSpan[]) | null> {
   const [vacationSpans, sicknessSpans, schoolSpans] = await Promise.all([
     loadApprovedVacationSpansByRecord(orgId, window.start, window.end),
-    loadActiveSicknessSpansByRecord(orgId, window.start, window.end, employeeRecordId),
-    loadSchoolDaySpansByRecord(orgId, window.start, window.end, employeeRecordId),
+    loadActiveSicknessSpansByRecord(orgId, window.start, window.end, employeeRecordIds),
+    loadSchoolDaySpansByRecord(orgId, window.start, window.end, employeeRecordIds),
   ]);
   if (!vacationSpans || !sicknessSpans || !schoolSpans) return null;
   return (recordId) => [
@@ -118,7 +118,7 @@ export async function getWeeklyTargets(rawInput: { userId: string }): Promise<We
         .eq('organization_id', orgId)
         .eq('employee_record_id', record.id),
       calendarPromise,
-      loadAbsencesByRecord(orgId, { start: weekStart, end: weekEnd }, record.id),
+      loadAbsencesByRecord(orgId, { start: weekStart, end: weekEnd }, [record.id]),
     ]);
 
     if (schedulesResult.error || conditionsResult.error) {

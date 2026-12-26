@@ -2,7 +2,7 @@ import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import type { SessionStore } from '@/session/session-store';
 import { storedDaySchema } from '@/store/day-schema';
-import { inTransaction, StoreRefusedError, type DeviceStore } from '@/store/device-store';
+import { inTransaction, type DeviceStore } from '@/store/device-store';
 
 /** Whose rows a reader gets. There is no way to ask for anybody's. */
 export type Owner = { readonly userId: string; readonly organizationId: string };
@@ -55,23 +55,16 @@ export function createDayStore(device: DeviceStore) {
       return { day, confirmedAt };
     });
 
-  /**
-   * Deletes what the phone keeps only to show it: every stored day, and each clock no unsent time stands
-   * on. A store nobody can read shows none of it, so there is nothing left to do.
-   */
+  /** Deletes what the phone keeps only to show it: every stored day, and each clock no unsent time stands on. */
   const wipe = (): Promise<void> =>
-    device
-      .use((database) =>
-        inTransaction(database, async () => {
-          await database.exec('DELETE FROM day_snapshots');
-          await database.exec(
-            'DELETE FROM time_clocks WHERE (user_id, organization_id) NOT IN (SELECT user_id, organization_id FROM time_events)',
-          );
-        }),
-      )
-      .catch((error: unknown) => {
-        if (!(error instanceof StoreRefusedError)) throw error;
-      });
+    device.wipe((database) =>
+      inTransaction(database, async () => {
+        await database.exec('DELETE FROM day_snapshots');
+        await database.exec(
+          'DELETE FROM time_clocks WHERE (user_id, organization_id) NOT IN (SELECT user_id, organization_id FROM time_events)',
+        );
+      }),
+    );
 
   return { save, read, wipe, startNew: device.replace };
 }

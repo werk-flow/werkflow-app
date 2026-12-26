@@ -49,3 +49,13 @@ test('every group holds at least one test, and every page, tab and dialog runs e
       .sort(),
   );
 });
+
+// A slow machine takes more than twice as long as CI: eight dialogs in one test reached the audit lane's
+// per-test timeout there, though nothing was wrong (werk-flow/werkflow-planning#1126).
+test("no surface test opens more than four tabs and dialogs, a dialog's own tabs included", () => {
+  const long = SURFACE_GROUPS.flatMap((group) => surfaceTests(group)).filter(
+    ({ tabs, dialogs }) =>
+      [...tabs, ...dialogs, ...dialogs.flatMap((dialog) => dialog.tabs ?? [])].length > 4,
+  );
+  expect(long.map(({ title }) => title)).toEqual([]);
+});

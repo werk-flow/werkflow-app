@@ -5,6 +5,7 @@ import {
   observeWithoutNavigation,
   type LiveObservation,
 } from '../../../lib/testing/live-observation';
+import { escapeRegExp } from './steps/shared';
 import { subscribeReceiverNavigation } from './receiver-navigation';
 
 /** Regions that mark themselves usable through `components/shared/usable-content.tsx`. */
@@ -21,7 +22,7 @@ export type BrowserObservationTarget =
   | { kind: 'clock-state'; state: 'in' | 'out' }
   | { kind: 'pending-clock-action'; label: string }
   | { kind: 'time-entry'; entryId: string; status: 'pending' | 'approved' | 'rejected' }
-  | { kind: 'job-row-assignee'; jobNumber: string; employeeName: string };
+  | { kind: 'job-row-assignee'; jobNumber: string; numberPattern: string; employeeName: string };
 
 export type MeasuredTarget = { locator: Locator; observation: BrowserObservationTarget };
 
@@ -118,13 +119,20 @@ export function timeEntryTarget(
 export function jobRowAssigneeTarget(page: Page, jobNumber: string, employeeName: string): MeasuredTarget {
   if (!jobNumber.trim() || !employeeName.trim())
     throw new Error('A measured job row needs its number and the assigned person.');
+  // The number stands alone in a cell or starts the metadata line beneath the title.
+  const numberPattern = `(?:^|\\s)${escapeRegExp(jobNumber)}(?:$|\\s|·)`;
+  const field = page.locator('td, td div').filter({
+    visible: true,
+    hasText: new RegExp(numberPattern),
+    has: page.getByText(jobNumber, { exact: true }).filter({ visible: true }),
+  });
   return {
     locator: page
       .locator('tr:not([data-unconfirmed]):not([data-unconfirmed] *)')
-      .filter({ has: page.getByRole('cell', { name: jobNumber, exact: true }) })
+      .filter({ has: field })
       .filter({ hasNot: page.locator('[data-unconfirmed]') })
       .getByLabel(employeeName, { exact: true }),
-    observation: { kind: 'job-row-assignee', jobNumber, employeeName },
+    observation: { kind: 'job-row-assignee', jobNumber, numberPattern, employeeName },
   };
 }
 
@@ -209,7 +217,15 @@ export function firstVisibleBrowserTimestamp(target: BrowserObservationTarget): 
         (row) =>
           !row.closest('[data-unconfirmed]') &&
           !row.querySelector('[data-unconfirmed]') &&
-          Array.from(row.children).some((cell) => (cell.textContent ?? '').trim() === target.jobNumber),
+          Array.from(row.cells).some(
+            (cell) =>
+              new RegExp(target.numberPattern).test(cell.innerText) &&
+              [cell, ...cell.querySelectorAll<HTMLElement>('*')].some(
+                (element) =>
+                  element.checkVisibility({ visibilityProperty: true }) &&
+                  element.innerText?.trim() === target.jobNumber,
+              ),
+          ),
       )
       .flatMap((row) =>
         Array.from(row.querySelectorAll('[aria-label]')).filter(

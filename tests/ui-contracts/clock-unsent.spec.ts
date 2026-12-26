@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
+import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
 import type { TimeTransitionResult } from '@/lib/time-tracking/types';
 import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import {
@@ -8,6 +8,7 @@ import {
   holdDeviceStore,
   keepLateChain,
   mountClock,
+  openStoppedChain,
   recorded,
   recordReplacedSegment,
   RUNNING_SINCE_SEVEN,
@@ -261,8 +262,7 @@ test('a late chain without an end on a session the server still holds open offer
     code: 'correction_required',
   });
   await keepLateChain(page, RUNNING_SINCE_SEVEN, [['switch', '2026-11-09T09:00:00.000Z']]);
-  await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
 
   // No captured end replaces the server's, and an addition would count the time twice once the session ends.
@@ -306,7 +306,7 @@ test('a late chain with a Pause before its end keeps the order that shows every 
     ['switch', '2026-11-09T09:00:00.000Z'],
     ['end', '2026-11-09T15:00:00.000Z'],
   ]);
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
 
   await expect(section.locator('[data-clock-open-session]')).toContainText('Notiere dir die Zeiten unten.');
@@ -324,8 +324,7 @@ test('a late chain of a session the server still holds open is settled by one gu
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
   const correct = section.getByRole('button', { name: 'Korrektur beantragen', exact: true });
   const form = page.getByRole('dialog', { name: 'Zeit korrigieren', exact: true });
@@ -411,7 +410,7 @@ test('while the guided correction ends the session, the sheet stays open, so its
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const sheet = page
     .getByRole('dialog')
     .filter({ has: page.getByRole('heading', { name: 'Laufende Zeiterfassung' }) });
@@ -470,7 +469,7 @@ test('the guided correction replays an end only after a lost answer: a request a
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
   const correct = section.getByRole('button', { name: 'Korrektur beantragen', exact: true });
   const recovery = (version: number): TimeTransitionResult & { success: true } => ({
@@ -878,6 +877,32 @@ test('„Verwerfen“ asks once more, then deletes the unsent events for good an
   await expect(page.getByLabel('Abmeldung')).toHaveText('Sitzung darf enden');
   expect(await unsentOnDevice(page)).toEqual([]);
   expect(recorded(server)).toHaveLength(1);
+});
+
+test('a discard the device refuses gives the focus back to its confirmation, not to the dialog behind it', async ({
+  page,
+}) => {
+  const server = await mountClock(page, CLOCKED_OUT_STATE);
+  await startWithoutNetwork(page, server);
+  await page.getByRole('button', { name: 'Abmelden prüfen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Noch nicht übertragen', exact: true });
+  // The failed send leaves its error in the dialog; the discard takes it away, and the dialog catches the focus.
+  await expect(dialog).toContainText('Noch nicht alles ist übertragen.');
+  await dialog.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+  await page.evaluate(() => {
+    const refuse = () => {
+      throw new Error('The browser refused the storage.');
+    };
+    Object.defineProperty(window, 'indexedDB', { value: { open: refuse } });
+    IDBDatabase.prototype.transaction = refuse;
+  });
+  const confirmation = page.getByRole('alertdialog', { name: 'Nicht Übertragenes verwerfen?' });
+  const discard = confirmation.getByRole('button', { name: 'Endgültig verwerfen', exact: true });
+
+  await discard.press('Enter');
+
+  await expect(confirmation).toContainText('Der Speicher deines Geräts hat nicht geantwortet.');
+  await expect(discard).toBeFocused();
 });
 
 test('„Verwerfen“ deletes only what the person was shown: an action kept since the question stays and is asked about', async ({

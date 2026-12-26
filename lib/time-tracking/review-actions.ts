@@ -2,9 +2,9 @@
 import type { ActionFailure } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
+import { constrainedValue } from '@/lib/validation/constrained-value';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import { readInBatches } from '@/lib/supabase/query-batches';
 import { getAuthenticatedUser, getCachedMemberships } from '@/lib/data/cached';
 import {
   calendarEntryIdListSchema,
@@ -19,6 +19,7 @@ import {
   type ReviewChangeRequestResult,
   type GetChangeRequestsResult,
   toChangeRequest,
+  TIME_ENTRY_TYPES,
 } from './types';
 import { canViewChangeRequest } from './change-request-visibility';
 import { readPendingChangeRequestData } from './change-request-reader';
@@ -33,11 +34,12 @@ import { isUuid } from '@/lib/validation/uuid';
 import { resolveActionContext } from '@/lib/org/action-context';
 import {
   authorizeResponsibilityForTargets,
-  getEffectiveResponsibilityHolderForActor,
+  findEffectiveResponsibilityHolder,
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
 import { getCurrentOrgId, verifyCurrentMembership } from './action-access';
-import { readEntriesForReview, readReviewStamp } from './review-entry-reads';
+import { faultOfNewEntries, readDaysOfEntries } from './recorded-days';
+import { readEntriesForReview, readReviewStamp, type ReviewEntry } from './review-entry-reads';
 import { canAdminister } from '@/lib/org/can-administer';
 
 // The approval Server Actions: the pending queues, the review of pending
@@ -48,6 +50,24 @@ import { canAdminister } from '@/lib/org/can-administer';
 // ============================================
 
 const REVIEW_BATCH_LIMIT = 1000;
+
+/** Why the pending entries cannot count beside the time recorded on their days, or null when they can. */
+async function refusalOfApproval(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  organizationId: string,
+  entries: readonly ReviewEntry[],
+): Promise<'fetch_failed' | 'correction_timeline_conflict' | null> {
+  const filed = entries.map((entry) => ({
+    userId: entry.user_id,
+    entryType: constrainedValue(TIME_ENTRY_TYPES, entry.entry_type, 'time_entries.entry_type'),
+    timestamp: entry.timestamp,
+  }));
+  const days = await readDaysOfEntries(admin, organizationId, filed);
+  if (!days) return 'fetch_failed';
+  return faultOfNewEntries(days, new Set(entries.map(({ id }) => id)))
+    ? 'correction_timeline_conflict'
+    : null;
+}
 
 /**
  * Approve or reject pending entries in one round trip: one session, one
@@ -80,30 +100,32 @@ export async function reviewEntries(
     if (!loaded.success) return loaded;
     const { entries } = loaded;
 
+    // Read beside the responsibility and judged last: a failure counts only once its turn comes.
+    const dayChecks = Promise.all([
+      touchesClosedTimePeriod(
+        admin,
+        organizationId,
+        entries.map((entry) => entry.timestamp),
+      ),
+      parsed.data.decision === 'approved' ? refusalOfApproval(admin, organizationId, entries) : null,
+    ]);
+    // eslint-disable-next-line no-restricted-syntax -- a call refused earlier no longer needs this answer; every other call gets the failure from the await below
+    dayChecks.catch(() => undefined);
+    // Read after the entries, so a role or a responsibility that changed meanwhile already counts.
+    const responsibilityState = await loadResponsibilityRuntimeState(organizationId);
+    if (!responsibilityState) return { success: false, error: 'responsibility_load_failed' };
+
     const targetUserIds = [...new Set(entries.map((entry) => entry.user_id))];
-    const { data: targetMembers, error: targetMembersError } = await readInBatches(targetUserIds, (batch) =>
-      admin
-        .from('organization_members')
-        .select('user_id, role')
-        .eq('organization_id', organizationId)
-        .in('user_id', [...batch]),
-    );
-    if (targetMembersError) {
-      logReadFailure('reviewEntries: target memberships failed', targetMembersError);
-      return { success: false, error: 'fetch_failed' };
-    }
-    const roleByUser = new Map(targetMembers.map((member) => [member.user_id, member.role]));
     const targets = targetUserIds.map((targetUserId) => ({
       userId: targetUserId,
-      role: roleByUser.get(targetUserId) ?? null,
+      role: responsibilityState.roleByUser.get(targetUserId) ?? null,
     }));
     if (targets.some((target) => target.role === null)) {
       return { success: false, error: 'target_not_found' };
     }
-    // Resolve current stored responsibility at action time. A stale UI can
-    // never preserve authority after a delegation expires.
-    const authorization = await authorizeResponsibilityForTargets({
-      organizationId,
+    // The state was read for this decision. A stale UI can never preserve
+    // authority after a delegation expires.
+    const authorization = authorizeResponsibilityForTargets(responsibilityState, {
       responsibility: 'time_approval',
       actorUserId: userId,
       targets,
@@ -112,11 +134,11 @@ export async function reviewEntries(
     if (entries.some((entry) => entry.status !== 'pending')) {
       return { success: false, error: 'entry_not_pending' };
     }
-    // An entry of a closed month keeps its review state until a reopen.
-    const entryTimestamps = entries.map((entry) => entry.timestamp);
-    if (await touchesClosedTimePeriod(admin, organizationId, entryTimestamps)) {
-      return { success: false, error: 'period_closed' };
-    }
+    // An entry of a closed month keeps its review state until a reopen, and only then does it matter
+    // whether time clocked or corrected since the entries were filed covers them now.
+    const [inClosedPeriod, refusal] = await dayChecks;
+    if (inClosedPeriod) return { success: false, error: 'period_closed' };
+    if (refusal) return { success: false, error: refusal };
 
     // One transaction: the function re-checks every entry under lock and reviews all or none.
     const { data: reviewed, error: reviewError } = await admin.rpc(
@@ -165,13 +187,10 @@ export async function getPendingSessions(organizationId?: string): Promise<GetPe
       return { success: false, error: 'not_a_member' };
     }
 
-    // The holder lookup answers null for "not responsible" and for a failed
-    // read alike; a failed read must not look like an empty queue.
-    if (!(await loadResponsibilityRuntimeState(orgId))) {
-      return { success: false, error: 'responsibility_load_failed' };
-    }
-    const responsibilityHolder = await getEffectiveResponsibilityHolderForActor({
-      organizationId: orgId,
+    // A failed read must not look like an empty queue.
+    const responsibilityState = await loadResponsibilityRuntimeState(orgId);
+    if (!responsibilityState) return { success: false, error: 'responsibility_load_failed' };
+    const responsibilityHolder = findEffectiveResponsibilityHolder(responsibilityState, {
       responsibility: 'time_approval',
       actorUserId: user.id,
     });
@@ -183,6 +202,7 @@ export async function getPendingSessions(organizationId?: string): Promise<GetPe
       admin: createSupabaseAdminClient(),
       organizationId: orgId,
       holder: responsibilityHolder,
+      roleByUser: responsibilityState.roleByUser,
     });
   } catch (error) {
     logError('Unexpected error in getPendingSessions:', error);

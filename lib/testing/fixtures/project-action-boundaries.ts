@@ -180,7 +180,12 @@ assert.deepEqual(
   assignedDetails.details.jobs.map((job) => job.id),
   ['job-in-project'],
 );
-assert.equal(assignedDetails.details.derivedStatus.progress, 50);
+// The result alone: how many jobs the project has, and how many are parked or cancelled, stays with the office.
+assert.deepEqual(assignedDetails.details.derivedStatus, {
+  statusByJobs: 'in_bearbeitung',
+  progress: 50,
+  trafficLight: 'green',
+});
 assert.deepEqual(await actions.getProjectByNumber(encodeURIComponent('P/2026 001')), assignedDetails);
 // The customer comes in its field projection: name and phone, no customer record.
 assert.deepEqual(assignedDetails.details.client, {
@@ -205,7 +210,7 @@ assert.deepEqual(await actions.getProjectDetails(unassignedProjectId), {
 assert.deepEqual(await actions.getProjectByNumber('P-2026-002'), { success: false, error: 'not_authorized' });
 assert.deepEqual(await actions.getProjectDetails(foreignProjectId), {
   success: false,
-  error: 'project_not_found',
+  error: 'not_authorized',
 });
 
 // A manager reaches own projects by id and by URL-encoded number, never another organization's.

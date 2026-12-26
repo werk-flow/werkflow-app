@@ -142,14 +142,19 @@ describe('period page live tables', () => {
     expect(TIME_PERIOD_DETAIL_LIVE_TABLES).toContain('time_periods');
   });
 
+  test('the detail names every table once', () => {
+    expect(new Set(TIME_PERIOD_DETAIL_LIVE_TABLES).size).toBe(TIME_PERIOD_DETAIL_LIVE_TABLES.length);
+  });
+
   test('the detail re-reads when a blocking session starts or ends', () => {
     expect(TIME_PERIOD_DETAIL_LIVE_TABLES).toContain('time_sessions');
   });
 
-  test('the detail re-reads its Berufsschule minutes when any of their sources changes', () => {
+  test('both pages re-read when a source of the targets or absences changes', () => {
     // A school day, a vacation or sickness over it, a schedule, a condition,
     // the holiday region, a closure day, an entry or exit date, the absence
-    // policy and its assignment each change the minutes (werk-flow/werkflow-planning#165).
+    // policy and its assignment each change the Berufsschule minutes of the
+    // detail and the hint of a closed month (werk-flow/werkflow-planning#165, #1076, #1155).
     for (const table of [
       'school_days',
       'vacation_requests',
@@ -161,8 +166,10 @@ describe('period page live tables', () => {
       'organization_closure_days',
       'time_account_policies',
       'time_account_policy_assignments',
-    ] as const)
+    ] as const) {
+      expect(TIME_PERIOD_LIST_LIVE_TABLES).toContain(table);
       expect(TIME_PERIOD_DETAIL_LIVE_TABLES).toContain(table);
+    }
   });
 
   test('every table is published', () => {

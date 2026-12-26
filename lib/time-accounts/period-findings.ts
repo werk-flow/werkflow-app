@@ -3,13 +3,13 @@ import 'server-only';
 // P1-23 period findings: the integrity, review and warning findings of one
 // employee's period, pushed in the order prepare_time_period stores them.
 
-import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
-import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
-import { isTimeCorrectionSnapshot } from '@/lib/time-corrections/types';
 import { hasScheduleTargets, roundSecondsToMinutes } from './calculation';
 import type { UncomputedResultCause } from './period-results';
 import {
+  findPendingCorrectionRequest,
+  getBerlinInstant,
   hashPayload,
   type PeriodEmployee,
   type PeriodPolicies,
@@ -34,7 +34,7 @@ type FindingShared = Pick<PeriodShared, 'startInstant' | 'endInstant'> & {
 };
 
 type EmployeeFindingInput = {
-  employee: Pick<PeriodEmployee, 'id' | 'user_id'>;
+  employee: Pick<PeriodEmployee, 'id' | 'user_id' | 'entry_date' | 'exit_date'>;
   /** The gaps that kept the month from being calculated (`employeeSetupGaps`). */
   setupGaps: readonly UncomputedResultCause[];
   policiesByDate: PeriodPolicies;
@@ -92,8 +92,12 @@ function pushEmployeeSetupFindings(input: EmployeeFindingInput): void {
     });
 }
 
+/** The intervals mix `+00:00` database text with `Z` ISO text: compare instants. */
+const sortedByStart = (intervals: readonly TimeActivityInterval[]): TimeActivityInterval[] =>
+  [...intervals].sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
+
 function pushEmployeeSourceIntegrityFindings(
-  input: EmployeeFindingInput,
+  input: Pick<EmployeeFindingInput, 'employee' | 'shared'>,
   sortedIntervals: TimeActivityInterval[],
 ): void {
   const { employee } = input;
@@ -111,7 +115,7 @@ function pushEmployeeSourceIntegrityFindings(
       explanation: { startedAt: openSession.started_at },
     });
   const effectiveEmployeeEntries = entriesByEmployee.get(employee.id) ?? [];
-  if (hasUnclosedLegacySequence(effectiveEmployeeEntries))
+  if (hasUnclosedLegacySequence(effectiveEmployeeEntries, input.shared.endInstant))
     findingPayload.push({
       employee_record_id: employee.id,
       local_date: null,
@@ -143,59 +147,38 @@ function pushEmployeeSourceIntegrityFindings(
     });
 }
 
-// A submitted or clarifying correction whose current revision changes time of
-// the period: a recorded fact it replaces or a proposed one belongs to a day of
-// the period. The period close guard repeats this rule in SQL
-// (20271204110011_keep_a_month_open_for_every_pending_correction.sql).
-function findPendingCorrectionRequest(
-  employee: EmployeeFindingInput['employee'],
-  shared: FindingShared,
-): PeriodSources['correctionRequests'][number] | undefined {
-  const { startInstant, endInstant } = shared;
-  const { correctionRequests, correctionRevisions } = shared.sources;
-  const pendingRequests = (correctionRequests ?? []).filter(
-    (request) =>
-      request.subject_employee_record_id === employee.id &&
-      ['submitted', 'clarification_required'].includes(request.status),
-  );
-  // Merged snapshots mix `+00:00` database text with `Z` ISO text; compare
-  // instants, not strings. Start inclusive, end exclusive.
-  const periodStart = Date.parse(startInstant);
-  const periodEnd = Date.parse(endInstant);
-  return pendingRequests.find((request) => {
-    const revision = (correctionRevisions ?? []).find(
-      (item) => item.request_id === request.id && item.revision === request.current_revision,
-    );
-    if (!revision) return false;
-    return [revision.before_snapshot, revision.proposed_snapshot].some(
-      (snapshot) =>
-        isTimeCorrectionSnapshot(snapshot) &&
-        snapshot.facts.some((fact) => {
-          const instant = correctionDayOwner(fact).getTime();
-          return instant >= periodStart && instant < periodEnd;
-        }),
-    );
+/**
+ * The part of each interval that lies in the period. The preparation reads one day before it, so
+ * recorded time there, or over the first or last midnight, reaches the findings whole.
+ */
+function partsInPeriod(
+  intervals: readonly TimeActivityInterval[],
+  { startInstant, endInstant }: Pick<FindingShared, 'startInstant' | 'endInstant'>,
+): TimeActivityInterval[] {
+  return intervals.flatMap((interval) => {
+    const startedAt =
+      Date.parse(interval.startedAt) < Date.parse(startInstant) ? startInstant : interval.startedAt;
+    const endedAt = Date.parse(interval.endedAt) > Date.parse(endInstant) ? endInstant : interval.endedAt;
+    return Date.parse(startedAt) < Date.parse(endedAt) ? [{ ...interval, startedAt, endedAt }] : [];
   });
 }
 
 /**
- * What „Zeit ohne Zuordnung“ asks to approve: each entry with its Berlin day,
+ * The recorded time a finding is about: each entry with its Berlin day,
  * start, end, activity and minutes, so the decision is not blind
  * (werk-flow/werkflow-planning#48). The page parses it with
- * `unallocatedTimeExplanationSchema`.
+ * `recordedTimeExplanationSchema`.
  */
-function describeUnallocatedTime(unallocated: readonly TimeActivityInterval[]): Record<string, unknown> {
-  const entries = [...unallocated]
-    .sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt))
-    .map((interval) => ({
-      date: formatBerlinLocalDate(interval.startedAt),
-      startedAt: interval.startedAt,
-      endedAt: interval.endedAt,
-      activityKind: interval.activityKind,
-      minutes: roundSecondsToMinutes(
-        Math.max(0, Date.parse(interval.endedAt) - Date.parse(interval.startedAt)) / 1000,
-      ).minutes,
-    }));
+function describeRecordedTime(intervals: readonly TimeActivityInterval[]): Record<string, unknown> {
+  const entries = sortedByStart(intervals).map((interval) => ({
+    date: formatBerlinLocalDate(interval.startedAt),
+    startedAt: interval.startedAt,
+    endedAt: interval.endedAt,
+    activityKind: interval.activityKind,
+    minutes: roundSecondsToMinutes(
+      Math.max(0, Date.parse(interval.endedAt) - Date.parse(interval.startedAt)) / 1000,
+    ).minutes,
+  }));
   return {
     count: entries.length,
     minutes: entries.reduce((sum, entry) => sum + entry.minutes, 0),
@@ -203,10 +186,30 @@ function describeUnallocatedTime(unallocated: readonly TimeActivityInterval[]): 
   };
 }
 
+/** Blocks the close for an open correction of the period's time, whether the person is in the period or not. */
+function pushPendingCorrectionFinding({
+  employee,
+  shared,
+}: Pick<EmployeeFindingInput, 'employee' | 'shared'>): void {
+  const pendingRequest = findPendingCorrectionRequest(employee.id, shared);
+  if (pendingRequest)
+    shared.payloads.findingPayload.push({
+      employee_record_id: employee.id,
+      local_date: null,
+      finding_kind: 'pending_correction',
+      severity: 'close_blocked',
+      source_fingerprint: hashPayload({
+        requestId: pendingRequest.id,
+        revision: pendingRequest.current_revision,
+      }),
+      explanation: { requestId: pendingRequest.id },
+    });
+}
+
 function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
   const { employee, calculation, intervals, targetsByDate } = input;
   const { findingPayload } = input.shared.payloads;
-  const unallocated = intervals.filter(
+  const unallocated = partsInPeriod(intervals, input.shared).filter(
     (interval) =>
       interval.allocationKind === 'unallocated' &&
       !['break', 'standby', 'internal_activity'].includes(interval.activityKind),
@@ -221,21 +224,9 @@ function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
         employee: employee.id,
         sources: unallocated.map((interval) => interval.sourceId).sort(),
       }),
-      explanation: describeUnallocatedTime(unallocated),
+      explanation: describeRecordedTime(unallocated),
     });
-  const pendingRequest = findPendingCorrectionRequest(employee, input.shared);
-  if (pendingRequest)
-    findingPayload.push({
-      employee_record_id: employee.id,
-      local_date: null,
-      finding_kind: 'pending_correction',
-      severity: 'close_blocked',
-      source_fingerprint: hashPayload({
-        requestId: pendingRequest.id,
-        revision: pendingRequest.current_revision,
-      }),
-      explanation: { requestId: pendingRequest.id },
-    });
+  pushPendingCorrectionFinding(input);
   const absenceConflictDates = calculation.activityBuckets
     .filter(
       (bucket) =>
@@ -384,14 +375,80 @@ function pushEmployeeWarningFindings(
     });
 }
 
+/**
+ * Blocks the close for recorded time on a day outside the person's employment: such a day has no
+ * target, so the time would all count as a plus, or not at all when the person is not in the period.
+ * A date the record does not hold bounds nothing. Returns whether there is such time.
+ */
+function pushTimeOutsideEmploymentFinding(
+  input: Pick<EmployeeFindingInput, 'employee' | 'intervals' | 'shared'>,
+): boolean {
+  const { employee, shared } = input;
+  const recorded = partsInPeriod(input.intervals, shared).filter(
+    ({ activityKind }) => activityKind !== 'break',
+  );
+  const { entry_date: entry, exit_date: exit } = employee;
+  // Only days of the period become instants: an exit date like 9999-12-31 has no next day to convert.
+  const employed = shared.index.dates.filter(
+    (date) => (entry === null || entry <= date) && (exit === null || date <= exit),
+  );
+  const firstDay = employed.at(0);
+  const lastDay = employed.at(-1);
+  const outside =
+    firstDay === undefined || lastDay === undefined
+      ? recorded
+      : [
+          ...partsInPeriod(recorded, {
+            startInstant: shared.startInstant,
+            endInstant: getBerlinInstant(`${firstDay}T00:00`),
+          }),
+          ...partsInPeriod(recorded, {
+            startInstant: getBerlinInstant(`${addLocalDays(lastDay, 1)}T00:00`),
+            endInstant: shared.endInstant,
+          }),
+        ];
+  if (outside.length === 0) return false;
+  const explanation = describeRecordedTime(outside);
+  shared.payloads.findingPayload.push({
+    employee_record_id: employee.id,
+    local_date: null,
+    finding_kind: 'time_outside_employment',
+    severity: 'close_blocked',
+    source_fingerprint: hashPayload({ employee: employee.id, kind: 'time_outside_employment', explanation }),
+    explanation,
+  });
+  return true;
+}
+
+/**
+ * The findings of a person the period leaves out by today's entry and exit date: their recorded time
+ * blocks, and so does an open correction. Without recorded time, a person of the period's last close
+ * needs an approval to leave it; the finding gives no reason, because only Admin and Büro may know of an
+ * absence.
+ */
+export function pushLeftOutEmployeeFindings(
+  input: Pick<EmployeeFindingInput, 'employee' | 'intervals' | 'shared'> & { wasInLastClose: boolean },
+): void {
+  const { employee, shared } = input;
+  pushEmployeeSourceIntegrityFindings(input, sortedByStart(input.intervals));
+  if (!pushTimeOutsideEmploymentFinding(input) && input.wasInLastClose)
+    shared.payloads.findingPayload.push({
+      employee_record_id: employee.id,
+      local_date: null,
+      finding_kind: 'left_since_close',
+      severity: 'approval_required',
+      source_fingerprint: hashPayload({ employee: employee.id, kind: 'left_since_close' }),
+      explanation: {},
+    });
+  pushPendingCorrectionFinding(input);
+}
+
 /** Pushes one employee's findings: integrity first, then review, then warnings. */
 export function pushEmployeeFindings(input: EmployeeFindingInput): void {
-  // The intervals mix `+00:00` database text with `Z` ISO text: compare instants.
-  const sortedIntervals = [...input.intervals].sort(
-    (left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt),
-  );
+  const sortedIntervals = sortedByStart(input.intervals);
   pushEmployeeSetupFindings(input);
   pushEmployeeSourceIntegrityFindings(input, sortedIntervals);
+  pushTimeOutsideEmploymentFinding(input);
   pushEmployeeReviewFindings(input);
   pushEmployeeWarningFindings(input, sortedIntervals);
 }

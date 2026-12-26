@@ -1,10 +1,10 @@
 import { redirect } from 'next/navigation';
 
-import { EmployeeInventoryContent } from '@/components/inventar/employee-inventory-content';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RoleName } from '@/components/sidebar/role-name';
+import {
+  EmployeeInventoryContent,
+  EmployeeInventoryFrame,
+} from '@/components/inventar/employee-inventory-content';
+import { ListPageContent } from '@/components/shared/list-page';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readEmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
@@ -33,20 +33,22 @@ export default async function InventoryPage({
       auth.context.orgId,
       await searchParams,
     );
-    if (result.success) return <EmployeeInventoryContent stock={result.stock} />;
     return (
-      <PageShell>
-        <PageHeader title={<RoleName href="/inventar" />} />
-        <PageBody>
-          <RegionLoadError
-            title={
-              result.error === 'row_overflow'
-                ? 'Es gibt zu viele aktive Lager. Bitte das Büro, die Lager zu prüfen, und lade die Seite danach neu.'
-                : 'Die Bestände konnten nicht geladen werden.'
-            }
+      <EmployeeInventoryFrame>
+        {result.success ? (
+          <EmployeeInventoryContent stock={result.stock} />
+        ) : (
+          <ListPageContent
+            results={{
+              kind: 'failed',
+              message:
+                result.error === 'row_overflow'
+                  ? 'Es gibt zu viele aktive Lager. Bitte das Büro, die Lager zu prüfen, und lade die Seite danach neu.'
+                  : 'Die Bestände konnten nicht geladen werden.',
+            }}
           />
-        </PageBody>
-      </PageShell>
+        )}
+      </EmployeeInventoryFrame>
     );
   }
   const params = await searchParams;
@@ -71,8 +73,6 @@ export default async function InventoryPage({
     if (result.error === 'not_authorized') {
       redirect('/dashboard');
     }
-
-    throw new Error(`Failed to load inventory: ${result.error}`);
   }
 
   // A failed history read, or a Lager that is not the organization's, fails
@@ -92,7 +92,8 @@ export default async function InventoryPage({
 
   return (
     <InventoryContent
-      overview={result.overview}
+      readKey={JSON.stringify([auth.context.orgId, auth.context.userId, query])}
+      overview={result.success ? result.overview : null}
       history={history}
       orders={orders}
       waitingBaskets={waitingBaskets}

@@ -617,15 +617,25 @@ Decided for werk-flow/werkflow-planning#1127, on the amendment above.
 - **The responsible person counts for a defect only.** No other kind stores `responsibleEmployeeRecordId`, so another kind that names a person who is not there is accepted.
 - **A revision attached under another operation** is `idempotency_conflict`, as a measurement line's id that another line holds is. It is not among the failures that stay `retry`.
 
-## Amendment 2026-12-23: reading who is signed in
+## Amendment 2026-12-23: an app below the minimum version is asked to update
 
-Decided for werk-flow/werkflow-planning#698. `GET /api/field-sync/v1/me` answers the caller's id and name, the selected organization and each membership whose access is operational now, with the organization's id, name and role. It carries no email and no other member. The shape lives in `@werkflow/contracts/me`.
+Decided for werk-flow/werkflow-planning#701. It builds the server's side of [0013, "Versions and builds"](0013-native-mobile-app.md#versions-and-builds).
 
-- **Why not `today`.** The phone checks its access after a sign-in, at a start and at each return to the app. That check needs the person, not the day, and the choice of an organization needs the list.
-- **The header selects, never grants.** An organization the caller is not in falls back to the first membership and is not named. The phone takes a choice only when the answer names the organization it asked for.
-- **Growth.** The phone ignores a field and accepts a role it does not know, because an installed app that refused the answer could not confirm its access any more.
-- **Freshness.** As for the caller's own time: a source that cannot be read answers `retry` with `unavailable`, the response is private with `no-store`, and unchanged content answers `304` after authorization.
-- **Device.** The native app keeps the last answer inside its encrypted session, so the profile names the person without signal. It goes with the session.
+- **New code `update_required`.** A phone app below its platform's minimum gets `426` with `retry` and `update_required` on every v1 address, before the server looks at its identity or its body. Nothing is written, and `retry` keeps the work on the phone. The native client owns the copy.
+- **Headers.** The app names itself in `X-WerkFlow-App-Platform` (`android` or `ios`), `X-WerkFlow-App-Version` (three numbers, such as `1.4.0`) and `X-WerkFlow-App-Build`. `@werkflow/contracts/app-headers` holds the names. No rule reads the build number. The over-the-air update id has no header until something reads it.
+- **The web is never gated.** It sends none of these headers, and a request without them goes on.
+- **What the server cannot read goes on too:** a missing or unknown platform, a missing version, or one that is not three numbers. Refusing it would lock out an app that may be new enough, and an update would not free it.
+- **Never authorization.** Whoever leaves the headers out passes, so no access decision depends on them.
+- **The minimums** are values in `lib/field-sync/app-version.ts`, one per platform. They start at the app's first version, which refuses none.
+
+## Amendment 2026-12-25: a work pack's material line names its Lager and the job's totals
+
+Decided for werk-flow/werkflow-planning#1261, on [reading a job's field work pack](#amendment-2026-12-04-reading-a-jobs-field-work-pack).
+
+- **Own and job quantities.** Each material line keeps the caller's own takes, uses and returns (`takenQuantity`, `usedQuantity`, `returnedQuantity`). Beside them it carries the job's totals over every person's bookings (`jobTakenQuantity`, `jobUsedQuantity`, `jobReturnedQuantity`). The job totals tell two people on one job what is still open; the own fields tell each person what they hold.
+- **Lager.** `preferredLocation` names the Lager to take the line from, as its id and name, or null when the office named none.
+- **Source.** The totals and the Lager come from the line the web page shows its assignee, with no further read.
+- **Compatibility.** The fields are added; older apps ignore them.
 
 ## Amendment 2026-12-24: a time event of a device whose clock is wrong is not recorded
 
@@ -641,9 +651,49 @@ Decided for werk-flow/werkflow-planning#1203. It gives the comparison of `sentAt
 - **Not detected.** A device that captured an event under a wrong clock and set it right before the send looks right to the server.
 - **Unchanged.** An online call carries no device time. The other kinds do not compare `sentAt`.
 
+## Amendment 2026-12-23: reading who is signed in
+
+Decided for werk-flow/werkflow-planning#698. `GET /api/field-sync/v1/me` answers the caller's id and name, the selected organization and each membership whose access is operational now, with the organization's id, name and role. It carries no email and no other member. The shape lives in `@werkflow/contracts/me`.
+
+- **Why not `today`.** The phone checks its access after a sign-in, at a start and at each return to the app. That check needs the person, not the day, and the choice of an organization needs the list.
+- **The header selects, never grants.** An organization the caller is not in falls back to the first membership and is not named. The phone takes a choice only when the answer names the organization it asked for.
+- **Growth.** The phone ignores a field and accepts a role it does not know, because an installed app that refused the answer could not confirm its access any more.
+- **Freshness.** As for the caller's own time: a source that cannot be read answers `retry` with `unavailable`, the response is private with `no-store`, and unchanged content answers `304` after authorization.
+- **Device.** The native app keeps the last answer inside its encrypted session, so the profile names the person without signal. It goes with the session.
+
+## Amendment 2026-12-24: reading the caller's own clock
+
+Decided for werk-flow/werkflow-planning#1204. `GET /api/field-sync/v1/clock` reads the caller's own clock in the chosen organization, through the one read the web's clock uses (`lib/time-tracking/current-clock-state.ts`). Admin and Büro also read only their own clock here. The shape lives in `@werkflow/contracts/own-clock`.
+
+- **Same names.** The fields keep the names and meanings of `LiveClockState` in `@werkflow/domain`, so a native client runs the shared clock rules on them. It derives what the answer does not repeat: `isClockedIn` and `isOnBreak` from `status`, `legacyOpen` from `captureModel`, `breakStartTime` from `statusStartedAt`, and `activeJobId` from the activity.
+- **Minutes.** `todayMinutes`, `workMinutes`, `breakMinutes` and the inputs of the break rule count the closed time of `berlinDate`, as computed at `confirmedAt`. The client adds the running activity from `statusStartedAt`, or from the Berlin midnight when it began earlier. On a `canonical` clock an approved correction of the running activity moves `statusStartedAt`; `clockInTime` stays the recorded start of the shift, as on the web.
+- **Activity.** `currentActivity` and `currentJob` are the corrected ones after an approved correction of the running activity. `resumeActivity` is what the next step goes on with, without its job when the person may not clock on it.
+- **Names.** A job carries its id and title only. Its number, state, customer and project are left out: the day read has them for the caller's visits. The minutes per travel, call-out and internal activity and the ring's timeline are left out too, because the phone's clock shows only worked time and break.
+- **Organization.** `X-WerkFlow-Organization` selects as for every v1 read. The answer names its `organizationId`, and a client drops one that is not the organization it asked for.
+- **Freshness.** A source that cannot be read fails the request with `retry` and `unavailable`, never as a clock that stands still. The response is private and `no-store`. Its content version is its weak ETag, and unchanged content answers `304` after authorization. `confirmedAt` does not change that version; a new Berlin day does.
+- **Device.** The read adds no exception to [device data](#device-data).
+
 ## Amendment 2026-12-24: the stored formats and the send order move into the domain package
 
 Decided for werk-flow/werkflow-planning#700, so the native outbox reads the same records and sends in the same order as the web's. It replaces, for these parts, "Each client stores and reads back the records its own way" and "the send beside them" in the [clock rules' amendment](#amendment-2026-12-17-the-clocks-device-rules-move-into-packages), and the file the [stored-record invariant](#amendment-2026-11-12-stored-records-and-the-stops-they-make) names. No field, version, order, envelope or message changes.
 
-- **Shared.** `@werkflow/domain` owns the formats a record is written and read in (`stored-clock`, `stored-clock-facts`, `time-outbox-schema`), the envelope of a time event, and the order a chain is sent in (`time-outbox-send`). `lib/field-sync/device/stored-records.test.ts` still pins each version 1 record.
+- **Shared.** `@werkflow/domain` owns the formats a record is written and read in, the envelope of a time event, and the order a chain is sent in.
 - **Per client.** Where the records lie, the transaction a rule runs in, whose session a send uses, and the request itself.
+
+## Amendment 2026-12-25: the clock a phone keeps
+
+Decided for werk-flow/werkflow-planning#700. The native app keeps the server's last clock, so a person can clock in or out at a start without signal. This adds one item to [device data](#device-data) and replaces the "Device" point of [reading the caller's own clock](#amendment-2026-12-24-reading-the-callers-own-clock). The web keeps its own rules.
+
+- **One clock.** Without unsent time the phone keeps one clock: that of the live session's person in their organization. Each read of the outbox deletes every other clock that no unsent time stands on. So a deletion that failed at a sign-out is repeated at the next sign-in, and a change of organization leaves none behind. A clock with unsent time stays for its person.
+- **Not deleted at midnight.** Somebody who clocked out yesterday must be able to clock in at seven in a cellar without signal, and a shift over midnight goes on. What ends with the Berlin day are its minutes: on a later day than the clock was confirmed, its closed minutes and its timeline count as zero, and the running activity counts from midnight.
+- **A session that ran too long.** 24 hours after its start the server demands the recovery of a running session. From then on the kept clock says so too (`unusually_long`), and no tap goes on from it.
+- **Content.** The clock holds no job, customer or project name, only the job's id.
+- **Shared.** `keptClockAt` in `@werkflow/domain/kept-clock` owns the day and the 24 hours.
+
+## Amendment 2026-12-26: the own-time read names the employee record and the jobs
+
+Decided for werk-flow/werkflow-planning#1243. It adds two fields to [reading the caller's own time](#amendment-2026-12-04-reading-the-callers-own-time), so the phone can file a Zeitkorrektur and say which job an entry was for.
+
+- **`employeeRecordId`** is the caller's own employee record in the organization, or `null` for a member without one. The server still decides whose time a correction request may name.
+- **`jobs`** follows the rule of the employee's Verlauf, through the same function (`readSelectedJobs` in `lib/jobs/option-server.ts`). An open job of the organization is named. For an employee, a finished job is named only when their own recorded time names it, so a job that only an approved correction names stays unnamed. It carries no description, for no role.
+- **Freshness.** Both fields count for the content version, so a renamed job is new content. When the jobs cannot be read, the request answers `retry`, never entries with missing names.

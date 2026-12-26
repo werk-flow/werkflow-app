@@ -9,7 +9,9 @@ import { listStorageObjectPaths } from '@/lib/storage/r2';
 import { readOrganizationDeletionScope } from '@/lib/org/deletion-scope';
 import { CURRENT_ORG_COOKIE, CURRENT_ORG_MAX_AGE } from '@/lib/org/cookies';
 import { resolveActionContext } from '@/lib/org/action-context';
+import { canAdminister } from '@/lib/org/can-administer';
 import { CACHE_TAGS } from '@/lib/data/cached';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { endOrganizationSubscriptions } from '@/lib/subscription/end';
 import { z } from '@/lib/zod';
@@ -61,11 +63,10 @@ async function queueLateFiles(
  * deletion finished and its files are queued.
  */
 async function organizationIsGone(admin: AdminClient, organizationId: string): Promise<boolean> {
-  const { data, error } = await admin
-    .from('organizations')
-    .select('id')
-    .eq('id', organizationId)
-    .maybeSingle();
+  const { data, error } = await loggedRead(
+    'deleteOrganization: confirming read failed',
+    admin.from('organizations').select('id').eq('id', organizationId).maybeSingle(),
+  );
   return !error && !data;
 }
 
@@ -99,20 +100,18 @@ export async function deleteOrganization(confirmationName: string): Promise<Dele
     if (!auth.success) {
       return { success: false, error: auth.error === 'not_authenticated' ? auth.error : 'org_not_found' };
     }
-    const { userId, orgId: activeOrgId } = auth.context;
+    const { userId, orgId: activeOrgId, role } = auth.context;
+    if (!canAdminister(role)) return { success: false, error: 'not_authorized' };
 
     const admin = createSupabaseAdminClient();
     const cookieStore = await cookies();
 
-    const { data: org, error: orgError } = await admin
-      .from('organizations')
-      .select('id, name, admin_id')
-      .eq('id', activeOrgId)
-      .single();
-
-    if (orgError || !org) {
-      return { success: false, error: 'org_not_found' };
-    }
+    const { data: org, error: orgError } = await loggedRead(
+      'deleteOrganization: organization read failed',
+      admin.from('organizations').select('id, name, admin_id').eq('id', activeOrgId).maybeSingle(),
+    );
+    if (orgError) return { success: false, error: 'load_failed' };
+    if (!org) return { success: false, error: 'org_not_found' };
 
     // Only admin can delete the organization
     if (org.admin_id !== userId) {

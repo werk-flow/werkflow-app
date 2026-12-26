@@ -1,10 +1,13 @@
 import { expect, test } from 'bun:test';
+import { CLOCKED_OUT, WORKING } from '@werkflow/domain/fixtures/clock-state';
+import { NOTHING_SHOWN } from '@werkflow/domain/shown-clock-rule';
 import type { ClockDeviceView, UnsentTimeEvent } from '@werkflow/domain/time-outbox';
 import {
-  chainLabel,
+  chainPill,
   chainReason,
   chainStatus,
   chainSteps,
+  clockHeading,
   deletionQuestion,
   eventLabel,
   eventTime,
@@ -36,6 +39,11 @@ const viewOf = (...events: UnsentTimeEvent[]): ClockDeviceView => ({
   events,
 });
 
+test('without a clock the title invites to no start', () => {
+  expect(clockHeading(null)).toEqual({ title: 'Zeiterfassung', description: null });
+  expect(clockHeading(CLOCKED_OUT).title).toBe('Zeiterfassung starten');
+});
+
 test('notes of a wrong clock name every time in the question, because it is their only record', () => {
   const { message } = deletionQuestion(viewOf(END, BREAK), null);
   expect(message.split('\n')).toEqual([
@@ -58,16 +66,25 @@ test('each stop says its own reason, and the phone’s words name no step the ph
   expect(unreadable).toContain('Aktualisiere die App');
   expect(unreadable).not.toContain('beiseite');
   expect(reason({ status: 'pending', code: null })).toContain('sobald es Netz hat');
-  expect(chainStatus(viewOf(BREAK))).toBe('pending');
 });
 
 test('a record in front of notes is settled first, and the notes’ own steps come after it', () => {
   const record: UnsentTimeEvent = { ...BREAK, status: 'unreadable' };
   const behindIt = viewOf(record, { ...END, status: 'correction' });
   expect(chainReason(behindIt, false)).toContain('Danach siehst du');
-  expect(chainReason(behindIt, false)).not.toContain('Neue Zeiten warten dahinter');
+  expect(chainReason(behindIt, false)).not.toContain('Alle anderen Zeiten warten dahinter');
   expect(chainSteps(behindIt, null)).toBeNull();
   expect(chainSteps(viewOf(END), null)?.steps).toHaveLength(3);
+});
+
+test('times behind a clock nobody can read are never said to go out, and never to be deleted first', () => {
+  const running = { ...WORKING, sessionId: '30000000-0000-4000-8000-000000000001' };
+  const held = viewOf({ ...BREAK, expected: { sessionId: running.sessionId, version: 3 } }, BREAK);
+  expect(chainStatus(held)).toBe('unreadable');
+  expect(chainReason(held, false)).toBe(
+    'Die gespeicherte Uhr auf diesem Gerät stammt aus einer anderen App-Version. Deine Zeiten bleiben gespeichert. Aktualisiere die App, damit es weitergeht.',
+  );
+  expect(chainSteps(held, running)).toBeNull();
 });
 
 test('an event says what the person did and when, in Berlin', () => {
@@ -88,14 +105,18 @@ test('the running clock’s question says that it runs on, and offers an end onl
 
 test('what waits in an app that is too old waits for the update, not for the network; a stop keeps its reason', () => {
   const waiting = viewOf({ ...BREAK, status: 'pending' });
-  expect([chainLabel(waiting, true), chainLabel(waiting, false)]).toEqual([
-    'Wartet auf Update',
-    'Wartet auf Netz',
-  ]);
+  expect(chainPill(waiting, { ...NOTHING_SHOWN.shown, marker: 'sending' }, true)).toEqual({
+    state: 'pending',
+    label: 'Wartet auf Update',
+  });
+  expect([
+    chainPill(waiting, NOTHING_SHOWN.shown, true).label,
+    chainPill(waiting, NOTHING_SHOWN.shown, false).label,
+  ]).toEqual(['Wartet auf Update', 'Wartet auf Netz']);
   expect(chainReason(waiting, true)).toContain('nach dem Update gesendet');
   expect(chainReason(waiting, true)).not.toContain('Netz');
   const stopped = viewOf({ ...END, status: 'correction' });
-  expect([chainLabel(stopped, true), chainReason(stopped, true)]).toEqual([
+  expect([chainPill(stopped, NOTHING_SHOWN.shown, true).label, chainReason(stopped, true)]).toEqual([
     'Korrektur nötig',
     chainReason(stopped, false),
   ]);

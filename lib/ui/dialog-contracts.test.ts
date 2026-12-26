@@ -8,6 +8,11 @@ type DialogException = { kind: ExceptionKind; reason: string };
 // Exact owners/titles make additions and changed responsibilities require review.
 // Search, upload, override and multi-operation dialogs must not acquire an accidental default action.
 const exceptions: Record<string, DialogException> = {
+  'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
+    kind: 'multiple-actions',
+    reason:
+      'The finished link leaves through WhatsApp, E-Mail, SMS or the clipboard; there is nothing to submit.',
+  },
   'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {
     kind: 'widget',
     reason:
@@ -28,19 +33,16 @@ const exceptions: Record<string, DialogException> = {
       kind: 'command',
       reason: 'Confirms conversion of existing request data; there are no editable fields.',
     },
-  'components/anfragen/request-detail-content.tsx#RequestDetailContent|Kunden zuordnen': {
-    kind: 'command',
-    reason: 'Enter in the staged customer picker selects a result; assignment is explicit.',
-  },
   'components/on-call/on-call-history-dialog.tsx#OnCallHistoryDialog|Verlauf der Bereitschaft': {
     kind: 'command',
     reason: 'Read-only history of one shift; its only button closes it, there is nothing to submit.',
   },
-  'components/arbeitsvorlagen/apply-work-template-card.tsx#ApplyWorkTemplateCard|Arbeitsvorlage anwenden': {
-    kind: 'command',
-    reason:
-      'Version selection, preview and additional-application acknowledgement precede explicit application.',
-  },
+  'components/arbeitsvorlagen/apply-work-template-dialog.tsx#ApplyWorkTemplateDialog|Arbeitsvorlage anwenden':
+    {
+      kind: 'command',
+      reason:
+        'Version selection, preview and additional-application acknowledgement precede explicit application.',
+    },
   'components/arbeitsvorlagen/work-template-editor-dialog.tsx#TemplateEditorDialog|Arbeitsvorlage': {
     kind: 'inactive',
     reason: 'Closed placeholder while no draft is available; the real editor owns a form.',
@@ -120,39 +122,14 @@ const exceptions: Record<string, DialogException> = {
     kind: 'multiple-actions',
     reason: 'Review and delete remain explicit commands; the ordinary editing form is enforced separately.',
   },
-  'components/kalender/planning-warning-dialog.tsx#usePlanningWarningConfirmation|Planungshinweise prüfen': {
+  'components/kalender/planning-warning-dialog.tsx#PlanningWarningDialog|Planungshinweise prüfen': {
     kind: 'command',
     reason: 'Readiness warning overrides need deliberate acknowledgement.',
   },
-  'components/kunden/use-communication-contact-guard.tsx#useCommunicationContactGuard|Kontaktvorgabe prüfen':
-    { kind: 'command', reason: 'Contact-policy override requires an explicit reasoned confirmation.' },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Organisationszugang steuern':
-    {
-      kind: 'destructive',
-      reason: 'Access authority transitions include suspension and require explicit action selection.',
-    },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Beschäftigungsübergang erfassen':
-    {
-      kind: 'destructive',
-      reason: 'Employment transitions include ending employment and require explicit confirmation.',
-    },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Geschützte Personalunterlage':
-    {
-      kind: 'command',
-      reason: 'File upload and access-class selection culminate in an explicit upload command.',
-    },
   'components/service/maintenance-coverage-documents-dialog.tsx#MaintenanceCoverageDocumentsDialog|Dokumente zu {coverage.coverageNumber}':
     { kind: 'browser', reason: 'Embedded document browser owns separate link/upload/rename operations.' },
   'components/auftraege/work-pack/field-equipment-record-dialog.tsx#FieldEquipmentRecordDialog|Verlauf und Dokumente':
     { kind: 'browser', reason: 'Read-only history and an embedded document browser; nothing to submit.' },
-  'components/service/maintenance-due-action-dialog.tsx#MaintenanceDueActionDialog|Fälligkeit bearbeiten': {
-    kind: 'multiple-actions',
-    reason: 'Schedule/create and skipped/cancelled/superseded transitions have different consequences.',
-  },
-  'components/service/maintenance-plan-action-dialog.tsx#MaintenancePlanActionDialog|{title}': {
-    kind: 'destructive',
-    reason: 'Lifecycle commands include termination; require deliberate confirmation.',
-  },
   'components/problem-reports/screenshot-redaction-view.tsx#ScreenshotRedactionView|Screenshot schwärzen': {
     kind: 'widget',
     reason:
@@ -185,13 +162,13 @@ const longDialogOwners = new Set([
   'components/service/maintenance-plan-dialog.tsx#MaintenancePlanDialog',
   'components/service/maintenance-coverage-dialog.tsx#MaintenanceCoverageDialog',
   'components/service/maintenance-coverage-documents-dialog.tsx#MaintenanceCoverageDocumentsDialog',
-  'components/service/equipment-detail-content.tsx#EquipmentDetailContent',
+  'components/service/equipment-detail-content.tsx#EquipmentStateDialog',
   'components/service/service-case-detail-dialogs.tsx#RelationDialog',
   'components/service/service-case-detail-dialogs.tsx#ServiceCaseEvidenceDialog',
   'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection',
   'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings',
   'components/inventar/location-select-with-create.tsx#CreateLocationDialog',
-  'components/dokumente/contextual-documents-section.tsx#ContextualDocumentsSection',
+  'components/dokumente/contextual-documents-rename-dialog.tsx#ContextualDocumentsRenameDialog',
 ]);
 
 type EditingMode = { formId: string; condition: string };

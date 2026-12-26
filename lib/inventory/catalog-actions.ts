@@ -24,7 +24,6 @@ import { toInventoryItem } from './types';
 import { normalizeInventoryUnitInput } from './units';
 import {
   cleanText,
-  ensureInventoryDefaults,
   invalidateInventory,
   inventoryWriteFailure,
   normalizePrice,
@@ -59,7 +58,6 @@ export async function getInventoryOverview(
   const parsedQuery = inventoryPageQuerySchema.safeParse(input);
   if (!parsedQuery.success) return { success: false, error: 'inventory_failed' };
   const admin = createSupabaseAdminClient();
-  await ensureInventoryDefaults(admin, auth.context);
   const overview = await readInventoryOverview(admin, auth.context.orgId, parsedQuery.data);
   if (overview === 'inventory_failed') return { success: false, error: 'inventory_failed' };
   return { success: true, overview };
@@ -109,7 +107,6 @@ export async function getInventoryLocationOptions(): Promise<
   if (!auth.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
 
   const admin = createSupabaseAdminClient();
-  await ensureInventoryDefaults(admin, auth.context);
   return loadActiveInventoryLocations(admin, auth.context.orgId);
 }
 

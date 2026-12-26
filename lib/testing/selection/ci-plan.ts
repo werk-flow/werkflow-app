@@ -42,13 +42,7 @@ type ToolingClass = {
   lintOnly: string[];
 };
 
-export type IntegrationCostExemption = {
-  kind: 'runtime-dependency' | 'integration-config' | 'installed-patch' | 'unreadable-diff';
-  reason: string;
-};
-
 export type CiPlan = {
-  costExemption?: IntegrationCostExemption;
   /** Why the plan selects every browser group, or undefined for a selection by diff. */
   fullReason: string | undefined;
   /** Every selected browser group with the reason for it. */
@@ -288,10 +282,11 @@ const VISUAL_GROUP = /^audit:visual(:|$)/;
 export const TARGET_SHARD_SECONDS = 15 * 60;
 /**
  * A selection never takes more shards than this. A full one fills them: the visual ones and the
- * others, each with about 13 to 20 min of tests (werk-flow/werkflow-planning#505). Fewer would take
- * the slowest shard past the Browser job's 45 min timeout.
+ * others, each with about 21 to 25 min of tests. ci-plan.test.ts fails when the longest no longer
+ * ends inside the Browser job's timeout on a slow runner. Raise this then, with `max-parallel` in
+ * ci.yml, or split the longest group.
  */
-export const MAX_SHARDS = 8;
+export const MAX_SHARDS = 10;
 /**
  * A component shard holds at most this many recorded seconds (group-durations.ts). The durations
  * are medians on GitHub's runners, and the slowest runner took up to 1.6 times a median, so even a
@@ -315,7 +310,7 @@ const SHARD_KINDS: readonly { kind: string; holds: (group: CiGroup) => boolean }
   { kind: 'critical', holds: (group) => group.trigger === 'critical' },
 ];
 
-/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Check and the midnight wait run in every run. */
+/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Lint and Check run in every run. */
 const FAST_KINDS_OF_JOB: Readonly<Partial<Record<CiJob, readonly FastKind[]>>> = {
   fast: ['static'],
   sql: ['sql'],
@@ -415,33 +410,6 @@ export function actionJobsOf(
   return users;
 }
 
-const INTEGRATION_CONFIG = new Set([
-  'next.config.ts',
-  'postcss.config.mjs',
-  'tsconfig.json',
-  'supabase/config.toml',
-  'playwright.config.ts',
-  'playwright.audit.config.ts',
-]);
-
-function integrationCostExemption(input: {
-  changedFiles: readonly string[] | undefined;
-  dependencies: Readonly<Record<string, DependencyChange>>;
-  installedPatches?: readonly string[];
-}): IntegrationCostExemption | undefined {
-  if (input.changedFiles === undefined)
-    return { kind: 'unreadable-diff', reason: 'The diff against the base could not be read' };
-  for (const file of input.changedFiles) {
-    const dependency = input.dependencies[file]?.integrationDependency;
-    if (dependency) return { kind: 'runtime-dependency', reason: `Every group runs for ${dependency}` };
-    if (INTEGRATION_CONFIG.has(file))
-      return { kind: 'integration-config', reason: `Integration uses ${file}` };
-    if (file.startsWith('patches/') && input.installedPatches?.includes(file))
-      return { kind: 'installed-patch', reason: `Installed patch changed: ${file}` };
-  }
-  return undefined;
-}
-
 /**
  * The browser groups a CI run executes, split into shards. A full run (the nightly run, the release
  * gate, an unreadable diff or an every-group input of `toolingClass`) takes every browser group
@@ -463,8 +431,6 @@ type CiPlanDiff = {
   rowChanges: readonly string[];
   /** The effect of each changed dependency file (dependency-change.ts). */
   dependencies: Readonly<Record<string, DependencyChange>>;
-  /** Patch paths registered in the compared manifests. */
-  installedPatches?: readonly string[];
 };
 
 type CiPlanInputs = {
@@ -511,14 +477,12 @@ function planCiDiff(
   const fullReason =
     input.fullRun ??
     (input.changedFiles === undefined ? 'The diff against the base could not be read' : tooling.everyGroup);
-  const costExemption = integrationCostExemption(input);
   let shards: CiShard[] | undefined;
   const plan = (
     browser: { id: string; reason: string }[],
     pathSelections: ReadonlySet<string> = new Set(),
   ): CiPlan => ({
     fullReason,
-    ...(costExemption ? { costExemption } : {}),
     browser,
     pathSelections,
     get shards() {
@@ -534,30 +498,27 @@ function planCiDiff(
       ...browserGroups.map((group) => ({ id: group.id, reason: fullReason ?? 'Full run' })),
       ...wallClockSteps,
     ]);
-  // A row-only registry change selects no browser group through the groups that import the registry:
-  // the page, tab or dialog a row adds selects its own sweep (surface-closure.ts). Rows the runner
-  // loads still run the runner integration pilots, below.
-  const changed = input.changedFiles.filter(
-    (file) => !tooling.lintOnly.includes(file) && !input.rowChanges.includes(file),
-  );
-  const runnerRows = input.rowChanges.find((file) => input.runnerModules.has(file));
+  // The page, tab or dialog a registry row adds selects its own sweep (surface-closure.ts).
+  const changed = input.changedFiles.filter((file) => !tooling.lintOnly.includes(file));
   // Every browser group's support counts as shared; the plan then never runs a wall-clock group.
   const request: Parameters<typeof select>[0] = {
     mode: 'change',
     changedFiles: changed,
+    rowChanges: input.rowChanges,
     unresolvedGroupIds: [],
   };
   const selected = select(request);
   const reasons = new Map(
     [...selected].map(([id, entry]) => [id, `${entry.reason} (${entry.changedFiles[0] ?? 'no file'})`]),
   );
-  const credited = changed.some(isTestInput) ? concrete(request) : selected;
+  // The pilots a row selects are samples, no proof that a group covers the registry.
+  const content = changed.filter((file) => !input.rowChanges.includes(file));
+  const credited = changed.some(isTestInput)
+    ? concrete({ ...request, changedFiles: content, rowChanges: [] })
+    : selected;
   const pathSelections = new Set(
     browserGroups.filter((group) => credited.has(group.id)).map((group) => group.id),
   );
-  if (runnerRows)
-    for (const id of RUNNER_PILOTS)
-      if (!reasons.has(id)) reasons.set(id, `Runner integration pilot (${runnerRows})`);
   if (tooling.browser) {
     const seconds = groupSecondsOf(input.durations);
     for (const id of RUNNER_PILOTS)
@@ -671,8 +632,8 @@ const numbered = (shards: readonly string[][]): CiShard[] =>
 
 /**
  * The planner's `$GITHUB_OUTPUT` keys (scripts/ci-plan.ts) from its plans: the browser plan, the
- * fast tier, the e-invoice check's step when a change reaches it, and the midnight hold. The static
- * and SQL lists take every registered group of their kind, so a new group joins CI by registration.
+ * fast tier, and the e-invoice check's step when a change reaches it. The static and SQL lists take
+ * every registered group of their kind, so a new group joins CI by registration.
  * Every key is set, empty when the run needs none (run-plan.ts `missingPlannerOutputs`).
  */
 export function plannerOutputs(input: {
@@ -683,8 +644,6 @@ export function plannerOutputs(input: {
   selectedInvoices: string;
   /** Both device jobs' steps (dag.ts `DEVICE_STEPS`) when a change reaches the phone app, else empty. */
   selectedDevices: string;
-  /** When the browser shards may start, as ISO time, or empty to start them now. */
-  midnightUntil: string;
   componentShards: readonly CiShard[];
 }): Record<string, string> {
   const { groups, plan, fast } = input;
@@ -695,7 +654,6 @@ export function plannerOutputs(input: {
     full_reason: oneLine(plan.fullReason ?? ''),
     tooling_reason: oneLine(plan.fullReason ? '' : (plan.tooling.browser ?? '')),
     shards: JSON.stringify(plan.shards),
-    midnight_until: input.midnightUntil,
     static: groups
       .filter((group) => group.kind === 'static' && group.id !== 'static:lint')
       .map((group) => group.id)
@@ -710,6 +668,7 @@ export function plannerOutputs(input: {
     selected_sql: fast.sql.join(),
     selected_static: fast.static.join(),
     selected_lint: fast.lint.join(),
+    text_only: String(fast.textOnly),
     selected_invoices: input.selectedInvoices,
     selected_devices: input.selectedDevices,
   };

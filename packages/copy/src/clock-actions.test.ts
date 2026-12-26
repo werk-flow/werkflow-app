@@ -188,6 +188,22 @@ describe('clock actions per state', () => {
     expect(selectClockHotKeys(actions).map((action) => action.id)).toEqual(['arrive', 'arrive-other-job']);
   });
 
+  test('the next step leaves out a job the person may not clock on any more', () => {
+    const next = (kind: 'travel' | 'work', id: string) =>
+      deriveClockActions(
+        state({
+          currentActivity: createActivitySelection(kind, 'job-1'),
+          resumeActivity: createActivitySelection(kind),
+          resumeJobInfo: null,
+        }),
+      ).find((action) => action.id === id);
+    expect(next('travel', 'arrive')).toMatchObject({
+      label: 'Arbeit starten',
+      selection: createActivitySelection('work'),
+    });
+    expect(next('work', 'travel')).toMatchObject({ selection: createActivitySelection('travel') });
+  });
+
   test('an unchanged selection is recognized, a changed qualifier or job is not', () => {
     const travel = createActivitySelection('travel', 'job-1');
     const driven: TimeActivitySelection = {

@@ -46,6 +46,10 @@ const DOCUMENT_MAIL_ORDER =
 const INVOICE_ORIGINAL_ORDER =
   'Ordered around storage: the original’s fresh key is queued for the storage purge (queue_storage_purge) before its bytes are stored, and the one call that issues, cancels or files registers it after, because a storage write cannot join a transaction; the purge deletes the key once due unless that registration committed.';
 const ALLOWED_SEPARATE_WRITES: Readonly<Record<string, string>> = {
+  'lib/photo-cases/actions.ts::createPhotoCase':
+    'Independent housekeeping: the rate-limit attempt must persist when the link is refused; create_photo_case writes the rest in one transaction.',
+  'lib/photo-cases/actions.ts::issuePhotoCaseLink':
+    'Independent housekeeping: the rate-limit attempt must persist when the link is refused; issue_photo_case_link writes the rest in one transaction.',
   'lib/invoices/issue-actions.ts::issueInvoice': INVOICE_ORIGINAL_ORDER,
   'lib/invoices/issue-actions.ts::fileInvoiceOriginal': INVOICE_ORIGINAL_ORDER,
   'lib/invoices/cancel-actions.ts::cancelInvoice': INVOICE_ORIGINAL_ORDER,
@@ -53,6 +57,8 @@ const ALLOWED_SEPARATE_WRITES: Readonly<Record<string, string>> = {
     'Independent by design: each invoice of the batch issues through issueInvoice in its own transaction, with its own number and original; one the rules or the database refuse stays submitted and must not keep the others from issuing (werk-flow/werkflow-planning#681).',
   'lib/time-tracking/clock-state-actions.ts::clockOutBeforeSignOut':
     'Independent by design: each organization’s open session is clocked out on its own, best effort before sign-out; one refusal must not keep the others running.',
+  'lib/time-tracking/entry-block-actions.ts::saveEntryBlock':
+    'One write, tried again: save_time_entry_block writes the whole block in one transaction. A try it refuses with timeline_changed has written nothing, and the next one checks the time recorded since.',
   'lib/org/delete-action.ts::deleteOrganization':
     'Ordered around storage: delete_organization_with_files deletes the organization and queues its listed files in one transaction; only after it committed does a second listing find a late upload, which queue_storage_purge adds, because a storage listing cannot join a transaction.',
   'lib/org/join-request-actions.ts::requestOrganizationJoin':

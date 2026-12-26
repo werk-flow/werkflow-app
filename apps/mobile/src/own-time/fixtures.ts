@@ -4,6 +4,7 @@ import { ANNA, ORGANIZATION } from '../session/fixtures';
 type Entry = OwnTime['entries'][number];
 
 const WORK_JOB = 'c0000000-0000-4000-8000-000000000001';
+const EMPLOYEE_RECORD = 'e1000000-0000-4000-8000-000000000001';
 export const entryOf = (
   id: string,
   entryType: string,
@@ -29,6 +30,7 @@ export const ownTimeAnswer = (more: Partial<OwnTime> = {}): OwnTime => ({
   confirmedAt: '2026-12-23T11:00:00.000Z',
   userId: ANNA,
   organizationId: ORGANIZATION,
+  employeeRecordId: EMPLOYEE_RECORD,
   from: '2026-11-23',
   to: '2027-01-06',
   entries: [
@@ -36,6 +38,7 @@ export const ownTimeAnswer = (more: Partial<OwnTime> = {}): OwnTime => ({
     entryOf('b', 'clock_out', '2026-12-22T10:30:00.000Z', { jobId: WORK_JOB }),
     entryOf('c', 'clock_in', '2026-12-23T06:00:00.000Z'),
   ],
+  jobs: [{ id: WORK_JOB, jobNumber: 'AUF-2026-1', title: 'Heizung warten' }],
   timeAccount: {
     account: { currentBalanceMinutes: 90, openedOn: '2026-09-01' },
     periods: [

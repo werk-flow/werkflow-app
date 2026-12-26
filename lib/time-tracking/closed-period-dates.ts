@@ -31,6 +31,10 @@ export function isDateInClosedPeriod(date: string, closedPeriods: readonly Close
   return closedPeriods.some((period) => period.startDate <= date && date <= period.endDate);
 }
 
+/** The person's day an entry counts on, the day a midnight end closes included. */
+export const personDayKey = (entry: Pick<TimeEntry, 'userId' | 'timestamp' | 'entryType'>): string =>
+  `${entry.userId}:${entryBusinessDate(entry)}`;
+
 /** True when the recorded entry belongs to a day of a closed period. */
 export function isEntryInClosedPeriod(
   entry: Pick<TimeEntry, 'timestamp' | 'entryType'>,

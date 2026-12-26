@@ -32,6 +32,7 @@ const answerSchema = z.object({
       correctionSource: z.object(entry.correctionSource.unwrap().shape).nullable(),
     }),
   ),
+  jobs: z.array(z.object(shape.jobs.element.shape)),
   timeAccount: z.object({
     ...account,
     account: z.object(account.account.unwrap().shape).nullable(),

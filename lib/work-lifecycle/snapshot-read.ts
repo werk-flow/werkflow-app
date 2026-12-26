@@ -5,8 +5,8 @@ import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import 'server-only';
-import { loadEntityOptions, loadOwnOwnerOption } from './options';
-import { mapWorkError } from './read-errors';
+import { loadOwnerOptions, loadOwnOwnerOption } from './options';
+import { knownWorkError } from './read-errors';
 import { parseWorkLifecycleSnapshot, type WorkLifecycleSnapshot, type WorkTargetType } from './types';
 
 export async function readWorkLifecycleSnapshot(
@@ -25,7 +25,7 @@ export async function readWorkLifecycleSnapshot(
       p_target_id: input.targetId,
     }),
     context.isManagerOrAbove
-      ? loadEntityOptions(context.orgId, context.userId)
+      ? loadOwnerOptions(context.orgId, context.userId)
       : loadOwnOwnerOption(context.orgId, context.userId),
     input.targetType === 'job'
       ? composeReadinessForTarget({
@@ -68,7 +68,7 @@ export async function readWorkLifecycleSnapshot(
       error:
         readinessContext && snapshotResult.error?.message.includes('work_snapshot_not_authorized')
           ? 'not_authorized'
-          : mapWorkError(snapshotResult.error ?? resolvedBlockersResult.error),
+          : (knownWorkError(snapshotResult.error ?? resolvedBlockersResult.error) ?? 'work_action_failed'),
     };
   }
   const parsedSnapshot = parseWorkLifecycleSnapshot(snapshotResult.data);

@@ -5,19 +5,18 @@ import { usePathname } from 'next/navigation';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { SettingsPlaceholder } from '@/components/settings/settings-placeholder';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { SettingsShell } from '@/components/settings/settings-shell';
+import { getSettingsHref, getSettingsRoute, type SettingsSectionSlug } from '@/lib/settings/sections';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
+import { JobPreferencesSkeleton } from './job-preferences-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
 import {
   AccountSecuritySkeleton,
   EmptyRegionSkeleton,
-  JobsProjectsSettingsSkeleton,
   OrganizationExportSkeleton,
   OrganizationSettingsSkeleton,
   WholesalerSettingsSkeleton,
@@ -114,7 +113,6 @@ const BILLING_SECTION = (
 
 /** What the app shell already knows while a section loads. */
 type KnownBeforeLoad = {
-  organizationName: string;
   canEdit: boolean;
   email: string | undefined;
 };
@@ -122,7 +120,7 @@ type KnownBeforeLoad = {
 /** One entry per settings route; `lib/conventions/route-loading.test.ts` requires a loading file per page. */
 const SECTION_SKELETONS = {
   profil: () => <ProfileSettingsSkeleton />,
-  'konto-sicherheit': ({ email }) => <AccountSecuritySkeleton email={email} />,
+  'konto-sicherheit': ({ email, canEdit }) => <AccountSecuritySkeleton email={email} canEdit={canEdit} />,
   'abonnement-abrechnung': () => BILLING_SECTION,
   organisation: ({ canEdit }) => <OrganizationSettingsSkeleton canEdit={canEdit} />,
   dokumente: () => (
@@ -158,9 +156,7 @@ const SECTION_SKELETONS = {
       </SettingsCardSkeleton>
     </>
   ),
-  'auftraege-projekte': ({ organizationName, canEdit }) => (
-    <JobsProjectsSettingsSkeleton organizationName={organizationName} canEdit={canEdit} />
-  ),
+  'auftraege-projekte': () => <JobPreferencesSkeleton />,
   kunden: () => PLACEHOLDER,
   datenexport: () => <OrganizationExportSkeleton />,
   kalender: () => PLACEHOLDER,
@@ -194,69 +190,37 @@ const SECTION_SKELETONS = {
       </SettingsCardSkeleton>
     </>
   ),
-} as const satisfies Record<string, (known: KnownBeforeLoad) => ReactElement>;
-
-type SettingsSkeletonSlug = keyof typeof SECTION_SKELETONS;
-
-function isSettingsSkeletonSlug(slug: string): slug is SettingsSkeletonSlug {
-  return Object.hasOwn(SECTION_SKELETONS, slug);
-}
+} as const satisfies Record<SettingsSectionSlug, (known: KnownBeforeLoad) => ReactElement>;
 
 /** Content skeleton of one settings subpage; rendered inside the settings shell. */
-export function SettingsSectionSkeleton({ slug }: { slug: SettingsSkeletonSlug }): ReactElement {
+export function SettingsSectionSkeleton({ slug }: { slug: SettingsSectionSlug }): ReactElement {
   const { activeOrg } = useOrganization();
   const { profile } = useUserProfile();
-  return (
-    <div className="space-y-6">
-      {SECTION_SKELETONS[slug]({
-        organizationName: activeOrg?.name ?? 'der aktiven Organisation',
-        canEdit: activeOrg !== null && canAdminister(activeOrg.role),
-        email: profile?.email,
-      })}
-    </div>
-  );
+  const content = SECTION_SKELETONS[slug]({
+    canEdit: activeOrg !== null && canAdminister(activeOrg.role),
+    email: profile?.email,
+  });
+  // A section with its own frame brings its own distances.
+  if (getSettingsRoute(getSettingsHref(slug)).ownsFrame) return content;
+  return <div className="space-y-6">{content}</div>;
 }
 
 /** The section skeleton of the current route, for boundaries that sit above the subpage (layout guard, org switch). */
 export function EinstellungenContentSkeleton(): ReactElement {
-  const segments = usePathname().split('/').filter(Boolean);
-  const slug = segments[1] ?? '';
-  // Organisation's one subpage has a frame of its own.
-  if (slug === 'organisation' && segments[2] === 'ki-wissen') return <KiOrganizationMemorySkeleton />;
-  return <SettingsSectionSkeleton slug={isSettingsSkeletonSlug(slug) ? slug : 'profil'} />;
+  const { section, knowledge } = getSettingsRoute(usePathname());
+  return knowledge ? <KiOrganizationMemorySkeleton /> : <SettingsSectionSkeleton slug={section.slug} />;
 }
 
-/** Org-switch overlay: mirrors `SettingsShell` (area header, `w-72` section nav from `lg`, subpage heading). */
+/**
+ * Org-switch overlay: SwitchTargetScope supplies the destination membership, including its navigation.
+ * Inert, because a loading screen takes no input and its focus would leave with it.
+ */
 export function EinstellungenPageSkeleton(): ReactElement {
   return (
-    <PageShell className="bg-background">
-      <PageHeader
-        title="Einstellungen"
-        nav={
-          <div className="lg:hidden">
-            <TabStripSkeleton count={3} />
-          </div>
-        }
-      />
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside aria-label="Einstellungsbereiche" className="hidden w-72 shrink-0 border-r p-4 lg:block">
-          <div className="space-y-1">
-            <Skeleton className="mb-2 h-4 w-24" />
-            {Array.from({ length: 9 }).map((_, index) => (
-              <Skeleton key={index} className="h-13 w-full rounded-lg" />
-            ))}
-          </div>
-        </aside>
-        <PageBody>
-          <div className="mx-auto w-full max-w-5xl">
-            <div className="mb-6 space-y-2">
-              <Skeleton className="h-7 w-48" />
-              <Skeleton className="h-4 w-full max-w-lg" />
-            </div>
-            <EinstellungenContentSkeleton />
-          </div>
-        </PageBody>
-      </div>
-    </PageShell>
+    <div inert className="h-full">
+      <SettingsShell>
+        <EinstellungenContentSkeleton />
+      </SettingsShell>
+    </div>
   );
 }

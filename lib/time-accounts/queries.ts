@@ -13,6 +13,7 @@ import {
   readLatestFindingDecisions,
   readPendingAdjustments,
 } from './decision-reads';
+import { type ClosedMonth, type MonthDifference, readMonthDifferences } from './closed-month-differences';
 import { canCorrectOpeningDate } from './opening-dates';
 import { type OpeningDateCorrection, type OpeningDateFacts, readOpeningDateFacts } from './opening-reads';
 import { payrollCodesByKey } from './payroll-mapping';
@@ -86,6 +87,12 @@ export type TimePeriodDetail = {
   }>;
   /** Live, not from the calculation: the database refuses the close while one exists. */
   openSessions: OpenPeriodSession[];
+  /**
+   * Live, sorted by name: whose days a closed month still counts as before, and what changed on
+   * them. Admin and Büro only; absent means the caller's role is not told, and the page then says
+   * nothing.
+   */
+  monthDifferences?: Array<MonthDifference & { employeeName: string }>;
   exports: Array<{
     id: string;
     version: number;
@@ -216,7 +223,17 @@ async function readListFindings(admin: SupabaseAdmin, orgId: string, calculation
   return Map.groupBy(data, (finding) => finding.calculation_id);
 }
 
-async function readTimePeriodList(context: ReaderContext): Promise<TimePeriodListItem[]> {
+function closedMonths(
+  periods: ReadonlyArray<Pick<Tables<'time_periods'>, 'period_start_date' | 'period_end_date' | 'state'>>,
+): ClosedMonth[] {
+  return periods
+    .filter(({ state }) => state === 'closed')
+    .map(({ period_start_date, period_end_date }) => ({ start: period_start_date, end: period_end_date }));
+}
+
+async function readTimePeriodList(
+  context: ReaderContext & { isManagerOrAbove: boolean },
+): Promise<TimePeriodListItem[]> {
   const admin = createSupabaseAdminClient();
   const { data: periods } = await readCompleteRows(
     (from, to) =>
@@ -239,9 +256,10 @@ async function readTimePeriodList(context: ReaderContext): Promise<TimePeriodLis
   ).then(requirePeriodRows);
   const calculationIds = periods.flatMap(({ calculation }) => (calculation ? [calculation.id] : []));
   const latestOpen = periods.find((period) => period.state !== 'closed');
-  const [byCalculation, sessions] = await Promise.all([
+  const [byCalculation, sessions, differencesByMonth] = await Promise.all([
     readListFindings(admin, context.orgId, calculationIds),
     latestOpen ? readOpenSessionRows(admin, context.orgId, latestOpen.period_end_date) : [],
+    readMonthDifferences(admin, context.orgId, context.isManagerOrAbove ? closedMonths(periods) : []),
   ]);
   const clocks = sessions.map((session) => ({
     employeeRecordId: session.employee_record_id,
@@ -269,7 +287,10 @@ async function readTimePeriodList(context: ReaderContext): Promise<TimePeriodLis
       state: period.state,
       calculationVersion: calculation?.version ?? null,
       employeeCount: calculation?.results[0]?.count ?? 0,
-      findingCount: findings.length + liveSessions.length,
+      findingCount:
+        findings.length +
+        liveSessions.length +
+        (differencesByMonth.get(period.period_start_date)?.length ?? 0),
       blockingCount: blockedCount + unresolvedApprovalCount,
       closeVersion: period.close?.version ?? null,
     };
@@ -331,7 +352,11 @@ async function readTimePeriodDetail(
           .single(),
       )
     : null;
-  const rows = await readPeriodDetailRows(admin, context, { periodId, period, calculation });
+  const [rows, differencesByMonth] = await Promise.all([
+    readPeriodDetailRows(admin, context, { periodId, period, calculation }),
+    context.isManagerOrAbove ? readMonthDifferences(admin, context.orgId, closedMonths([period])) : null,
+  ]);
+  const differences = differencesByMonth && (differencesByMonth.get(period.period_start_date) ?? []);
   const findingRecordIds = [
     ...new Set(
       rows.findings.flatMap((finding) => (finding.employee_record_id ? [finding.employee_record_id] : [])),
@@ -341,6 +366,7 @@ async function readTimePeriodDetail(
     readEmployeeNames(admin, context.orgId, [
       ...rows.results.map((result) => result.employee_record_id),
       ...findingRecordIds,
+      ...(differences ?? []).map(({ employeeRecordId }) => employeeRecordId),
     ]),
     readLatestFindingDecisions(
       admin,
@@ -369,6 +395,7 @@ async function readTimePeriodDetail(
     schoolMinutesByEmployee,
     decisionByFinding,
     decidableRecordIds,
+    differences,
   });
 }
 
@@ -428,8 +455,10 @@ function toTimePeriodDetail(input: {
   schoolMinutesByEmployee: ReadonlyMap<string, number>;
   decisionByFinding: Map<string, TimeFindingDecision>;
   decidableRecordIds: Set<string>;
+  differences: MonthDifference[] | null;
 }): TimePeriodDetail {
   const { period, calculation, rows, nameByEmployee, decisionByFinding, decidableRecordIds } = input;
+  const nameOf = (employeeRecordId: string) => nameByEmployee.get(employeeRecordId) ?? 'Unbekannt';
   return {
     period: {
       id: period.id,
@@ -448,9 +477,7 @@ function toTimePeriodDetail(input: {
     findings: rows.findings.map((finding) => ({
       id: finding.id,
       employeeRecordId: finding.employee_record_id,
-      employeeName: finding.employee_record_id
-        ? (nameByEmployee.get(finding.employee_record_id) ?? 'Unbekannt')
-        : null,
+      employeeName: finding.employee_record_id ? nameOf(finding.employee_record_id) : null,
       kind: finding.finding_kind,
       severity: finding.severity,
       explanation: jsonRecordOrEmpty(finding.explanation),
@@ -458,6 +485,15 @@ function toTimePeriodDetail(input: {
       canApprove: finding.employee_record_id === null || decidableRecordIds.has(finding.employee_record_id),
     })),
     openSessions: rows.openSessions,
+    ...(input.differences
+      ? {
+          monthDifferences: byEmployeeName(
+            input.differences,
+            ({ employeeRecordId }) => employeeRecordId,
+            nameOf,
+          ).map((difference) => ({ ...difference, employeeName: nameOf(difference.employeeRecordId) })),
+        }
+      : {}),
     exports: rows.exports.map((item) => ({
       id: item.id,
       version: item.version,

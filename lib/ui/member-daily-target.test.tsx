@@ -16,19 +16,7 @@ import { computeWeekLabel, getTodayIndex, getWeekBounds } from '@/lib/time-track
 
 const HALF_PAST_EIGHT = 510;
 const weekTargets = resolveDailyTargets(getBusinessWeekDates(), {
-  schedules: [
-    {
-      id: 'schedule-1',
-      organizationId: 'org-1',
-      employeeRecordId: 'record-1',
-      validFrom: '2020-01-01',
-      dayMinutes: Array<number>(7).fill(HALF_PAST_EIGHT),
-      note: null,
-      createdBy: null,
-      createdAt: '2020-01-01T00:00:00Z',
-      updatedAt: '2020-01-01T00:00:00Z',
-    },
-  ],
+  schedules: [{ validFrom: '2020-01-01', dayMinutes: Array<number>(7).fill(HALF_PAST_EIGHT) }],
   conditions: [],
   calendar: EMPTY_HOLIDAY_CALENDAR,
   employment: { entryDate: null, exitDate: null },
@@ -121,6 +109,27 @@ describe('the personnel detail status card', () => {
   });
 });
 
+test("the week card names a member's school days without addressing the reader", () => {
+  const [monday, ...rest] = weekTargets;
+  if (!monday) throw new Error('the week has no Monday');
+  const markup = renderCard(todayTarget, {
+    weekData: [
+      {
+        date: monday.date,
+        label: 'Mo',
+        totalMinutes: 60,
+        workMinutes: 60,
+        breakMinutes: 0,
+        overtimeMinutes: 0,
+      },
+    ],
+    weekTargets: [{ ...monday, absence: { type: 'school', portion: 'full' } }, ...rest],
+  });
+  expect(markup.replace(/<[^>]*>/g, '')).toMatch(
+    /Berufsschule diese Woche: Mo\., \d\d\.\d\d\. An diesen Tagen gilt das normale Tagesziel als erfüllt\./,
+  );
+});
+
 /** A member clocked out today after `workMinutes` without a break, under manual breaks. */
 function clockedOut(workMinutes: number): MemberStatus {
   return {
@@ -175,6 +184,9 @@ describe('the member list marker for a person without Wochenplan', () => {
     );
     expect(markup).toContain('Tagesfortschritt: Wochenende');
     expect(markup).toContain('aria-label="Kein Arbeitszeitmodell hinterlegt"');
+    // Both are readable words in the row, not only a tooltip.
+    expect(markup).toContain('>Wochenende<');
+    expect(markup).toContain('>Standardziel<');
   });
 
   test('is gone after the exit date', () => {
@@ -182,6 +194,8 @@ describe('the member list marker for a person without Wochenplan', () => {
       <HoursDisplay status={clockedOut(0)} target={unconfigured('2026-10-30', '2026-10-29')} />,
     );
     expect(markup).toContain('Tagesfortschritt: Ausgeschieden');
+    // Without a pill beside it the day itself says why.
+    expect(markup).toContain('>Ausgeschieden<');
     expect(markup).not.toContain('Kein Arbeitszeitmodell hinterlegt');
   });
 });

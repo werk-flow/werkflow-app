@@ -9,15 +9,19 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
+import { useCodeFailure } from '@/hooks/use-code-failure';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { redeemSignInInvite } from '@/lib/invites/otp-redemption';
+import { isRejectedSignInLink } from '@/lib/auth/identity-errors';
+import { withReturnPath } from '@/lib/auth/return-path';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { useOtpResend } from '@/components/use-otp-form-resend';
 
 type OTPFormProps = React.ComponentProps<typeof Card> & {
   email: string;
   inviteCode?: string | undefined;
+  returnPath?: string | null;
 };
 
 /** The address as the form shows it: at most three characters of the local part, then "***". */
@@ -35,13 +39,17 @@ async function verifyOtpCode({
   supabase,
   email,
   inviteCode,
+  returnPath,
   sanitizedCode,
+  refuseCode,
   setFormError,
 }: {
   supabase: ReturnType<typeof createSupabaseBrowserClient>;
   email: string;
   inviteCode: string | undefined;
+  returnPath: string | null;
   sanitizedCode: string;
+  refuseCode: (message: string) => void;
   setFormError: (message: string | null) => void;
 }): Promise<void> {
   try {
@@ -54,8 +62,14 @@ async function verifyOtpCode({
       type: 'email',
     });
 
-    if (error || !session) {
-      setFormError('Der Code ist ungültig oder abgelaufen. Bitte versuche es erneut.');
+    // A rate limit or an outage says nothing about the code.
+    if (error?.status === 429) {
+      setFormError('Zu viele Versuche. Bitte warte etwas und versuche es dann erneut.');
+      return;
+    }
+    if (error && !isRejectedSignInLink(error)) throw error;
+    if (!session) {
+      refuseCode('Der Code ist ungültig oder abgelaufen. Bitte versuche es erneut.');
       return;
     }
 
@@ -79,22 +93,30 @@ async function verifyOtpCode({
     }
 
     // A full load, as after the login form: the app starts with the fonts this page has cached.
-    loadDocument('/');
+    loadDocument(withReturnPath('/', returnPath));
     return untilPageLeaves();
   } catch {
     setFormError('Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es erneut.');
   }
 }
 
-function OtpCodeField({ code, setCode }: { code: string; setCode: (code: string) => void }) {
+function OtpCodeField({
+  code,
+  setCode,
+  error,
+}: {
+  code: string;
+  setCode: (code: string) => void;
+  error: string | null;
+}) {
   return (
     <Field
       label="Verifizierungscode"
       htmlFor="otp"
       description="Bitte gib den sechsstelligen Code ein, um dein Konto zu bestätigen."
+      error={error}
     >
       <InputOTP
-        id="otp"
         value={code}
         onChange={setCode}
         maxLength={6}
@@ -137,10 +159,10 @@ function OtpResendPrompt({ resendCooldown, isResending, handleResend }: ReturnTy
   );
 }
 
-export function OTPForm({ email, inviteCode, className, ...props }: OTPFormProps) {
+export function OTPForm({ email, inviteCode, returnPath = null, className, ...props }: OTPFormProps) {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [code, setCode] = useState('');
-  const [formError, setFormError] = useState<string | null>(null);
+  const { codeError, formError, refuseCode, clearCodeError, setFormError } = useCodeFailure('otp', code);
   const { run: runSubmit, isPending: isSubmitting } = usePendingTask();
   const { resendCooldown, isResending, handleResend } = useOtpResend({
     supabase,
@@ -156,11 +178,13 @@ export function OTPForm({ email, inviteCode, className, ...props }: OTPFormProps
 
     const sanitizedCode = code.replace(/\D/g, '');
     if (sanitizedCode.length !== 6) {
-      setFormError('Bitte gib den vollständigen sechsstelligen Code ein.');
+      refuseCode('Bitte gib den vollständigen sechsstelligen Code ein.');
       return;
     }
 
-    await runSubmit(() => verifyOtpCode({ supabase, email, inviteCode, sanitizedCode, setFormError }));
+    await runSubmit(() =>
+      verifyOtpCode({ supabase, email, inviteCode, returnPath, sanitizedCode, refuseCode, setFormError }),
+    );
   }
   return (
     <Card className={className} {...props}>
@@ -171,7 +195,14 @@ export function OTPForm({ email, inviteCode, className, ...props }: OTPFormProps
       <CardContent>
         <form method="post" onSubmit={handleSubmit}>
           <div className="flex flex-col gap-6">
-            <OtpCodeField code={code} setCode={setCode} />
+            <OtpCodeField
+              code={code}
+              setCode={(value) => {
+                setCode(value);
+                clearCodeError();
+              }}
+              error={codeError}
+            />
 
             <ErrorText>{formError}</ErrorText>
 

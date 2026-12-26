@@ -126,11 +126,13 @@ const NOTHING: OwnTime['timeAccount'] = {
   hasMoreEvents: false,
 };
 
+const EMPLOYEE_RECORD = 'e1000000-0000-4000-8000-000000000001';
+
 /** The answer to `query`; `jobs` are the person's own, or null for somebody without any recorded time. */
 export function standInOwnTime(
   person: Pick<OwnTime, 'userId' | 'organizationId'>,
   query: URLSearchParams,
-  jobs: readonly string[] | null,
+  jobs: OwnTime['jobs'] | null,
 ): OwnTime {
   const today = getBusinessTodayIso();
   // A changed contract stops the stand-in here, not a flow later.
@@ -139,7 +141,14 @@ export function standInOwnTime(
     confirmedAt: new Date().toISOString(),
     ...person,
     ...ownTimeRangeSchema.parse(Object.fromEntries(query)),
-    entries: jobs ? entriesOf(today, jobs) : [],
+    employeeRecordId: jobs && EMPLOYEE_RECORD,
+    entries: jobs
+      ? entriesOf(
+          today,
+          jobs.map(({ id }) => id),
+        )
+      : [],
+    jobs: jobs ?? [],
     timeAccount: jobs ? accountOf(today) : NOTHING,
   });
 }

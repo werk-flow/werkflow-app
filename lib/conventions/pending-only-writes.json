@@ -140,7 +140,7 @@
     "reason": "baseline"
   },
   "components/arbeitsvorlagen/use-apply-work-template.ts::applyWorkTemplate": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "baseline"
   },
   "components/arbeitsvorlagen/use-work-template-editor-options.ts::upsertInventoryItem": {
@@ -220,7 +220,7 @@
     "reason": "baseline"
   },
   "components/auftraege/billing/billing-review-content.tsx::saveBillingStep": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "money"
   },
   "components/auftraege/billing/invoice-from-work-button.tsx::createInvoiceDraftFromStep": {
@@ -232,7 +232,7 @@
     "reason": "money"
   },
   "components/auftraege/forms/create-project-form-content.tsx::createProject": {
-    "pending": "dialog",
+    "pending": "inline",
     "reason": "baseline"
   },
   "components/auftraege/forms/create-project-submission.ts::updateJob": {
@@ -446,6 +446,18 @@
   "components/auftraege/work-pack/field-site-access-dialog.tsx::proposeSiteAccess": {
     "pending": "dialog",
     "reason": "baseline"
+  },
+  "components/automationen/automations-content.tsx::deletePhotoCase": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/automationen/photo-link-dialog.tsx::createPhotoCase": {
+    "pending": "dialog",
+    "reason": "server-only-check"
+  },
+  "components/automationen/photo-link-dialog.tsx::issuePhotoCaseLink": {
+    "pending": "dialog",
+    "reason": "server-only-check"
   },
   "components/clock-state-provider.tsx::transitionTimeActivity": {
     "pending": "inline",
@@ -775,15 +787,7 @@
     "pending": "inline",
     "reason": "recorded-time"
   },
-  "components/kalender/entry-details-save.ts::addManualEntry": {
-    "pending": "inline",
-    "reason": "recorded-time"
-  },
-  "components/kalender/entry-details-save.ts::deleteEntry": {
-    "pending": "inline",
-    "reason": "recorded-time"
-  },
-  "components/kalender/entry-details-save.ts::updateEntry": {
+  "components/kalender/entry-details-save.ts::saveEntryBlock": {
     "pending": "inline",
     "reason": "recorded-time"
   },
@@ -1500,7 +1504,7 @@
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-opening-corrections.tsx::correctTimeAccountOpeningDate": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-opening-form.tsx::openTimeAccounts": {
@@ -1512,11 +1516,11 @@
     "reason": "money"
   },
   "components/zeiterfassung/time-account-settings-forms.tsx::createStarterTimePolicy": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-settings-forms.tsx::submitTimeAccountAdjustment": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-settings-sections.tsx::assignEmployeeTimePolicy": {

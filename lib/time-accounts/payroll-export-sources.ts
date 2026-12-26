@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { addLocalDays } from '@werkflow/domain/berlin';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';
 import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
@@ -100,13 +101,16 @@ async function readStandbyAllowanceSources(
   closedAt: string,
 ): Promise<Pick<PayrollExportSources, 'standbyAllowanceRules' | 'onCallCoverage'>> {
   const { admin, context, periodStartDate, periodEndDate } = input;
-  const { data: standbyAllowanceRules, error: rulesError } = await admin
-    .from('standby_allowance_rules')
-    .select('*')
-    .eq('organization_id', context.orgId)
-    .order('effective_from')
-    .order('recorded_at')
-    .order('id');
+  const { data: standbyAllowanceRules, error: rulesError } = await loggedRead(
+    'generatePayrollExport: standby_allowance_rules read failed',
+    admin
+      .from('standby_allowance_rules')
+      .select('*')
+      .eq('organization_id', context.orgId)
+      .order('effective_from')
+      .order('recorded_at')
+      .order('id'),
+  );
   if (rulesError) throw new Error('load_failed');
   // Without a Pauschale in force on a date of the period, no shift can earn anything.
   if (
@@ -141,7 +145,8 @@ async function readStandbyAllowanceSources(
 }
 
 // The calculation, close and mapping versions with their mapping and result
-// rows. A missing version stops the export as export_context_missing.
+// rows. A missing version stops the export as export_context_missing, a failed
+// read with its own error, so the log names the cause.
 async function readPayrollCalculationSources(
   input: PayrollExportSourceInput,
 ): Promise<
@@ -157,9 +162,9 @@ async function readPayrollCalculationSources(
 > {
   const { admin, context, calculationId, closeVersionId, mappingVersionId } = input;
   const [
-    { data: calculation },
-    { data: closeVersion },
-    { data: mappingVersion },
+    { data: calculation, error: calculationError },
+    { data: closeVersion, error: closeVersionError },
+    { data: mappingVersion, error: mappingVersionError },
     { data: employeeMappings },
     { data: codeMappings },
     { data: employeeResults },
@@ -169,19 +174,19 @@ async function readPayrollCalculationSources(
       .select('*')
       .eq('organization_id', context.orgId)
       .eq('id', calculationId)
-      .single(),
+      .maybeSingle(),
     admin
       .from('time_period_close_versions')
       .select('*')
       .eq('organization_id', context.orgId)
       .eq('id', closeVersionId)
-      .single(),
+      .maybeSingle(),
     admin
       .from('payroll_mapping_versions')
       .select('*')
       .eq('organization_id', context.orgId)
       .eq('id', mappingVersionId)
-      .single(),
+      .maybeSingle(),
     readCompleteRows(
       (from, to) =>
         admin
@@ -216,6 +221,8 @@ async function readPayrollCalculationSources(
       PERIOD_SOURCE_ROW_CAP,
     ).then(requirePeriodRows),
   ]);
+  const readError = calculationError ?? closeVersionError ?? mappingVersionError;
+  if (readError) throw readError;
   if (!calculation || !closeVersion || !mappingVersion) throw new Error('export_context_missing');
   return { calculation, closeVersion, mappingVersion, employeeMappings, codeMappings, employeeResults };
 }
