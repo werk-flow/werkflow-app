@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, type ReactNode } from 'react';
 
 import type { NextJobVisit } from '@/lib/jobs/next-visits';
 import type { NextVisits } from '@/lib/jobs/shown-date';
@@ -33,17 +33,22 @@ function VisitDays({ visit: { date, endDate, startAt, endAt } }: { visit: NextJo
   );
 }
 
-/** When somebody comes next, else the job's planned date. A job with neither shows `empty`. */
-export function JobDate({
+/**
+ * When somebody comes next, else the job's planned date. A job with neither shows `empty`. A function its row
+ * calls, not a component: a list would render one more for every job.
+ */
+export function jobDate({
   job,
+  visit,
   before,
   empty,
 }: {
-  job: Pick<Job, 'id' | 'plannedDate'>;
+  job: Pick<Job, 'plannedDate'>;
+  /** From `NextVisitsContext`. */
+  visit: NextJobVisit | undefined;
   before?: ReactNode;
   empty?: string;
 }) {
-  const visit = useContext(NextVisitsContext)?.[job.id];
   if (!visit && !job.plannedDate) return empty;
   return (
     <>

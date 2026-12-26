@@ -1,9 +1,10 @@
+import { useContext } from 'react';
 import { StatusPill } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { formatGermanDate } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
-import { JobDate } from './job-date';
+import { jobDate, NextVisitsContext } from './job-date';
 import { AvatarStack } from './unified-auftraege-display';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill, projectStatusPill } from '@/components/auftraege/job-status';
@@ -23,11 +24,12 @@ export function UnifiedAuftraegeJobCardSummary({
   memberLookup,
   assignedUserIds,
 }: UnifiedAuftraegeJobCardSummaryProps) {
+  const visit = useContext(NextVisitsContext)?.[job.id];
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
         <span className="truncate">{clientName}</span>
-        <JobDate job={job} before={<span className="text-muted-foreground">&middot;</span>} />
+        {jobDate({ job, visit, before: <span className="text-muted-foreground">&middot;</span> })}
       </div>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
