@@ -15844,6 +15844,7 @@ export type Database = {
           event_type: string;
           id: string;
           organization_id: string;
+          reading: Json | null;
           reason: string | null;
           state: string;
           supplier_invoice_id: string;
@@ -15858,6 +15859,7 @@ export type Database = {
           event_type: string;
           id?: string;
           organization_id: string;
+          reading?: Json | null;
           reason?: string | null;
           state: string;
           supplier_invoice_id: string;
@@ -15871,6 +15873,7 @@ export type Database = {
           event_type?: string;
           id?: string;
           organization_id?: string;
+          reading?: Json | null;
           reason?: string | null;
           state?: string;
           supplier_invoice_id?: string;
@@ -27190,6 +27193,7 @@ export type Database = {
           p_duplicate_of_ids?: string[];
           p_duplicate_reason?: string;
           p_organization_id: string;
+          p_reading?: Json;
           p_storage_path: string;
           p_value_source?: string;
           p_values?: Json;

@@ -139,14 +139,16 @@ export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
 ];
 
 /**
- * A supplier invoice's record, its comparison with orders and receipts, and its expected credits, alone and
- * with two sessions at once (`sql:supplier-invoices`).
+ * A supplier invoice's record, what its pages read, its comparison with orders and receipts, and its expected
+ * credits, alone and with two sessions at once (`sql:supplier-invoices`).
  */
 export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
   'supplier_invoice_comparison.sql',
   'supplier_invoice_comparison_concurrency.sql',
   'supplier_invoice_comparison_credits.sql',
   'supplier_invoice_comparison_volume.sql',
+  'supplier_invoice_pages.sql',
+  'supplier_invoice_pages_volume.sql',
   'supplier_invoices.sql',
   'supplier_invoices_concurrency.sql',
 ];
