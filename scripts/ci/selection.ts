@@ -9,7 +9,6 @@ import { PHONE_WORKSPACE } from '../../lib/testing/selection/device-selection';
 import { prepareRepositoryPlan } from '../../lib/testing/selection/repository-plan';
 import { registryRowChanges } from '../../lib/testing/selection/row-changes';
 import { getTestGroups } from '../../lib/testing/selection/test-groups';
-import { z } from '../../lib/zod';
 
 type SelectionDiff = { kind: 'change'; base: string; head: string } | { kind: 'full'; reason: string };
 
@@ -19,7 +18,7 @@ type GitRead = (...args: string[]) => string;
  * The files the change touches since its merge base with the base commit, the changed
  * registries whose change stays inside their rows, and the effect of each changed dependency file;
  * undefined when git cannot say.
- * @internal Tests exercise unreadable patch metadata without discarding a readable Git diff.
+ * @internal Exported for its tests.
  */
 export function changedSince(
   git: GitRead,
@@ -30,7 +29,6 @@ export function changedSince(
       files: string[];
       rowChanges: string[];
       dependencies: Record<string, DependencyChange>;
-      installedPatches: string[];
       /** Why bun.lock changes what the phone app installs, or undefined. */
       phoneDependency: string | undefined;
     }
@@ -47,9 +45,6 @@ export function changedSince(
         after: (file) => git('show', `${head}:${file}`),
       }),
       dependencies: dependencyChanges(git, mergeBase, head, files),
-      installedPatches: files.some((file) => file.startsWith('patches/'))
-        ? [mergeBase, head].flatMap((commit) => patchPaths(git, commit))
-        : [],
       phoneDependency: files.includes('bun.lock') ? phoneDependency(git, mergeBase, head) : undefined,
     };
   } catch (error) {
@@ -72,18 +67,6 @@ function phoneDependency(git: GitRead, mergeBase: string, head: string): string 
   } catch {
     // -- The reason selects the device jobs, so an unreadable lock never skips them.
     return 'bun.lock is new or gone';
-  }
-}
-
-const patchManifest = z.object({ patchedDependencies: z.record(z.string(), z.string()).optional() });
-
-function patchPaths(git: GitRead, commit: string): string[] {
-  try {
-    const { patchedDependencies } = patchManifest.parse(JSON.parse(git('show', `${commit}:package.json`)));
-    return Object.values(patchedDependencies ?? {}).map((path) => path.replace(/^\.\//, ''));
-  } catch {
-    // -- Unknown patch registration grants no cost exemption; changed patch paths still select the full plan.
-    return [];
   }
 }
 
@@ -134,7 +117,6 @@ export async function prepareSelection(repository: string) {
       get devices() {
         return plan.devices;
       },
-      readable: change !== undefined,
     };
   };
 }

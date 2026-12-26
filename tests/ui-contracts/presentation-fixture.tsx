@@ -125,6 +125,26 @@ function LongConfirmation(): React.JSX.Element {
   );
 }
 
+/** A body without a control that, as in the settings, only switches between a frame of its own and none. */
+function SwitchedPageBody(): React.JSX.Element {
+  const [passThrough, setPassThrough] = useState(true);
+  const mainRef = useRef<HTMLDivElement>(null);
+  usePageBodyKeyboardScroll(mainRef);
+  return (
+    <section aria-label="Rahmenwechsel">
+      <Button onClick={() => setPassThrough((current) => !current)}>Rahmen umschalten</Button>
+      <div
+        ref={mainRef}
+        style={{ height: 160, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+      >
+        <PageBody passThrough={passThrough}>
+          <div style={{ height: 600 }} />
+        </PageBody>
+      </div>
+    </section>
+  );
+}
+
 function PresentationControls(): React.JSX.Element {
   const { showBanner, dismissBanner } = useBanner();
   const [open, setOpen] = useState(false);
@@ -266,6 +286,7 @@ function PresentationControls(): React.JSX.Element {
           </PageBody>
         </div>
       </section>
+      <SwitchedPageBody />
       <section aria-label="Kurze Fahrt" className="relative" style={{ height: 64 }}>
         {shortBlock && (
           <TimeBlock
