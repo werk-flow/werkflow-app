@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn, formatBerlinDateTime } from '@/lib/utils';
+import { lazyInstructionItemDetailsDialog } from './job-instruction-item-details-lazy';
 import type { JobInstructionRowActions } from './job-instruction-row-actions';
 import { resizeTextareaElement } from './job-instruction-textarea';
 import type { useJobInstructionItemEditing } from './use-job-instruction-item-editing';
@@ -240,6 +241,8 @@ function JobInstructionItemRowButtons({
         className="text-muted-foreground"
         onPointerDown={(event) => event.preventDefault()}
         onClick={() => setDetailsItem(item)}
+        onPointerEnter={lazyInstructionItemDetailsDialog.preload}
+        onFocus={lazyInstructionItemDetailsDialog.preload}
       >
         <Settings2 className="size-3.5" />
       </Button>
