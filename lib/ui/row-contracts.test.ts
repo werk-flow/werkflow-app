@@ -36,7 +36,7 @@ const PAIRS = [
     'components/shared/searchable-list-skeleton.tsx',
   ],
   ['components/rechnungen/invoices-list.tsx', 'components/rechnungen/invoices-columns.tsx'],
-  ['components/anfragen/anfragen-content.tsx'],
+  ['components/anfragen/request-list-rows.tsx', 'components/anfragen/request-list-frame.tsx'],
   [
     'components/auftraege/list/unified-auftraege-table.tsx',
     'components/auftraege/list/unified-auftraege-table-skeleton.tsx',
@@ -54,8 +54,9 @@ const PAIRS = [
   ],
   [
     'components/inventar/inventory-item-table.tsx',
+    'components/inventar/inventory-movement-columns.tsx',
     'components/inventar/inventory-movements-view.tsx',
-    'components/loading-states/inventar-page-skeleton.tsx',
+    'components/inventar/inventory-table-columns.tsx',
   ],
   ['components/inventar/order-list-view.tsx', 'components/inventar/order-list-skeleton.tsx'],
   ['components/inventar/order-detail-view.tsx', 'components/loading-states/purchase-order-page-skeleton.tsx'],
