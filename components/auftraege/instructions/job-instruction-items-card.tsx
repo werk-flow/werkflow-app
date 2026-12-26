@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState, type ReactElement } from 'react';
-import { ClipboardList } from 'lucide-react';
+import { useState, type ComponentProps, type ReactElement } from 'react';
 
+import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -14,18 +14,18 @@ import type {
 import { JobInstructionDraftRow } from './job-instruction-draft-row';
 import { lazyInstructionItemDetailsDialog } from './job-instruction-item-details-lazy';
 import { JobInstructionItemRow } from './job-instruction-item-row';
-import { createJobInstructionRowActions, type JobInstructionRowActions } from './job-instruction-row-actions';
+import { createJobInstructionRowActions } from './job-instruction-row-actions';
 import { useJobInstructionDraft } from './use-job-instruction-draft';
 import { useJobInstructionItemEditing } from './use-job-instruction-item-editing';
-import { useJobInstructionItemList, type RenderedInstructionItem } from './use-job-instruction-item-list';
-import { SectionTitle } from '@/components/shared/section-title';
+import { useJobInstructionItemList } from './use-job-instruction-item-list';
 
 type JobInstructionItemsCardProps = InstructionListOwner & {
   initialItems: JobInstructionItemWithDetails[];
   isAdminOrManager: boolean;
   currentUserActor: JobInstructionActor | null;
   refreshSignal?: number;
-  readOnly?: boolean;
+  /** `completed` where the finished work is the known reason; `true` for any other. */
+  readOnly?: boolean | 'completed';
 };
 
 export function JobInstructionItemsCard({
@@ -63,7 +63,6 @@ export function JobInstructionItemsCard({
     runOnRow: busy.run,
     showErrorBanner,
   });
-  const { draft } = draftState;
   const editing = useJobInstructionItemEditing({
     itemList,
     runOnRow: busy.run,
@@ -78,25 +77,27 @@ export function JobInstructionItemsCard({
     showErrorBanner,
   });
 
-  const displayedItems = useMemo(() => displayedInstructionEntries(items, draft), [draft, items]);
+  const doneCount = items.filter((item) => item.isCompleted).length;
 
   return (
     <>
-      <div className="min-w-0 w-full overflow-hidden rounded-lg border bg-card p-4 sm:p-5">
-        <JobInstructionItemsCardHeader isAdminOrManager={isAdminOrManager} readOnly={readOnly} />
-
-        <JobInstructionItemsCardRows
-          displayedItems={displayedItems}
+      <section aria-label="Arbeitsschritte" className="min-w-0">
+        <JobSectionHeading
+          title="Arbeitsschritte"
+          count={items.length && `${doneCount} von ${items.length}`}
+          note={instructionNote(isAdminOrManager, items.length > 0 && readOnly)}
+        />
+        <Steps
           items={items}
           isAdminOrManager={isAdminOrManager}
-          readOnly={readOnly}
+          readOnly={readOnly !== false}
           isBusy={busy.isBusy}
-          draftState={draftState}
           editing={editing}
           rowActions={rowActions}
+          draftState={draftState}
           setDetailsItem={setDetailsItem}
         />
-      </div>
+      </section>
       {detailsItem && (
         <lazyInstructionItemDetailsDialog.Dialog
           key={detailsItem.id}
@@ -107,7 +108,7 @@ export function JobInstructionItemsCard({
           onSaved={(item) => {
             replaceItem(item);
             setDetailsItem(null);
-            showBanner({ variant: 'success', message: 'Eintragsdetails gespeichert.' });
+            showBanner({ variant: 'success', message: 'Schrittdetails gespeichert.' });
           }}
         />
       )}
@@ -115,112 +116,52 @@ export function JobInstructionItemsCard({
   );
 }
 
-function JobInstructionItemsCardHeader({
-  isAdminOrManager,
-  readOnly,
-}: {
-  isAdminOrManager: boolean;
-  readOnly: boolean;
-}): ReactElement {
-  return (
-    <div className="mb-4 flex items-center justify-between gap-3">
-      <div>
-        <SectionTitle icon={<ClipboardList className="size-4" />}>
-          Arbeitsanweisungen &amp; Notizen
-        </SectionTitle>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {isAdminOrManager
-            ? 'Erfasse Anweisungen direkt als Checkliste. Mit Enter entsteht der nächste Punkt.'
-            : readOnly
-              ? 'Die Arbeit ist abgeschlossen. Die Aufgaben bleiben als Verlauf sichtbar.'
-              : 'Du kannst die Punkte lesen und als erledigt oder offen markieren.'}
-        </p>
-      </div>
-    </div>
-  );
-}
+type StepsProps = Pick<
+  ComponentProps<typeof JobInstructionItemRow>,
+  'items' | 'isAdminOrManager' | 'readOnly' | 'isBusy' | 'editing' | 'rowActions' | 'setDetailsItem'
+> & { draftState: ReturnType<typeof useJobInstructionDraft> };
 
-type JobInstructionDraftState = ReturnType<typeof useJobInstructionDraft>;
-
-type DisplayedInstructionEntry =
-  | { type: 'item'; item: RenderedInstructionItem }
-  | { type: 'draft'; draft: NonNullable<JobInstructionDraftState['draft']> };
-
-type JobInstructionItemsCardRowsProps = {
-  displayedItems: DisplayedInstructionEntry[];
-  items: RenderedInstructionItem[];
-  isAdminOrManager: boolean;
-  readOnly: boolean;
-  isBusy: (id: string) => boolean;
-  draftState: JobInstructionDraftState;
-  editing: ReturnType<typeof useJobInstructionItemEditing>;
-  rowActions: JobInstructionRowActions;
-  setDetailsItem: (item: JobInstructionItemWithDetails) => void;
-};
-
-function displayedInstructionEntries(
-  items: RenderedInstructionItem[],
-  draft: JobInstructionDraftState['draft'],
-): DisplayedInstructionEntry[] {
-  if (!draft) {
-    return items.map((item) => ({ type: 'item' as const, item }));
-  }
-  return [...items.map((item) => ({ type: 'item' as const, item })), { type: 'draft' as const, draft }];
-}
-
-/** The saved rows in order, followed by a manager's draft row; a viewer without rows sees the empty state. */
-function JobInstructionItemsCardRows({
-  displayedItems,
-  items,
-  isAdminOrManager,
-  readOnly,
-  isBusy,
-  draftState,
-  editing,
-  rowActions,
-  setDetailsItem,
-}: JobInstructionItemsCardRowsProps): ReactElement {
-  if (!isAdminOrManager && items.length === 0) {
+/** The steps and the office's draft row. That row always stands there, so only a field worker's list can be empty. */
+function Steps({ items, draftState, ...row }: StepsProps) {
+  const { draft } = draftState;
+  if (items.length === 0 && !draft)
     return (
       <EmptyState
-        size="compact"
-        title="Noch keine Arbeitsanweisungen vorhanden."
-        reason="Das Büro hat für diesen Auftrag keine Punkte angelegt."
-        nextStep="Neue Anweisungen erscheinen hier sofort."
+        title="Noch keine Arbeitsschritte vorhanden."
+        reason="Das Büro hat für diesen Auftrag keine Schritte angelegt."
+        {...(row.readOnly ? { done: true as const } : { nextStep: 'Neue Schritte erscheinen hier sofort.' })}
       />
     );
-  }
   return (
-    <div className="space-y-3">
-      {displayedItems.map((entry) => {
-        if (entry.type === 'draft') {
-          return (
-            <JobInstructionDraftRow
-              key={entry.draft.draftId}
-              draft={entry.draft}
-              items={items}
-              setDraft={draftState.setDraft}
-              draftTextareaRef={draftState.draftTextareaRef}
-              handleCreateDraft={draftState.handleCreateDraft}
-            />
-          );
-        }
-
-        return (
-          <JobInstructionItemRow
-            key={entry.item.id}
-            item={entry.item}
-            items={items}
-            isAdminOrManager={isAdminOrManager}
-            readOnly={readOnly}
-            isBusy={isBusy}
-            editing={editing}
-            rowActions={rowActions}
-            focusDraft={draftState.focusDraft}
-            setDetailsItem={setDetailsItem}
-          />
-        );
-      })}
-    </div>
+    <ul>
+      {items.map((item) => (
+        <JobInstructionItemRow
+          key={item.id}
+          item={item}
+          items={items}
+          focusDraft={draftState.focusDraft}
+          {...row}
+        />
+      ))}
+      {draft && (
+        <JobInstructionDraftRow
+          key={draft.draftId}
+          draft={draft}
+          items={items}
+          setDraft={draftState.setDraft}
+          draftTextareaRef={draftState.draftTextareaRef}
+          handleCreateDraft={draftState.handleCreateDraft}
+        />
+      )}
+    </ul>
   );
+}
+
+/** What the boxes and labels do not say themselves; a field worker's open list needs no word. */
+function instructionNote(isAdminOrManager: boolean, readOnly: boolean | 'completed'): string | null {
+  if (isAdminOrManager)
+    return 'Erfasse Schritte direkt als Checkliste. Mit Enter entsteht der nächste Schritt.';
+  if (readOnly === 'completed')
+    return 'Die Arbeit ist abgeschlossen. Die Schritte bleiben als Verlauf sichtbar.';
+  return readOnly ? 'Du kannst die Schritte hier nur ansehen.' : null;
 }

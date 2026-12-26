@@ -1,7 +1,7 @@
 // The packing hint learns from passed CI results only, and keeps every registered group.
 import { expect, test } from 'bun:test';
 import type { CiResult } from '../ci/results';
-import { ledgerGroupResults, refreshGroupDurations, type GroupDurations } from './group-durations';
+import { fullRunGroupResults, refreshGroupDurations, type GroupDurations } from './group-durations';
 
 const current: GroupDurations = {
   source: 'earlier runs',
@@ -51,7 +51,7 @@ test('the default for a group without a record is the upper quartile of the reco
   expect(refreshed.defaultSeconds).toBe(70);
 });
 
-test('a ledger refresh takes each shard of the newest ended full runs once, from a CI runner, and nothing else', () => {
+test('a refresh takes each shard of the newest ended full runs once, from a CI runner, and nothing else', () => {
   const receipt = (overrides: Partial<CiResult>): CiResult => ({
     version: 1,
     job: 'browser',
@@ -65,7 +65,7 @@ test('a ledger refresh takes each shard of the newest ended full runs once, from
     planReason: 'Every browser group: Nightly run',
     reusedFrom: null,
     listGrowthApproved: false,
-    producer: 'mac-standin',
+    producer: 'github-actions',
     runUrl: 'run-2',
     startedAt: '2026-11-20T01:00:00.000Z',
     completedAt: '2026-11-20T01:30:00.000Z',
@@ -73,7 +73,7 @@ test('a ledger refresh takes each shard of the newest ended full runs once, from
   });
   const check = (runUrl: string, startedAt: string, event: CiResult['event'] = 'full'): CiResult =>
     receipt({ job: 'check', shard: null, groups: [], runUrl, startedAt, status: 'failed', event });
-  const ledger = [
+  const receipts = [
     receipt({
       runUrl: 'run-1',
       startedAt: '2026-11-19T01:00:00.000Z',
@@ -141,7 +141,7 @@ test('a ledger refresh takes each shard of the newest ended full runs once, from
       groups: [{ id: 'golden:p1-04', outcome: 'passed', durationMs: 9 }],
     }),
   ];
-  const newest = ledgerGroupResults(ledger, 2);
+  const newest = fullRunGroupResults(receipts, 2);
   expect(newest.runs).toEqual(['run-2', 'run-3']);
   expect(newest.dates).toEqual(['2026-11-20', '2026-11-21']);
   expect(newest.results).toEqual([
@@ -153,7 +153,7 @@ test('a ledger refresh takes each shard of the newest ended full runs once, from
     current,
     results: newest.results,
     registered: ['golden:gg-00', 'ui:contracts:work'],
-    source: 'ledger',
+    source: 'full runs',
   });
   expect(refreshed.groups).toEqual({ 'golden:gg-00': 40, 'ui:contracts:work': 20 });
 });
