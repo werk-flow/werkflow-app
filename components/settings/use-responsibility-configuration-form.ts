@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { ERROR_MESSAGES, responsibilityErrorMessage } from '@/components/settings/responsibility-display';
 import { useBanner } from '@/components/ui/banner';
@@ -16,6 +16,7 @@ import {
   type OrganizationResponsibility,
   type ResponsibilityConfigurationMode,
 } from '@/lib/responsibilities/types';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 type ResponsibilityConfigurationForm = {
   mode: ResponsibilityConfigurationMode;
@@ -23,6 +24,7 @@ type ResponsibilityConfigurationForm = {
   preview: ResponsibilityPreview | null;
   isLoadingPreview: boolean;
   isSaving: boolean;
+  holderError: string | null;
   /** The refusal of the last preview or save. */
   error: string | null;
   changeMode: (nextMode: ResponsibilityConfigurationMode) => void;
@@ -47,9 +49,14 @@ function useHolderSelection({
   const [preview, setPreview] = useState<ResponsibilityPreview | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [holderError, setHolderError] = useState<string | null>(null);
+  const revision = useRef(0);
 
   const changed = () => {
+    // The fields stay editable while the previous choice's preview is in flight.
+    revision.current += 1;
     setPreview(null);
+    setHolderError(null);
     setError(null);
   };
 
@@ -72,6 +79,13 @@ function useHolderSelection({
   };
 
   const handlePreview = async () => {
+    if (mode === 'selected' && selectedIds.length === 0) {
+      const message = ERROR_MESSAGES.responsibility_requires_active_holder;
+      setHolderError(message);
+      focusFirstInvalidField({ [`${responsibility}-people`]: message });
+      return;
+    }
+    const requestedRevision = revision.current;
     setIsLoadingPreview(true);
     setError(null);
     try {
@@ -80,13 +94,14 @@ function useHolderSelection({
         mode,
         employeeRecordIds: mode === 'selected' ? selectedIds : [],
       });
+      if (requestedRevision !== revision.current) return;
       if (!result.success) {
         setError(responsibilityErrorMessage(result.error));
         return;
       }
       setPreview(result.preview);
     } catch {
-      setError(ERROR_MESSAGES.save_failed);
+      if (requestedRevision === revision.current) setError(ERROR_MESSAGES.save_failed);
     } finally {
       setIsLoadingPreview(false);
     }
@@ -97,6 +112,7 @@ function useHolderSelection({
     selectedIds,
     preview,
     isLoadingPreview,
+    holderError,
     error,
     setError,
     reset,
@@ -164,6 +180,7 @@ export function useResponsibilityConfigurationForm({
     selectedIds,
     preview,
     isLoadingPreview: selection.isLoadingPreview,
+    holderError: selection.holderError,
     isSaving,
     error: selection.error,
     changeMode: selection.changeMode,

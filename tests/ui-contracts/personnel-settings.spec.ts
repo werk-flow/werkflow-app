@@ -34,16 +34,20 @@ const delegation = (change: Partial<ResponsibilityDelegation>): ResponsibilityDe
   ...change,
 });
 
-test('a changed responsibility is previewed first, and only the confirmation saves it', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
-  const open = rule(page).getByRole('button', { name: 'Verantwortung ändern' });
-  await open.click();
+async function openHolderChecklist(page: Page) {
+  await rule(page).getByRole('button', { name: 'Verantwortung ändern' }).click();
   const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
-  const preview = dialog.getByRole('button', { name: 'Wirkung prüfen' });
-  const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
   await expect(dialog.getByRole('checkbox')).toHaveCount(0);
   await dialog.getByRole('combobox', { name: 'Verantwortliche Personen' }).click();
   await page.getByRole('option', { name: 'Bestimmte Personen' }).click();
+  return dialog;
+}
+
+test('a changed responsibility is previewed first, and only the confirmation saves it', async ({ page }) => {
+  await openContractFixture(page, 'personnel-settings');
+  const dialog = await openHolderChecklist(page);
+  const preview = dialog.getByRole('button', { name: 'Wirkung prüfen' });
+  const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
   await expect(dialog.getByRole('checkbox', { name: /Ada Admin/ })).toBeChecked();
   await dialog.getByRole('checkbox', { name: /Berta Büro/ }).uncheck();
   await dialog.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
@@ -92,6 +96,45 @@ test('a changed responsibility is previewed first, and only the confirmation sav
   await expect(visibleText(page, 'Zeitfreigaben wurden gespeichert.')).toBeVisible();
 });
 
+test('a change during preview discards both the old effect and a late refusal', async ({ page }) => {
+  await openContractFixture(page, 'personnel-settings');
+  const dialog = await openHolderChecklist(page);
+  const preview = dialog.getByRole('button', { name: 'Wirkung prüfen' });
+  const emil = dialog.getByRole('checkbox', { name: /Emil Einsatz/ });
+  await preview.click();
+  await expectHeldWrite(page, 'previewResponsibilityConfiguration');
+  await emil.check();
+  await answerHeldWrite(page, null);
+  await expect(preview).toBeEnabled();
+  await expect(dialog.getByTestId('effective-access-preview')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Änderung bestätigen' })).toHaveCount(0);
+  await expect(emil).toBeChecked();
+
+  await preview.click();
+  await emil.uncheck();
+  await answerHeldWrite(page, 'responsibility_requires_active_holder');
+  await expect(preview).toBeEnabled();
+  await expect(dialog).not.toContainText('Mindestens eine aktive Person muss verantwortlich bleiben.');
+});
+
+test('an empty holder selection focuses the group and names the error until a person is chosen', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel-settings');
+  const dialog = await openHolderChecklist(page);
+  const group = dialog.getByRole('group', { name: 'Personen auswählen' });
+  await group.getByRole('checkbox', { name: /Ada Admin/ }).uncheck();
+  await group.getByRole('checkbox', { name: /Berta Büro/ }).uncheck();
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  await expect(group).toBeFocused();
+  await expect(group).toHaveAccessibleDescription(
+    'Mindestens eine aktive Person muss verantwortlich bleiben.',
+  );
+  expect(await inputs(page)).toEqual([]);
+  await group.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
+  await expect(group).toHaveAccessibleDescription('');
+});
+
 test('a phone shows the effect before its button confirms, below a long list of people', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openContractFixture(page, 'personnel-settings', { stylesheet: true });
@@ -107,10 +150,7 @@ test('a phone shows the effect before its button confirms, below a long list of 
       })),
     },
   });
-  await rule(page).getByRole('button', { name: 'Verantwortung ändern' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
-  await dialog.getByRole('combobox', { name: 'Verantwortliche Personen' }).click();
-  await page.getByRole('option', { name: 'Bestimmte Personen' }).click();
+  const dialog = await openHolderChecklist(page);
   await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
   await answerHeldWrite(page, null);
   await expect(dialog.getByTestId('effective-access-preview')).toBeInViewport({ ratio: 1 });

@@ -49,6 +49,7 @@ export function ConfigurationDialog({
           responsibility={responsibility}
           people={data.people}
           selectedIds={form.selectedIds}
+          error={form.holderError}
           onToggle={form.togglePerson}
         />
       ) : null}

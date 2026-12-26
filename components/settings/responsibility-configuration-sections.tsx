@@ -21,15 +21,17 @@ export function ResponsibilityHolderChecklist({
   responsibility,
   people,
   selectedIds,
+  error,
   onToggle,
 }: {
   responsibility: OrganizationResponsibility;
   people: ResponsibilityPerson[];
   selectedIds: string[];
+  error: string | null;
   onToggle: (employeeRecordId: string, nextChecked: boolean | 'indeterminate') => void;
 }) {
   return (
-    <Field density="form" label="Personen auswählen" htmlFor={`${responsibility}-people`}>
+    <Field density="form" label="Personen auswählen" htmlFor={`${responsibility}-people`} error={error}>
       <SettingsCheckboxGroup>
         {people.map((person) => (
           <SettingsCheckboxRow
