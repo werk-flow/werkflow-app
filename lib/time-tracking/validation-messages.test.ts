@@ -57,6 +57,10 @@ const EXPECTED: ReadonlyArray<readonly [TimeValidationFailure, string]> = [
   [{ error: 'edited_entry_missing' }, 'Eintrag nicht gefunden.'],
   [{ error: 'edited_timestamp_in_future' }, 'Zeitstempel kann nicht in der Zukunft liegen.'],
   [
+    { error: 'earlier_block_without_end', at: BEFORE_SWITCH },
+    'Dem Arbeitsblock ab 01:45 Uhr fehlt das Ende. Trage es zuerst nach oder lösche ihn. Danach kannst du diesen Block löschen.',
+  ],
+  [
     { error: 'entry_minute_taken', at: AFTER_SWITCH },
     'Ein Eintrag existiert bereits um 03:15. Der früheste verfügbare Zeitpunkt ist eine Minute später.',
   ],

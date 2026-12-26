@@ -1,5 +1,6 @@
-// Direct changes of entered time on a day that approved corrections changed
-// (werk-flow/werkflow-planning#1188 and #1227), in the world of running-time-correction-world.ts: the
+// Direct changes of entered time: on a day that approved corrections changed
+// (werk-flow/werkflow-planning#1188 and #1227), beside a block that lacks its end, and of a break that
+// another block or a clock-out ends (werk-flow/werkflow-planning#1354), in the world of running-time-correction-world.ts: the
 // calendar's save and deletion of a block, through the real actions. Prints the answer and
 // the minutes of every case as JSON.
 import assert from 'node:assert/strict';
@@ -13,6 +14,8 @@ import {
   jobId,
   minutes,
   otherJobId,
+  readClock,
+  rowsOf,
   startCase,
 } from './running-time-correction-world';
 
@@ -113,6 +116,35 @@ const evenings = {
   },
 };
 
+/** Running work from 20:00 as the calendar shows it at 21:00: its start alone. The end is recorded afterwards. */
+const eveningEndedAt = async (end: string, deletedAt: string) => {
+  goTo('21:00');
+  const start = enter('clock_in', '20:00');
+  enter('clock_out', end);
+  goTo(deletedAt);
+  return remove([start]);
+};
+/** Deletes a block at 17:00, and answers with it since when the person's own clock runs, before and after. */
+const removeToday = async (ids: readonly string[]) => {
+  goTo('17:00');
+  const { since: before } = (await readClock()).shows;
+  const answer = await remove(ids);
+  const { since: after } = (await readClock()).shows;
+  return `${answer}, clock ${before} then ${after}`;
+};
+/** Work on a job from 08:00, a break from 12:00, and work on another job from the break's end at 12:30. */
+const sharedBreakEnd = (): [string, string, string] => [
+  enter('clock_in', '08:00', jobId),
+  enter('break_start', '12:00'),
+  enter('break_end', '12:30', otherJobId),
+];
+/** Removes the break that ends the first block, as the details send it: its end becomes the clock-out. */
+const removeLastBreak = (block: [string, string, string]) =>
+  save(block, {
+    removedIds: [block[1]],
+    changes: [{ id: block[2], entryType: 'clock_out', jobId: null }],
+  });
+
 const cases: Record<string, () => Promise<string>> = {
   'start corrected, the end earlier': async () => saveTime((await startCorrected()).end, '11:00'),
   'start corrected, the end before it': async () => saveTime((await startCorrected()).end, '08:30'),
@@ -192,6 +224,64 @@ const cases: Record<string, () => Promise<string>> = {
       async () => saveTime(startWithoutEnd(), time),
     ]),
   ),
+  'running work deleted after its end was recorded': () => eveningEndedAt('24:00', '24:30'),
+  'running work deleted with an end still to come': () => eveningEndedAt('23:00', '21:00'),
+  'running work deleted with an end still to come at midnight': () => eveningEndedAt('24:00', '21:00'),
+  "today's work deleted after a start without an end": () => {
+    enter('clock_in', '08:00', jobId);
+    return removeToday(work('12:00', '16:00', otherJobId));
+  },
+  'running work deleted after a start without an end': () => {
+    enter('clock_in', '08:00', jobId);
+    return removeToday([enter('clock_in', '12:00', otherJobId)]);
+  },
+  "today's start without an end deleted before other work": () => {
+    const start = enter('clock_in', '08:00', jobId);
+    const [next] = work('12:00', '16:00', otherJobId);
+    // The calendar closes such a block with the next start, which stays.
+    return removeToday([start, next]);
+  },
+  "today's work deleted before running work": () => {
+    const early = work('08:00', '10:00', jobId);
+    enter('clock_in', '12:00', otherJobId);
+    return removeToday(early);
+  },
+  'a break removed whose end starts other work': async () => {
+    const block = sharedBreakEnd();
+    enter('clock_out', '16:00');
+    return removeLastBreak(block);
+  },
+  'a break removed whose end starts running work': async () => {
+    goTo('17:00');
+    return removeLastBreak(sharedBreakEnd());
+  },
+  'a break removed before work with its own start': async () => {
+    const block: [string, string, string] = [
+      enter('clock_in', '08:00', jobId),
+      enter('break_start', '12:00'),
+      enter('break_end', '12:30', jobId),
+    ];
+    work('13:00', '16:00', otherJobId);
+    return removeLastBreak(block);
+  },
+  'a rejected start removed with a save': async () => {
+    const block = work('08:00', '12:00');
+    const rejected = enter('clock_in', '09:00');
+    for (const row of rowsOf('time_entries')) if (row.id === rejected) row.status = 'rejected';
+    const answer = await save([...block, rejected], { removedIds: [rejected] });
+    return `${answer}, ${rowsOf('time_entries').length} entries`;
+  },
+  'a break removed that the clock-out closed': async () => {
+    const start = enter('clock_in', '08:00');
+    const breakStart = enter('break_start', '12:00');
+    return save([start, breakStart, enter('clock_out', '12:30')], { removedIds: [breakStart] });
+  },
+  'a running break removed': async () => {
+    const start = enter('clock_in', '08:00');
+    const breakStart = enter('break_start', '16:00');
+    goTo('17:00');
+    return `${await save([start, breakStart], { removedIds: [breakStart] })}, clock ${(await readClock()).shows.since}`;
+  },
   'an end made the end of a break': async () => {
     const { end } = await startCorrected();
     return save([end], { changes: [{ id: end, entryType: 'break_end' }] });

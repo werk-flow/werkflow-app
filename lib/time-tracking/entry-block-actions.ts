@@ -136,7 +136,7 @@ export async function saveEntryBlock(
  */
 export async function deleteEntry(
   rawInput: z.input<typeof deleteEntryBlockInputSchema>,
-): Promise<ActionResult> {
+): Promise<ActionResult | BlockRefusal> {
   try {
     const parsed = deleteEntryBlockInputSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: 'invalid_input' };

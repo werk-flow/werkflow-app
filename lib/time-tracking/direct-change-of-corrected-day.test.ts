@@ -13,6 +13,7 @@ const besideMidnight = (evening: string) => ({
 
 // docs/features/time-tracking.md, "Calendar edits": the day rules of a direct change hold for the
 // time that counts, with the approved corrections applied, and an end at midnight closes its own day.
+// A deletion takes nothing the calendar did not show and starts no clock, and a save takes whole breaks.
 test('a direct change is checked against the time that counts, and loses none of it', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/direct-change-of-corrected-day.ts')],
@@ -59,6 +60,29 @@ test('a direct change is checked against the time that counts, and loses none of
     'a start without an end moved to 13:00': ['start_without_end_moved', 360, 0, 'missing_clock'],
     'a start without an end moved to 05:00': ['sequence_clock_in_while_open', 360, 0, 'missing_clock'],
     'a start without an end moved to 31:00': ['start_without_end_moved', 360, 0, 'missing_clock'],
+    'running work deleted after its end was recorded': ['stale_version', 240, 0],
+    'running work deleted with an end still to come': ['stale_version', 180, 0],
+    'running work deleted with an end still to come at midnight': ['stale_version', 240, 0],
+    "today's work deleted after a start without an end": [
+      'earlier_block_without_end 08:00, clock null then null',
+      240,
+      0,
+      'missing_clock',
+    ],
+    'running work deleted after a start without an end': [
+      'earlier_block_without_end 08:00, clock 12:00 then 12:00',
+      0,
+      0,
+      'missing_clock',
+    ],
+    "today's start without an end deleted before other work": ['deleted, clock null then null', 240, 0],
+    "today's work deleted before running work": ['deleted, clock 12:00 then 12:00', 0, 0, 'missing_clock'],
+    'a break removed whose end starts other work': ['invalid_input', 450, 30],
+    'a break removed whose end starts running work': ['invalid_input', 240, 30, 'missing_clock'],
+    'a break removed before work with its own start': ['saved', 450, 0],
+    'a rejected start removed with a save': ['invalid_input, 3 entries', 240, 0],
+    'a break removed that the clock-out closed': ['saved', 270, 0],
+    'a running break removed': ['saved, clock 08:00', 0, 0, 'missing_clock'],
     'an end made the end of a break': ['sequence_break_end_not_on_break', 180, 0],
     'the job of a corrected start': ['stale_version', 180, 0],
     ...besideMidnight('an end entered at midnight'),

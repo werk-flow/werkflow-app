@@ -13,6 +13,7 @@ import type { deleteEntryBlockInputSchema } from './action-schemas';
 import { splitIntoBlocks } from './calendar-blocks';
 import {
   blockDeletion,
+  brokenClock,
   brokenDayRule,
   keepsOtherWork,
   keptEntries,
@@ -88,27 +89,32 @@ export async function readEditedBlock(
   };
 }
 
+/** What counts of the person on a day, as the week reads it: the entries, the stamped time and the corrections. */
+const timeOnDay = (
+  { organizationId, userId }: Pick<NamedBlock, 'organizationId' | 'userId'>,
+  { window, stamped, applications }: StampedDay,
+  entries: readonly TimeEntry[],
+) =>
+  correctedEntriesInWindow([...entries, ...stamped], applications, organizationId, window).filter(
+    (entry) => entry.userId === userId,
+  );
+
 /**
  * Whether a new break lands on a day that counts by the automatic break rule, where a break by hand
  * is no break. The day is read as the week reads it, with the edit in it.
  */
 function addsBreakToAutomaticDay(
-  { organizationId, userId }: BlockEdit,
+  person: BlockEdit,
   days: readonly StampedDay[],
   after: { saved: readonly TimeEntry[]; newBreaks: readonly TimeEntry[][] },
   policy: BreakPolicy,
 ): boolean {
-  return days.some(({ window, stamped, applications }) => {
-    const { fromMs, toMs } = window;
+  return days.some((day) => {
+    const { fromMs, toMs } = day.window;
     const isOnDay = ({ timestamp }: TimeEntry) =>
       Date.parse(timestamp) >= fromMs && Date.parse(timestamp) <= toMs;
     if (!after.newBreaks.flat().some(isOnDay)) return false;
-    const entries = correctedEntriesInWindow(
-      [...after.saved, ...stamped],
-      applications,
-      organizationId,
-      window,
-    ).filter((entry) => entry.userId === userId);
+    const entries = timeOnDay(person, day, after.saved);
     return dayBreakPolicy(policy, entries, hasOpenSession(entries)).breakMode === 'automatic';
   });
 }
@@ -151,27 +157,21 @@ export async function refuseBlockEdit(
 
 /** The start of the block that the calendar shows with exactly the named entries now, if it still shows one. */
 function startOfShownBlock(
-  { organizationId, userId, entries }: NamedBlock,
+  named: NamedBlock,
   recorded: readonly TimeEntry[],
   days: readonly StampedDay[],
 ): string | undefined {
-  const named = new Set(entries.map(({ id }) => id));
+  const namedIds = new Set(named.entries.map(({ id }) => id));
   return days
-    .flatMap(({ window, stamped, applications }) => {
-      const shown = correctedEntriesInWindow(
-        [...recorded, ...stamped],
-        applications,
-        organizationId,
-        window,
-      ).filter((entry) => entry.userId === userId);
-      const counting = getEffectiveTimeEntries(shown);
+    .flatMap((day) => {
+      const counting = getEffectiveTimeEntries(timeOnDay(named, day, recorded));
       const ids = new Set(counting.map(({ id }) => id));
       return splitIntoBlocks(counting).map(({ startEntry, sourceEntries }) => ({
         startId: startEntry.id,
         ids: new Set(sourceEntries.flatMap(({ id }) => (ids.has(id) ? [id] : []))),
       }));
     })
-    .find(({ ids }) => ids.symmetricDifference(named).size === 0)?.startId;
+    .find(({ ids }) => ids.symmetricDifference(namedIds).size === 0)?.startId;
 }
 
 /** The change that deletes a block, and every entry it writes, before and after. */
@@ -185,7 +185,7 @@ type PlannedDeletion = {
 export async function planBlockDeletion(
   admin: AdminClient,
   named: NamedBlock,
-): Promise<PlannedDeletion | ActionFailure> {
+): Promise<PlannedDeletion | BlockRefusal> {
   const block = await readNamedEntries(admin, named);
   if (!block.success) return block;
   const days = await readTouchedDays(admin, named, block.entries);
@@ -196,8 +196,17 @@ export async function planBlockDeletion(
   const counted = entered.counted(recorded);
   const deletion = blockDeletion(startId, counted);
   if ('error' in deletion) return blockRefusal(deletion.error);
-  const kept = entered.counted(keptEntries(recorded, deletion));
-  if (!keepsOtherWork(deletion, startId, { recorded: counted, kept })) return blockRefusal('stale_version');
+  // An end that the calendar did not show yet, such as one in the future, was never the person's to delete.
+  const namedIds = new Set(named.entries.map(({ id }) => id));
+  if (deletion.removedIds.some((id) => !namedIds.has(id))) return blockRefusal('stale_version');
+  const kept = keptEntries(recorded, deletion);
+  if (!keepsOtherWork(deletion, startId, { recorded: counted, kept: entered.counted(kept) }))
+    return blockRefusal('stale_version');
+  for (const day of stampedDays) {
+    const [before, after] = [timeOnDay(named, day, recorded), timeOnDay(named, day, kept)];
+    const clock = brokenClock({ recorded: before, kept: after });
+    if (clock) return { success: false, ...clock };
+  }
 
   const writtenIds = new Set([...deletion.changes.map(({ id }) => id), ...deletion.removedIds]);
   const written = recorded.filter(({ id }) => writtenIds.has(id));

@@ -533,6 +533,18 @@ async function runFixture(): Promise<void> {
     if (row.id === breakEnd || row.id === clockOut)
       row.timestamp = String(row.timestamp).replace('2026-07-15', '2026-07-16');
   await expectRefusal({ removedIds: [breakStart, breakEnd] }, 'invalid_input');
+  // A break without an end can go while it runs. Later its start is the only end of the work before it.
+  const inBreak: Partial<Edit> = {
+    entries: [clockIn, breakStart].map((id) => ({ id, version: VERSION })),
+    removedIds: [breakStart],
+  };
+  reset();
+  tables.time_entries = recordedEntries().slice(0, 2);
+  setSystemTime(new Date('2026-07-16T10:20:00.000Z'));
+  await expectRefusal(inBreak, 'invalid_input');
+  setSystemTime(new Date('2026-07-15T10:20:00.000Z'));
+  assert.deepEqual(await save(inBreak), { success: true });
+  setSystemTime();
 
   // Stamped time on the day: no save adds work on it, and an overlap from before may stay or shrink.
   reset();
@@ -694,9 +706,9 @@ async function runFixture(): Promise<void> {
       entries: blockIds.map((id) => ({ id, version: VERSION })),
       ...named,
     });
-  const expectNotDeleted = async (error: string, named: Partial<Named> = {}) => {
+  const expectNotDeleted = async (error: string, named: Partial<Named> = {}, facts = {}) => {
     const before = structuredClone(tables.time_entries);
-    assert.deepEqual(await remove(named), { success: false, error });
+    assert.deepEqual(await remove(named), { success: false, error, ...facts });
     assert.deepEqual(tables.time_entries, before);
   };
   for (const role of ['admin', 'buero'] as const) {
@@ -737,6 +749,25 @@ async function runFixture(): Promise<void> {
   writesInBetween = 1;
   await expectNotDeleted('delete_failed');
   assert.equal(calls, 1);
+
+  // Today's work after a break without an end: without it the person would be on that break again.
+  // Clocked work after both keeps the clock as it was.
+  const laterBlock = [uuid(4, 7), uuid(4, 8)].map((id) => ({ id, version: VERSION }));
+  const afterOpenBreak = () => {
+    reset();
+    tables.time_entries = [
+      ...recordedEntries().slice(0, 2),
+      entry(uuid(4, 7), employee, 'clock_in', '2026-07-15T11:00:00.000Z'),
+      entry(uuid(4, 8), employee, 'clock_out', '2026-07-15T13:00:00.000Z'),
+    ];
+  };
+  setSystemTime(new Date('2026-07-15T17:00:00.000Z'));
+  afterOpenBreak();
+  const runsSince = { at: '2026-07-15T05:00:00.000Z' };
+  await expectNotDeleted('earlier_block_without_end', { entries: laterBlock }, runsSince);
+  tables.time_segments = [segment('2026-07-15T14:00:00.000Z', '2026-07-15T15:00:00.000Z')];
+  assert.deepEqual(await remove({ entries: laterBlock }), { success: true });
+  setSystemTime();
 
   // A correction replaced a time of the block since.
   reset();

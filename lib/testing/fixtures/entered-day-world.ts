@@ -2,6 +2,7 @@
 // calendar's save and deletion of a block through the real actions over the in-memory database.
 import assert from 'node:assert/strict';
 import type { TimeEntryType } from '@/lib/time-tracking/types';
+import { formatBerlinTime } from '@/lib/utils';
 import { ORGANIZATION_A } from './action-boundary-world';
 import { createInMemoryAdmin } from './in-memory-admin';
 import {
@@ -92,11 +93,12 @@ const named = (ids: readonly string[]) => ({
   })),
 });
 
-/** The office deletes a block, in the calendar's details. */
+/** The office deletes a block, in the calendar's details. A refusal answers the time it names as well. */
 export async function remove(ids: readonly string[]): Promise<string> {
   as('admin');
   const result = await deleteEntry(named(ids));
-  return result.success ? 'deleted' : result.error;
+  if (result.success) return 'deleted';
+  return 'at' in result ? `${result.error} ${formatBerlinTime(result.at)}` : result.error;
 }
 
 /** The office saves a block, in the calendar's details. */

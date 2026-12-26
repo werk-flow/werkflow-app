@@ -11,12 +11,13 @@ import { enteredTimeThatCounts } from '@/lib/time-corrections/entered-time';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
 import { splitIntoBlocks } from './calendar-blocks';
-import { blockDeletion, keepsOtherWork, keptEntries } from './entry-block-rules';
+import { blockDeletion, brokenClock, keepsOtherWork, keptEntries } from './entry-block-rules';
 import type { TimeEntry, TimeEntryType } from './types';
 
 // Property test (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
 // "Calendar edits": deleting one block takes the minutes of that block and leaves every other minute
-// of work on its job. The oracle reads the times as they were drawn, and shares no code with the rule.
+// of work on its job. On a day that still goes on, it is refused where an earlier block would run again.
+// The oracle reads the times as they were drawn, and shares no code with the rule.
 
 const FIRST_DAY = Date.parse('2026-07-14T22:00:00.000Z');
 const NOW = new Date('2026-07-20T12:00:00.000Z');
@@ -128,6 +129,29 @@ function readDays(marks: readonly Mark[]) {
   return { minutes, withoutEnd };
 }
 
+/** Since when work or a break runs at a minute of the day, or null: the last start that nothing ended. */
+function runsSince(marks: readonly Mark[], now: number): string | null {
+  let since: string | null = null;
+  for (const { entryType, minute } of inTimeOrder(marks)) {
+    if (minute > now || Math.floor(minute / DAY_MINUTES) !== Math.floor(now / DAY_MINUTES)) continue;
+    if (entryType === 'clock_out') since = null;
+    // A break starts and ends within work only, and a second start leaves it running.
+    else if (
+      entryType === 'clock_in' ||
+      (since !== null && !(entryType === 'break_start' && since.startsWith('break')))
+    )
+      since = `${entryType === 'break_start' ? 'break' : 'work'} ${minute}`;
+  }
+  return since;
+}
+
+const marksOf = (entries: readonly TimeEntry[]): Mark[] =>
+  entries.map((entry) => ({
+    entryType: entry.entryType,
+    minute: minuteOf(entry),
+    jobId: entry.jobId ?? null,
+  }));
+
 const billedMinutes = (entries: readonly TimeEntry[]) =>
   JOBS.map((job) =>
     approvedTimeOfJob(job, [...entries], NOW).reduce(
@@ -149,6 +173,7 @@ describe('Deleting one block', () => {
         ]);
         const counted = time.counted(recorded);
         const before = readDays(marks);
+        const now = draw(fc.integer, { min: 0, max: 2 * DAY_MINUTES - 1 });
         const recordedIds = new Set(recorded.map(({ id }) => id));
 
         for (const block of splitIntoBlocks(getEffectiveTimeEntries(counted))) {
@@ -159,7 +184,7 @@ describe('Deleting one block', () => {
           const deletion = blockDeletion(startEntry.id, counted);
           if ('error' in deletion) {
             reach(deletion.error);
-            // Only a correction keeps a block: at the break end before it, or at its end at midnight.
+            // Only a correction keeps a block: at the break end before it.
             expect(deletion.error).toBe('break_in_corrected_time');
             continue;
           }
@@ -173,15 +198,17 @@ describe('Deleting one block', () => {
             minuteOf(block.endEntry ?? ownEntries.at(-1) ?? startEntry),
           ];
           const isOwn = (minute: number) => minute >= from && minute < until;
-          const after = readDays(
-            kept.map((entry) => ({
-              entryType: entry.entryType,
-              minute: minuteOf(entry),
-              jobId: entry.jobId ?? null,
-            })),
-          );
+          const after = readDays(marksOf(kept));
           expect([...after.minutes]).toEqual([...before.minutes].filter(([minute]) => !isOwn(minute)));
           expect(after.withoutEnd.filter((minute) => !before.withoutEnd.includes(minute))).toEqual([]);
+
+          // The same deletion while the day still goes on starts no clock again.
+          const [ranSince, runs] = [runsSince(marks, now), runsSince(marksOf(kept), now)];
+          const clock = brokenClock({ recorded: counted, kept }, new Date(instantOf(now)));
+          expect(clock !== null).toBe(runs !== null && runs !== ranSince);
+          if (clock) reach('clock');
+          else if (runs) reach('clock goes on');
+
           const own = [...before.minutes].filter(([minute]) => isOwn(minute));
           expect(billedMinutes(kept)).toEqual(
             billedMinutes(counted).map(
@@ -200,6 +227,8 @@ describe('Deleting one block', () => {
       'clock_in',
       'clock_out',
       'break_in_corrected_time',
+      'clock',
+      'clock goes on',
     ];
     expect(shapes.filter((shape) => !reached.has(shape))).toEqual([]);
   });

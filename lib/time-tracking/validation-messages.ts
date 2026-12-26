@@ -40,6 +40,8 @@ const RULE_SENTENCES = {
 
 /** Codes whose sentence names one instant (`at`, an ISO timestamp). */
 const INSTANT_SENTENCES = {
+  earlier_block_without_end: (at: string) =>
+    `Dem Arbeitsblock ab ${formatBerlinTime(at)} Uhr fehlt das Ende. Trage es zuerst nach oder lösche ihn. Danach kannst du diesen Block löschen.`,
   entry_minute_taken: (at: string) =>
     `Ein Eintrag existiert bereits um ${formatBerlinTime(at)}. Der früheste verfügbare Zeitpunkt ist eine Minute später.`,
   sequence_clock_in_while_open: (at: string) =>
