@@ -83,6 +83,169 @@ begin
 end $$;
 rollback to savepoint billing_search_probe;
 
+-- The list starts from the completed visits, not from every job (werk-flow/werkflow-planning#1346). It
+-- must answer as the read before it did, whose body is the reference here. One job per case, with the
+-- state of its due work, its invoices as {status,kind,link} and its decisions, each + or, taken back, +-.
+savepoint billing_comparison;
+create function pg_temp.billing_page_from_every_job(
+  p_organization_id uuid, p_search text, p_settled boolean, p_page integer, p_page_size integer,
+  p_include_rows boolean default true
+) returns jsonb language sql stable security invoker set search_path = '' as $$
+  with standing as not materialized (
+    select d.* from public.maintenance_billing_decisions d
+    where d.organization_id = p_organization_id and d.kind <> 'reversal'
+      and not exists (select 1 from public.maintenance_billing_decisions r
+        where r.organization_id = p_organization_id and r.reverses_id = d.id)
+  ), matches as materialized (
+    select j.id as job_id, visit.visit_day,
+      (exists(select 1 from standing d where d.job_id = j.id)
+        or exists(select 1 from public.invoices i where i.organization_id = p_organization_id
+          and i.job_id = j.id and app_private.maintenance_invoice_settles_visit(i))) as settled
+    from public.jobs j
+    join lateral (
+      select max(w.completed_on) as visit_day from public.maintenance_due_work w
+      where w.organization_id = p_organization_id and w.job_id = j.id and w.status = 'completed'
+    ) visit on visit.visit_day is not null
+    where j.organization_id = p_organization_id and (
+      coalesce(p_search, '') = ''
+      or strpos(lower(coalesce(j.job_number, '')), lower(p_search)) > 0
+      or exists(select 1 from public.clients c where c.organization_id = p_organization_id and c.id = j.client_id
+        and strpos(lower(c.name), lower(p_search)) > 0)
+      or exists(select 1 from public.client_sites s where s.organization_id = p_organization_id and s.id = j.site_id
+        and strpos(lower(s.name), lower(p_search)) > 0)
+      or strpos(lower(coalesce(j.location, '')), lower(p_search)) > 0
+      or exists(select 1 from public.maintenance_due_work w
+        join public.maintenance_plans p on p.organization_id = p_organization_id and p.id = w.maintenance_plan_id
+        left join public.maintenance_coverages cov on cov.organization_id = p_organization_id and cov.id = p.maintenance_coverage_id
+        where w.organization_id = p_organization_id and w.job_id = j.id and w.status = 'completed'
+          and strpos(lower(concat_ws(' ', p.plan_number, cov.coverage_number, cov.reference)), lower(p_search)) > 0)
+      or exists(select 1 from public.maintenance_due_work w
+        join public.maintenance_plan_revision_equipment re on re.organization_id = p_organization_id and re.maintenance_plan_revision_id = w.maintenance_plan_revision_id
+        join public.installed_equipment eq on eq.organization_id = p_organization_id and eq.id = re.equipment_id
+        where w.organization_id = p_organization_id and w.job_id = j.id and w.status = 'completed'
+          and strpos(lower(concat_ws(' ', eq.equipment_number, eq.name)), lower(p_search)) > 0)
+    )
+  ), page as materialized (
+    select * from matches where p_include_rows and settled = p_settled order by visit_day, job_id
+    limit least(greatest(p_page_size, 1), 50) offset (greatest(p_page, 1) - 1)::bigint * least(greatest(p_page_size, 1), 50)
+  ), hydrated as (
+    select j.id as job_id, j.job_number, c.name as client_name, coalesce(s.name, j.location, '') as site_name,
+      page.visit_day, page.settled, detail.plans, detail.outcomes, detail.equipment, detail.has_report,
+      d.id as decision_id, d.kind as decision_kind, d.invoice_number as sykasoft_number, d.billing_day, d.reason,
+      d.created_at as decided_at, d.actor_id,
+      case when member.user_id is null then 'Ehemaliges Teammitglied'
+        else coalesce(nullif(btrim(concat_ws(' ', actor.first_name, actor.last_name)), ''), 'Unbekannte Person') end as actor_name,
+      inv.invoice_number as werkflow_invoice_number
+    from page
+    join public.jobs j on j.organization_id = p_organization_id and j.id = page.job_id
+    left join public.clients c on c.organization_id = p_organization_id and c.id = j.client_id
+    left join public.client_sites s on s.organization_id = p_organization_id and s.id = j.site_id
+    left join standing d on d.job_id = j.id
+    left join public.organization_members member on member.organization_id = p_organization_id and member.user_id = d.actor_id
+    left join public.profiles actor on actor.id = member.user_id
+    left join lateral (
+      select i.invoice_number from public.invoices i where i.organization_id = p_organization_id
+        and i.job_id = j.id and app_private.maintenance_invoice_settles_visit(i)
+      order by i.issued_at, i.id limit 1
+    ) inv on true
+    join lateral (
+      select string_agg(distinct concat_ws(' · ', p.plan_number, cov.coverage_number, cov.reference), ', ') as plans,
+        array_agg(distinct w.scope_outcome::text) as outcomes,
+        string_agg(distinct concat_ws(' ', eq.equipment_number, eq.name), ', ') as equipment,
+        bool_or(exists(select 1 from public.maintenance_service_reports r
+          join public.documents document on document.organization_id = p_organization_id and document.id = r.document_id
+          where r.organization_id = p_organization_id and r.maintenance_due_work_id = w.id
+            and document.deleted_at is null and document.filed_at is not null
+            and document.metadata ->> 'contentHash' ~ '^[0-9a-f]{64}$')) as has_report
+      from public.maintenance_due_work w
+      join public.maintenance_plans p on p.organization_id = p_organization_id and p.id = w.maintenance_plan_id
+      left join public.maintenance_coverages cov on cov.organization_id = p_organization_id and cov.id = p.maintenance_coverage_id
+      left join public.maintenance_plan_revision_equipment re on re.organization_id = p_organization_id and re.maintenance_plan_revision_id = w.maintenance_plan_revision_id
+      left join public.installed_equipment eq on eq.organization_id = p_organization_id and eq.id = re.equipment_id
+      where w.organization_id = p_organization_id and w.job_id = j.id and w.status = 'completed'
+    ) detail on true
+  ) select jsonb_build_object('total', (select count(*) from matches where settled = p_settled),
+    'openCount', (select count(*) from matches where not settled),
+    'rows', coalesce((select jsonb_agg(to_jsonb(hydrated) order by visit_day, job_id) from hydrated), '[]'::jsonb));
+$$;
+create temp table billing_case on commit drop as
+select row_number() over ()::int as n, c.* from (
+  select 'invoice '||concat_ws(' ', s, k, l) as name, array['completed'] as due, array[array[s,k,l]] as invoices, '' as decisions,
+    s='ausgestellt' and k='rechnung' and l<>'cancels' as settled
+  from unnest(array['entwurf','ausgestellt','storniert']) s,
+    unnest(array['rechnung','anzahlungsrechnung','abschlagsrechnung','schlussrechnung']) k, unnest(array['none','cancels','corrects']) l
+  union all select * from (values
+    ('nothing yet', array['completed'], null::text[], '', false),
+    ('decision', array['completed'], null, '+', true),
+    ('decision taken back', array['completed'], null, '+-', false),
+    ('decided again', array['completed'], null, '+-+', true),
+    ('taken back twice', array['completed'], null, '+-+-', false),
+    ('cancelled, then decided', array['completed'], array[array['storniert','rechnung','none'],array['ausgestellt','rechnung','cancels']], '+', true),
+    ('cancelled, decision taken back', array['completed'], array[array['storniert','rechnung','none'],array['ausgestellt','rechnung','cancels']], '+-', false),
+    ('cancelled and corrected', array['completed'], array[array['storniert','rechnung','none'],array['ausgestellt','rechnung','cancels'],array['ausgestellt','rechnung','corrects']], '', true),
+    ('cancelled, correction is a draft', array['completed'], array[array['storniert','rechnung','none'],array['ausgestellt','rechnung','cancels'],array['entwurf','rechnung','corrects']], '', false),
+    ('partly invoiced', array['completed'], array[array['ausgestellt','anzahlungsrechnung','none'],array['ausgestellt','abschlagsrechnung','none']], '', false),
+    ('partly invoiced, then settled', array['completed'], array[array['ausgestellt','anzahlungsrechnung','none'],array['ausgestellt','rechnung','none']], '', true),
+    ('two invoices and a decision taken back', array['completed'], array[array['ausgestellt','rechnung','none'],array['ausgestellt','rechnung','none']], '+-', true),
+    ('two visits', array['completed','completed'], null, '', false),
+    ('two visits, decided', array['completed','completed'], null, '+', true),
+    ('one visit done, one planned', array['completed','visit_created'], null, '', false),
+    ('planned only', array['visit_created'], null, '', null),
+    ('skipped, but invoiced', array['skipped'], array[array['ausgestellt','rechnung','none']], '', null),
+    ('no due work, but invoiced', array[]::text[], array[array['ausgestellt','rechnung','none']], '', null)
+  ) more(name, due, invoices, decisions, settled)
+) c;
+create function pg_temp.case_id(p_kind text, p_number integer) returns uuid language sql immutable as $$ select md5('billing-case-'||p_kind||p_number)::uuid $$;
+set local session_replication_role = replica;
+insert into public.jobs(id,organization_id,created_by,client_id,site_id,job_number,title)
+select pg_temp.case_id('job',n),'47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000020',
+  case when n%2=0 then '47400000-0000-4000-8000-000000000030'::uuid end,'AUF-FALL-'||n,name from billing_case;
+-- Three cases in a row share their day, so the job decides their order.
+insert into public.maintenance_due_work(id,organization_id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,due_date,window_start_date,window_end_date,status,scope_outcome,completed_on,exception_reason,job_id,created_by,updated_by)
+select pg_temp.case_id('due',n*10+i::int),'47400000-0000-4000-8000-000000000010','47400000-0000-4000-8000-000000000060','47400000-0000-4000-8000-000000000061',
+  day,day,day,day,state::public.maintenance_due_status,case when state='completed' then 'complete'::public.maintenance_scope_outcome end,
+  case when state='completed' then date '2024-01-01'+n/3*3+i::int end,case when state='skipped' then 'Nicht nötig' end,
+  pg_temp.case_id('job',n),'47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000001'
+from billing_case, unnest(due) with ordinality d(state,i), lateral (select date '2020-01-01'+n*10+i::int as day) x;
+insert into public.invoices(id,organization_id,status,kind,invoice_number,job_id,client_id,recipient_client_id,created_by,updated_by,issue_date,issued_at,issue_snapshot,cancels_invoice_id,cancellation_reason,corrects_invoice_id)
+select pg_temp.case_id('invoice',n*10+i),'47400000-0000-4000-8000-000000000010',invoices[i][1],invoices[i][2],case when issued then 'RE-FALL-'||n||'-'||i end,
+  pg_temp.case_id('job',n),'47400000-0000-4000-8000-000000000020','47400000-0000-4000-8000-000000000020','47400000-0000-4000-8000-000000000001','47400000-0000-4000-8000-000000000001',
+  case when issued then date '2024-06-01' end,case when issued then timestamptz '2024-06-01T08:00:00Z' end,case when issued then '{}'::jsonb end,
+  case when invoices[i][3]='cancels' then pg_temp.case_id('invoice',n*10+1) end,case when invoices[i][3]='cancels' then 'Falscher Besuch' end,
+  case when invoices[i][3]='corrects' then pg_temp.case_id('invoice',n*10+1) end
+from billing_case, generate_subscripts(invoices,1) i, lateral (select invoices[i][1]<>'entwurf' as issued) x;
+insert into public.maintenance_billing_decisions(id,organization_id,job_id,kind,reason,reverses_id,actor_id,idempotency_key)
+select pg_temp.case_id('decision',n*10+i),'47400000-0000-4000-8000-000000000010',pg_temp.case_id('job',n),
+  case when back then 'reversal' else 'nicht_abzurechnen' end,'Im Vertrag enthalten',case when back then pg_temp.case_id('decision',n*10+i-1) end,
+  '47400000-0000-4000-8000-000000000001',gen_random_uuid()
+from billing_case, generate_series(1,length(decisions)) i, lateral (select substr(decisions,i,1)='-' as back) x;
+set local session_replication_role = origin;
+do $$ declare
+  org constant uuid := '47400000-0000-4000-8000-000000000010';
+  wrong text;
+  settled boolean; search text; page integer; size integer; with_rows boolean;
+  now_reads jsonb; read_before jsonb;
+begin
+  select string_agg(c.name, ', ') into wrong from billing_case c
+  left join (select (r->>'job_id')::uuid as job_id, (r->>'settled')::boolean as settled
+    from generate_series(1,2) p, unnest(array[true,false]) tab, jsonb_array_elements(public.read_maintenance_billing_page(org,'AUF-FALL',tab,p,50)->'rows') r) shown
+    on shown.job_id=pg_temp.case_id('job',c.n)
+  where shown.settled is distinct from c.settled;
+  if wrong is not null then raise exception 'the billing list puts these visits on the wrong tab: %', wrong; end if;
+  for settled, search, page, size, with_rows in
+    select * from unnest(array[true,false]) a, unnest(array['','AUF-FALL-1','heizzentrale','Lindenhof','WPL-REPORT','an-report','Niemand',null]) b,
+      unnest(array[1,2,9]) c, unnest(array[7,50]) d, unnest(array[true,false]) e
+  loop
+    now_reads := public.read_maintenance_billing_page(org,search,settled,page,size,with_rows);
+    read_before := pg_temp.billing_page_from_every_job(org,search,settled,page,size,with_rows);
+    if now_reads is distinct from read_before then
+      raise exception 'the billing list differs from the read before it (settled %, search %, page % of %, rows %): % instead of %',
+        settled, search, page, size, with_rows, now_reads, read_before;
+    end if;
+  end loop;
+end $$;
+rollback to savepoint billing_comparison;
+
 create function pg_temp.refuse(statement text, expected text) returns void language plpgsql as $$
 begin
   begin execute statement;
