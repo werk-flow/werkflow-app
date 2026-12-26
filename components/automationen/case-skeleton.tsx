@@ -4,7 +4,14 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RecordPage } from '@/components/shared/record-page';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry';
-import { CALL_CUSTOMER, caseBack, CLOSE_CASE, CONVERT_CASE, PHOTO_CHECK_NOTE } from './case-frame';
+import {
+  ASK_CUSTOMER,
+  CALL_CUSTOMER,
+  caseBack,
+  CLOSE_CASE,
+  CONVERT_CASE,
+  PHOTO_CHECK_NOTE,
+} from './case-frame';
 import { CasePhotosSkeleton } from './case-photos';
 
 /** The topic above what the customer wrote. */
@@ -44,7 +51,7 @@ export function CasePageSkeleton() {
         address: true,
         menu: true,
         quick: [CALL_CUSTOMER],
-        next: { action: CONVERT_CASE, secondary: [CLOSE_CASE] },
+        next: { action: CONVERT_CASE, secondary: [ASK_CUSTOMER, CLOSE_CASE] },
         facts: [
           { id: 'kontakt', title: 'Kontakt', state: { kind: 'loading' } },
           { id: 'anfrage', title: 'Anfrage', state: { kind: 'loading' } },

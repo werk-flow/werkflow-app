@@ -10,7 +10,7 @@ export type PhotoCaseListEntry = {
   customerPhone: string | null;
   /** When the customer reached the asked stage; for a sent link the latest one, so a reminded customer looks reminded. */
   stageDate: string;
-  /** Nothing was sent yet: the office can give a further link. */
+  /** Something is still to be sent: the office can give a further link. */
   awaitsCustomer: boolean;
   /** No photo came within two days of the latest link, when the page was read. */
   reminderDue: boolean;

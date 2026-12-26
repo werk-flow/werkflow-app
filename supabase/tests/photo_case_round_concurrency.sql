@@ -1,5 +1,5 @@
--- The office converts, deletes or replaces while the customer answers what it asked for, and two people of the office
--- ask at once (werk-flow/werkflow-planning#1279). All lock the case and then its Anfrage, so the second one waits and
+-- The office converts, deletes, replaces or takes back while the customer answers what it asked for, and two people of
+-- the office ask at once (werk-flow/werkflow-planning#1279). All lock the case and then its Anfrage, so the second one waits and
 -- then meets what the first one did: an answer arrives or its customer learns why not, and none is deleted unread.
 --
 -- The sessions need committed rows, so this file writes one synthetic organization through dblink connections and
@@ -45,7 +45,7 @@ begin
   insert into public.automation_releases (organization_id) values ('12830000-0000-4000-8000-000000000010');
   insert into public.clients (id, organization_id, name) values
   ('12830000-0000-4000-8000-000000000020', '12830000-0000-4000-8000-000000000010', 'Rita Sommer');
-  foreach v_race in array array['1', '2', '3', '4', '5', '6', '7'] loop
+  foreach v_race in array array['1', '2', '3', '4', '5', '6', '7', '8', '9'] loop
     insert into public.client_requests (id, organization_id, request_number, summary, client_id) values
     (('12830000-0000-4000-8000-00000000004' || v_race)::uuid, '12830000-0000-4000-8000-000000000010',
      'ANF-RENNEN-' || v_race, 'Heizung bleibt kalt', '12830000-0000-4000-8000-000000000020');
@@ -85,6 +85,11 @@ $$;
 create function pg_temp.deletion(p_race text) returns text language sql as $$
   select format($call$select public.delete_photo_case('12830000-0000-4000-8000-000000000002',
     '12830000-0000-4000-8000-000000000010', '12830000-0000-4000-8000-00000000005%s', true, 0)::text$call$, p_race);
+$$;
+create function pg_temp.withdrawal(p_race text) returns text language sql as $$
+  select format($call$select public.withdraw_photo_case_round('12830000-0000-4000-8000-000000000002',
+    '12830000-0000-4000-8000-000000000010', '12830000-0000-4000-8000-00000000005%1$s',
+    '12830000-0000-4000-8000-00000000006%1$s')::text$call$, p_race);
 $$;
 create function pg_temp.replacement(p_race text, p_wanted text) returns text language sql as $$
   select format($call$select public.ask_photo_case_customer('12830000-0000-4000-8000-000000000002',
@@ -129,6 +134,8 @@ select pg_temp.expect_second('the answer, then a new request', pg_temp.answer('6
   'photo_case_changed');
 select pg_temp.expect_second('two people ask', pg_temp.replacement('7', 'Heizkörper'), pg_temp.replacement('7', 'Zählerstand'),
   'photo_case_changed');
+select pg_temp.expect_second('taking back, then the answer', pg_temp.withdrawal('8'), pg_temp.answer('8'), 'photo_case_withdrawn');
+select pg_temp.expect_second('the answer, then taking back', pg_temp.answer('9'), pg_temp.withdrawal('9'), 'photo_case_received');
 
 -- What each race left: the requests with their answers, and where the photo belongs.
 do $$
@@ -138,7 +145,7 @@ begin
   select value into v_left from dblink('round_race_setup', $read$
     select string_agg(concat_ws(' ', right(photo_case.id::text, 1),
       (select string_agg(round.wanted || case when round.answered_at is not null then '=da'
-          when round.ended_at is not null then '=ersetzt' else '=offen' end, ',' order by round.asked_at)
+          when round.ended_at is not null then '=beendet' else '=offen' end, ',' order by round.asked_at)
         from public.photo_case_rounds round where round.case_id = photo_case.id),
       (select string_agg(case when link.job_id is not null then 'Auftrag' else 'Anfrage' end, '+' order by link.job_id nulls first)
         from public.photo_case_files file
@@ -147,7 +154,8 @@ begin
     from public.photo_cases photo_case where photo_case.organization_id = '12830000-0000-4000-8000-000000000010'
   $read$) as answer(value text);
   if v_left is distinct from '1 Typenschild=da Anfrage+Auftrag | 2 Typenschild=da Anfrage+Auftrag | 4 Typenschild=da Anfrage'
-    || ' | 5 Typenschild=da,Heizkörper=offen Anfrage | 6 Typenschild=da Anfrage | 7 Typenschild=ersetzt,Heizkörper=offen' then
+    || ' | 5 Typenschild=da,Heizkörper=offen Anfrage | 6 Typenschild=da Anfrage | 7 Typenschild=beendet,Heizkörper=offen'
+    || ' | 8 Typenschild=beendet | 9 Typenschild=da Anfrage' then
     raise exception 'an answer or a request is lost: %', v_left;
   end if;
 end $$;

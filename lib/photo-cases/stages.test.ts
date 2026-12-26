@@ -5,7 +5,7 @@ import { isReminderDue, PHOTO_CASE_STAGES, stageColumns, stageDate } from './sta
 const CREATED = '2026-12-01T08:00:00.000Z';
 const LATER = '2026-12-01T09:00:00.000Z';
 const NEW_CASE = {
-  created_at: CREATED,
+  started_at: CREATED,
   link_opened_at: null,
   photos_at: null,
   checked_at: null,
@@ -43,7 +43,7 @@ describe('stageColumns', () => {
         for (const checked_at of times)
           for (const received_at of times)
             expect(
-              stagesOf({ created_at: CREATED, link_opened_at, photos_at, checked_at, received_at }),
+              stagesOf({ started_at: CREATED, link_opened_at, photos_at, checked_at, received_at }),
             ).toHaveLength(1);
   });
 });
@@ -63,7 +63,7 @@ describe('stageDate', () => {
 });
 
 describe('isReminderDue', () => {
-  const link = { photos_at: null, received_at: null, link_issued_at: CREATED };
+  const link = { photos_at: null, received_at: null, link_issued_at: CREATED, request_open: null };
   const twoDaysOn = new Date('2026-12-03T08:00:00.000Z');
 
   test('from two days after the latest link without a photo', () => {
@@ -74,5 +74,10 @@ describe('isReminderDue', () => {
   test('never once a photo or the whole case arrived', () => {
     expect(isReminderDue({ ...link, photos_at: LATER }, twoDaysOn)).toBe(false);
     expect(isReminderDue({ ...link, received_at: LATER }, twoDaysOn)).toBe(false);
+  });
+
+  test('for something asked later only while its Anfrage is open', () => {
+    expect(isReminderDue({ ...link, request_open: true }, twoDaysOn)).toBe(true);
+    expect(isReminderDue({ ...link, request_open: false }, twoDaysOn)).toBe(false);
   });
 });

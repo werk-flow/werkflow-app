@@ -1,6 +1,8 @@
 import type { Database, Tables } from '@werkflow/database-types';
 
-type Progress = Database['public']['Views']['photo_case_progress']['Row'];
+type Progress = Database['public']['Views']['photo_case_progress']['Row'] & {
+  client_requests: Pick<Tables<'client_requests'>, 'caller_phone'> | null;
+};
 
 /** A stored case of „Fotos vor der Fahrt“ whose link was only sent; `times` moves it to a later stage. */
 export const photoCaseRow = (
@@ -48,5 +50,6 @@ export const photoCaseProgressRow = (
   photos_at: row.photos_at,
   checked_at: row.checked_at,
   received_at: row.received_at,
+  client_requests: null,
   ...changes,
 });

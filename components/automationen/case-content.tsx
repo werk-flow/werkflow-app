@@ -10,6 +10,7 @@ import type { RecordGroups } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
+import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { TextLink } from '@/components/ui/text-link';
@@ -17,20 +18,33 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { loadDocument } from '@/lib/navigation/document-load';
-import { openCaseWords, type PhotoCaseDetail, type SentPhotoCase } from '@/lib/photo-cases/case-page';
+import {
+  openCaseWords,
+  type AnsweredRequest,
+  type PhotoCaseDetail,
+  type SentPhotoCase,
+} from '@/lib/photo-cases/case-page';
 import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS } from '@/lib/photo-cases/messages';
 import { PHOTO_CASE_STAGE_DATE_WORDS } from '@/lib/photo-cases/stages';
 import { requestDetailHref } from '@/lib/requests/types';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { CALL_CUSTOMER, caseBack, CLOSE_CASE, CONVERT_CASE, PHOTO_CHECK_NOTE } from './case-frame';
+import {
+  ASK_CUSTOMER,
+  CALL_CUSTOMER,
+  caseBack,
+  CLOSE_CASE,
+  CONVERT_CASE,
+  PHOTO_CHECK_NOTE,
+} from './case-frame';
 import { CaseFailed } from './case-failed';
+import { OPEN_REQUEST_FOCUS, OpenRequest, useOpenRequest } from './case-open-request';
 import { caseOutcome } from './case-outcome';
 import { CasePhotos } from './case-photos';
 import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
 import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
-import { PhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
+import { AskCustomerDialog, PhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
 import { useLastGoodData } from './use-last-good-data';
 
 const lazyConvertDialog = lazyDialog(() =>
@@ -40,12 +54,11 @@ const lazyCloseDialog = lazyDialog(() =>
   import('@/components/anfragen/close-request-dialog').then((mod) => mod.CloseRequestDialog),
 );
 
-/** The case, the Anfrage it became with the customer and the work it names, what can keep it, and its photos. */
+/** The case with its Anfrage, the customer and the work that one names, what can keep it, and its photos. */
 const LIVE_TABLES = [
   ...PHOTO_CASE_LIVE_TABLES,
   'client_contacts',
   'client_follow_ups',
-  'client_requests',
   'client_sites',
   'clients',
   'document_links',
@@ -61,7 +74,7 @@ const LIVE_TABLES = [
   'service_cases',
 ] as const;
 
-type CaseDialog = 'convert' | 'close' | 'delete';
+type CaseDialog = 'convert' | 'ask' | 'close' | 'delete';
 type CaseSections = Pick<RecordGroups, 'facts' | 'main'>;
 type Section = NonNullable<RecordGroups['main']>[number];
 
@@ -91,8 +104,30 @@ function contactSections(phone: string | null): Section[] {
   ];
 }
 
-/** Everything a customer wrote stands here as plain text. */
-function sentSections({ request, deletionBlocker, ...sent }: SentPhotoCase): CaseSections {
+/** What the office asked for and what came for it. */
+function answerSection(
+  organizationId: string,
+  { id, wanted, askedAt, answeredAt, text, photos }: AnsweredRequest,
+): Section {
+  return section(
+    `nachgereicht-${id}`,
+    `Nachgereicht am ${formatGermanDate(answeredAt)}`,
+    <div className="grid gap-4 text-sm">
+      <div className="grid gap-1 text-action text-muted-foreground">
+        <p>Angefordert am {formatGermanDate(askedAt)}:</p>
+        <p className="whitespace-pre-wrap wrap-anywhere">{wanted}</p>
+      </div>
+      {text && <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>}
+      {photos.length > 0 && <CasePhotos organizationId={organizationId} photos={photos} />}
+    </div>,
+  );
+}
+
+/** Everything a customer or the office wrote stands here as plain text. `open` is the section of an open request. */
+function sentSections(
+  { request, deletionBlocker, ...sent }: SentPhotoCase,
+  open: Section | null,
+): CaseSections {
   return {
     facts: [
       ...contactSections(request.callerPhone),
@@ -114,13 +149,15 @@ function sentSections({ request, deletionBlocker, ...sent }: SentPhotoCase): Cas
       ),
     ],
     main: [
+      ...(open ? [open] : []),
+      ...sent.answers.map((answer) => answerSection(request.organizationId, answer)),
       section(
         'anliegen',
         'Anliegen',
-        <div className="grid gap-1 text-sm">
+        <div className="grid gap-1 text-sm" data-focus-key={OPEN_REQUEST_FOCUS} tabIndex={-1}>
           <p className="font-semibold">{sent.topic}</p>
-          {request.details ? (
-            <p className="whitespace-pre-wrap wrap-anywhere">{request.details}</p>
+          {sent.concern ? (
+            <p className="whitespace-pre-wrap wrap-anywhere">{sent.concern}</p>
           ) : (
             <p className="text-muted-foreground">Der Kunde hat nichts dazu geschrieben.</p>
           )}
@@ -133,6 +170,9 @@ function sentSections({ request, deletionBlocker, ...sent }: SentPhotoCase): Cas
           organizationId={request.organizationId}
           photos={sent.photos}
           missing={sent.missingMotifs}
+          {...(sent.answers.some(({ photos }) => photos.length > 0) && {
+            empty: 'Von der ersten Sendung gibt es kein Foto.',
+          })}
         />,
         {
           count: sent.photos.length,
@@ -169,12 +209,50 @@ function openSections(data: PhotoCaseDetail, disabled: boolean, onFurtherLink: (
   };
 }
 
-/** Under the header: a saved change on its way back, and a refresh that failed. */
-function CaseFeedback({ settling, refreshFailed }: { settling: boolean; refreshFailed: boolean }) {
+function caseSections(
+  data: PhotoCaseDetail,
+  request: ReturnType<typeof useOpenRequest>,
+  disabled: boolean,
+  onFurtherLink: () => void,
+): CaseSections {
+  const { sent } = data;
+  if (!sent) return openSections(data, disabled, onFurtherLink);
+  const { missing } = request;
+  return sentSections(
+    sent,
+    missing &&
+      section(
+        'angefordert',
+        'Noch angefordert',
+        <OpenRequest
+          missing={missing}
+          words={openCaseWords(data)}
+          unsentPhotos={data.unsentPhotos}
+          remind={data.reminderDue && !data.linkExpired}
+          disabled={disabled}
+          error={request.error}
+          onFurtherLink={onFurtherLink}
+          onWithdraw={(open) => void request.withdraw(open)}
+        />,
+      ),
+  );
+}
+
+/** Under the header: a saved change on its way back, a refresh that failed, and why a withdrawal was refused. */
+function CaseFeedback({
+  settling,
+  refreshFailed,
+  failure,
+}: {
+  settling: boolean;
+  refreshFailed: boolean;
+  failure: string | null;
+}) {
   const { refresh } = useRouterRefresh();
   return (
     <>
       <InlinePending active={settling} label="Anfrage wird gespeichert" className="mt-2" />
+      <ErrorText className="mt-3">{failure}</ErrorText>
       {refreshFailed && (
         <div className="mt-3">
           <StaleRegion stale onRetry={async () => refresh()}>
@@ -186,6 +264,10 @@ function CaseFeedback({ settling, refreshFailed }: { settling: boolean; refreshF
   );
 }
 
+/** Whether the Anfrage is open: only then the office makes work of it, closes it or asks for more. */
+const isAskable = ({ request }: SentPhotoCase): boolean =>
+  request.status === 'offen' || request.status === 'in_klaerung';
+
 /** The conversion and the closing of the case's Anfrage as its own page has them, the deletion and a further link. */
 function CaseDialogs({
   organizationId,
@@ -193,6 +275,7 @@ function CaseDialogs({
   open,
   onOpenChange,
   onSaved,
+  onAsked,
   link,
 }: {
   organizationId: string;
@@ -200,6 +283,7 @@ function CaseDialogs({
   open: CaseDialog | null;
   onOpenChange: (dialog: CaseDialog | null) => void;
   onSaved: () => void;
+  onAsked: () => void;
   link: ReturnType<typeof usePhotoLinkDialog>;
 }) {
   const { sent } = data;
@@ -223,6 +307,20 @@ function CaseDialogs({
             onSaved={onSaved}
           />
         </>
+      )}
+      {open === 'ask' && sent && (
+        <AskCustomerDialog
+          organizationId={organizationId}
+          caseId={data.id}
+          missing={sent.missing}
+          askable={isAskable(sent)}
+          onClose={() => onOpenChange(null)}
+          onIssued={(issued) => {
+            onOpenChange(null);
+            onAsked();
+            link.show({ ...data, link: issued });
+          }}
+        />
       )}
       {open === 'delete' && (
         <DeletePhotoCaseDialog
@@ -262,7 +360,7 @@ function caseNextStep(
   disabled: boolean,
   onOpen: (dialog: CaseDialog) => void,
 ): Extract<RecordGroups, { kind: 'ready' }>['next'] {
-  if (sent.request.status !== 'offen' && sent.request.status !== 'in_klaerung') return caseOutcome(sent);
+  if (!isAskable(sent)) return caseOutcome(sent);
   return {
     title: 'Nächster Schritt: Arbeit planen',
     action: {
@@ -273,6 +371,7 @@ function caseNextStep(
       onClick: () => onOpen('convert'),
     },
     secondary: [
+      { ...ASK_CUSTOMER, id: 'anfordern', disabled, onClick: () => onOpen('ask') },
       {
         ...CLOSE_CASE,
         id: 'schliessen',
@@ -286,7 +385,7 @@ function caseNextStep(
 
 function LoadedCase({
   organizationId,
-  data,
+  data: read,
   refreshFailed,
 }: {
   organizationId: string;
@@ -297,9 +396,11 @@ function LoadedCase({
   const [open, setOpen] = useState<CaseDialog | null>(null);
   const link = usePhotoLinkDialog(organizationId);
   const { run: settle, isPending: settling } = usePendingTask();
-  const waitForChange = useSettleOnChange(data);
-  const { sent } = data;
-  const disabled = settling || refreshFailed;
+  const waitForChange = useSettleOnChange(read);
+  const request = useOpenRequest(organizationId, read.id, read.sent?.missing ?? null);
+  const sent = read.sent && { ...read.sent, missing: request.missing };
+  const data = { ...read, sent };
+  const disabled = settling || refreshFailed || request.withdrawing;
   const address = sent && (sent.siteAddress ?? sent.request.callerAddress);
   const call = callHref(sent ? sent.request.callerPhone : data.customerPhone);
   const next = sent && caseNextStep(sent, disabled, setOpen);
@@ -313,9 +414,13 @@ function LoadedCase({
           kind: 'ready',
           title: data.customerName,
           ...(sent && { badges: <RequestStatusBadge status={sent.request.status} /> }),
-          customer: `${sent ? 'Abgeschickt am' : PHOTO_CASE_STAGE_DATE_WORDS[data.stage]} ${formatGermanDate(data.stageDate)}`,
+          customer: sent
+            ? `Abgeschickt am ${formatGermanDate(sent.sentAt)}`
+            : `${PHOTO_CASE_STAGE_DATE_WORDS[data.stage]} ${formatGermanDate(data.stageDate)}`,
           address,
-          feedback: <CaseFeedback settling={settling} refreshFailed={refreshFailed} />,
+          feedback: (
+            <CaseFeedback settling={settling} refreshFailed={refreshFailed} failure={request.goneError} />
+          ),
           quick: call
             ? [
                 {
@@ -339,7 +444,7 @@ function LoadedCase({
               ]
             : [],
           ...(next && { next }),
-          ...(sent ? sentSections(sent) : openSections(data, disabled, () => void link.issueFurther(data))),
+          ...caseSections(data, request, disabled, () => void link.issueFurther(data)),
         }}
       />
       <CaseDialogs
@@ -348,6 +453,7 @@ function LoadedCase({
         open={open}
         onOpenChange={setOpen}
         onSaved={() => void settle(waitForChange)}
+        onAsked={request.dismissFailure}
         link={link}
       />
     </>

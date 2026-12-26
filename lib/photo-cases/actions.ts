@@ -34,11 +34,19 @@ const createSchema = z.object({
 const caseSchema = z.object({ organizationId: uuidSchema, caseId: uuidSchema });
 /** `request`: first asks for what is missing in a case that was sent. Without it the link repeats what is open. */
 const linkSchema = caseSchema.extend({ request: furtherRequestSchema.optional() });
-/** `withRequest`: the page showed the case as sent, so its Anfrage and photos go too. */
-const deletionSchema = caseSchema.extend({ withRequest: z.boolean() });
+const withdrawalSchema = caseSchema.extend({ requestId: uuidSchema });
+/**
+ * What the page showed: `withRequest` that the case was sent, so its Anfrage and photos go too, and `answers` how many
+ * further answers came.
+ */
+const deletionSchema = caseSchema.extend({
+  withRequest: z.boolean(),
+  answers: z.number().int().nonnegative(),
+});
 
 export type CreatePhotoCaseInput = z.input<typeof createSchema>;
 export type PhotoCaseLinkInput = z.input<typeof linkSchema>;
+type PhotoRequestWithdrawalInput = z.input<typeof withdrawalSchema>;
 export type PhotoCaseDeletionInput = z.input<typeof deletionSchema>;
 
 /** What the office passes on: the link in a finished message, and the short address with its code. */
@@ -105,7 +113,11 @@ async function issueLink(
     p_link_hash: tokenHash,
     p_code_hash: codeHash,
   });
-  if (error) return refusal(error, 'link_failed', 'issueLink: store failed');
+  if (error) {
+    // The open dialog holds every live refresh, and its next press answers to what the page shows by then.
+    revalidatePath(AUTOMATIONS_PATH);
+    return refusal(error, 'link_failed', 'issueLink: store failed');
+  }
 
   // The token stands after the `#`: no server log, referrer or link preview receives it.
   const page = new URL('/fotos', siteUrl);
@@ -194,6 +206,30 @@ export async function issuePhotoCaseLink(
   }
 }
 
+/** Takes back what the office asked for and the customer has not answered: nothing is missing any more. */
+export async function withdrawPhotoRequest(rawInput: PhotoRequestWithdrawalInput): Promise<ActionResult> {
+  const parsed = withdrawalSchema.safeParse(rawInput);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const { organizationId, caseId, requestId } = parsed.data;
+  try {
+    const caller = await resolvePhotoCaseCaller(organizationId);
+    if (!caller.success) return caller;
+    const { error } = await createSupabaseAdminClient().rpc('withdraw_photo_case_round', {
+      p_actor_id: caller.context.userId,
+      p_organization_id: caller.context.orgId,
+      p_case_id: caseId,
+      p_round_id: requestId,
+    });
+    if (error)
+      return refusal(error, 'withdraw_failed', 'withdrawPhotoRequest: withdraw_photo_case_round failed');
+    revalidatePath(AUTOMATIONS_PATH);
+    return { success: true };
+  } catch (error) {
+    logError('withdrawPhotoRequest: unexpected error', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
+
 /**
  * Deletes a case with its links and photos, and with its Anfrage while no work came of it. A case that was sent since
  * the page showed it stays: the office has not read it.
@@ -201,7 +237,7 @@ export async function issuePhotoCaseLink(
 export async function deletePhotoCase(rawInput: PhotoCaseDeletionInput): Promise<ActionResult> {
   const parsed = deletionSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { organizationId, caseId, withRequest } = parsed.data;
+  const { organizationId, caseId, withRequest, answers } = parsed.data;
   try {
     const caller = await resolvePhotoCaseCaller(organizationId);
     if (!caller.success) return caller;
@@ -210,6 +246,7 @@ export async function deletePhotoCase(rawInput: PhotoCaseDeletionInput): Promise
       p_organization_id: caller.context.orgId,
       p_case_id: caseId,
       p_with_request: withRequest,
+      p_answers: answers,
     });
     if (error) return refusal(error, 'delete_failed', 'deletePhotoCase: delete_photo_case failed');
     revalidatePath(AUTOMATIONS_PATH);

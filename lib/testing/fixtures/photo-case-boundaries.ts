@@ -4,6 +4,7 @@
 // functions' own checks.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mock } from 'bun:test';
 import {
   CALLER_ID,
   installActionWorld,
@@ -22,18 +23,16 @@ const OWN_CASE = '12761000-0000-4000-8000-000000000001';
 const FOREIGN_CASE = '12761000-0000-4000-8000-000000000009';
 const SENT_AT = '2026-12-01T10:00:00.000Z';
 
-const CASES = [
-  photoCaseRow(OWN_CASE, ORGANIZATION_A),
-  photoCaseRow('12761000-0000-4000-8000-000000000002', ORGANIZATION_A),
-  photoCaseRow('12761000-0000-4000-8000-000000000003', ORGANIZATION_A, { received_at: SENT_AT }),
-  photoCaseRow(FOREIGN_CASE, ORGANIZATION_B),
-];
 const world = installActionWorld({
   automation_releases: [{ organization_id: ORGANIZATION_A }],
   company_document_profiles: [{ ...companyProfileRow(ORGANIZATION_A, '', ''), phone: ' ' }],
   organizations: [{ id: ORGANIZATION_A, name: 'Haustechnik Sonnenberg GmbH' }],
-  photo_cases: CASES,
-  photo_case_progress: CASES.map((row) => photoCaseProgressRow(row)),
+  photo_case_progress: [
+    photoCaseRow(OWN_CASE, ORGANIZATION_A),
+    photoCaseRow('12761000-0000-4000-8000-000000000002', ORGANIZATION_A),
+    photoCaseRow('12761000-0000-4000-8000-000000000003', ORGANIZATION_A, { received_at: SENT_AT }),
+    photoCaseRow(FOREIGN_CASE, ORGANIZATION_B),
+  ].map((row) => photoCaseProgressRow(row)),
 });
 let limiterAllows: boolean | null = true;
 world.rpc = ({ name, args }) => {
@@ -46,7 +45,15 @@ world.rpc = ({ name, args }) => {
   return { data: null, error: null };
 };
 
-const { createPhotoCase, deletePhotoCase, issuePhotoCaseLink } = await import('@/lib/photo-cases/actions');
+const revalidated: string[] = [];
+const cache = { ...(await import('next/cache')) };
+mock.module('next/cache', () => ({
+  ...cache,
+  revalidatePath: (path: string) => revalidated.push(path),
+}));
+const { createPhotoCase, deletePhotoCase, issuePhotoCaseLink, withdrawPhotoRequest } = await import(
+  '@/lib/photo-cases/actions'
+);
 const { readPhotoCasePage } = await import('@/lib/photo-cases/list-page-server');
 
 const newCase = {
@@ -56,14 +63,16 @@ const newCase = {
   customerPhone: '',
 };
 const own = { organizationId: ORGANIZATION_A, caseId: OWN_CASE };
-const deletion = { ...own, withRequest: true };
+const deletion = { ...own, withRequest: true, answers: 1 };
 const ROUND = '12761000-0000-4000-8000-000000000201';
+const withdrawal = { ...own, requestId: ROUND };
 const request = { attemptKey: ROUND, wanted: ' Das <b>Typenschild</b> ', replaces: null };
 const everyAction = (organizationId: string) =>
   [
     ['createPhotoCase', () => createPhotoCase({ ...newCase, organizationId })],
     ['issuePhotoCaseLink', () => issuePhotoCaseLink({ ...own, organizationId })],
     ['issuePhotoCaseLink with a request', () => issuePhotoCaseLink({ ...own, organizationId, request })],
+    ['withdrawPhotoRequest', () => withdrawPhotoRequest({ ...withdrawal, organizationId })],
     ['deletePhotoCase', () => deletePhotoCase({ ...deletion, organizationId })],
   ] as const;
 const storeCalls = () => world.rpcCalls.filter((call) => call.name !== 'consume_rate_limit');
@@ -95,6 +104,8 @@ await assertRefused(
     ['a case without a name', () => createPhotoCase({ ...newCase, customerName: '  ' })],
     ['a malformed case id', () => deletePhotoCase({ ...deletion, caseId: 'K-1' })],
     ['a malformed case id', () => issuePhotoCaseLink({ ...own, caseId: 'K-1' })],
+    ['a malformed case id', () => withdrawPhotoRequest({ ...withdrawal, caseId: 'K-1' })],
+    ['a malformed request id', () => withdrawPhotoRequest({ ...withdrawal, requestId: 'N-1' })],
     [
       'a request without a text',
       () => issuePhotoCaseLink({ ...own, request: { ...request, wanted: '\u0000 ' } }),
@@ -112,6 +123,7 @@ await assertRefused(
 for (const answer of [
   await issuePhotoCaseLink({ ...own, caseId: FOREIGN_CASE }),
   await issuePhotoCaseLink({ ...own, caseId: FOREIGN_CASE, request }),
+  await withdrawPhotoRequest({ ...withdrawal, caseId: FOREIGN_CASE }),
   await deletePhotoCase({ ...deletion, caseId: FOREIGN_CASE }),
 ])
   assert.deepEqual(answer, { success: false, error: 'photo_case_not_found' });
@@ -176,10 +188,29 @@ const reminder = await issuePhotoCaseLink(own);
 assert.ok(reminder.success && reminder.link.message.includes('fehlt noch etwas'));
 ownProgress.open_round_id = null;
 
-// The database learns whether the page showed the case as sent, and its refusal reaches the office.
-for (const withRequest of [true, false]) {
+// A request is taken back by its id, inside the caller's own organization and case.
+world.rpcCalls.length = 0;
+assert.deepEqual(await withdrawPhotoRequest(withdrawal), { success: true });
+assert.deepEqual(storeCalls(), [
+  {
+    name: 'withdraw_photo_case_round',
+    args: {
+      p_actor_id: CALLER_ID,
+      p_organization_id: ORGANIZATION_A,
+      p_case_id: OWN_CASE,
+      p_round_id: ROUND,
+    },
+  },
+]);
+
+// The database learns whether the page showed the case as sent and with how many answers, and its refusal reaches the
+// office.
+for (const [withRequest, answers] of [
+  [true, 2],
+  [false, 0],
+] as const) {
   world.rpcCalls.length = 0;
-  assert.deepEqual(await deletePhotoCase({ ...own, withRequest }), { success: true });
+  assert.deepEqual(await deletePhotoCase({ ...own, withRequest, answers }), { success: true });
   assert.deepEqual(storeCalls(), [
     {
       name: 'delete_photo_case',
@@ -188,6 +219,7 @@ for (const withRequest of [true, false]) {
         p_organization_id: ORGANIZATION_A,
         p_case_id: OWN_CASE,
         p_with_request: withRequest,
+        p_answers: answers,
       },
     },
   ]);
@@ -202,7 +234,11 @@ for (const error of ['photo_case_not_open', 'photo_case_changed', 'photo_case_re
     name === 'consume_rate_limit'
       ? { data: true, error: null }
       : { data: null, error: { code: 'P0001', message: error } };
+  revalidated.length = 0;
   assert.deepEqual(await issuePhotoCaseLink({ ...own, request }), { success: false, error });
+  // The dialog stays open and holds the live refresh, so the refusal itself brings what changed.
+  assert.deepEqual(revalidated, ['/automationen'], error);
+  assert.deepEqual(await withdrawPhotoRequest(withdrawal), { success: false, error });
 }
 world.rpc = accepts;
 
@@ -216,5 +252,5 @@ assert.deepEqual(
     ['12761000-0000-4000-8000-000000000002', true, true],
   ],
 );
-world.failingTables.add('photo_cases');
+world.failingTables.add('photo_case_progress');
 await assert.rejects(readPhotoCasePage(ORGANIZATION_A, { stage: 'gesendet', page: 1 }));

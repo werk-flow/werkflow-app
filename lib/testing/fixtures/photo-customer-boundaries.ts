@@ -265,6 +265,31 @@ for (const [token, state] of [
 ] as const)
   assert.deepEqual(await withToken('oeffnen', token), { status: 200, body: { state, business } });
 
+// The office takes the request back while the page opens, and the next one already has a photo: the page names nothing of it.
+const answersOf = world.rpc;
+const files = world.tables.photo_case_files ?? [];
+const NEXT_PHOTO = '12771000-0000-4000-8000-000000000013';
+world.rpc = (call) => {
+  const answer = answersOf(call);
+  if (call.name === 'open_photo_case_round')
+    files.push({
+      ...FURTHER_PHOTO,
+      id: NEXT_PHOTO,
+      organization_id: ORGANIZATION_A,
+      case_id: FURTHER_CASE,
+      document_id: null,
+    });
+  return answer;
+};
+const openedMeanwhile = await withToken('oeffnen', TOKENS.asked);
+assert.equal(openedMeanwhile.status, 200);
+assert.ok(!JSON.stringify(openedMeanwhile.body).includes(NEXT_PHOTO), 'a photo of the next request is named');
+world.rpc = answersOf;
+files.splice(
+  files.findIndex(({ id }) => id === NEXT_PHOTO),
+  1,
+);
+
 // Its answer reaches the function of the further sending under the link's own organization; a text of blanks is none.
 const ANSWER = { requestId: ROUND, text: ' Unten <i>links</i>. ', photoIds: [FURTHER_PHOTO.id] };
 const furtherCall = (answer: object) => call('senden', { token: TOKENS.asked, ...ANSWER, ...answer });
