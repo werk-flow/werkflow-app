@@ -47,7 +47,7 @@ import {
   onCallDialog,
   onCallEndConfirmation,
   onCallHeaderButton,
-  onCallRowActions,
+  onCallRowButton,
   onCallRowMenuItem,
 } from '../../../golden/support/steps/on-call';
 import type { TestWorld } from '../../../golden/support/world';
@@ -380,7 +380,7 @@ function prepareRunningShift({ world }: SurfaceContext): Promise<string> {
 async function rowMenuItem(context: SurfaceContext, action: 'end' | 'history') {
   const shiftId = await prepareRunningShift(context);
   await context.page.goto('/service/bereitschaft');
-  await onCallRowActions(context.page, shiftId).click();
+  await onCallRowButton(context.page, shiftId, 'rowActions').click();
   return onCallRowMenuItem(context.page, action);
 }
 
@@ -388,6 +388,14 @@ export const SERVICE_OPENERS = {
   'service.on-call-plan': {
     trigger: async ({ page }) => onCallHeaderButton(page, 'plan'),
     layer: (page) => onCallDialog(page, 'plan'),
+  },
+  'service.on-call-change': {
+    trigger: async (context) => {
+      const shiftId = await prepareRunningShift(context);
+      await context.page.goto('/service/bereitschaft');
+      return onCallRowButton(context.page, shiftId, 'change');
+    },
+    layer: (page) => onCallDialog(page, 'change'),
   },
   'service.on-call-handover': {
     trigger: async (context) => {

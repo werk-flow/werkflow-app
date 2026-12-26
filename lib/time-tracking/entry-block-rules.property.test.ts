@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
-import { brokenDayRule, keptEntries } from './entry-block-rules';
+import { brokenDayRule, keptEntries, removesOnlyWholeBreaks } from './entry-block-rules';
 import type { TimeEntry, TimeEntryType } from './types';
 
 // Property test (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
-// "Calendar edits": a save that only removes entries leaves every day in order, or takes whole
-// breaks from a day that was out of order before. The oracle reads a day as a word of one letter
+// "Calendar edits": a save that only removes entries takes whole breaks and nothing else, and leaves
+// every day in order that was in order before. The oracle reads a day as a word of one letter
 // per entry: i clock-in, s break start, e break end, o clock-out.
 
 const DAY_MINUTES = 24 * 60;
@@ -105,18 +105,27 @@ const THREE_STARTS_UNTIL_MIDNIGHT: Drawn[] = [
   { letter: 'o', day: 0, minute: DAY_MINUTES, isRemoved: false },
 ];
 
-/** Whether nothing but pairs of a start and the end right after it goes, each on one day. */
-const removesPairs = (entries: readonly Drawn[]) =>
+/** A break start right before a whole break belongs to no break of its own. */
+const TWO_BREAK_STARTS: Drawn[] = [
+  { letter: 'i', day: 0, minute: 1, isRemoved: false },
+  { letter: 's', day: 0, minute: 2, isRemoved: true },
+  { letter: 's', day: 0, minute: 3, isRemoved: true },
+  { letter: 'e', day: 0, minute: 4, isRemoved: true },
+  { letter: 'o', day: 0, minute: 5, isRemoved: false },
+];
+
+/** Whether nothing but whole breaks goes, each on one day: a start with the end right after it, or up to a clock-out. */
+const removesBreaks = (entries: readonly Drawn[]) =>
   [0, 1].every((day) => {
     const word = entries
       .filter((entry) => entry.day === day)
       .map(({ letter, isRemoved }) => (isRemoved ? letter.toUpperCase() : letter))
       .join('');
-    return !/[A-Z]/.test(word.replaceAll('SE', ''));
+    return !/[A-Z]/.test(word.replace(/SE|S(?=o)/g, ''));
   });
 
 describe('A save that only removes entries', () => {
-  test('leaves every day in order, or takes whole breaks from a day out of order before', () => {
+  test('takes whole breaks and nothing else, also from a day out of order before', () => {
     fc.assert(
       fc.property(drawnArbitrary, (drawn) => {
         const recorded = drawn.map(entryOf);
@@ -130,17 +139,18 @@ describe('A save that only removes entries', () => {
         };
         const days = new Set(['2026-07-15', '2026-07-16', '2026-07-17']);
         const kept = keptEntries(recorded, edit);
-        const rule = brokenDayRule(edit, days, { recorded, kept, stored: kept, newBreaks: [] }, false);
+        const isSaved =
+          removesOnlyWholeBreaks(recorded, edit) &&
+          brokenDayRule(edit, days, { recorded, kept, stored: kept, newBreaks: [] }, false) === null;
 
         const before = calendarWords(drawn);
         const after = calendarWords(drawn.filter(({ isRemoved }) => !isRemoved));
-        const isAllowed = after.every(
-          (word, day) =>
-            isInOrder(word, before[day]) || (removesPairs(drawn) && !isInOrder(before[day] ?? '')),
-        );
-        expect(rule === null).toBe(isAllowed);
+        const isAllowed =
+          removesBreaks(drawn) &&
+          after.every((word, day) => isInOrder(word, before[day]) || !isInOrder(before[day] ?? ''));
+        expect(isSaved).toBe(isAllowed);
       }),
-      { examples: [[THREE_STARTS_UNTIL_MIDNIGHT]] },
+      { examples: [[THREE_STARTS_UNTIL_MIDNIGHT], [TWO_BREAK_STARTS]] },
     );
   });
 });
