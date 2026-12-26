@@ -10,6 +10,13 @@ import {
   openHydrationFixture,
 } from './open-fixture';
 
+/** What the held writes of one kind carried, in order. */
+const heldInputs = (page: Page, kind: string) =>
+  page.evaluate(
+    (name) => window.uiContractWrites.calls.filter((call) => call.kind === name).map((call) => call.input),
+    kind,
+  );
+
 // The invoice page (docs/features/commercial-and-finance.md, "Invoice drafts" and "Issuing"): an
 // issued invoice shows what it says, so a catalog line whose price read answers after another
 // session issued the invoice adds nothing to it.
@@ -395,8 +402,11 @@ test('an unsent invoice asks for its first send, and a sent one offers another w
   await expect(
     nextStepPanel(page).getByText('Die Versandvorschläge konnten nicht geladen werden'),
   ).toBeVisible();
-  await openContractFixture(page, 'invoice-record-unsent-post', { heading: 'RE-2037' });
-  await expect(steps).toHaveText(['Versand vorbereiten', 'Als manuell versendet markieren']);
+  // A channel the page could not read claims no e-mail.
+  for (const name of ['unsent-post', 'unsent-unknown'] as const) {
+    await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
+    await expect(steps).toHaveText(['Versand vorbereiten', 'Als manuell versendet markieren']);
+  }
   for (const name of ['plain', 'sends-unread'] as const) {
     await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
     await expect(page.getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
@@ -425,6 +435,76 @@ test('after the first send the keyboard stands on the button that sends again', 
       .getByRole('region', { name: 'Versand', exact: true })
       .getByRole('button', { name: 'Als manuell versendet markieren' }),
   ).toBeFocused();
+});
+
+const refreshDeliveries = (page: Page, read?: 'failed' | 'cancelled') =>
+  page.evaluate((answer) => window.uiContractDeliveryRefresh?.(answer), read);
+
+// One attempt key is one send. A dialog that a failed refresh closed would come back with a new key, and
+// the press after an unclear answer would send the invoice a second time (Tier 2).
+for (const refresh of ['before', 'after'] as const) {
+  test(`an email pressed again is the same send, with „Versand“ unread ${refresh} the unclear answer`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037' });
+    await page.getByRole('button', { name: 'Per E-Mail senden', exact: true }).click();
+    await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
+    await answerHeldWrite(page, null);
+    const dialog = page.getByRole('dialog', { name: 'Rechnung per E-Mail senden' });
+    const subject = dialog.getByLabel('Betreff');
+    await subject.fill('Deine Rechnung');
+    await dialog.getByRole('button', { name: 'Senden', exact: true }).click();
+    await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'sendInvoiceEmail');
+    const unread = async () => {
+      await refreshDeliveries(page, 'failed');
+      await expect(textInDom(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(1);
+      // The warning about the earlier email stays as last read.
+      await expect(dialog.getByText(/Zuletzt ging sie am/)).toHaveCount(1);
+    };
+    if (refresh === 'before') await unread();
+    await answerHeldWrite(page, 'lost');
+    await expect(dialog.getByText(/konnte nicht versendet werden/)).toBeVisible();
+    if (refresh === 'after') await unread();
+    await refreshDeliveries(page);
+    await expect(textInDom(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(0);
+    await expect(subject).toHaveValue('Deine Rechnung');
+    await dialog.getByRole('button', { name: 'Senden', exact: true }).click();
+    await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'sendInvoiceEmail', 'sendInvoiceEmail');
+    const [first, second] = await heldInputs(page, 'sendInvoiceEmail');
+    expect(first).toMatchObject({ subject: 'Deine Rechnung', attemptKey: expect.any(String) });
+    expect(second).toEqual(first);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
+test('a manual record keeps its note and its key while „Versand“ cannot be read', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  await nextStepPanel(page).getByRole('button', { name: 'Als manuell versendet markieren' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Als manuell versendet markieren' });
+  await dialog.getByLabel('Notiz').fill('Per Post um 15 Uhr');
+  const press = () => dialog.getByRole('button', { name: 'Als versendet markieren' }).click();
+  await press();
+  await expectHeldWrite(page, 'markInvoiceSentManually');
+  await answerHeldWrite(page, 'unexpected_error');
+  await refreshDeliveries(page, 'failed');
+  await expect(textInDom(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(1);
+  await refreshDeliveries(page);
+  await expect(textInDom(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(0);
+  await expect(dialog.getByLabel('Notiz')).toHaveValue('Per Post um 15 Uhr');
+  await press();
+  await expectHeldWrite(page, 'markInvoiceSentManually', 'markInvoiceSentManually');
+  const [first, second] = await heldInputs(page, 'markInvoiceSentManually');
+  expect(first).toMatchObject({ note: 'Per Post um 15 Uhr', attemptKey: expect.any(String) });
+  expect(second).toEqual(first);
+});
+
+test('an invoice another session cancelled closes the open send dialog', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  await nextStepPanel(page).getByRole('button', { name: 'Als manuell versendet markieren' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await refreshDeliveries(page, 'cancelled');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('an invoice without its original asks for it, and a refusal stays beside the button', async ({

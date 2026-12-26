@@ -28,9 +28,12 @@ export function invoicePageHeading(page: Page, title: string): Locator {
   return page.getByRole('main').getByRole('heading', { level: 1, name: title, exact: true });
 }
 
-/** The status badge under the title, the first of the page: „Storno und Korrektur“ repeats it further down. */
+/** The status badge under the title: „Storno und Korrektur“ further down has badges of its own. */
 export function invoiceHeaderStatus(page: Page, status: InvoiceStatus): Locator {
-  return page.getByRole('main').getByText(INVOICE_STATUS_LABELS[status], { exact: true }).first();
+  return page
+    .getByRole('main')
+    .locator('.record-summary')
+    .getByText(INVOICE_STATUS_LABELS[status], { exact: true });
 }
 
 /** „Korrigieren“ beside the title, where a phone has it in „Weitere Aktionen“ instead. */

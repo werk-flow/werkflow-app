@@ -11,10 +11,10 @@ import { SectionError } from '@/components/ui/section-error';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { useClientRead } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
-import type { DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import type { DeliveryList, DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
 import { priorEmailAdvice } from '@/lib/delivery/failure-advice';
 import { retryInvoiceDelivery } from '@/lib/invoices/delivery-actions';
-import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
+import type { InvoiceDeliveryState, SendMode } from '@/lib/invoices/delivery-defaults';
 import { ManualDeliveryDialog, SendInvoiceEmailDialog } from './invoice-delivery-dialogs';
 import { DELIVERY_FAILURE_MESSAGES } from './invoice-delivery-messages';
 
@@ -59,12 +59,13 @@ type InvoiceSends = { deliveries: Promise<InvoiceDeliveryState>; send: InvoiceSe
  * The two ways an issued invoice goes out, the recipient's preferred channel first. A button of the next step
  * and the one that replaces it at „Versand“ share a focus key, so the keyboard keeps its place.
  */
-function sendActions({ read, setOpen, prepareSend }: InvoiceSend, sendMode: 'email' | 'post') {
+function sendActions({ read, setOpen, prepareSend }: InvoiceSend, sendMode: SendMode) {
   return {
     preferred: {
       id: 'send',
       focusKey: 'invoice-send',
-      label: sendMode === 'post' ? 'Versand vorbereiten' : 'Per E-Mail senden',
+      // An unknown channel promises no e-mail: the press reads the channel again.
+      label: sendMode === 'email' ? 'Per E-Mail senden' : 'Versand vorbereiten',
       icon: Mail,
       pending: read.loading,
       onClick: () => prepareSend(),
@@ -105,7 +106,8 @@ export function InvoiceSendStep({ deliveries, send }: InvoiceSends) {
 /**
  * „Versand“ of an issued invoice: every delivery with its state, a failed one with „Erneut senden“, and the
  * two ways to send it again. Before the first send the next step says so in its place. A cancelled invoice
- * is never sent again: it lists its deliveries only. The dialogs of both places live here.
+ * is never sent again: it lists its deliveries only. The dialogs of both places live here, outside the
+ * region that a failed read replaces.
  */
 export function InvoiceDeliverySection({
   invoiceId,
@@ -116,18 +118,16 @@ export function InvoiceDeliverySection({
   const { list, sendMode } = use(deliveries);
   const router = useRouter();
   const retry = useServerAction(retryInvoiceDelivery);
-  const { proposed, read, open, setOpen, prepareSend, onSent } = send;
-  if (!list)
-    return (
-      <Section
-        title="Versand"
-        state={{ kind: 'failed', message: 'Der Versand konnte nicht geladen werden' }}
-      />
-    );
   const actions = sendMode && sendActions(send, sendMode);
   return (
     <>
-      {(!actions || list.total > 0) && (
+      {!list && (
+        <Section
+          title="Versand"
+          state={{ kind: 'failed', message: 'Der Versand konnte nicht geladen werden' }}
+        />
+      )}
+      {list && (!actions || list.total > 0) && (
         <Section
           title="Versand"
           {...(list.total > 0 && { count: list.total })}
@@ -141,7 +141,7 @@ export function InvoiceDeliverySection({
             kind: 'ready',
             content: (
               <div className="space-y-3">
-                {read.failure && <SectionError failure={read.failure} />}
+                {send.read.failure && <SectionError failure={send.read.failure} />}
                 <DeliveryEntryList
                   list={list}
                   empty={NEVER_SENT}
@@ -158,17 +158,44 @@ export function InvoiceDeliverySection({
           }}
         />
       )}
-      {actions && open === 'email' && proposed && (
+      {actions && (
+        <InvoiceSendDialogs invoiceId={invoiceId} invoiceNumber={invoiceNumber} list={list} send={send} />
+      )}
+    </>
+  );
+}
+
+/**
+ * The open send dialog. It stays through a refresh that cannot read the deliveries: its attempt key makes a
+ * repeated press after an unclear answer the same send, and a new dialog could send the invoice twice.
+ */
+function InvoiceSendDialogs({
+  invoiceId,
+  invoiceNumber,
+  list,
+  send: { proposed, open, setOpen, prepareSend, onSent },
+}: {
+  invoiceId: string;
+  invoiceNumber: string;
+  list: DeliveryList | null;
+  send: InvoiceSend;
+}) {
+  // What the last successful read says about an earlier email.
+  const [known, setKnown] = useState(list);
+  if (list && list !== known) setKnown(list);
+  return (
+    <>
+      {open === 'email' && proposed && (
         <SendInvoiceEmailDialog
           invoiceId={invoiceId}
           invoiceNumber={invoiceNumber}
           defaults={proposed}
-          sentBefore={priorEmailAdvice(list.entries)}
+          sentBefore={known && priorEmailAdvice(known.entries)}
           onSent={onSent}
           onClose={() => setOpen(null)}
         />
       )}
-      {actions && open === 'manual' && (
+      {open === 'manual' && (
         <ManualDeliveryDialog
           invoiceId={invoiceId}
           onSent={onSent}

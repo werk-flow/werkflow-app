@@ -28,8 +28,11 @@ declare global {
     uiContractInvoiceSettingsNewYear: (() => void) | null;
     /** Renders the settings page again as after the Admin added an active series, „Kundendienst <n>“. */
     uiContractInvoiceSeriesAdded: (() => void) | null;
-    /** Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. */
-    uiContractDeliveryRefresh: (() => void) | null;
+    /**
+     * Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. On a
+     * record, as read after its first send, after a read that failed, or after another session's cancel.
+     */
+    uiContractDeliveryRefresh: ((read?: 'failed' | 'cancelled') => void) | null;
     /** Hydrates the server-rendered draft, as its script does once it has loaded. */
     uiContractHydrateEditor: (() => void) | null;
     /** What React reported while it hydrated the server-rendered „Versand“, such as a mismatch. */

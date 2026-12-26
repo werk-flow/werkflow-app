@@ -44,7 +44,7 @@ async function readWithFailedDefaults(): Promise<void> {
   assert.ok(invoice);
   const state = await readInvoiceDeliveryState({ orgId: ORGANIZATION_A, isManagerOrAbove: true }, invoice);
   assert.equal(state.list?.entries[0]?.note, 'Per Post am 20.11.', 'history survives the defaults failure');
-  assert.equal(state.sendMode, 'email', 'the office can still send and record by hand');
+  assert.equal(state.sendMode, 'unknown', 'the office can still send, and no channel is claimed');
 }
 
 if (process.env[fixture] === '1') {

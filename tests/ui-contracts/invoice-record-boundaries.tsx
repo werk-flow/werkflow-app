@@ -5,6 +5,7 @@ import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryList } from '@/lib/delivery/delivery-types';
 import { stornoOf } from '@/lib/invoices/cancel-model';
+import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { answeredDeliveries, DELIVERIES } from './invoice-editor-boundaries';
 
@@ -245,7 +246,7 @@ const INSTALMENT: InvoiceDetail = {
 
 type Example = Omit<ComponentProps<typeof InvoiceRecord>, 'deliveries'> & {
   /** Null while the original is not filed. */
-  sends: { list: DeliveryList | null; sendMode: 'email' | 'post' | null } | null;
+  sends: InvoiceDeliveryState | null;
 };
 
 const SENT: DeliveryList = { total: 1, entries: DELIVERIES.entries.slice(-1) };
@@ -262,6 +263,7 @@ const EXAMPLES = {
   plain: PLAIN_PAGE,
   unsent: { ...PLAIN_PAGE, sends: { list: UNSENT, sendMode: 'email' } },
   'unsent-post': { ...PLAIN_PAGE, sends: { list: UNSENT, sendMode: 'post' } },
+  'unsent-unknown': { ...PLAIN_PAGE, sends: { list: UNSENT, sendMode: 'unknown' } },
   failed: { ...PLAIN_PAGE, sends: { list: DELIVERIES, sendMode: 'email' } },
   'sends-unread': { ...PLAIN_PAGE, sends: { list: null, sendMode: 'email' } },
   final: {
@@ -321,8 +323,13 @@ export function InvoiceRecordContractFixture() {
   const page: Example | null = example && example !== 'loading' ? EXAMPLES[example] : null;
   const [deliveries, setDeliveries] = useState(() => page?.sends && answeredDeliveries(page.sends));
   useEffect(() => {
-    window.uiContractDeliveryRefresh = () =>
-      setDeliveries(answeredDeliveries({ list: SENT, sendMode: 'email' }));
+    window.uiContractDeliveryRefresh = (read) =>
+      setDeliveries(
+        answeredDeliveries({
+          list: read === 'failed' ? null : SENT,
+          sendMode: read === 'cancelled' ? null : 'email',
+        }),
+      );
   }, []);
   return (
     <BannerProvider>

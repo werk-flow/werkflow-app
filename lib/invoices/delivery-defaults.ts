@@ -34,11 +34,13 @@ async function readInvoiceRecipientDelivery(
   return client.data;
 }
 
+export type SendMode = 'email' | 'post' | 'unknown';
+
 export type InvoiceDeliveryState = {
   /** Null when the read failed. */
   list: DeliveryList | null;
-  /** The recipient's preferred channel; null for a cancelled invoice, which takes no further send. */
-  sendMode: 'email' | 'post' | null;
+  /** The recipient's preferred channel, unknown when its read failed; null for a cancelled invoice: no further send. */
+  sendMode: SendMode | null;
 };
 
 /** An issued invoice's deliveries and how it goes out next. It never rejects: „Versand“ shows its own failure. */
@@ -47,19 +49,22 @@ export async function readInvoiceDeliveryState(
   invoice: Pick<InvoiceDetail, 'id' | 'status' | 'recipient'>,
 ): Promise<InvoiceDeliveryState> {
   const canSend = caller.isManagerOrAbove && invoice.status === 'ausgestellt';
-  const [list, delivery] = await Promise.all([
+  const [list, sendMode] = await Promise.all([
     readDocumentDeliveries(caller.orgId, { kind: 'invoice', id: invoice.id }).catch((error: unknown) => {
       logError('rechnung.versand_read_failed', error);
       return null;
     }),
     canSend
-      ? readInvoiceRecipientDelivery(caller.orgId, invoice.recipient.id).catch((error: unknown) => {
-          logError('rechnung.versand_vorschlag_read_failed', error);
-          return null;
-        })
+      ? readInvoiceRecipientDelivery(caller.orgId, invoice.recipient.id).then(
+          (delivery): SendMode => (delivery?.invoice_delivery === 'post' ? 'post' : 'email'),
+          (error: unknown): SendMode => {
+            logError('rechnung.versand_vorschlag_read_failed', error);
+            return 'unknown';
+          },
+        )
       : null,
   ]);
-  return { list, sendMode: canSend ? (delivery?.invoice_delivery === 'post' ? 'post' : 'email') : null };
+  return { list, sendMode };
 }
 
 /** An editable email proposal for the invoice's frozen recipient. */
