@@ -208,6 +208,12 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'lib/conventions/read-error-visibility.test.ts',
     'EXISTING_CLIENT_VISIBILITY_BREACHES',
   ),
+  variable(
+    'failed reads answered as absence',
+    'lib/conventions/read-error-visibility.test.ts',
+    'FAILED_READS_ANSWERED_AS_ABSENCE',
+  ),
+  variable('reads without a body', 'lib/conventions/read-error-visibility.test.ts', 'BODYLESS_READS'),
   variable('reviewed unpaged reads', 'lib/conventions/unpaged-reads.test.ts', 'REVIEWED_UNPAGED_READS'),
   variable(
     'reviewed unpaged function reads',

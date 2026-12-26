@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { RealtimeChangeEvent } from '@/lib/realtime/events';
-import { isCustomerDetailEvent, roleRelatedRecords } from './detail-refresh';
+import { customerRelatedRecords, isCustomerDetailEvent } from './detail-refresh';
 import type { ClientSiteRole } from './site-roles';
 
 const page = 'hausverwaltung';
@@ -21,7 +21,7 @@ const role: ClientSiteRole = {
   startsOn: null,
   endsOn: null,
 };
-const related = roleRelatedRecords([role]);
+const related = customerRelatedRecords([role], [{ id: 'job-of-project' }], [{ id: 'open-request' }]);
 const update = (table: RealtimeChangeEvent['table'], row: Record<string, unknown>): RealtimeChangeEvent => ({
   table,
   eventType: 'UPDATE',
@@ -42,6 +42,16 @@ describe('a customer page hears the changes its roles show', () => {
         related,
       ),
     ).toBe(true);
+  });
+
+  test('a visit of its work and an Anfrage given to another customer refresh it', () => {
+    const visit = (jobId: string | null) => update('planning_occurrences', { id: 'visit', job_id: jobId });
+    expect(isCustomerDetailEvent(visit('job-of-project'), page, related)).toBe(true);
+    expect(isCustomerDetailEvent(visit('other-job'), page, related)).toBe(false);
+    expect(isCustomerDetailEvent(visit(null), page, related)).toBe(false);
+    const request = (id: string) => update('client_requests', { id, client_id: 'weg' });
+    expect(isCustomerDetailEvent(request('open-request'), page, related)).toBe(true);
+    expect(isCustomerDetailEvent(request('other-request'), page, related)).toBe(false);
   });
 
   test('an unrelated customer or Einsatzort leaves it alone', () => {

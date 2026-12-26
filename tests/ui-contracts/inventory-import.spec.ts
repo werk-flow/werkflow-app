@@ -76,6 +76,24 @@ test('the result lists the rejected row even after more than a hundred accepted 
   await expect(dialog.getByText('Pressfitting 0', { exact: true })).toHaveCount(0);
 });
 
+test('a second Enter neither books an unread preview nor closes an unread result', async ({ page }) => {
+  await setContract(page, { previewRows: [booked(0), rejectedUnit(1)], holdPreview: true });
+  const dialog = await chooseFile(page, 2);
+  await dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true }).press('Enter');
+  await expect.poll(() => page.evaluate(() => window.uiContractImport.releasePreview !== null)).toBe(true);
+  await page.evaluate(() => window.uiContractImport.releasePreview?.());
+  const book = dialog.getByRole('button', { name: 'Jetzt buchen', exact: true });
+  await expect(book).toBeEnabled();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractImport.bookedBatches)).toEqual([]);
+  await book.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Fertig', exact: true })).toBeEnabled();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractImport.bookedBatches)).toEqual(['batch-1']);
+});
+
 test('a mode changed while the preview loads leaves the preview and its mode together', async ({ page }) => {
   await setContract(page, { previewRows: [booked(0), rejectedUnit(1)], holdPreview: true });
   const dialog = await chooseFile(page, 2);
