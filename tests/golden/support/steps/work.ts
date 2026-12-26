@@ -1610,7 +1610,7 @@ const TEMPLATE_COPY = {
   editorAction: {
     newVersion: 'Neue Version',
     publish: 'Veröffentlichen',
-    addItem: 'Eintrag',
+    addItem: 'Arbeitsschritt',
     addMaterial: 'Material',
     addCapability: 'Qualifikation',
     save: SHARED_COPY.action.save,
@@ -1622,7 +1622,7 @@ const TEMPLATE_COPY = {
     notes: 'Hinweise',
     documentCategory: 'Dokumentkategorie',
   },
-  itemAction: { delete: 'Eintrag löschen', moveDown: 'Eintrag nach unten' },
+  itemAction: { delete: 'Arbeitsschritt löschen', moveDown: 'Arbeitsschritt nach unten' },
   evidenceExpected: 'Nachweis erwartet',
 } as const;
 
