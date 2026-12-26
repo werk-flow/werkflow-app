@@ -495,7 +495,7 @@ begin
       '[]', '{}', 'capacity', '{}', 'qualification'
     );
     if cardinality(added) is distinct from total - 19
-       or (select count(*) from public.planning_occurrences where series_id = segment.id) <> total
+       or (select count(*) from public.planning_occurrences where series_id = segment.id) is distinct from total
        or not exists (select 1 from public.planning_occurrences where id = any(added)
                       and original_start_local = days[total] + time '08:00'
                       and start_at = (days[total] + time '10:00') at time zone 'Europe/Berlin')
