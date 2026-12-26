@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Briefcase, CalendarPlus, Clock } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { PageTabs, type PageTabsProps } from '@/components/ui/page-tabs';
 import { CreateJobFormContent } from '@/components/auftraege/forms/create-job-form-content';
 import { SectionError } from '@/components/ui/section-error';
 import { ManualEntryFormContent } from '@/components/manual-entry-form-content';
@@ -92,7 +91,7 @@ function reportTabDraft(
   tab: 'job' | 'entry',
   draft: CalendarEntryDraft | null,
   draftRef: React.RefObject<CalendarEntryDraft | null>,
-  activeTabRef: React.RefObject<string>,
+  activeTabRef: React.RefObject<EntryTab>,
   onDraftChange: CalendarEntryDialogProps['onDraftChange'],
 ): void {
   draftRef.current = draft;
@@ -115,32 +114,18 @@ function durationHoursBetween(
   return String(totalMin / 60);
 }
 
-function EntryDialogTabsList({ isAdminOrManager }: { isAdminOrManager: boolean }): React.JSX.Element {
-  return (
-    <TabsList>
-      {isAdminOrManager && (
-        <TabsTrigger value="planning">
-          <CalendarPlus className="h-3.5 w-3.5" />
-          Termin planen
-        </TabsTrigger>
-      )}
-      <TabsTrigger value="job">
-        <Briefcase className="h-3.5 w-3.5" />
-        Auftrag erstellen
-      </TabsTrigger>
-      <TabsTrigger value="entry">
-        <Clock className="h-3.5 w-3.5" />
-        Manuelle Eintragung
-      </TabsTrigger>
-    </TabsList>
-  );
-}
+type EntryTab = 'planning' | 'job' | 'entry';
+const ENTRY_TABS: PageTabsProps<EntryTab>['items'] = [
+  { value: 'planning', label: 'Termin planen', short: 'Termin' },
+  { value: 'job', label: 'Auftrag erstellen', short: 'Auftrag' },
+  { value: 'entry', label: 'Manuelle Eintragung', short: 'Arbeitszeit' },
+];
 
 type EntryDialogTabsProps = CalendarEntryDialogProps & {
   isAdminOrManager: boolean;
-  activeTab: string;
+  activeTab: EntryTab;
   isFormPending: boolean;
-  onActiveTabChange: (nextTab: string) => void;
+  onActiveTabChange: (nextTab: EntryTab) => void;
   memberView: EntryDialogMemberView;
   jobMembers: OrgMemberOption[];
   defaultDurationHours: string | undefined;
@@ -154,7 +139,7 @@ function EntryDialogMemberState({
   activeTab,
   memberView,
 }: {
-  activeTab: string;
+  activeTab: EntryTab;
   memberView: EntryDialogMemberView;
 }): React.JSX.Element {
   const isLoadingData = activeTab !== 'planning' && memberView.isLoading;
@@ -163,7 +148,7 @@ function EntryDialogMemberState({
   return (
     <>
       {isLoadingData && (
-        <div className="rounded-md bg-panel px-3 py-2 text-xs text-muted-foreground">
+        <div className="text-xs text-muted-foreground">
           Referenzdaten werden geladen. Die vorausgefüllten Felder kannst du schon direkt anpassen.
         </div>
       )}
@@ -196,41 +181,37 @@ function EntryDialogTabs({
   onPendingChange,
 }: EntryDialogTabsProps): React.JSX.Element {
   return (
-    <Tabs
-      value={activeTab}
-      // A tab change unmounts the saving form and would release the dialog mid-request.
-      onValueChange={(nextTab) => {
-        if (!isFormPending) onActiveTabChange(nextTab);
-      }}
-      className="flex min-h-0 flex-1 flex-col"
-    >
-      <EntryDialogTabsList isAdminOrManager={isAdminOrManager} />
-
-      {isAdminOrManager && (
-        <TabsContent value="planning" className="flex min-h-0 flex-1 flex-col">
-          <PlanningEntryForm
-            defaultDate={preselectedDate}
-            defaultTime={preselectedClockInTime}
-            defaultUserId={preselectedUserId}
-            onPendingChange={onPendingChange}
-            onSuccess={async () => {
-              onOpenChange(false);
-              await onJobSuccess?.();
-            }}
-          />
-        </TabsContent>
-      )}
-
+    <>
+      <PageTabs
+        label="Kalendereintrag"
+        items={ENTRY_TABS}
+        {...(!isAdminOrManager && { omit: 'planning' as const })}
+        value={activeTab}
+        onChange={(nextTab) => {
+          // Unmounting the saving form would release the dialog mid-request.
+          if (!isFormPending) onActiveTabChange(nextTab);
+        }}
+      />
       <EntryDialogMemberState activeTab={activeTab} memberView={memberView} />
-
-      <TabsContent value="job" className="flex min-h-0 flex-1 flex-col">
+      {activeTab === 'planning' && isAdminOrManager && (
+        <PlanningEntryForm
+          defaultDate={preselectedDate}
+          defaultTime={preselectedClockInTime}
+          defaultUserId={preselectedUserId}
+          onPendingChange={onPendingChange}
+          onSuccess={async () => {
+            onOpenChange(false);
+            await onJobSuccess?.();
+          }}
+        />
+      )}
+      {activeTab === 'job' && (
         <CreateJobFormContent
           members={jobMembers}
           defaultDate={preselectedDate}
           defaultTime={preselectedClockInTime}
           defaultDurationHours={defaultDurationHours}
           defaultEmployeeIds={preselectedUserId ? [preselectedUserId] : undefined}
-          isActive={activeTab === 'job'}
           onDraftChange={onJobDraftChange}
           onPendingChange={onPendingChange}
           onSuccess={() => {
@@ -239,9 +220,8 @@ function EntryDialogTabs({
             void onJobSuccess?.();
           }}
         />
-      </TabsContent>
-
-      <TabsContent value="entry" className="flex min-h-0 flex-1 flex-col">
+      )}
+      {activeTab === 'entry' && (
         <ManualEntryFormContent
           preselectedDate={preselectedDate}
           preselectedUserId={preselectedUserId}
@@ -249,7 +229,6 @@ function EntryDialogTabs({
           preselectedClockOutTime={preselectedClockOutTime}
           prefetchedMembers={memberView.data}
           lockEntryMode={lockEntryMode}
-          isActive={activeTab === 'entry'}
           onDraftChange={onManualDraftChange}
           onPendingChange={onPendingChange}
           onSuccess={async (entries) => {
@@ -259,8 +238,8 @@ function EntryDialogTabs({
             onOpenChange(false);
           }}
         />
-      </TabsContent>
-    </Tabs>
+      )}
+    </>
   );
 }
 
@@ -276,7 +255,7 @@ export function CalendarEntryDialog(props: CalendarEntryDialogProps) {
   const { activeOrg, activeOrgId } = useOrganization();
   const isAdminOrManager = activeOrg ? canDoOfficeWork(activeOrg.role) : false;
   const initialTab = lockEntryMode || !isAdminOrManager ? 'entry' : 'planning';
-  const [activeTab, setActiveTab] = useState<string>(initialTab);
+  const [activeTab, setActiveTab] = useState<EntryTab>(initialTab);
   // The running save of the active tab's form keeps the dialog open until it answers.
   const [isFormPending, setIsFormPending] = useState(false);
   const activeTabRef = useRef(activeTab);
@@ -297,7 +276,7 @@ export function CalendarEntryDialog(props: CalendarEntryDialogProps) {
   );
 
   const handleActiveTabChange = useCallback(
-    (nextTab: string) => {
+    (nextTab: EntryTab) => {
       activeTabRef.current = nextTab;
       setActiveTab(nextTab);
       onDraftChange?.(
@@ -329,10 +308,10 @@ export function CalendarEntryDialog(props: CalendarEntryDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={isFormPending}>
-      <DialogContent workspace>
-        <DialogHeader>
+      <DialogContent workspace size="form" data-pattern="dialog">
+        <DialogHeader className="text-left pr-8" data-pattern-region="header">
           <DialogTitle>Kalendereintrag erstellen</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="max-md:sr-only">
             Plane einen Termin, erstelle einen Auftrag oder erfasse tatsächliche Arbeitszeit.
           </DialogDescription>
         </DialogHeader>
