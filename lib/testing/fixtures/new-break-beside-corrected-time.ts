@@ -66,27 +66,33 @@ const days: Record<string, () => Promise<Day>> = {
   'block moved': () =>
     besideLater(
       (block) =>
-        storeForBlock('edit', block, [boundary('clock_in', '13:00'), boundary('clock_out', '17:00')], jobB),
+        storeForBlock('edit', block, [boundary('clock_in', '13:00'), boundary('clock_out', '17:00')], {
+          recorded: jobB,
+          proposed: jobB,
+        }),
       [span(13, 17, jobB)],
     ),
   'block moved to the other job': () =>
     besideLater(
       (block) =>
-        storeForBlock(
-          'reallocate',
-          block,
-          [boundary('clock_in', '08:00'), boundary('clock_out', '12:00')],
-          jobA,
-        ),
+        storeForBlock('reallocate', block, [boundary('clock_in', '08:00'), boundary('clock_out', '12:00')], {
+          recorded: jobB,
+          proposed: jobA,
+        }),
       [span(8, 12, jobA)],
     ),
   'block made a break': () =>
     besideLater(
       (block) =>
-        storeForBlock('reclassify', block, [
-          boundary('clock_in', '08:00', { activityKind: 'break' }),
-          boundary('clock_out', '12:00', { activityKind: 'break' }),
-        ]),
+        storeForBlock(
+          'reclassify',
+          block,
+          [
+            boundary('clock_in', '08:00', { activityKind: 'break' }),
+            boundary('clock_out', '12:00', { activityKind: 'break' }),
+          ],
+          { recorded: jobB, proposed: null },
+        ),
       [span(8, 12, null, 'break')],
     ),
   'block made a drive': () =>
@@ -100,7 +106,7 @@ const days: Record<string, () => Promise<Day>> = {
             activityKind: 'travel',
             activity: { ...DRIVE, jobId: jobB },
           })),
-          jobB,
+          { recorded: jobB, proposed: jobB },
         ),
       [span(8, 12, jobB, 'travel')],
     ),
