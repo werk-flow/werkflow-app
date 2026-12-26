@@ -140,16 +140,22 @@ for (const width of [375, 1280]) {
       const field = (label: string, name: string) =>
         fields.getByLabel(`${label} für ${name}`, { exact: true }).filter({ visible: true });
       const refusedRow = 'Notdienst an Sonn- und Feiertagen';
-      for (const name of ['Montage', refusedRow, 'Wartung']) {
-        const row = labels.map((label) => field(label, name));
-        const boxes = await Promise.all(
-          row.map((control) =>
-            control.evaluate((node) => {
-              const { left, right, top, height } = node.getBoundingClientRect();
-              return { left, right, top, height };
-            }),
-          ),
+      const names = ['Montage', refusedRow, 'Wartung'];
+      // All rows are measured at once: the page is long, and every single look at it takes its time.
+      const measured = await fields
+        .getByLabel(new RegExp(` für (${names.join('|')})$`))
+        .filter({ visible: true })
+        .evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { left, right, top, height } = node.getBoundingClientRect();
+            return { label: node.getAttribute('aria-label'), left, right, top, height };
+          }),
         );
+      expect(measured.map(({ label }) => label)).toEqual(
+        names.flatMap((name) => labels.map((label) => `${label} für ${name}`)),
+      );
+      for (const [index, name] of names.entries()) {
+        const boxes = measured.slice(index * labels.length, (index + 1) * labels.length);
         const [rate, surcharge, text, costCentre] = boxes;
         if (!rate || !surcharge || !text || !costCentre) throw new Error('A row has four fields.');
         const heights = boxes.map(({ height }) => height);
@@ -197,7 +203,7 @@ for (const width of [375, 1280]) {
       await rate.press('Tab');
       await expect(rate).not.toHaveAttribute('aria-invalid');
       if (width === 1280) {
-        const measured = await fields.locator('tbody:has([role="alert"])').evaluate((body) => {
+        const table = await fields.locator('tbody:has([role="alert"])').evaluate((body) => {
           const alerts = [...body.querySelectorAll<HTMLElement>('[role="alert"]')];
           const rows = () =>
             [...body.querySelectorAll('tr')].map((row) => ({
@@ -223,12 +229,12 @@ for (const width of [375, 1280]) {
           return { placed, shown, without };
         });
         const inPlace = { sign: true, underItsField: true, inItsColumn: true, aboveTheLine: true };
-        expect(measured.placed).toEqual([inPlace, inPlace]);
-        const [before, refused, after] = measured.shown;
+        expect(table.placed).toEqual([inPlace, inPlace]);
+        const [before, refused, after] = table.shown;
         // One row per entry: the messages open no row of their own.
-        expect(measured.shown).toHaveLength(3);
+        expect(table.shown).toHaveLength(3);
         // The messages, however long, move no column and no other row.
-        expect([before, after]).toEqual([measured.without[0], measured.without[2]]);
+        expect([before, after]).toEqual([table.without[0], table.without[2]]);
         expect(refused?.columns).toEqual(before?.columns);
         // The field, the cell's padding and its halves of the lines around: what a row without an error always took.
         expect([before?.height, after?.height]).toEqual([53, 52.5]);
@@ -236,21 +242,21 @@ for (const width of [375, 1280]) {
       }
       // No label is too long for its half: the words themselves are measured, because they spill without
       // widening their field.
-      const spilled = await fields.locator('[data-slot="list-row"]:visible').evaluateAll((cards) =>
-        cards.flatMap((card) =>
-          [...card.querySelectorAll('[data-slot="field"]')].flatMap((part) => {
-            const label = part.querySelector('label > span');
-            const before = label?.textContent ?? '';
-            if (label) label.textContent = 'Überstundenzuschlagssatzgrundlage';
+      const spilled = await fields
+        .locator('[data-slot="list-row"]:visible [data-slot="field"]')
+        .evaluateAll((parts) => {
+          const labels = parts.map((part) => part.querySelector('label > span'));
+          const before = labels.map((label) => label?.textContent ?? '');
+          for (const label of labels) if (label) label.textContent = 'Überstundenzuschlagssatzgrundlage';
+          const spills = parts.map((part) => {
             const words = document.createRange();
             words.selectNodeContents(part);
             const edge = part.getBoundingClientRect().right;
-            const spills = [...words.getClientRects()].some(({ right }) => right > edge + 0.5);
-            if (label) label.textContent = before;
-            return spills ? [before] : [];
-          }),
-        ),
-      );
+            return [...words.getClientRects()].some(({ right }) => right > edge + 0.5);
+          });
+          for (const [index, label] of labels.entries()) if (label) label.textContent = before[index] ?? '';
+          return before.filter((_, index) => spills[index]);
+        });
       expect(spilled).toEqual([]);
     });
 
