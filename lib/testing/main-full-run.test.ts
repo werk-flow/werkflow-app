@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from './temporary-directory';
-import { workflowsFolder } from './ci-workflow';
+import { WORKFLOWS_FOLDER } from './ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const script = join(repositoryRoot, '.github/scripts/main-full-run.sh');
@@ -85,7 +85,7 @@ function writeFullRun(
   sha: string,
   startedAt: string,
   check: 'running' | 'success' | 'failure',
-  app = 'github-actions',
+  app: { slug: string; id?: number } = { slug: 'github-actions' },
 ) {
   const checks: Check[] = [
     { name: 'Full run / Plan', status: 'completed', conclusion: 'success', started_at: startedAt },
@@ -99,7 +99,7 @@ function writeFullRun(
     checks.push({ name: 'Full run / Check', status: 'completed', conclusion: check, started_at: startedAt });
   writeFileSync(
     join(stub, `checks/${sha}.json`),
-    JSON.stringify({ check_runs: checks.map((entry) => ({ ...entry, app: { slug: app } })) }),
+    JSON.stringify({ check_runs: checks.map((entry) => ({ ...entry, app })) }),
   );
 }
 
@@ -181,8 +181,32 @@ test('an older full run still running reaches the rule beside the newest ended o
 
 test("main without a full run on its last 100 commits, or with only another app's, passes none", () => {
   const [head] = writeCommits(100);
-  writeFullRun(head ?? '', hoursBefore(NOON, 1), 'success', 'some-app');
+  writeFullRun(head ?? '', hoursBefore(NOON, 1), 'success', { slug: 'some-app', id: 999 });
   expect(decide()).toBe('scripts/ci/full-run.ts due');
+});
+
+test("the former publisher's green check counts for neither the decision nor the last green commit", () => {
+  const [head = ''] = writeCommits(1);
+  writeFullRun(head, NOON, 'success', { id: 5871705, slug: 'werkflow-ci' });
+  expect(decide()).toBe('scripts/ci/full-run.ts due');
+  const context = run('context');
+  expect(context.status).toBe(0);
+  expect(context.stdout).toContain('No green full run on the last 100 commits.');
+});
+
+test('a completed Actions Check cannot hide a full-run job still running', () => {
+  const [head = ''] = writeCommits(1);
+  const app = { slug: 'github-actions' };
+  writeFileSync(
+    join(stub, `checks/${head}.json`),
+    JSON.stringify({
+      check_runs: [
+        { app, name: 'Full run / Check', status: 'completed', conclusion: 'success', started_at: NOON },
+        { app, name: 'Full run / Browser 1', status: 'in_progress', conclusion: null, started_at: NOON },
+      ],
+    }),
+  );
+  expect(decide()).toBe(`scripts/ci/full-run.ts due --run ${head},${epoch(NOON)},running`);
 });
 
 test('a failed request or a failed rule fails the decision instead of guessing', () => {
@@ -293,7 +317,7 @@ test('the alert detail says so when no green full run is in reach', () => {
 });
 
 test('the alert speaks for a full run or a failed decision, never for a skipped one', () => {
-  const workflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'main-full-run.yml'), 'utf8');
+  const workflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'main-full-run.yml'), 'utf8');
   const alert = workflow.slice(workflow.indexOf('\n  alert:'));
   expect(alert).toContain('needs: [decide, full]\n');
   const condition = /\n {4}if: >-\n((?: {6}.+\n)+)/.exec(alert)?.[1]?.replace(/\s+/g, ' ').trim();

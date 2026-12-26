@@ -2,35 +2,21 @@
 
 import { useState } from 'react';
 
-import { Button } from '@/components/ui/button';
-import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
-import { Field } from '@/components/ui/field';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useClosedMonthsNote } from '@/components/zeiterfassung/use-closed-months-note';
 import { useServerAction } from '@/hooks/use-server-action';
 import { endSicknessReport } from '@/lib/sickness/actions';
 import { SICKNESS_ERROR_MESSAGES, type SicknessReport } from '@/lib/sickness/types';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { toLocalDateString, formatGermanDate } from '@/lib/utils';
+import { formatGermanDate } from '@/lib/utils';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { OwnSicknessSaved } from './sickness-section-saved';
+import { AbsenceDateField } from './absence-form-fields';
+import type { OwnAbsenceDialogProps } from './own-absence-dialogs';
+import { ownSicknessSaved } from './sickness-section-saved';
 
-export function OwnSicknessEndDialog({
-  report,
-  onClose,
-}: {
-  report: SicknessReport;
-  onClose: (saved: boolean) => void;
-}) {
+/** The last day, its check and its save; `saved` holds what the person reads after it. */
+function useOwnSicknessEndForm(report: SicknessReport, onClose: (saved: boolean) => void) {
   const todayIso = getBusinessTodayIso();
   const [endDate, setEndDate] = useState<string>(
     report.endDate ?? (todayIso >= report.startDate ? todayIso : report.startDate),
@@ -69,73 +55,57 @@ export function OwnSicknessEndDialog({
     }
   };
 
-  return (
-    <Dialog open onOpenChange={(open) => !open && saved.close()} pending={isSaving}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Enddatum setzen</DialogTitle>
-          <DialogDescription>
-            {saved.note
-              ? 'Das Enddatum ist gespeichert.'
-              : `Krankmeldung ab ${formatGermanDate(report.startDate)}. Mit dem Enddatum endet die Abwesenheit.`}
-          </DialogDescription>
-        </DialogHeader>
-        {saved.note ? (
-          <OwnSicknessSaved notes={[saved.note]} onAcknowledge={saved.close} />
-        ) : (
-          <OwnSicknessEndForm
-            endDate={endDate}
-            setEndDate={setEndDate}
-            endDateError={attempted ? endDateError : undefined}
-            error={error}
-            isSaving={isSaving}
-            onSubmit={handleSubmit}
-            onCancel={() => onClose(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
+  const fieldError = attempted ? endDateError : undefined;
+  return { endDate, setEndDate, fieldError, isSaving, error, saved, handleSubmit };
 }
 
-function OwnSicknessEndForm({
-  endDate,
-  setEndDate,
-  endDateError,
-  error,
-  isSaving,
-  onSubmit,
-  onCancel,
-}: {
-  endDate: string;
-  setEndDate: (endDate: string) => void;
-  endDateError: string | undefined;
-  error: string | null;
-  isSaving: boolean;
-  onSubmit: (event: React.FormEvent) => void;
-  onCancel: () => void;
-}) {
+export function OwnSicknessEndDialog({
+  report,
+  open,
+  onOpenChange,
+}: OwnAbsenceDialogProps & { report: SicknessReport }) {
+  const { endDate, setEndDate, fieldError, isSaving, error, saved, handleSubmit } = useOwnSicknessEndForm(
+    report,
+    (wasSaved) => onOpenChange(false, wasSaved),
+  );
   return (
-    <form onSubmit={onSubmit} noValidate>
-      <div className="grid gap-4 py-4">
-        <Field label="Letzter Tag" htmlFor="sickness-end-date-edit" required error={endDateError}>
-          <DatePicker
-            ariaLabel="Letzter Tag"
-            value={endDate ? new Date(`${endDate}T00:00:00`) : undefined}
-            onChange={(date) => setEndDate(date ? toLocalDateString(date) : '')}
-            disabled={isSaving}
-          />
-        </Field>
-        <ErrorText>{error}</ErrorText>
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
-          Abbrechen
-        </Button>
-        <Button pending={isSaving} type="submit" disabled={isSaving}>
-          {isSaving ? 'Wird gespeichert…' : 'Enddatum speichern'}
-        </Button>
-      </DialogFooter>
-    </form>
+    <DialogLayout
+      open={open}
+      size="md"
+      onOpenChange={(next) => !next && saved.close()}
+      title="Enddatum setzen"
+      description={
+        saved.note
+          ? 'Das Enddatum ist gespeichert.'
+          : `Krankmeldung ab ${formatGermanDate(report.startDate)}. Mit dem Enddatum endet die Abwesenheit.`
+      }
+      state={
+        saved.note
+          ? { kind: 'ready', ...ownSicknessSaved([saved.note], saved.close) }
+          : {
+              kind: 'form',
+              form: {
+                kind: 'ready',
+                onSubmit: (event) => void handleSubmit(event),
+                submit: { label: 'Enddatum speichern', pending: isSaving, pendingLabel: 'Wird gespeichert…' },
+                error,
+                sections: [
+                  {
+                    fields: (
+                      <AbsenceDateField
+                        id="sickness-end-date-edit"
+                        label="Letzter Tag"
+                        value={endDate}
+                        onChange={setEndDate}
+                        error={fieldError}
+                        disabled={isSaving}
+                      />
+                    ),
+                  },
+                ],
+              },
+            }
+      }
+    />
   );
 }

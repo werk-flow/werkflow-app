@@ -6,7 +6,11 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Check, X, Clock, Plus, Pencil, Trash2, Briefcase } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import type { PendingSession, ChangeRequestWithDetails, WorkSession } from '@/lib/time-tracking/types';
+import type {
+  ChangeRequestWithDetails,
+  InteractiveCalendarSession,
+  PendingSession,
+} from '@/lib/time-tracking/types';
 import type { OrgRole } from '@/lib/roles';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import { formatBerlin, formatBerlinTime, toLocalDateString } from '@/lib/utils';
@@ -50,8 +54,8 @@ function RequestTypeIcon() {
   return <Clock className="h-4 w-4 text-muted-foreground shrink-0" />;
 }
 
-// Helper to convert PendingSession to WorkSession for the dialog
-function pendingSessionToWorkSession(session: PendingSession): WorkSession {
+/** The session as the dialog reads a block: with its breaks, so the form shows them and moves them too. */
+function pendingSessionToWorkSession(session: PendingSession): InteractiveCalendarSession {
   let durationMinutes: number | null = null;
   if (session.clockIn && session.clockOut) {
     const start = new Date(session.clockIn.timestamp);
@@ -62,6 +66,7 @@ function pendingSessionToWorkSession(session: PendingSession): WorkSession {
   return {
     clockIn: session.clockIn,
     clockOut: session.clockOut,
+    sourceEntries: [session.clockIn, ...session.breaks, session.clockOut].filter((entry) => entry !== null),
     durationMinutes,
     jobId: session.clockIn?.jobId ?? session.clockOut?.jobId ?? null,
     isOrphan: !session.clockIn || !session.clockOut,

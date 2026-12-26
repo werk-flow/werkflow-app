@@ -70,8 +70,12 @@ export type ActionWorld = {
   adminClientRequests: number;
   /** Table rows every read returned, summed: what a measured flow cost the database. */
   rowsRead: number;
+  /** The paths and tags the actions revalidated; each renders the open page again with the action's answer. */
+  revalidations: string[];
   /** Tables whose every read answers with a connection error instead of rows. */
   failingTables: Set<string>;
+  /** What a table's reads answer in place of its rows; a function that throws rejects the read. */
+  readAnswers: Map<string, () => Pick<Awaited<InMemoryQuery>, 'data' | 'error'>>;
   /**
    * Runs once, right before the next update or delete selects its rows, and is
    * then cleared: the concurrent change that lands between an action's read and its write.
@@ -363,6 +367,8 @@ function trackWorldRead(world: ActionWorld, table: string, query: InMemoryQuery)
     read((result) => {
       if (world.failingTables.has(table) || (withTeam && world.failingTables.has('job_assignments')))
         return { ...result, data: null, error: { code: '08006', message: 'connection failure' } };
+      const answer = world.readAnswers.get(table);
+      if (answer) return { ...result, ...answer() };
       const data = result.data;
       if (withTeam && data && typeof data === 'object' && 'id' in data && 'organization_id' in data) {
         const team = tableRows(world, 'job_assignments')
@@ -400,7 +406,9 @@ export function installActionWorld(
     storageFails: false,
     adminClientRequests: 0,
     rowsRead: 0,
+    revalidations: [],
     failingTables: new Set(),
+    readAnswers: new Map(),
     beforeNextWrite: null,
   };
   const beforeWrite: BeforeWrite = (table) => {
@@ -431,8 +439,8 @@ export function installActionWorld(
     headers: async () => ({ get: () => null }),
   }));
   mock.module('next/cache', () => ({
-    updateTag: () => {},
-    revalidatePath: () => {},
+    updateTag: (tag: string) => void world.revalidations.push(tag),
+    revalidatePath: (path: string) => void world.revalidations.push(path),
     revalidateTag: () => {},
     cacheTag: () => {},
     cacheLife: () => {},

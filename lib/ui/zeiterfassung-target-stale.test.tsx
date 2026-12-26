@@ -76,7 +76,7 @@ const weekTargets = resolveDailyTargets(getBusinessWeekDates(), {
   schedules: [],
   conditions: [],
   calendar: EMPTY_HOLIDAY_CALENDAR,
-  employment: { entryDate: null, exitDate: null },
+  employment: { entryDate: null, exitDate: null, earlier: [] },
 });
 const todayIndex = getTodayIndex();
 const todayTarget = weekTargets[todayIndex];
@@ -175,6 +175,22 @@ describe('the words beside the ring', () => {
     );
     expect(words).toMatch(/Tagesziel: .*Überstunden heute.*Kein Arbeitszeitmodell hinterlegt\.Ab 6 Std\./);
     expect(words.split(note)).toHaveLength(2);
+  });
+
+  // Each part is one unbreakable piece with the dot behind it, so a wrapped line never begins with a dot.
+  test('the parts of the working time end with their dot', () => {
+    const html = renderHero(false, todayTarget, {
+      ...idle,
+      todayMinutes: 225,
+      workMinutes: 175,
+      travelMinutes: 50,
+    });
+    const parts = elementHtml(html, 'data-testid="today-work-parts"');
+    expect(parts.replace(/<[^>]*>/g, '')).toBe('Davon Arbeit 2 Std. 55 Min. · Fahrt 50 Min.');
+    const unbroken = [...parts.matchAll(/<span class="whitespace-nowrap">(.*?)<\/span>/g)].map(
+      ([, words]) => words,
+    );
+    expect(unbroken).toEqual(['Arbeit 2 Std. 55 Min. ·', 'Fahrt 50 Min.']);
   });
 
   // The sentence names the number the rule is compared with: the ring's time, without the day's standby.

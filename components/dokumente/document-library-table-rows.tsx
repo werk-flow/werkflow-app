@@ -45,7 +45,8 @@ import {
 // tint under the pointer; while a drag dims or targets a row, the row is not
 // interactive, so neither hover nor press covers that state.
 const ROW_DRAG_CLASS = {
-  dimmed: 'cursor-not-allowed opacity-45 saturate-50',
+  // Written out: the utility names nine filter variables this app never sets, and every page loads its rule.
+  dimmed: 'cursor-not-allowed opacity-45 [filter:saturate(0.5)]',
   target: cn(DROP_TARGET_FILL_CLASS, 'outline outline-primary-text'),
 };
 

@@ -11,6 +11,7 @@ import { at } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
+import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { z } from '@/lib/zod';
 
 // docs/features/time-tracking.md, "Period close": recorded time outside a person's employment blocks
@@ -20,7 +21,7 @@ import { z } from '@/lib/zod';
 
 const ownProcess = inOwnPeriodProcess(import.meta.path);
 
-type Employment = { entry: string | null; exit: string | null };
+type Employment = { entry: string | null; exit: string | null; lastDayBefore?: string };
 
 const work = (from: number, until: number): LiveTime => ({
   segments: liveSession('shift', from, [
@@ -33,11 +34,18 @@ const FRIDAY = work(at('08:00'), at('16:00'));
 const COMEBACK: Employment = { entry: '2027-02-01', exit: null };
 
 /** The person's dates of today, and the month's last close when it has one. */
-const rowsOf = ({ entry, exit }: Employment, lastClose: string[] = []): InMemoryTables => {
+const rowsOf = ({ entry, exit, lastDayBefore }: Employment, lastClose: string[] = []): InMemoryTables => {
   const organization_id = PERIOD_ORGANIZATION;
   return {
     employee_records: [
-      { id: LIVE_RECORD, organization_id, user_id: 'user-0', entry_date: entry, exit_date: exit },
+      {
+        id: LIVE_RECORD,
+        organization_id,
+        user_id: 'user-0',
+        entry_date: entry,
+        exit_date: exit,
+        employee_earlier_employments: lastDayBefore ? [{ first_day: null, last_day: lastDayBefore }] : [],
+      },
       // A former employee without anything in the period.
       {
         id: 'record-former',
@@ -45,6 +53,7 @@ const rowsOf = ({ entry, exit }: Employment, lastClose: string[] = []): InMemory
         user_id: null,
         entry_date: '2020-01-01',
         exit_date: '2021-12-31',
+        employee_earlier_employments: [],
       },
     ],
     time_periods: [
@@ -152,6 +161,34 @@ if (ownProcess)
       ],
       ['a comeback after the time', FRIDAY, COMEBACK, [], [blocks(['2026-11-06', 480])]],
       [
+        'time before an exit that a later return kept',
+        FRIDAY,
+        { ...COMEBACK, lastDayBefore: '2026-11-06' },
+        [LIVE_RECORD],
+        [],
+      ],
+      [
+        'time between an exit and a return in the same period',
+        FRIDAY,
+        { entry: '2026-11-07', exit: null, lastDayBefore: '2026-11-05' },
+        [LIVE_RECORD],
+        [blocks(['2026-11-06', 480])],
+      ],
+      [
+        'a night shift from the last day before the exit into the days away',
+        work(at('22:00'), at('02:00', 1)),
+        { entry: '2026-11-08', exit: null, lastDayBefore: '2026-11-06' },
+        [LIVE_RECORD],
+        [blocks(['2026-11-07', 120])],
+      ],
+      [
+        'a night shift into the return on the day after the exit',
+        work(at('22:00'), at('02:00', 1)),
+        { entry: '2026-11-07', exit: null, lastDayBefore: '2026-11-06' },
+        [LIVE_RECORD],
+        [],
+      ],
+      [
         'an exit before the time',
         FRIDAY,
         { entry: null, exit: '2026-10-31' },
@@ -253,7 +290,23 @@ if (ownProcess)
       expect((await prepare(NO_TIME, COMEBACK)).findings).toEqual([]);
     });
 
-    test('a break in the employment inside the month closes with the old entry date and 0 planned hours for its days', async () => {
+    // The last day before the break is Wednesday the 4th, the comeback Tuesday the 10th.
+    test.each<[string, Employment, Array<[string, number]>]>([
+      [
+        'the days an exit and a return left between them',
+        { entry: '2026-11-10', exit: null, lastDayBefore: '2026-11-04' },
+        [['2026-10-01', 480]],
+      ],
+      [
+        'the old entry date and 0 planned hours for its days',
+        { entry: '2026-10-01', exit: null },
+        [
+          ['2026-10-01', 480],
+          ['2026-11-05', 0],
+          ['2026-11-10', 480],
+        ],
+      ],
+    ])('a break in the employment inside the month closes with %s', async (_name, employment, plans) => {
       const weekdays = (minutes: number) => ({
         ...Object.fromEntries(
           ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'].map((day) => [`${day}_minutes`, minutes]),
@@ -261,18 +314,12 @@ if (ownProcess)
         saturday_minutes: 0,
         sunday_minutes: 0,
       });
-      // The last day before the break is Wednesday the 4th, the comeback Tuesday the 10th.
-      const plans = [
-        ['2026-10-01', 480],
-        ['2026-11-05', 0],
-        ['2026-11-10', 480],
-      ] as const;
       const { result, blocked } = await prepareLiveTime(
         work(at('08:00', -2), at('16:00', -2)),
         { start: '2026-11-03', end: '2026-11-11', endExclusive: '2026-11-12' },
         {
           rows: {
-            ...rowsOf({ entry: '2026-10-01', exit: null }, [LIVE_RECORD]),
+            ...rowsOf(employment, [LIVE_RECORD]),
             work_schedules: plans.map(([valid_from, minutes]) => ({
               id: `plan-${valid_from}`,
               organization_id: PERIOD_ORGANIZATION,
@@ -297,6 +344,51 @@ if (ownProcess)
       ]);
     });
 
+    // Monday the 2nd to Friday the 6th sick, exit on that Friday, back on Monday the 16th.
+    test('the sick days before an exit keep their minutes, and the result counts that employment', async () => {
+      mock.module('@/lib/sickness/server', () => ({
+        loadActiveSicknessSpansByRecord: async () =>
+          new Map([
+            [
+              LIVE_RECORD,
+              [{ type: 'sickness', startDate: '2026-11-02', endDate: '2026-11-06', dayPortion: 'full' }],
+            ],
+          ]),
+      }));
+      const month = { start: '2026-11-01', end: '2026-11-30', endExclusive: '2026-12-01' };
+      const sickMinutes = async (employment: Employment) => {
+        const { result } = await prepareLiveTime(NO_TIME, month, {
+          rows: {
+            ...rowsOf(employment),
+            work_schedules: [
+              {
+                id: 'plan',
+                organization_id: PERIOD_ORGANIZATION,
+                employee_record_id: LIVE_RECORD,
+                valid_from: '2026-10-01',
+                ...Object.fromEntries(
+                  ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'].map((day) => [
+                    `${day}_minutes`,
+                    480,
+                  ]),
+                ),
+                saturday_minutes: 0,
+                sunday_minutes: 0,
+              },
+            ],
+          },
+        });
+        return result.employeePayload.map((person) => [person.sickness_minutes, person.earlier_employments]);
+      };
+      expect(await sickMinutes({ entry: '2026-11-16', exit: null, lastDayBefore: '2026-11-06' })).toEqual([
+        [5 * 480, 1],
+      ]);
+      // An earlier employment that ended before the month does not count, nor do its sick days.
+      expect(await sickMinutes({ entry: '2026-11-16', exit: null, lastDayBefore: '2026-10-30' })).toEqual([
+        [0, 0],
+      ]);
+    });
+
     test('an open correction blocks for a person outside the employment too, a decided one or one of another month does not', async () => {
       const findings = async (status: string, day: number, lastClose: string[]) => {
         const { result } = await prepareLiveTime(NO_TIME, DAYS, {
@@ -318,4 +410,47 @@ if (ownProcess)
       }
       expect(await findings('submitted', 30, [])).toEqual([]);
     });
+
+    test.each([
+      ['in the period', { entry: '2026-10-01', exit: null }],
+      ['outside the period', COMEBACK],
+    ])(
+      'entered time that waits for approval blocks with its days for a person %s',
+      async (_name, employment) => {
+        const waiting = async (...entries: Array<[TimeEntryType, number, TimeEntry['status']]>) => {
+          const older = olderTime(entries.map(([type, instant]) => [type, instant])).map((entry, index) => ({
+            ...entry,
+            status: entries[index]?.[2] ?? entry.status,
+          }));
+          const { result } = await prepareLiveTime({ ...NO_TIME, older }, DAYS, { rows: rowsOf(employment) });
+          return result.findingPayload.flatMap(
+            ({ finding_kind, severity, employee_record_id, explanation }) =>
+              finding_kind === 'pending_time' ? [[severity, employee_record_id, explanation]] : [],
+          );
+        };
+        const on = (...dates: string[]) => [['close_blocked', LIVE_RECORD, { dates }]];
+
+        expect(
+          await waiting(
+            ['clock_in', at('08:00', 1), 'pending'],
+            ['clock_out', at('12:00', 1), 'pending'],
+            ['break_start', at('10:00'), 'pending'],
+          ),
+        ).toEqual(on('2026-11-06', '2026-11-07'));
+        expect(
+          await waiting(
+            ['clock_in', at('08:00'), 'rejected'],
+            ['clock_in', at('09:00'), 'approved'],
+            ['clock_in', at('10:00'), 'pending_delete'],
+          ),
+        ).toEqual([]);
+        // An end at 00:00 belongs to the day it ends, a start to the day it begins.
+        for (const type of ['clock_out', 'break_end'] as const) {
+          expect(await waiting([type, at('00:00', 3), 'pending'])).toEqual(on('2026-11-08'));
+          expect(await waiting([type, at('00:00', -1), 'pending'])).toEqual([]);
+        }
+        expect(await waiting(['clock_in', at('00:00', 3), 'pending'])).toEqual([]);
+        expect(await waiting(['clock_in', at('00:00', -1), 'pending'])).toEqual(on('2026-11-05'));
+      },
+    );
   });

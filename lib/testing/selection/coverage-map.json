@@ -6,7 +6,7 @@
     "BASE-WORK-F02": "cc58ded0b7a07135826f340e0e055dc70dd705139659a7455a099c9dfeb81ae3",
     "BASE-WORK-F03": "0771054c651a7a5b0d1ce821ac576d84c3658aadb757cc0d4cb5e25714ebc2b6",
     "BASE-WORK-F05": "16ce4a794d215ff1a346188f0373841b5d3614b35fa0f2d6080ce3192a42a676",
-    "BASE-WORK-F06": "0401631522a6a0abced6c11857b408ab5b8ecc4f050013a67574b29cdfc8d8da",
+    "BASE-WORK-F06": "bc776342001abea2f8c40a5c956cd0765b08e59e61248d7d614511e03ce4d1c7",
     "BASE-WORK-F07": "84a515124407944f09f7815c9c474d3fe2bb34103b335c482076c5ff83cab5e4",
     "BASE-WORK-F08": "23eb8c099da936e2822ce56e003bfa96de8bff384181aa7d604c82e437f50ad0",
     "BASE-CALENDAR-F02": "f10f5523f84207cff889ffd1ac03b3381aae77277a9aafeea4b1519f250a67e3",
@@ -59,9 +59,9 @@
     "P1-12-F16": "79690a9c6eece5b2e16bf4d59558bcbfc94e0060356e959b245b43b631ebbf38",
     "P1-12-F17": "bb8f582f147847a9029dbfe2f77abc4d615d1d901ffe80cea3c96d3cf901f343",
     "P1-13-F01": "82e71e8c7f182e58e61862bf2f1138cbdc7e254d5720451fda70a72a761e8f4a",
-    "P1-13-F02": "ca3c8e0f19e7a86def84c96aad2f673ea8bae28d04e20a23bcde0395bb790769",
+    "P1-13-F02": "21b366cd226f92ae22652981e8258358deabc687581f13d4700a27505fe66ecb",
     "P1-13-F03": "93d1343eb48d9629a33c9a75c91451570179c22ff0fc9d4633557c8c1c9406b5",
-    "P1-13-F04": "1cecc925dcc2bcb1d224f34794646c59838a3417c7b233da5210fae8126faaa8",
+    "P1-13-F04": "b9aea2bf9fcd9fb1a5a93cd0987bcce789bcc895e234c706ef054d2ff7be837a",
     "P1-13-F05": "d7c5785deecbe0f49cb1cfaa2b6c4ed800456de61fcb04d3efcdec9a6f7b1fa3",
     "P1-13-F06": "04dcf4566189583eaf0a2640b8e483db4a1512beef2dc4beda79804852420d5d",
     "P1-13-F07": "67a0fcbc792c11954f2d90799f41ff7a41cf526807e3f1f20d61ffbe344921cb",
@@ -76,10 +76,10 @@
     "P1-13-F16": "1af826cc96c956b8c5715a207f167790582d8290436a4ca701c338a11d371c6a",
     "P1-13-F17": "3299b7972dad21dae9f8d28f67f5e2c5ff1bb6200d1636206b5969f6dac5dc31",
     "P1-13-F18": "2aa71e8c5aefe8c24b87b3f6e3708d203105381fa88911b20509203230bcab8b",
-    "P1-13-F19": "60ed465e83c451b28622840ebaebe8b86e40c8d79a8ee9e3a6de2ed7ab418f09",
+    "P1-13-F19": "9dda9e17fca71b0d5e95c4ce37fda0422d7fc181c9117dcfcfab9b66a8b96b29",
     "P1-13-F20": "2754f45725769d6e7c1141088eeab4ecf29ea3374115e571de36049ab0f67242",
     "P1-13-F21": "c86d0483ce2fd2063d3f86226abb128da47b77ecee6701a700b987eafb6ce3c2",
-    "P1-13-F22": "92b1688f5ab6582677cce907758866ad38299d2aa6678e66edff7c056091f00d",
+    "P1-13-F22": "6e7af5e9dbb4e60154726f2f1d7491727e03ac9228801d967389096e63f2eeb5",
     "P1-13-F23": "a862ca71190e00e0d1be12942749fb104e2736f05c2cd94c365e522dbb1ea416",
     "P1-13-F24": "d863d91917cf6095166b627bff9d8c979bd15303fa932fe51d8dafd69b5b2cb9",
     "P1-13-F25": "063283577b721caee5a8b2cee040390ab03ab3263bef0d87f379c42fb6192099",
@@ -89,7 +89,7 @@
     "P1-14-F21": "2d9152d90ae50f19ba352293e6ad7af62ed6566955ede9517f55d131a1fed778",
     "P1-15-F29": "606a5b2955e0ee918e12893b0f58770850b564d2354388df5aad72d9eab86310",
     "P1-16-F01": "6b3666d20f48bf25b32b8bb20e0722b72bfc7da048fa301e72a538cd77d25e9f",
-    "P1-16-F45": "f019487b8615fdd0d27b9ba90ceb732d5de1ea568ce700c51455526c43d8e27a",
+    "P1-16-F45": "1be660bd0cfaae7e5107451fc739facd2ac35bd5bb895f638e798691168983e2",
     "P1-16-F49": "f205c9ca9f88aabf4fcefe6b08c2bb006c93e821323f26390dd6a836dc7491bd",
     "P1-21-F01": "992163954881e00528179f06c09fa8c0396be686bfe9595751b1e9322577bf38",
     "P1-21-F04": "dc04fac403ff2710aa302f29dd50181217efafeafd2d9328c17bf713e19cb0c6",
@@ -104,7 +104,7 @@
     "E6-F02": "84c21f927725510fb45656a55d661dc3bcadb25b23cd84352bf803798ad20a83",
     "E6-F03": "ca263f300e3d784036d0a370059c42eafbc617070b7ff335fff479a7d7e317eb",
     "E6-F04": "11ba516d8c698e304120fa18358b305b915f3582ce71f5f4d873ce865a72d114",
-    "E7-F01": "dbc4d50a046b26791412f5a5cd4df0e7ee2b539c1a0df4155879e05e3b5b2c45",
+    "E7-F01": "8b701d31b52c4dd1bd42cba3691b726b5eabf9a4bc7e804390cdfa1b3547e19e",
     "E2-F01": "a476cf83f2ac39ccaaa104d9496f228ea42042185aeb05f7b94ad6496412fcbb",
     "E2-F02": "a101b95d0659e89aa4a3ac840321d00c185f6d4ae303674b37db42d31d2a30ed"
   },
@@ -553,9 +553,10 @@
         {
           "file": "tests/ui-contracts/entry-details.spec.ts",
           "kind": "browser",
-          "description": "Component contract: the office deletes an employee's entry from the entry details dialog; while the write is held the dialog stays open with its buttons locked and no banner, and the change-request answer closes it with the request banner and one calendar re-read",
+          "description": "Component contract: the office deletes an employee's entry from the entry details dialog; while the write is held the dialog stays open with its buttons locked and no banner, and the accepted answer closes it with the deletion banner and one calendar re-read; a refusal stays in the confirmation with its reason and says that nothing changed",
           "titles": [
-            "a deletion answered with a change request closes the dialog with the request banner"
+            "a deletion closes the dialog with its banner once the server has confirmed it",
+            "a refused deletion names the reason in the confirmation and says that nothing changed"
           ]
         }
       ],

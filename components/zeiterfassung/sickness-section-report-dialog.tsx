@@ -2,199 +2,24 @@
 
 import { useState } from 'react';
 
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { SicknessAbsenceTypeSelect } from '@/components/mitarbeiter/sickness-absence-type-select';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useServerAction } from '@/hooks/use-server-action';
 import { reportOwnSickness, type CreateSicknessReportResult } from '@/lib/sickness/actions';
-import {
-  SICKNESS_ABSENCE_TYPES,
-  SICKNESS_ERROR_MESSAGES,
-  SICKNESS_TYPE_LABELS,
-  type SicknessAbsenceType,
-} from '@/lib/sickness/types';
+import { SICKNESS_ERROR_MESSAGES, type SicknessAbsenceType } from '@/lib/sickness/types';
 import { closedMonthsNote } from '@/components/zeiterfassung/closed-months-note';
-import { cn, toLocalDateString } from '@/lib/utils';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { constrainedValue } from '@/lib/validation/constrained-value';
-import { OwnSicknessSaved } from './sickness-section-saved';
+import { AbsenceCheckbox, AbsenceDateField, HalfDayCheckbox } from './absence-form-fields';
+import type { OwnAbsenceDialogProps } from './own-absence-dialogs';
+import { ownSicknessSaved } from './sickness-section-saved';
 
 type OwnSicknessReportDateErrors = {
   start?: string | undefined;
   end?: string | undefined;
 };
-
-type OwnSicknessReportFieldsProps = {
-  absenceType: SicknessAbsenceType;
-  setAbsenceType: (value: SicknessAbsenceType) => void;
-  startDate: string;
-  setStartDate: (value: string) => void;
-  endKnown: boolean;
-  setEndKnown: (value: boolean) => void;
-  endDate: string;
-  setEndDate: (value: string) => void;
-  halfDay: boolean;
-  setHalfDay: (value: boolean) => void;
-  isSingleDay: boolean;
-  isSaving: boolean;
-  dateErrors: OwnSicknessReportDateErrors;
-};
-
-type OwnSicknessReportEndFieldsProps = Pick<
-  OwnSicknessReportFieldsProps,
-  | 'endKnown'
-  | 'setEndKnown'
-  | 'endDate'
-  | 'setEndDate'
-  | 'halfDay'
-  | 'setHalfDay'
-  | 'isSingleDay'
-  | 'isSaving'
-> & { endError: string | undefined };
-
-/** Whether the end is known, the end date or its open-ended note, and the half day. */
-function OwnSicknessReportEndFields({
-  endKnown,
-  setEndKnown,
-  endDate,
-  setEndDate,
-  halfDay,
-  setHalfDay,
-  isSingleDay,
-  isSaving,
-  endError,
-}: OwnSicknessReportEndFieldsProps) {
-  return (
-    <>
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id="sickness-end-known"
-          checked={endKnown}
-          onCheckedChange={(checked) => setEndKnown(checked === true)}
-          disabled={isSaving}
-        />
-        <Label htmlFor="sickness-end-known" className="text-sm font-normal">
-          Enddatum ist schon bekannt
-        </Label>
-      </div>
-
-      {endKnown ? (
-        <Field label="Bis" htmlFor="sickness-end-date" required error={endError}>
-          <DatePicker
-            ariaLabel="Bis"
-            value={endDate ? new Date(`${endDate}T00:00:00`) : undefined}
-            onChange={(date) => setEndDate(date ? toLocalDateString(date) : '')}
-            disabled={isSaving}
-          />
-        </Field>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Ohne Enddatum gilt die Meldung bis auf Weiteres. Du kannst das Enddatum später nachtragen.
-        </p>
-      )}
-
-      {endKnown && (
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="sickness-half-day"
-            checked={halfDay && isSingleDay}
-            onCheckedChange={(checked) => setHalfDay(checked === true)}
-            disabled={isSaving || !isSingleDay}
-          />
-          <Label
-            htmlFor="sickness-half-day"
-            className={cn('text-sm font-normal', !isSingleDay && 'text-muted-foreground')}
-          >
-            Halbtägig
-            {!isSingleDay && ' – nur bei einem einzelnen Tag'}
-          </Label>
-        </div>
-      )}
-    </>
-  );
-}
-
-function OwnSicknessReportFields({
-  absenceType,
-  setAbsenceType,
-  startDate,
-  setStartDate,
-  endKnown,
-  setEndKnown,
-  endDate,
-  setEndDate,
-  halfDay,
-  setHalfDay,
-  isSingleDay,
-  isSaving,
-  dateErrors,
-}: OwnSicknessReportFieldsProps) {
-  return (
-    <>
-      <Field label="Art" htmlFor="sickness-type">
-        <Select
-          value={absenceType}
-          onValueChange={(value) =>
-            setAbsenceType(constrainedValue(SICKNESS_ABSENCE_TYPES, value, 'absence type'))
-          }
-          disabled={isSaving}
-        >
-          <SelectTrigger aria-label="Art">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {Object.entries(SICKNESS_TYPE_LABELS).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-
-      <Field label="Ab" htmlFor="sickness-start-date" required error={dateErrors.start}>
-        <DatePicker
-          ariaLabel="Ab"
-          value={startDate ? new Date(`${startDate}T00:00:00`) : undefined}
-          onChange={(date) => {
-            const next = date ? toLocalDateString(date) : '';
-            setStartDate(next);
-            if (next && endKnown && (!endDate || endDate < next)) {
-              setEndDate(next);
-            }
-          }}
-          disabled={isSaving}
-        />
-      </Field>
-
-      <OwnSicknessReportEndFields
-        endKnown={endKnown}
-        setEndKnown={setEndKnown}
-        endDate={endDate}
-        setEndDate={setEndDate}
-        halfDay={halfDay}
-        setHalfDay={setHalfDay}
-        isSingleDay={isSingleDay}
-        isSaving={isSaving}
-        endError={dateErrors.end}
-      />
-    </>
-  );
-}
 
 /** The start and end errors of a report; an end before the start is the range error. */
 function sicknessReportDateErrors(
@@ -218,6 +43,8 @@ function sicknessReportFailure(error: string): string {
 
 const VACATION_OVERLAP_NOTE =
   'Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Dein Büro entscheidet, wie damit umgegangen wird.';
+const VACATION_UNCHECKED_NOTE =
+  'Hinweis: Ob sich der Zeitraum mit genehmigtem Urlaub überschneidet, konnte nicht geprüft werden. Frag dazu bitte im Büro nach.';
 
 /**
  * What the person should know about a saved report. Informational only: the
@@ -227,25 +54,15 @@ function savedReportNotes({
   vacationOverlap,
   closedMonths,
 }: Extract<CreateSicknessReportResult, { success: true }>): string[] {
-  return [vacationOverlap ? VACATION_OVERLAP_NOTE : null, closedMonthsNote(closedMonths, 'own')].filter(
-    (note) => note !== null,
-  );
+  const vacationNote =
+    vacationOverlap === null ? VACATION_UNCHECKED_NOTE : vacationOverlap ? VACATION_OVERLAP_NOTE : null;
+  return [vacationNote, closedMonthsNote(closedMonths, 'own')].filter((note) => note !== null);
 }
 
-function OwnSicknessReportFooter({ isSaving, onCancel }: { isSaving: boolean; onCancel: () => void }) {
-  return (
-    <DialogFooter>
-      <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
-        Abbrechen
-      </Button>
-      <Button pending={isSaving} type="submit" disabled={isSaving}>
-        {isSaving ? 'Wird gemeldet…' : 'Krank melden'}
-      </Button>
-    </DialogFooter>
-  );
-}
+type OwnSicknessReportForm = ReturnType<typeof useOwnSicknessReportForm>;
 
-export function OwnSicknessReportDialog({ onClose }: { onClose: (saved: boolean) => void }) {
+/** The report's values, their checks and the save; `savedNotes` holds what the person reads after it. */
+function useOwnSicknessReportForm(onClose: (saved: boolean) => void) {
   const todayIso = getBusinessTodayIso();
   const [absenceType, setAbsenceType] = useState<SicknessAbsenceType>('krankheit');
   const [startDate, setStartDate] = useState<string>(todayIso);
@@ -256,7 +73,6 @@ export function OwnSicknessReportDialog({ onClose }: { onClose: (saved: boolean)
   const [error, setError] = useState<string | null>(null);
   // The dialog stays open on these until the person acknowledges them.
   const [savedNotes, setSavedNotes] = useState<string[]>([]);
-  const isSaved = savedNotes.length > 0;
   const [dateErrors, setDateErrors] = useState<OwnSicknessReportDateErrors>({});
 
   const isSingleDay = endKnown && startDate === endDate;
@@ -289,44 +105,113 @@ export function OwnSicknessReportDialog({ onClose }: { onClose: (saved: boolean)
     }
   };
 
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose(isSaved)} pending={isSaving}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Krank melden</DialogTitle>
-          <DialogDescription>
-            {isSaved
-              ? 'Deine Krankmeldung ist gespeichert.'
-              : 'Dein Betrieb wird informiert. Es werden keine Krankheitsdetails abgefragt – bitte gib keine Diagnose an.'}
-          </DialogDescription>
-        </DialogHeader>
-        {isSaved ? (
-          <OwnSicknessSaved notes={savedNotes} onAcknowledge={() => onClose(true)} />
-        ) : (
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="grid gap-4 py-4">
-              <OwnSicknessReportFields
-                absenceType={absenceType}
-                setAbsenceType={setAbsenceType}
-                startDate={startDate}
-                setStartDate={setStartDate}
-                endKnown={endKnown}
-                setEndKnown={setEndKnown}
-                endDate={endDate}
-                setEndDate={setEndDate}
-                halfDay={halfDay}
-                setHalfDay={setHalfDay}
-                isSingleDay={isSingleDay}
-                isSaving={isSaving}
-                dateErrors={dateErrors}
-              />
+  return {
+    absenceType,
+    setAbsenceType,
+    startDate,
+    setStartDate,
+    endKnown,
+    setEndKnown,
+    endDate,
+    setEndDate,
+    halfDay,
+    setHalfDay,
+    isSingleDay,
+    isSaving,
+    error,
+    dateErrors,
+    savedNotes,
+    handleSubmit,
+  };
+}
 
-              <ErrorText>{error}</ErrorText>
-            </div>
-            <OwnSicknessReportFooter isSaving={isSaving} onCancel={() => onClose(false)} />
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+function OwnSicknessReportFields({ form }: { form: OwnSicknessReportForm }) {
+  const { startDate, setStartDate, endKnown, endDate, setEndDate, isSaving, dateErrors } = form;
+  return (
+    <>
+      <Field density="form" label="Art" htmlFor="sickness-type">
+        <SicknessAbsenceTypeSelect
+          value={form.absenceType}
+          onChange={form.setAbsenceType}
+          disabled={isSaving}
+        />
+      </Field>
+      <AbsenceDateField
+        id="sickness-start-date"
+        label="Ab"
+        value={startDate}
+        onChange={(next) => {
+          setStartDate(next);
+          if (next && endKnown && (!endDate || endDate < next)) setEndDate(next);
+        }}
+        error={dateErrors.start}
+        disabled={isSaving}
+      />
+      <AbsenceCheckbox
+        id="sickness-end-known"
+        label="Enddatum ist schon bekannt"
+        checked={endKnown}
+        onChange={form.setEndKnown}
+        disabled={isSaving}
+      />
+      {endKnown ? (
+        <>
+          <AbsenceDateField
+            id="sickness-end-date"
+            label="Bis"
+            value={endDate}
+            onChange={setEndDate}
+            error={dateErrors.end}
+            disabled={isSaving}
+          />
+          <HalfDayCheckbox
+            id="sickness-half-day"
+            label="Halbtägig"
+            isSingleDay={form.isSingleDay}
+            checked={form.halfDay}
+            onChange={form.setHalfDay}
+            disabled={isSaving}
+          />
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Ohne Enddatum gilt die Meldung bis auf Weiteres. Du kannst das Enddatum später nachtragen.
+        </p>
+      )}
+    </>
+  );
+}
+
+export function OwnSicknessReportDialog({ open, onOpenChange }: OwnAbsenceDialogProps) {
+  const onClose = (wasSaved: boolean) => onOpenChange(false, wasSaved);
+  const form = useOwnSicknessReportForm(onClose);
+  const { savedNotes } = form;
+  const isSaved = savedNotes.length > 0;
+  return (
+    <DialogLayout
+      open={open}
+      size="md"
+      onOpenChange={(next) => !next && onClose(isSaved)}
+      title="Krank melden"
+      description={
+        isSaved
+          ? 'Deine Krankmeldung ist gespeichert.'
+          : 'Dein Betrieb wird informiert. Es werden keine Krankheitsdetails abgefragt – bitte gib keine Diagnose an.'
+      }
+      state={
+        isSaved
+          ? { kind: 'ready', ...ownSicknessSaved(savedNotes, () => onClose(true)) }
+          : {
+              kind: 'form',
+              form: {
+                kind: 'ready',
+                onSubmit: (event) => void form.handleSubmit(event),
+                submit: { label: 'Krank melden', pending: form.isSaving, pendingLabel: 'Wird gemeldet…' },
+                error: form.error,
+                sections: [{ fields: <OwnSicknessReportFields form={form} /> }],
+              },
+            }
+      }
+    />
   );
 }

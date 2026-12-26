@@ -2,16 +2,14 @@ import { SERVICE_DIALOG_INVENTORY } from './service-dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
 
 /**
- * Every dialog, destructive confirmation and sheet that the product renders
- * (`lib/ui/dialog-discovery.ts`, keyed `file#Owner|title` like the form
- * contract's pins) with the audit that opens it from an inventoried page, or
- * the reason it cannot be opened in the audit world. The rendered audit opens
- * each one by keyboard at 1280 px, measures it at 1280, 768 and 375 px, runs
- * axe in both themes, walks its Tab order and closes it with Escape without
- * saving. `dialog-inventory.test.ts` fails on a discovered dialog without an
- * entry, an entry without a dialog, and a create or edit dialog without an
- * audit; the opener map in `tests/audit/support/dialog-openers.ts` is a
- * `Record` over the opener ids, so a missing opener does not compile.
+ * Every dialog, destructive confirmation and sheet that the product renders (`lib/ui/dialog-discovery.ts`,
+ * keyed `file#Owner|title` like the form contract's pins) with the audit that opens it from an inventoried
+ * page, or the reason it cannot be opened in the audit world. The rendered audit opens each one by
+ * keyboard at 1280 px, measures it at 1280, 768 and 375 px, runs axe in both themes, walks its Tab order
+ * and closes it with Escape without saving. `dialog-inventory.test.ts` fails on a discovered dialog
+ * without an entry, an entry without a dialog, and a create or edit dialog without an audit; the opener
+ * map in `tests/audit/support/dialog-openers.ts` is a `Record` over the opener ids, so a missing opener
+ * does not compile.
  */
 type DialogAudit = {
   route: InventoriedRoute;
@@ -23,9 +21,8 @@ type DialogAudit = {
 };
 
 /**
- * Why a dialog cannot be opened in the audit world. A dialog that opens only
- * after a server warning or with special data is opened with that data; it is
- * never skipped for being hard to reach.
+ * Why a dialog cannot be opened in the audit world. A dialog that opens only after a server warning or
+ * with special data is opened with that data; it is never skipped for being hard to reach.
  */
 type DialogSkipReason =
   /** It renders only on a page outside the app shell and the route inventory. */
@@ -177,7 +174,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/dashboard', role: 'employee', opener: 'field.time-activity' }],
     },
-  'components/anfragen/attach-request-dialog.tsx#AttachRequestDialog|Zu bestehender Arbeit hinzufügen': {
+  'components/anfragen/attach-request-dialog.tsx#AttachDialog|Zu bestehender Arbeit hinzufügen': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.attach-to-work' }],
   },
   'components/auftraege/shared/work-billing-parties-dialog.tsx#WorkBillingPartiesForm|Auftraggeber und Rechnungsempfänger':
@@ -592,7 +589,7 @@ export const DIALOG_INVENTORY = {
     skip: 'outside-inventoried-pages',
     note: 'Only the list example in the UI contracts opens this sheet. Register its opener with the first product list.',
   },
-  'components/shared/metadata-section.tsx#MetadataSection|Ungespeicherte Änderungen verwerfen?': {
+  'components/shared/metadata-discard-question.tsx#DiscardQuestion|Ungespeicherte Änderungen verwerfen?': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'shared.metadata-discard' }],
   },
   'components/shared/metadata-section.tsx#MetadataSection|{pendingSaveConfirmation?.title}': {
@@ -611,9 +608,10 @@ export const DIALOG_INVENTORY = {
   'components/zeiterfassung/sickness-section-report-dialog.tsx#OwnSicknessReportDialog|Krank melden': {
     audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-report' }],
   },
-  'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
-    audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
-  },
+  'components/zeiterfassung/sickness-section-cancel-dialog.tsx#OwnSicknessCancelDialog|Krankmeldung stornieren':
+    {
+      audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
+    },
   'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
     {
       audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],
@@ -640,6 +638,10 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/work-pack/field-equipment-record-dialog.tsx#FieldEquipmentRecordDialog|Verlauf und Dokumente':
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.equipment-record' }],
+    },
+  'components/aufgaben/refused-phone-task-dialog.tsx#RefusedPhoneTaskDialog|{`${task.workName} von ${task.personName}`}':
+    {
+      audits: [{ route: '/aufgaben', role: 'admin', opener: 'settings.refused-phone-work' }],
     },
   'components/kunden/site-access-review-dialog.tsx#SiteAccessReviewDialog|{title}': {
     audits: [{ route: '/aufgaben', role: 'admin', opener: 'customers.site-access-review' }],
@@ -685,7 +687,7 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/forms/park-confirmation-dialog.tsx#ParkConfirmationDialog|{dialogTitle}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.park-confirm' }],
   },
-  'components/auftraege/instructions/job-instruction-item-details-dialog.tsx#InstructionItemDetailsDialog|Eintragsdetails bearbeiten':
+  'components/auftraege/instructions/job-instruction-item-details-dialog.tsx#InstructionItemDetailsDialog|Schrittdetails bearbeiten':
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.instruction-details' }],
     },

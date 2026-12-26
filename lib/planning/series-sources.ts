@@ -5,6 +5,7 @@ import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
+import type { SourceAssignmentRow } from './edit-assignments';
 
 type SeriesRow = Tables<'planning_series'>;
 type OccurrenceRow = Tables<'planning_occurrences'>;
@@ -22,10 +23,12 @@ type RescheduleSelection = Pick<
   | 'end_date_exclusive'
   | 'version'
 >;
-type LineageOccurrence = Pick<
-  OccurrenceRow,
-  'id' | 'series_id' | 'original_start_local' | 'start_at' | 'start_date' | 'status' | 'is_exception'
->;
+type VisitWithCrew = Pick<OccurrenceRow, 'id' | 'version'> & { assignments: SourceAssignmentRow[] };
+const CREW =
+  'assignments:planning_occurrence_assignments!planning_occurrence_assignments_occurrence_id_fkey(employee_record_id, team_source_id)';
+
+export type LineageOccurrence = VisitWithCrew &
+  Pick<OccurrenceRow, 'original_start_local' | 'start_at' | 'start_date' | 'is_exception'>;
 
 /** The series a horizon extension continues, and its latest regular occurrence, whose assignments it copies. */
 export async function loadSeriesExtensionSource(
@@ -33,8 +36,8 @@ export async function loadSeriesExtensionSource(
   orgId: string,
   seriesId: string,
 ): Promise<
-  | { success: true; series: SeriesRow; generatedThroughLocal: string; sourceOccurrenceId: string }
-  | ActionFailure<'series_not_found' | 'series_not_materialized'>
+  | { success: true; series: SeriesRow; generatedThroughLocal: string; sourceOccurrence: VisitWithCrew }
+  | ActionFailure<'series_not_found' | 'series_not_materialized' | 'load_failed'>
 > {
   const { data: series, error: seriesError } = await admin
     .from('planning_series')
@@ -51,21 +54,26 @@ export async function loadSeriesExtensionSource(
 
   const { data: sourceOccurrence, error: sourceError } = await admin
     .from('planning_occurrences')
-    .select('id')
+    .select(`id, version, ${CREW}`)
     .eq('organization_id', orgId)
     .eq('series_id', series.id)
     .eq('is_exception', false)
+    .neq('status', 'cancelled')
     .order('original_start_local', { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (sourceError || !sourceOccurrence) {
+  if (sourceError) {
+    logError('Failed to load series source and assignments', sourceError);
+    return { success: false, error: 'load_failed' };
+  }
+  if (!sourceOccurrence) {
     return { success: false, error: 'series_not_materialized' };
   }
   return {
     success: true,
     series,
     generatedThroughLocal: series.generated_through_local,
-    sourceOccurrenceId: sourceOccurrence.id,
+    sourceOccurrence,
   };
 }
 
@@ -126,7 +134,7 @@ export async function loadRescheduleSeries(
         (from, to) =>
           admin
             .from('planning_occurrences')
-            .select('id, series_id, original_start_local, start_at, start_date, status, is_exception')
+            .select(`id, version, original_start_local, start_at, start_date, is_exception, ${CREW}`)
             .eq('organization_id', orgId)
             .eq('series_lineage_id', seriesLineageId)
             .not('original_start_local', 'is', null)

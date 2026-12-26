@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 
 import { ReportStatusBadge } from '@/components/problem-reports/report-status-badge';
 import { ListPagePager, ListPageRows } from '@/components/shared/list-page';
+import { pagePastTheEnd } from '@/components/shared/list-pagination';
 import type { RegionState } from '@/components/shared/section';
 import { ListRow } from '@/components/ui/list-row';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -158,7 +159,7 @@ function BucketFilter({
 function queueResults(
   page: SupportQueuePage | null,
   query: SupportQueueQuery,
-  onReset: () => void,
+  open: (changes: Partial<SupportQueueQuery>) => void,
 ): RegionState {
   if (!page) return { kind: 'failed', message: 'Die Meldungen konnten nicht geladen werden' };
   if (page.entries.length > 0)
@@ -179,6 +180,7 @@ function queueResults(
         </>
       ),
     };
+  if (page.total > 0) return pagePastTheEnd(() => open({ page: 1 }));
   return {
     kind: 'empty',
     empty:
@@ -186,7 +188,7 @@ function queueResults(
         ? {
             title: 'Keine Meldungen gefunden',
             reason: 'Zu Status und Einordnung passt keine Meldung.',
-            onReset,
+            onReset: () => open({ status: 'offen', bucket: 'alle' }),
           }
         : {
             title: 'Keine offenen Meldungen',
@@ -212,16 +214,17 @@ export function SupportQueue({ page, query }: { page: SupportQueuePage | null; q
       seite: next.page === 1 ? null : next.page,
     });
   };
+  const hasRows = page !== null && page.entries.length > 0;
   return (
     <SupportQueueFrame
       status={{ value: shown.status, onChange: (status) => open({ status }) }}
       filter={<BucketFilter value={shown.bucket} onChange={(bucket) => open({ bucket })} />}
-      results={queueResults(page, query, () => open({ status: 'offen', bucket: 'alle' }))}
+      results={queueResults(page, query, open)}
       pagination={
-        // A failed read knows no total: the pager then names no page and only shows that a read runs.
+        // Without rows there is no page to name: the pager then only shows that a read runs.
         <ListPagePager
-          page={page ? query.page : 1}
-          total={page?.total ?? 0}
+          page={hasRows ? query.page : 1}
+          total={hasRows ? page.total : 0}
           busy={navigation.busy}
           label="Seiten der Meldungen"
           onPageChange={(next) => open({ page: next })}

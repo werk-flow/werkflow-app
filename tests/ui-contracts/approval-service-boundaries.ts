@@ -4,6 +4,9 @@
 import type { ClosedMonths } from '@/lib/time-accounts/closed-months-missing-absences';
 import type { VacationRequest } from '@/lib/vacation/types';
 
+// The person's own section writes through its own stand-in.
+export { createVacationRequest, withdrawVacationRequest } from './own-vacation-service-boundaries';
+
 type VacationActions = typeof import('@/lib/vacation/actions');
 type ApproverVacationRequest = import('@/lib/vacation/actions').ApproverVacationRequest;
 type Transition = Awaited<ReturnType<VacationActions['decideVacationRequest']>>;
