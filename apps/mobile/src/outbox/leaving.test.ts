@@ -122,6 +122,26 @@ describe('the sign-out', () => {
     expect(await operationsOf()).toHaveLength(1);
   });
 
+  test('asks again when the version of the app was refused, or accepted again, behind the open question', async () => {
+    const running = await leavingPhone(
+      async (): Promise<LeavingChoice> => {
+        running.server.me = tooOld;
+        await running.client.checkAccess();
+        return 'leave';
+      },
+      async (): Promise<LeavingChoice> => {
+        running.server.me = me;
+        await running.client.checkAccess();
+        return 'leave';
+      },
+      'stay',
+    );
+    const { me } = running.server;
+    expect(await running.leaves()).toBe(false);
+    expect(running.questions.map(({ outdated }) => outdated)).toEqual([false, true, false]);
+    expect(running.signedIn()).toBe(true);
+  });
+
   test('the question opens while a send hangs', async () => {
     const { leaves, server, signedIn } = await leavingPhone('stay');
     server.reply = () => new Promise<Reply>(() => undefined);

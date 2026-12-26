@@ -70,15 +70,23 @@ export function createFieldSyncClient({
     };
   }
 
+  /**
+   * Whether a request may not go out: an app the server refused asks it only whether it answers again
+   * (decision 0013). Looked at each time one leaves, because the refusal can come during the wait for a token.
+   */
+  const isHeld = ({ path }: FieldSyncRequest): boolean => session.isOutdated() && path !== FIELD_SYNC_ME_PATH;
+
   /** The status, the body and the server's own verdict for a refusal; null without an answer. */
   async function call(
     token: string,
     binding: Binding,
     organizationId: string | null,
-    { path, method = 'GET', body, onlyOpen = false }: FieldSyncRequest,
+    asked: FieldSyncRequest,
   ) {
+    const { path, method = 'GET', body, onlyOpen = false } = asked;
     // The session may have ended, or the app been left, since the token was handed out.
-    if (!session.isLive(binding) || (onlyOpen && session.visit() === null)) return null;
+    if (!session.isLive(binding) || (onlyOpen && session.visit() === null) || isHeld(asked)) return null;
+    const refusal = session.refusal();
     const stopped = new AbortController();
     const stop = () => stopped.abort();
     const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
@@ -98,7 +106,7 @@ export function createFieldSyncClient({
       onAnswer?.(response.headers.get('date'), askedAt, Date.now());
       const json = parsed(await response.text());
       const verdict = response.ok ? undefined : verdictSchema.safeParse(json).data;
-      return { status: response.status, ok: response.ok, json, verdict };
+      return { status: response.status, ok: response.ok, json, verdict, refusal };
     } catch {
       // No signal, no answer in time, or the session ended.
       if (session.isLive(binding)) onOffline?.();
@@ -110,7 +118,8 @@ export function createFieldSyncClient({
   }
 
   /** The token for a request, a new one where the server refused `refused`. None without signal is no signal too. */
-  async function tokenOf(binding: Binding, refused?: string) {
+  async function tokenOf(binding: Binding, asked: FieldSyncRequest, refused?: string) {
+    if (isHeld(asked)) return { kind: 'failed' } as const;
     const access = await session.accessToken(binding, refused);
     if (access.kind === 'offline') onOffline?.();
     return access;
@@ -123,20 +132,21 @@ export function createFieldSyncClient({
     asked: FieldSyncRequest,
     schema: z.ZodType<T>,
   ): Promise<Answer<T>> {
-    // The server would refuse anything else too. Its yes to this read ends the block.
-    if (session.isOutdated() && asked.path !== FIELD_SYNC_ME_PATH) return { kind: 'failed' };
-    let access = await tokenOf(binding);
+    let access = await tokenOf(binding, asked);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
-      access = await tokenOf(binding, access.token);
+      access = await tokenOf(binding, asked, access.token);
       if (access.kind !== 'token') return access;
       answer = await call(access.token, binding, organizationId, asked);
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
     }
     if (!session.isLive(binding)) return { kind: 'ended' };
-    if (!answer) return { kind: 'offline' };
+    if (!answer) return { kind: isHeld(asked) ? 'failed' : 'offline' };
     if (answer.ok) {
+      // A yes to this read ends the block, but not one that left before the server's newest refusal.
+      if (asked.path === FIELD_SYNC_ME_PATH && session.isOutdated() && session.refusal() !== answer.refusal)
+        return { kind: 'failed' };
       const value = schema.safeParse(answer.json);
       return value.success ? { kind: 'ok', value: value.data } : { kind: 'failed' };
     }
@@ -201,6 +211,19 @@ export function createFieldSyncClient({
     return started.done;
   }
 
+  /**
+   * For the return of the network. A check that runs may hang on the old connection and says nothing about
+   * the new one, so without its answer another follows it.
+   */
+  async function networkReturned(): Promise<void> {
+    if (running) {
+      await running.done;
+      const now = session.state();
+      if (now.status === 'signedIn' && now.check === 'confirmed') return;
+    }
+    await checkAccess();
+  }
+
   let choices = 0;
 
   /**
@@ -232,5 +255,5 @@ export function createFieldSyncClient({
     return chosen ? 'chosen' : 'failed';
   }
 
-  return { request, checkAccess, chooseOrganization };
+  return { request, checkAccess, networkReturned, chooseOrganization };
 }

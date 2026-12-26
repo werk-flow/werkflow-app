@@ -141,7 +141,7 @@ export function useSessionLifecycle(): void {
     const network = addNetworkStateListener(
       onNetworkReturn(() => {
         void outbox.send();
-        void checkAccess();
+        void client.networkReturned();
       }),
     );
     return () => {

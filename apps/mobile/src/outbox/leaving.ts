@@ -204,10 +204,12 @@ export function createLeaving({
         continue;
       }
       void sendNow();
-      const choice = await ask({ counts, stopped, outdated: session.isOutdated(), tried });
+      const outdated = session.isOutdated();
+      const choice = await ask({ counts, stopped, outdated, tried });
       if (choice === 'stay' || !isWanted()) return false;
       if (choice === 'leave') {
-        if (mustAskFirst()) continue;
+        // They agreed to when the rest goes out, which the server can change behind the question.
+        if (mustAskFirst() || session.isOutdated() !== outdated) continue;
         return leave();
       }
       await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);

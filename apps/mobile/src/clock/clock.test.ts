@@ -809,3 +809,84 @@ test('an app that is too old takes no tap, but still saves the one its store ref
   expect(await phone.operationsOf()).toHaveLength(1);
   expect(phone.server.sent).toEqual([]);
 });
+
+describe('the way to the browser while the app is too old', () => {
+  /** Anna's app, blocked after `before` has left something on it. */
+  async function blocked(before: (phone: Phone) => Promise<unknown> = async () => undefined): Promise<Phone> {
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    await before(phone);
+    phone.server.me = tooOld;
+    await phone.client.checkAccess();
+    await quiet();
+    expect(phone.session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+    return phone;
+  }
+  const untaken = async (phone: Phone): Promise<void> => {
+    phone.phone.database.phone.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events')) throw new Error('disk I/O error');
+    };
+    expect(await phone.clock.act(BREAK)).toBe(false);
+  };
+  const changes = async (phone: Phone): Promise<void> => {
+    expect(await phone.client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+    await quiet();
+  };
+
+  test('is open where nothing of this person waits, also beside another person’s time', async () => {
+    expect((await blocked()).clock.state().nothingWaits).toBe(true);
+    const shared = await signedIn();
+    shared.server.reply = () => 'cut';
+    expect(await shared.clock.act(BREAK)).toBe(true);
+    shared.session.signOutHere();
+    await shared.signIn('ben');
+    shared.server.me = tooOld;
+    await shared.client.checkAccess();
+    await quiet();
+    expect(shared.clock.state().nothingWaits).toBe(true);
+  });
+
+  test('is closed beside their unsent time and an unsaved tap, also of their other organization', async () => {
+    const left: [string, (phone: Phone) => Promise<unknown>][] = [
+      ['unsent', (phone) => phone.clock.act(BREAK)],
+      ['unsaved', untaken],
+      ['unsent elsewhere', (phone) => phone.clock.act(BREAK).then(() => changes(phone))],
+      ['unsaved elsewhere', (phone) => untaken(phone).then(() => changes(phone))],
+    ];
+    for (const [what, before] of left)
+      expect([what, (await blocked(before)).clock.state().nothingWaits]).toEqual([what, false]);
+  });
+
+  test('is closed for the same person after a new sign-in, whose organization the server no longer names', async () => {
+    const phone = await blocked((before) => before.clock.act(BREAK));
+    phone.session.signOutHere();
+    await phone.signIn('anna');
+    await quiet();
+    expect(phone.session.binding()?.organizationId).toBeNull();
+    expect(phone.clock.state().nothingWaits).toBe(false);
+  });
+
+  test('is closed until the phone’s store has answered, and while it takes a tap', async () => {
+    const kept = await signedIn();
+    const after = app(kept.phone);
+    after.phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('SELECT')) throw new Error('database is locked');
+    };
+    after.server.me = tooOld;
+    await after.session.restore();
+    await after.client.checkAccess();
+    await quiet();
+    expect(after.clock.state().nothingWaits).toBe(false);
+    after.phone.database.phone.meddle = () => undefined;
+    await after.clock.retry();
+    await quiet();
+    expect(after.clock.state().nothingWaits).toBe(true);
+
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    const saving = phone.clock.act(BREAK);
+    expect(phone.clock.state().nothingWaits).toBe(false);
+    await saving;
+    expect(phone.clock.state().nothingWaits).toBe(false);
+  });
+});

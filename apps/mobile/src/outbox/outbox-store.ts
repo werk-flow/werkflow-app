@@ -184,6 +184,15 @@ export function createOutboxStore(device: DeviceStore) {
           ),
         ),
       ),
+    /** Whether events of `owner`'s person wait for another of their organizations. */
+    waitsElsewhere: ({ userId, organizationId }: Owner): Promise<boolean> =>
+      device.use(
+        async (database) =>
+          (await database.first(
+            'SELECT 1 FROM time_events WHERE user_id = ? AND organization_id <> ? LIMIT 1',
+            [userId, organizationId],
+          )) !== null,
+      ),
     /** Whether anybody's events wait on this phone. */
     holdsAny: (): Promise<boolean> =>
       device.use(async (database) => (await database.first('SELECT 1 FROM time_events LIMIT 1')) !== null),

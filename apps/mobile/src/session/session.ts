@@ -51,11 +51,12 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   let generation = 0;
   let foreground = true;
   /**
-   * Whether the server refused this version of the app. That is no fact about the person, so it outlives
-   * a sign-out, and only an answer that accepts the app ends it. The phone does not store it: without
-   * signal nobody can update, and a new version must not start blocked (decision 0013).
+   * The server's newest refusal of this version of the app; null while it answers the app. That is no
+   * fact about the person, so it outlives a sign-out, and only an answer that accepts the app ends it. The
+   * phone does not store it: without signal nobody can update, and a new version must not start blocked
+   * (decision 0013).
    */
-  let outdated = false;
+  let refusal: symbol | null = null;
   /** How often the app was opened or came back. */
   let visits = 1;
   const listeners = new Set<() => void>();
@@ -192,15 +193,15 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   function checked(binding: Binding, answer: NoAnswer | 'outdated' | FieldSyncMe): void {
     const current = liveFor(binding);
     if (!current) return;
-    if (typeof answer !== 'string') outdated = false;
-    else if (answer === 'outdated') outdated = true;
+    if (typeof answer !== 'string') refusal = null;
+    else if (answer === 'outdated') refusal = Symbol('update_required');
     if (typeof answer !== 'string' && JSON.stringify(answer) !== JSON.stringify(current.me)) {
       current.binding = { ...current.binding, organizationId: answer.organizationId };
       current.me = answer;
       keep(current);
     }
     const check = typeof answer === 'string' ? answer : 'confirmed';
-    setState({ status: 'signedIn', check: outdated ? 'outdated' : check });
+    setState({ status: 'signedIn', check: refusal ? 'outdated' : check });
   }
 
   /**
@@ -214,7 +215,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     current.binding = { ...current.binding, organizationId: answer.organizationId, generation };
     current.me = answer;
     keep(current);
-    outdated = false;
+    refusal = null;
     setState({ status: 'signedIn', check: 'confirmed' });
   }
 
@@ -249,7 +250,9 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     binding: (): Binding | null => live?.binding ?? null,
     isLive: (binding: Binding): boolean => liveFor(binding) !== null,
     /** While this holds, the app takes no new work and sends nothing. What the phone holds stays. */
-    isOutdated: (): boolean => outdated,
+    isOutdated: (): boolean => refusal !== null,
+    /** Which refusal that is, so a request can tell whether another one came after it left. */
+    refusal: (): symbol | null => refusal,
     setForeground(value: boolean): void {
       const returned = value && !foreground;
       foreground = value;

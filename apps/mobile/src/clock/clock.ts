@@ -25,6 +25,11 @@ export type ClockState = {
   /** A tap the phone's store did not take. It keeps its time until it is saved. */
   readonly unsaved: ClockTap | null;
   /**
+   * It is certain that no time of this person waits on the phone, for whichever organization, and that no
+   * tap of theirs is unsaved. Only then may they record in the browser: the server would refuse what waits.
+   */
+  readonly nothingWaits: boolean;
+  /**
    * Whether this phone's own clock is wrong. With signal the server refuses each of its taps, so none is
    * offered until an answer finds the clock right. Without signal the phone cannot learn that it was set
    * right, so taps go on.
@@ -91,6 +96,7 @@ export function createClock({
     ready: false,
     failed: false,
     unsaved: null,
+    nothingWaits: false,
     wrongClock: null,
   };
   let memory = NOTHING_SHOWN;
@@ -159,7 +165,7 @@ export function createClock({
   /** Shows what the phone knows now, and asks the server once more where the shown clock waits for it. */
   function update(): void {
     adopt();
-    const { view, answeredAt, failed: storeFailed, kept, recordedAt } = unsent.state();
+    const { view, answeredAt, elsewhere, failed: storeFailed, kept, recordedAt } = unsent.state();
     const { server, answer, failedFrom, patient } = facts;
     const known = confirmed()?.state ?? null;
     const tap = (holder && unsaved.get(holder.owner)) ?? null;
@@ -199,6 +205,13 @@ export function createClock({
         wrongClock() !== 'refused',
       failed,
       unsaved: tap,
+      nothingWaits:
+        answeredAt !== null &&
+        !storeFailed &&
+        !view &&
+        !elsewhere &&
+        !acting &&
+        ![...unsaved.values()].some(({ owner }) => owner.userId === session.binding()?.userId),
       wrongClock: wrongClock(),
     };
     if (
@@ -207,6 +220,7 @@ export function createClock({
       next.ready !== state.ready ||
       next.failed !== state.failed ||
       next.unsaved !== state.unsaved ||
+      next.nothingWaits !== state.nothingWaits ||
       next.wrongClock !== state.wrongClock
     ) {
       state = next;

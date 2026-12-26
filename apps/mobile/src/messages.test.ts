@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test';
 import type { LeavingQuestion } from '@/outbox/leaving';
-import { leavingWords, STORE_UNREADABLE, TIME_KEPT, unsavedWords, unsentTimeNotice } from './messages';
+import { TAP_NOT_SAVED } from './clock-messages';
+import {
+  leavingWords,
+  STORE_UNREADABLE,
+  tapNotSaved,
+  TIME_KEPT,
+  unsavedWords,
+  unsentTimeNotice,
+} from './messages';
 
 test('the question about unsent time offers „Jetzt senden“ only where a send can help, and says when the rest goes out', () => {
   const words = (here: number, elsewhere: number, stopped = false, tried = false) =>
@@ -68,17 +76,31 @@ test('a tap the phone did not store is lost with its person, and the question sa
 test('an app that is too old offers neither „Jetzt senden“ nor the clock before a sign-out, and says what sends the rest', () => {
   const words = (here: number, elsewhere: number, stopped: boolean) =>
     leavingWords('signOut', { counts: { here, elsewhere }, stopped, outdated: true, tried: false });
-  for (const { propose, message } of [words(1, 0, false), words(0, 1, false)]) {
-    expect(propose).toBeNull();
-    expect(message).toBe(
-      'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben. Sie werden erst gesendet, wenn du dich hier wieder anmeldest. Aktualisiere vorher die App.',
-    );
-  }
-  expect(words(2, 0, true)).toEqual({
-    title: 'Noch nicht übertragen',
-    message: 'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.',
-    propose: null,
-  });
+  const waiting =
+    'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben. Sie werden erst gesendet, wenn du dich hier wieder anmeldest.';
+  const alsoElsewhere =
+    'Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin, um sie zu senden.';
+  const stopped = 'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.';
+  const update = 'Aktualisiere vorher die App.';
+  for (const [asked, message] of [
+    [words(1, 0, false), `${waiting} ${update}`],
+    [words(1, 1, false), `${waiting} ${alsoElsewhere} ${update}`],
+    [
+      words(0, 1, false),
+      `Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden. ${update}`,
+    ],
+    [words(2, 0, true), stopped],
+    [words(2, 1, true), `${stopped} ${alsoElsewhere} ${update}`],
+  ] as const)
+    expect(asked).toEqual({ title: 'Noch nicht übertragen', message, propose: null });
+});
+
+test('an app that is too old says how to save a tap while the phone’s clock is wrong', () => {
+  expect(tapNotSaved(null)).toBe(TAP_NOT_SAVED);
+  expect(tapNotSaved('unproven')).toBe(TAP_NOT_SAVED);
+  expect(tapNotSaved('refused')).toBe(
+    `${TAP_NOT_SAVED} Um sie zu speichern, stelle zuerst die Uhr deines Geräts auf automatisch.`,
+  );
 });
 
 test('the sign-in promises that unsent time is sent only while the server answers this version of the app', () => {

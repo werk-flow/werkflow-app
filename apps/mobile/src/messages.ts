@@ -1,5 +1,6 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
-import { TIME_STOPPED } from '@/clock-messages';
+import { TAP_NOT_SAVED, TIME_STOPPED } from '@/clock-messages';
+import type { ClockState } from '@/clock/clock';
 import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
 import type { EndReason, SignInFailure } from '@/session/session';
@@ -105,14 +106,13 @@ const LOST_WHEN: Record<LeavingWay, string> = {
   handOver: 'wenn du das Gerät jetzt übergibst',
   changeOrganization: 'wenn du jetzt die Organisation wechselst',
 };
+const SET_CLOCK_FIRST = 'Um sie zu speichern, stelle zuerst die Uhr deines Geräts auf automatisch.';
 /** New words: the phone's store did not take the last tap, so it is lost once its person leaves. */
 export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): LeavingWords {
   const lost = `Eine Zeit ist noch nicht auf diesem Gerät gespeichert. Sie geht verloren, ${LOST_WHEN[way]}.`;
   return {
     title: 'Noch nicht gespeichert',
-    message: canSave
-      ? lost
-      : `${lost} Um sie zu speichern, stelle zuerst die Uhr deines Geräts auf automatisch.`,
+    message: canSave ? lost : `${lost} ${SET_CLOCK_FIRST}`,
     propose: canSave ? 'Erneut versuchen' : null,
   };
 }
@@ -135,17 +135,11 @@ export function leavingWords(
     };
   const title = 'Noch nicht übertragen';
   const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${SENT_LATER[way]}.`;
-  if (outdated)
-    return {
-      title,
-      message: stopped ? TIME_STOPPED : `${waiting} Aktualisiere vorher die App.`,
-      propose: null,
-    };
+  const update = outdated ? ' Aktualisiere vorher die App.' : '';
   if (counts.here === 0)
     return {
       title,
-      message:
-        'Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
+      message: `Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.${update}`,
       propose: null,
     };
   // Those stay behind also when everything of this organization goes out.
@@ -153,6 +147,14 @@ export function leavingWords(
     counts.elsewhere > 0
       ? ' Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin, um sie zu senden.'
       : '';
+  if (outdated)
+    return {
+      title,
+      // The update alone sends nothing of what is stopped.
+      message:
+        stopped && !elsewhere ? TIME_STOPPED : `${stopped ? TIME_STOPPED : waiting}${elsewhere}${update}`,
+      propose: null,
+    };
   if (stopped)
     return {
       title,
@@ -180,6 +182,9 @@ export const TIME_KEPT =
   'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.';
 /** Before the next sign-in, which sends nothing from an app that is too old. */
 export const unsentTimeNotice = (outdated: boolean): string => (outdated ? TIME_KEPT : UNSENT_TIME_WAITS);
+/** Beside a tap that waits to be saved. `WRONG_CLOCK` would promise that the clock then takes taps again. */
+export const tapNotSaved = (wrongClock: ClockState['wrongClock']): string =>
+  wrongClock === 'refused' ? `${TAP_NOT_SAVED} ${SET_CLOCK_FIRST}` : TAP_NOT_SAVED;
 export const RECORD_ON_WEB = 'Bis dahin kannst du deine Zeiten im Browser erfassen.';
 
 /** New words: what „Löschen und neu anfangen“ also costs. */

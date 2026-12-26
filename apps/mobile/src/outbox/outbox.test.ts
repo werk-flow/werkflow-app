@@ -517,4 +517,24 @@ describe('an app that is too old', () => {
     expect(await unsent.remove(events)).toBe(true);
     expect(await operationsOf()).toEqual([]);
   });
+
+  test('keeps the event whose repeated send the block overtakes', async () => {
+    const { session, server, answers, client, outbox, operationsOf, ids } = await twoWaiting();
+    const renewal = Promise.withResolvers<RefreshResult>();
+    answers.refresh = () => renewal.promise;
+    server.reply = (_, count) =>
+      count === 1
+        ? Response.json({ outcome: 'retry', code: 'unauthenticated' }, { status: 401 })
+        : accepted(3 + count);
+    server.me = tooOld;
+    const sending = outbox.send();
+    await quiet();
+    await client.checkAccess();
+    renewal.resolve({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') });
+    await sending;
+    await quiet();
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+    expect(server.sent.map(({ operationId }) => operationId)).toEqual(ids.slice(0, 1));
+    expect(await operationsOf()).toEqual(ids);
+  });
 });

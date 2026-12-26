@@ -721,4 +721,77 @@ describe('the version of the app', () => {
     await next.client.checkAccess();
     expect(next.session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
   });
+
+  test('a request the block overtakes is not repeated with the renewed token', async () => {
+    const renewal = Promise.withResolvers<RefreshResult>();
+    let outdated = false;
+    const { session, client, sent } = await annaWith(
+      (request) => {
+        if (request.url.endsWith(FIELD_SYNC_ME_PATH)) return outdated ? tooOld() : me(request);
+        return request.token === 'Bearer access-anna'
+          ? verdict(401, 'unauthenticated')
+          : Response.json({ results: [] });
+      },
+      { refresh: () => renewal.promise },
+    );
+    await client.checkAccess();
+    const posted = client.request(bindingOf(session), operation, results);
+    await settled();
+    outdated = true;
+    await client.checkAccess();
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+    renewal.resolve({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') });
+    expect(await posted).toEqual({ kind: 'failed' });
+    expect(sent.filter(({ url }) => url.endsWith(FIELD_SYNC_OPERATIONS_PATH))).toHaveLength(1);
+  });
+
+  test('a yes the server gave before its newer refusal opens nothing, and the next one does', async () => {
+    for (const asks of ['check', 'choice'] as const) {
+      const late = Promise.withResolvers<Response>();
+      let hangs = false;
+      const { session, client } = await annaWith((request) => {
+        if (request.url.endsWith(FIELD_SYNC_OPERATIONS_PATH)) return tooOld();
+        return hangs ? late.promise : me(request);
+      });
+      await client.checkAccess();
+      const binding = bindingOf(session);
+      hangs = true;
+      const asked = asks === 'check' ? client.checkAccess() : client.chooseOrganization(OTHER_ORGANIZATION);
+      await settled();
+      await client.request(binding, operation, results);
+      late.resolve(Response.json(meOf(ANNA, asks === 'check' ? ORGANIZATION : OTHER_ORGANIZATION)));
+      await asked;
+      expect([asks, session.state()]).toEqual([asks, { status: 'signedIn', check: 'outdated' }]);
+      expect(session.binding()).toEqual(binding);
+      hangs = false;
+      await client.checkAccess();
+      expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+    }
+  });
+
+  test('the return of the network asks again after a check that still hangs on the old connection', async () => {
+    let answer: (sent: Sent) => Response | Promise<Response> = tooOld;
+    const { session, client, sent } = await annaWith((request) => answer(request));
+    await client.checkAccess();
+    const old = Promise.withResolvers<Response>();
+    answer = () => old.promise;
+    const before = sent.length;
+    const hanging = client.checkAccess();
+    await settled();
+    // Two returns ask once more, not twice.
+    const returns = [client.networkReturned(), client.networkReturned()];
+    answer = me;
+    old.reject(new TypeError('Network request failed'));
+    await Promise.all([hanging, ...returns]);
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+    expect(sent.length - before).toBe(2);
+  });
+
+  test('the return of the network asks once where no check runs, or where the running one gets its answer', async () => {
+    const { client, sent } = await annaWith(me);
+    await client.networkReturned();
+    expect(sent).toHaveLength(1);
+    await Promise.all([client.checkAccess(), client.networkReturned()]);
+    expect(sent).toHaveLength(2);
+  });
 });
