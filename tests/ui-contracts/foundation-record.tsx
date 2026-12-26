@@ -221,9 +221,9 @@ function RecordFacts({
   );
 }
 
-/** Editable facts as a card, as the app's records show them: a duration, and a select long enough for its search. */
+/** Editable facts as a card, as the app's records show them: a date, a duration, and a select long enough for its search. */
 function CardFacts({ bringsEditor }: { bringsEditor: boolean }) {
-  const field = (label: string, type: 'duration' | 'select', currentValue: string) => ({
+  const field = (label: string, type: 'date' | 'duration' | 'select', currentValue: string) => ({
     label,
     value: currentValue,
     editableConfig: {
@@ -240,7 +240,11 @@ function CardFacts({ bringsEditor }: { bringsEditor: boolean }) {
     <MetadataSection
       isEditable
       {...(bringsEditor ? { editor: MetadataFieldEditor } : {})}
-      fields={[field('Dauer', 'duration', '2'), field('Kolonne', 'select', 'Kolonne 3')]}
+      fields={[
+        field('Eintritt', 'date', '2026-12-10'),
+        field('Dauer', 'duration', '2'),
+        field('Kolonne', 'select', 'Kolonne 3'),
+      ]}
     />
   );
 }
@@ -319,12 +323,7 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
   };
   const edit = { id: 'edit', label: 'Bearbeiten', icon: SquarePen, href: '#notiz' };
   const finish = { id: 'finish', label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) };
-  const facts =
-    example === 'card-fields' || example === 'card-own-editor' ? (
-      <CardFacts bringsEditor={example === 'card-own-editor'} />
-    ) : (
-      <RecordFacts loading={loading} readOnly={noStep} allTypes={example === 'field-types'} />
-    );
+  const facts = <RecordFacts loading={loading} readOnly={noStep} allTypes={example === 'field-types'} />;
   const visits = <Visits loading={loading} />;
   const materials = (
     <Materials loading={loading} {...(noStep && { supplier: 'Heizungsfachhandel Berlin GmbH' })} />
@@ -377,8 +376,10 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
       {loading ? <Skeleton className="h-5 w-2/3" /> : 'Bitte vor dem Termin anrufen.'}
     </>
   );
+  const card = example === 'card-fields' || example === 'card-own-editor';
+  const details = card ? <CardFacts bringsEditor={example === 'card-own-editor'} /> : checks;
   const groups = {
-    main: [section('details', 'Details', checks, checks), section('termin', 'Termin', visits, visits)],
+    main: [section('details', 'Details', details, checks), section('termin', 'Termin', visits, visits)],
     facts: [
       section(
         'kunde',

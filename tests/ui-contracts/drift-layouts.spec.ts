@@ -564,18 +564,35 @@ for (const width of [375, 1280] as const)
     }
   });
 
-test('in a card, a late duration takes the focus only while the user has not moved it', async ({ page }) => {
-  for (const moved of [false, true]) {
-    await show(page, 1280, { page: 'record', example: 'card-fields' });
-    await holdFieldEditor(page);
-    const row = page.getByRole('group', { name: 'Dauer', exact: true });
-    await row.getByRole('button', { name: 'Dauer bearbeiten' }).press('Enter');
-    const cancel = row.getByRole('button', { name: 'Abbrechen' });
-    if (moved) await cancel.focus();
-    await answerFieldEditor(page, true);
-    await expect(row.getByRole('textbox')).toBeVisible();
-    await expect(moved ? cancel : row.getByRole('textbox')).toBeFocused();
-  }
+for (const [field, role] of [
+  ['Eintritt', 'group'],
+  ['Dauer', 'textbox'],
+  ['Kolonne', 'combobox'],
+] as const) {
+  test(`in a card, a late „${field}“ takes the focus only while the user has not moved it`, async ({
+    page,
+  }) => {
+    for (const moved of [false, true]) {
+      await show(page, 1280, { page: 'record', example: 'card-fields' });
+      await holdFieldEditor(page);
+      const row = page.getByRole('group', { name: field, exact: true });
+      await row.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+      const cancel = row.getByRole('button', { name: 'Abbrechen' });
+      if (moved) await cancel.focus();
+      await answerFieldEditor(page, true);
+      await expect(row.getByRole(role)).toBeVisible();
+      await expect(moved ? cancel : row.getByRole(role)).toBeFocused();
+    }
+  });
+}
+
+test('in a card, a failed download focuses its retry', async ({ page }) => {
+  await show(page, 1280, { page: 'record', example: 'card-fields' });
+  await holdFieldEditor(page);
+  const row = page.getByRole('group', { name: 'Eintritt', exact: true });
+  await row.getByRole('button', { name: 'Eintritt bearbeiten' }).press('Enter');
+  await answerFieldEditor(page, false);
+  await expect(row.getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
 });
 
 test('a page that brings the field editor shows its controls at once and downloads nothing', async ({
@@ -589,9 +606,13 @@ test('a page that brings the field editor shows its controls at once and downloa
   ] as const) {
     const row = page.getByRole('group', { name: field, exact: true });
     await row.getByRole('button', { name: `${field} bearbeiten` }).click();
-    await expect(row.getByRole(role), field).toBeVisible();
+    await expect(row.getByRole(role), field).toBeFocused();
   }
   expect(await fieldEditorLoads(page)).toBe(0);
+  // The open list has room beside the row's buttons.
+  await page.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Kolonne 1', exact: true }).click();
+  await expect(page.getByRole('combobox')).toContainText('Kolonne 1');
 });
 
 test('a long supplier wraps beside its quantity on a phone', async ({ page }) => {

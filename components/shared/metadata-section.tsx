@@ -263,12 +263,7 @@ function MetadataFieldEditorRow({
       <div
         className={supportsInlineActions ? 'flex flex-col gap-2 sm:flex-row sm:items-start' : 'grid gap-2'}
       >
-        <MetadataFieldControl
-          compact={compact}
-          config={config}
-          editorComponent={editorComponent}
-          {...editorProps}
-        />
+        <MetadataFieldControl config={config} editorComponent={editorComponent} {...editorProps} />
         <MetadataFieldActions
           compact={compact}
           supportsInlineActions={supportsInlineActions}
@@ -360,12 +355,10 @@ function MetadataValueRow({
  * still on its way holds its height, so the row and its buttons stand from the first frame.
  */
 function MetadataFieldControl({
-  compact,
   config,
   editorComponent,
   ...editor
 }: {
-  compact: boolean;
   config: MetadataFieldConfig;
   editorComponent: typeof MetadataFieldEditor | undefined;
 } & MetadataFieldEditorProps) {
@@ -378,7 +371,7 @@ function MetadataFieldControl({
     <div
       // A new element per stage, so the focus moves on to the control or the retry that arrived.
       key={stage}
-      ref={compact ? focusArrivedControl : undefined}
+      ref={focusArrivedControl}
       className="min-w-0 flex-1"
       data-field-editor=""
       aria-busy={stage === 'loading' || undefined}
