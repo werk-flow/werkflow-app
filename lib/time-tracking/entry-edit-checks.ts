@@ -1,32 +1,48 @@
 import 'server-only';
 import type { ActionFailure } from '@/lib/action-result';
 import { loggedRead, logReadFailure } from '@/lib/data/read-request-cache';
-import { formatBerlinLocalDate, isSameLocalDay } from '@werkflow/domain/berlin';
+import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
+import { readStampedDays, type StampedDay } from '@/lib/time-corrections/added-overlap-read';
+import { enteredTimeThatCounts } from '@/lib/time-corrections/entered-time';
 import type { z } from '@/lib/zod';
 import { getDayBounds } from './action-access';
 import type { updateEntryInputSchema } from './action-schemas';
-import { toTimeEntries, type TimeEntry, type TimeEntryRow, type TimeValidationActionFailure } from './types';
-import { validateDayEntrySequence, validateTimestampUpdate } from './validation';
-import type { TimeValidationFailure } from './validation-messages';
+import { entryBusinessDate } from './closed-period-dates';
+import { brokenDayRule, keptEntries } from './entry-block-rules';
+import {
+  toTimeEntries,
+  toTimeEntry,
+  type TimeEntry,
+  type TimeEntryRow,
+  type TimeValidationActionFailure,
+} from './types';
 
 // The checks updateEntry (entry-write-actions.ts) runs on an authorized edit
-// before it writes: the day rules on the recorded and the new day, and the
-// organization of a named job. The action authorizes the caller first.
+// before it writes: the day rules on the entry's day, and the organization of
+// a named job. The block save reads the days and checks a job here too. The
+// action authorizes the caller first.
 
-/** The user's complete entries on the timestamps' local days; null when a read fails or overflows. */
-export async function getUserEntriesOnDays(
+type Person = { organizationId: string; userId: string };
+
+/** An entry as a change found it or leaves it. */
+export type WrittenEntry = Pick<TimeEntry, 'timestamp' | 'entryType'>;
+
+/** The complete entries of the person on the Berlin days, and the midnight that closes each; null when a read fails or overflows. */
+async function readRecordedDays(
   admin: AdminClient,
-  userId: string,
-  orgId: string,
-  timestamps: readonly Date[],
+  { organizationId, userId }: Person,
+  days: readonly Date[],
 ): Promise<TimeEntryRow[] | null> {
-  const days = [
-    ...new Map(timestamps.map((timestamp) => [formatBerlinLocalDate(timestamp), timestamp])).values(),
-  ];
+  // A clock-out at midnight lies on the next day and closes the day before.
+  const datesRead = new Map(
+    days
+      .flatMap((day) => [day, new Date(getLocalDayEnd(day).getTime() + 1)])
+      .map((day) => [formatBerlinLocalDate(day), day]),
+  );
   const results = await Promise.all(
-    days.map((day) => {
+    [...datesRead.values()].map((day) => {
       const { start, end } = getDayBounds(day);
       return readCompleteRows(
         (from, to) =>
@@ -34,7 +50,7 @@ export async function getUserEntriesOnDays(
             .from('time_entries')
             .select('*')
             .eq('user_id', userId)
-            .eq('organization_id', orgId)
+            .eq('organization_id', organizationId)
             .gte('timestamp', start.toISOString())
             .lte('timestamp', end.toISOString())
             .order('timestamp', { ascending: false })
@@ -47,6 +63,35 @@ export async function getUserEntriesOnDays(
   const failed = results.find((result) => result.error)?.error;
   if (failed) logReadFailure('Error fetching user entries:', { code: failed.code });
   return failed ? null : results.flatMap((result) => result.data);
+}
+
+/** The time of a person on the days a direct change touches. */
+type TouchedDays = {
+  dates: ReadonlySet<string>;
+  recorded: TimeEntry[];
+  stampedDays: StampedDay[];
+  entered: ReturnType<typeof enteredTimeThatCounts>;
+};
+
+/** Reads the days the written entries count on, as they were and as they will be; null when a read fails or overflows. */
+export async function readTouchedDays(
+  admin: AdminClient,
+  person: Person,
+  written: readonly WrittenEntry[],
+): Promise<TouchedDays | null> {
+  const dates = new Set(written.map(entryBusinessDate));
+  const days = [...dates].map((date) => new Date(`${date}T12:00:00.000Z`));
+  const [rows, stampedDays] = await Promise.all([
+    readRecordedDays(admin, person, days),
+    readStampedDays(admin, { ...person, days }),
+  ]);
+  if (!rows) return null;
+  return {
+    dates,
+    recorded: toTimeEntries(rows),
+    stampedDays,
+    entered: enteredTimeThatCounts(person, stampedDays),
+  };
 }
 
 /** A caller-supplied job must belong to the entry's organization before it is written; null when it does. */
@@ -63,77 +108,26 @@ export async function refuseForeignJob(
   return job ? null : { success: false, error: 'job_not_found' };
 }
 
-type EntryEditFields = z.infer<typeof updateEntryInputSchema>['fields'];
-
-/** Whether an edit changes the entry's place in its day's sequence. */
-function changesEntrySequence(fields: EntryEditFields): boolean {
-  return fields.entryType !== undefined || Object.hasOwn(fields, 'jobId');
-}
-
-/**
- * The day rules an edit keeps against the entries of its recorded and its
- * new day: a free timestamp and a valid sequence on the target day. Answers
- * the refused rule, or null when the edit keeps them.
- */
-function validateEntryEdit(
-  dayRows: TimeEntryRow[],
-  entry: TimeEntryRow,
-  fields: EntryEditFields,
-  targetTimestamp: Date,
-): TimeValidationFailure | null {
-  const changesSequence = changesEntrySequence(fields);
-  if (fields.timestamp) {
-    const timeEntries = toTimeEntries(dayRows);
-
-    const validationResult = validateTimestampUpdate(timeEntries, entry.id, new Date(fields.timestamp));
-
-    if (!validationResult.valid) return validationResult.failure;
-  }
-
-  if (changesSequence) {
-    const timeEntries = toTimeEntries(dayRows);
-
-    const simulatedEntries = timeEntries.map((existingEntry) =>
-      existingEntry.id === entry.id
-        ? {
-            ...existingEntry,
-            entryType: fields.entryType ?? existingEntry.entryType,
-            jobId: fields.jobId !== undefined ? fields.jobId : existingEntry.jobId,
-            timestamp: fields.timestamp ?? existingEntry.timestamp,
-          }
-        : existingEntry,
-    );
-
-    const dayReference = new Date(targetTimestamp);
-    const isOnDay = (timeEntry: TimeEntry) => isSameLocalDay(new Date(timeEntry.timestamp), dayReference);
-    const sequenceResult = validateDayEntrySequence(
-      simulatedEntries.filter(isOnDay),
-      timeEntries.filter(isOnDay),
-    );
-
-    if (!sequenceResult.valid) return sequenceResult.failure;
-  }
-  return null;
-}
-
-/** The refusal of an edit to the authorized entry, or null when the edit may be written. */
+/** The day rule or the job an edit of one entry's type or job breaks, or null when it may be written. */
 export async function refuseEntryEdit(
   admin: AdminClient,
-  entry: TimeEntryRow,
-  fields: EntryEditFields,
-  targetTimestamp: Date,
+  row: TimeEntryRow,
+  fields: z.infer<typeof updateEntryInputSchema>['fields'],
 ): Promise<TimeValidationActionFailure | ActionFailure | null> {
-  // Validate timestamp update if provided
-  const dayRows =
-    fields.timestamp || changesEntrySequence(fields)
-      ? await getUserEntriesOnDays(admin, entry.user_id, entry.organization_id, [
-          new Date(entry.timestamp),
-          targetTimestamp,
-        ])
-      : [];
-  if (!dayRows) return { success: false, error: 'fetch_failed' };
-  const editRefusal = validateEntryEdit(dayRows, entry, fields, targetTimestamp);
-  if (editRefusal) return { success: false, ...editRefusal };
+  const person = { organizationId: row.organization_id, userId: row.user_id };
+  const entry = toTimeEntry(row);
+  const edit = { changes: [{ id: entry.id, ...fields }], removedIds: [] };
+  const days = await readTouchedDays(admin, person, [entry, ...keptEntries([entry], edit)]);
+  if (!days) return { success: false, error: 'fetch_failed' };
+  const { dates, recorded, entered } = days;
+  if (entered.isReplaced(entry.id)) return { success: false, error: 'stale_version' };
+  const stored = keptEntries(recorded, edit);
+  const rule = brokenDayRule(edit, dates, {
+    recorded: entered.counted(recorded),
+    kept: entered.counted(stored),
+    stored,
+  });
+  if (rule) return { success: false, ...rule };
 
-  return fields.jobId ? refuseForeignJob(admin, entry.organization_id, fields.jobId) : null;
+  return fields.jobId ? refuseForeignJob(admin, person.organizationId, fields.jobId) : null;
 }
