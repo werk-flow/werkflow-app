@@ -11,6 +11,7 @@ import { SicknessReportsSection } from '@/components/mitarbeiter/sickness-report
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { SicknessSection } from '@/components/zeiterfassung/sickness-section';
+import { VacationSection } from '@/components/zeiterfassung/vacation-section';
 import { usePlanningOptions } from '@/hooks/use-planning-options';
 import { indexBoardAbsences } from '@/lib/calendar/absence-marks';
 import type { CalendarBoardDay, CalendarBoardRow } from '@/lib/calendar/board';
@@ -55,6 +56,18 @@ export function SicknessSectionsContractFixture(): React.JSX.Element {
         <h1>Komponentenverträge</h1>
         <SicknessSection />
         <SicknessReportsSection recordId={ABSENT_RECORD_ID} />
+      </main>
+    </BannerProvider>
+  );
+}
+
+/** The person's own vacation section, with the control sizes of a field worker's phone. */
+export function OwnVacationContractFixture(): React.JSX.Element {
+  return (
+    <BannerProvider>
+      <main data-field-worker="">
+        <h1>Komponentenverträge</h1>
+        <VacationSection />
       </main>
     </BannerProvider>
   );

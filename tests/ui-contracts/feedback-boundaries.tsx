@@ -59,7 +59,7 @@ import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { materialContractItem, materialContractLocation } from './material-boundaries';
-import { OnCallDialogsHost } from './on-call-boundaries';
+import { OnCallDialogsHost, OnCallWeekHost } from './on-call-boundaries';
 import { readServiceEvidenceContract, serviceEvidenceOptions } from './service-evidence-boundaries';
 import { calendarWorkBlock, type RecordedWorkBlock } from './time-approval-boundaries';
 import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundaries';
@@ -80,6 +80,7 @@ const FEEDBACK_FIXTURES = [
   'own-qualifications-columns',
   'service-evidence-link',
   'on-call-dialogs',
+  'on-call-week',
   'equipment-actions',
   'time-account-list',
   'time-account-list-buero',
@@ -656,6 +657,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       );
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
+    case 'on-call-week':
+      return <OnCallWeekHost />;
     case 'on-call-dialogs':
       return <OnCallDialogsHost />;
     case 'equipment-actions':
