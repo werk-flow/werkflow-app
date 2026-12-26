@@ -185,7 +185,7 @@ select pg_temp.expect_second('a Wiedervorlage, then the office deletes', pg_temp
   'photo_case_in_use');
 select pg_temp.expect_second('the office deletes, then a Wiedervorlage', pg_temp.office_deletion('8'), pg_temp.follow_up('8'),
   'follow-up request source mismatch');
-select pg_temp.expect_second('a restored document, then the job', pg_temp.restoring('9'), pg_temp.job('9'), 'not_due');
+select pg_temp.expect_second('a restored document, then the job', pg_temp.restoring('9'), pg_temp.job('9'), 'photos_deleted');
 select pg_temp.expect_second('the job, then a restored document', pg_temp.job('0'), pg_temp.restoring('0'), 'restored');
 
 -- What each race left: the Anfrage, how many further requests, and whether the customer's photo is sent or still waits.
@@ -203,7 +203,7 @@ begin
     where photo_case.organization_id = '12850000-0000-4000-8000-000000000010'
   $read$) as answer(value text);
   if v_left is distinct from '1 offen 2 offen | 2 offen 2 | 3 umgewandelt 1 | 4 umgewandelt 1 | 5 geschlossen 1'
-    || ' | 7 geschlossen 1 offen | 9 geschlossen 1 offen | a 0 | c offen 1'
+    || ' | 7 geschlossen 1 offen | 9 geschlossen 1 | a 0 | c offen 1'
     || ' | e geschlossen 1 gesendet | f geschlossen 1 gesendet' then
     raise exception 'the job deleted what somebody just worked on, or left what is over: %', v_left;
   end if;

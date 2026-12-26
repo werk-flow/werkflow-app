@@ -268,7 +268,10 @@ begin
     if app_private.erase_photo_case(p_organization_id, p_case_id, v_case.request_id, null) is null then
       return 'case_deleted';
     end if;
-  elsif v_step = 'photos' then
+    -- What keeps the case came while the deletion waited for it; the photos nobody sent have their own period.
+    v_step := app_private.photo_case_retention_step(v_case);
+  end if;
+  if v_step = 'photos' then
     delete from public.photo_case_files file
     where file.organization_id = p_organization_id and file.case_id = p_case_id and file.document_id is null;
     perform app_private.note_photo_case_files(p_organization_id, p_case_id);
