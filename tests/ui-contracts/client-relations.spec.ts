@@ -76,6 +76,22 @@ test('the work of a customer filters by its state, and no filter asks for the cu
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
+test("the heading over a person's work is as high while it loads as with its count", async ({ page }) => {
+  await openContractFixture(page, 'employee-work', { stylesheet: true });
+  const headings = page
+    .getByRole('region', { name: 'Zugewiesene Aufträge' })
+    .locator('[data-pattern-region="heading"]');
+  await expect(headings).toHaveText([/Erstellen/, /1.*Erstellen/]);
+  // The step wraps at the first width only.
+  for (const width of [320, 340, 360, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [loading, ready] = await headings.evaluateAll((all) =>
+      all.map((heading) => [heading.clientWidth, heading.clientHeight]),
+    );
+    expect(loading, `${width} px`).toEqual(ready);
+  }
+});
+
 test('an accepted site archive stays archived after the route refresh', async ({ page }) => {
   const main = page.getByRole('main');
   const restore = main.getByRole('button', { name: 'Einsatzort wiederherstellen', exact: true });

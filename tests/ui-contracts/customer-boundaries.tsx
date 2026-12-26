@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import MitarbeiterDetailLoading from '@/app/(app)/mitarbeiter/[userId]/loading';
 import { KundenActions, KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, PressFeedback, useBanner } from '@/components/ui/banner';
@@ -11,12 +12,15 @@ import { CommunicationPreferencesSection } from '@/components/kunden/communicati
 import { EditClientDialog } from '@/components/kunden/edit-client-dialog';
 import { ContactLink } from '@/components/kunden/contact-link';
 import { useCommunicationContactGuard } from '@/components/kunden/use-communication-contact-guard';
+import { MitarbeiterDetailAssignedJobs } from '@/components/mitarbeiter/mitarbeiter-detail-assigned-jobs';
+import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { customerListViewSchema } from '@/lib/clients/list-page';
 import type { ClientContact } from '@/lib/clients/types';
 import type { CustomerRelationshipBundle } from '@/lib/customer-relationships/types';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
 import type { Client, Job, ProjectWithDetails } from '@/lib/jobs/types';
+import type { MemberDetail } from '@/lib/members/actions';
 import { parseListPage } from '@/lib/ui/list-pagination';
 import { useSearchParams } from './list-navigation-service-boundaries';
 
@@ -301,6 +305,43 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
             members={[]}
             visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
           />
+        </main>
+      </RealtimeProvider>
+    </BannerProvider>
+  );
+}
+
+const WORK_MEMBER: MemberDetail = {
+  userId: 'contract-member',
+  firstName: 'Jana',
+  lastName: 'Weber',
+  email: 'jana.weber@example.com',
+  role: 'employee',
+  joinedAt: '',
+};
+
+/** A person's work on its page, under the page's own loading view. */
+export function EmployeeWorkContractFixture(): React.JSX.Element {
+  return (
+    <BannerProvider>
+      <RealtimeProvider>
+        <main>
+          <h1>Komponentenverträge</h1>
+          <MitarbeiterDetailLoading />
+          <PageShell>
+            <PageBody>
+              <MitarbeiterDetailAssignedJobs
+                member={WORK_MEMBER}
+                jobs={LINKED_WORK.jobs.slice(0, 1)}
+                projects={[]}
+                clientMap={LINKED_WORK.clientMap}
+                jobAssignmentMap={{}}
+                members={[]}
+                isAdminOrManager
+                visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
+              />
+            </PageBody>
+          </PageShell>
         </main>
       </RealtimeProvider>
     </BannerProvider>

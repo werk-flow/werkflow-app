@@ -65,6 +65,8 @@ export default function MitarbeiterDetailLoading() {
           {/* Table: full width below the cards, right column where the content is wide enough */}
           <Section
             title="Zugewiesene Aufträge"
+            // One digit wide and unseen: the count decides whether the step wraps on a narrow phone.
+            count={'\u2007'}
             action={{ label: 'Erstellen', icon: Plus, loading: true }}
             state={{ kind: 'loading', skeleton: <WorkListSkeleton /> }}
           />
