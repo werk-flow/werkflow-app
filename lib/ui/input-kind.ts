@@ -26,19 +26,18 @@ export type InputKind = {
 /** What waits for the press that is down to end, or `null` without one. A finger's tap sends the same events. */
 let waiting: (() => void)[] | null = null;
 
+function endPress() {
+  const reports = waiting ?? [];
+  waiting = null;
+  for (const report of reports) report();
+}
+
 if (typeof document !== 'undefined') {
   document.addEventListener('mousedown', () => (waiting ??= []), true);
-  // A press that turns into a drag ends without a `mouseup`.
-  for (const end of ['mouseup', 'dragend'])
-    document.addEventListener(
-      end,
-      () => {
-        const reports = waiting ?? [];
-        waiting = null;
-        for (const report of reports) report();
-      },
-      true,
-    );
+  // A press that turns into a drag ends without a `mouseup`. A key ends one whose end the page never saw.
+  for (const end of ['mouseup', 'dragend', 'keydown']) document.addEventListener(end, endPress, true);
+  // Nor does a disabled field send a `mouseup`. The timer runs after the click of an ordinary press.
+  document.addEventListener('pointerup', () => setTimeout(endPress), true);
 }
 
 /**
@@ -79,10 +78,9 @@ export function inputKind(
         if (field?.controlError) field.setControlError(normalize(event.target.value).invalid ?? null);
       },
       onBlur: (event) => {
-        const input = event.target;
-        const { value } = normalize(input.value);
-        if (value !== input.value) replaceTypedValue(input, value);
-        if (field) reportAfterPress(() => field.setControlError(normalize(input.value).invalid ?? null));
+        const { value, invalid } = normalize(event.target.value);
+        if (value !== event.target.value) replaceTypedValue(event.target, value);
+        reportAfterPress(() => field?.setControlError(invalid ?? null));
         props.onBlur?.(event);
       },
     }),

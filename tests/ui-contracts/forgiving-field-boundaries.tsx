@@ -117,9 +117,14 @@ function BankForm() {
           sections: [
             {
               fields: (
-                <Field density="form" label="Konto" htmlFor="account">
-                  <Input kind={IBAN_KIND} value={iban} onChange={(event) => setIban(event.target.value)} />
-                </Field>
+                <>
+                  <Field density="form" label="Bank">
+                    <Textarea disabled value="Wird aus der IBAN gelesen" />
+                  </Field>
+                  <Field density="form" label="Konto" htmlFor="account">
+                    <Input kind={IBAN_KIND} value={iban} onChange={(event) => setIban(event.target.value)} />
+                  </Field>
+                </>
               ),
             },
           ],
