@@ -5,11 +5,10 @@ import { useSearchParams } from 'next/navigation';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
 import { ListFigures } from '@/components/shared/list-figures';
-import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
-import { Field } from '@/components/ui/field';
-import { RadioGroup } from '@/components/ui/radio-group';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
@@ -24,14 +23,23 @@ import { OPEN_ITEMS_HEAD } from './invoice-area';
 
 // The frame of „Offene Posten“, which the list and its skeleton share.
 
-const SIDES = [
-  { value: 'customer', label: 'Kunden' },
-  { value: 'supplier', label: 'Lieferanten' },
-] as const satisfies readonly { value: OpenItemSide; label: string }[];
-const DEADLINES = [
-  { value: 'all', label: 'Alle' },
-  { value: 'overdue', label: 'Überfällig' },
-] as const;
+/** Both filter buttons as the address sets them. What they open lives with the list, so the skeleton stays without it. */
+export function openItemFilterButtons({ side, overdueOnly }: OpenItemListQuery) {
+  return {
+    side: {
+      label: 'Offen bei',
+      icon: UsersRound,
+      value: side === 'supplier' ? 'Lieferanten' : 'Kunden',
+      active: side === 'supplier',
+    },
+    deadline: {
+      label: 'Frist',
+      icon: CalendarClock,
+      value: overdueOnly ? 'Überfällig' : 'Alle',
+      active: overdueOnly,
+    },
+  };
+}
 
 const twoLines = (first: string, second: string) => (
   <div className="grid gap-1 py-0.5">
@@ -40,7 +48,7 @@ const twoLines = (first: string, second: string) => (
   </div>
 );
 
-export function openItemColumns(side: OpenItemSide): readonly SkeletonColumn[] {
+function openItemColumns(side: OpenItemSide): readonly SkeletonColumn[] {
   return [
     {
       id: 'party',
@@ -50,10 +58,10 @@ export function openItemColumns(side: OpenItemSide): readonly SkeletonColumn[] {
     {
       id: 'number',
       header: 'Rechnungsnummer',
-      className: 'w-40 lg:w-46',
+      className: 'w-40 lg:w-48',
       skeleton: <Skeleton className="h-4 w-24" />,
     },
-    { id: 'deadline', header: 'Frist', className: 'w-50 lg:w-56', skeleton: twoLines('w-20', 'w-28') },
+    { id: 'deadline', header: 'Frist', className: 'w-52', skeleton: twoLines('w-20', 'w-28') },
     { id: 'open', header: 'Offen', className: 'w-32 lg:w-40', numeric: true },
   ];
 }
@@ -71,41 +79,7 @@ export function OpenItemTable({ side, children }: { side: OpenItemSide; children
 }
 
 /** The controls change part of the query. A delay waits for the rest of a typed word. */
-type Change = (changes: Partial<OpenItemListQuery>, delay?: number) => void;
-
-function filtersOf({ side, overdueOnly }: OpenItemListQuery, onChange: Change) {
-  const deadline = overdueOnly ? 'overdue' : 'all';
-  const [customers, suppliers] = SIDES;
-  const [all, overdue] = DEADLINES;
-  return [
-    {
-      label: 'Offen bei',
-      icon: UsersRound,
-      value: side === 'supplier' ? suppliers.label : customers.label,
-      fields: (id: string) => (
-        <Field label="Offen bei" htmlFor={id}>
-          <RadioGroup options={SIDES} value={side} onChange={(value) => onChange({ side: value })} />
-        </Field>
-      ),
-      ...(side === 'supplier' && { clear: () => onChange({ side: 'customer' }) }),
-    },
-    {
-      label: 'Frist',
-      icon: CalendarClock,
-      value: overdueOnly ? overdue.label : all.label,
-      fields: (id: string) => (
-        <Field label="Frist" htmlFor={id}>
-          <RadioGroup
-            options={DEADLINES}
-            value={deadline}
-            onChange={(value) => onChange({ overdueOnly: value === 'overdue' })}
-          />
-        </Field>
-      ),
-      ...(overdueOnly && { clear: () => onChange({ overdueOnly: false }) }),
-    },
-  ];
-}
+export type OpenItemsChange = (changes: Partial<OpenItemListQuery>, delay?: number) => void;
 
 /** The four sums, each the way to exactly its list; without figures the same cells while they load. */
 export function OpenItemFigureCells({
@@ -113,7 +87,7 @@ export function OpenItemFigureCells({
   onOpen,
 }: {
   figures?: OpenItemFigures;
-  onOpen?: Change;
+  onOpen?: OpenItemsChange;
 }): ReactElement {
   const cell = (label: string, side: OpenItemSide, overdueOnly: boolean) => {
     const figure = figures?.[side];
@@ -139,18 +113,17 @@ export function OpenItemFigureCells({
 
 type Content = ComponentProps<typeof ListContentFrame>;
 
-/** The figures, the search with both filters and the results. `query` is what the controls show. */
+/** The figures, the search with both filters and the results. */
 export function OpenItemsFrame({
   query,
   onChange,
   ...content
-}: Pick<Content, 'results' | 'resetKey' | 'pagination' | 'figures'> & {
+}: Omit<Content, 'search' | 'tabs'> & {
+  /** What the controls show. */
   query: OpenItemListQuery;
   /** Missing while the page loads. */
-  onChange?: Change;
+  onChange?: OpenItemsChange;
 }): ReactElement {
-  const filters = filtersOf(query, onChange ?? (() => undefined));
-  const loading = !onChange;
   return (
     <ListContentFrame
       search={{
@@ -161,9 +134,6 @@ export function OpenItemsFrame({
           ? { value: query.search, onChange: (search: string) => onChange({ search }, 250) }
           : { loading: true }),
       }}
-      phoneFilter={<ListFilterSheet filters={filters} loading={loading} />}
-      filters={<ListFilters filters={filters} loading={loading} />}
-      chips={<ListFilterChips filters={filters} />}
       {...content}
     />
   );
@@ -192,9 +162,25 @@ export function OpenItemRowsSkeleton({ side }: { side: OpenItemSide }): ReactEle
 /** Below the head while the page loads. The address says which side it opens, so nothing changes its place. */
 export function OpenItemsListSkeleton(): ReactElement {
   const query = parseOpenItemListQuery(Object.fromEntries(useSearchParams()));
+  const buttons = Object.values(openItemFilterButtons(query));
+  const filters = buttons.map((button) => ({ ...button, fields: () => null }));
+  const active = buttons.filter((button) => button.active);
   return (
     <OpenItemsFrame
       query={query}
+      phoneFilter={<ListFilterSheet loading filters={filters} />}
+      filters={<ListFilters loading filters={filters} />}
+      chips={
+        active.length > 0 && (
+          <div className="mt-3 mb-3 flex flex-wrap items-center gap-2">
+            {active.map(({ label, value }) => (
+              <ButtonSkeleton key={label} size="sm">
+                {label}: {value}
+              </ButtonSkeleton>
+            ))}
+          </div>
+        )
+      }
       figures={<OpenItemFigureCells />}
       results={{ kind: 'loading', skeleton: <OpenItemRowsSkeleton side={query.side} /> }}
     />

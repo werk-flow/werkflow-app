@@ -119,15 +119,8 @@ function Deadline({ row }: { row: Row }) {
 function OpenItemTableRow({ row }: { row: Row }) {
   const router = useRouter();
   const { href } = row;
-  return (
-    <TableRow
-      rowId={row.id}
-      {...(href && {
-        interactive: true,
-        onClick: () => router.push(href),
-        ...rowIntentPrefetch(() => router.prefetch(href)),
-      })}
-    >
+  const cells = (
+    <>
       <TableCell identity className="max-w-0">
         {href ? (
           // A real link inside the clickable row for keyboard users and middle-click.
@@ -168,6 +161,17 @@ function OpenItemTableRow({ row }: { row: Row }) {
         {row.amount}
         {row.whole && <Note>von {row.whole}</Note>}
       </TableCell>
+    </>
+  );
+  if (!href) return <TableRow rowId={row.id}>{cells}</TableRow>;
+  return (
+    <TableRow
+      rowId={row.id}
+      interactive
+      onClick={() => router.push(href)}
+      {...rowIntentPrefetch(() => router.prefetch(href))}
+    >
+      {cells}
     </TableRow>
   );
 }

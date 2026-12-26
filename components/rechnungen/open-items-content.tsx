@@ -2,10 +2,13 @@
 
 import { useState, type ReactElement } from 'react';
 
+import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPagePager } from '@/components/shared/list-page';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { RegionState } from '@/components/shared/section';
 import type { EmptyStateProps } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import {
@@ -15,11 +18,56 @@ import {
   type OpenItemPage,
 } from '@/lib/invoices/open-items';
 import { OpenItemRows } from './open-items-list';
-import { OpenItemFigureCells, OpenItemRowsSkeleton, OpenItemsFrame } from './open-items-parts';
+import {
+  OpenItemFigureCells,
+  openItemFilterButtons,
+  OpenItemRowsSkeleton,
+  OpenItemsFrame,
+  type OpenItemsChange,
+} from './open-items-parts';
 
-type Change = (changes: Partial<OpenItemListQuery>, delay?: number) => void;
+const SIDES = [
+  { value: 'customer', label: 'Kunden' },
+  { value: 'supplier', label: 'Lieferanten' },
+] as const;
+const DEADLINES = [
+  { value: 'all', label: 'Alle' },
+  { value: 'overdue', label: 'Überfällig' },
+] as const;
 
-function emptyStateOf(page: OpenItemPage, query: OpenItemListQuery, change: Change): EmptyStateProps {
+function openItemFilters(query: OpenItemListQuery, change: OpenItemsChange) {
+  const { side, deadline } = openItemFilterButtons(query);
+  return [
+    {
+      ...side,
+      fields: (id: string) => (
+        <Field label={side.label} htmlFor={id}>
+          <RadioGroup options={SIDES} value={query.side} onChange={(value) => change({ side: value })} />
+        </Field>
+      ),
+      ...(side.active && { clear: () => change({ side: 'customer' }) }),
+    },
+    {
+      ...deadline,
+      fields: (id: string) => (
+        <Field label={deadline.label} htmlFor={id}>
+          <RadioGroup
+            options={DEADLINES}
+            value={query.overdueOnly ? 'overdue' : 'all'}
+            onChange={(value) => change({ overdueOnly: value === 'overdue' })}
+          />
+        </Field>
+      ),
+      ...(deadline.active && { clear: () => change({ overdueOnly: false }) }),
+    },
+  ];
+}
+
+function emptyStateOf(
+  page: OpenItemPage,
+  query: OpenItemListQuery,
+  change: OpenItemsChange,
+): EmptyStateProps {
   const customer = page.side === 'customer';
   if (query.search)
     return {
@@ -58,7 +106,11 @@ function emptyStateOf(page: OpenItemPage, query: OpenItemListQuery, change: Chan
   };
 }
 
-function resultsOf(page: OpenItemPage | null, query: OpenItemListQuery, change: Change): RegionState {
+function resultsOf(
+  page: OpenItemPage | null,
+  query: OpenItemListQuery,
+  change: OpenItemsChange,
+): RegionState {
   if (!page) return { kind: 'failed', message: 'Offene Posten konnten nicht geladen werden' };
   return page.items.length > 0
     ? { kind: 'ready', content: <OpenItemRows page={page} /> }
@@ -92,17 +144,21 @@ export function OpenItemsContent({
   // The controls keep the latest choice while its read is pending; the rows stay those of the read before.
   const [pending, setPending] = useState(query);
   const shown = navigation.busy ? pending : query;
-  const change: Change = (changes, delay = 0) => {
+  const change: OpenItemsChange = (changes, delay = 0) => {
     const next = { ...shown, page: 1, ...changes };
     setPending(next);
     navigation.navigate(openItemListParams(next), delay);
   };
   // One side's rows never stand under the other side's name.
   const otherSide = shown.side !== query.side;
+  const filters = openItemFilters(shown, change);
   return (
     <OpenItemsFrame
       query={shown}
       onChange={change}
+      phoneFilter={<ListFilterSheet filters={filters} />}
+      filters={<ListFilters filters={filters} />}
+      chips={<ListFilterChips filters={filters} />}
       // Without either read the list's own failure says it once; its retry reads both again.
       {...(figures && { figures: <OpenItemFigureCells figures={figures} onOpen={change} /> })}
       {...(!figures &&
