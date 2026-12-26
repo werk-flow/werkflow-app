@@ -3,11 +3,12 @@ import 'server-only';
 import type { Database } from '@werkflow/database-types';
 import { isFieldWorkDocument } from '@/lib/documents/field-access';
 import type { ActionFailure } from '@/lib/action-result';
-import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AuthContext } from '@/lib/jobs/auth';
 import type { AdminClient } from '@/lib/supabase/admin';
 
 import { isHiddenCoworkerDraft, redactWorkArtifactActionForField } from './field-visibility';
+import { mayWriteTarget } from './target-access';
 import type {
   WorkArtifactActionRow,
   WorkArtifactActionType,
@@ -35,26 +36,50 @@ const FIELD_DISCLOSING_ARTIFACT_ACTIONS = new Set<WorkArtifactActionType>([
   'voided',
 ]);
 
-/** The artifact in the caller's organization and the job or project it belongs to. */
+/** An Arbeitsnachweis with what decides who may open it, all from one read. */
+type OpenedArtifact = {
+  artifact: WorkArtifactRow;
+  target: WorkArtifactTarget;
+  /** The caller may write the work it belongs to, by the rule of `authorizeWorkArtifactTarget`. */
+  mayWrite: boolean;
+  currentRevision: Pick<WorkArtifactRevisionRow, 'visibility' | 'created_by'> | null;
+};
+
+/** The artifact in the caller's organization, the job or project it belongs to and the caller's access to that. */
 export async function readArtifactForDetail(
   admin: AdminClient,
-  organizationId: string,
+  context: AuthContext,
   artifactId: string,
-): Promise<{ success: true; artifact: WorkArtifactRow; target: WorkArtifactTarget } | ActionFailure> {
-  const { data: artifact, error: artifactError } = await loggedRead(
+): Promise<({ success: true } & OpenedArtifact) | ActionFailure> {
+  const { orgId, userId } = context;
+  const { data, error } = await loggedRead(
     'getWorkArtifactDetail: work_artifacts read failed',
     admin
       .from('work_artifacts')
-      .select('*')
+      .select(
+        `*,
+        currentRevision:work_artifact_revisions!work_artifacts_current_revision_fkey(visibility, created_by),
+        job:jobs(assigned:job_assignments(id)),
+        project:projects(assigned:jobs(id, job_assignments!inner(id)))`,
+      )
       .eq('id', artifactId)
-      .eq('organization_id', organizationId)
+      .eq('organization_id', orgId)
+      .eq('job.organization_id', orgId)
+      .eq('job.assigned.organization_id', orgId)
+      .eq('job.assigned.user_id', userId)
+      .eq('project.organization_id', orgId)
+      .eq('project.assigned.organization_id', orgId)
+      .eq('project.assigned.job_assignments.user_id', userId)
+      .limit(1, { referencedTable: 'project.assigned' })
       .maybeSingle(),
   );
-  if (artifactError) return { success: false, error: 'work_artifact_load_failed' };
-  if (!artifact) return { success: false, error: 'work_artifact_not_found' };
+  if (error) return { success: false, error: 'work_artifact_load_failed' };
+  if (!data) return { success: false, error: 'work_artifact_not_found' };
+  const { currentRevision, job, project, ...artifact } = data;
   const target = artifactTargetOf(artifact);
   if (!target) return { success: false, error: 'work_artifact_not_found' };
-  return { success: true, artifact, target };
+  const mayWrite = mayWriteTarget(context, target.targetType === 'job' ? job : project);
+  return { success: true, artifact, target, mayWrite, currentRevision };
 }
 
 /** The job or project an artifact belongs to. */
@@ -66,27 +91,16 @@ export function artifactTargetOf(
   return null;
 }
 
-/** Refuses a field worker a coworker's internal draft; a failed read is never a refusal. */
-export async function refuseHiddenCoworkerDraft(
-  admin: AdminClient,
+/** Refuses a field worker a coworker's internal draft; a revision that was not read is never a refusal. */
+export function refuseHiddenCoworkerDraft(
   context: AuthContext,
-  artifact: WorkArtifactRow,
-): Promise<ActionFailure | null> {
+  { artifact, currentRevision }: OpenedArtifact,
+): ActionFailure | null {
   if (context.isManagerOrAbove || artifact.status !== 'draft' || !artifact.current_revision_id) return null;
-  const { data: currentRevision, error: currentRevisionError } = await admin
-    .from('work_artifact_revisions')
-    .select('visibility, created_by')
-    .eq('organization_id', context.orgId)
-    .eq('id', artifact.current_revision_id)
-    .maybeSingle();
-  if (currentRevisionError || !currentRevision) {
-    logReadErrors('getWorkArtifactDetail: read failed', currentRevisionError);
-    return { success: false, error: 'work_artifact_load_failed' };
-  }
-  if (isHiddenCoworkerDraft(context, artifact, currentRevision)) {
-    return { success: false, error: 'not_authorized' };
-  }
-  return null;
+  if (!currentRevision) return { success: false, error: 'work_artifact_load_failed' };
+  return isHiddenCoworkerDraft(context, artifact, currentRevision)
+    ? { success: false, error: 'not_authorized' }
+    : null;
 }
 
 function withoutRevisionJoin<Row extends RevisionJoin>(rows: Row[]): Omit<Row, 'work_artifact_revisions'>[] {

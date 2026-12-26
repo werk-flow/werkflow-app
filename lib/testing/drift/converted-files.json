@@ -6,22 +6,69 @@
     "components/loading-states/kunden-content-skeleton.tsx",
     "components/loading-states/kunden-page-skeleton.tsx"
   ],
+  "admin-meldungen": [
+    "app/(app)/meldungen/page.tsx",
+    "app/(app)/meldungen/loading.tsx",
+    "components/loading-states/meldungen-page-skeleton.tsx"
+  ],
+  "admin-rechnungen": [
+    "app/(app)/rechnungen/(page)/page.tsx",
+    "app/(app)/rechnungen/(page)/loading.tsx",
+    "components/rechnungen/invoices-content.tsx",
+    "components/rechnungen/invoices-page-skeleton.tsx"
+  ],
+  "buero-rechnungen": [
+    "app/(app)/rechnungen/(page)/page.tsx",
+    "app/(app)/rechnungen/(page)/loading.tsx",
+    "components/rechnungen/invoices-content.tsx",
+    "components/rechnungen/invoices-page-skeleton.tsx"
+  ],
+  "employee-meldungen": [
+    "app/(app)/meldungen/page.tsx",
+    "app/(app)/meldungen/loading.tsx",
+    "components/loading-states/meldungen-page-skeleton.tsx"
+  ],
+  "admin-qualifikationen": [
+    "app/(app)/qualifikationen/page.tsx",
+    "app/(app)/qualifikationen/loading.tsx",
+    "components/loading-states/qualifikationen-page-skeleton.tsx",
+    "components/mitarbeiter/own-qualification-overview.tsx",
+    "components/mitarbeiter/own-qualification-sections.tsx"
+  ],
+  "employee-qualifikationen": [
+    "app/(app)/qualifikationen/page.tsx",
+    "app/(app)/qualifikationen/loading.tsx",
+    "components/loading-states/qualifikationen-page-skeleton.tsx",
+    "components/mitarbeiter/own-qualification-overview.tsx",
+    "components/mitarbeiter/own-qualification-sections.tsx"
+  ],
   "dialog-auftrag-erstellen": [
     "components/auftraege/forms/create-auftrag-project-dialog.tsx",
     "components/auftraege/forms/create-job-form-content.tsx",
     "components/auftraege/forms/create-job-form-sections.tsx"
   ],
+  "buero-abrechnung-auftrag": [
+    "app/(app)/auftraege/abrechnung/[targetType]/[targetId]/page.tsx",
+    "app/(app)/auftraege/abrechnung/[targetType]/[targetId]/loading.tsx",
+    "components/auftraege/billing/billing-review-page.tsx",
+    "components/auftraege/billing/kept-billing-review.tsx",
+    "components/auftraege/billing/billing-review-content.tsx",
+    "components/auftraege/billing/billing-review-facts.tsx",
+    "components/auftraege/billing/billing-step-form.tsx",
+    "components/auftraege/billing/billing-source-row.tsx",
+    "components/auftraege/billing/festpreis-row.tsx",
+    "components/auftraege/billing/billing-step-history.tsx",
+    "components/auftraege/billing/billing-correction-dialog.tsx",
+    "components/loading-states/billing-review-skeleton.tsx"
+  ],
   "admin-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-auftrag": ["components/ki/ki-panel.tsx"],
   "admin-ki-fehler": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-freigabe": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "admin-ki-gedaechtnis": ["app/(app)/ki/gedaechtnis/page.tsx", "components/ki/ki-memory.tsx"],
   "admin-ki-start": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "buero-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "buero-ki-gedaechtnis": ["app/(app)/ki/gedaechtnis/page.tsx", "components/ki/ki-memory.tsx"],
   "buero-ki-start": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "employee-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "employee-ki-gedaechtnis": ["app/(app)/ki/gedaechtnis/page.tsx", "components/ki/ki-memory.tsx"],
   "employee-ki-start": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-start-laedt": [
     "app/(app)/ki/(page)/page.tsx",
@@ -39,5 +86,14 @@
     "components/loading-states/ki-page-skeleton.tsx"
   ],
   "employee-ki-start-leer": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"]
+  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
+  "support-meldung": [
+    "app/(support)/support/meldungen/[reportId]/page.tsx",
+    "app/(support)/support/meldungen/[reportId]/loading.tsx",
+    "components/loading-states/support-report-skeleton.tsx",
+    "components/support/report-context.tsx",
+    "components/support/support-original-section.tsx",
+    "components/support/support-report-detail.tsx",
+    "components/support/support-triage-form.tsx"
+  ]
 }

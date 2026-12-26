@@ -2,9 +2,10 @@ import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import type { NoAnswer } from '@/session/auth';
 import type { EndReason, SignInFailure } from '@/session/session';
 
-// The German sentences of the sign-in and the connection. They are the web's, word for word: the
-// sign-in's from app/(auth)/login/, the sign-out's from hooks/use-sign-out.ts, „Gerade kein Netz“ from
-// app/offline/page.tsx.
+// The German sentences of the sign-in, the connection and the person's organization. They are the web's,
+// word for word: the sign-in's from app/(auth)/login/, the sign-out's from hooks/use-sign-out.ts, „Gerade
+// kein Netz“ from app/offline/page.tsx, the failed choice from components/organization/organization-context.tsx. The
+// choice without signal has no counterpart there.
 
 export const EMAIL_INVALID = 'Bitte gib eine gültige E-Mail-Adresse ein.';
 export const PASSWORD_MISSING = 'Bitte gib dein Passwort ein.';
@@ -31,4 +32,10 @@ export const WIPE_FAILED =
 export const NO_ANSWER: Record<NoAnswer, string> = {
   offline: 'Gerade kein Netz',
   failed: SHARED_FAILURE_MESSAGES.load_failed,
+};
+
+/** Why the person is still in the organization they were in. */
+export const CHOICE_FAILURES: Record<NoAnswer, string> = {
+  offline: 'Gerade kein Netz. Wähle die Organisation erneut, sobald du wieder Empfang hast.',
+  failed: 'Die Organisation konnte nicht gewechselt werden. Bitte versuche es erneut.',
 };

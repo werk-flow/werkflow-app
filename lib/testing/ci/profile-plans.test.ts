@@ -23,7 +23,7 @@ import {
 } from '../selection/ci-plan';
 import { deviceReason } from '../selection/device-selection';
 import { E_INVOICE_STEP, eInvoiceReason } from '../selection/e-invoice-selection';
-import { fastTierPlan, isTextOnly } from '../selection/fast-tier';
+import { fastTierPlan, browserPlannedFiles } from '../selection/fast-tier';
 import type { GroupDurations } from '../selection/group-durations';
 import { getTestGroups, type TestGroup } from '../selection/test-groups';
 import { CI_DAG, CI_EVENTS, CI_JOBS, type CiEvent, DEVICE_STEPS, isDeviceJob } from './dag';
@@ -104,7 +104,7 @@ function dryRun(input: {
   const tailwindScans = (file: string): boolean => file.endsWith('.tsx');
   const browser = ciPlan({
     groups,
-    changedFiles: isTextOnly(changedFiles, tailwindScans) ? [] : changedFiles,
+    changedFiles: browserPlannedFiles(changedFiles, tailwindScans),
     fullRun: input.fullRun,
     runnerModules: runnerModules(GRAPH, []),
     rowChanges: [],
@@ -116,6 +116,8 @@ function dryRun(input: {
     groups,
     graph: GRAPH,
     changedFiles,
+    lintOnly: browser.tooling.lintOnly,
+    fullRun: input.fullRun,
     fullReason: browser.fullReason,
     everyGroupOf: browser.tooling.fast,
     rowChanges: [],
@@ -168,7 +170,7 @@ const RUNS: readonly DryRun[] = [
     name: 'queue batch of 4',
     event: 'integration',
     changedFiles: [...DOCS, ...CODE, ...TOOLING, ...PRODUCT, ...PHONE],
-    raises: ['queue-run-completed'],
+    raises: ['queue-run-requested', 'queue-run-completed'],
   }),
   dryRun({
     name: 'push that lands the batch',

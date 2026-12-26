@@ -14,7 +14,7 @@
 # join the evidence in the update folder the workstation named (lib/testing/boat/reference-updates.ts). A leading `types:generate` writes the
 # types of this tree's migrations from the fresh stack instead (lib/testing/boat/types-on-boat.ts),
 # without a server. It packs the evidence the run wrote into ~/results.tgz. Exit 90 means setup
-# failed before the run started.
+# failed before the run started, 91 that one of its steps ran out of time on this machine.
 set -uo pipefail
 
 repo="$1"
@@ -43,8 +43,8 @@ export WERKFLOW_BOAT_MACHINE=1
 phase() { printf '[boat] %s (%ss)\n' "$1" "$SECONDS"; }
 setup_failed() {
   printf '[boat] setup failed: %s\n' "$1" >&2
-  printf '[boat] done, exit 90\n'
-  exit 90
+  printf '[boat] done, exit %s\n' "${2:-90}"
+  exit "${2:-90}"
 }
 
 # Seconds per call. The edge probe also has its own readiness deadline.
@@ -71,7 +71,7 @@ setup_step() {
     # timeout stops watching when the parent exits on TERM. Kill children that ignored it.
     kill -KILL -- "-$pid" 2> /dev/null || true
     if [ -s "$log" ]; then cat "$log" >&2; else printf '[boat] No log for %s.\n' "$step" >&2; fi
-    setup_failed "$step timed out after ${limit}s"
+    setup_failed "$step timed out after ${limit}s" 91
   fi
   cat "$HOME/timeout.log" "$log" >&2
   return "$code"
@@ -121,7 +121,10 @@ tar --extract --gzip --file "$HOME/evidence.tgz" || setup_failed "unpack the evi
 find .agent-logs -mindepth 2 -maxdepth 2 -type d | sort > "$HOME/evidence-before.txt"
 
 phase "installing dependencies"
-setup_step "bun install" "$install_limit" "$HOME/install.log" \
+# The home folder comes from the snapshot, and Boat fetches each of its files at the first read. That
+# made an install from the snapshot's cache slower than the network, and at times over 300 s
+# (werk-flow/werkflow-planning#1264). The machine's own disk holds this cache.
+BUN_INSTALL_CACHE_DIR=/var/tmp/bun-cache setup_step "bun install" "$install_limit" "$HOME/install.log" \
   bun install --frozen-lockfile || setup_failed "bun install"
 bun scripts/boat/check-tree.ts "$HOME/changed.json" || setup_failed "the rebuilt checkout differs from the workstation's"
 

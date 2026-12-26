@@ -229,9 +229,10 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-delete' }],
     },
-  'components/dokumente/contextual-documents-section.tsx#ContextualDocumentsSection|Datei umbenennen': {
-    audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-rename' }],
-  },
+  'components/dokumente/contextual-documents-rename-dialog.tsx#ContextualDocumentsRenameDialog|Datei umbenennen':
+    {
+      audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-rename' }],
+    },
   'components/dokumente/document-confirm-dialog.tsx#DocumentConfirmDialog|{confirmDialog?.title}': {
     audits: [{ route: '/dokumente', role: 'admin', opener: 'documents.confirm' }],
   },
@@ -485,7 +486,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.lifecycle-transition' }],
     },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Geschützte Personalunterlage':
+  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleUploadDialog|Geschützte Personalunterlage':
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.lifecycle-document' }],
     },
@@ -638,6 +639,16 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/artifacts/device-draft-list.tsx#DeviceDraftDeleteDialog|{deletion?.title}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.artifact-draft-delete' }],
   },
+  'components/auftraege/billing/billing-correction-dialog.tsx#CorrectionDialog|{`Korrektur zu Schritt ${step.number}`}':
+    {
+      audits: [
+        {
+          route: '/auftraege/abrechnung/[targetType]/[targetId]',
+          role: 'admin',
+          opener: 'work.billing-correction',
+        },
+      ],
+    },
   'components/auftraege/forms/create-auftrag-project-dialog.tsx#CreationDialog|{form.submit.label}': {
     audits: [{ route: '/auftraege', role: 'admin', opener: 'work.create', tabs: ['job', 'project'] }],
   },

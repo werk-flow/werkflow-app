@@ -10,7 +10,7 @@ A report screenshot is never a picture of the page. The device redraws the visib
 
 ### The UI string catalog
 
-- The catalog holds the app's own UI strings: each string literal and JSX text of `app/`, `components/` and `lib/`, whitespace collapsed. Tests, `lib/testing/`, `fixtures/` folders, declarations, module paths and class names stay out (`extract-ui-strings.ts`).
+- The catalog holds the app's own UI strings: each string literal and JSX text of `app/`, `components/`, `lib/` and `packages/copy/`, whitespace collapsed. Tests, `lib/testing/`, `fixtures/` folders, declarations, module paths and class names stay out (`extract-ui-strings.ts`).
 - Example values and data lists stay out too, because a record can hold the same value. A placeholder shows an example (`Mustermann`), so no placeholder literal enters. A list of real places, such as the federal states of the holiday regions, is named in `DATA_LIST_DECLARATIONS`; a new list of that kind goes there, and a listed declaration that disappears fails the build.
 - A text without a letter never enters the catalog and never matches it. Digits and punctuation alone are the shape of a phone number, a date or an amount.
 - A literal stays whole. A text matches only when all of it equals one catalog entry, so a UI word inside a sentence of record data is faked with the rest.
