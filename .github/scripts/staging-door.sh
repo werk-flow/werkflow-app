@@ -43,7 +43,7 @@ get() {
 status="$(get "$closed")"
 if test "$status" = 000; then
   fail "The address gave no complete answer, so whether staging is closed is unknown."
-elif ! grep -qi '^x-vercel-mitigated: deny' "$work/headers"; then
+elif test "$status" != 403 || ! grep -qiE '^x-vercel-mitigated: deny[[:space:]]*$' "$work/headers"; then
   fail "The firewall did not deny a page of the web app (HTTP ${status}). ${repair}"
 fi
 
@@ -51,7 +51,7 @@ status="$(get /api/field-sync/v1/me)"
 if test "$status" = 000; then
   fail "The phone's route gave no complete answer, so whether the staging app reaches staging is unknown."
 elif test "$status" != 403 || ! jq -e '.code == "forbidden"' "$work/body" > /dev/null 2>&1; then
-  fail "The phone's routes did not answer with the app's own refusal (HTTP ${status}), so the staging app cannot reach staging."
+  fail "The phone's routes did not answer with the app's own refusal (HTTP ${status}). The staging app probably cannot reach staging."
 fi
 
 test "$failures" = 0 || exit 1

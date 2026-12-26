@@ -86,6 +86,8 @@ test('fails when the login page is open, or refused by anything but the firewall
     { status: '200', headers: 'HTTP/2 200\r\n', body: '<title>Anmelden</title>' },
     { status: '302', headers: 'HTTP/2 302\r\nlocation: https://vercel.com/sso-api\r\n' },
     { status: '403', headers: 'HTTP/2 403\r\nx-vercel-mitigated: challenge\r\n' },
+    { status: '403', headers: 'HTTP/2 403\r\nx-vercel-mitigated: deny-other\r\n' },
+    { ...DENIED, status: '200' },
     REFUSED_BY_APP,
   ]) {
     const { status, printed } = check(login, REFUSED_BY_APP);
