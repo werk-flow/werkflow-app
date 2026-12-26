@@ -6,6 +6,7 @@ import { entityIdPageSchema } from '@/lib/jobs/list-page';
 import { logError } from '@/lib/logging';
 import { copyStorageObject, discardStorageObjects } from '@/lib/storage/r2';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
+import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
 import { LIST_PAGE_SIZE, parseListPage } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';
 import {
@@ -258,7 +259,7 @@ export async function copyDocument(rawInput: CopyDocumentInput): Promise<Documen
     return { success: false, error: 'copy_failed' };
   }
 
-  // The object exists first; a refused registration discards it.
+  // The object exists first; only a refused registration discards it.
   const { data, error } = await auth.context.admin.rpc(
     'copy_document',
     rpcArgs('copy_document', {
@@ -272,13 +273,21 @@ export async function copyDocument(rawInput: CopyDocumentInput): Promise<Documen
     }),
   );
   if (error || !data) {
-    await discardStorageObjects({ organizationId: auth.context.orgId, paths: [storagePath] });
-    return documentWriteFailure(
+    const failure = documentWriteFailure(
       'Failed to create copied document metadata',
       error,
       ['document_not_found', 'protected_document_boundary', 'folder_not_found'],
       'copy_failed',
     );
+    if (isConfirmedWriteRefusal(error)) {
+      await discardStorageObjects({ organizationId: auth.context.orgId, paths: [storagePath] });
+      return failure;
+    }
+    // Only the answer may be lost: a saved copy is the result, and without proof its object stays.
+    const saved = await getManageableDocument(auth.context, documentId);
+    if (!saved.success) return failure;
+    revalidateDocuments();
+    return hydrateWrittenDocument(auth.context, saved.document);
   }
 
   revalidateDocuments();

@@ -27,6 +27,17 @@ const answerSchema = z.union([
  */
 const CLOCK_ANSWER_WAIT_MS = 60_000;
 
+export type TimeEventResponse = {
+  status: number;
+  body: unknown;
+  /**
+   * Milliseconds from `sentAt` to the answer on a clock that never jumps (`performance.now()`).
+   * The device's date would count its own correction as waiting, and the next send would then
+   * record the time the wrong clock captured.
+   */
+  waitedMs: number;
+};
+
 /**
  * What the device does with the server's answer for one event, or null to keep it pending: a
  * `retry`, a `device_clock_wrong` that took too long to judge the clock (the next send carries a
@@ -34,19 +45,7 @@ const CLOCK_ANSWER_WAIT_MS = 60_000;
  * an unknown outcome behind a 5xx status. Any other unknown outcome stops the event as refused, so
  * a newer server never makes this client drop it (decision record 0010, "Outcome classes").
  */
-export function answerOf(
-  response: {
-    status: number;
-    body: unknown;
-    /**
-     * Milliseconds from `sentAt` to the answer on a clock that never jumps (`performance.now()`).
-     * The device's date would count its own correction as waiting, and the next send would then
-     * record the time the wrong clock captured.
-     */
-    waitedMs: number;
-  },
-  event: StoredTimeEvent,
-): HeadAnswer | null {
+export function answerOf(response: TimeEventResponse, event: StoredTimeEvent): HeadAnswer | null {
   const parsed = answerSchema.safeParse(response.body);
   if (!parsed.success) return null;
   const own =
