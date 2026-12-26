@@ -22,6 +22,7 @@
     "./customer-decision": "./src/customer-decision.ts",
     "./customer-decision-types": "./src/customer-decision-types.ts",
     "./uploads": "./src/uploads.ts",
+    "./field-artifact": "./src/field-artifact.ts",
     "./work-pack": "./src/work-pack.ts",
     "./visit-outcome": "./src/visit-outcome.ts",
     "./work-artifact-draft": "./src/work-artifact-draft.ts",
