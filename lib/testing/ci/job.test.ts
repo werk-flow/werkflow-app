@@ -19,7 +19,6 @@ import {
 import { CI_JOBS } from './dag';
 import { type CiResult, readLedger, readResult, resultFileName, type RunPlan } from './results';
 import { plannedWork } from './run-plan';
-import { UNIT_TEST_TIMEOUT_MS } from '../../../scripts/unit-test-timeout';
 
 const ledgerOf = (path: string): CiResult[] => {
   const receipts = readLedger(path);
@@ -475,7 +474,6 @@ test("a rerun of the failed jobs keeps its Plan, so Check passes on the first at
         invoices: 'None.',
         android: 'None.',
         ios: 'None.',
-        midnight: 'None.',
         browser: 'None.',
       },
       shards: [],
@@ -700,92 +698,84 @@ test("a full run's Check records the failed groups no landed plan selected, and 
   });
 });
 
-test('off GitHub Actions the midnight job never sleeps: started before its hold ends it fails at once, after it passes', () => {
-  inFolder((folder) => {
-    const root = fixture(folder);
-    for (const [name, until, passes] of [
-      ['early', '2100-01-01T00:10:00.000Z', false],
-      ['due', '2000-01-01T23:10:00.000Z', true],
-    ] as const) {
-      const run = join(folder, name);
+/** The midday after the 23:40 a proof acts on: the fixed clock reads noon of 26 November. */
+const MOVED = ['set 2026-11-27T11:00:00.000Z', 'restore'];
+test.each([
+  ['a GitHub-hosted runner moves the clock first and restores it', 'github-hosted', '', MOVED],
+  ['a clock that did not move is restored too', 'github-hosted', 'set', MOVED],
+  // A Mac or a workstation has a clock others use.
+  ['any other runner keeps its clock', 'self-hosted', '', []],
+] as const)(
+  "a failed shard near midnight: %s, and the result's times are real",
+  (_case, runner, refusedAction, expected) => {
+    inFolder((folder) => {
+      const root = fixture(folder);
+      // Stands in for the script that moves the kernel clock: this machine's clock never moves.
+      mkdirSync(join(root, '.github/scripts'), { recursive: true });
+      const calls = join(folder, 'calls');
+      writeFileSync(calls, '');
+      writeFileSync(
+        join(root, '.github/scripts/shift-clock.sh'),
+        `echo "$*" >> ${calls}\ntest "$1" != "$REFUSED_ACTION"\n`,
+      );
+      git(root, 'add', '--all');
+      git(root, 'commit', '--quiet', '--message', 'stub');
+      const run = join(folder, 'run');
       writePlan(root, run, {
         plan: {
-          jobs: ['plan', 'fast', 'midnight', 'browser', 'check'],
+          jobs: ['plan', 'browser', 'check'],
           skips: {},
           shards: [{ shard: 1, groups: 'golden:p1-24a' }],
-          outputs: { ...EMPTY_OUTPUTS, midnight_until: until },
+          outputs: EMPTY_OUTPUTS,
         },
       });
-      // A job that slept for its hold would outlast the test's timeout.
       const code = runJob(
         root,
-        'midnight',
+        'browser',
         {
           CI_EVENT: 'integration',
           CI_RESULTS_DIR: run,
-          CI_PRODUCER: 'mac-standin',
+          CI_PRODUCER: 'github-actions',
           CI_RUN_URL: RUN_URL,
-          GITHUB_ACTIONS: '',
+          CI_SHARD: '1',
+          // No build to serve, so the shard fails before it starts a server.
+          CI_BUILD_TAR: join(folder, 'missing.tar'),
+          CI_MIDNIGHT_PROOF: 'true',
+          RUNNER_ENVIRONMENT: runner,
+          REFUSED_ACTION: refusedAction,
         },
         { fixedClock: true },
       );
-      const midnight = readResult(join(run, resultFileName('midnight', null)));
-      expect([name, code, 'status' in midnight && midnight.status]).toEqual([
-        name,
-        passes ? 0 : 1,
-        passes ? 'passed' : 'failed',
-      ]);
-    }
-  });
-});
+      expect(readFileSync(calls, 'utf8').split('\n').filter(Boolean)).toEqual([...expected]);
+      expect(code).toBe(1);
+      expect(readResult(join(run, resultFileName('browser', 1)))).toMatchObject({
+        status: 'failed',
+        startedAt: '2026-11-26T11:00:00.000Z',
+        completedAt: '2026-11-26T11:00:00.000Z',
+      });
+    });
+  },
+);
 
-test("on GitHub Actions the midnight job ends its hold at once when the run's Fast failed", () => {
+test.each([
+  ['main', 1],
+  ['production', 1],
+  ['proof-branch', 0],
+] as const)('a midnight proof on %s: its Plan ends %i, and one that ships never plans', (branch, ends) => {
   inFolder((folder) => {
     const root = fixture(folder);
     const run = join(folder, 'run');
-    writePlan(root, run, {
-      plan: {
-        jobs: ['plan', 'fast', 'midnight', 'browser', 'check'],
-        skips: {},
-        shards: [{ shard: 1, groups: 'golden:p1-24a' }],
-        outputs: { ...EMPTY_OUTPUTS, midnight_until: '2100-01-01T00:10:00.000Z' },
-      },
+    const code = runJob(root, 'plan', {
+      CI_EVENT: 'full',
+      CI_FULL_REASON: 'Midnight proof run',
+      CI_RESULTS_DIR: run,
+      CI_PRODUCER: 'github-actions',
+      CI_RUN_URL: RUN_URL,
+      CI_BASE_SHA: git(root, 'rev-parse', 'HEAD'),
+      CI_MIDNIGHT_PROOF: 'true',
+      GITHUB_REF_NAME: branch,
     });
-    // The Actions API through a stub gh: the run attempt's jobs, with Fast failed.
-    const stub = join(folder, 'bin');
-    mkdirSync(stub);
-    writeFileSync(join(stub, 'gh'), '#!/bin/sh\necho "$*" >> "$STUB/gh.calls"\ncat "$STUB/jobs.json"\n');
-    chmodSync(join(stub, 'gh'), 0o755);
-    writeFileSync(
-      join(stub, 'jobs.json'),
-      JSON.stringify([{ jobs: [{ name: 'Fast', status: 'completed', conclusion: 'failure' }] }]),
-    );
-    // A hold that ignored the failed Fast would sleep until 2100; the unit hang guard ends it instead.
-    const job = spawnSync(process.execPath, ['scripts/ci/job.ts', 'midnight'], {
-      cwd: root,
-      encoding: 'utf8',
-      timeout: UNIT_TEST_TIMEOUT_MS,
-      env: {
-        NODE_ENV: 'test',
-        PATH: `${stub}:${process.env.PATH}`,
-        HOME: process.env.HOME,
-        STUB: stub,
-        CI_EVENT: 'integration',
-        CI_RESULTS_DIR: run,
-        CI_PRODUCER: 'github-actions',
-        CI_RUN_URL: RUN_URL,
-        GITHUB_ACTIONS: 'true',
-        GITHUB_REPOSITORY: 'o/r',
-        GITHUB_RUN_ID: '7',
-        GITHUB_RUN_ATTEMPT: '1',
-      },
-    });
-    expect(job.signal, 'the hold slept instead of ending on the failed Fast').toBeNull();
-    const midnight = readResult(join(run, resultFileName('midnight', null)));
-    expect([job.status, 'status' in midnight && midnight.status]).toEqual([0, 'passed']);
-    expect(job.stdout).toContain('Fast ended failure, so no browser shard of this run can start.');
-    expect(readFileSync(join(stub, 'gh.calls'), 'utf8')).toBe(
-      'api --paginate --slurp repos/o/r/actions/runs/7/attempts/1/jobs?per_page=100\n',
-    );
+    const plan = readResult(join(run, 'plan.json'));
+    expect([code, 'plan' in plan && plan.plan !== undefined]).toEqual([ends, ends === 0]);
   });
 });

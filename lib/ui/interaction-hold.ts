@@ -39,7 +39,8 @@ const POINTER_CAPTURE = Symbol('pointer capture');
 export const HOLDS_NO_LIVE_UPDATES = { 'data-holds-no-live-updates': '' } as const;
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'tel', 'url', 'number', 'password']);
 
-function isTextField(target: EventTarget | null): target is HTMLElement {
+/** A field that takes typed text: focusing it opens a phone's keyboard. */
+export function isTextField(target: EventTarget | null): target is HTMLElement {
   if (target instanceof HTMLTextAreaElement) return !target.readOnly;
   if (target instanceof HTMLInputElement) return TEXT_INPUT_TYPES.has(target.type) && !target.readOnly;
   return target instanceof HTMLElement && target.isContentEditable;

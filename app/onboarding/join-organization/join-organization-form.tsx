@@ -1,8 +1,5 @@
 'use client';
 
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { cn } from '@/lib/utils';
-
 import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
@@ -13,6 +10,7 @@ import {
   PendingJoinRequest,
   type SettledJoinRequestStatus,
 } from '@/components/organization/pending-join-request';
+import { StandaloneFormFooter } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
 import { loadDocument } from '@/lib/navigation/document-load';
 import type { OwnJoinRequest } from '@/lib/org/types';
@@ -41,9 +39,11 @@ export function JoinOrganizationForm({
 
   if (state.kind === 'approved') {
     return (
-      <p className="flex items-center gap-2 text-sm font-medium" role="status">
-        <Spinner />
-        {state.request.organizationName} hat deine Anfrage freigegeben. Du wirst weitergeleitet …
+      <p className="flex gap-2 text-sm font-medium" role="status">
+        <Spinner className="mt-0.5 shrink-0" />
+        <span className="min-w-0 wrap-anywhere">
+          {state.request.organizationName} hat deine Anfrage freigegeben. Du wirst weitergeleitet …
+        </span>
       </p>
     );
   }
@@ -72,9 +72,12 @@ export function JoinOrganizationForm({
   }
 
   return (
-    <div className="space-y-4">
+    <>
       {state.declinedBy && (
-        <p className="rounded-md border px-3 py-2 text-sm" data-join-request-state="declined">
+        <p
+          className="mb-4 rounded-md border px-3 py-2 text-sm wrap-anywhere"
+          data-join-request-state="declined"
+        >
           {state.declinedBy} hat deine Anfrage abgelehnt. Wenn das ein Versehen war, sprich mit deinem Admin.
           Du kannst auch einen anderen Code eingeben.
         </p>
@@ -83,23 +86,19 @@ export function JoinOrganizationForm({
         inputId="org-code"
         onRequest={(request) => setState({ kind: 'pending', request })}
         renderActions={(isPending) => (
-          <Button pending={isPending} type="submit" className="w-full" disabled={isPending}>
+          <Button pending={isPending} type="submit" size="form-submit">
             Beitritt anfragen
           </Button>
         )}
       />
-      <div className="text-center">
-        <Link
-          href="/onboarding/start"
-          className={cn(
-            'inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground',
-            PRESS_FEEDBACK_CLASS,
-          )}
-        >
-          <ArrowLeft className="size-4" />
-          Zurück
-        </Link>
-      </div>
-    </div>
+      <StandaloneFormFooter>
+        <Button asChild variant="link">
+          <Link href="/onboarding/start">
+            <ArrowLeft />
+            Zurück
+          </Link>
+        </Button>
+      </StandaloneFormFooter>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import type { InteractiveCalendarSession, TimeEntry, WorkSessionBreak } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { isMomentary } from './activity-intervals';
-import { getEffectiveTimeEntries, isBreakEndFollowedByClockIn } from '@werkflow/domain/time-entries';
+import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
 import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   getAutomaticBreakRanges,
@@ -45,6 +45,11 @@ export type CalendarWorkBlock = {
    */
   breakPolicyAt?: string;
 };
+
+/** Names the block's button in every view, so the focus finds the block again where it moved to. */
+export function timeBlockFocusKey(block: CalendarWorkBlock): string {
+  return `time-block:${block.id}`;
+}
 
 type OpenBlockState = {
   block: Omit<CalendarWorkBlock, 'end' | 'endEntry' | 'isOpen' | 'isOnBreak' | 'isComposite' | 'isPending'>;
@@ -387,6 +392,16 @@ function dayEndClockOut(segmentStart: TimeEntry): TimeEntry {
   };
 }
 
+/** Whether the next entry is a clock-in on the entry's Berlin day. */
+function isFollowedByClockIn(entries: readonly TimeEntry[], index: number): boolean {
+  const [entry, next] = [entries[index], entries[index + 1]];
+  return (
+    entry !== undefined &&
+    next?.entryType === 'clock_in' &&
+    isSameLocalDay(new Date(entry.timestamp), new Date(next.timestamp))
+  );
+}
+
 /** A person's recorded blocks; a block shorter than a minute is left out, as the day would show it as „08:15–08:15“. */
 export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkBlock[] {
   const effectiveEntries = getEffectiveTimeEntries(entries);
@@ -436,7 +451,8 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
 
         current = addClosedSegment(current, entry);
 
-        if (isBreakEndFollowedByClockIn(effectiveEntries, index)) {
+        // Work without an end shows no time, so the block ends with its break before any clock-in of the day.
+        if (isFollowedByClockIn(effectiveEntries, index)) {
           blocks.push(cloneBlock(current, entry, false));
           current = null;
           break;

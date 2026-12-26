@@ -106,7 +106,9 @@ A reader cached across requests throws `CachedReadError` on a failed read; the c
 
 ### Supply chain
 
-Releases and dependency changes audit their commit for advisories; other changes and rollbacks don't. Nightly and look-ahead audit `main` on `CI alert: dependency advisories`. An unknown finding, silent registry, or expired, outgrown or changed-tree exception fails; other unmatched exceptions pass, noted for removal. Workflows pin outside actions to commit SHA and release.
+Releases and dependency changes audit their commit for advisories; other changes and rollbacks don't. Nightly and look-ahead audit `main` on `CI alert: dependency advisories`. An unknown finding, silent registry, or expired, outgrown or changed-tree exception fails. Workflows pin outside actions to commit SHA and release.
+
+`bunfig.toml` gates release age, `dependency-reasons.json` new dependencies.
 
 ## Never
 

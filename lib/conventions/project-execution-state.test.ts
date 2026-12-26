@@ -8,9 +8,9 @@ import {
 } from './database-functions';
 
 // Tier 2 for "one owner module per domain rule" (docs/technical/code-quality.md).
-// A project without its own state follows its jobs. Seven functions read only its
+// A project without its own state follows its jobs. Eight functions read only its
 // own state or its old status, so the page offered steps that the database then
-// refused (werk-flow/werkflow-planning#1253, #1255). Three shapes are refused:
+// refused (werk-flow/werkflow-planning#1253, #1255, #1326). Three shapes are refused:
 // 1. A call of resolve_legacy_project_execution_state outside the rule. The old
 //    status counts only for a project without jobs, which the rule decides.
 // 2. A function that writes and compares execution_state_override with a state.
@@ -24,9 +24,6 @@ const UPDATE_SET = /\bupdate\s+[\w.]+(?:\s+\w+)?\s+set\b[^;]*?(?=\bwhere\b|\bfro
 // The column, a cast, the end of a coalesce with a default, then the comparison.
 const COMPARED =
   /\b(?:execution_state|status)_override(?:::[\w.]+)?(?:\s*,\s*'\w*'(?:::[\w.]+)?\s*\))?\s*(?:(?:=|<>|!=|(?:not\s+)?in\s*\(|is\s+(?:not\s+)?distinct\s+from)\s*'|when\s+')/;
-
-/** Reads past the rule until its own fix (werk-flow/werkflow-planning#1326). */
-const KNOWN_BREACHES = [/^public\.apply_work_template_unserialized\(/];
 
 /** Each function that decides by a project's state without the rule. */
 function readsPastTheRule(functions: readonly DatabaseFunction[]): string[] {
@@ -46,14 +43,7 @@ describe("a project's work state has one rule", () => {
   test('every database function reads it from the rule', () => {
     const functions = latestDatabaseFunctions(committedMigrations());
     expect(functions.map(({ name }) => name)).toContain(RULE);
-    const breaches = readsPastTheRule(functions);
-    expect(breaches.filter((signature) => !KNOWN_BREACHES.some((known) => known.test(signature)))).toEqual(
-      [],
-    );
-    // A fixed function leaves the list.
-    expect(KNOWN_BREACHES.filter((known) => !breaches.some((signature) => known.test(signature)))).toEqual(
-      [],
-    );
+    expect(readsPastTheRule(functions)).toEqual([]);
   });
 
   const decide = (read: string, attributes = ''): Migration[] => [
