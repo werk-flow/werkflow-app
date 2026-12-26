@@ -99,7 +99,7 @@ function PhotoReading({ reading }: Pick<CasePhoto, 'reading'>) {
     <dl className="mt-2 grid gap-1.5 wrap-anywhere">
       {reading.map(({ label, value }) => (
         <div key={label}>
-          <dt className="text-action text-muted-foreground">{label}</dt>
+          <dt className="mb-1 text-xs font-medium text-muted-foreground">{label}</dt>
           <dd>{value}</dd>
         </div>
       ))}

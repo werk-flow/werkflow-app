@@ -95,7 +95,7 @@ for (const width of [375, 1280])
     await open(page, 'checked', width);
     const photos = page.getByRole('region', { name: 'Fotos', exact: true });
     await expect(
-      photos.getByText('Die KI kann sich beim Prüfen der Fotos und beim Ablesen der Angaben irren.'),
+      photos.getByText('Die Hinweise und Angaben unter den Fotos kommen von der KI und können falsch sein.'),
     ).toBeVisible();
     const tile = (name: string) =>
       photos.getByRole('listitem').filter({ has: page.getByRole('img', { name }) });

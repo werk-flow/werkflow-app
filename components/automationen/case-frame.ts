@@ -7,5 +7,6 @@ export const CONVERT_CASE = { label: 'Umwandeln', icon: ArrowRightLeft } as cons
 export const CLOSE_CASE = { label: 'Ohne Auftrag schließen', icon: XCircle } as const;
 export const ASK_CUSTOMER = { label: 'Noch etwas anfordern', icon: MessageSquarePlus } as const;
 /** Under „Fotos“ of a case with a checked photo, which most of them are. */
-export const PHOTO_CHECK_NOTE = 'Die KI kann sich beim Prüfen der Fotos und beim Ablesen der Angaben irren.';
+export const PHOTO_CHECK_NOTE =
+  'Die Hinweise und Angaben unter den Fotos kommen von der KI und können falsch sein.';
 export const CALL_CUSTOMER = { label: 'Anrufen', icon: Phone } as const;
