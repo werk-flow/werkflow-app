@@ -12,7 +12,7 @@ const inspection = readWorkflow('prod-inspect.yml');
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const INSPECT = "Inspect PROD's structure";
 const AUTH = 'Compare or sync the Auth configuration';
-// The DEV side never gets the repository's SUPABASE_ACCESS_TOKEN, which release uses on PROD.
+// The staging comparison must never use the repository's deployment token.
 const TOKENS = {
   PROD_INSPECT_SUPABASE_TOKEN: '${{ secrets.PROD_INSPECT_SUPABASE_TOKEN }}',
   SUPABASE_ACCESS_TOKEN: '${{ secrets.DEV_INSPECT_SUPABASE_TOKEN }}',
@@ -51,7 +51,7 @@ test('the tokens stay in the production environment, on main, in the steps that 
   }
   expect(inspection.step('inspect', INSPECT).env).toEqual(TOKENS);
   expect(inspection.step('inspect', INSPECT).run).toBe('bun run prod:inspect');
-  // Only an apply gets the token that may write DEV.
+  // Only an apply gets the token that may write to staging.
   expect(inspection.step('auth', AUTH).env).toEqual({
     ...TOKENS,
     DEV_AUTH_SYNC_SUPABASE_TOKEN:
@@ -78,10 +78,13 @@ test('the auth input picks a compare with the read token, or an apply with the w
         DEV_AUTH_SYNC_SUPABASE_TOKEN: auth === 'apply' ? 'write' : '',
       },
     });
-  expect(run('compare')).toEqual({ passed: true, output: 'read bun scripts/sync-dev-auth-from-prod.ts\n' });
+  expect(run('compare')).toEqual({
+    passed: true,
+    output: 'read bun scripts/sync-staging-auth-from-prod.ts\n',
+  });
   expect(run('apply')).toEqual({
     passed: true,
-    output: 'write bun scripts/sync-dev-auth-from-prod.ts --apply\n',
+    output: 'write bun scripts/sync-staging-auth-from-prod.ts --apply\n',
   });
 });
 
@@ -114,7 +117,7 @@ test('each check opens its own alert for the owner, and only a run of that check
 });
 
 test('on a workstation both PROD scripts fail and name the job, before any call', () => {
-  for (const script of ['scripts/inspect-production.ts', 'scripts/sync-dev-auth-from-prod.ts']) {
+  for (const script of ['scripts/inspect-production.ts', 'scripts/sync-staging-auth-from-prod.ts']) {
     const run = spawnSync('bun', [script], {
       cwd: repositoryRoot,
       encoding: 'utf8',
@@ -123,7 +126,7 @@ test('on a workstation both PROD scripts fail and name the job, before any call'
         NODE_ENV: 'test',
         PATH: process.env.PATH,
         PROD_INSPECT_SUPABASE_TOKEN: '',
-        SUPABASE_ACCESS_TOKEN: 'dev-token',
+        SUPABASE_ACCESS_TOKEN: 'staging-token',
       },
     });
     expect(run.status, script).toBe(1);

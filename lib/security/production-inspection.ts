@@ -2,7 +2,7 @@ import { z } from '../zod';
 
 // `bun run prod:inspect` (scripts/inspect-production.ts) answers the production
 // questions agents still have without reading a table row: the migration
-// ledger, schema drift against DEV, and the advisors. Its queries read the
+// ledger, schema drift against staging, and the advisors. Its queries read the
 // system catalogs and the migration versions only
 // (production-inspection.test.ts), and it prints versions, object names and
 // advisor findings, never a definition or a value.
@@ -83,14 +83,14 @@ export function catalogDrift(dev: readonly CatalogObject[], prod: readonly Catal
   for (const name of [...new Set([...devHashes.keys(), ...prodHashes.keys()])].sort()) {
     const devHash = devHashes.get(name);
     const prodHash = prodHashes.get(name);
-    if (prodHash === undefined) drift.push(`${name}: only on DEV`);
+    if (prodHash === undefined) drift.push(`${name}: only on staging`);
     else if (devHash === undefined) drift.push(`${name}: only on PROD`);
     else if (devHash !== prodHash) drift.push(`${name}: differs`);
   }
   return drift;
 }
 
-/** What PROD's migration ledger says against the committed files and DEV's ledger. */
+/** What PROD's migration ledger says against the committed files and staging's ledger. */
 export function ledgerFindings(input: {
   committed: readonly string[];
   prod: readonly string[];
@@ -121,7 +121,7 @@ export class InspectionFailure extends Error {}
 
 /**
  * The read-only PROD token. Only the PROD inspection job holds it, as a secret of the GitHub
- * environment `production` (.github/workflows/prod-inspect.yml); a workstation's token reaches DEV
+ * environment `production` (.github/workflows/prod-inspect.yml); a workstation's token reaches staging
  * only (docs/technical/environments.md#which-tool-reaches-what).
  */
 const PROD_TOKEN = 'PROD_INSPECT_SUPABASE_TOKEN';
@@ -133,7 +133,7 @@ const RUN_THE_JOB =
 /** The `denied` text of every PROD call. */
 export const PROD_DENIED = `The token cannot reach PROD. ${RUN_THE_JOB}`;
 
-/** The PROD and DEV tokens of a run; a missing one fails the run and names where it lives. */
+/** The PROD and staging tokens of a run; a missing one fails the run and names where it lives. */
 export function projectTokens(env: Readonly<Record<string, string | undefined>>): {
   production: string;
   dev: string;
@@ -141,7 +141,7 @@ export function projectTokens(env: Readonly<Record<string, string | undefined>>)
   const production = env[PROD_TOKEN];
   if (!production) throw new InspectionFailure(`${PROD_TOKEN} is not set. ${RUN_THE_JOB}`);
   const dev = env.SUPABASE_ACCESS_TOKEN;
-  if (!dev) throw new InspectionFailure('SUPABASE_ACCESS_TOKEN, the DEV token, is not set.');
+  if (!dev) throw new InspectionFailure('SUPABASE_ACCESS_TOKEN, the staging token, is not set.');
   return { production, dev };
 }
 
@@ -208,7 +208,7 @@ export function readProject<T>(input: ProjectCall<T> & { query?: string }): Prom
   });
 }
 
-/** One PATCH of a project's configuration; only the auth sync writes, and only to DEV. */
+/** One PATCH of a project's configuration; only the auth sync writes, and only to staging. */
 export function patchProject<T>(input: ProjectCall<T> & { patch: Record<string, unknown> }): Promise<T> {
   return callProject({ ...input, method: 'PATCH', body: JSON.stringify(input.patch) });
 }
