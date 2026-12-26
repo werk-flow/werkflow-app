@@ -78,10 +78,10 @@ begin
 end $$;
 -- What the accountant's next batch of this month would book.
 create function pg_temp.batch() returns jsonb language sql as $$
-  select jsonb_agg(to_jsonb(line) order by to_jsonb(line)::text) from app_private.preview_accounting_export(
+  select nullif(app_private.preview_accounting_export(
     '13331000-0000-4000-8000-000000000002', '13331000-0000-4000-8000-000000000010',
     date_trunc('month', pg_temp.today())::date,
-    (date_trunc('month', pg_temp.today()) + interval '1 month - 1 day')::date) line;
+    (date_trunc('month', pg_temp.today()) + interval '1 month - 1 day')::date) -> 'documents', '[]');
 $$;
 create function pg_temp.supplier_balance() returns jsonb language sql as $$
   select to_jsonb(b) from app_private.list_supplier_balances('13331000-0000-4000-8000-000000000002',

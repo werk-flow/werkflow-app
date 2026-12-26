@@ -42,6 +42,7 @@ const preference = {
   state: 'disallowed',
 } as const;
 const guidance = { contactId: null, channel: 'phone', purpose: 'marketing' } as const;
+const attemptKey = '83000000-0000-4000-8000-000000000007';
 const callsFor = (clientId: string) =>
   [
     ['getCustomerRelationshipBundle', () => getCustomerRelationshipBundle(clientId)],
@@ -62,7 +63,12 @@ const callsFor = (clientId: string) =>
     ],
     [
       'recordCustomerCommunicationException',
-      () => recordCustomerCommunicationException(clientId, { ...guidance, reason: 'Kunde bat darum' }),
+      () =>
+        recordCustomerCommunicationException(clientId, {
+          ...guidance,
+          reason: 'Kunde bat darum',
+          attemptKey,
+        }),
     ],
   ] as const;
 
@@ -161,11 +167,22 @@ for (const [repeat, answer] of [
 assert.deepEqual(history, bothWrites);
 
 // The customer's own number names no Ansprechpartner: the check answers by the customer's rules, and a
-// reasoned exception is stored without one. Without a warning there is nothing to except.
-world.rpc = () => ({ data: null, error: null });
+// reasoned exception is stored without one. The database stand-in answers a stored attempt first and
+// refuses a new one without a warning, where there is nothing to except (supabase/tests/customer_relationships.sql).
+const storedAttempts = new Map<unknown, unknown>();
+let answerLost = false;
+world.rpc = ({ args }) => {
+  const refusal = (message: string) => ({ data: null, error: { code: 'P0001', message } });
+  const stored = storedAttempts.get(args.p_attempt_key);
+  if (stored !== undefined && stored !== args.p_reason) return refusal('attempt_changed');
+  if (stored === undefined && Array.isArray(args.p_warnings) && args.p_warnings.length === 0)
+    return refusal('exception_not_required');
+  storedAttempts.set(args.p_attempt_key, args.p_reason);
+  return { data: null, error: answerLost ? { message: 'The operation timed out.' } : null };
+};
 world.rpcCalls.length = 0;
 const ownNumber = { contactId: null, channel: 'phone', purpose: 'appointment_service' } as const;
-const exception = { ...ownNumber, reason: 'Notdienst' };
+const exception = { ...ownNumber, reason: 'Notdienst', attemptKey };
 world.tables.client_communication_settings = [];
 world.tables.client_communication_preferences = [];
 assert.deepEqual(await evaluateCustomerCommunicationGuidance(ownClientId, ownNumber), {
@@ -176,17 +193,37 @@ assert.deepEqual(await recordCustomerCommunicationException(ownClientId, excepti
   success: false,
   error: 'exception_not_required',
 });
-assert.equal(world.rpcCalls.length, 0);
+assert.equal(storedAttempts.size, 0);
+world.rpcCalls.length = 0;
 world.tables.client_communication_preferences = [{ ...preferenceRow, purpose: 'appointment_service' }];
 assert.deepEqual(await evaluateCustomerCommunicationGuidance(ownClientId, ownNumber), {
   success: true,
   data: { state: 'disallowed', source: 'customer', warnings: ['disallowed_channel'] },
 });
+answerLost = true;
+assert.deepEqual(await recordCustomerCommunicationException(ownClientId, exception), {
+  success: false,
+  error: 'save_failed',
+});
+assert.deepEqual(
+  world.rpcCalls.map(({ name, args }) => [
+    name,
+    args.p_contact_id,
+    args.p_warnings,
+    args.p_reason,
+    args.p_attempt_key,
+  ]),
+  [['record_client_communication_exception', null, ['disallowed_channel'], 'Notdienst', attemptKey]],
+);
+// The repeat is answered as saved although a colleague lifted the preference since; another reason is not.
+answerLost = false;
+world.tables.client_communication_preferences = [];
 assert.deepEqual(await recordCustomerCommunicationException(ownClientId, exception), { success: true });
 assert.deepEqual(
-  world.rpcCalls.map(({ name, args }) => [name, args.p_contact_id, args.p_warnings, args.p_reason]),
-  [['record_client_communication_exception', null, ['disallowed_channel'], 'Notdienst']],
+  await recordCustomerCommunicationException(ownClientId, { ...exception, reason: 'Rückfrage' }),
+  { success: false, error: 'attempt_changed' },
 );
+assert.equal(storedAttempts.size, 1);
 
 // Once the follow-up is saved the answer is a success, also when every read behind the write would fail:
 // a reported failure makes the office create it again.

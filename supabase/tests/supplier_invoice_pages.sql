@@ -328,13 +328,13 @@ begin
   if (select jsonb_agg(value - array['created_at', 'duplicate_of_ids'] order by ordinality)
       from jsonb_array_elements(answer) with ordinality) is distinct from '[
       {"event_type":"registered","state":"to_check","version":1,"reason":"Zweiter Beleg","actor_name":"Erika Muster 2",
-        "value_source":"structured","changed":null},
+        "value_source":"structured","supplier_proposed":false,"changed":null},
       {"event_type":"reviewed","state":"to_check","version":2,"reason":null,"actor_name":"Erika Muster 1",
-        "value_source":"typed","changed":{"invoice_number":"D 3"}},
+        "value_source":"typed","supplier_proposed":false,"changed":{"invoice_number":"D 3"}},
       {"event_type":"reviewed","state":"to_check","version":3,"reason":null,"actor_name":"Erika Muster 1",
-        "value_source":"typed","changed":{"skonto_until":"2026-03-12"}},
+        "value_source":"typed","supplier_proposed":false,"changed":{"skonto_until":"2026-03-12"}},
       {"event_type":"disputed","state":"disputed","version":4,"reason":"Preis falsch","actor_name":"Erika Muster 1",
-        "value_source":null,"changed":null}]'::jsonb
+        "value_source":null,"supplier_proposed":null,"changed":null}]'::jsonb
     or answer -> 0 -> 'duplicate_of_ids' is distinct from jsonb_build_array(first) then
     raise exception 'the history must say who did what, and which value a correction gave: %', answer;
   end if;
