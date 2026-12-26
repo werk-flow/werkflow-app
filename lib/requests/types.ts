@@ -30,6 +30,8 @@ export type RequestCloseReason = Database['public']['Enums']['request_close_reas
 // Application-Level Types (camelCase)
 // ============================================
 
+export const REQUEST_DETAILS_MAX_LENGTH = 20_000;
+
 export type ClientRequest = {
   id: string;
   organizationId: string;

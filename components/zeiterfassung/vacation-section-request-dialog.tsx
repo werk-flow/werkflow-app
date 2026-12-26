@@ -2,30 +2,19 @@
 
 import { useState } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-pair';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useServerAction } from '@/hooks/use-server-action';
 import { createVacationRequest } from '@/lib/vacation/actions';
 import { formatVacationDays } from '@/lib/vacation/balance';
-import { cn, toLocalDateString } from '@/lib/utils';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { AbsenceDateField, HalfDayCheckbox } from './absence-form-fields';
+import type { OwnAbsenceDialogProps } from './own-absence-dialogs';
 import { useVacationDaysPreview } from './use-vacation-section-days-preview';
 import { getVacationRequestErrorMessage, REQUEST_ERROR_MESSAGES } from './vacation-section-messages';
 import { Spinner } from '@/components/ui/spinner';
@@ -44,88 +33,6 @@ type VacationRequestDateErrors = {
   end?: string | undefined;
 };
 
-type VacationRequestPeriodFieldsProps = {
-  startDate: string;
-  setStartDate: (value: string) => void;
-  endDate: string;
-  setEndDate: (value: string) => void;
-  halfDay: boolean;
-  setHalfDay: (value: boolean) => void;
-  isSingleDay: boolean;
-  invalidatePreview: () => void;
-  isSaving: boolean;
-  dateErrors: VacationRequestDateErrors;
-  rangePreviewError: string | null;
-};
-
-function VacationRequestPeriodFields({
-  startDate,
-  setStartDate,
-  endDate,
-  setEndDate,
-  halfDay,
-  setHalfDay,
-  isSingleDay,
-  invalidatePreview,
-  isSaving,
-  dateErrors,
-  rangePreviewError,
-}: VacationRequestPeriodFieldsProps) {
-  return (
-    <>
-      <FormPair>
-        <Field label="Von" htmlFor="vacation-start-date" required error={dateErrors.start}>
-          <DatePicker
-            ariaLabel="Von"
-            value={startDate ? new Date(`${startDate}T00:00:00`) : undefined}
-            onChange={(date) => {
-              const next = date ? toLocalDateString(date) : '';
-              const nextEnd = next && (!endDate || endDate < next) ? next : endDate;
-              if (next === startDate && nextEnd === endDate) return;
-              invalidatePreview();
-              setStartDate(next);
-              if (nextEnd !== endDate) setEndDate(nextEnd);
-            }}
-            disabled={isSaving}
-          />
-        </Field>
-        <Field label="Bis" htmlFor="vacation-end-date" required error={dateErrors.end ?? rangePreviewError}>
-          <DatePicker
-            ariaLabel="Bis"
-            value={endDate ? new Date(`${endDate}T00:00:00`) : undefined}
-            onChange={(date) => {
-              const next = date ? toLocalDateString(date) : '';
-              if (next === endDate) return;
-              invalidatePreview();
-              setEndDate(next);
-            }}
-            disabled={isSaving}
-          />
-        </Field>
-      </FormPair>
-
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id="vacation-half-day"
-          checked={halfDay && isSingleDay}
-          onCheckedChange={(checked) => {
-            invalidatePreview();
-            setHalfDay(checked === true);
-          }}
-          disabled={isSaving || !isSingleDay}
-        />
-        <Label
-          htmlFor="vacation-half-day"
-          className={cn('text-sm font-normal', !isSingleDay && 'text-muted-foreground')}
-        >
-          Halbtägig (0,5 Tage)
-          {!isSingleDay && ' – nur bei einem einzelnen Tag'}
-        </Label>
-      </div>
-    </>
-  );
-}
-
 type VacationDaysPreviewStatusProps = {
   preview: Pick<
     ReturnType<typeof useVacationDaysPreview>,
@@ -137,7 +44,8 @@ type VacationDaysPreviewStatusProps = {
 function VacationDaysPreviewStatus({ preview, rangePreviewError }: VacationDaysPreviewStatusProps) {
   const { isPreviewing, previewDays, previewError, retryPreview } = preview;
   return (
-    <div aria-live="polite" className="rounded-md border bg-panel px-3 py-2 text-sm">
+    // The line keeps its height while it counts and while the days are not yet a range.
+    <div aria-live="polite" className="min-h-5 text-sm">
       {isPreviewing ? (
         <span className="flex items-center gap-2 text-muted-foreground">
           <Spinner />
@@ -184,64 +92,10 @@ function vacationRangePreviewError(startDate: string, endDate: string): string |
   return startDate && endDate && endDate < startDate ? REQUEST_ERROR_MESSAGES.invalid_range : null;
 }
 
-function VacationRequestCommentField({
-  comment,
-  setComment,
-  isSaving,
-}: {
-  comment: string;
-  setComment: (value: string) => void;
-  isSaving: boolean;
-}) {
-  return (
-    <Field label="Notiz (optional)" htmlFor="vacation-comment">
-      <Textarea
-        placeholder="z. B. Familienfeier"
-        value={comment}
-        onChange={(e) => setComment(e.target.value)}
-        disabled={isSaving}
-      />
-    </Field>
-  );
-}
+type VacationRequestForm = ReturnType<typeof useVacationRequestForm>;
 
-function VacationNoEntitlementHint() {
-  return (
-    <p className="text-xs text-muted-foreground">
-      Hinweis: Für dich ist noch kein Urlaubsanspruch hinterlegt. Der Antrag ist trotzdem möglich; die
-      Freigabe entscheidet dein Betrieb.
-    </p>
-  );
-}
-
-function VacationRequestFooter({
-  isSaving,
-  isPreviewing,
-  onClose,
-}: {
-  isSaving: boolean;
-  isPreviewing: boolean;
-  onClose: (saved: boolean) => void;
-}) {
-  return (
-    <DialogFooter>
-      <Button type="button" variant="outline" onClick={() => onClose(false)} disabled={isSaving}>
-        Abbrechen
-      </Button>
-      <Button pending={isSaving} type="submit" disabled={isSaving || isPreviewing}>
-        {isSaving ? 'Wird eingereicht…' : 'Antrag einreichen'}
-      </Button>
-    </DialogFooter>
-  );
-}
-
-export function OwnVacationRequestDialog({
-  hasEntitlement,
-  onClose,
-}: {
-  hasEntitlement: boolean;
-  onClose: (saved: boolean) => void;
-}) {
+/** The request's values, their checks, the counted days and the save. */
+function useVacationRequestForm(onClose: (saved: boolean) => void) {
   const todayIso = getBusinessTodayIso();
   const [startDate, setStartDate] = useState<string>(todayIso);
   const [endDate, setEndDate] = useState<string>(todayIso);
@@ -256,7 +110,6 @@ export function OwnVacationRequestDialog({
   const rangePreviewError = vacationRangePreviewError(startDate, endDate);
 
   const preview = useVacationDaysPreview({ startDate, endDate, dayPortion });
-  const { isPreviewing, invalidatePreview } = preview;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -285,42 +138,130 @@ export function OwnVacationRequestDialog({
     }
   };
 
+  return {
+    startDate,
+    setStartDate,
+    endDate,
+    setEndDate,
+    halfDay,
+    setHalfDay,
+    isSingleDay,
+    comment,
+    setComment,
+    dateErrors,
+    rangePreviewError,
+    preview,
+    isSaving,
+    error,
+    handleSubmit,
+  };
+}
+
+function VacationRequestPeriodFields({ form }: { form: VacationRequestForm }) {
+  const { startDate, setStartDate, endDate, setEndDate, isSaving, dateErrors } = form;
+  const { invalidatePreview } = form.preview;
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose(false)} pending={isSaving}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Urlaub beantragen</DialogTitle>
-          <DialogDescription>
-            Der Antrag wird zur Freigabe eingereicht. Wochenenden, Feiertage, Betriebsruhe und freie Tage laut
-            Arbeitszeitmodell kosten keine Urlaubstage.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="contents" noValidate>
-          <DialogBody className="grid gap-4 pt-5">
-            <VacationRequestPeriodFields
-              startDate={startDate}
-              setStartDate={setStartDate}
-              endDate={endDate}
-              setEndDate={setEndDate}
-              halfDay={halfDay}
-              setHalfDay={setHalfDay}
-              isSingleDay={isSingleDay}
-              invalidatePreview={invalidatePreview}
-              isSaving={isSaving}
-              dateErrors={dateErrors}
-              rangePreviewError={rangePreviewError}
-            />
+    <>
+      <FormPair>
+        <AbsenceDateField
+          id="vacation-start-date"
+          label="Von"
+          value={startDate}
+          onChange={(next) => {
+            const nextEnd = next && (!endDate || endDate < next) ? next : endDate;
+            if (next === startDate && nextEnd === endDate) return;
+            invalidatePreview();
+            setStartDate(next);
+            if (nextEnd !== endDate) setEndDate(nextEnd);
+          }}
+          error={dateErrors.start}
+          disabled={isSaving}
+        />
+        <AbsenceDateField
+          id="vacation-end-date"
+          label="Bis"
+          value={endDate}
+          onChange={(next) => {
+            if (next === endDate) return;
+            invalidatePreview();
+            setEndDate(next);
+          }}
+          error={dateErrors.end ?? form.rangePreviewError}
+          disabled={isSaving}
+        />
+      </FormPair>
+      <HalfDayCheckbox
+        id="vacation-half-day"
+        label="Halbtägig (0,5 Tage)"
+        isSingleDay={form.isSingleDay}
+        checked={form.halfDay}
+        onChange={(checked) => {
+          invalidatePreview();
+          form.setHalfDay(checked);
+        }}
+        disabled={isSaving}
+      />
+    </>
+  );
+}
 
-            <VacationDaysPreviewStatus preview={preview} rangePreviewError={rangePreviewError} />
+function VacationRequestFields({
+  form,
+  hasEntitlement,
+}: {
+  form: VacationRequestForm;
+  hasEntitlement: boolean;
+}) {
+  return (
+    <>
+      <VacationRequestPeriodFields form={form} />
+      <VacationDaysPreviewStatus preview={form.preview} rangePreviewError={form.rangePreviewError} />
+      <Field density="form" label="Notiz (optional)" htmlFor="vacation-comment">
+        <Textarea
+          placeholder="z. B. Familienfeier"
+          value={form.comment}
+          onChange={(event) => form.setComment(event.target.value)}
+          disabled={form.isSaving}
+        />
+      </Field>
+      {!hasEntitlement && (
+        <p className="text-xs text-muted-foreground">
+          Hinweis: Für dich ist noch kein Urlaubsanspruch hinterlegt. Der Antrag ist trotzdem möglich; die
+          Freigabe entscheidet dein Betrieb.
+        </p>
+      )}
+    </>
+  );
+}
 
-            <VacationRequestCommentField comment={comment} setComment={setComment} isSaving={isSaving} />
-
-            {!hasEntitlement && <VacationNoEntitlementHint />}
-          </DialogBody>
-          <ErrorText>{error}</ErrorText>
-          <VacationRequestFooter isSaving={isSaving} isPreviewing={isPreviewing} onClose={onClose} />
-        </form>
-      </DialogContent>
-    </Dialog>
+export function OwnVacationRequestDialog({
+  hasEntitlement,
+  open,
+  onOpenChange,
+}: OwnAbsenceDialogProps & { hasEntitlement: boolean }) {
+  const form = useVacationRequestForm((wasSaved) => onOpenChange(false, wasSaved));
+  return (
+    <DialogLayout
+      open={open}
+      size="md"
+      onOpenChange={onOpenChange}
+      title="Urlaub beantragen"
+      description="Der Antrag wird zur Freigabe eingereicht. Wochenenden, Feiertage, Betriebsruhe und freie Tage laut Arbeitszeitmodell kosten keine Urlaubstage."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: (event) => void form.handleSubmit(event),
+          submit: {
+            label: 'Antrag einreichen',
+            pending: form.isSaving,
+            disabled: form.preview.isPreviewing,
+            pendingLabel: 'Wird eingereicht…',
+          },
+          error: form.error,
+          sections: [{ fields: <VacationRequestFields form={form} hasEntitlement={hasEntitlement} /> }],
+        },
+      }}
+    />
   );
 }

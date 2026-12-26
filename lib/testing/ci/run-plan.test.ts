@@ -93,7 +93,7 @@ test('a push to main whose tree an integration run passed runs no job and cites 
     'static',
     'text_only',
   ]);
-  for (const job of ['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'browser'] as const)
+  for (const job of ['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'browser'] as const)
     expect(pushed.skips[job]).toBe('The integration run https://ci.example/runs/7 passed this exact tree.');
   // An empty run URL names no run: the push runs its jobs.
   expect(plan('main', { passedTree: '' }).jobs).toContain('fast');
@@ -249,19 +249,18 @@ test('the e-invoice check runs as its own job when the plan selects it, and is s
   expect(none.skips.invoices).toContain('selects no e-invoice check');
 });
 
-test('selected device jobs run once per landing: in the integration run and its push, never on a pull request or in a full run', () => {
-  const selected = { ...OUTPUTS, selected_devices: 'step:android-app,step:ios-app' };
-  for (const job of ['android', 'ios'] as const) {
-    for (const event of ['integration', 'main'] as const) {
-      expect(plan(event, { outputs: selected }).jobs).toContain(job);
-      expect(plan(event).skips[job]).toContain('selects no device job');
-    }
-    // The release ships only after a green full run, so the phone must not hold one back.
-    for (const event of ['pr', 'full'] as const) {
-      const run = plan(event, { outputs: selected });
-      expect(run.jobs).not.toContain(job);
-      expect(run.skips[job]).toContain('once per landing');
-    }
-    expect(plannedGroups(job, selected)).toEqual([`step:${job}-app`]);
+test('only integration and main run Android when selected', () => {
+  const selected = { ...OUTPUTS, selected_devices: 'step:android-app' };
+  const job = 'android';
+  for (const event of ['integration', 'main'] as const) {
+    expect(plan(event, { outputs: selected }).jobs).toContain(job);
+    expect(plan(event).skips[job]).toContain('selects no device job');
   }
+  // The release ships only after a green full run, so the phone must not hold one back.
+  for (const event of ['pr', 'full'] as const) {
+    const run = plan(event, { outputs: selected });
+    expect(run.jobs).not.toContain(job);
+    expect(run.skips[job]).toContain('once per landing');
+  }
+  expect(plannedGroups(job, selected)).toEqual(['step:android-app']);
 });

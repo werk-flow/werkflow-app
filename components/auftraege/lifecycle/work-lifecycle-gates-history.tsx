@@ -10,7 +10,11 @@ export function WorkLifecycleGatesAndHistory({ snapshot }: { snapshot: WorkLifec
     <FormDisclosure label="Abschlussprüfungen und Verlauf">
       <div className="grid gap-4 pt-3 md:grid-cols-2">
         <div className="space-y-1 text-sm">
-          <p>{snapshot.gates.incompleteRequiredInstructions} erforderliche Aufgaben offen</p>
+          <p>
+            {snapshot.gates.incompleteRequiredInstructions === 1
+              ? '1 erforderlicher Arbeitsschritt offen'
+              : `${snapshot.gates.incompleteRequiredInstructions} erforderliche Arbeitsschritte offen`}
+          </p>
           <p>{snapshot.gates.openCompletionDependencies} Abschlussvoraussetzungen offen</p>
           <p>{snapshot.gates.activeJobClocks} laufende Zeiterfassungen</p>
           <p>{snapshot.gates.incompleteProjectChildren} nicht abgeschlossene Aufträge</p>

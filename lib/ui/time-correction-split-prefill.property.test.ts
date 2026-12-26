@@ -104,7 +104,7 @@ function prefilledSplit(start: TimeEntry, end: TimeEntry): TimeCorrectionFact[] 
 function merge({ captured, facts }: Recorded, start: TimeEntry, proposed: TimeCorrectionFact[]) {
   const [before, proposal] = [facts, proposed].map((list) => ({ schemaVersion: 1 as const, facts: list }));
   if (!before || !proposal) throw new Error('unreachable');
-  if (captured === 'live') return splitSource(before, proposal);
+  if (captured === 'live') return splitSource(before, proposal, null, 'split');
   return mergeApplicationCorrection({
     kind: 'split',
     before,
@@ -140,8 +140,8 @@ function sendPrefilledSplits(recorded: Recorded): number {
     const [from, to] = [Date.parse(start.timestamp), Date.parse(end.timestamp)];
     const middle = Math.floor((from + to) / 2 / MINUTE_MS) * MINUTE_MS;
     const proposed = prefilledSplit(start, end);
-    // Time without a whole minute at its middle has no time to split at, and the form says so.
-    expect(proposed !== null).toBe(middle > from);
+    // Beside its middle a very short time leaves a piece that no job counts, and the form says so.
+    expect(proposed !== null).toBe(middle - from >= MINUTE_MS && to - middle >= MINUTE_MS);
     if (!proposed) continue;
     const merged = merge(recorded, start, proposed);
     if (!merged.success) throw new Error(`the prefilled split is refused: ${merged.error}`);

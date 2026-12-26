@@ -436,7 +436,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       { module: 'lib/testing/runner/device-room.ts', test: 'lib/testing/runner/device-room.test.ts' },
     ],
   },
-  { path: '.github/scripts/check-app.sh', tests: ['lib/testing/ci/check-app-gates.test.ts'] },
   { path: 'lib/testing/fixtures/fixed-clock.ts', tests: ['lib/testing/ci/job.test.ts'] },
   {
     path: 'scripts/ci/full-run.ts',
