@@ -1,5 +1,6 @@
 -- Incoming invoices past the 1,000 rows one answer of the API holds (werk-flow/werkflow-planning#1328): the pages of
 -- the list hold every invoice once, and one assigned supplier is proposed to every waiting invoice of its seller.
+-- A dialog's choice of credit notes, expected credits or orders holds every one of them too (#1333).
 -- The hint of a duplicate and a proposal cost the same, however many invoices the supplier has. Counted with the
 -- transaction's own function counters, so no clock and no plan decides.
 begin;
@@ -108,6 +109,83 @@ begin
   -- The organization has 2052 invoices. A proposal that read the supplier's others would add a thousand each.
   if versions > 10 * 2052 then
     raise exception 'a proposal must not cost more the more invoices the supplier has: % versions read', versions;
+  end if;
+end $$;
+
+-- 1,001 approved credit notes, 1,001 expected credits and 1,001 orders of one supplier: each choice names them all, and
+-- the balances and versions behind it come from one read, not from one per row.
+insert into public.inventory_suppliers (id, organization_id, name) values
+  ('13281000-0000-4000-8000-000000000021', '13281000-0000-4000-8000-000000000010', 'Kältehandel Muster');
+insert into public.inventory_locations (id, organization_id, name, location_type) values
+  ('13281000-0000-4000-8000-000000000030', '13281000-0000-4000-8000-000000000010', 'Hauptlager', 'storage');
+insert into public.inventory_purchase_orders (organization_id, supplier_id, location_id, state, operation_id, request,
+  created_by, supplier_order_number)
+select '13281000-0000-4000-8000-000000000010', '13281000-0000-4000-8000-000000000021', '13281000-0000-4000-8000-000000000030',
+  'bestellt', gen_random_uuid(), '{}', '13281000-0000-4000-8000-000000000001', 'AB ' || n
+from generate_series(1, 1001) n;
+-- Document 5000 is the invoice, 5001 to 6001 are the credit notes.
+insert into public.supplier_invoices (id, organization_id, original_document_id, content_hash, created_by)
+select ('13281000-0000-4000-8000-1' || lpad(n::text, 11, '0'))::uuid, '13281000-0000-4000-8000-000000000010',
+  '13281000-0000-4000-8000-000000000100', lpad(to_hex(n), 64, '0'), '13281000-0000-4000-8000-000000000001'
+from generate_series(5000, 6001) n;
+insert into public.supplier_invoice_revisions (organization_id, supplier_invoice_id, version, value_source, kind,
+  supplier_id, invoice_number, net_cents, tax_cents, gross_cents, created_by)
+select i.organization_id, i.id, 1, 'typed', case n when 5000 then 'invoice' else 'credit_note' end,
+  '13281000-0000-4000-8000-000000000021', 'G ' || n, stated.cents, 0, stated.cents, i.created_by
+from generate_series(5000, 6001) n
+join public.supplier_invoices i on i.id = ('13281000-0000-4000-8000-1' || lpad(n::text, 11, '0'))::uuid
+cross join lateral (select case n when 5000 then 10000000 else n end as cents) stated;
+insert into public.supplier_invoice_taxes (organization_id, revision_id, tax_category, net_cents, tax_cents)
+select r.organization_id, r.id, 'O', r.net_cents, 0 from public.supplier_invoice_revisions r
+where r.organization_id = '13281000-0000-4000-8000-000000000010' and r.invoice_number like 'G %';
+insert into public.supplier_invoice_events (organization_id, supplier_invoice_id, event_type, state, version, actor_id, attempt_key)
+select i.organization_id, i.id, entry.kind, entry.state, entry.version, i.created_by, gen_random_uuid()
+from public.supplier_invoices i
+cross join (values ('registered', 'to_check', 1), ('approved', 'approved', 2)) entry (kind, state, version)
+where i.organization_id = '13281000-0000-4000-8000-000000000010' and i.version = 0;
+update public.supplier_invoices set version = 1
+where organization_id = '13281000-0000-4000-8000-000000000010' and version = 0;
+update public.supplier_invoices i set version = 2, state = 'approved'
+where i.organization_id = '13281000-0000-4000-8000-000000000010' and exists (select 1 from public.supplier_invoice_events e
+  where e.supplier_invoice_id = i.id and e.event_type = 'approved');
+insert into public.supplier_expected_credits (organization_id, supplier_invoice_id, gross_cents, reason, recorded_by, attempt_key)
+select '13281000-0000-4000-8000-000000000010', '13281000-0000-4000-8000-100000005000', n, 'Menge',
+  '13281000-0000-4000-8000-000000000001', gen_random_uuid()
+from generate_series(1, 1001) n;
+
+do $$
+declare
+  actor constant uuid := '13281000-0000-4000-8000-000000000001';
+  org constant uuid := '13281000-0000-4000-8000-000000000010';
+  counted constant regprocedure[] := array['app_private.supplier_invoice_balances(uuid, uuid, date)'::regprocedure,
+    'app_private.current_supplier_invoice_revision(uuid, uuid)'::regprocedure];
+  earlier constant bigint[] := (select array_agg(coalesce(pg_stat_get_xact_function_calls(f), 0) order by n)
+    from unnest(counted) with ordinality as c(f, n));
+  calls bigint[];
+  found integer[];
+begin
+  found := array[jsonb_array_length(app_private.get_credit_notes_for_expected_credit(actor, org, (
+      select c.id from public.supplier_expected_credits c where c.organization_id = org and c.gross_cents = 1001))),
+    jsonb_array_length(app_private.get_expected_credits_for_note(actor, org, '13281000-0000-4000-8000-100000005001')
+      -> 'expected_credits')];
+  calls := (select array_agg(coalesce(pg_stat_get_xact_function_calls(f), 0) - earlier[n] order by n)
+    from unnest(counted) with ordinality as c(f, n));
+  if found is distinct from array[1001, 1001] then
+    raise exception 'each choice must hold every credit note and every expected credit: %', found;
+  end if;
+  if calls is distinct from array[2, 0]::bigint[] then
+    raise exception 'each choice must read the balances once and no version by itself: %', calls;
+  end if;
+
+  if (select concat_ws(' ', count(*), count(distinct r ->> 'id'), min((page ->> 'total')::integer)) from generate_series(1, 11) n
+      cross join lateral app_private.list_orders_for_supplier_invoice(actor, org, '13281000-0000-4000-8000-100000005000', '',
+        n, 100) page
+      cross join lateral jsonb_array_elements(page -> 'rows') r) is distinct from '1001 1001 1001' then
+    raise exception 'eleven pages must hold all 1001 orders once';
+  end if;
+  if app_private.list_supplier_invoice_page(actor, org, 'credit_expected') @> '{"total":1,"credit_expected_count":1}'
+    is not true then
+    raise exception 'an invoice with 1001 expected credits is one invoice';
   end if;
 end $$;
 
