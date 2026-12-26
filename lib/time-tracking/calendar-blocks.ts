@@ -9,6 +9,7 @@ import {
   resolveBreakPolicyAtTimestamp,
   type OrganizationTimeTrackingSettings,
 } from './settings';
+import { closesDayBefore } from './work-sessions';
 
 export type CalendarBlockSegment = {
   id: string;
@@ -392,11 +393,6 @@ function dayEndClockOut(segmentStart: TimeEntry): TimeEntry {
   };
 }
 
-/** Whether the entry ends the day before its own date: an end at midnight (`entryBusinessDate`). */
-function closesDayBefore(entry: TimeEntry): boolean {
-  return entryBusinessDate(entry) !== formatBerlinLocalDate(entry.timestamp);
-}
-
 /** Whether the next entry is a clock-in on the entry's Berlin day. */
 function isFollowedByClockIn(entries: readonly TimeEntry[], index: number): boolean {
   const [entry, next] = [entries[index], entries[index + 1]];
@@ -404,6 +400,16 @@ function isFollowedByClockIn(entries: readonly TimeEntry[], index: number): bool
     entry !== undefined &&
     next?.entryType === 'clock_in' &&
     isSameLocalDay(new Date(entry.timestamp), new Date(next.timestamp))
+  );
+}
+
+/** Whether the next entry is a clock-out that counts for the entry's day. */
+function isFollowedByClockOutOfItsDay(entries: readonly TimeEntry[], index: number): boolean {
+  const [entry, next] = [entries[index], entries[index + 1]];
+  return (
+    entry !== undefined &&
+    next?.entryType === 'clock_out' &&
+    entryBusinessDate(next) === entryBusinessDate(entry)
   );
 }
 
@@ -424,11 +430,7 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
     const entry = effectiveEntries[index];
     if (!entry) continue;
     if (current && entryBusinessDate(current.segmentStart) !== entryBusinessDate(entry)) {
-      const dayEndEntry = dayEndClockOut(current.segmentStart);
-
-      current = addClosedSegment(current, dayEndEntry);
-      blocks.push(cloneBlock(current, dayEndEntry, false));
-      current = null;
+      closeCurrentAtBoundary(dayEndClockOut(current.segmentStart));
     }
 
     switch (entry.entryType) {
@@ -455,6 +457,12 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
         }
 
         current = addClosedSegment(current, entry);
+
+        // A clock-out at the same midnight closes the block, whatever job the break end carries.
+        if (closesDayBefore(entry) && isFollowedByClockOutOfItsDay(effectiveEntries, index)) {
+          current = { ...current, segmentStart: entry };
+          break;
+        }
 
         // Work without an end shows no time, so the block ends with its break before any clock-in of the
         // day, and at the midnight that closes the day.

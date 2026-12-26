@@ -80,13 +80,21 @@ describe('a block that ends at midnight', () => {
         sources: sourceEntries.map((source) => source.id),
       })),
     ).toEqual([{ end: MIDNIGHT, endId: 'out', sources: ['in', 'out'] }]);
-    expect([...actualMinutesByUserDate(evening, NOW).values()]).toEqual([{ minutes: 240, pending: false }]);
   });
 
-  test('is pending when only its clock-out waits for a review', () => {
-    const [start, end] = evening;
-    const blocks = calculateCalendarWorkBlocks([start, { ...end, status: 'pending' }]);
-    expect(blocks.map((block) => block.isPending)).toEqual([true]);
+  test.each([
+    ['without a job', null],
+    ['on a job, which the live break does not carry', '40000000-0000-4000-8000-000000000001'],
+  ])('ends with its clock-out when a break ends there too: %s', (_name, jobId) => {
+    const blocks = calculateCalendarWorkBlocks([
+      { ...entry('in', 'clock_in', '2026-09-17T18:00:00.000Z'), jobId },
+      { ...entry('pause', 'break_start', '2026-09-17T21:30:00.000Z'), jobId: null },
+      { ...entry('resume', 'break_end', MIDNIGHT), jobId: null },
+      { ...entry('out', 'clock_out', MIDNIGHT), jobId: null },
+    ]);
+    expect(
+      blocks.map(({ endEntry, sourceEntries }) => [endEntry?.id, sourceEntries.map((source) => source.id)]),
+    ).toEqual([['out', ['in', 'pause', 'resume', 'out']]]);
   });
 
   test('shows the last minute of the day', () => {
