@@ -293,3 +293,103 @@ for (const state of ['empty', 'failed', 'loading'] as const)
       }
     });
   }
+
+for (const width of [375, 1280]) {
+  for (const role of ['admin', 'buero'] as const) {
+    test(`@ACCEPT customer numbers ${role} ${width}: retry, edit and retain a refused number`, async ({
+      page,
+    }, info) => {
+      await open(page, 'saved', width, role);
+      const main = page.getByRole('main');
+      const search = main.getByRole('textbox', { name: 'Kunde oder Debitorennummer' });
+      const dialog = page.getByRole('dialog');
+      const number = dialog.getByRole('textbox', { name: 'Debitorennummer', exact: true });
+      const save = dialog.getByRole('button', { name: 'Speichern' });
+      const capture = async (state: string) => {
+        for (const scheme of ['light', 'dark'] as const) {
+          await switchScheme(page, scheme);
+          await page.screenshot({
+            path: info.outputPath(`numbers-${role}-${width}-${state}-${scheme}.png`),
+            animations: 'disabled',
+          });
+        }
+      };
+      await expect(main.getByText(/^184 Kunden/)).toBeVisible();
+      await expect(main.getByText('Gasthaus Am Hafen')).toHaveCount(0);
+      await search.fill('West');
+      await expect(main.getByText('Kein Kunde gefunden')).toBeVisible();
+      await search.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await capture('empty');
+      await page.evaluate(() => {
+        window.failCustomerSearch = true;
+      });
+      await search.fill('hafen');
+      const retry = main.getByRole('button', { name: 'Erneut versuchen' });
+      await expect(retry).toBeVisible();
+      await capture('failed');
+      await page.evaluate(() => {
+        window.failCustomerSearch = false;
+      });
+      await retry.click();
+      await expect(main.getByText('4 Rechnungen übergeben')).toBeVisible();
+      await expect(main.getByText('1 Rechnung übergeben')).toBeVisible();
+      await expect(main.getByText('Noch keine Debitorennummer')).toBeVisible();
+      const add = main.getByRole('button', { name: 'Nummer eintragen' });
+      await add.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await capture('search');
+      await add.click();
+      await expect(number).toHaveValue('');
+      await number.fill('10001');
+      await expect(dialog.getByText(/Sprich das vorher/)).toHaveCount(0);
+      await dialog.getByRole('button', { name: /Anderer Name/ }).click();
+      await dialog.getByLabel('Land', { exact: true }).fill('AB');
+      await dialog.getByRole('button', { name: /Anderer Name/ }).click();
+      await save.click();
+      await expectHeldWrite(page, 'number');
+      expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toMatchObject({
+        number: '10001',
+        details: { country_code: 'AB' },
+        version: 0,
+      });
+      await answerHeldWrite(page, 'invalid_country_code');
+      await expect(dialog.getByLabel('Land', { exact: true })).toBeFocused();
+      await expect(dialog.getByText(/gültiges Länderkürzel/)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await search.fill('10007');
+      await expect(main.getByRole('button', { name: 'Ändern' })).toHaveCount(1);
+      await main.getByRole('button', { name: 'Ändern' }).click();
+      await expect(number).toBeFocused();
+      await expect(number).toHaveValue('10007');
+      await expect(dialog.getByText(/Sprich das vorher/)).toHaveCount(0);
+      await capture('dialog');
+      await number.fill('10107');
+      await expect(
+        dialog.getByText(/Auf 10007 sind schon 4 Rechnungen übergeben.*nur neue gehen auf 10107/),
+      ).toBeVisible();
+      await capture('warning');
+      await number.fill('10031');
+      await number.press('Enter');
+      await expectHeldWrite(page, 'number', 'number');
+      await expect(dialog.getByRole('button', { name: /Speichert/ })).toBeDisabled();
+      await answerHeldWrite(page, 'account_number_taken');
+      await expect(dialog.getByText(/Hafenkontor Nord GmbH/)).toBeVisible();
+      await expect(number).toHaveValue('10031');
+      await number.fill('10107');
+      await save.click();
+      await expectHeldWrite(page, 'number', 'number', 'number');
+      expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toMatchObject({
+        number: '10107',
+        details: null,
+        version: 2,
+      });
+      await answerHeldWrite(page, null);
+      await expect(dialog).toBeHidden();
+      await expect(main.getByText('Kein Kunde gefunden')).toBeVisible();
+      await search.fill('10107');
+      await expect(main.getByText('Debitorennummer 10107')).toBeVisible();
+      await main.getByRole('button', { name: 'Ändern' }).click();
+      await number.fill('10108');
+      await expect(dialog.getByText(/Sprich das vorher/)).toHaveCount(0);
+    });
+  }
+}

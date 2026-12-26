@@ -83,7 +83,7 @@ create function pg_temp.map(expected integer, changed jsonb default '{}') return
       {"purpose":"deposit","tax_category":"S","tax_rate_basis_points":1900,"account_number":"1718"}]');
 $$;
 create function pg_temp.search(term text, most integer default 20) returns jsonb language sql as $$
-  select app_private.search_accounting_customers(pg_temp.id(2), pg_temp.id(10), term, most);
+  select public.search_accounting_customers(pg_temp.id(2), pg_temp.id(10), term, most);
 $$;
 -- The answer as {name: proposed number}.
 create function pg_temp.proposed(variadic clients integer[]) returns jsonb language sql as $$
@@ -97,10 +97,10 @@ create function pg_temp.number(client integer, version integer, number text) ret
 $$;
 create function pg_temp.save(numbers jsonb, key uuid default gen_random_uuid(), actor integer default 2) returns jsonb
 language sql as $$
-  select app_private.save_accounting_numbers(pg_temp.id(actor), pg_temp.id(10), key, numbers);
+  select public.save_accounting_numbers(pg_temp.id(actor), pg_temp.id(10), key, numbers);
 $$;
 create function pg_temp.save_one(client integer, expected integer, given jsonb) returns integer language sql as $$
-  select app_private.save_accounting_partner_account(pg_temp.id(2), pg_temp.id(10), pg_temp.id(client), null, expected,
+  select public.save_accounting_partner_account(pg_temp.id(2), pg_temp.id(10), pg_temp.id(client), null, expected,
     gen_random_uuid(), given);
 $$;
 -- Every account of the organization, as {number: version}.
@@ -164,7 +164,7 @@ begin
   perform pg_temp.expect('the first numbers', pg_temp.proposed(23, 25), '{"Familie Cramer":"10000","Bäckerei Möhring":"10001"}');
   perform pg_temp.expect('the given order decides', pg_temp.proposed(25, 23), '{"Familie Cramer":"10001","Bäckerei Möhring":"10000"}');
   perform pg_temp.save(pg_temp.number(21, 0, '10007'));
-  perform app_private.save_accounting_partner_account(pg_temp.id(2), pg_temp.id(10), null, pg_temp.id(30), 0,
+  perform public.save_accounting_partner_account(pg_temp.id(2), pg_temp.id(10), null, pg_temp.id(30), 0,
     gen_random_uuid(), '{"account_number":"70001","holder_kind":"company"}');
   perform pg_temp.expect('after the highest customer, not after a supplier, and none for who has one',
     pg_temp.proposed(23, 21, 25), '{"Familie Cramer":"10008","Gaststätte Alter Hafen":null,"Bäckerei Möhring":"10009"}');
@@ -306,21 +306,28 @@ declare
   call text;
 begin
   if exists (select 1 from unnest(array['public.get_accounting_mapping(uuid,uuid)'::regprocedure,
+      'public.search_accounting_customers(uuid,uuid,text,integer)'::regprocedure,
+      'public.save_accounting_numbers(uuid,uuid,uuid,jsonb)'::regprocedure,
+      'public.save_accounting_partner_account(uuid,uuid,uuid,uuid,integer,uuid,jsonb)'::regprocedure,
       'public.save_accounting_mapping(uuid,uuid,integer,uuid,jsonb,jsonb)'::regprocedure]) fn
       where not has_function_privilege('service_role', fn, 'EXECUTE')
         or has_function_privilege('anon', fn, 'EXECUTE') or has_function_privilege('authenticated', fn, 'EXECUTE')) then
-    raise exception 'only the service role may call the public mapping functions';
+    raise exception 'only the service role may call the public accounting functions';
   end if;
   foreach actor in array array[3, 4] loop
     perform pg_temp.refused('read another office mapping', format('select public.get_accounting_mapping(%L, %L)',
       pg_temp.id(actor), pg_temp.id(10)), 'not_authorized');
-    foreach call in array array['app_private.search_accounting_customers(%L, %L, ''hafen'')',
+    foreach call in array array['public.search_accounting_customers(%L, %L, ''hafen'')',
+      format('public.save_accounting_partner_account(%%L, %%L, %L, null, 0, gen_random_uuid(), %L)',
+        pg_temp.id(26), '{"account_number":"10050","holder_kind":"company"}'),
       'app_private.propose_accounting_numbers(%L, %L, ''{}'')',
-      format('app_private.save_accounting_numbers(%%L, %%L, gen_random_uuid(), %L)', pg_temp.number(26, 0, '10050'))] loop
+      format('public.save_accounting_numbers(%%L, %%L, gen_random_uuid(), %L)', pg_temp.number(26, 0, '10050'))] loop
       perform pg_temp.refused(format('%s by actor %s', call, actor), format('select ' || call, pg_temp.id(actor),
         pg_temp.id(10)), 'not_authorized');
     end loop;
   end loop;
+  perform pg_temp.refused('foreign customer with DATEV details', format('select pg_temp.save_one(29, 0, %L)',
+    '{"account_number":"10051","holder_kind":"company"}'), 'invalid_input');
   perform pg_temp.refused('a proposal for a foreign customer', 'select pg_temp.proposed(26, 29)', 'invalid_input');
   perform pg_temp.refused('a proposal for one customer twice', 'select pg_temp.proposed(26, 26)', 'invalid_input');
   perform pg_temp.refused('a number for a foreign customer', format('select pg_temp.save(%L)', pg_temp.number(26, 0, '10050')
@@ -331,10 +338,19 @@ begin
   end if;
   if exists (select 1 from pg_proc cross join unnest(array['anon', 'authenticated']) client
       where pronamespace = 'app_private'::regnamespace and proname in ('country_codes', 'accounting_number_range',
-        'accounting_customers', 'search_accounting_customers', 'propose_accounting_numbers',
-        'save_accounting_numbers', 'lock_accounting') and has_function_privilege(client, oid, 'EXECUTE')) then
+        'accounting_customers', 'propose_accounting_numbers', 'lock_accounting') and has_function_privilege(client, oid, 'EXECUTE')) then
     raise exception 'a browser role reaches the accounts';
   end if;
+end $$;
+
+-- The admin can use both writers and read the changed record, just like the office.
+do $$
+begin
+  perform pg_temp.save(pg_temp.number(28, 0, '10040'), gen_random_uuid(), 1);
+  perform public.save_accounting_partner_account(pg_temp.id(1), pg_temp.id(10), pg_temp.id(28), null, 1,
+    gen_random_uuid(), '{"account_number":"10041","holder_kind":"company","name":"Muster GmbH"}');
+  perform pg_temp.expect('admin sees the new DATEV name by number',
+    public.search_accounting_customers(pg_temp.id(1), pg_temp.id(10), '10041') #> '{rows,0,account,name}', '"Muster GmbH"');
 end $$;
 
 -- Every number of the range is used: the server says so and proposes none outside it.

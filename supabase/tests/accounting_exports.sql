@@ -93,7 +93,7 @@ language sql as $$
       where purpose || coalesce(rate, 0) <> without));
 $$;
 create function pg_temp.partner(client uuid, supplier uuid, expected integer, given jsonb) returns integer language sql as $$
-  select app_private.save_accounting_partner_account('10670000-0000-4000-8000-000000000002',
+  select public.save_accounting_partner_account('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', client, supplier, expected, gen_random_uuid(), given);
 $$;
 create function pg_temp.month_end() returns date language sql as $$
@@ -699,7 +699,7 @@ begin
   foreach call in array array[
     $q$select public.save_accounting_mapping(%1$L, %2$L, 5, gen_random_uuid(), '{}', '[]')$q$,
     $q$select app_private.write_accounting_mapping(%1$L, %2$L, 5, '{}', '[]')$q$,
-    $q$select app_private.save_accounting_partner_account(%1$L, %2$L, null, null, 0, gen_random_uuid(), '{}')$q$,
+    $q$select public.save_accounting_partner_account(%1$L, %2$L, null, null, 0, gen_random_uuid(), '{}')$q$,
     $q$select app_private.preview_accounting_export(%1$L, %2$L, '2026-01-01', '2026-01-31')$q$,
     $q$select app_private.close_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '')$q$,
     $q$select app_private.write_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '',
@@ -716,7 +716,7 @@ begin
     other, batch), 'accounting_export_not_found');
   perform pg_temp.refused('a foreign state', format('select app_private.record_accounting_export_state(%L, %L, %L,
     gen_random_uuid(), ''handed_over'')', other_admin, other, batch), 'accounting_export_not_found');
-  perform pg_temp.refused('a foreign customer', format('select app_private.save_accounting_partner_account(%L, %L, %L, null, 0,
+  perform pg_temp.refused('a foreign customer', format('select public.save_accounting_partner_account(%L, %L, %L, null, 0,
     gen_random_uuid(), ''{"account_number":"10001","holder_kind":"company"}'')', other_admin, other, pg_temp.id(20)), 'invalid_input');
 end $$;
 reset role;

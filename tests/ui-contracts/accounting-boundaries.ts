@@ -3,3 +3,56 @@ export async function saveAccounting(input: { version: number }) {
   const refusal = await holdWrite('mapping', input);
   return refusal ? { success: false, error: refusal } : { success: true, version: input.version + 1 };
 }
+
+declare global {
+  interface Window {
+    failCustomerSearch?: boolean;
+  }
+}
+let savedNumber = '10007';
+export function customerSearch(input: unknown) {
+  if (window.failCustomerSearch) return { success: false, error: 'load_failed' };
+  const search =
+    input && typeof input === 'object' && 'search' in input ? String(input.search).toLowerCase() : '';
+  const rows = [
+    { name: 'Gasthaus Am Hafen', number: savedNumber, documents: savedNumber === '10007' ? 4 : 0 },
+    { name: 'Hafenkontor Nord GmbH', number: '10031', documents: 1 },
+    { name: 'Segelclub Hafenblick', number: null, documents: 0 },
+  ]
+    .map(({ name, number, documents }, index) => ({
+      name,
+      documents,
+      client_id: String(index),
+      account: number
+        ? {
+            account_number: number,
+            version: 2,
+            holder_kind: 'company',
+            name: null,
+            first_name: null,
+            street: null,
+            address_addition: null,
+            postal_code: null,
+            city: null,
+            country_code: null,
+            vat_id: null,
+          }
+        : null,
+    }))
+    .filter(
+      (row) =>
+        search && (row.name.toLowerCase().includes(search) || row.account?.account_number.includes(search)),
+    );
+  return {
+    success: true,
+    numbered_count: window.accountingState === 'empty' ? 0 : 184,
+    total: rows.length,
+    rows,
+  };
+}
+export async function saveCustomerNumber(input: { number: string }) {
+  const refusal = await holdWrite('number', input);
+  if (refusal) return { success: false, error: refusal, owner: 'Hafenkontor Nord GmbH' };
+  savedNumber = input.number;
+  return { success: true };
+}

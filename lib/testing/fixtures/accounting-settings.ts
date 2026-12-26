@@ -131,3 +131,106 @@ assert.deepEqual(
   { success: true, version: 2 },
 );
 assert.deepEqual((await readAccounting(CALLER_ID, ORGANIZATION_A))?.draft, reload.draft);
+
+const { saveCustomerNumber } = await import('@/lib/settings/customer-number-actions');
+const { searchAccountingCustomers } = await import('@/lib/settings/customer-number-read');
+const clientId = '51000000-0000-4000-8000-000000000001';
+const number = {
+  organizationId: ORGANIZATION_A,
+  attemptKey: input.attemptKey,
+  clientId,
+  version: 1,
+  number: '10107',
+  details: null,
+};
+const query = { organizationId: ORGANIZATION_A, search: 'Hafen' };
+world.rpcCalls.length = 0;
+signInAs(world, 'employee');
+for (const result of [await saveCustomerNumber(number), await searchAccountingCustomers(query)])
+  assert.deepEqual(result, { success: false, error: 'not_authorized' });
+signInAs(world, 'admin');
+for (const result of [
+  await saveCustomerNumber({ ...number, organizationId: ORGANIZATION_B }),
+  await searchAccountingCustomers({ ...query, organizationId: ORGANIZATION_B }),
+])
+  assert.deepEqual(result, { success: false, error: 'not_a_member' });
+assert.equal(world.rpcCalls.length, 0);
+const own = { p_actor_id: CALLER_ID, p_organization_id: ORGANIZATION_A };
+const details = {
+  holder_kind: 'person',
+  name: 'Muster',
+  first_name: 'Mia',
+  street: 'Hofweg 1',
+  address_addition: '',
+  postal_code: '1010',
+  city: 'Wien',
+  country_code: 'AT',
+  vat_id: null,
+} as const;
+const account = { ...details, version: 2, account_number: number.number };
+const row = { client_id: clientId, account, documents: 4, name: 'Hafen' };
+const results = { total: 1, numbered_count: 1, rows: [row] };
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  world.rpc = () => ({ data: results, error: null });
+  assert.deepEqual(await searchAccountingCustomers(query), { success: true, ...results });
+  assert.deepEqual(world.rpcCalls.at(-1), {
+    name: 'search_accounting_customers',
+    args: { ...own, p_search: 'Hafen' },
+  });
+  world.rpc = () => ({
+    data: [{ client_id: clientId, version: 2, account_number: number.number }],
+    error: null,
+  });
+  assert.equal((await saveCustomerNumber(number)).success, true);
+  assert.deepEqual(world.rpcCalls.at(-1), {
+    name: 'save_accounting_numbers',
+    args: {
+      ...own,
+      p_attempt_key: number.attemptKey,
+      p_numbers: [{ client_id: clientId, expected_version: 1, account_number: number.number }],
+    },
+  });
+  world.rpc = () => ({ data: 2, error: null });
+  assert.equal((await saveCustomerNumber({ ...number, details })).success, true);
+  assert.deepEqual(world.rpcCalls.at(-1), {
+    name: 'save_accounting_partner_account',
+    args: {
+      ...own,
+      p_attempt_key: number.attemptKey,
+      p_client_id: clientId,
+      p_supplier_id: null,
+      p_expected_version: 1,
+      p_values: { ...details, account_number: number.number },
+    },
+  });
+}
+for (const submitted of [number, { ...number, details }]) {
+  world.rpc = ({ name, args }) => {
+    if (name === 'search_accounting_customers') {
+      assert.deepEqual(args, { ...own, p_search: number.number });
+      return {
+        data: { ...results, rows: [{ ...row, client_id: CALLER_ID, name: 'Hafen West' }] },
+        error: null,
+      };
+    }
+    return {
+      data: null,
+      error: {
+        message: 'account_number_taken',
+        code: 'P0001',
+        details: submitted.details ? '' : '["10107"]',
+      },
+    };
+  };
+  assert.deepEqual(await saveCustomerNumber(submitted), {
+    success: false,
+    error: 'account_number_taken',
+    owner: 'Hafen West',
+  });
+}
+world.rpc = () => ({ data: null, error: { message: 'invalid_country_code', code: 'P0001' } });
+assert.deepEqual(await saveCustomerNumber({ ...number, details: { ...details, country_code: 'AB' } }), {
+  success: false,
+  error: 'invalid_country_code',
+});
