@@ -558,7 +558,7 @@ const inputs: Record<string, unknown> = {
   'work-artifact-detail': { artifactId: jobId },
   'instruction-items': { targetType: 'project', targetId: jobId },
   'work-predecessor-search': { organizationId, type: 'job', query: '  Heiz ' },
-  'accounting-customers': { organizationId, search: 'Hafen' },
+  'accounting-customers': { organizationId, search: 'H'.repeat(300) },
   'global-search': { organizationId, query: ' 0711 / 123 45 ' },
   'ki-thread-page': { organizationId },
   'ki-thread-window': { organizationId, threadId: jobId },

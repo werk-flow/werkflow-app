@@ -8,6 +8,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { logError } from '@/lib/logging';
+import { accountHolderLabel } from './customer-number';
 import { datevDetails, searchAccountingCustomers } from './customer-number-read';
 
 const inputSchema = z.object({
@@ -52,7 +53,7 @@ async function takenNumber(input: z.infer<typeof inputSchema>, detail: string): 
   const owner = matches.rows.find(
     (row) => row.client_id !== input.clientId && row.account?.account_number === input.number,
   );
-  return owner ? { ...taken, owner: owner.name } : taken;
+  return owner ? { ...taken, owner: accountHolderLabel(owner) } : taken;
 }
 
 export async function saveCustomerNumber(input: z.infer<typeof inputSchema>): Promise<ActionResult | Taken> {

@@ -454,7 +454,7 @@ export const BACKGROUND_READS = {
     (input) => searchWorkPredecessors({ type: input.type, query: input.query }),
   ),
   'accounting-customers': defineRead(
-    organizationInput.extend({ search: z.string().max(250) }),
+    organizationInput.extend({ search: z.string().max(300) }),
     searchAccountingCustomers,
   ),
   // The header search: one settled query through every domain list the caller's role reaches.

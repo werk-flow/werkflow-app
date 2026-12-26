@@ -210,7 +210,10 @@ for (const submitted of [number, { ...number, details }]) {
     if (name === 'search_accounting_customers') {
       assert.deepEqual(args, { ...own, p_search: number.number });
       return {
-        data: { ...results, rows: [{ ...row, client_id: CALLER_ID, name: 'Hafen West' }] },
+        data: {
+          ...results,
+          rows: [{ ...row, client_id: CALLER_ID, name: 'Hafen West', customer_number: 'K-25' }],
+        },
         error: null,
       };
     }
@@ -226,7 +229,7 @@ for (const submitted of [number, { ...number, details }]) {
   assert.deepEqual(await saveCustomerNumber(submitted), {
     success: false,
     error: 'account_number_taken',
-    owner: 'Hafen West',
+    owner: 'Hafen West · Kundennummer K-25',
   });
 }
 world.rpc = () => ({ data: null, error: { message: 'invalid_country_code', code: 'P0001' } });

@@ -4,7 +4,7 @@ alter function app_private.search_accounting_customers(uuid, uuid, text, integer
 alter function app_private.save_accounting_numbers(uuid, uuid, uuid, jsonb) set schema public;
 alter function app_private.save_accounting_partner_account(uuid, uuid, uuid, uuid, integer, uuid, jsonb) set schema public;
 
--- Distinguish namesakes before applying the page limit. Send the extra fields only for
+-- Distinguish namesakes before filtering by number. Send the extra fields only for
 -- a shared name; an indistinguishable pair needs a customer number before assignment.
 create or replace function public.search_accounting_customers(
   p_actor_id uuid, p_organization_id uuid, p_search text default '', p_limit integer default 20
@@ -16,19 +16,22 @@ begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   if coalesce(p_limit, 0) not between 1 and 100 then raise exception 'invalid_input'; end if;
   return (
-    with matching as materialized (
-      select c.id, c.customer_number, c.address,
+    with customers as (
+      select c.id, lower(c.name) as name, c.customer_number, c.address, own.account_number,
         count(*) over (partition by lower(c.name)) as namesakes,
         own.account_number is null and c.customer_number is null and
           count(*) filter (where own.account_number is null and c.customer_number is null)
-            over (partition by lower(c.name), lower(btrim(coalesce(c.address, '')))) > 1 as ambiguous,
-        row_number() over (order by lower(c.name) = v_search or own.account_number is not distinct from v_search
-        desc, lower(c.name), c.id) as place
+            over (partition by lower(c.name), lower(btrim(coalesce(c.address, '')))) > 1 as ambiguous
       from public.clients c
       left join public.accounting_partner_accounts own
         on own.client_id = c.id and own.organization_id = p_organization_id
       where c.organization_id = p_organization_id and v_search <> ''
-        and (strpos(lower(c.name), v_search) > 0 or strpos(own.account_number, v_search) > 0)
+    ), matching as materialized (
+      select customers.*, row_number() over (order by
+        account_number is not distinct from v_search desc, lower(customer_number) is not distinct from v_search desc,
+        name = v_search desc, name, id) as place
+      from customers
+      where strpos(name, v_search) > 0 or strpos(account_number, v_search) > 0 or lower(customer_number) = v_search
     )
     select jsonb_build_object('total', (select count(*) from matching),
       'numbered_count', (select count(*) from public.accounting_partner_accounts numbered

@@ -240,7 +240,7 @@ function NumberResults({
     <>
       {total > rows.length && (
         <p className="text-sm">
-          Die ersten {rows.length} von {total} Treffern. Grenze die Suche weiter ein.
+          Die ersten {rows.length} von {total} Treffern. Suche mit der vollständigen Kundennummer.
         </p>
       )}
       <div className="divide-y">

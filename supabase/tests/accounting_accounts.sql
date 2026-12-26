@@ -348,6 +348,8 @@ insert into public.clients (id, organization_id, name, client_type, customer_num
 values (pg_temp.id(40), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', 'K-25', null),
        (pg_temp.id(41), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', null, 'Wiesenweg 12'),
        (pg_temp.id(42), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', null, 'Wiesenweg 12');
+insert into public.clients (id, organization_id, name, client_type, customer_number)
+select pg_temp.id(n), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', 'K-' || n from generate_series(43, 61) n;
 -- Give the transaction's later root touch a distinguishable stamp.
 set local session_replication_role = replica;
 update public.clients set updated_at = now() - interval '1 day' where id = pg_temp.id(28);
@@ -358,6 +360,11 @@ begin
   perform pg_temp.expect('namesakes beyond the first page count', pg_temp.search('Nordwind', 1) #> '{rows,0,customer_number}', '"K-25"');
   perform pg_temp.expect('same address with no identifying number',
     pg_temp.search('Nordwind') #> '{rows,1,ambiguous}', 'true');
+  perform pg_temp.expect('a customer beyond the first 20 by exact CRM number',
+    pg_temp.search('k-61') #> '{rows,0,client_id}', to_jsonb(pg_temp.id(61)));
+  perform pg_temp.save(pg_temp.number(40, 0, '10042'));
+  perform pg_temp.expect('the account search keeps the identifier even on a single hit',
+    pg_temp.search('10042') #> '{rows,0,customer_number}', '"K-25"');
 end $$;
 
 -- The admin can use both writers and read the changed record, just like the office.

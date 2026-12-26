@@ -1,4 +1,4 @@
-import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import { test, expect, type Page, type TestInfo, type Locator } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { switchScheme } from '@/lib/testing/scheme';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -394,11 +394,12 @@ for (const width of [375, 1280]) {
   }
 }
 
-async function captureNumberReview(page: Page, info: TestInfo, state: string) {
+async function captureNumberReview(page: Page, info: TestInfo, state: string, anchor?: Locator) {
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: width === 375 ? 812 : 800 });
     for (const scheme of ['light', 'dark'] as const) {
       await switchScheme(page, scheme);
+      await anchor?.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       await page.screenshot({
         path: info.outputPath(`review-${state}-${width}-${scheme}.png`),
         animations: 'disabled',
@@ -462,10 +463,7 @@ test('a failed post-save refresh keeps the rows and prevents a second edit until
   const stale = page.getByRole('main').locator('[data-stale=true]');
   await expect(stale.getByText('Hafenkontor Nord GmbH')).toBeVisible();
   await expect(stale.locator('[inert]')).toBeVisible();
-  await stale
-    .getByRole('button', { name: 'Erneut versuchen' })
-    .evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await captureNumberReview(page, info, 'stale');
+  await captureNumberReview(page, info, 'stale', stale.getByRole('button', { name: 'Erneut versuchen' }));
   await page.evaluate(() => {
     window.failCustomerSearch = false;
   });
@@ -492,17 +490,29 @@ test('namesakes keep their identifying detail from the row to the dialog', async
   await expect(page.getByRole('main').getByText('Nordwind GmbH', { exact: true })).toHaveCount(2);
   await expect(page.getByRole('main').getByText('Kundennummer K-25')).toBeVisible();
   await expect(page.getByRole('main').getByText('Wiesenweg 12')).toBeVisible();
-  await page
-    .getByRole('main')
-    .getByText('Wiesenweg 12')
-    .evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await captureNumberReview(page, info, 'namesakes');
+  await captureNumberReview(page, info, 'namesakes', page.getByRole('main').getByText('Wiesenweg 12'));
   await page
     .getByRole('group', { name: /Wiesenweg 12/ })
     .getByRole('button', { name: 'Nummer eintragen' })
     .click();
   await expect(page.getByRole('dialog')).toHaveAccessibleDescription(/Nordwind GmbH.*Wiesenweg 12/);
   await captureNumberReview(page, info, 'namesake-dialog');
+});
+
+test('the exact customer number finds namesakes past the result limit', async ({ page }, info) => {
+  await open(page, 'saved');
+  const search = numberSearch(page);
+  await search.fill('Sonnenbogen');
+  const main = page.getByRole('main');
+  const hint = main.getByText(/Die ersten 20 von 21 Treffern/);
+  await expect(hint).toBeVisible();
+  await expect(main.getByText('Kundennummer S-21')).toHaveCount(0);
+  await captureNumberReview(page, info, 'limit', hint);
+  await search.fill('s-21');
+  await expect(main.getByText('Kundennummer S-21')).toBeVisible();
+  await captureNumberReview(page, info, 'customer-number', search);
+  await main.getByRole('button', { name: 'Nummer eintragen' }).click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleDescription(/Sonnenbogen GmbH.*S-21/);
 });
 
 test('identical unnumbered customers need a distinguishing customer number before assignment', async ({
@@ -513,6 +523,5 @@ test('identical unnumbered customers need a distinguishing customer number befor
   const main = page.getByRole('main');
   await expect(main.getByText('Vergib zuerst eine eindeutige Kundennummer unter Kunden.')).toHaveCount(2);
   await expect(main.getByRole('button', { name: 'Nummer eintragen' })).toHaveCount(0);
-  await numberSearch(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await captureNumberReview(page, info, 'identical');
+  await captureNumberReview(page, info, 'identical', numberSearch(page));
 });

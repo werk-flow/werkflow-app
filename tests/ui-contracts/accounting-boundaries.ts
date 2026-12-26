@@ -27,6 +27,12 @@ export async function customerSearch(input: unknown) {
     { name: 'Gasthaus Am Hafen', number: savedNumber, documents: savedNumber === '10007' ? 4 : 0 },
     { name: 'Hafenkontor Nord GmbH', number: '10031', documents: 1 },
     { name: 'Segelclub Hafenblick', number: window.otherOfficeNumber ?? null, documents: 0 },
+    ...Array.from({ length: 21 }, (_, i) => ({
+      name: 'Sonnenbogen GmbH',
+      number: null,
+      documents: 0,
+      customer_number: 'S-' + (i + 1),
+    })),
     ...[1, 2].map(() => ({ name: 'Seeblick GmbH', number: null, documents: 0, ambiguous: true })),
     { name: 'Nordwind GmbH', number: null, documents: 0, customer_number: 'K-25' },
     { name: 'Nordwind GmbH', number: null, documents: 0, address: 'Wiesenweg 12' },
@@ -52,13 +58,16 @@ export async function customerSearch(input: unknown) {
     }))
     .filter(
       (row) =>
-        search && (row.name.toLowerCase().includes(search) || row.account?.account_number.includes(search)),
+        search &&
+        (row.name.toLowerCase().includes(search) ||
+          row.account?.account_number.includes(search) ||
+          ('customer_number' in row && row.customer_number.toLowerCase() === search)),
     );
   return {
     success: true,
     numbered_count: window.accountingState === 'empty' ? 0 : window.otherOfficeNumber ? 185 : 184,
     total: rows.length,
-    rows,
+    rows: rows.slice(0, 20),
   };
 }
 export async function saveCustomerNumber(input: { number: string }) {
