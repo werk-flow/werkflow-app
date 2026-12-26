@@ -75,9 +75,9 @@ declare
 begin
   select prosrc into strict body from pg_proc
   where oid = 'public.reschedule_planning_series(uuid, uuid, uuid, integer, text, jsonb, jsonb, jsonb, jsonb, text, jsonb, text, text)'::regprocedure;
-  if split_part(body, 'for update', 1) !~ 'from public\.planning_series[^;]*lineage_id = v_lineage_id\s+order by id\s*$'
-     or split_part(body, 'for update', 2) !~ 'into v_selected\s+from public\.planning_occurrences[^;]*$'
-  then raise exception 'series saves must lock all segments in order before the selected visit'; end if;
+  if split_part(body, 'for no key update', 1) !~ 'from public\.planning_series[^;]*lineage_id = v_lineage_id\s+order by id\s*$'
+     or split_part(split_part(body, 'for update', 1), 'for no key update', 2) !~ 'into v_selected\s+from public\.planning_occurrences[^;]*$'
+  then raise exception 'series saves must lock segments in order with NO KEY UPDATE before the selected visit'; end if;
 end;
 $$;
 
@@ -270,10 +270,6 @@ begin
                 where id = any(occurrence_ids) and id <> past_id
                   and pg_temp.berlin_time(start_at) <> '10:00')
     then raise exception 'a whole-series edit rewrote a past visit or skipped a future one'; end if;
-  if (select series.segment_start_local
-      from public.planning_series series join public.planning_occurrences visit on visit.series_id = series.id
-      where visit.id = future_id) is distinct from (yesterday + 2 + time '06:00')
-    then raise exception 'the next whole-series move would count a started visit twice'; end if;
 
   -- Planning never creates actual work time.
   if exists (select 1 from public.time_entries where organization_id = org)

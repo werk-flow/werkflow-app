@@ -1864,8 +1864,10 @@ end;
 $$;
 
 
--- Deleting the last visit clears the job's schedule outside an organization
--- deletion (20270111100001). Job 040's only visit has no append-only assessment.
+-- A deleted visit outside an organization's deletion still projects the
+-- remaining plan onto its job: the delete side of the trigger skips only an
+-- organization being deleted (20270111100001). Job 040's only visit was
+-- seeded without an assessment. An assessed visit has append-only history.
 reset role;
 do $$
 declare
