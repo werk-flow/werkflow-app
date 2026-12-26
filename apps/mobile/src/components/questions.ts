@@ -1,4 +1,5 @@
-import { Alert } from 'react-native';
+import { Alert, type AlertButton, Platform } from 'react-native';
+import { leavingButtons } from '@/components/dialog-order';
 import {
   CANCEL,
   DELETE_FOR_GOOD,
@@ -20,11 +21,11 @@ export const askBeforeLeaving =
       Alert.alert(
         title,
         message,
-        [
-          { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
-          ...(send ? [{ text: send, isPreferred: true, onPress: () => resolve('send') }] : []),
-          { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
-        ],
+        leavingButtons<AlertButton>(Platform.OS, {
+          cancel: { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
+          send: send ? { text: send, isPreferred: true, onPress: () => resolve('send') } : null,
+          leave: { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
+        }),
         { cancelable: true, onDismiss: () => resolve('stay') },
       );
     });
