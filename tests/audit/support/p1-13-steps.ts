@@ -39,7 +39,7 @@ export const TEMPLATE_AUDIT_COPY = {
     open: 'Vorlage anwenden',
     dialog: 'Arbeitsvorlage anwenden',
     submit: 'Anwenden',
-    preview: /Arbeitsschritte ·/,
+    preview: /Arbeitsschritte? ·/,
     alreadyApplied: 'Diese Version wurde bereits angewendet.',
     additional: 'Weitere Vorlage ergänzen. Vorhandene Planung bleibt bestehen.',
     confirmAdditional: 'Bestätige zuerst, dass du eine weitere Vorlage ergänzen möchtest.',

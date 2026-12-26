@@ -131,8 +131,8 @@ function ArtifactInstructionItemField({
         allowNone
         noneLabel="Keine direkte Zuordnung"
         placeholder="Keine direkte Zuordnung"
-        searchPlaceholder="Eintrag suchen…"
-        emptyMessage="Kein Eintrag gefunden"
+        searchPlaceholder="Arbeitsschritt suchen…"
+        emptyMessage="Kein Arbeitsschritt gefunden"
       />
     </Field>
   );

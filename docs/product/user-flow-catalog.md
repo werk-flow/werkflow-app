@@ -163,7 +163,7 @@ This catalog lists the user flows that a test, a golden journey in `lib/testing/
 ### `P1-16` Fokussierter Arbeitspack für zugewiesene Handwerker
 
 - `P1-16-F01` — Ein zugewiesener Handwerker öffnet am Auftrag einen fokussierten Arbeitspack mit den für den Einsatz nötigen Informationen und Aktionen.
-- `P1-16-F45` — Ein zugewiesener Handwerker markiert einen erlaubten Arbeitsschritt erledigt oder wieder offen; Akteur und Zeitpunkt bleiben im vorhandenen Datensatz.
+- `P1-16-F45` — Ein zugewiesener Handwerker markiert einen Arbeitsschritt, den er bearbeiten darf, als erledigt oder wieder offen; Akteur und Zeitpunkt bleiben im vorhandenen Datensatz.
 - `P1-16-F49` — Zugewiesene Handwerker erfassen die fünf vorhandenen strukturierten Arbeitsnachweisarten in der bestehenden P1-15-Oberfläche.
 
 ### `P1-21` Explizite Zeitsegmente

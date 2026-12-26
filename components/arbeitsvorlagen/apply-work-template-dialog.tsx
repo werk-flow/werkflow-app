@@ -192,9 +192,9 @@ function WorkTemplatePreviewSummary({
         {preview.name} · Version {preview.versionNumber}
       </p>
       <p className="mt-1 text-muted-foreground">
-        {preview.itemCount} Arbeitsschritte · {preview.evidenceCount} Nachweise · {preview.materialCount}{' '}
-        Materialpositionen · {preview.capabilityCount} Qualifikationen · {preview.dependencyCount}{' '}
-        Abhängigkeiten
+        {preview.itemCount} {preview.itemCount === 1 ? 'Arbeitsschritt' : 'Arbeitsschritte'} ·{' '}
+        {preview.evidenceCount} Nachweise · {preview.materialCount} Materialpositionen ·{' '}
+        {preview.capabilityCount} Qualifikationen · {preview.dependencyCount} Abhängigkeiten
       </p>
       {preview.hasSameVersionApplication && (
         <ErrorText className="mt-3">Diese Version wurde bereits angewendet.</ErrorText>
