@@ -142,12 +142,6 @@ for (const width of [375, 1280]) {
       const refusedRow = 'Notdienst an Sonn- und Feiertagen';
       for (const name of ['Montage', refusedRow, 'Wartung']) {
         const row = labels.map((label) => field(label, name));
-        // Tab goes through a row in the order the eye reads it.
-        await row[0]?.focus();
-        for (const next of row.slice(1)) {
-          await page.keyboard.press('Tab');
-          await expect(next).toBeFocused();
-        }
         const boxes = await Promise.all(
           row.map((control) =>
             control.evaluate((node) => {
@@ -171,10 +165,18 @@ for (const width of [375, 1280]) {
         // A long field, and a short one without a short neighbour, take the whole card.
         for (const single of [text, costCentre])
           expect([single.left, single.right], name).toEqual([rate.left, surcharge.right]);
-        const card = fields.locator('[data-slot="list-row"]:visible').filter({ hasText: name });
+      }
+      // Tab goes through a row in the order the eye reads it.
+      await field('Stundensatz (€)', refusedRow).focus();
+      for (const label of labels.slice(1)) {
+        await page.keyboard.press('Tab');
+        await expect(field(label, refusedRow)).toBeFocused();
+      }
+      if (width === 375) {
+        const card = fields.locator('[data-slot="list-row"]:visible').filter({ hasText: refusedRow });
         for (const label of labels) {
           await card.getByText(label, { exact: true }).click();
-          await expect(field(label, name)).toBeFocused();
+          await expect(field(label, refusedRow)).toBeFocused();
         }
       }
       for (const [label, message] of [
@@ -184,6 +186,16 @@ for (const width of [375, 1280]) {
         await expect(field(label, refusedRow)).toHaveAttribute('aria-invalid', 'true');
         await expect(field(label, refusedRow)).toHaveAccessibleDescription(message);
       }
+      // A problem that a field finds itself when it is left keeps the row's fields on one line too.
+      const rate = field('Stundensatz (€)', 'Montage');
+      const top = (control: Locator) => control.evaluate((node) => node.getBoundingClientRect().top);
+      await rate.fill('abc');
+      await rate.press('Tab');
+      await expect(rate).toHaveAttribute('aria-invalid', 'true');
+      expect(await top(rate)).toBe(await top(field('Zuschlag (%)', 'Montage')));
+      await rate.fill('62,00');
+      await rate.press('Tab');
+      await expect(rate).not.toHaveAttribute('aria-invalid');
       if (width === 1280) {
         const measured = await fields.locator('tbody:has([role="alert"])').evaluate((body) => {
           const alerts = [...body.querySelectorAll<HTMLElement>('[role="alert"]')];

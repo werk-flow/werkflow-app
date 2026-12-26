@@ -1,9 +1,10 @@
 import { FieldRow, FieldTable } from '@/components/shared/field-table';
 import { Input } from '@/components/ui/input';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
 import { Group } from './foundation-parts';
 
 const COLUMNS = [
-  { label: 'Stundensatz (€)', short: true },
+  { label: 'Stundensatz (€)', short: true, kind: AMOUNT_KIND },
   { label: 'Zuschlag (%)', short: true },
   { label: 'Text auf der Rechnung', short: false },
   { label: 'Kostenstelle', short: true },
@@ -33,11 +34,13 @@ export function FieldTableExample() {
               key={name}
               layout={layout}
               name={name}
-              cells={COLUMNS.map(({ label, short }, index) => ({
+              cells={COLUMNS.map(({ label, short, kind }, index) => ({
                 key: label,
                 short,
                 field: { label, error: errors[index] },
-                content: <Input defaultValue={values[index]} aria-label={`${label} für ${name}`} />,
+                content: (
+                  <Input kind={kind} defaultValue={values[index]} aria-label={`${label} für ${name}`} />
+                ),
               }))}
             />
           ))

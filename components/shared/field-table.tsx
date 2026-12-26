@@ -75,17 +75,18 @@ export function FieldRow({
       </ListRow>
     );
   }
-  // An error makes one cell taller; on the baseline the row's name and fields still share a line.
-  const align = cells.some(({ field }) => field?.error) ? 'align-baseline' : undefined;
+  // Text below a field, such as its error, makes one cell taller. The control can set it by itself, so the
+  // row looks at what is shown; on the baseline its name and fields still share a line.
+  const level = 'has-[[data-slot=field]>p]:*:align-baseline';
   return (
     <>
-      <TableRow className={error ? 'border-b-0' : undefined}>
-        <TableCell className={cn('font-medium', align)}>
+      <TableRow className={cn(level, error && 'border-b-0')}>
+        <TableCell className="font-medium">
           {name}
           {form}
         </TableCell>
         {cells.map(({ key, content, field }) => (
-          <TableCell key={key} className={align}>
+          <TableCell key={key}>
             {field ? (
               <Field density="table" hideLabel {...field}>
                 {content}
