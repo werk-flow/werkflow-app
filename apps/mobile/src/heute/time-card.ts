@@ -1,4 +1,4 @@
-import { deriveClockActions, type ClockAction } from '@werkflow/copy/clock-actions';
+import { deriveClockActions, isSameActivitySelection, type ClockAction } from '@werkflow/copy/clock-actions';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { todayTotalMs } from '@werkflow/domain/today-total';
 import { needsReview, type createClock } from '@/clock/clock';
@@ -41,7 +41,23 @@ export function cardFigure(
  */
 export async function endAfterQuestion(
   clock: Pick<ReturnType<typeof createClock>, 'state' | 'act'>,
+  asked: LiveClockState,
 ): Promise<'ended' | 'unsaved' | 'refused'> {
-  if (clock.state().shown.state?.isClockedIn === false || (await clock.act(null))) return 'ended';
+  const current = clock.state().shown.state;
+  if (!current) return 'refused';
+  if (!current.isClockedIn) return 'ended';
+  // A local start or switch has no segment id yet. Ask again once the server assigns one:
+  // matching times alone cannot prove that the server recorded this phone's tap.
+  if (
+    current.sessionId !== asked.sessionId ||
+    current.sessionVersion !== asked.sessionVersion ||
+    current.currentSegmentId !== asked.currentSegmentId ||
+    current.clockInTime !== asked.clockInTime ||
+    current.statusStartedAt !== asked.statusStartedAt ||
+    (current.currentActivity !== asked.currentActivity &&
+      !isSameActivitySelection(current.currentActivity, asked.currentActivity))
+  )
+    return 'refused';
+  if (await clock.act(null)) return 'ended';
   return clock.state().unsaved ? 'unsaved' : 'refused';
 }

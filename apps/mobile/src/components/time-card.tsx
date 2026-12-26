@@ -17,8 +17,8 @@ import { activityLine, endFailed, endQuestion, jobLine, NO_TOTAL, TOTAL } from '
 import { cardActions, cardFigure, type CardAction } from '@/heute/time-card';
 import {
   actOnClock,
-  endTime,
   isOutdated,
+  prepareEnd,
   useClock,
   useDay,
   useUnsentTime,
@@ -104,7 +104,9 @@ export function TimeCard() {
   };
   const start = async (action: CardAction): Promise<void> => {
     if (action.kind === 'transition') return void (await settle(actOnClock(action.selection)));
-    if (!clock || !(await confirmEnd(endQuestion(clock, new Date())))) return;
+    if (!clock) return;
+    const endTime = prepareEnd(clock);
+    if (!(await confirmEnd(endQuestion(clock, new Date())))) return;
     if ((await settle(endTime())) === 'refused') tell(endFailed(isOutdated()));
   };
   const actions = clock ? cardActions(clock) : [];
