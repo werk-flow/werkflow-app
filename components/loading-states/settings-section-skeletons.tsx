@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { ImagePlus } from 'lucide-react';
 
+import { useOrganization } from '@/components/organization/organization-context';
 import {
   ACCOUNT_DELETION_BUTTONS,
   ADMIN_DELETES_ORGANIZATION_FIRST,
@@ -86,13 +87,13 @@ export function ProfileSettingsSkeleton(): ReactElement {
 
 export function AccountSecuritySkeleton({
   email,
-  organizationName,
   canEdit,
 }: {
   email: string | undefined;
-  organizationName: string;
   canEdit: boolean;
 }): ReactElement {
+  const { activeOrg } = useOrganization();
+  const organizationName = activeOrg?.name ?? 'der aktiven Organisation';
   return (
     <>
       <AccountSecurityCard card="email">
