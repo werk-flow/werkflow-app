@@ -30,27 +30,26 @@ MK
 Martin Krämer
 Admin
 Angebote
+1
+Angebot
+Angebot anlegen
 Angebote
 Leistungen
 Leistungspakete
 Textbausteine
-Angebote
-Jedes Angebot mit Kunde, Rechnungsempfänger und Gültigkeit.
-Angebot anlegen
-Alle Status
-1
-Angebot
-Nr.
+Status
+:
+Alle
+Kunde
+:
+Alle
 Angebot
 Kunde
 Status
 Gültig bis
-ANG-2026-001
 Austausch Gas-Brennwerttherme
+ANG-2026-001
 Familie Hoffmann
 Entwurf
 12.01.2026
-1–1
-von
-1
 Nicht eingestempelt
