@@ -8,6 +8,7 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Section, type RegionState } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { ListFigures } from '@/components/shared/list-figures';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { ListPageSplit } from '@/components/shared/list-page-split';
@@ -402,6 +403,7 @@ function SplitExample({ initial }: { initial: SplitState }) {
                 },
               };
   const preview = loading ? inbox[0] : selected;
+  const areaFilter = { label: 'Bereich', value: area, icon: Layers };
   if (mode === 'failed')
     return (
       <ListPage title="Aufgaben">
@@ -438,12 +440,12 @@ function SplitExample({ initial }: { initial: SplitState }) {
         }
         filters={value === 'tasks' && filter}
         phoneFilter={
-          value === 'tasks' && (
-            <ListFilters
-              loading={loading}
-              filters={[{ label: 'Bereich', value: area, icon: Layers, fields: () => filter }]}
-            />
-          )
+          value === 'tasks' &&
+          (loading ? (
+            <ListFiltersSkeleton filters={[areaFilter]} />
+          ) : (
+            <ListFilters filters={[{ ...areaFilter, fields: () => filter }]} />
+          ))
         }
         results={results}
         detail={
@@ -539,8 +541,8 @@ function TableExample({ initial = 'ready' }: { initial?: 'ready' | 'loading' | '
           refresh: 'Aufgaben aktualisieren',
           ...(loading ? { loading: true } : { value: search, onChange: setSearch }),
         }}
-        phoneFilter={<ListFilterSheet filters={filters} loading={loading} />}
-        filters={<ListFilters filters={filters} loading={loading} />}
+        phoneFilter={loading ? <ListFilterSheetSkeleton /> : <ListFilterSheet filters={filters} />}
+        filters={loading ? <ListFiltersSkeleton filters={filters} /> : <ListFilters filters={filters} />}
         chips={<ListFilterChips filters={filters} onReset={reset} />}
         {...(loading && { detail: <ListPreviewSkeleton /> })}
         {...(preview && {

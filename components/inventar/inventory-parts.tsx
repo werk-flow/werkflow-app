@@ -41,7 +41,7 @@ export function hasOwnFilters(tab: InventoryTab): boolean {
 /** The contents keep their distance from the tabs on a phone. */
 export const TAB_CONTENT_CLASS = 'pt-3 md:pt-0';
 
-const ANY = { value: 'Alle', fields: () => null } as const;
+const ANY = { value: 'Alle' } as const;
 /** The item filters while none is set. */
 export const ITEM_FILTERS = {
   type: { label: 'Typ', icon: Layers, ...ANY },

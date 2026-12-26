@@ -3,17 +3,13 @@
 import { ActiveJobListFrame, JOB_LIST_FILTERS } from '@/components/auftraege/list/job-list-frame';
 import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
-import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
-const FILTERS = Object.values(JOB_LIST_FILTERS).map((filter) => ({
-  ...filter,
-  value: 'Alle',
-  fields: () => null,
-}));
+const FILTERS = Object.values(JOB_LIST_FILTERS).map((filter) => ({ ...filter, value: 'Alle' }));
 
 /**
  * A client component: the route carries its name, not its whole markup a second time.
@@ -33,8 +29,8 @@ export function AuftraegeContentSkeleton({
       counts={{ alle: 0, not_started: 0, in_progress: 0, interrupted: 0 }}
       tabs={{ loading: true }}
       search={{ loading: true }}
-      phoneFilter={<ListFilterSheet filters={FILTERS} loading />}
-      filters={<ListFilters filters={FILTERS} loading />}
+      phoneFilter={<ListFilterSheetSkeleton />}
+      filters={<ListFiltersSkeleton filters={FILTERS} />}
       results={{
         kind: 'loading',
         skeleton: (
