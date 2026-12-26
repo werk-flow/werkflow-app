@@ -255,7 +255,7 @@ export function ManualEntryFormContent({
 
   return (
     <form onSubmit={form.handleSubmit} className="flex min-h-0 flex-1 flex-col">
-      <DialogBody className="space-y-4">
+      <DialogBody className="space-y-4 py-4">
         {form.membersFailure && <SectionError failure={form.membersFailure} />}
         <ManualEntryAssignmentFields
           lockEntryMode={lockEntryMode || form.needsReason}

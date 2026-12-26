@@ -54,6 +54,36 @@ test('a personnel step on a view that failed to refresh is saved after the retry
   ]);
 });
 
+test('the retry in a personnel dialog is busy while it reads, and a second failure offers it again', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel');
+  await page.evaluate(() => {
+    window.uiContractPersonnel.refuseEmploymentStep = true;
+    window.uiContractPersonnel.rejectRead = true;
+  });
+  const section = page.getByRole('main').getByTestId('personnel-lifecycle');
+  await section.getByRole('button', { name: 'Übergang erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Beschäftigungsübergang erfassen', exact: true });
+  await dialog.getByLabel('Grund').fill('Kündigung liegt vor');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(retry).toBeEnabled();
+  await page.evaluate(() => {
+    window.uiContractPersonnel.holdRead = true;
+  });
+  await retry.click();
+  await expect(retry).toHaveAttribute('aria-busy', 'true');
+  await expect(retry).toBeDisabled();
+  // The person can still leave the dialog while the read runs.
+  await expect(dialog.getByRole('button', { name: 'Abbrechen', exact: true })).toBeEnabled();
+  await page.evaluate(() => window.uiContractPersonnel.releaseRead?.());
+  await expect(retry).toBeEnabled();
+  await expect(retry).not.toHaveAttribute('aria-busy');
+  await expect(dialog.getByText('Der Personalprozess konnte nicht aktualisiert werden.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
+});
+
 test('a refused handover keeps its chosen people through the retry in its dialog', async ({ page }) => {
   const jobs = {
     boiler: '00000000-0000-4000-8000-0000000000a1',

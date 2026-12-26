@@ -4,7 +4,6 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { useEffect, useState } from 'react';
-import { ManualEntryDialog } from '@/components/manual-entry-dialog';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { KiMemory } from '@/components/ki/ki-memory';
 import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
@@ -12,18 +11,28 @@ import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-arti
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
+import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
+import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
+import {
+  OwnQualificationRows,
+  OwnQualificationRowsSkeleton,
+} from '@/components/mitarbeiter/own-qualification-rows';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
 import { EquipmentDetailContent } from '@/components/service/equipment-detail-content';
 import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evidence-link';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-button';
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
-import { OpeningDateCorrections } from '@/components/zeiterfassung/time-account-opening-corrections';
+import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
-import { AdjustmentRequestForms } from '@/components/zeiterfassung/time-account-settings-forms';
+import {
+  EmployeeTimePolicyAssignmentCard,
+  PendingTimeAccountAdjustments,
+} from '@/components/zeiterfassung/time-account-settings-sections';
 import { TimeCorrectionRequests } from '@/components/zeiterfassung/time-correction-requests';
 import { CorrectionTimelineFields } from '@/components/zeiterfassung/time-correction-dialog-timeline';
 import { useCorrectionTimeline } from '@/components/zeiterfassung/time-correction-dialog-timeline-state';
@@ -33,10 +42,13 @@ import {
   type RequestStatusFilter,
 } from '@/lib/requests/list-page';
 import type { ClientRequest } from '@/lib/requests/types';
+import type { OwnQualificationProfile } from '@/lib/qualifications/types';
 import type { ServiceCaseDetail } from '@/lib/service-cases/types';
 import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
+import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import type { StandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { CLOCK_USER_ID } from './clock-state-fixture';
 import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
@@ -57,15 +69,21 @@ const FEEDBACK_FIXTURES = [
   'request-list',
   'client-relations',
   'team-qualifications',
+  'own-qualifications',
+  'own-qualifications-unlinked',
+  'own-qualifications-columns',
   'service-evidence-link',
   'on-call-dialogs',
   'equipment-actions',
-  'time-account-opening',
+  'time-account-list',
+  'time-account-list-buero',
   'time-account-bulk-opening',
-  'time-account-adjustment',
+  'time-account-approvals',
+  'time-account-individual-rule',
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
+  'account-deletion',
   'ai-settings',
   'ki-memory',
   'time-standby-rule-admin',
@@ -96,6 +114,7 @@ const readClientRelations = () => structuredClone(window.uiContractClientRelatio
 const readClientSiteRoles = () => window.uiContractClientSiteRoles;
 const readQualifications = () => structuredClone(window.uiContractQualifications);
 const readTimeAccounts = () => structuredClone(window.uiContractTimeAccounts);
+const readAccountDeletion = () => structuredClone(window.uiContractAccountDeletion);
 const readAiSwitch = () => structuredClone(window.uiContractAiSwitch);
 const readMemory = () => (window.uiContractMemoryReadFails ? null : structuredClone(window.uiContractMemory));
 
@@ -104,6 +123,19 @@ function AiSettingsHost(): React.JSX.Element {
   return (
     <BannerProvider>
       <AiSettingsCard organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
+    </BannerProvider>
+  );
+}
+
+function AccountDeletionHost(): React.JSX.Element {
+  const state = useRouteProps(readAccountDeletion);
+  return (
+    <BannerProvider>
+      <AccountDeletionCard
+        organizationId="00000000-0000-4000-8000-0000000000a1"
+        organizationName="Haustechnik Krämer GmbH"
+        state={state}
+      />
     </BannerProvider>
   );
 }
@@ -143,15 +175,42 @@ const STANDBY_RULE: StandbyRuleSettings = {
   today: '2026-12-03',
 };
 
-function TimeAccountOpeningHost(): React.JSX.Element {
+function TimeAccountListHost({ isAdmin }: { isAdmin: boolean }): React.JSX.Element {
   const accounts = useRouteProps(readTimeAccounts);
-  return <OpeningDateCorrections accounts={accounts} suggestedStartDate="2026-09-01" />;
+  return (
+    <TimeAccountList
+      accounts={accounts}
+      today="2026-11-02"
+      suggestedStartDate="2026-09-01"
+      isAdmin={isAdmin}
+    />
+  );
 }
 
-function TimeAccountAdjustmentHost(): React.JSX.Element {
-  const accounts = useRouteProps(readTimeAccounts);
-  return <AdjustmentRequestForms accounts={accounts} canOpenAccounts today="2026-11-02" />;
+const readPendingAdjustments = () => structuredClone(window.uiContractPendingAdjustments);
+
+function TimeAccountApprovalsHost(): React.JSX.Element {
+  return <PendingTimeAccountAdjustments pendingAdjustments={useRouteProps(readPendingAdjustments)} />;
 }
+
+/** The organization's rule and one exception, so each person's row has a single rule button. */
+const ONE_EXCEPTION_RULE: TimeAccountSettingsData = {
+  policies: [
+    { id: 'contract-rule', name: 'Organisationsregel', isDefault: true, version: 1, versions: [] },
+    { id: 'contract-exception', name: 'Teilzeit', isDefault: false, version: 1, versions: [] },
+  ],
+  employeeCount: 1,
+  openAccountCount: 1,
+  payrollMapping: null,
+  payrollCodes: {},
+  suggestedStartDate: '2026-09-01',
+  missingAccounts: [],
+  employees: [
+    { employeeRecordId: 'contract-worker-record', employeeName: 'Kevin Kontrakt', assignedPolicyId: null },
+  ],
+  accounts: [],
+  pendingAdjustments: [],
+};
 
 const readOpeningSettings = () => ({
   missingAccounts: structuredClone(window.uiContractMissingAccounts),
@@ -169,6 +228,7 @@ function TimeAccountBulkOpeningHost(): React.JSX.Element {
         accounts: [],
         suggestedStartDate,
       }}
+      today="2026-11-02"
     />
   );
 }
@@ -345,6 +405,8 @@ function ClientRelationsHost(): React.JSX.Element {
       isAdminOrManager
       equipment={[]}
       equipmentLoadFailed={false}
+      onRequestContact={() => undefined}
+      isCheckingContact={() => false}
     />
   );
 }
@@ -370,6 +432,34 @@ function TeamQualificationHost(): React.JSX.Element {
         />
       </section>
     </>
+  );
+}
+
+/** The boundary's one certificate under names longer than a phone is wide, one without a place to break. */
+function longOwnQualifications(): OwnQualificationProfile {
+  const { employees, capabilities, employeeCapabilities } = readQualifications();
+  const [employee] = employees;
+  const [definition] = capabilities;
+  const [record] = employeeCapabilities;
+  if (!employee || !definition || !record) throw new Error('The qualification boundary is empty.');
+  return {
+    employee,
+    teamNames: ['Kundendienst, Wartung und Notdienst für Großanlagen im Landkreis und in der Region'],
+    capabilities: [
+      'Sachkunde für die Prüfung von Rückflussverhinderern und Systemtrennern in Trinkwasseranlagen',
+      'Trinkwassererwärmungsanlagenwartungsbefähigungsnachweis',
+    ].map((name) => ({
+      definition: { ...definition, name },
+      record: { ...record, id: name, validUntil: '2040-12-31' },
+    })),
+  };
+}
+
+function OwnQualificationHost({ profile }: { profile: OwnQualificationProfile | null }): React.JSX.Element {
+  return (
+    <RealtimeProvider>
+      <OwnQualificationOverview profile={profile} />
+    </RealtimeProvider>
   );
 }
 
@@ -456,7 +546,7 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'manual-entry':
       return (
         <RealtimeProvider>
-          <ManualEntryDialog />
+          <ManualEntryButton currentUserId={CLOCK_USER_ID} />
         </RealtimeProvider>
       );
     case 'material-plan':
@@ -470,6 +560,24 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <ClientRelationsHost />;
     case 'team-qualifications':
       return <TeamQualificationHost />;
+    case 'own-qualifications':
+      return <OwnQualificationHost profile={longOwnQualifications()} />;
+    case 'own-qualifications-unlinked':
+      return <OwnQualificationHost profile={null} />;
+    case 'own-qualifications-columns':
+      // The table while loading, with a valid entry and with one whose validity has not begun.
+      return (
+        <>
+          <OwnQualificationRowsSkeleton />
+          {['2026-06-01', '2025-12-31'].map((today) => (
+            <OwnQualificationRows
+              key={today}
+              capabilities={longOwnQualifications().capabilities}
+              today={today}
+            />
+          ))}
+        </>
+      );
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
     case 'on-call-dialogs':
@@ -485,12 +593,16 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
           />
         </RealtimeProvider>
       );
-    case 'time-account-opening':
-      return <TimeAccountOpeningHost />;
+    case 'time-account-list':
+      return <TimeAccountListHost isAdmin />;
+    case 'time-account-list-buero':
+      return <TimeAccountListHost isAdmin={false} />;
     case 'time-account-bulk-opening':
       return <TimeAccountBulkOpeningHost />;
-    case 'time-account-adjustment':
-      return <TimeAccountAdjustmentHost />;
+    case 'time-account-approvals':
+      return <TimeAccountApprovalsHost />;
+    case 'time-account-individual-rule':
+      return <EmployeeTimePolicyAssignmentCard settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
     case 'correction-timeline':
       return <CorrectionTimelineHost />;
     case 'work-artifact-report':
@@ -508,6 +620,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       );
     case 'work-artifact-customer-decision':
       return <CustomerDecisionHost />;
+    case 'account-deletion':
+      return <AccountDeletionHost />;
     case 'ai-settings':
       return <AiSettingsHost />;
     case 'ki-memory':

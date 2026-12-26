@@ -127,6 +127,7 @@ export function EditJobDialog({
       <QualificationWarningDialog
         evaluation={qualificationWarning}
         isSubmitting={isLoading}
+        error={error}
         onCancel={() => {
           setQualificationWarning(null);
           setConfirmedDateRemovalForWarning(false);

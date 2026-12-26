@@ -2,7 +2,7 @@ import type { z } from '@/lib/zod';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { saveEntryBlockInputSchema } from './action-schemas';
 import { entryBusinessDate } from './closed-period-dates';
-import { countsAsTime, sortTimeEntries } from './effective-entries';
+import { countsAsTime, sortTimeEntries } from '@werkflow/domain/time-entries';
 import type { TimeEntry } from './types';
 import { validateDayEntrySequence, validateManualEntries, validateTimestampUpdate } from './validation';
 import type { TimeValidationFailure } from './validation-messages';
@@ -96,7 +96,7 @@ export function brokenDayRule(
     removesWholeBreaks(recorded, edit.removedIds);
   for (const day of days) {
     const onDay = (entry: TimeEntry) => formatBerlinLocalDate(entry.timestamp) === day;
-    const rule = validateDayEntrySequence(saved.filter(onDay));
+    const rule = validateDayEntrySequence(saved.filter(onDay), recorded.filter(onDay));
     if (!rule.valid && (!keepsOrder || validateDayEntrySequence(recorded.filter(onDay)).valid))
       return rule.failure;
   }

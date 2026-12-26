@@ -62,12 +62,13 @@ export function app(phone = newPhone()) {
     sent: [],
     asked: 0,
   };
-  const { auth } = scriptedAuth({
+  const answers: Parameters<typeof scriptedAuth>[0] = {
     signIn: async (email) => ({
       kind: 'session',
       tokens: email.startsWith('ben') ? tokensOf(BEN, 'ben') : tokensOf(ANNA, 'anna'),
     }),
-  });
+  };
+  const { auth } = scriptedAuth(answers);
   const device = createDeviceStore(phone.database.parts);
   const store = createOutboxStore(device);
   const session = createSession({
@@ -115,7 +116,20 @@ export function app(phone = newPhone()) {
   };
   const operationsOf = async (owner = anna) =>
     (await store.read(owner)).outbox.events.map(({ operationId }) => operationId);
-  return { phone, server, device, store, session, client, outbox, leaving, signIn, press, operationsOf };
+  return {
+    phone,
+    server,
+    answers,
+    device,
+    store,
+    session,
+    client,
+    outbox,
+    leaving,
+    signIn,
+    press,
+    operationsOf,
+  };
 }
 
 /** Lets a pass that needs several turns of the store come to its end. */

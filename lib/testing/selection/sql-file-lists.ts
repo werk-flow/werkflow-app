@@ -1,9 +1,13 @@
 // SQL groups whose file lists live here, so each group stays one line under
 // test-groups.ts's line cap (werk-flow/werkflow-planning#502).
 
-/** Work execution boundaries, the customer's decisions on work artifacts, the draft attachment and the handover's time warning (`sql:work-execution`). */
+/** Work execution boundaries, a project's handover and its state from its jobs, the customer's decisions on work artifacts, the draft attachment and the handover's time warning (`sql:work-execution`). */
 export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'work_execution_boundaries.sql',
+  'work_handover_project_state.sql',
+  'work_handover_project_state_concurrency.sql',
+  'project_state_from_jobs.sql',
+  'project_state_from_jobs_concurrency.sql',
   'work_artifact_customer_decisions.sql',
   'work_artifact_customer_decision_operations.sql',
   'work_artifact_draft_attach.sql',
@@ -27,16 +31,18 @@ export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'closed_month_absence_concurrency.sql',
   'first_period_close_concurrency.sql',
   'period_close_pending_corrections.sql',
+  'period_close_left_out_people.sql',
   'standby_working_time_rules.sql',
   'standby_allowance_rules.sql',
 ];
 
-/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block (`sql:own-time-entry-changes`). */
+/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block, corrected time (`sql:own-time-entry-changes`). */
 export const TIME_ENTRY_CHANGE_SQL_FILES: readonly string[] = [
   'own_time_entry_changes.sql',
   'pending_entry_withdrawals.sql',
   'time_entry_block_saves.sql',
   'time_entry_block_saves_concurrency.sql',
+  'corrected_entry_direct_changes.sql',
 ];
 
 /** A maintenance visit's due work, completion and follow-up (`sql:maintenance-visit-next-actions`). */
@@ -102,11 +108,17 @@ export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
   'invoice_number_series_rollback.sql',
 ];
 
-/** Payments on issued invoices and on supplier invoices, and what they leave open (`sql:invoice-payments`). */
+/**
+ * Payments on issued invoices and on supplier invoices, set-offs of credit notes, and the list of what they leave
+ * open, also with two sessions at once (`sql:invoice-payments`).
+ */
 export const INVOICE_PAYMENT_SQL_FILES: readonly string[] = [
   'invoice_payments.sql',
   'invoice_payments_concurrency.sql',
+  'open_items.sql',
+  'open_items_concurrency.sql',
   'supplier_invoice_payments.sql',
+  'supplier_invoice_payments_set_off.sql',
 ];
 
 /** Prices of a Leistung and what an offer draws from the catalog (`sql:leistung-prices`). */
@@ -119,19 +131,24 @@ export const LEISTUNG_PRICE_SQL_FILES: readonly string[] = [
 
 /** The account mapping and the fixed batches for the accountant, also with two sessions at once (`sql:accounting-exports`). */
 export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
+  'accounting_accounts.sql',
+  'accounting_accounts_concurrency.sql',
   'accounting_exports.sql',
   'accounting_exports_concurrency.sql',
+  'accounting_months.sql',
 ];
 
 /**
- * A supplier invoice's record, its comparison with orders and receipts, and its expected credits, alone and
- * with two sessions at once (`sql:supplier-invoices`).
+ * A supplier invoice's record, what its pages read, its comparison with orders and receipts, and its expected
+ * credits, alone and with two sessions at once (`sql:supplier-invoices`).
  */
 export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
   'supplier_invoice_comparison.sql',
   'supplier_invoice_comparison_concurrency.sql',
   'supplier_invoice_comparison_credits.sql',
   'supplier_invoice_comparison_volume.sql',
+  'supplier_invoice_pages.sql',
+  'supplier_invoice_pages_volume.sql',
   'supplier_invoices.sql',
   'supplier_invoices_concurrency.sql',
 ];
@@ -224,6 +241,7 @@ export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
   'open_session_past_day_addition.sql',
   'late_chain_replacement.sql',
   'time_correction_shift_end.sql',
+  'clock_switch_after_correction.sql',
   'job_delete_recorded_time.sql',
   'job_delete_recorded_time_concurrency.sql',
 ];

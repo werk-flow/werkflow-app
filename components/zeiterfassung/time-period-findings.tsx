@@ -16,8 +16,9 @@ import {
   type PeriodFindingFix,
   type PeriodFindingGroup,
   personFixHref,
+  personLinkLabel,
   readFindingDates,
-  readUnallocatedTime,
+  readRecordedTime,
 } from '@/lib/time-accounts/period-finding-groups';
 import { FINDING_DECISION_LABELS, FINDING_LABELS, formatMinutes } from '@/lib/time-accounts/presentation';
 import type { OpenPeriodSession, TimePeriodDetail } from '@/lib/time-accounts/queries';
@@ -75,7 +76,7 @@ function FindingFixLine({ fix, viewer }: { fix: PeriodFindingFix; viewer: Findin
         <Badge variant="outline">{FINDING_FIXER_LABELS[fix.fixedBy]}</Badge>
       ) : null}
       <span>{fix.instruction}</span>
-      {canFix && fix.target !== 'person' ? (
+      {canFix && 'href' in fix.target ? (
         <Button asChild variant="outline" size="sm">
           <Link href={fix.target.href}>{fix.target.label}</Link>
         </Button>
@@ -84,10 +85,10 @@ function FindingFixLine({ fix, viewer }: { fix: PeriodFindingFix; viewer: Findin
   );
 }
 
-/** The day, time, activity and minutes of each entry „Zeit ohne Zuordnung“ asks to approve. */
-function UnallocatedTimeEntries({ finding }: { finding: PeriodFinding }) {
-  const unallocated = readUnallocatedTime(finding.explanation);
-  if (!unallocated)
+/** The day, time, activity and minutes of each entry the finding is about. */
+function RecordedTimeEntries({ finding }: { finding: PeriodFinding }) {
+  const recorded = readRecordedTime(finding.explanation);
+  if (!recorded)
     return (
       <p className="text-sm text-muted-foreground">
         Bereite den Monat neu vor, um Tag und Dauer der Zeiten zu sehen.
@@ -96,11 +97,11 @@ function UnallocatedTimeEntries({ finding }: { finding: PeriodFinding }) {
   return (
     <div className="space-y-1 text-sm">
       <p className="text-muted-foreground">
-        {unallocated.entries.length === 1 ? '1 Zeit' : `${unallocated.entries.length} Zeiten`} ·{' '}
-        {formatDuration(unallocated.minutes)}
+        {recorded.entries.length === 1 ? '1 Zeit' : `${recorded.entries.length} Zeiten`} ·{' '}
+        {formatDuration(recorded.minutes)}
       </p>
       <ul className="space-y-0.5 tabular-nums">
-        {unallocated.entries.map((entry) => (
+        {recorded.entries.map((entry) => (
           <li key={`${entry.startedAt}:${entry.endedAt}:${entry.activityKind}`}>
             {formatBerlin(entry.date, 'weekdayDate')} · {formatBerlin(entry.startedAt, 'time')}–
             {formatBerlin(entry.endedAt, 'time')} · {activityLabel(entry.activityKind)} ·{' '}
@@ -114,7 +115,8 @@ function UnallocatedTimeEntries({ finding }: { finding: PeriodFinding }) {
 
 /** The facts behind one person's finding that a decision needs. */
 function FindingDetail({ finding }: { finding: PeriodFinding }) {
-  if (finding.kind === 'unallocated_time') return <UnallocatedTimeEntries finding={finding} />;
+  if (finding.kind === 'unallocated_time' || finding.kind === 'time_outside_employment')
+    return <RecordedTimeEntries finding={finding} />;
   if (isSessionFinding(finding)) {
     const startedAt = finding.explanation.startedAt;
     return typeof startedAt === 'string' ? (
@@ -144,7 +146,8 @@ function needsPersonRows(
   viewer: FindingViewer,
 ) {
   if (group.severity === 'approval_required') return true;
-  if (fix?.target === 'person' && canFixFinding(fix, viewer)) return true;
+  if (group.kind === 'time_outside_employment') return true;
+  if (personLinkLabel(fix, viewer)) return true;
   if (group.findings.some(isSessionFinding)) return true;
   return group.findings.some(
     (finding) => finding.kind !== 'missing_policy' && readFindingDates(finding.explanation) !== null,
@@ -163,10 +166,7 @@ function PersonFindingRow({
   viewer: FindingViewer;
 }) {
   const name = finding.employeeName ?? 'Organisation';
-  const personLink =
-    fix?.target === 'person' && finding.employeeRecordId && canFixFinding(fix, viewer)
-      ? personFixHref(finding.employeeRecordId)
-      : null;
+  const linkLabel = personLinkLabel(fix, viewer);
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0 space-y-1 wrap-anywhere">
@@ -181,10 +181,10 @@ function PersonFindingRow({
         </p>
         <FindingDetail finding={finding} />
       </div>
-      {personLink ? (
+      {linkLabel && finding.employeeRecordId ? (
         <Button asChild variant="outline" size="sm">
-          <Link href={personLink} aria-label={`Arbeitszeitmodell öffnen: ${name}`}>
-            Arbeitszeitmodell öffnen
+          <Link href={personFixHref(finding.employeeRecordId)} aria-label={`${linkLabel}: ${name}`}>
+            {linkLabel}
           </Link>
         </Button>
       ) : null}

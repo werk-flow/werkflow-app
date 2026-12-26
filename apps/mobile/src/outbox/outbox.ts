@@ -55,7 +55,7 @@ export function createOutbox({
   let seen = '';
 
   async function sendEvent(binding: Binding, event: StoredTimeEvent): Promise<TimeEventResponse | null> {
-    // The app sends nothing from the background, also when it was left while the store still read.
+    // The app starts no send from the background, also when it was left while the store still read.
     const visit = session.visit();
     if (visit === null) return null;
     const startedMs = performance.now();
@@ -68,6 +68,7 @@ export function createOutbox({
         path: FIELD_SYNC_OPERATIONS_PATH,
         method: 'POST',
         body: JSON.stringify({ operations: [timeEventEnvelope(event, new Date())] }),
+        onlyOpen: true,
       },
       z.unknown(),
     );
