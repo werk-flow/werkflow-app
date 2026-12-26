@@ -199,15 +199,12 @@
     "components/settings/responsibility-settings.tsx:8909ca3809c2f855:2",
     "components/time-activity-fields.tsx:82c99dea36bb124c:1",
     "components/zeiterfassung/pending-approvals-list.tsx:79d2974230edab13:1",
-    "components/zeiterfassung/sickness-section-report-list.tsx:fe4fc61f7b551602:1",
     "components/zeiterfassung/time-correction-dialog-timeline.tsx:5d830fa8e4c19d15:1",
     "components/zeiterfassung/time-correction-requests-card.tsx:82c99dea36bb124c:1",
     "components/zeiterfassung/time-correction-requests-card.tsx:82c99dea36bb124c:2",
     "components/zeiterfassung/time-correction-requests-card.tsx:82c99dea36bb124c:3",
     "components/zeiterfassung/time-correction-requests.tsx:5d830fa8e4c19d15:1",
-    "components/zeiterfassung/time-period-findings.tsx:6c733d370e0bdfb0:1",
-    "components/zeiterfassung/vacation-section-request-dialog.tsx:8909ca3809c2f855:1",
-    "components/zeiterfassung/vacation-section-request-list.tsx:fe4fc61f7b551602:1"
+    "components/zeiterfassung/time-period-findings.tsx:6c733d370e0bdfb0:1"
   ],
   "headings": [
     "app/(app)/zeiterfassung/einstellungen/page.tsx:757071a1d1c4a86b:1",
@@ -318,8 +315,6 @@
     "components/zeiterfassung/entry-history-activities.tsx:5b74312de4e4f715:1",
     "components/zeiterfassung/entry-history.tsx:87e86ce38eafb01f:1",
     "components/zeiterfassung/own-entry-changes.tsx:87e86ce38eafb01f:1",
-    "components/zeiterfassung/sickness-section-report-list.tsx:5b74312de4e4f715:1",
-    "components/zeiterfassung/sickness-section.tsx:5b74312de4e4f715:1",
     "components/zeiterfassung/time-account-opening-form.tsx:757071a1d1c4a86b:1",
     "components/zeiterfassung/time-account-payroll-mapping.tsx:757071a1d1c4a86b:1",
     "components/zeiterfassung/time-account-policy-card.tsx:5b74312de4e4f715:1",
@@ -330,9 +325,7 @@
     "components/zeiterfassung/time-correction-requests.tsx:87e86ce38eafb01f:1",
     "components/zeiterfassung/time-period-findings.tsx:87e86ce38eafb01f:1",
     "components/zeiterfassung/vacation-approvals-cards.tsx:cbfbc7f8472e257e:1",
-    "components/zeiterfassung/vacation-approvals.tsx:5b74312de4e4f715:1",
-    "components/zeiterfassung/vacation-section-request-list.tsx:5b74312de4e4f715:1",
-    "components/zeiterfassung/vacation-section.tsx:5b74312de4e4f715:1"
+    "components/zeiterfassung/vacation-approvals.tsx:5b74312de4e4f715:1"
   ],
   "nestedCards": []
 }

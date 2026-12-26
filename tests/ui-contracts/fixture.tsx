@@ -38,12 +38,12 @@ import { ChargingBasisContractFixture } from './charging-basis-boundaries';
 import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals';
 import {
   AbsencePickerContractFixture,
+  OwnVacationContractFixture,
   ScheduleParkedPickerContractFixture,
   SicknessRecordContractFixture,
   SicknessSectionsContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
-import { VacationRequestContractFixture } from './vacation-request-boundaries';
 import { ClockOverviewContractFixture } from './clock-overview-boundaries';
 import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
@@ -992,12 +992,12 @@ createRoot(root).render(
     <SicknessRecordContractFixture />
   ) : window.uiContractFixture === 'sickness-sections' ? (
     <SicknessSectionsContractFixture />
+  ) : window.uiContractFixture === 'own-vacation' ? (
+    <OwnVacationContractFixture />
   ) : window.uiContractFixture === 'absence-picker' ? (
     <AbsencePickerContractFixture />
   ) : window.uiContractFixture === 'schedule-parked-picker' ? (
     <ScheduleParkedPickerContractFixture />
-  ) : window.uiContractFixture === 'vacation-request' ? (
-    <VacationRequestContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
   ) : window.uiContractFixture === 'office-job-refresh' ? (

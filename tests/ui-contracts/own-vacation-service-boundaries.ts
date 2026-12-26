@@ -1,0 +1,90 @@
+// Isolated stand-in for the own vacation overview, the count of vacation days and the person's two writes.
+// The spec sets what they answer before it acts; a count stays open until the spec lets it answer.
+import type { VacationRequestListItem } from '@/lib/vacation/actions';
+
+type VacationActions = typeof import('@/lib/vacation/actions');
+
+declare global {
+  interface Window {
+    uiContractOwnVacation: {
+      /** Fails the overview read. */
+      readFails: boolean;
+      /** The error code that refuses the next withdrawal or request. */
+      refusal: string | null;
+      requests: VacationRequestListItem[];
+      /** Lets the open count of vacation days answer. */
+      count: (() => void) | null;
+    };
+  }
+}
+
+const request: VacationRequestListItem = {
+  id: 'contract-own-vacation',
+  organizationId: 'contract-organization',
+  employeeRecordId: 'contract-employee',
+  requestedBy: 'contract-user',
+  startDate: '2026-11-02',
+  endDate: '2026-11-06',
+  dayPortion: 'full',
+  status: 'pending',
+  comment: null,
+  decidedBy: null,
+  decidedAt: null,
+  decisionComment: null,
+  cancelledBy: null,
+  cancelledAt: null,
+  cancellationReason: null,
+  approvedDaysByYear: null,
+  createdAt: '2026-10-01T08:00:00.000Z',
+  updatedAt: '2026-10-01T08:00:00.000Z',
+  totalDays: 5,
+};
+
+window.uiContractOwnVacation = { readFails: false, refusal: null, requests: [request], count: null };
+
+export function useOrganization(): { activeOrgId: string } {
+  return { activeOrgId: 'contract-organization' };
+}
+
+export function readOwnVacationContract(): Awaited<ReturnType<VacationActions['getOwnVacationOverview']>> {
+  const { readFails, requests } = window.uiContractOwnVacation;
+  if (readFails) return { success: false, error: 'load_failed' };
+  return {
+    success: true,
+    overview: {
+      employeeRecordId: 'contract-employee',
+      businessDate: '2026-10-29',
+      year: 2026,
+      // Without an entitlement the request carries its hint, the longest form there is.
+      balance: { year: 2026, entitlementDays: null, takenDays: 10, pendingDays: 5, remainingDays: null },
+      plannedDays: 0,
+      requests: structuredClone(requests),
+    },
+  };
+}
+
+export async function readVacationDaysContract(): Promise<{ success: true; totalDays: number }> {
+  await new Promise<void>((resolve) => {
+    window.uiContractOwnVacation.count = resolve;
+  });
+  return { success: true, totalDays: 1 };
+}
+
+export async function withdrawVacationRequest(): ReturnType<VacationActions['withdrawVacationRequest']> {
+  const state = window.uiContractOwnVacation;
+  if (state.refusal) return { success: false, error: state.refusal };
+  const withdrawn = { ...request, status: 'withdrawn' as const };
+  state.requests = [withdrawn];
+  return { success: true, request: withdrawn };
+}
+
+export async function createVacationRequest(
+  input: Parameters<VacationActions['createVacationRequest']>[0],
+): ReturnType<VacationActions['createVacationRequest']> {
+  const state = window.uiContractOwnVacation;
+  if (state.refusal) return { success: false, error: state.refusal };
+  const { startDate, endDate } = input;
+  const created = { ...request, id: 'contract-new-vacation', startDate, endDate, totalDays: 1 };
+  state.requests = [created, ...state.requests];
+  return { success: true, request: created };
+}

@@ -107,6 +107,7 @@ const SICKNESS_SAVES = [
   },
   {
     action: 'cancelSicknessReport',
+    confirms: true,
     open: openWith(`Krankmeldung vom ${RANGE} stornieren`),
     submit: 'Stornieren',
     saved: 'Die Krankmeldung ist storniert.',
@@ -143,7 +144,7 @@ const SICKNESS_SAVES = [
   },
 ];
 
-for (const { action, office = false, open, fill, submit, saved } of SICKNESS_SAVES) {
+for (const { action, office = false, confirms = false, open, fill, submit, saved } of SICKNESS_SAVES) {
   test(`${action} by ${office ? 'the office' : 'the person'} names each closed month that misses it, and saves once`, async ({
     page,
   }) => {
@@ -157,7 +158,11 @@ for (const { action, office = false, open, fill, submit, saved } of SICKNESS_SAV
       }, closedMonths);
       await open(page);
       await fill?.(dialog);
-      await dialog.getByRole('button', { name: submit, exact: true }).click();
+      // A confirmation without a field starts on the way back, never on the red button.
+      const form = confirms ? page.getByRole('alertdialog') : dialog;
+      if (confirms) await expect(form.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+      await form.getByRole('button', { name: submit, exact: true }).click();
+      if (confirms) await expect(form).toHaveCount(0);
     };
     const done = dialog.getByRole('button', { name: office ? 'Fertig' : 'Verstanden' });
 
