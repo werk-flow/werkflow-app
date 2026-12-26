@@ -143,3 +143,30 @@ The owner decided three things (werk-flow/werkflow-planning#1274):
 - The queue builds 4 entries at once instead of 2. The merge size stays 2.
 - The minutes line holds no PR. This ends the slowdown past the line.
 - A rank 4 PR that waited 4 hours for CodeRabbit gets a fresh Opus's security review instead. Ranks 1 to 3 wait.
+
+## Amendment 2026-12-25: A CodeRabbit review may come from the command line
+
+The owner decided: "anything that needs a CodeRabbit review can just get the CLI review if the PR review currently isn't available because of the rate limit". On the Essentials plan the app gives one review an hour at our volume, and finished level 2 PRs waited for it. The same seat has a separate limit of five command-line reviews an hour. This changes rule 15: the broker hands out both kinds, and a PR gets one review, of either kind. It buys no credits. [coderabbit.md](../technical/coderabbit.md#the-coderabbit-queue) holds the current rule.
+
+## Amendment 2026-12-25: The queue builds 5
+
+The owner decided that the queue builds 5 entries at once instead of 4. GitHub runs 60 jobs at once for the organization. With 4 entries and the runs beside the queue, 50 ran at the peak of four measured hours. The projection for 5 is 58, for 6 it is 67 (werk-flow/werkflow-planning#1274). The merge size stays 2. The queue goes back to 4 when jobs wait more than 10 minutes or GitHub refuses one.
+
+## Amendment 2026-12-25: A repair of main goes first
+
+The owner decided that a repair of `main` may go to the front of the merge queue without a question each time (werk-flow/werkflow-planning#1274). Until it lands, every queued PR that selects the broken group fails, and the release cannot ship. All of these must hold:
+
+- A test run proves that `main` itself is broken.
+- The PR holds the repair and nothing else. A better selection or a cleanup is a PR of its own.
+- The PR meets the merge gate, and the queue tests it in full.
+- Only the CI lead or the lead of werk-flow/werkflow-planning#1274 moves it, and writes the case into that issue.
+
+The price is one restart of the running entries, about 20 minutes for the queue. Several PRs that may go first move together, so the queue restarts once.
+
+## Amendment 2026-12-25: A new advisory stops releases and dependency changes only
+
+Owner decision, 2026-12-25 (werk-flow/werkflow-planning#1229). Every run with code asked for new advisories, so one published at any hour failed every finished pull request, although the affected package was already on `main`. From 21 to 24 December this removed 6 queue entries. Only a release, a full run and a change to the dependency inputs audit now. The nightly and the date look-ahead audit `main` twice a day under an alert of their own. The accepted cost: an advisory may be noticed up to about half a day later. No release ships an unreviewed one.
+
+## Amendment 2026-12-26: The queue builds 6
+
+The owner decided on 25 December that the queue builds 6 entries at once instead of 5. The merge size stays 2. The projection of 67 jobs was too high: with 6 entries, a full run of `main` and the date look-ahead at the same time, 54 of the 60 jobs ran at the peak, and no other job waited for a runner (werk-flow/werkflow-planning#1274). The queue goes back to 5 when a job waits more than 10 minutes or GitHub refuses one.

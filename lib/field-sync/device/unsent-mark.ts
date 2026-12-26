@@ -2,9 +2,9 @@
 
 import type { TimeTransitionResult } from '@/lib/time-tracking/types';
 import type { ClockActionToKeep, KeptClockAction } from './kept-clock-actions';
-import type { StoredClockFacts } from './stored-clock';
+import type { StoredClockFacts } from '@werkflow/domain/stored-clock';
 import { STORED_RECORD_VERSION } from '@werkflow/domain/time-outbox-record';
-import { storedClockFacts } from './stored-clock-facts';
+import { storedClockFacts } from '@werkflow/domain/stored-clock-facts';
 import { mayKeepUnder } from './today-wipe';
 
 // What every page carries of the phone's unsent work, so this module imports
@@ -117,10 +117,12 @@ export function callWhileKept<T>(
     },
     (failure: unknown) => {
       // No answer: the entry written before the call is the kept action. It is never removed and
-      // kept anew, which a session end's barrier would refuse.
+      // kept anew, which a session end's barrier would refuse. An entry that is gone stays gone: the
+      // outbox took it in, where the person may have deleted it since.
       if (!key || pageSignal === null) throw failure;
       try {
-        localStorage.setItem(key, keptValue({ ...action, inFlight: false }, pageSignal));
+        if (localStorage.getItem(key))
+          localStorage.setItem(key, keptValue({ ...action, inFlight: false }, pageSignal));
       } catch {
         // best-effort: an entry still marked in flight is taken in once this page let go of its call.
       }

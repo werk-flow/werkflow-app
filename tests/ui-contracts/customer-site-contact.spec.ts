@@ -86,6 +86,42 @@ for (const width of [375, 1280]) {
   });
 }
 
+test("the customer's own number goes through the same check", async ({ page }) => {
+  await openCommunication(page);
+  await page.getByRole('link', { name: '030 555 0199', exact: true }).click();
+  const guard = page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' });
+  await guard.getByRole('textbox', { name: /Begründung für die Ausnahme/ }).fill('Notdienst');
+  expect(await openedLinks(page)).toEqual([]);
+  await guard.getByRole('button', { name: 'Begründet fortfahren', exact: true }).click();
+  await answerHeldWrite(page, null);
+  await expect(guard).toHaveCount(0);
+  const writes = await page.evaluate(() => JSON.stringify(window.uiContractWrites.calls));
+  expect(writes, 'the exception names the customer, no Ansprechpartner').toContain('"contactId":null');
+  expect(await openedLinks(page)).toEqual(['tel:0305550199']);
+});
+
+test("a middle press on the customer's number is checked too, and the browser's own menu stays", async ({
+  page,
+}) => {
+  await openCommunication(page);
+  const number = page.getByRole('link', { name: '030 555 0199', exact: true });
+  const presses = await page.evaluateHandle(() => {
+    const seen: { button: number; opens: boolean }[] = [];
+    window.addEventListener('auxclick', (event) =>
+      seen.push({ button: event.button, opens: !event.defaultPrevented }),
+    );
+    return seen;
+  });
+  await number.click({ button: 'right' });
+  await number.click({ button: 'middle' });
+  await expect(page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' })).toBeVisible();
+  expect(await presses.jsonValue()).toEqual([
+    { button: 2, opens: true },
+    { button: 1, opens: false },
+  ]);
+  expect(await openedLinks(page)).toEqual([]);
+});
+
 test('a contact whose Vorgaben could not be checked is not opened', async ({ page }) => {
   await openCommunication(page);
   const opener = page.getByRole('button', { name: 'Anna anrufen', exact: true });
@@ -113,9 +149,19 @@ test('a lost answer keeps the Kontaktvorgaben and the Kontaktpräferenz open for
   page,
 }) => {
   await openCommunication(page);
-  for (const [opener, title, field] of [
-    ['Allgemein bearbeiten', 'Allgemeine Kontaktvorgaben', 'Quelle der Angaben'],
-    ['Präferenz', 'Kontaktpräferenz festhalten', 'Quelle der Angabe'],
+  for (const [opener, title, field, refusal] of [
+    [
+      'Allgemein bearbeiten',
+      'Allgemeine Kontaktvorgaben',
+      'Quelle der Angaben',
+      'Die allgemeinen Kontaktvorgaben konnten nicht gespeichert werden.',
+    ],
+    [
+      'Präferenz',
+      'Kontaktpräferenz festhalten',
+      'Quelle der Angabe',
+      'Die Kontaktpräferenz konnte nicht gespeichert werden.',
+    ],
   ] as const) {
     await page.getByRole('main').getByRole('button', { name: opener, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: title });
@@ -128,13 +174,72 @@ test('a lost answer keeps the Kontaktvorgaben and the Kontaktpräferenz open for
     await expect(source).toHaveValue('Telefonat');
     await save.click();
     await expect(dialog.getByRole('alert')).toHaveCount(0);
+    // A refused repeat says nothing about the first press, so the next one is still a repeat.
+    await answerHeldWrite(page, 'communication_preferences_load_failed');
+    await expect(dialog.getByRole('alert')).toHaveText(refusal);
+    await save.click();
     await answerHeldWrite(page, null);
     await expect(dialog).toHaveCount(0);
   }
-  const inputs = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
-  expect(inputs[1], 'the repeat sends the same settings').toEqual(inputs[0]);
-  expect(inputs[3], 'the repeat sends the same preference').toEqual(inputs[2]);
+  const sent = await sentSaves(page);
+  const values = sent.map((call) => call?.values);
+  expect(values.slice(0, 3), 'each repeat sends the same settings').toEqual(Array(3).fill(values[0]));
+  expect(values.slice(3), 'each repeat sends the same preference').toEqual(Array(3).fill(values[3]));
+  // A repeat says so, and the server then writes no second history entry.
+  expect(sent.map((call) => call?.repeat)).toEqual([false, true, true, false, true, true]);
 });
+
+test('a saved Kontaktpräferenz leaves the lost answer of the Kontaktvorgaben a repeat', async ({ page }) => {
+  await openCommunication(page);
+  const main = page.getByRole('main');
+  const settings = page.getByRole('dialog', { name: 'Allgemeine Kontaktvorgaben' });
+  const preference = page.getByRole('dialog', { name: 'Kontaktpräferenz festhalten' });
+  const save = { name: 'Speichern', exact: true };
+  await main.getByRole('button', { name: 'Allgemein bearbeiten', exact: true }).click();
+  await settings.getByRole('button', save).click();
+  await answerHeldWrite(page, 'transport');
+  await expect(settings.getByRole('alert')).toHaveText(ANSWER_LOST);
+  await settings.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await main.getByRole('button', { name: 'Präferenz', exact: true }).click();
+  await preference.getByRole('button', save).click();
+  await answerHeldWrite(page, null);
+  await expect(preference).toHaveCount(0);
+  await main.getByRole('button', { name: 'Allgemein bearbeiten', exact: true }).click();
+  await settings.getByRole('button', save).click();
+  await answerHeldWrite(page, null);
+  await expect(settings).toHaveCount(0);
+  expect((await sentSaves(page)).map((call) => call?.repeat)).toEqual([false, false, true]);
+});
+
+test('a failed save is a repeat on the next press, because the database may hold it', async ({ page }) => {
+  await openCommunication(page);
+  for (const [opener, title] of [
+    ['Allgemein bearbeiten', 'Allgemeine Kontaktvorgaben'],
+    ['Präferenz', 'Kontaktpräferenz festhalten'],
+  ] as const) {
+    await page.getByRole('main').getByRole('button', { name: opener, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+    await save.click();
+    await answerHeldWrite(page, 'save_failed');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await save.click();
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  }
+  expect((await sentSaves(page)).map((call) => call?.repeat)).toEqual([false, true, false, true]);
+});
+
+/** The values and the repeat mark of each save so far. */
+function sentSaves(page: Page) {
+  return page.evaluate(() =>
+    window.uiContractWrites.calls.map(({ input }) =>
+      Array.isArray(input)
+        ? { values: JSON.stringify(input.slice(0, -1)), repeat: input.at(-1) === true }
+        : null,
+    ),
+  );
+}
 
 const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
 

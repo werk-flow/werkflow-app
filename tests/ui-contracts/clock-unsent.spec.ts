@@ -1,13 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
+import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
 import type { TimeTransitionResult } from '@/lib/time-tracking/types';
 import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import {
   ACCEPTED,
   CLOCKED_OUT_STATE,
   holdDeviceStore,
+  keepLateChain,
   mountClock,
+  openStoppedChain,
   recorded,
+  recordReplacedSegment,
+  RUNNING_SINCE_SEVEN,
   setNetwork,
   startWithoutNetwork,
   unsentBadge,
@@ -250,49 +254,6 @@ test('a late event shows „Korrektur nötig“, opens the correction with its c
   expect(recorded(server)).toHaveLength(1);
 });
 
-/** Keeps `chain` on the phone as kept clock actions on `base`, its first expecting `base`'s session, and goes online. */
-async function keepLateChain(
-  page: Page,
-  base: typeof RUNNING_CLOCK_STATE,
-  chain: Array<[action: 'switch' | 'end', capturedAt: string]>,
-): Promise<void> {
-  await page.evaluate(
-    ({ userId, organizationId, base, chain }) => {
-      chain.forEach(([action, capturedAt], index) => {
-        const operationId = `50000000-0000-4000-8000-00000000030${index}`;
-        localStorage.setItem(
-          `werkflow:unsent:clock:${String(Date.parse(capturedAt)).padStart(15, '0')}:1:${operationId}`,
-          JSON.stringify({
-            userId,
-            organizationId,
-            operationId,
-            action,
-            selection: action === 'end' ? null : { kind: 'break', allocationKind: 'none' },
-            expectedSessionId: base.sessionId,
-            expectedVersion: base.sessionVersion,
-            capturedAt,
-            triedOnline: false,
-            version: 1,
-            wipeGeneration: '',
-            base: index === 0 ? base : null,
-            readAt: index === 0 ? '2026-11-09T08:59:00.000Z' : null,
-          }),
-        );
-      });
-      window.dispatchEvent(new Event('online'));
-    },
-    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID, base, chain },
-  );
-}
-
-const RUNNING_SINCE_SEVEN = {
-  ...RUNNING_CLOCK_STATE,
-  // The segment the kept clock shows running when the late chain begins.
-  currentSegmentId: 'recovered-segment',
-  clockInTime: '2026-11-09T07:00:00.000Z',
-  statusStartedAt: '2026-11-09T07:00:00.000Z',
-};
-
 test('a late chain without an end on a session the server still holds open offers no correction: the person keeps the times, deletes them, ends the session, then corrects', async ({
   page,
 }) => {
@@ -301,8 +262,7 @@ test('a late chain without an end on a session the server still holds open offer
     code: 'correction_required',
   });
   await keepLateChain(page, RUNNING_SINCE_SEVEN, [['switch', '2026-11-09T09:00:00.000Z']]);
-  await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
 
   // No captured end replaces the server's, and an addition would count the time twice once the session ends.
@@ -346,7 +306,7 @@ test('a late chain with a Pause before its end keeps the order that shows every 
     ['switch', '2026-11-09T09:00:00.000Z'],
     ['end', '2026-11-09T15:00:00.000Z'],
   ]);
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
 
   await expect(section.locator('[data-clock-open-session]')).toContainText('Notiere dir die Zeiten unten.');
@@ -364,8 +324,7 @@ test('a late chain of a session the server still holds open is settled by one gu
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
   const correct = section.getByRole('button', { name: 'Korrektur beantragen', exact: true });
   const form = page.getByRole('dialog', { name: 'Zeit korrigieren', exact: true });
@@ -414,37 +373,12 @@ test('a late chain of a session the server still holds open is settled by one gu
   expect(await unsentOnDevice(page)).toHaveLength(1);
 
   // The recovered segment: its end, recorded the next day, is what the correction replaces.
-  await page.evaluate(
-    ({ userId, organizationId }) => {
-      const piece = (entryType: 'clock_in' | 'clock_out', timestamp: string) => ({
-        id: `piece-${entryType}-${timestamp}`,
-        userId,
-        organizationId,
-        entryType,
-        timestamp,
-        isManual: false,
-        jobId: null,
-        status: 'approved' as const,
-        reviewedBy: null,
-        reviewedAt: null,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-        sourceKind: 'canonical_segment' as const,
-        canonicalSegmentId: 'recovered-segment',
-      });
-      window.clockReplacement = {
-        entries: [
-          piece('clock_in', '2026-11-09T07:00:00.000Z'),
-          piece('clock_out', '2026-11-09T23:00:00.000Z'),
-          piece('clock_in', '2026-11-09T23:00:00.000Z'),
-          piece('clock_out', '2026-11-10T10:00:00.000Z'),
-        ],
-        readFails: false,
-        reads: 0,
-      };
-    },
-    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID },
-  );
+  await recordReplacedSegment(page, [
+    ['clock_in', '2026-11-09T07:00:00.000Z'],
+    ['clock_out', '2026-11-09T23:00:00.000Z'],
+    ['clock_in', '2026-11-09T23:00:00.000Z'],
+    ['clock_out', '2026-11-10T10:00:00.000Z'],
+  ]);
   await correct.click();
   await expect(form.getByLabel('Vorbelegung')).toHaveText(
     'recovered-segment | clock_out | 2026-11-09T15:00:00.000Z',
@@ -476,7 +410,7 @@ test('while the guided correction ends the session, the sheet stays open, so its
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const sheet = page
     .getByRole('dialog')
     .filter({ has: page.getByRole('heading', { name: 'Laufende Zeiterfassung' }) });
@@ -509,35 +443,10 @@ test('a guided correction filed as another kind than an edit leaves the recorded
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await page.evaluate(
-    ({ userId, organizationId }) => {
-      const piece = (entryType: 'clock_in' | 'clock_out', timestamp: string) => ({
-        id: `piece-${entryType}-${timestamp}`,
-        userId,
-        organizationId,
-        entryType,
-        timestamp,
-        isManual: false,
-        jobId: null,
-        status: 'approved' as const,
-        reviewedBy: null,
-        reviewedAt: null,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-        sourceKind: 'canonical_segment' as const,
-        canonicalSegmentId: 'recovered-segment',
-      });
-      window.clockReplacement = {
-        entries: [
-          piece('clock_in', '2026-11-09T07:00:00.000Z'),
-          piece('clock_out', '2026-11-10T10:00:00.000Z'),
-        ],
-        readFails: false,
-        reads: 0,
-      };
-    },
-    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID },
-  );
+  await recordReplacedSegment(page, [
+    ['clock_in', '2026-11-09T07:00:00.000Z'],
+    ['clock_out', '2026-11-10T10:00:00.000Z'],
+  ]);
   await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
   await expect(clockStatus(page)).toHaveText('Nicht eingestempelt');
   await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
@@ -560,7 +469,7 @@ test('the guided correction replays an end only after a lost answer: a request a
     code: 'correction_required',
   });
   await keepLateChain(page, running, [['end', '2026-11-09T15:00:00.000Z']]);
-  await page.getByRole('button', { name: 'Laufende Zeiterfassung öffnen', exact: true }).click();
+  await openStoppedChain(page, 'Laufende Zeiterfassung öffnen');
   const section = unsentSection(page);
   const correct = section.getByRole('button', { name: 'Korrektur beantragen', exact: true });
   const recovery = (version: number): TimeTransitionResult & { success: true } => ({
@@ -968,6 +877,32 @@ test('„Verwerfen“ asks once more, then deletes the unsent events for good an
   await expect(page.getByLabel('Abmeldung')).toHaveText('Sitzung darf enden');
   expect(await unsentOnDevice(page)).toEqual([]);
   expect(recorded(server)).toHaveLength(1);
+});
+
+test('a discard the device refuses gives the focus back to its confirmation, not to the dialog behind it', async ({
+  page,
+}) => {
+  const server = await mountClock(page, CLOCKED_OUT_STATE);
+  await startWithoutNetwork(page, server);
+  await page.getByRole('button', { name: 'Abmelden prüfen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Noch nicht übertragen', exact: true });
+  // The failed send leaves its error in the dialog; the discard takes it away, and the dialog catches the focus.
+  await expect(dialog).toContainText('Noch nicht alles ist übertragen.');
+  await dialog.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+  await page.evaluate(() => {
+    const refuse = () => {
+      throw new Error('The browser refused the storage.');
+    };
+    Object.defineProperty(window, 'indexedDB', { value: { open: refuse } });
+    IDBDatabase.prototype.transaction = refuse;
+  });
+  const confirmation = page.getByRole('alertdialog', { name: 'Nicht Übertragenes verwerfen?' });
+  const discard = confirmation.getByRole('button', { name: 'Endgültig verwerfen', exact: true });
+
+  await discard.press('Enter');
+
+  await expect(confirmation).toContainText('Der Speicher deines Geräts hat nicht geantwortet.');
+  await expect(discard).toBeFocused();
 });
 
 test('„Verwerfen“ deletes only what the person was shown: an action kept since the question stays and is asked about', async ({

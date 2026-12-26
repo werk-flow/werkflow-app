@@ -3,6 +3,7 @@ import { Plantafel } from '@/components/kalender/board/plantafel';
 import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
 import { DayView } from '@/components/kalender/day-view/day-view';
 import { MonthView } from '@/components/kalender/month-view/month-view';
+import { JobEventPopover, type OpenCard } from '@/components/kalender/job-event-popover';
 import { CalendarDragProvider } from '@/components/kalender/drag-engine/drag-engine';
 import { useCalendarMutations } from '@/components/kalender/mutations/use-calendar-mutations';
 import { CalendarTimeCorrectionDialog } from '@/components/kalender/calendar-time-correction-dialog';
@@ -84,10 +85,10 @@ const rows: CalendarBoardRow[] = [
     accessEndDate: null,
   },
 ];
-function boardFor(dates: string[]): CalendarBoardContext {
+function boardFor(dates: string[], people = rows): CalendarBoardContext {
   return {
-    rows,
-    days: rows.flatMap((row) =>
+    rows: people,
+    days: people.flatMap((row) =>
       dates.map((date) => ({
         employeeRecordId: row.employeeRecordId,
         date,
@@ -122,6 +123,7 @@ function visit(
     plannedDate,
     plannedTime,
     estimatedDurationMinutes: plannedTime ? 60 : null,
+    version: 3,
     assignedEmployeeRecordIds: recordIds,
     assignedUserIds: userIds,
     entryKind: 'job_visit',
@@ -135,6 +137,7 @@ function ViewHarness({
   board,
   needed,
   entries = [],
+  cardsOpen = false,
 }: {
   children: (input: {
     jobs: CalendarJob[];
@@ -148,7 +151,10 @@ function ViewHarness({
   entries?: TimeEntry[];
   board: CalendarBoardContext;
   needed: { start: Date; end: Date };
+  /** Opens a card's own popover, as the container does. */
+  cardsOpen?: boolean;
 }): React.JSX.Element {
+  const [openCard, setOpenCard] = useState<OpenCard | null>(null);
   const owner = useCalendarRangeData({
     organizationId: 'org-a',
     identityKey: 'manager:admin',
@@ -181,8 +187,9 @@ function ViewHarness({
   const scroller = useCallback(() => scrollerRef.current, []);
   const actions: CalendarSurfaceActions = {
     isManager: true,
-    onOpenCard: (job) => {
+    onOpenCard: (job, anchor, row) => {
       window.calendarViewContract.opened.push(job.title);
+      if (cardsOpen) setOpenCard({ job, anchor, row });
     },
     onAddEntry: () => {},
     onPark: (job) => {
@@ -200,6 +207,18 @@ function ViewHarness({
   };
   return (
     <section aria-label="Kalenderansicht">
+      {/* The edit form's picker reads only for an organization id that is a UUID. */}
+      <CalendarOrganizationContext.Provider value="00000000-0000-4000-8000-0000000000aa">
+        <JobEventPopover
+          card={openCard}
+          onClose={() => setOpenCard(null)}
+          memberNames={{ worker: 'Alex Test', 'worker-2': 'Bea Zwei' }}
+          canEditPlanning
+          rows={owner.board.rows}
+          mutations={mutations}
+          onPark={null}
+        />
+      </CalendarOrganizationContext.Provider>
       {mutations.timeCorrectionDraft && (
         <CalendarTimeCorrectionDialog
           organizationId="org-a"
@@ -368,9 +387,32 @@ const leaverJobs = [
   visit('Heizung zu zweit', 'o-shared', '2026-09-11', '10:00', ['r-erik', 'r2'], ['worker-erik', 'worker-2']),
   visit('Montage Erik ganztägig', 'o-all-day', '2026-09-12', null, ['r-erik'], ['worker-erik']),
 ];
-type ExitScenario = 'none' | 'exit-week' | 'after-exit';
 
-function boardForScenario(scenario: ExitScenario): CalendarBoardContext {
+/** The same people under record ids that the edit form's picker accepts, and a visit to open. */
+const cardRows = rows.map((row, index) => ({
+  ...row,
+  employeeRecordId: `00000000-0000-4000-8000-00000000000${index + 1}`,
+}));
+const cardJobs = [
+  visit(
+    'Prüfauftrag ziehen',
+    'o1',
+    '2026-09-08',
+    '09:00',
+    cardRows.slice(0, 1).map((row) => row.employeeRecordId),
+    ['worker'],
+  ),
+];
+type BoardScenario = 'none' | 'cards' | 'exit-week' | 'after-exit';
+const boardJobsFor: Record<BoardScenario, CalendarJob[]> = {
+  none: boardJobs,
+  cards: cardJobs,
+  'exit-week': [...boardJobs, ...leaverJobs],
+  'after-exit': [...boardJobs, ...leaverJobs],
+};
+
+function boardForScenario(scenario: BoardScenario): CalendarBoardContext {
+  if (scenario === 'cards') return boardFor(weekDates, cardRows);
   const board = boardFor(weekDates);
   if (scenario === 'after-exit') {
     return {
@@ -416,7 +458,7 @@ function WithBoardAbsences({
 }
 
 export function CalendarBoardContractFixture(): React.JSX.Element {
-  const [scenario, setScenario] = useState<ExitScenario>('none');
+  const [scenario, setScenario] = useState<BoardScenario>('none');
   const [compact, setCompact] = useState(false);
   const [search, setSearch] = useState('');
   const [populated, setPopulated] = useState(false);
@@ -457,6 +499,19 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       <button type="button" onClick={() => setSearch('Prüfauftrag')}>
         Nach Prüfauftrag suchen
       </button>
+      <button
+        type="button"
+        onClick={() => {
+          // Another person has moved the visit since: the page still shows 09:00, a read brings 11:00.
+          window.calendarContract.plan = {
+            jobs: cardJobs.map((job) => ({ ...job, plannedTime: '11:00', version: 5 })),
+            board: boardForScenario('cards'),
+          };
+          setScenario('cards');
+        }}
+      >
+        Karten öffnen
+      </button>
       <button type="button" onClick={() => setScenario('exit-week')}>
         Austrittswoche
       </button>
@@ -465,7 +520,8 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       </button>
       <ViewHarness
         key={scenario}
-        jobs={scenario === 'none' ? boardJobs : [...boardJobs, ...leaverJobs]}
+        cardsOpen={scenario === 'cards'}
+        jobs={boardJobsFor[scenario]}
         board={boardForScenario(scenario)}
         needed={getCalendarFetchRange(weekAnchor, 'week')}
       >

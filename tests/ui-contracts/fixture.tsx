@@ -10,12 +10,14 @@ import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
-import { RouteRefreshFixture } from './route-refresh-boundaries';
+import { OfficeJobRefreshFixture, RouteRefreshFixture } from './route-refresh-boundaries';
 import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
 import { SectionFixture } from './section-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
+import { ReturnFocusFixture } from './return-focus-fixture';
+import { ReturnFocusMonthFixture } from './return-focus-month-fixture';
 import { FoundationPage, initializeFoundationPage } from './foundation-page';
 import { DriftFixture } from './drift-fixture';
 import { DriftLayoutFixture } from './drift-layout-fixture';
@@ -46,6 +48,7 @@ import { ClockStateProvider } from '@/components/clock-state-provider';
 import { SidebarContractFixture } from './sidebar-boundaries';
 import { AppShellSkeletonContractFixture, SidebarFitContractFixture } from './sidebar-fit-boundaries';
 import { initializeLazyDialogBoundary, LazyDialogContractFixture } from './lazy-dialog-boundaries';
+import { WarningDownloadContractFixture } from './warning-download-boundaries';
 import { LazySectionContractFixture } from './lazy-section-boundaries';
 import {
   CalendarBoardContractFixture,
@@ -54,7 +57,7 @@ import {
   CalendarMonthContractFixture,
 } from './calendar-views-boundaries';
 import { OptionContractFixture } from './option-boundaries';
-import { DocumentRowsFixture } from './document-rows-fixture';
+import { DocumentRowsFixture, DocumentWorkContextFixture } from './document-rows-fixture';
 import { DocumentSearchFixture, ListNavigationFixture } from './list-navigation-boundaries';
 import {
   DocumentArchiveContractFixture,
@@ -63,6 +66,8 @@ import {
 import {
   DocumentUploadContractFixture,
   DocumentVersionUploadContractFixture,
+  JobFilesContractFixture,
+  OfficeFilesContractFixture,
 } from './document-upload-boundaries';
 import { OrganizationContractFixture } from './organization-boundaries';
 import { MemberRoleContractFixture } from './member-role-boundaries';
@@ -89,7 +94,11 @@ import { SiteAccessProposalContractFixture, SiteAccessReviewContractFixture } fr
 import { CalendarContractFixture } from './calendar-boundaries';
 import { FeedbackContractFixture, isFeedbackFixture } from './feedback-boundaries';
 import { mountHydrationFixture } from './hydration-boundaries';
-import { initializeProblemReportBoundary, ProblemReportContractFixture } from './problem-report-boundaries';
+import {
+  initializeProblemReportBoundary,
+  OwnProblemReportsContractFixture,
+  ProblemReportContractFixture,
+} from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
 import { SupportTriageContractFixture } from './support-triage-boundaries';
 import {
@@ -133,6 +142,7 @@ import {
   InvoiceDeliveriesContractFixture,
   InvoiceDeliveryRetryContractFixture,
   InvoiceEditorContractFixture,
+  InvoiceListContractFixture,
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
 } from './invoice-editor-boundaries';
@@ -181,6 +191,7 @@ import { OpenDialogProvider, RegisterOpenDialog } from '@/components/ui/open-dia
 import { useSignOut } from '@/hooks/use-sign-out';
 import { SubscribeButton } from '@/app/upgrade/subscribe-button';
 import { CheckoutContractFixture } from './organization-checkout-boundaries';
+import { OnboardingContractFixture } from './onboarding-boundaries';
 import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-button';
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
@@ -191,6 +202,7 @@ import { PersonnelLifecycleSection } from '@/components/mitarbeiter/personnel-li
 import { PersonnelOwnActionsSection } from '@/components/mitarbeiter/personnel-own-actions-section';
 import { AufgabenContractFixture } from './aufgaben-boundaries';
 import { JoinRequestsSection } from '@/components/mitarbeiter/join-requests-section';
+import { CalendarOrganizationContext } from './calendar-service-boundaries';
 import { initializePersonnelBoundary } from './personnel-boundaries';
 import { TaskSectionsAnchorContractFixture, TaskSectionsContractFixture } from './task-section-boundaries';
 import { OfficeStartContractFixture } from './office-start-boundaries';
@@ -595,6 +607,32 @@ function LiveViewEnableFixture(): React.JSX.Element {
   );
 }
 
+/** One record; an event turns its viewer from Admin into Büro without a new mount, as a changed role does. */
+function PersonnelContractFixture(): React.JSX.Element {
+  const [canAdministerAccess, setCanAdministerAccess] = useState(
+    window.uiContractPersonnelSetup?.canAdministerAccess ?? true,
+  );
+  useEffect(() => {
+    const becomeOffice = () => setCanAdministerAccess(false);
+    window.addEventListener('contract-personnel-becomes-office', becomeOffice);
+    return () => window.removeEventListener('contract-personnel-becomes-office', becomeOffice);
+  }, []);
+  return (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <CalendarOrganizationContext value="00000000-0000-4000-8000-000000000001">
+          <PersonnelLifecycleSection
+            data={personnelInitialData}
+            canManage={window.uiContractPersonnelSetup?.canManage ?? true}
+            canAdministerAccess={canAdministerAccess}
+          />
+        </CalendarOrganizationContext>
+      </main>
+    </BannerProvider>
+  );
+}
+
 function ContractFixture(): React.JSX.Element {
   const [single, setSingle] = useState('');
   const [multiple, setMultiple] = useState<string[]>([]);
@@ -752,6 +790,8 @@ createRoot(root).render(
     </main>
   ) : window.uiContractFixture === 'problem-report' ? (
     <ProblemReportContractFixture />
+  ) : window.uiContractFixture === 'own-problem-reports' ? (
+    <OwnProblemReportsContractFixture />
   ) : window.uiContractFixture === 'support-triage' ? (
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
@@ -826,6 +866,10 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'focus' ? (
     <FocusFixture />
+  ) : window.uiContractFixture === 'return-focus' ? (
+    <ReturnFocusFixture />
+  ) : window.uiContractFixture === 'return-focus-month' ? (
+    <ReturnFocusMonthFixture />
   ) : window.uiContractFixture === 'form-read' ? (
     <main style={{ height: '100dvh' }}>
       <FormReadFixture />
@@ -884,6 +928,8 @@ createRoot(root).render(
     <OfferWorkLinkContractFixture />
   ) : window.uiContractFixture === 'invoice-editor' ? (
     <InvoiceEditorContractFixture />
+  ) : window.uiContractFixture === 'invoice-list' ? (
+    <InvoiceListContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
   ) : window.uiContractFixture === 'invoice-deliveries-issued' ? (
@@ -923,6 +969,8 @@ createRoot(root).render(
     <ScheduleParkedPickerContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
+  ) : window.uiContractFixture === 'office-job-refresh' ? (
+    <OfficeJobRefreshFixture />
   ) : window.uiContractFixture === 'live-read-cause' ? (
     <LiveReadCauseFixture />
   ) : window.uiContractFixture === 'live-view' ? (
@@ -963,6 +1011,8 @@ createRoot(root).render(
     <AppShellSkeletonContractFixture />
   ) : window.uiContractFixture === 'lazy-dialog' ? (
     <LazyDialogContractFixture />
+  ) : window.uiContractFixture === 'warning-download' ? (
+    <WarningDownloadContractFixture />
   ) : window.uiContractFixture === 'lazy-sections' ? (
     <LazySectionContractFixture />
   ) : window.uiContractFixture === 'organization' ? (
@@ -1020,6 +1070,8 @@ createRoot(root).render(
     <DocumentLinksContractFixture />
   ) : window.uiContractFixture === 'document-rows' ? (
     <DocumentRowsFixture />
+  ) : window.uiContractFixture === 'document-work-context' ? (
+    <DocumentWorkContextFixture />
   ) : window.uiContractFixture === 'document-search' ? (
     <DocumentSearchFixture />
   ) : window.uiContractFixture === 'document-viewer' ? (
@@ -1030,6 +1082,12 @@ createRoot(root).render(
     <DocumentUploadContractFixture />
   ) : window.uiContractFixture === 'document-version-upload' ? (
     <DocumentVersionUploadContractFixture />
+  ) : window.uiContractFixture === 'job-files' ? (
+    <JobFilesContractFixture />
+  ) : window.uiContractFixture === 'office-files' ? (
+    <OfficeFilesContractFixture />
+  ) : window.uiContractFixture === 'project-files' ? (
+    <OfficeFilesContractFixture project />
   ) : window.uiContractFixture === 'options' ? (
     <OptionContractFixture />
   ) : window.uiContractFixture === 'calendar' ? (
@@ -1110,15 +1168,12 @@ createRoot(root).render(
         />
       </main>
     </BannerProvider>
+  ) : window.uiContractFixture === 'onboarding' ? (
+    <OnboardingContractFixture />
   ) : window.uiContractFixture === 'member-role' ? (
     <MemberRoleContractFixture />
   ) : window.uiContractFixture === 'personnel' ? (
-    <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <PersonnelLifecycleSection data={personnelInitialData} canManage canAdministerAccess />
-      </main>
-    </BannerProvider>
+    <PersonnelContractFixture />
   ) : window.uiContractFixture === 'auth-url-session' ||
     window.uiContractFixture === 'auth-url-reset-form' ? (
     <AuthUrlContractFixture name={window.uiContractFixture} />

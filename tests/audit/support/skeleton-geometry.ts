@@ -3,6 +3,7 @@ import { SKELETON_EVIDENCE_DIRECTORY } from '../../../lib/testing/skeleton-geome
 import { resolve } from 'node:path';
 import { writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
 import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
+import { createAdminClient } from '../../golden/support/db/shared';
 import { currentRunKey } from '../../golden/support/run-state';
 import { expect, type TestInfo } from '@playwright/test';
 import baseline from '../../../lib/testing/skeleton-geometry/baseline.json';
@@ -12,11 +13,29 @@ import {
   type LoadingFrame,
 } from '../../../lib/testing/skeleton-geometry/geometry';
 import type { CaptureSpec } from './acceptance-rounds';
+import { prepareLayoutDetails } from './layout-fixtures';
 import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
 import { readSkeletonGeometry, stopSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { expectReady, writeCapture } from './acceptance-captures';
 import { switchScheme } from '../../../lib/testing/scheme';
+
+/**
+ * The billing review writes its job's number beside the step, where the world's long number wraps like no
+ * number of the app. The page opens by id, so its address survives. A route that carries the number does not
+ * belong here: the layout checkpoint keeps the long one.
+ */
+async function giveOrdinaryJobNumber({ world }: SurfaceContext): Promise<void> {
+  const { jobId } = await prepareLayoutDetails(world);
+  await createAdminClient()
+    .from('jobs')
+    .update({ job_number: 'AUF-2026-0901' })
+    .eq('id', jobId)
+    .eq('organization_id', world.orgId)
+    .select('id')
+    .single()
+    .throwOnError();
+}
 
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
 export async function captureSkeletonGeometry(
@@ -27,6 +46,7 @@ export async function captureSkeletonGeometry(
 ): Promise<void> {
   // Keep the inventoried case registered, but collect no geometry for an excluded route.
   if (skeletonGeometryExcluded(capture.route)) return;
+  if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
   const accepted: readonly string[] = baseline;
   const view = capture.view;
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');

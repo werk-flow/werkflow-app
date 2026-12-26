@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test';
+import { describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import fc from 'fast-check';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
@@ -44,7 +44,8 @@ import { prepareLiveTime, seedLiveTimePeriod } from '@/lib/testing/fixtures/live
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
-import { intervalMinutes, jobActivityIntervals } from './activity-intervals';
+import { intervalMinutes } from '@werkflow/domain/activity-intervals';
+import { jobActivityIntervals } from './activity-intervals';
 import { personDayKey } from './closed-period-dates';
 import { readCorrectedJobDays } from './corrected-job-days';
 import type { TimeEntry } from './types';
@@ -55,7 +56,7 @@ import { calculateWorkSessions } from './work-sessions';
 // part's boundary, and the job's time beside it begins or ends there.
 
 const ownProcess = inOwnPeriodProcess(import.meta.path);
-const { readJobsTimeEntries } = await import('./job-entry-read');
+const { readCorrectedJobTime } = await import('./job-entry-read');
 const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
 
 const OTHER_JOB = '22222222-2222-4222-8222-222222222222';
@@ -78,22 +79,25 @@ const BESIDE: readonly TimeActivitySelection[] = [
 const NOW = new Date('2026-11-30T12:00:00Z');
 const MONTH = { start: '2026-11-01', endExclusive: '2026-12-01' };
 
-const scopeOf = (time: LiveTime, now: Date) => ({
-  organizationId: PERIOD_ORGANIZATION,
-  userId: LIVE_USER,
-  isManager: true,
-  projectionTime: now.toISOString(),
-  correctionApplications: time.applications,
-});
+/** The read of one request at that instant: it reads up to the present. */
+async function readAt(
+  now: Date,
+  jobIds: readonly string[],
+  onlyUserId: string | null,
+  admin = createSupabaseAdminClient(),
+) {
+  setSystemTime(now);
+  try {
+    return await readCorrectedJobTime(admin, { organizationId: PERIOD_ORGANIZATION, jobIds, onlyUserId });
+  } finally {
+    setSystemTime();
+  }
+}
 
 /** The entries of the jobs, as one request of the person or the office reads them. */
 async function readJobs(time: LiveTime, jobIds: readonly string[] = JOBS, isManager = true, now = NOW) {
   seedLiveTimePeriod(time, LIVE_USER, {});
-  const read = await readJobsTimeEntries(
-    createSupabaseAdminClient(),
-    { ...scopeOf(time, now), isManager },
-    jobIds,
-  );
+  const read = await readAt(now, jobIds, isManager ? null : LIVE_USER);
   if (!read) throw new Error('the read failed');
   return read;
 }
@@ -114,7 +118,10 @@ async function billedMinutes(time: LiveTime, now = NOW): Promise<Array<[number, 
 
 /** The job's minutes on its time card, and how many of its sessions there miss their end. */
 function cardTime(entries: TimeEntry[]) {
-  const sessions = calculateWorkSessions(entries).filter(({ clockIn }) => clockIn !== null);
+  // As the card keeps the job's sessions; the start that superseded one without its end names no job.
+  const sessions = calculateWorkSessions(entries).filter(
+    ({ clockIn, jobId }) => clockIn !== null && jobId !== null,
+  );
   return {
     minutes: sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0),
     withoutEnd: sessions.filter(({ clockOut }) => clockOut === null).length,
@@ -437,11 +444,7 @@ if (ownProcess)
     test('nobody without office rights reads the time of another person', async () => {
       const time = corrected(twoJobs, segmentEdit('two-3', 'break_end', at('10:45')));
       seedLiveTimePeriod(time, LIVE_USER, {});
-      const read = await readJobsTimeEntries(
-        createSupabaseAdminClient(),
-        { ...scopeOf(time, NOW), userId: 'a-colleague', isManager: false },
-        JOBS,
-      );
+      const read = await readAt(NOW, JOBS, 'a-colleague');
       expect(read).toEqual(JOBS.map((jobId) => ({ jobId, entries: [] })));
     });
 
@@ -482,8 +485,9 @@ if (ownProcess)
       seedLiveTimePeriod(time, LIVE_USER, {});
       const admin = createSupabaseAdminClient();
       const from = spyOn(admin, 'from');
-      expect(await readJobsTimeEntries(admin, scopeOf(time, NOW), jobIds)).not.toBeNull();
-      return from.mock.calls.length;
+      expect(await readAt(NOW, jobIds, null, admin)).not.toBeNull();
+      // The sources of the approved corrections are read once for the whole request.
+      return from.mock.calls.filter(([table]) => String(table) !== 'time_correction_request_sources').length;
     };
 
     test('a job that no correction reaches costs no read more, whatever else is corrected', async () => {

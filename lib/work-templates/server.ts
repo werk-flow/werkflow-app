@@ -408,11 +408,13 @@ async function countVersionRows(
 ) {
   const { count, error } = await admin
     .from(table)
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
     .eq('organization_id', organizationId)
-    .eq('version_id', versionId);
+    .eq('version_id', versionId)
+    .limit(1);
   if (error) throw error;
-  return count ?? 0;
+  if (count === null) throw new Error(`countVersionRows: ${table} answered no count`);
+  return count;
 }
 
 export async function loadWorkTemplateApplicationPreview(input: {

@@ -40,6 +40,7 @@ const world = installActionWorld({
       job_number: 'W-50',
       title: 'Heizung',
       job_project: null,
+      client: null,
     },
     {
       id: foreignJob,
@@ -48,6 +49,7 @@ const world = installActionWorld({
       job_number: 'W-59',
       title: 'Fremd',
       job_project: null,
+      client: null,
     },
   ],
   projects: [],

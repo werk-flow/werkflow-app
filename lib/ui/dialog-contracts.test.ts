@@ -36,11 +36,12 @@ const exceptions: Record<string, DialogException> = {
     kind: 'command',
     reason: 'Read-only history of one shift; its only button closes it, there is nothing to submit.',
   },
-  'components/arbeitsvorlagen/apply-work-template-card.tsx#ApplyWorkTemplateCard|Arbeitsvorlage anwenden': {
-    kind: 'command',
-    reason:
-      'Version selection, preview and additional-application acknowledgement precede explicit application.',
-  },
+  'components/arbeitsvorlagen/apply-work-template-dialog.tsx#ApplyWorkTemplateDialog|Arbeitsvorlage anwenden':
+    {
+      kind: 'command',
+      reason:
+        'Version selection, preview and additional-application acknowledgement precede explicit application.',
+    },
   'components/arbeitsvorlagen/work-template-editor-dialog.tsx#TemplateEditorDialog|Arbeitsvorlage': {
     kind: 'inactive',
     reason: 'Closed placeholder while no draft is available; the real editor owns a form.',
@@ -120,25 +121,10 @@ const exceptions: Record<string, DialogException> = {
     kind: 'multiple-actions',
     reason: 'Review and delete remain explicit commands; the ordinary editing form is enforced separately.',
   },
-  'components/kalender/planning-warning-dialog.tsx#usePlanningWarningConfirmation|Planungshinweise prüfen': {
+  'components/kalender/planning-warning-dialog.tsx#PlanningWarningDialog|Planungshinweise prüfen': {
     kind: 'command',
     reason: 'Readiness warning overrides need deliberate acknowledgement.',
   },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Organisationszugang steuern':
-    {
-      kind: 'destructive',
-      reason: 'Access authority transitions include suspension and require explicit action selection.',
-    },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Beschäftigungsübergang erfassen':
-    {
-      kind: 'destructive',
-      reason: 'Employment transitions include ending employment and require explicit confirmation.',
-    },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Geschützte Personalunterlage':
-    {
-      kind: 'command',
-      reason: 'File upload and access-class selection culminate in an explicit upload command.',
-    },
   'components/service/maintenance-coverage-documents-dialog.tsx#MaintenanceCoverageDocumentsDialog|Dokumente zu {coverage.coverageNumber}':
     { kind: 'browser', reason: 'Embedded document browser owns separate link/upload/rename operations.' },
   'components/auftraege/work-pack/field-equipment-record-dialog.tsx#FieldEquipmentRecordDialog|Verlauf und Dokumente':
@@ -181,7 +167,7 @@ const longDialogOwners = new Set([
   'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection',
   'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings',
   'components/inventar/location-select-with-create.tsx#CreateLocationDialog',
-  'components/dokumente/contextual-documents-section.tsx#ContextualDocumentsSection',
+  'components/dokumente/contextual-documents-rename-dialog.tsx#ContextualDocumentsRenameDialog',
 ]);
 
 type EditingMode = { formId: string; condition: string };

@@ -428,8 +428,8 @@ export async function prepareTimePeriod(
       p_period_end_date: bounds.end,
     });
     const sourceFingerprint = fingerprint.data;
-    if (fingerprint.error || !sourceFingerprint)
-      throw new Error(fingerprint.error?.message ?? 'fingerprint_failed');
+    if (fingerprint.error) throw fingerprint.error;
+    if (!sourceFingerprint) throw new Error('fingerprint_failed');
     const { employeePayload, dailyPayload, sourcePayload, findingPayload } = await buildTimePeriodPreparation(
       { admin, context, bounds, startInstant, endInstant },
     );

@@ -42,6 +42,8 @@ const TOOLING = [
   'apps/mobile/e2e/**',
   // Two made-up people and a phone in memory, for the tests of the app's session and client.
   'apps/mobile/src/session/fixtures.ts',
+  // A phone's database in memory, for the tests of the app's store.
+  'apps/mobile/src/store/fixtures.ts',
 ];
 
 const config: KnipConfig = {
@@ -71,6 +73,8 @@ const config: KnipConfig = {
         'scripts/ci/schedule.ts!',
         // Run by scripts/ci/job.ts for a text-only diff.
         'scripts/ci/text-tests.ts!',
+        // Run by hand to queue a text-only PR (docs/technical/coderabbit.md, the merge gate).
+        'scripts/ci/queue-text.ts!',
         // Run by a runner off GitHub Actions after its Check, to post it as the CI App.
         'scripts/ci/publish-check.ts!',
         // Run in a loop by the stand-in runner: the merge queue.

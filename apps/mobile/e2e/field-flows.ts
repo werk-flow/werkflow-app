@@ -29,10 +29,28 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     flows: ['shell.yaml'],
   },
   'E16-F02': {
-    does: 'Signs in, is told why it failed, stays signed in, and is signed out',
+    does: 'Signs in, is told why it failed, stays signed in, changes the organization, hands the phone over, and is signed out',
     platforms: BOTH,
     // The sign-in has no route of its own: the root layout shows it in place of every screen.
-    screens: { '_layout.tsx': 'screen-anmelden' },
-    flows: ['sign-in.yaml', 'sign-in-refused.yaml', 'session-kept.yaml', 'session-ended.yaml'],
+    screens: {
+      '_layout.tsx': 'screen-anmelden',
+      'mehr/profil.tsx': 'screen-profil',
+      'mehr/organisation.tsx': 'screen-organisation',
+      'mehr/uebergeben.tsx': 'screen-uebergeben',
+    },
+    flows: [
+      'sign-in.yaml',
+      'sign-in-refused.yaml',
+      'session-kept.yaml',
+      'session-ended.yaml',
+      'organization-choice.yaml',
+      'handover.yaml',
+    ],
+  },
+  'E16-F04': {
+    does: 'Sees how many visits they have today, also without signal and after a restart',
+    platforms: BOTH,
+    screens: { '(heute)/index.tsx': 'screen-heute' },
+    flows: ['today-offline.yaml'],
   },
 };

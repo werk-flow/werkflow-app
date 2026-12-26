@@ -200,9 +200,10 @@ export const DIALOG_INVENTORY = {
   'components/anfragen/request-detail-content.tsx#RequestDetailContent|Kunden zuordnen': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.assign-customer' }],
   },
-  'components/arbeitsvorlagen/apply-work-template-card.tsx#ApplyWorkTemplateCard|Arbeitsvorlage anwenden': {
-    audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'templates.apply' }],
-  },
+  'components/arbeitsvorlagen/apply-work-template-dialog.tsx#ApplyWorkTemplateDialog|Arbeitsvorlage anwenden':
+    {
+      audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'templates.apply' }],
+    },
   'components/arbeitsvorlagen/create-work-template-dialog.tsx#CreateTemplateDialog|Arbeitsvorlage erstellen':
     {
       audits: [{ route: '/arbeitsvorlagen', role: 'admin', opener: 'templates.create' }],
@@ -229,9 +230,10 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-delete' }],
     },
-  'components/dokumente/contextual-documents-section.tsx#ContextualDocumentsSection|Datei umbenennen': {
-    audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-rename' }],
-  },
+  'components/dokumente/contextual-documents-rename-dialog.tsx#ContextualDocumentsRenameDialog|Datei umbenennen':
+    {
+      audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-rename' }],
+    },
   'components/dokumente/document-confirm-dialog.tsx#DocumentConfirmDialog|{confirmDialog?.title}': {
     audits: [{ route: '/dokumente', role: 'admin', opener: 'documents.confirm' }],
   },
@@ -377,7 +379,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/kalender', role: 'admin', opener: 'calendar.occurrence-edit' }],
     },
-  'components/kalender/planning-warning-dialog.tsx#usePlanningWarningConfirmation|Planungshinweise prüfen': {
+  'components/kalender/planning-warning-dialog.tsx#PlanningWarningDialog|Planungshinweise prüfen': {
     audits: [{ route: '/kalender', role: 'admin', opener: 'calendar.planning-warning' }],
   },
   'components/kalender/schedule-parked-dialog.tsx#ScheduleParkedDialog|Auftrag einplanen': {
@@ -485,7 +487,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.lifecycle-transition' }],
     },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Geschützte Personalunterlage':
+  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleUploadDialog|Geschützte Personalunterlage':
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.lifecycle-document' }],
     },
@@ -602,6 +604,14 @@ export const DIALOG_INVENTORY = {
   'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
     audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
   },
+  'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
+    {
+      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],
+    },
+  'components/zeiterfassung/time-account-settings-forms.tsx#TimeAccountAdjustmentDialog|Zeitkonto korrigieren':
+    {
+      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-adjustment' }],
+    },
   'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
     audits: [
       { route: '/zeiterfassung', role: 'admin', opener: 'time.correction' },
@@ -638,6 +648,16 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/artifacts/device-draft-list.tsx#DeviceDraftDeleteDialog|{deletion?.title}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.artifact-draft-delete' }],
   },
+  'components/auftraege/billing/billing-correction-dialog.tsx#CorrectionDialog|{`Korrektur zu Schritt ${step.number}`}':
+    {
+      audits: [
+        {
+          route: '/auftraege/abrechnung/[targetType]/[targetId]',
+          role: 'admin',
+          opener: 'work.billing-correction',
+        },
+      ],
+    },
   'components/auftraege/forms/create-auftrag-project-dialog.tsx#CreationDialog|{form.submit.label}': {
     audits: [{ route: '/auftraege', role: 'admin', opener: 'work.create', tabs: ['job', 'project'] }],
   },

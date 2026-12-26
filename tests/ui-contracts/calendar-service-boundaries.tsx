@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { CalendarBoardContext } from '@/lib/calendar/board';
 import type { CalendarWindowInput, CalendarWindowResult } from '@/lib/calendar/actions';
 import type { CalendarBoardInput, CalendarBoardResult } from '@/lib/calendar/board-actions';
 import type { CalendarJob } from '@/lib/jobs/types';
@@ -56,6 +57,8 @@ declare global {
         row?: Record<string, unknown>,
         commitTimestamp?: string,
       ) => void;
+      /** Once set, every read answers at once with this plan instead of waiting for `resolveRead`. */
+      plan?: { jobs: CalendarJob[]; board: CalendarBoardContext };
       /** While true, each parked-jobs read waits for `resolveParked`. */
       rejectParked: boolean;
       holdParked: boolean;
@@ -194,6 +197,17 @@ export function fetchCalendarWindow(
 ): Promise<CalendarWindowResult> {
   window.calendarContract.reads.push(input);
   window.calendarContract.windowSignals.push(signal);
+  const { plan } = window.calendarContract;
+  if (plan)
+    return Promise.resolve({
+      success: true,
+      entries: [],
+      jobs: plan.jobs,
+      vacation: [],
+      sickness: [],
+      holidays: { holidayRegion: null, holidayRegionHistory: [], closureDays: [] },
+      changeRequestMap: {},
+    });
   return new Promise((resolve) => reads.push({ input, resolve }));
 }
 // The board context rides beside every window read; the contracts count the window reads.
@@ -202,6 +216,8 @@ export async function getCalendarBoard(
   signal?: AbortSignal,
 ): Promise<CalendarBoardResult> {
   window.calendarContract.boardSignals.push(signal);
+  const { plan } = window.calendarContract;
+  if (plan) return { success: true, ...plan.board };
   return { success: true, rows: [], days: [], dispatch: [], materialDemandJobIds: [], rowlessAssignees: [] };
 }
 export async function getChangeRequestsForEntries(): Promise<{ success: true; requests: [] }> {

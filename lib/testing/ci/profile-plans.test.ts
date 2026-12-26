@@ -12,7 +12,6 @@ import {
   getLocalWeekday,
   resolveBerlinWallTime,
 } from '@werkflow/domain/berlin';
-import { ciBrowserHoldUntil } from '../runner/group-schedule';
 import {
   type CiGroup,
   ciPlan,
@@ -23,7 +22,7 @@ import {
 } from '../selection/ci-plan';
 import { deviceReason } from '../selection/device-selection';
 import { E_INVOICE_STEP, eInvoiceReason } from '../selection/e-invoice-selection';
-import { fastTierPlan, isTextOnly } from '../selection/fast-tier';
+import { fastTierPlan, browserPlannedFiles } from '../selection/fast-tier';
 import type { GroupDurations } from '../selection/group-durations';
 import { getTestGroups, type TestGroup } from '../selection/test-groups';
 import { CI_DAG, CI_EVENTS, CI_JOBS, type CiEvent, DEVICE_STEPS, isDeviceJob } from './dag';
@@ -95,7 +94,6 @@ function dryRun(input: {
   groups?: readonly FixtureGroup[];
   changedFiles?: readonly string[];
   fullRun?: string;
-  at?: Date;
   passedTree?: string;
   raises?: readonly string[];
 }): DryRun {
@@ -104,7 +102,7 @@ function dryRun(input: {
   const tailwindScans = (file: string): boolean => file.endsWith('.tsx');
   const browser = ciPlan({
     groups,
-    changedFiles: isTextOnly(changedFiles, tailwindScans) ? [] : changedFiles,
+    changedFiles: browserPlannedFiles(changedFiles, tailwindScans),
     fullRun: input.fullRun,
     runnerModules: runnerModules(GRAPH, []),
     rowChanges: [],
@@ -116,6 +114,8 @@ function dryRun(input: {
     groups,
     graph: GRAPH,
     changedFiles,
+    lintOnly: browser.tooling.lintOnly,
+    fullRun: input.fullRun,
     fullReason: browser.fullReason,
     everyGroupOf: browser.tooling.fast,
     rowChanges: [],
@@ -129,15 +129,12 @@ function dryRun(input: {
     toolingReason: browser.tooling.invoices,
   });
   const devices = deviceReason({ graph: GRAPH, changedFiles, dependency: undefined, actionJobs: {} });
-  const hold =
-    input.at && input.event !== 'pr' && browser.shards.length ? ciBrowserHoldUntil(input.at) : undefined;
   const outputs = plannerOutputs({
     groups,
     plan: browser,
     fast,
     selectedInvoices: invoices ? E_INVOICE_STEP : '',
     selectedDevices: devices ? Object.values(DEVICE_STEPS).join() : '',
-    midnightUntil: hold ? hold.toISOString() : '',
     componentShards: componentShards(fast.components, DURATIONS),
   });
   const plan = planRun({
@@ -157,8 +154,6 @@ const CODE = ['components/work/card.tsx', 'lib/jobs/status.ts', 'supabase/migrat
 const TOOLING = ['scripts/ci/job.ts'];
 const PRODUCT = ['app/(app)/auftraege/page.tsx'];
 const PHONE = ['apps/mobile/src/app/index.tsx'];
-/** 23:50 Berlin: inside the midnight start window, so the full run's shards wait. */
-const LATE_EVENING = new Date('2026-11-23T22:50:00Z');
 
 const RUNS: readonly DryRun[] = [
   dryRun({ name: 'docs-only PR', event: 'pr', changedFiles: DOCS, raises: ['pull-request-closed'] }),
@@ -168,7 +163,7 @@ const RUNS: readonly DryRun[] = [
     name: 'queue batch of 4',
     event: 'integration',
     changedFiles: [...DOCS, ...CODE, ...TOOLING, ...PRODUCT, ...PHONE],
-    raises: ['queue-run-completed'],
+    raises: ['queue-run-requested', 'queue-run-completed'],
   }),
   dryRun({
     name: 'push that lands the batch',
@@ -177,7 +172,7 @@ const RUNS: readonly DryRun[] = [
     passedTree: 'https://ci.example/runs/batch',
     raises: ['main-run-completed'],
   }),
-  dryRun({ name: 'full run of main', event: 'full', fullRun: 'Full run on main', at: LATE_EVENING }),
+  dryRun({ name: 'full run of main', event: 'full', fullRun: 'Full run on main' }),
 ];
 
 /** The instants a timing fires in the week from Monday 2026-11-23, Berlin time. */
@@ -347,11 +342,10 @@ for (const profile of Object.values(CI_PROFILES))
       name: `${profile.name} full run of the registry`,
       event: 'full',
       fullRun: 'Full run on main',
-      at: LATE_EVENING,
       groups: REGISTERED,
     });
     const work = plan.work ?? [];
-    // Every job of a full run in the DAG runs, the midnight hold too, and the profile places each.
+    // Every job of a full run in the DAG runs, and the profile places each.
     expect(plan.jobs).toEqual(CI_JOBS.filter((job) => CI_DAG[job].events.includes('full')));
     for (const job of plan.jobs) expect(placementOf(profile, `job:${job}`), job).toBeDefined();
     const expected = REGISTERED.flatMap(({ id, kind }) => {
