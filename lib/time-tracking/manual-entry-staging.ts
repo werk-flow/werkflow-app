@@ -3,6 +3,7 @@ import { readJobAssignmentOfUser, readOrganizationJob } from '@/lib/jobs/job-acc
 import type { OrgRole } from '@/lib/roles';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { formatBerlinLocalDate, getBusinessTodayIso, getLocalDayEnd } from '@werkflow/domain/berlin';
+import { countsAsTime } from '@werkflow/domain/time-entries';
 import type { z } from '@/lib/zod';
 import { verifyCurrentMembership } from './action-access';
 import type { addManualEntryInputSchema } from './action-schemas';
@@ -11,6 +12,7 @@ import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
 import { faultOfNewEntries, readRecordedDay } from './recorded-days';
 import type { AddManualEntryResult, ManualEntryInput, TimeEntry, TimeEntryType } from './types';
 import { validateManualEntries, validateManualEntryJobOwnership } from './validation';
+import { closesDayBefore } from './work-sessions';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { canAdminister } from '@/lib/org/can-administer';
 
@@ -138,7 +140,13 @@ export async function stageManualEntries(
   const fault = faultOfNewEntries(dayEntries, new Set(added.map(({ id }) => id)));
   if (fault) return { refusal: { success: false, ...fault } };
 
-  const { isClockedIn, clockInTime } = deriveCurrentClockState(dayEntries, getLocalDayEnd(targetDay));
+  // The clock stops at 23:59:59.999, but the recorded day also includes a closing midnight.
+  const endsAtMidnight = timeEntries.some(
+    (entry) => entry.entryType === 'clock_out' && countsAsTime(entry) && closesDayBefore(entry),
+  );
+  const clockInTime = endsAtMidnight
+    ? null
+    : deriveCurrentClockState(dayEntries, getLocalDayEnd(targetDay)).clockInTime;
   const openStart = clockInTime === null ? null : Date.parse(clockInTime);
   if (
     openStart !== null &&
@@ -165,7 +173,7 @@ export async function stageManualEntries(
   const otherOrgRefusal = await refuseOpenSessionElsewhere(
     admin,
     { userId: targetUserId, organizationId, day: targetDay },
-    isClockedIn,
+    openStart !== null,
   );
   if (otherOrgRefusal) return { refusal: otherOrgRefusal };
   return { entries: normalizedEntries, status };

@@ -81,21 +81,34 @@ signInAs(world, 'admin', ORGANIZATION_A);
 const elsewhere = { organization_id: ORGANIZATION_B, user_id: employeeId, status: 'approved' };
 const midnight = '2026-11-03T23:00:00.000Z';
 const tomorrow = '2026-11-05T00:00:00+01:00';
-const live = { ...elsewhere, started_at: '2026-11-04T09:00:00.000Z', ended_at: null, status: 'open' };
 world.tables.time_entries = [];
-for (const running of [false, true]) {
-  world.tables.time_sessions = running ? [live] : [];
-  for (const time of ['2026-11-04T10:01:00Z', tomorrow]) {
-    const before = databaseSnapshot(world);
-    assert.deepEqual(
-      await openEntryIn(ORGANIZATION_A, time),
-      { success: false, error: 'future_start_without_end' },
-      `a future start at ${time} needs an end, live session elsewhere: ${running}`,
-    );
-    assert.equal(databaseSnapshot(world), before, 'a refused future start writes nothing');
-  }
+for (const time of ['2026-11-04T10:01:00Z', tomorrow]) {
+  const before = databaseSnapshot(world);
+  assert.deepEqual(
+    await openEntryIn(ORGANIZATION_A, time),
+    { success: false, error: 'future_start_without_end' },
+    `a future start at ${time} needs an end`,
+  );
+  assert.equal(databaseSnapshot(world), before, 'a refused future start writes nothing');
 }
-world.tables.time_sessions = [];
+
+const end = {
+  user_id: employeeId,
+  organization_id: ORGANIZATION_A,
+  entry_type: 'clock_out',
+  status: 'approved',
+};
+for (const timestamp of ['2026-11-04T22:59:00.000Z', '2026-11-04T23:00:00.000Z']) {
+  world.tables.time_entries = [{ ...end, timestamp }];
+  const result = await openEntryIn(ORGANIZATION_A, '2026-11-04T20:00:00.000Z');
+  assert.ok(result.success, `an existing end at ${timestamp} closes a new future start`);
+}
+world.tables.time_entries = [{ ...end, timestamp: '2026-11-04T23:00:00.000Z', status: 'rejected' }];
+assert.deepEqual(
+  await openEntryIn(ORGANIZATION_A, '2026-11-04T20:00:00.000Z'),
+  { success: false, error: 'future_start_without_end' },
+  'a rejected end at midnight leaves the future start open',
+);
 world.tables.time_entries = [{ ...elsewhere, entry_type: 'break_end', timestamp: midnight }];
 const atNow = await openEntryIn(ORGANIZATION_A, now);
 assert.ok(atNow.success, 'a break end at midnight elsewhere belongs to yesterday and allows a start at now');

@@ -33,7 +33,8 @@ const RULE_SENTENCES = {
     'Diesem Arbeitsblock fehlt das Ende. Du kannst seinen Beginn nur am selben Tag und vor der nächsten erfassten Zeit ändern. Für einen anderen Tag lösche den Block und trage die Zeit dort neu ein.',
   manual_entries_missing: 'Mindestens ein Eintrag ist erforderlich.',
   manual_timestamp_invalid: 'Ungültiges Datum oder Uhrzeit.',
-  future_start_without_end: 'Bitte prüfe deine Eingaben.',
+  future_start_without_end:
+    'Der Beginn liegt in der Zukunft. Bitte gib auch ein Ende an oder trage die Zeit erst ein, wenn sie begonnen hat.',
   manual_entry_in_future: 'Manuelle Einträge können nicht in der Zukunft liegen.',
   manual_entries_span_days: 'Manuelle Einträge müssen innerhalb desselben Tages liegen.',
   job_on_clock_out: 'Ein Auftrag kann nur einem Eintrag zugewiesen werden, der einen Arbeitsblock startet.',

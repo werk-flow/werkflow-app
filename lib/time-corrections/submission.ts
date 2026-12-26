@@ -404,9 +404,14 @@ export async function proposeSubmission(input: {
   if (!hasValidChronology(merged.snapshot)) {
     return { success: false, error: 'invalid_time_order' };
   }
-  const tooOld = recordingTimeLimit();
-  if (merged.snapshot.facts.some((fact) => tooOld(fact.timestamp) && !keepsRecordedTime(before.facts, fact)))
-    return { success: false, error: 'recorded_time_too_old' };
+  // A deletion can turn a recorded break boundary into a clock-in or clock-out without setting a time.
+  if (submission.kind !== 'delete') {
+    const tooOld = recordingTimeLimit();
+    if (
+      merged.snapshot.facts.some((fact) => tooOld(fact.timestamp) && !keepsRecordedTime(before.facts, fact))
+    )
+      return { success: false, error: 'recorded_time_too_old' };
+  }
   if (exceedsLongestOpenTime(merged.snapshot.facts)) {
     return { success: false, error: 'correction_open_time_too_long' };
   }
