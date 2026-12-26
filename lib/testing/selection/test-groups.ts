@@ -158,6 +158,7 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
     'components/clock-fab.tsx',
     'components/clock-state-context.ts',
     'components/clock-state-provider.tsx',
+    'components/manual-entry-copy.ts',
     'components/manual-entry-dialog.tsx',
     'components/manual-entry-form-content.tsx',
     'components/time-activity-dialog.tsx',
@@ -476,6 +477,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     'list-pagination',
     [
       'operational_list_pages.sql',
+      'project_state_in_lists.sql',
       'inventory_pagination.sql',
       'service_list_pages.sql',
       'maintenance_list_pages.sql',

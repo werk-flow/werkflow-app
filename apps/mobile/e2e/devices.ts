@@ -27,7 +27,7 @@ export function androidSdk(): string {
   if (!sdk) throw new Error('ANDROID_HOME names no Android SDK.');
   return sdk;
 }
-const adb = (...args: string[]): string => output(join(androidSdk(), 'platform-tools/adb'), args);
+export const adb = (...args: string[]): string => output(join(androidSdk(), 'platform-tools/adb'), args);
 
 /** What adb says of every device, such as `emulator-5584 offline`, or why it says nothing. It never throws. */
 export function deviceStates(): string {

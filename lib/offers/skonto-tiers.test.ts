@@ -1,11 +1,6 @@
 import { expect, test } from 'bun:test';
-import {
-  parseSkontoTierForms,
-  skontoTermText,
-  skontoTierFieldIds,
-  skontoTierForms,
-  skontoTiersSchema,
-} from './skonto-tiers';
+import { parseSkontoTierForms, skontoTierFieldIds, skontoTierForms } from './skonto-tier-form';
+import { skontoTermText, skontoTiersSchema } from './skonto-tiers';
 
 const tier = (prepaymentShareBasisPoints: number, skontoBasisPoints: number) => ({
   prepaymentShareBasisPoints,
