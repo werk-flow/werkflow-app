@@ -224,6 +224,7 @@ function requestOf(
       appliedBy: 'office',
       sourceFingerprint: 'version',
       sources,
+      before: snapshot(before),
       // The ids stay as the submission stores them: the check knows the added midnights by theirs.
       snapshot: snapshot(splitCorrectionFactsAtMidnight(facts)),
     },
@@ -282,7 +283,7 @@ export function refusalOf(
     // Time that still runs is checked as if it ended now.
     entries: clockedOut(time).entries,
     applications: time.applications,
-    candidates: filed.map(({ before, application }) => ({ ...application, before: snapshot(before) })),
+    candidates: filed.map(({ application }) => application),
     running: new Map(
       time.segments.flatMap(({ id, kind, startedAt, endedAt }) =>
         endedAt === null ? [[id, { userId: 'person', kind, startedAt }] as const] : [],

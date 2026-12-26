@@ -370,24 +370,25 @@ async function breakMovedWhileSplitWaits() {
 const OTHER_WORK = { kind: 'work', allocationKind: 'job', jobId: otherJobId } as const;
 
 /**
- * One correction of the whole shift in which only the break from 12:00 to 12:30 moves, sent by a calendar
- * that does not show a waiting split yet.
+ * One correction of the whole shift in which the named times move, sent by a calendar that does not show a
+ * waiting split yet.
  */
-async function movedBreak(from: string, until: string): Promise<Submission> {
+async function movedShift(times: Record<string, string>): Promise<Submission> {
   const sourceEntries = (await weekEntries()).map((row) => ({
     ...row,
     pendingCorrectionRequestId: undefined,
   }));
-  const times: Record<string, string> = { '12:00': from, '12:30': until };
-  const updates = sourceEntries.flatMap(({ id, timestamp }) => {
-    const time = times[wallTime(timestamp)];
-    return time ? [{ entryId: id, newTimestamp: at(time) }] : [];
-  });
+  const updates = sourceEntries.flatMap(({ id, timestamp }) =>
+    Object.entries(times)
+      .filter(([time]) => Date.parse(at(time)) === Date.parse(timestamp))
+      .map(([, moved]) => ({ entryId: id, newTimestamp: at(moved) })),
+  );
   const people = [{ userId: workerId, employeeRecordId: workerRecordId }];
   const calendarAdjustment = calendarCorrectionBoundaries({ sourceEntries, updates }, people);
   assert.ok(calendarAdjustment);
   return { kind: 'edit', source: null, proposedFacts: [], calendarAdjustment };
 }
+const movedBreak = (from: string, until: string) => movedShift({ '12:00': from, '12:30': until });
 
 type Change = () => Promise<Submission>;
 
@@ -529,19 +530,30 @@ async function shortSplitOfAnOlderBuild() {
   return { answer, later };
 }
 
-/** A calendar correction of a shift whose person tapped through another job for 30 seconds: no split. */
+/** Calendar corrections of a shift whose person tapped through another job for 30 seconds: no split. */
 async function movedDayWithShortSwitch() {
-  startCase();
-  await shift(
-    '16:00',
-    ['08:00', WORK],
-    ['09:00', OTHER_WORK],
-    ['09:00:30', WORK],
-    ['12:00', 'break'],
-    ['12:30', WORK],
-  );
-  goTo('18:00');
-  return decide(await movedBreak('11:00', '11:30'));
+  const move = async (correction: Change) => {
+    startCase();
+    await shift(
+      '16:00',
+      ['08:00', WORK],
+      ['09:00', OTHER_WORK],
+      ['09:00:30', WORK],
+      ['12:00', 'break'],
+      ['12:30', WORK],
+    );
+    goTo('18:00');
+    return decide(await correction());
+  };
+  const earlier = {
+    '08:00': '07:30',
+    '09:00': '08:30',
+    '09:00:30': '08:30:30',
+    '12:00': '11:30',
+    '12:30': '12:00',
+    '16:00': '15:30',
+  };
+  return [await move(() => movedBreak('11:00', '11:30')), await move(() => movedShift(earlier))];
 }
 
 /** For each activity of a shift with splits: whether its dialog offers „Pause“, and what the server answers. */

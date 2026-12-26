@@ -329,18 +329,11 @@ function stopsRunningActivity(
   });
 }
 
-/** The clock-outs inside a day where the next boundary clocks in again at once. */
-const switchesIn = <Entry extends Pick<TimeEntry, 'entryType' | 'timestamp'>>(entries: readonly Entry[]) =>
-  entries.filter((close, index) => {
-    const next = entries[index + 1];
-    const isSwitch = close.entryType === 'clock_out' && next?.entryType === 'clock_in' && !atMidnight(close);
-    return isSwitch && Date.parse(next.timestamp) === Date.parse(close.timestamp);
-  });
-
 /**
  * Whether a split loses its activity or a piece that a job counts: it stands between its own opening and the
- * next boundary, with room on both sides (`canSplitAt`). A switch inside a correction is a split when a
- * candidate adds it, or when a break ends the corrected time. An added break takes no piece from its job.
+ * next boundary, with room on both sides (`canSplitAt`). A switch inside a correction is a split when that
+ * correction adds its clock-out, or when a break ends the corrected time. An added break takes no piece
+ * when the job of the split goes on after it.
  */
 function breaksSplit(input: {
   entries: readonly TimeEntry[];
@@ -350,31 +343,35 @@ function breaksSplit(input: {
   const applicationById = new Map(
     [...input.applications, ...input.candidates].map((entry) => [entry.applicationId, entry]),
   );
-  const candidateOf = (entry: TimeEntry | undefined) =>
-    input.candidates.find(({ applicationId }) => applicationId === entry?.correctionApplicationId);
+  const isCandidate = ({ correctionApplicationId: id }: TimeEntry) =>
+    input.candidates.some(({ applicationId }) => applicationId === id);
   const counted = input.entries.filter(({ status }) => status !== 'rejected' && status !== 'pending_delete');
-  return [...Map.groupBy(counted, ({ userId }) => userId).values()].some((timeline) =>
-    switchesIn(timeline).some((close) => {
-      const isOwn = (entry: TimeEntry | undefined) =>
-        entry?.correctionApplicationId === close.correctionApplicationId;
-      const isAdded = (entry: TimeEntry) =>
-        !isOwn(entry) && onlyAddsTime(entry.correctionApplicationId, applicationById);
-      const at = new Date(close.timestamp);
-      const around = timeline.filter((entry) => !isAdded(entry) || Date.parse(entry.timestamp) !== +at);
-      const place = around.indexOf(close);
-      const [previous, reopening, next] = [place - 1, place + 1, place + 2].map((index) => around[index]);
-      const { before, snapshot } = candidateOf(close) ?? {};
-      const isSplit =
-        timeline.findLast(isOwn)?.entryType !== 'clock_out' ||
-        (before?.facts.length && switchesIn(snapshot?.facts ?? []).length > switchesIn(before.facts).length);
-      if (!close.correctionApplicationId || !isOwn(reopening) || !isSplit || !previous || !next) return false;
-      const opening = around.slice(0, place).findLast((entry) => !isAdded(entry));
-      return (
-        [opening, previous, close, next].some(candidateOf) &&
-        !(isOwn(opening) && canSplitAt(new Date(previous.timestamp), at, new Date(next.timestamp)))
-      );
-    }),
-  );
+  return counted.some((close) => {
+    const application = applicationById.get(close.correctionApplicationId ?? '');
+    if (!application || close.entryType !== 'clock_out' || atMidnight(close)) return false;
+    const isOwn = (entry: TimeEntry) => entry.correctionApplicationId === application.applicationId;
+    const isAdded = (entry: TimeEntry) =>
+      !isOwn(entry) && onlyAddsTime(entry.correctionApplicationId, applicationById);
+    const isAt = (entry: TimeEntry) => Date.parse(entry.timestamp) === Date.parse(close.timestamp);
+    const timeline = counted.filter(
+      (entry) => entry.userId === close.userId && !(isAdded(entry) && isAt(entry)),
+    );
+    const place = timeline.indexOf(close);
+    const [previous, reopening, next] = [place - 1, place + 1, place + 2].map((index) => timeline[index]);
+    const opening = timeline.slice(0, place).findLast((entry) => !isAdded(entry));
+    if (!opening || !previous || !reopening || !next || !isOwn(reopening) || !isAt(reopening)) return false;
+    const known = application.before?.facts.map(({ factId }) => factId) ?? [];
+    const addsIt = known.length > 0 && !known.includes(correctionFactIdOf(close) ?? '');
+    const keepsPieces =
+      isOwn(opening) &&
+      previous.jobId === close.jobId &&
+      canSplitAt(new Date(previous.timestamp), new Date(close.timestamp), new Date(next.timestamp));
+    return (
+      !keepsPieces &&
+      (addsIt || timeline.findLast(isOwn)?.entryType !== 'clock_out') &&
+      [opening, previous, close, next].some(isCandidate)
+    );
+  });
 }
 
 /**

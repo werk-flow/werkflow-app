@@ -69,7 +69,7 @@ const outputSchema = z.object({
   shortPieces: z.record(z.string(), z.unknown()),
   breakWithinAMinute: z.record(z.string(), z.array(z.string())),
   shortSplitOfAnOlderBuild: z.object({ answer: z.string(), later: z.array(z.string()) }),
-  movedDayWithShortSwitch: z.string(),
+  movedDayWithShortSwitch: z.array(z.string()),
   madeBreaks: z.record(z.string(), z.unknown()),
   splitOfCorrectedBreak: z.array(z.unknown()),
   twoCorrections: z.object({ split: secondCorrection, job: secondCorrection }),
@@ -287,7 +287,7 @@ describe('A split of live-recorded work beside a break', () => {
   });
 
   test('is no switch of seconds that the clock recorded, so the calendar still moves that day', () => {
-    expect(output.movedDayWithShortSwitch).toBe('approved');
+    expect(output.movedDayWithShortSwitch).toEqual(['approved', 'approved']);
   });
 
   test('leaves „Pause“ to the pieces that the server makes a break', () => {
@@ -346,6 +346,7 @@ describe('A split of live-recorded work beside a break', () => {
 });
 
 const berlin = (hours: number) => Date.parse('2026-07-14T22:00:00Z') + hours * 3_600_000;
+const [SECOND, MINUTE] = [1 / 3600, 1 / 60];
 const splitOf = (time: RecordedTime, source: string, [from, middle, until]: [number, number, number]) =>
   candidateFor(time, {
     kind: 'split',
@@ -382,7 +383,7 @@ test('a split morning takes an added break that leaves both pieces their time, a
     const proposed = [boundary('break_start', berlin(from)), boundary('break_end', berlin(until))];
     return answerTo(time, { kind: 'add', source: null, proposed });
   };
-  const seconds = 45 / 3600;
+  const seconds = 45 * SECOND;
   expect([added(9, 9.5), added(9.5, 10), added(10, 10.5), added(10.5, 11)]).toEqual([null, null, null, null]);
   expect([added(9.5, 10 - seconds), added(10 + seconds, 10.5)]).toEqual([
     'correction_timeline_conflict',
@@ -419,6 +420,94 @@ test('a half on another job still keeps the break after the split time, and its 
   expect([startAt(9.99), startAt(9.5)]).toEqual([conflict, null]);
 });
 
+/** The answers to a split and an added break in it, whichever comes first and in one batch. */
+function withAddedBreak(
+  time: RecordedTime,
+  split: ReturnType<typeof splitOf>,
+  [from, until]: [number, number],
+  resumed: Parameters<typeof boundary>[2] = {},
+) {
+  const proposed = [boundary('break_start', berlin(from)), boundary('break_end', berlin(until), resumed)];
+  const pause = candidateFor(time, { kind: 'add', source: null, proposed });
+  if (!split || !pause) throw new Error('The submission refused it.');
+  return [
+    refusalOf(approved(time, split), pause),
+    refusalOf(approved(time, pause), split),
+    refusalOf(time, split, pause),
+  ];
+}
+
+test('split work with an end of its own and an added break leave each other whole minutes, in every order', () => {
+  const day = liveShift('day', berlin(12), [{ kind: 'work', until: berlin(16) }]);
+  const split = splitOf(day, 'day-0', [12, 14, 16]);
+  const conflict = 'correction_timeline_conflict';
+  const breakFrom = (from: number) => withAddedBreak(day, split, [from, 14.5]);
+  expect(breakFrom(14 + 45 * SECOND)).toEqual([conflict, conflict, conflict]);
+  expect(breakFrom(14 + MINUTE)).toEqual([null, null, null]);
+});
+
+test('an added break before the split time resumes the job that the split leaves there, or is refused', () => {
+  const day = liveShift('day', berlin(8), [
+    { kind: 'work', until: berlin(12) },
+    { kind: 'break', until: berlin(12.5) },
+    { kind: 'work', until: berlin(16) },
+  ]);
+  const split = splitOf(day, 'day-0', [8, 10, 12]);
+  const conflict = 'correction_timeline_conflict';
+  expect(withAddedBreak(day, split, [9, 9.5], { jobId: 'job' })).toEqual([conflict, conflict, conflict]);
+  expect(withAddedBreak(day, split, [9, 9.5])).toEqual([null, null, null]);
+});
+
+test('a break moved before the split time is refused on one job too, or the second half would take the afternoon', () => {
+  const day = liveShift('day', berlin(8), [
+    { kind: 'work', until: berlin(12) },
+    { kind: 'break', until: berlin(12.5) },
+    { kind: 'work', until: berlin(16) },
+  ]);
+  const split = splitOf(day, 'day-0', [8, 10, 12]);
+  const withBreakAt = (from: number, until: number) => {
+    const edit = (source: string, fact: ReturnType<typeof boundary>) =>
+      candidateFor(day, { kind: 'edit', source, proposed: [fact] });
+    const start = edit('day-1', boundary('break_start', berlin(from)));
+    const end = edit('day-2', boundary('break_end', berlin(until)));
+    if (!split || !start || !end) throw new Error('The submission refused it.');
+    expect(refusalOf(day, start, end)).toBeNull();
+    return [
+      refusalOf(approved(day, split), start, end),
+      refusalOf(approved(day, start, end), split),
+      refusalOf(day, split, start, end),
+    ];
+  };
+  const conflict = 'correction_timeline_conflict';
+  expect(withBreakAt(9, 9.5)).toEqual([conflict, conflict, conflict]);
+  expect(withBreakAt(10.5, 11)).toEqual([null, null, null]);
+});
+
+test('a switch of seconds in a correction is no split, also when a split joins it or its day is edited', () => {
+  const second = 9 + 30 * SECOND;
+  const parts = [
+    [8, 9, 'job'],
+    [9, second, 'other'],
+    [second, 11, 'job'],
+    [11.5, 13, 'job'],
+  ] as const;
+  const proposed = parts.flatMap(([from, until, jobId]) => [
+    boundary('clock_in', berlin(from), { jobId, activityKind: 'work' }),
+    boundary('clock_out', berlin(until), { jobId, activityKind: 'work' }),
+  ]);
+  const none = liveShift('none', berlin(0), []);
+  const added = candidateFor(none, { kind: 'add', source: null, proposed });
+  if (!added) throw new Error('The added time was refused.');
+  expect(refusalOf(none, added)).toBeNull();
+  const day = approved(none, added);
+  const factAt = (index: number) => appliedFact(added.application.applicationId, index);
+  const split = splitOf(day, factAt(0), [8, 8.5, 9]);
+  if (!split) throw new Error('The split was refused.');
+  expect(refusalOf(day, split)).toBeNull();
+  const end = [boundary('clock_out', berlin(11.5))];
+  expect(answerTo(day, { kind: 'edit', source: factAt(5), proposed: end })).toBeNull();
+});
+
 test('a day that already holds a piece of seconds beside a split keeps its other corrections', () => {
   const { time } = splitMorning();
   const proposed = [boundary('break_start', berlin(10.01))];
@@ -444,10 +533,9 @@ test('a break after corrected night work can still start at midnight, where that
 
 test('a piece between the split time and midnight needs its minute too', () => {
   const night = liveShift('night', berlin(23), [{ kind: 'work', until: berlin(25) }]);
-  const [second, minute] = [1 / 3600, 1 / 60];
   const accepts = (middle: number) => splitOf(night, 'night-0', [23, middle, 25]) !== null;
-  expect([24 - 30 * second, 24 + 30 * second].map(accepts)).toEqual([false, false]);
-  expect([24 - minute, 24, 24 + minute].map(accepts)).toEqual([true, true, true]);
+  expect([24 - 30 * SECOND, 24 + 30 * SECOND].map(accepts)).toEqual([false, false]);
+  expect([24 - MINUTE, 24, 24 + MINUTE].map(accepts)).toEqual([true, true, true]);
 });
 
 test('work that misses its end does not end at a break of the next day', () => {
