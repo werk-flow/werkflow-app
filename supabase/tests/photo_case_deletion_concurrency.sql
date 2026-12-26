@@ -1,0 +1,120 @@
+-- One person makes an Auftrag of a sent case while another one deletes it (werk-flow/werkflow-planning#1279). Both
+-- lock the case's Anfrage, so the first one wins whole and the other one is refused with the reason.
+--
+-- The sessions need committed rows, so this file writes one synthetic organization through dblink connections and
+-- deletes it at the start (a run that broke off) and at the end. The main session only orchestrates and rolls back.
+\connect postgres supabase_admin
+begin;
+set local search_path = public, extensions, pg_temp;
+create extension if not exists dblink with schema extensions;
+select dblink_connect('case_race_setup', 'dbname=postgres user=postgres');
+select dblink_connect('case_race_first', 'dbname=postgres user=postgres');
+select dblink_connect('case_race_second', 'dbname=postgres user=postgres');
+
+create temporary table case_race_cleanup (statement text) on commit drop;
+insert into case_race_cleanup values
+  ('delete from public.storage_purge_queue where organization_id = ''12790000-0000-4000-8000-000000000010'''),
+  ('delete from public.organizations where id = ''12790000-0000-4000-8000-000000000010'''),
+  ('delete from auth.users where id in (''12790000-0000-4000-8000-000000000001'', ''12790000-0000-4000-8000-000000000002'')');
+select dblink_exec('case_race_setup', statement) from case_race_cleanup;
+
+select dblink_exec('case_race_setup', $setup$
+do $$
+begin
+  insert into auth.users (
+    id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+  ) values
+  ('12790000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
+   'authenticated', 'authenticated', 'case-race-admin@example.test', '', now(), '{}'::jsonb,
+   '{"first_name":"Erika","last_name":"Musterfrau"}'::jsonb, now(), now()),
+  ('12790000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
+   'authenticated', 'authenticated', 'case-race-office@example.test', '', now(), '{}'::jsonb,
+   '{"first_name":"Max","last_name":"Mustermann"}'::jsonb, now(), now());
+  insert into public.organizations (id, name, admin_id, unique_code) values
+  ('12790000-0000-4000-8000-000000000010', 'Haustechnik Sonnenberg Fotorennen',
+   '12790000-0000-4000-8000-000000000001', 'CASERAC');
+  insert into public.organization_members (organization_id, user_id, role) values
+  ('12790000-0000-4000-8000-000000000010', '12790000-0000-4000-8000-000000000002', 'buero')
+  on conflict do nothing;
+  insert into public.automation_releases (organization_id) values ('12790000-0000-4000-8000-000000000010');
+  insert into public.clients (id, organization_id, name) values
+  ('12790000-0000-4000-8000-000000000020', '12790000-0000-4000-8000-000000000010', 'Rita Sommer');
+  -- 40: the Auftrag comes first; 41: the deletion comes first.
+  insert into public.client_requests (id, organization_id, summary, client_id) values
+  ('12790000-0000-4000-8000-000000000040', '12790000-0000-4000-8000-000000000010', 'Heizung bleibt kalt',
+   '12790000-0000-4000-8000-000000000020'),
+  ('12790000-0000-4000-8000-000000000041', '12790000-0000-4000-8000-000000000010', 'Hahn tropft',
+   '12790000-0000-4000-8000-000000000020');
+  insert into public.photo_cases (id, organization_id, customer_name, attempt_key, received_at, request_id) values
+  ('12790000-0000-4000-8000-000000000050', '12790000-0000-4000-8000-000000000010', 'Rita Sommer',
+   gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000040'),
+  ('12790000-0000-4000-8000-000000000051', '12790000-0000-4000-8000-000000000010', 'Rita Sommer',
+   gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000041');
+end $$
+$setup$);
+select dblink_exec(session, 'set role service_role') from unnest(array['case_race_first', 'case_race_second']) session;
+create temporary table case_race_second_pid on commit drop as
+select pid from dblink('case_race_second', 'select pg_backend_pid()') as second(pid integer);
+
+-- Each call as the server sends it. Both answer with one text, so one reader fits both.
+create function pg_temp.conversion(p_request text) returns text language sql as $$
+  select format($call$select (public.convert_client_request_to_job('12790000-0000-4000-8000-000000000010',
+    '12790000-0000-4000-8000-000000000001', %1$L,
+    '{"title": "Heizung", "job_number": "RENNEN-%2$s", "client_id": "12790000-0000-4000-8000-000000000020"}',
+    '{}', current_date, '{}', '[]', '{}', 'fingerprint', null, null, false, null, false)).id::text$call$,
+    p_request, right(p_request, 2));
+$$;
+create function pg_temp.deletion(p_case text) returns text language sql as $$
+  select format($call$select public.delete_photo_case('12790000-0000-4000-8000-000000000002',
+    '12790000-0000-4000-8000-000000000010', %L, true)::text$call$, p_case);
+$$;
+
+-- Runs `p_first` and keeps it open until `p_second` waits for it; then `p_second` must be refused with `p_refusal`.
+create function pg_temp.expect_first_wins(p_label text, p_first text, p_second text, p_refusal text) returns void
+language plpgsql as $$
+declare
+  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
+  v_error text;
+begin
+  perform dblink_exec('case_race_first', 'begin');
+  perform * from dblink('case_race_first', p_first) as answer(value text);
+  perform dblink_send_query('case_race_second', p_second);
+  while cardinality(pg_blocking_pids((select pid from case_race_second_pid))) = 0 loop
+    if clock_timestamp() > v_deadline then raise exception '%: the second call never waited', p_label; end if;
+  end loop;
+  perform dblink_exec('case_race_first', 'commit');
+  perform * from dblink_get_result('case_race_second', false) as answer(value text);
+  v_error := dblink_error_message('case_race_second');
+  perform * from dblink_get_result('case_race_second', false) as answer(value text);
+  if v_error not like '%' || p_refusal || '%' then raise exception '%: the second call answered %', p_label, v_error; end if;
+end;
+$$;
+select pg_temp.expect_first_wins('the Auftrag first', pg_temp.conversion('12790000-0000-4000-8000-000000000040'),
+  pg_temp.deletion('12790000-0000-4000-8000-000000000050'), 'photo_case_has_work');
+select pg_temp.expect_first_wins('the deletion first', pg_temp.deletion('12790000-0000-4000-8000-000000000051'),
+  pg_temp.conversion('12790000-0000-4000-8000-000000000041'), 'request_not_found');
+
+do $$
+declare
+  v_left text;
+begin
+  select value into v_left from dblink('case_race_setup', $read$
+    select concat_ws(' | ',
+      (select string_agg(right(photo_case.id::text, 2), ',') from public.photo_cases photo_case
+        where photo_case.organization_id = '12790000-0000-4000-8000-000000000010'),
+      (select string_agg(right(request.id::text, 2) || ' ' || request.status, ',') from public.client_requests request
+        where request.organization_id = '12790000-0000-4000-8000-000000000010'),
+      (select string_agg(job.job_number, ',') from public.jobs job
+        where job.organization_id = '12790000-0000-4000-8000-000000000010'))
+  $read$) as answer(value text);
+  if v_left is distinct from '50 | 40 umgewandelt | RENNEN-40' then
+    raise exception 'both people had their way, or neither: %', v_left;
+  end if;
+end $$;
+
+select dblink_exec('case_race_setup', statement) from case_race_cleanup;
+select dblink_disconnect('case_race_second');
+select dblink_disconnect('case_race_first');
+select dblink_disconnect('case_race_setup');
+rollback;

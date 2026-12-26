@@ -5,7 +5,9 @@
 -- refused alike (migration 20271222120041_let_a_customer_send_a_case_through_the_link.sql). Photos belong to the case
 -- of the link, and sending makes them documents of the Anfrage
 -- (migration 20271222120045_let_a_customer_add_photos_to_a_case.sql). A program checks each photo once, against the
--- month's budget of the chat (migration 20271222120051_check_a_customers_photos_on_the_spot.sql).
+-- month's budget of the chat (migration 20271222120051_check_a_customers_photos_on_the_spot.sql). The office deletes a
+-- sent case with its Anfrage and photos while nothing came from it
+-- (migration 20271222120053_delete_a_sent_case_with_its_photos_and_anfrage.sql).
 begin;
 
 insert into auth.users (
@@ -74,7 +76,8 @@ begin
     foreach v_function in array array[
       'public.create_photo_case(uuid,uuid,uuid,text,text,text,text)',
       'public.issue_photo_case_link(uuid,uuid,uuid,text,text)',
-      'public.delete_photo_case(uuid,uuid,uuid)',
+      'public.delete_photo_case(uuid,uuid,uuid,boolean)',
+      'public.photo_case_deletion_blocker(uuid,uuid)',
       'public.open_photo_case(text)',
       'public.redeem_photo_case_code(text,text)',
       'public.send_photo_case(text,text,jsonb,text,text,text,text)',
@@ -732,6 +735,159 @@ begin
   end if;
 end;
 $$;
+
+-- A sent case goes with its Anfrage and its photos, and only while nothing came from it. Its Anfrage has a customer
+-- and is closed: „Erledigt“ keeps nobody from deleting.
+select pg_temp.create_case('12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000010',
+  '12760000-0000-4000-8000-000000000103', 'Rita Sommer', 'rita');
+reset role;
+create temporary table sent_ids on commit drop as
+select photo_case.id as case_id, null::uuid as request_id from public.photo_cases photo_case
+where photo_case.organization_id = '12760000-0000-4000-8000-000000000010'
+  and photo_case.attempt_key = '12760000-0000-4000-8000-000000000103';
+grant select, update on sent_ids to service_role;
+create function pg_temp.sent_photo_path(p_photo text) returns text language sql as $$
+  select '12760000-0000-4000-8000-000000000010/fotos/' || case_id || '/' || p_photo || '.jpg' from sent_ids;
+$$;
+create function pg_temp.sent_photo() returns uuid language sql as $$
+  select file.document_id from public.photo_case_files file join sent_ids on sent_ids.case_id = file.case_id
+  where file.organization_id = '12760000-0000-4000-8000-000000000010' and file.slot = 'geraet';
+$$;
+create function pg_temp.delete_sent_case(p_with_request boolean default true) returns void language sql as $$
+  select public.delete_photo_case('12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000010',
+    (select case_id from sent_ids), p_with_request);
+$$;
+set local role service_role;
+select pg_temp.store_photo('12770000-0000-4000-8000-000000000011', 'geraet', 'heizung', 'rita',
+  p_path => pg_temp.sent_photo_path('12770000-0000-4000-8000-000000000011'));
+select pg_temp.store_photo('12770000-0000-4000-8000-000000000012', 'typenschild', 'heizung', 'rita',
+  p_path => pg_temp.sent_photo_path('12770000-0000-4000-8000-000000000012'));
+
+-- The office opened the confirmation while the case was unsent, and the customer sends before it confirms.
+select pg_temp.send_case('rita');
+update sent_ids set request_id = (select photo_case.request_id from public.photo_cases photo_case
+  where photo_case.organization_id = '12760000-0000-4000-8000-000000000010' and photo_case.id = sent_ids.case_id);
+select pg_temp.expect_refusal('the deletion of an Anfrage the office never saw',
+  $sql$select pg_temp.delete_sent_case(false)$sql$, 'photo_case_has_request');
+
+-- Each tie keeps the case, its Anfrage and its photos. The setup is undone after its check.
+reset role;
+insert into public.clients (id, organization_id, name) values
+('12760000-0000-4000-8000-000000000301', '12760000-0000-4000-8000-000000000010', 'Rita Sommer');
+insert into public.jobs (id, organization_id, client_id, title, created_by) values
+('12760000-0000-4000-8000-000000000302', '12760000-0000-4000-8000-000000000010', '12760000-0000-4000-8000-000000000301',
+ 'Heizung prüfen', '12760000-0000-4000-8000-000000000001');
+insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, category, mime_type,
+  size_bytes, uploaded_by) values
+('12760000-0000-4000-8000-000000000303', '12760000-0000-4000-8000-000000000010',
+ '12760000-0000-4000-8000-000000000010/angebot.pdf', 'Grundriss.pdf', 'Grundriss.pdf', 'other', 'application/pdf', 1000,
+ '12760000-0000-4000-8000-000000000002');
+update public.client_requests set client_id = '12760000-0000-4000-8000-000000000301'
+where organization_id = '12760000-0000-4000-8000-000000000010' and id = (select request_id from sent_ids);
+create function pg_temp.expect_kept(p_tie text, p_setup text, p_blocker text) returns void language plpgsql as $$
+begin
+  execute p_setup;
+  if public.photo_case_deletion_blocker('12760000-0000-4000-8000-000000000010', (select case_id from sent_ids))
+      is distinct from p_blocker then
+    raise exception 'the page does not learn that % keeps the case', p_tie;
+  end if;
+  perform pg_temp.expect_refusal('the deletion of a case with ' || p_tie, 'select pg_temp.delete_sent_case()', p_blocker);
+  if (select count(*) from public.document_links link where link.organization_id = '12760000-0000-4000-8000-000000000010'
+      and link.request_id = (select request_id from sent_ids)) < 2 then
+    raise exception 'the refused deletion took a photo away: %', p_tie;
+  end if;
+  raise exception using errcode = 'WFT01';
+exception when sqlstate 'WFT01' then return;
+end;
+$$;
+select pg_temp.expect_kept('an Auftrag', $sql$select public.convert_client_request_to_job(
+  '12760000-0000-4000-8000-000000000010', '12760000-0000-4000-8000-000000000001', (select request_id from sent_ids),
+  '{"title": "Heizung", "job_number": "FOTO-1", "client_id": "12760000-0000-4000-8000-000000000301"}',
+  '{}', current_date, '{}', '[]', '{}', 'fingerprint', null, null, false, null, false)$sql$, 'photo_case_has_work');
+select pg_temp.expect_kept('work it was added to', $sql$select public.attach_client_request_to_work(
+  '12760000-0000-4000-8000-000000000010', '12760000-0000-4000-8000-000000000001', (select request_id from sent_ids),
+  '12760000-0000-4000-8000-000000000302', null, null, gen_random_uuid())$sql$, 'photo_case_has_work');
+select pg_temp.expect_kept('an Angebot on the open Anfrage', $sql$select public.create_offer(
+  '12760000-0000-4000-8000-000000000001', '12760000-0000-4000-8000-000000000010', gen_random_uuid(), 'Neue Heizung',
+  '12760000-0000-4000-8000-000000000301', null, null, 'request', (select request_id from sent_ids))$sql$,
+  'photo_case_has_work');
+select pg_temp.expect_kept('a Wiedervorlage', $sql$insert into public.client_follow_ups (
+  organization_id, client_id, source_type, source_id, title, owner_user_id, due_at, created_by, updated_by) values (
+  '12760000-0000-4000-8000-000000000010', '12760000-0000-4000-8000-000000000301', 'request',
+  (select request_id from sent_ids), 'Noch einmal anrufen', '12760000-0000-4000-8000-000000000002', now(),
+  '12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000002')$sql$, 'photo_case_in_use');
+select pg_temp.expect_kept('a document of the office', $sql$insert into public.document_links (
+  organization_id, document_id, request_id, created_by) values ('12760000-0000-4000-8000-000000000010',
+  '12760000-0000-4000-8000-000000000303', (select request_id from sent_ids),
+  '12760000-0000-4000-8000-000000000002')$sql$, 'photo_case_in_use');
+select pg_temp.expect_kept('a photo that also belongs to a customer', $sql$insert into public.document_links (
+  organization_id, document_id, client_id, created_by) values ('12760000-0000-4000-8000-000000000010',
+  pg_temp.sent_photo(), '12760000-0000-4000-8000-000000000301',
+  '12760000-0000-4000-8000-000000000002')$sql$, 'photo_case_in_use');
+select pg_temp.expect_kept('a filed photo', $sql$update public.documents set filed_at = now(),
+  filed_by = '12760000-0000-4000-8000-000000000002' where id = pg_temp.sent_photo()$sql$, 'photo_case_in_use');
+select pg_temp.expect_kept('a photo the business has to keep', $sql$update public.documents
+  set retention_class = 'ten_years' where id = pg_temp.sent_photo()$sql$, 'photo_case_in_use');
+
+-- Another organization's Admin learns nothing of the ties and deletes nothing, also with its own release.
+do $$
+begin
+  if public.photo_case_deletion_blocker('12760000-0000-4000-8000-000000000011', (select case_id from sent_ids)) is not null then
+    raise exception 'another organization learns about the case';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('the deletion of a sent case by another organization', format(
+  'select public.delete_photo_case(%L, %L, %L, true)', '12760000-0000-4000-8000-000000000004',
+  '12760000-0000-4000-8000-000000000011', (select case_id from sent_ids)), 'photo_case_not_found');
+select pg_temp.expect_refusal('the deletion of a sent case by a field worker', format(
+  'select public.delete_photo_case(%L, %L, %L, true)', '12760000-0000-4000-8000-000000000003',
+  '12760000-0000-4000-8000-000000000010', (select case_id from sent_ids)), 'not_authorized');
+
+-- One photo already lies in the trash; both leave with the closed Anfrage, and their files wait for the purge.
+update public.documents set deleted_at = now(), deleted_by = '12760000-0000-4000-8000-000000000002',
+  delete_reason = 'user_deleted' where id = pg_temp.sent_photo();
+set local role service_role;
+select public.close_client_request('12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000010',
+  (select request_id from sent_ids), 'kein_bedarf', null);
+do $$
+begin
+  if public.photo_case_deletion_blocker('12760000-0000-4000-8000-000000000010', (select case_id from sent_ids)) is not null then
+    raise exception 'a closed Anfrage keeps its case';
+  end if;
+end;
+$$;
+select pg_temp.delete_sent_case();
+reset role;
+do $$
+begin
+  if exists (select 1 from public.photo_cases where id = (select case_id from sent_ids))
+    or exists (select 1 from public.photo_case_files where case_id = (select case_id from sent_ids))
+    or exists (select 1 from public.photo_case_tokens where case_id = (select case_id from sent_ids))
+    or exists (select 1 from public.client_requests where id = (select request_id from sent_ids))
+    or exists (select 1 from public.client_request_events where request_id = (select request_id from sent_ids))
+    or exists (select 1 from public.documents
+      where organization_id = '12760000-0000-4000-8000-000000000010'
+        and storage_path like (select '%/fotos/' || case_id || '/%' from sent_ids)) then
+    raise exception 'the deleted case left something behind';
+  end if;
+  if not pg_temp.is_queued(pg_temp.sent_photo_path('12770000-0000-4000-8000-000000000011'))
+    or not pg_temp.is_queued(pg_temp.sent_photo_path('12770000-0000-4000-8000-000000000012')) then
+    raise exception 'a photo of the deleted case does not wait for the purge';
+  end if;
+  if (select count(*) from public.document_audit_events event
+      where event.organization_id = '12760000-0000-4000-8000-000000000010' and event.event_type = 'permanently_deleted'
+        and event.actor_id = '12760000-0000-4000-8000-000000000002'
+        and event.event_payload ->> 'displayName' like 'Typenschild zu ANF-%') is distinct from 2 then
+    raise exception 'the history does not say who deleted the photos';
+  end if;
+  if not exists (select 1 from public.clients where id = '12760000-0000-4000-8000-000000000301')
+    or not exists (select 1 from public.documents where id = '12760000-0000-4000-8000-000000000303') then
+    raise exception 'the deletion took more than the case';
+  end if;
+end;
+$$;
+set local role service_role;
 
 -- Deleting an organization removes its release, cases and links.
 select pg_temp.create_case('12760000-0000-4000-8000-000000000001', '12760000-0000-4000-8000-000000000010',

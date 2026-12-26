@@ -1,0 +1,114 @@
+-- The office deletes a case of „Fotos vor der Fahrt“ that was sent, with its photos and its Anfrage, while nothing
+-- came from it (werk-flow/werkflow-planning#1279).
+--
+-- 1. photo_case_deletion_blocker is the one rule for what keeps a case. The case page reads it, so it offers the
+--    deletion or says why not, and delete_photo_case asks it again under its locks.
+-- 2. delete_photo_case takes the Anfrage along when its caller says that it saw one. Each photo leaves through
+--    permanently_delete_document, which writes the history and queues the files for the purge.
+--
+-- Prevention: Tier 1 (one transaction, one rule), Tier 2 supabase/tests/photo_cases.sql and
+-- supabase/tests/photo_case_deletion_concurrency.sql.
+
+-- What keeps the case: 'photo_case_has_work' when work came from its Anfrage, 'photo_case_in_use' when something else
+-- hangs on the Anfrage or on a photo, null when the office may delete it. A case without an Anfrage has no such tie.
+create function public.photo_case_deletion_blocker(p_organization_id uuid, p_case_id uuid)
+returns text language plpgsql stable security invoker set search_path = '' as $$
+declare
+  v_request public.client_requests;
+begin
+  select request.* into v_request
+  from public.photo_cases photo_case
+  join public.client_requests request
+    on request.id = photo_case.request_id and request.organization_id = photo_case.organization_id
+  where photo_case.organization_id = p_organization_id and photo_case.id = p_case_id;
+  if not found then return null; end if;
+
+  -- Every way from an Anfrage into work sets one of the two states; an offer can name an Anfrage that stays open.
+  if v_request.status in ('umgewandelt', 'hinzugefuegt')
+    or exists (select 1 from public.offers offer
+      where offer.organization_id = p_organization_id and offer.request_id = v_request.id)
+  then return 'photo_case_has_work'; end if;
+
+  if exists (select 1 from public.client_follow_ups follow_up
+      where follow_up.organization_id = p_organization_id
+        and follow_up.source_type = 'request' and follow_up.source_id = v_request.id)
+    -- A document of the Anfrage that is no photo of this case.
+    or exists (select 1 from public.document_links link
+      join public.documents document
+        on document.id = link.document_id and document.organization_id = link.organization_id
+      where link.organization_id = p_organization_id and link.request_id = v_request.id
+        and document.deleted_at is null
+        and not exists (select 1 from public.photo_case_files file
+          where file.organization_id = p_organization_id and file.case_id = p_case_id
+            and file.document_id = link.document_id))
+    -- A photo that also belongs elsewhere, or that the business has to keep.
+    or exists (select 1 from public.photo_case_files file
+      join public.documents document
+        on document.id = file.document_id and document.organization_id = file.organization_id
+      where file.organization_id = p_organization_id and file.case_id = p_case_id
+        and (document.filed_at is not null
+          or document.retention_ends_on >= (clock_timestamp() at time zone 'Europe/Berlin')::date
+          or exists (select 1 from public.document_links link
+            where link.organization_id = p_organization_id and link.document_id = document.id
+              and link.request_id is distinct from v_request.id)))
+  then return 'photo_case_in_use'; end if;
+  return null;
+end;
+$$;
+revoke all on function public.photo_case_deletion_blocker(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.photo_case_deletion_blocker(uuid, uuid) to service_role;
+
+-- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that build does not know photo_cases, and the replacement keeps every parameter name and adds a trailing default, so each earlier call resolves to it and refuses a case with an Anfrage as before
+drop function public.delete_photo_case(uuid, uuid, uuid);
+
+-- Deletes a case with its links, codes and photos, and with its Anfrage when p_with_request says that the caller saw
+-- one: a customer who sends while the office confirms loses nothing. A conversion locks the same Anfrage, so of two
+-- people at once the first one wins and the other is refused.
+-- Refusals: not_authorized, automation_not_released, photo_case_not_found, photo_case_has_request,
+-- photo_case_has_work, photo_case_in_use.
+create function public.delete_photo_case(
+  p_actor_id uuid, p_organization_id uuid, p_case_id uuid, p_with_request boolean default false
+)
+returns void language plpgsql security invoker set search_path = '' as $$
+declare
+  v_request_id uuid;
+  v_document_ids uuid[];
+  v_document_id uuid;
+  v_blocker text;
+begin
+  perform app_private.require_photo_case_actor(p_organization_id, p_actor_id);
+  select photo_case.request_id into v_request_id from public.photo_cases photo_case
+  where photo_case.organization_id = p_organization_id and photo_case.id = p_case_id
+  for update;
+  if not found then raise exception 'photo_case_not_found'; end if;
+  if v_request_id is not null and not p_with_request then raise exception 'photo_case_has_request'; end if;
+
+  -- The Anfrage, then its photos: whoever makes work of them or links them elsewhere waits here or came first.
+  perform 1 from public.client_requests request
+  where request.organization_id = p_organization_id and request.id = v_request_id
+  for update;
+  v_document_ids := array(
+    select document.id from public.documents document
+    join public.photo_case_files file
+      on file.document_id = document.id and file.organization_id = document.organization_id
+    where document.organization_id = p_organization_id and file.case_id = p_case_id
+    order by document.id
+    for update of document
+  );
+  v_blocker := public.photo_case_deletion_blocker(p_organization_id, p_case_id);
+  if v_blocker is not null then raise exception '%', v_blocker; end if;
+
+  update public.documents document set deleted_at = now(), deleted_by = p_actor_id, delete_reason = 'user_deleted'
+  where document.organization_id = p_organization_id and document.id = any (v_document_ids)
+    and document.deleted_at is null;
+  foreach v_document_id in array v_document_ids loop
+    perform public.permanently_delete_document(p_actor_id, p_organization_id, v_document_id);
+  end loop;
+  delete from public.photo_cases photo_case
+  where photo_case.organization_id = p_organization_id and photo_case.id = p_case_id;
+  delete from public.client_requests request
+  where request.organization_id = p_organization_id and request.id = v_request_id;
+end;
+$$;
+revoke all on function public.delete_photo_case(uuid, uuid, uuid, boolean) from public, anon, authenticated;
+grant execute on function public.delete_photo_case(uuid, uuid, uuid, boolean) to service_role;
