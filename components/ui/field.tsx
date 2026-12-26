@@ -75,7 +75,8 @@ export function formControlClass(
 }
 
 export interface FieldProps {
-  density?: 'form';
+  /** `table` is a cell of `FieldTable`: the control keeps its look, and its error never widens the column. */
+  density?: 'form' | 'table';
   label: ReactNode;
   /** Control id. Generated when omitted; the control reads it from context. */
   htmlFor?: string;
@@ -110,6 +111,11 @@ function focusField(event: React.MouseEvent<HTMLLabelElement>) {
   control?.focus();
 }
 
+function fieldLayoutClass(density: FieldProps['density']): string {
+  if (density === 'form') return 'min-w-0 self-start gap-1.5';
+  return density === 'table' ? 'gap-1.5' : 'gap-2';
+}
+
 function fieldLabelClass(form: boolean, hideLabel: boolean): string {
   return cn(
     form && 'text-action leading-normal',
@@ -137,7 +143,6 @@ export function Field({
   const controlId = htmlFor ?? generatedId;
   const labelId = `${controlId}-label`;
   const requiredDescriptionId = required ? `${controlId}-required` : undefined;
-  const layout = form ? 'min-w-0 self-start gap-1.5' : 'gap-2';
   const helpClass = cn('text-xs text-muted-foreground', form && 'leading-normal');
   const descriptionId = description ? `${controlId}-description` : undefined;
   const shownError = error || controlError;
@@ -160,7 +165,7 @@ export function Field({
         setRemaining,
       }}
     >
-      <div data-slot="field" className={cn('grid', layout, className)}>
+      <div data-slot="field" className={cn('grid', fieldLayoutClass(density), className)}>
         <Label
           id={labelId}
           htmlFor={controlId}
@@ -193,7 +198,7 @@ export function Field({
             {remaining > 0 ? `Noch ${remaining} Zeichen` : 'Zeichenlimit erreicht'}
           </p>
         )}
-        <ErrorText id={errorId} field={form}>
+        <ErrorText id={errorId} field={!!density} className={cn(density === 'table' && 'w-0 min-w-full')}>
           {shownError}
         </ErrorText>
       </div>
