@@ -3,21 +3,11 @@
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { REASON_MIN_8_MESSAGE } from '@/lib/ui/planning-field-validation';
 import { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
-
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import type { PlanningConflict } from '@/lib/planning/types';
-import { formatGermanDate } from '@/lib/utils';
+import { PlanningConflicts } from './planning-conflicts';
 
 export type PlanningWarningDialogProps = {
   open: boolean;
@@ -25,28 +15,6 @@ export type PlanningWarningDialogProps = {
   conflicts: PlanningConflict[];
   onConfirm: (reason: string) => void;
 };
-
-/** The warnings the approval answers. */
-function PlanningWarningList({ conflicts }: { conflicts: PlanningConflict[] }): React.JSX.Element {
-  return (
-    <ul className="space-y-2 text-sm">
-      {conflicts.map((conflict, index) => (
-        <li
-          key={`${conflict.kind}-${conflict.employeeRecordId}-${conflict.localDate}-${index}`}
-          className="rounded-md border bg-panel px-3 py-2"
-        >
-          <p className="font-medium">
-            {conflict.employeeName ? `${conflict.employeeName}: ` : ''}
-            {conflict.message}
-          </p>
-          {conflict.localDate && (
-            <p className="text-xs text-muted-foreground">{formatGermanDate(conflict.localDate)}</p>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 function PlanningWarningReasonField({
   reason,
@@ -59,6 +27,7 @@ function PlanningWarningReasonField({
 }): React.JSX.Element {
   return (
     <Field
+      density="form"
       label="Kurze Begründung"
       htmlFor="planning-warning-reason"
       required
@@ -85,36 +54,34 @@ export function PlanningWarningDialog({
 }: PlanningWarningDialogProps): React.JSX.Element {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
+  function confirm() {
+    const nextReasonError = reason.trim().length < 8 ? REASON_MIN_8_MESSAGE : undefined;
+    setReasonError(nextReasonError ?? null);
+    if (focusFirstInvalidField({ 'planning-warning-reason': nextReasonError })) return;
+    onConfirm(reason.trim());
+  }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <AlertTriangle className="size-4 text-warning-text" />
-            Planungshinweise prüfen
-          </DialogTitle>
-          <DialogDescription>
-            Die Änderung bleibt möglich. WerkFlow dokumentiert eine bewusste Abweichung mit ihrer Begründung.
-          </DialogDescription>
-        </DialogHeader>
-        <PlanningWarningList conflicts={conflicts} />
-        <PlanningWarningReasonField reason={reason} reasonError={reasonError} onReasonChange={setReason} />
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Änderung zurücknehmen
-          </Button>
-          <Button
-            onClick={() => {
-              const nextReasonError = reason.trim().length < 8 ? REASON_MIN_8_MESSAGE : undefined;
-              setReasonError(nextReasonError ?? null);
-              if (focusFirstInvalidField({ 'planning-warning-reason': nextReasonError })) return;
-              onConfirm(reason.trim());
-            }}
-          >
-            Mit Begründung speichern
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      size="2xl"
+      title="Planungshinweise prüfen"
+      description="Die Änderung bleibt möglich. WerkFlow dokumentiert eine bewusste Abweichung mit ihrer Begründung."
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="space-y-4">
+            <PlanningConflicts conflicts={conflicts} />
+            <PlanningWarningReasonField
+              reason={reason}
+              reasonError={reasonError}
+              onReasonChange={setReason}
+            />
+          </div>
+        ),
+        secondaryActions: [{ label: 'Änderung zurücknehmen', onClick: () => onOpenChange(false) }],
+        action: { label: 'Mit Begründung speichern', onClick: confirm },
+      }}
+    />
   );
 }

@@ -42,8 +42,6 @@ export interface CreateJobFormContentProps {
    * result — the qualification confirm step, the banners, the rollback.
    */
   onSubmitDeferred?: ((submission: CreateJobSubmission) => void) | undefined;
-  /** Whether the form is active/visible. Controls data-fetching effects. Defaults to true. */
-  isActive?: boolean | undefined;
   /** Reports the running create call, so the surrounding dialog stays open until it answers. */
   onPendingChange?: ((pending: boolean) => void) | undefined;
 }

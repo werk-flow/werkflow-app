@@ -15,7 +15,6 @@ function clockTimeToMinutes(value: string): number {
 
 /** Reports the calendar preview draft of a complete clock-in and clock-out pair, or null. */
 export function useManualEntryDraftReport({
-  isActive,
   onDraftChange,
   isAdminOrManager,
   selectedUserId,
@@ -25,7 +24,6 @@ export function useManualEntryDraftReport({
   clockInTime,
   clockOutTime,
 }: {
-  isActive: boolean;
   onDraftChange: ((draft: CalendarEntryDraft | null) => void) | undefined;
   isAdminOrManager: boolean;
   selectedUserId: string;
@@ -36,7 +34,7 @@ export function useManualEntryDraftReport({
   clockOutTime: string;
 }): void {
   useEffect(() => {
-    if (!isActive || !onDraftChange) return;
+    if (!onDraftChange) return;
 
     const targetUserId = isAdminOrManager ? selectedUserId : currentUserId;
     // An invalid time yields NaN, which the finite check below rejects.
@@ -64,7 +62,6 @@ export function useManualEntryDraftReport({
     clockOutTime,
     currentUserId,
     entryMode,
-    isActive,
     isAdminOrManager,
     onDraftChange,
     selectedDate,

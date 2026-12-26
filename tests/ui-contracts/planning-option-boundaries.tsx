@@ -1,3 +1,4 @@
+import { CalendarDialogButtons } from './calendar-dialog-boundaries';
 import { useState } from 'react';
 import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { usePlanningOptions } from '@/hooks/use-planning-options';
@@ -24,10 +25,16 @@ export function PlanningOptionContractFixture(): React.JSX.Element {
   const [organization, setOrganization] = useState('00000000-0000-4000-8000-000000000001');
   return (
     <CalendarOrganizationContext.Provider value={organization}>
-      <button onClick={() => setOrganization('00000000-0000-4000-8000-000000000002')}>
-        Organisation wechseln
-      </button>
-      <PlanningOptionReader />
+      {window.calendarOfficeRole ? (
+        <CalendarDialogButtons />
+      ) : (
+        <>
+          <button onClick={() => setOrganization('00000000-0000-4000-8000-000000000002')}>
+            Organisation wechseln
+          </button>
+          <PlanningOptionReader />
+        </>
+      )}
     </CalendarOrganizationContext.Provider>
   );
 }
