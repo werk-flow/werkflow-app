@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -499,6 +499,22 @@ if (hasFlock()) {
       process.exit(await runInHeavySlot([${JSON.stringify(command)}]));`,
     );
 
+  /** The group of the command that prints "command <pid>". */
+  async function commandOf(run: ChildProcess): Promise<number> {
+    const command = Number(/command (\d+)/.exec(await printed(run, 'command '))?.[1]);
+    expect(groupExists(command)).toBe(true);
+    return command;
+  }
+  /** Whether the command still runs once the slot is free again. */
+  async function outlivesSlot(directory: string, command: number): Promise<boolean> {
+    const next = spawn('flock', [join(directory, 'slot-0'), 'true'], { stdio: 'ignore' });
+    processes.push(next);
+    expect(await exited(next)).toBe(0);
+    const outlived = groupExists(command);
+    if (outlived) process.kill(-command, 'SIGKILL');
+    return outlived;
+  }
+
   // werk-flow/werkflow-app#1681: SIGKILL ended `scripts/heavy.ts` with the shell around it. Its tsc lived on
   // without a slot, and the next command started beside it.
   test('the command of a killed owner ends before its slot frees', async () => {
@@ -511,18 +527,42 @@ if (hasFlock()) {
       'command',
       cleaned,
     ]);
-    const command = Number(/command (\d+)/.exec(await printed(killed, 'command '))?.[1]);
-    expect(groupExists(command)).toBe(true);
+    const command = await commandOf(killed);
     killed.kill('SIGKILL');
-    const next = spawn('flock', [join(directory, 'slot-0'), 'true'], { stdio: 'ignore' });
-    processes.push(next);
-    expect(await exited(next)).toBe(0);
-    const outlived = groupExists(command);
-    if (outlived) process.kill(-command, 'SIGKILL');
-    expect(outlived).toBe(false);
+    expect(await outlivesSlot(directory, command)).toBe(false);
     // SIGTERM came first: a `test:verify` deletes its Boat machine on it.
     expect(readFileSync(cleaned, 'utf8')).toBe('');
     expect(readdirSync(join(directory, 'groups-0'))).toEqual([]);
+  });
+
+  // A cancelled owner kills its command's group and releases the slot. A gate inside that group dies with it,
+  // and the command that this gate started has a group of its own.
+  test('the command of a nested gate ends before a cancelled owner frees the slot', async () => {
+    const directory = slotDirectory();
+    const session = JSON.stringify(resolve(import.meta.dir, '../local-stack/test-session.ts'));
+    const cancelled = heavyRun(directory, [
+      process.execPath,
+      '-e',
+      `const { runSessionCommand } = await import(${session});
+      await runSessionCommand(['sh', '-c', 'echo "command $$"; while :; do sleep 1; done'], { signal: new AbortController().signal });`,
+    ]);
+    const command = await commandOf(cancelled);
+    cancelled.kill('SIGTERM');
+    expect(await outlivesSlot(directory, command)).toBe(false);
+  });
+
+  test('a release never ends the command of a gate that still runs', async () => {
+    const directory = slotDirectory();
+    const slot = await held(directory, 0, process.pid);
+    const running = spawn('cat', [], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
+    processes.push(running);
+    const ended = exited(running);
+    mkdirSync(join(directory, 'groups-0'));
+    writeFileSync(join(directory, 'groups-0', String(running.pid)), `${process.pid}\n`);
+    slot.release();
+    await slot.released;
+    running.stdin.end();
+    expect(await ended).toBe(0);
   });
 
   test('an ended command leaves no record, and a new owner of the slot never ends what an old record names', async () => {
@@ -533,12 +573,16 @@ if (hasFlock()) {
     // A record from before a restart: its id may be any process's by now.
     const bystander = spawn('cat', [], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
     processes.push(bystander);
-    writeFileSync(join(groups, String(bystander.pid)), '');
+    const ended = exited(bystander);
     const { pid, child } = owner();
-    const slot = await held(directory, 0, pid);
     child.kill('SIGKILL');
-    await slot.released;
-    expect(bystander.signalCode).toBeNull();
+    await exited(child);
+    writeFileSync(join(groups, String(bystander.pid)), `${pid}\n`);
+    // The new owner dies as its holder takes the lock, before it could do anything itself.
+    const slot = await tryFlock(join(directory, 'slot-0'), pid, groups);
+    await slot?.released;
+    bystander.stdin.end();
+    expect(await ended).toBe(0);
   });
 
   /** Holds as many slots as this machine has without the load watch, from the slot `first` on. */

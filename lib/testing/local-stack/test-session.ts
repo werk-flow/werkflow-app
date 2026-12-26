@@ -67,15 +67,20 @@ export async function groupGone(groupId: number, withinMs = 5_000): Promise<bool
 
 /**
  * Records a command's group in the heavy slot this process runs in, and returns how to remove the record.
- * SIGKILL ends this process without its cleanup; the slot's holder then ends the recorded groups.
+ * SIGKILL ends this process without its cleanup; the slot's holder then ends the groups it recorded.
  */
 function recordInHeavySlot(groupId: number): () => void {
   const slot = process.env[HEAVY_SLOT_VARIABLE];
   if (!slot) return () => undefined;
   const groups = heavySlotGroups(heavySlotDirectory(process.env), slot);
   const record = join(groups, String(groupId));
-  mkdirSync(groups, { recursive: true });
-  writeFileSync(record, '');
+  try {
+    mkdirSync(groups, { recursive: true });
+    writeFileSync(record, `${process.pid}\n`);
+  } catch (error) {
+    // -- The command already runs. Without a record it only misses the cleanup after a SIGKILL.
+    console.warn(`[werkflow-test] Could not record process group ${groupId} in its heavy slot:`, error);
+  }
   return () => rmSync(record, { force: true });
 }
 
