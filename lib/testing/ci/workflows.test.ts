@@ -58,7 +58,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   },
   'nightly.yml': {
     on: { workflow_dispatch: ANY },
-    jobs: ['decide', 'full', 'quarantine', 'mobile', 'dependencies', 'proof', 'alert'],
+    jobs: ['decide', 'full', 'quarantine', 'mobile', 'dependencies', 'staging', 'proof', 'alert'],
   },
   'pr-screenshots.yml': { on: { pull_request: { types: ['closed'] } }, jobs: ['delete'] },
   'prod-inspect.yml': {

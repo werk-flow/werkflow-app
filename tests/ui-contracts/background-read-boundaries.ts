@@ -44,6 +44,8 @@ import { readEquipmentContract } from './equipment-actions-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
+  if (kind === 'parking-responsible-options')
+    return { success: true, options: [{ employeeRecordId: 'office-1', label: 'Alex Test' }] };
   if (kind === 'document-link-employees') return { success: true, employees: [] };
   if (kind === 'closed-time-periods') return { success: true, periods: [] };
   if (kind === 'time-approval-holder') return { success: true, holder: null };
@@ -88,6 +90,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   )
     return readTimeApprovalContract(kind);
   if (kind === 'time-correction-planned-visits') return readPlannedVisitsContract(input);
+  // The contract asks for a single day.
+  if (kind === 'vacation-days-preview') return { success: true, totalDays: 1 };
   if (kind === 'job-material-lines') return readMaterialLinesContract();
   if (kind === 'maintenance-evidence-options') return readMaintenanceEvidenceContract();
   if (kind === 'shop-choices') return readShopChoicesContract(signal);

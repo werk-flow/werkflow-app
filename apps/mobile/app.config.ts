@@ -70,8 +70,13 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
     android: {
       package: applicationId,
       allowBackup: false,
-      // expo-secure-store brings them for keys behind a face or a finger, which this app does not use.
-      blockedPermissions: ['android.permission.USE_BIOMETRIC', 'android.permission.USE_FINGERPRINT'],
+      // expo-secure-store brings the first two for keys behind a face or a finger, expo-network the third,
+      // which its code never needs. This app uses none of them.
+      blockedPermissions: [
+        'android.permission.USE_BIOMETRIC',
+        'android.permission.USE_FINGERPRINT',
+        'android.permission.ACCESS_WIFI_STATE',
+      ],
     },
     plugins: [
       'expo-router',
