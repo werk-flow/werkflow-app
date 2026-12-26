@@ -41,6 +41,7 @@ declare global {
     uiContractOfferMovedOnRender: ((version: number) => void) | null;
     uiContractOfferSent?: boolean;
     uiContractOfferRevised?: boolean;
+    uiContractOfferWork?: 'job' | 'project';
     uiContractOfferSkontoTiers?: boolean;
     uiContractOfferAccepted?: boolean;
     uiContractOfferLegacyRecipient?: boolean;
@@ -153,6 +154,9 @@ export function OffersContractFixture(): React.JSX.Element {
         : OFFER,
   );
   const status = window.uiContractOfferRevised ? 'entwurf' : 'gesendet';
+  const work = window.uiContractOfferWork
+    ? { kind: window.uiContractOfferWork, id: 'contract-work', label: 'Heizung Hofweg' }
+    : null;
   const [converted, setConverted] = useState(false);
   const [movedOn, setMovedOn] = useState(false);
   useEffect(() => {
@@ -176,7 +180,7 @@ export function OffersContractFixture(): React.JSX.Element {
         {open && <CreateOfferDialog onClose={() => setOpen(false)} />}
         {accepted && (
           <>
-            <ConvertOfferButton offer={{ ...OFFER, version }} converted={converted} />
+            <ConvertOfferButton offer={{ ...OFFER, version, work }} converted={converted} />
             <OfferReasonButton offer={{ ...OFFER, version, status: 'angenommen' }} step="annahme" />
           </>
         )}

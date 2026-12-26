@@ -1199,6 +1199,35 @@ for (const [trigger, title, outcome] of [
   });
 }
 
+for (const work of ['job', 'project'] as const) {
+  test(`an offer for an existing ${work} asks for a title only for new work and retains it on refusal`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript((kind) => {
+      window.uiContractOfferAccepted = true;
+      window.uiContractOfferWork = kind;
+    }, work);
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await page.getByRole('button', { name: 'In Arbeit übernehmen' }).click();
+    const dialog = page.getByRole('dialog', { name: 'In Arbeit übernehmen' });
+    const target = dialog.getByRole('combobox', { name: 'Übernehmen als' });
+    const title = dialog.getByRole('textbox', { name: 'Titel' });
+    await expect(target).toHaveText(work === 'job' ? 'Auftrag Heizung Hofweg' : 'Projekt Heizung Hofweg');
+    await expect(title).toHaveCount(0);
+    await target.click();
+    await page.getByRole('option', { name: 'Neues Projekt' }).click();
+    await title.fill('Sanierung Hofweg');
+    await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+    await expectHeldWrite(page, 'convert-offer');
+    await expect(target).toBeDisabled();
+    await answerHeldWrite(page, 'offer_changed');
+    await expect(dialog.getByRole('alert')).toBeInViewport();
+    await expect(target).toHaveText('Neues Projekt');
+    await expect(title).toHaveValue('Sanierung Hofweg');
+  });
+}
+
 test('a conversion keeps its dialog until the page shows the work, then names the material it did not plan', async ({
   page,
 }) => {
