@@ -34,6 +34,6 @@ test('a document registration that fails with an unknown outcome keeps the uploa
   await runFixture('document-upload-lost-answer');
 });
 
-test('a version registration that fails with an unknown outcome keeps the upload for the retry; a settled one keeps no staged upload', async () => {
+test("a version registration that fails with an unknown outcome keeps the upload for the retry; a settled one keeps no staged upload; a retry keeps the first try's number", async () => {
   await runFixture('document-version-lost-answer');
 });

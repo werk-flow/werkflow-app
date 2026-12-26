@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Activity, useEffect, useState } from 'react';
 import { BillingReviewPage } from '@/components/auftraege/billing/billing-review-page';
 import { Button } from '@/components/ui/button';
 import type { HeldBillingPosition } from '@/lib/invoices/billing-step-lines';
@@ -269,6 +269,7 @@ export function BillingReviewContractFixture(): React.JSX.Element {
   const [review, setReview] = useState(initial);
   const [held, setHeld] = useState<HeldBillingPosition[]>([]);
   const [basisMode, setBasisMode] = useState(false);
+  const [shown, setShown] = useState(true);
   const [readFails, setReadFails] = useState<'review' | 'invoices' | null>(null);
   // The page's own retry reads the route again, and that read succeeds.
   useEffect(() => {
@@ -303,15 +304,23 @@ export function BillingReviewContractFixture(): React.JSX.Element {
       <Button variant="outline" onClick={() => setReadFails('invoices')}>
         Rechnungsabruf scheitern lassen
       </Button>
-      <BillingReviewPage
-        key={basisMode ? 'basis' : 'order'}
-        result={readFails === 'review' ? { success: false, error: 'load_failed' } : { success: true, review }}
-        invoiced={
-          readFails === 'invoices'
-            ? { success: false, error: 'load_failed' }
-            : { success: true, positions: held }
-        }
-      />
+      {/* A left page stays mounted but hidden, as Next keeps it (cacheComponents). */}
+      <Button variant="outline" onClick={() => setShown(!shown)}>
+        {shown ? 'Seite verlassen' : 'Zurück zur Seite'}
+      </Button>
+      <Activity mode={shown ? 'visible' : 'hidden'}>
+        <BillingReviewPage
+          key={basisMode ? 'basis' : 'order'}
+          result={
+            readFails === 'review' ? { success: false, error: 'load_failed' } : { success: true, review }
+          }
+          invoiced={
+            readFails === 'invoices'
+              ? { success: false, error: 'load_failed' }
+              : { success: true, positions: held }
+          }
+        />
+      </Activity>
     </main>
   );
 }

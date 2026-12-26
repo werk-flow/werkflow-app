@@ -5,7 +5,12 @@ import { plainButtonClassName } from '@/components/ui/plain-button';
 import * as React from 'react';
 import { ChevronRight } from 'lucide-react';
 
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+
+// 44 px high for a finger. It reaches into the gap above, but takes its own room below: there it would
+// run into the next section or lengthen a dialog's scroll area.
+const TRIGGER_SPACE = '-mt-3 py-3 md:mt-0 md:py-0';
 
 /**
  * The canonical collapsible form section („Weitere Angaben"). Registry rule:
@@ -36,7 +41,10 @@ export function FormDisclosure({
         aria-expanded={open}
         aria-controls={contentId}
         className={plainButtonClassName(
-          'flex items-center gap-1.5 rounded-sm text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+          cn(
+            TRIGGER_SPACE,
+            'flex items-center gap-1.5 rounded-sm text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+          ),
         )}
       >
         <ChevronRight
@@ -45,10 +53,21 @@ export function FormDisclosure({
         {label}
       </button>
       {open && (
-        <div id={contentId} className="mt-3">
+        <div id={contentId} className="md:mt-3">
           {children}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A closed section that still loads, in the closed section's own space. `className` gives its label's width. */
+export function FormDisclosureSkeleton({ className }: { className: string }) {
+  return (
+    <div>
+      <div className={TRIGGER_SPACE}>
+        <Skeleton className={cn('h-5', className)} />
+      </div>
     </div>
   );
 }

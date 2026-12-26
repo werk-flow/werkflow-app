@@ -593,7 +593,7 @@ for (const { kind, press, arrives, link } of [
     const failure = 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.';
     await press(page);
     await expectHeldWrite(page, 'createInvoiceDraftFromStep');
-    await answerHeldWrite(page, 'answer_lost');
+    await answerHeldWrite(page, 'lost');
     await expect(visibleText(page, failure)).toBeVisible();
     await page.getByRole('button', { name: arrives, exact: true }).click();
     await expect(page.getByRole('link', { name: link, exact: true })).toBeVisible();
@@ -618,7 +618,7 @@ test('a lost answer leaves no failure beside its Schlussrechnung while another s
   const failure = 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.';
   await finalInvoice(page).click();
   await expectHeldWrite(page, 'createInvoiceDraftFromStep');
-  await answerHeldWrite(page, 'answer_lost');
+  await answerHeldWrite(page, 'lost');
   await expect(visibleText(page, failure)).toBeVisible();
   // A refresh without the invoice says nothing about the press: the failure and its key stay.
   await page.getByRole('button', { name: 'Abschlag laden', exact: true }).click();
@@ -635,8 +635,30 @@ test('a lost answer leaves no failure beside its Schlussrechnung while another s
     z.object({ attemptKey: z.string() }).parse(input),
   );
   expect(second?.attemptKey).not.toBe(first?.attemptKey);
-  await answerHeldWrite(page, 'answer_lost');
+  await answerHeldWrite(page, 'lost');
   await expect(visibleText(page, failure)).toBeVisible();
+});
+
+test('after its draft was deleted, Back offers the Schlussrechnung again as a new press', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await finalInvoice(page).click();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep');
+  await answerHeldWrite(page, null);
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
+  await expect(finalInvoice(page)).toBeDisabled();
+  await page.getByRole('button', { name: 'Schluss laden', exact: true }).click();
+  await page.getByRole('button', { name: 'Seite verlassen', exact: true }).click();
+  await page.getByRole('button', { name: 'Rechnungen entfernen', exact: true }).click();
+  await page.getByRole('button', { name: 'Zurück zur Seite', exact: true }).click();
+  await expect(finalInvoice(page)).toBeEnabled();
+  await finalInvoice(page).click();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep', 'createInvoiceDraftFromStep');
+  const [first, second] = (await writes(page)).map(({ input }) =>
+    z.object({ attemptKey: z.string() }).parse(input),
+  );
+  expect(second?.attemptKey).not.toBe(first?.attemptKey);
 });
 
 test('a step whose positions are all handed back offers no invoice and no correction to save', async ({

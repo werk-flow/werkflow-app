@@ -7,6 +7,7 @@ import { getManageableDocument, type AuthorizedDocumentContext } from '@/lib/doc
 import { revalidateDocuments } from '@/lib/documents/write-support';
 import { logError } from '@/lib/logging';
 import { readStorageObject } from '@/lib/storage/r2';
+import { toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 
@@ -33,7 +34,7 @@ const refusal = writeRefusalFor(
 
 export type ReceivedInvoice = {
   supplierInvoiceId: string;
-  /** Whether the document gave the values; without them the office types them in. */
+  /** Whether the invoice was registered with values; without them the office types them in. */
   hasValues: boolean;
   ruleCheck: RuleCheck;
   findings: InvoiceFinding[];
@@ -42,8 +43,10 @@ export type ReceivedInvoice = {
 /**
  * Registers a stored document of the library as a supplier invoice, with the
  * values its structured data states. A finding never stops it. The findings
- * are answered, not stored: the same request again, under the same attempt
- * key, reads the original anew and answers the first invoice.
+ * are stored with the registration. The same request again, under the same
+ * attempt key, answers the first invoice as it was registered, also when the
+ * reader takes other values from the file since. Its findings are those of a
+ * new read of the original; the stored ones stay the first.
  */
 export async function receiveSupplierInvoice(
   context: AuthorizedDocumentContext,
@@ -73,14 +76,26 @@ export async function receiveSupplierInvoice(
       p_content_hash: createHash('sha256').update(bytes).digest('hex'),
       p_value_source: values && 'structured',
       p_values: values,
+      p_reading: toJson({ rule_check: ruleCheck, findings }),
     }),
   );
   if (error || !data) return refusal(error, 'save_failed', 'receiveSupplierInvoice: registration failed');
 
   // The registration filed the document.
   revalidateDocuments();
+  const first = await context.admin
+    .from('supplier_invoice_revisions')
+    .select('id')
+    .eq('organization_id', context.orgId)
+    .eq('supplier_invoice_id', data)
+    .eq('version', 1)
+    .maybeSingle();
+  if (first.error) {
+    logError('receiveSupplierInvoice: registered values read failed', first.error);
+    return { success: false, error: 'load_failed' };
+  }
   return {
     success: true,
-    received: { supplierInvoiceId: data, hasValues: values !== null, ruleCheck, findings },
+    received: { supplierInvoiceId: data, hasValues: first.data !== null, ruleCheck, findings },
   };
 }

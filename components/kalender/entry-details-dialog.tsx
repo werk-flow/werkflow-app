@@ -69,16 +69,15 @@ function useEntryDetailsDialog({
   const editFormId = useId();
   const closedPeriods = useClosedTimePeriods(snapshot.entryOrganizationId, open);
   const approvalHolder = useTimeApprovalHolder(snapshot.entryOrganizationId, open);
-  const { canEdit, canApprove, pendingEntries, hasPendingEntry, inClosedPeriod } = getEntryDetailsPermissions(
-    {
+  const { canEdit, editsByCorrectionOnly, canApprove, pendingEntries, hasPendingEntry, inClosedPeriod } =
+    getEntryDetailsPermissions({
       snapshot,
       currentUserRole,
       currentUserId,
       entryUserRole,
       closedPeriods,
       approvalHolder,
-    },
-  );
+    });
   const draft = useEntryDetailsDraft({ open, startInEditMode: startInEditMode && canEdit, snapshot });
   const breaks = useEntryDetailsDisplayedBreaks(snapshot, draft);
 
@@ -126,6 +125,7 @@ function useEntryDetailsDialog({
       resolvedJob,
       jobDetailUrl,
       canEdit,
+      editsByCorrectionOnly,
       onNavigate: handleNavigate,
     },
   };
