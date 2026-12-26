@@ -9,7 +9,7 @@ import { useAttentionCounts } from '@/components/realtime/attention-count-provid
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList } from '@/components/ui/skeleton-table';
+import { EntryHistorySkeleton } from '@/components/zeiterfassung/entry-history-skeleton';
 import { TimeCorrectionRequestsSkeleton } from '@/components/zeiterfassung/time-correction-requests-skeleton';
 import { TimeViewTabs } from '@/components/zeiterfassung/time-view-tabs';
 import { TimeViews } from '@/components/zeiterfassung/zeiterfassung-dashboard-layout';
@@ -38,7 +38,7 @@ function TimeHistorySkeleton({ office }: { office: boolean }) {
             <Skeleton key={index} className="h-16 w-full" />
           ))}
         </div>
-        <SkeletonList count={5} />
+        <EntryHistorySkeleton layout={office ? 'entries' : 'activities'} />
       </div>
     </div>
   );

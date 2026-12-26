@@ -73,7 +73,7 @@ const PAIRS = [
     'components/loading-states/service-cases-page-skeleton.tsx',
   ],
   ['components/service/maintenance-lists.tsx'],
-  ['components/zeiterfassung/entry-history.tsx'],
+  ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
   ['components/zeiterfassung/time-period-results.tsx'],
   ['components/zeiterfassung/time-period-list.tsx'],
   ['components/zeiterfassung/time-account-overview-lists.tsx'],
