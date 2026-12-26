@@ -124,7 +124,11 @@ for (const [open, save, kind] of [
   test(open + ' keeps the row dialog and draft until the answer', async ({ page }) => {
     await button(page, open).click();
     const submit = button(page, save);
-    if (kind !== 'commitment') {
+    const day = page.getByRole('group', { name: 'Zugesagter Tag' });
+    if (kind === 'commitment') {
+      await expect(day).toHaveText('08.09.2026');
+      await day.press('ArrowUp');
+    } else {
       await submit.click();
       const reason = page.getByLabel('Begründung');
       await expect(reason).toBeFocused();
@@ -138,6 +142,6 @@ for (const [open, save, kind] of [
     await expect(submit).toBeEnabled();
     await expect(page.getByRole('alert')).toBeVisible();
     if (kind !== 'commitment') await expect(page.getByLabel('Begründung')).toHaveValue('Abgestimmt');
-    else await expect(page.getByRole('group', { name: 'Zugesagter Tag' })).toContainText('08.09.2026');
+    else await expect(day).toHaveText('09.09.2026');
   });
 }
