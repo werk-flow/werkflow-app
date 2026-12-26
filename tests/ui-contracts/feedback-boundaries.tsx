@@ -657,14 +657,10 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       );
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
+    case 'on-call-week':
+      return <OnCallWeekHost />;
     case 'on-call-dialogs':
       return <OnCallDialogsHost />;
-    case 'on-call-week':
-      return (
-        <RealtimeProvider>
-          <OnCallWeekHost />
-        </RealtimeProvider>
-      );
     case 'equipment-actions':
       return (
         <RealtimeProvider>
