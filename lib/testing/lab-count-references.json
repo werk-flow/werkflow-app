@@ -6,7 +6,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "1ee415ec494a545c978be39b304a08407b34876e20e11bba82ed7555d37ce3d8",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "1ee415ec494a545c978be39b304a08407b34876e20e11bba82ed7555d37ce3d8",
+            "toDigest": "381be25548778a7dfed23bb779a586c994ff9599da7a0377ffa193206a188f8c",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "381be25548778a7dfed23bb779a586c994ff9599da7a0377ffa193206a188f8c",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -121,9 +129,29 @@
           "rows": null
         },
         "document:/auftraege": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 17134, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 95412, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 1, "tolerance": 0 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 17297, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 88355, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 1, "tolerance": 0 }
+              },
+              "runKeys": ["2026-12-26T003013843Z-31a21c"],
+              "reason": "werk-flow/werkflow-planning#1339: the 7754 bytes that name script files no longer count as this answer's size. Its full size in this run is 96109 bytes, inside the bounds of the old reference 95412."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17134, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 95412, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17297, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 88355, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -145,9 +173,29 @@
           "rows": null
         },
         "route:/auftraege": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 4044, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+                "decodedBytes": { "reference": 21815, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 8791, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+                "decodedBytes": { "reference": 16882, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T003013843Z-31a21c"],
+              "reason": "werk-flow/werkflow-planning#1339: the 4688 bytes that name script files no longer count as this answer's size. Its full size in this run is 21570 bytes, inside the bounds of the old reference 21815."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 4044, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 21815, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 8791, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+          "decodedBytes": { "reference": 16882, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -187,10 +235,28 @@
               },
               "runKeys": ["2026-12-25T100538897Z-9c5766"],
               "reason": "#1467 loads the job page's dialogs only when they open, so the field start loads about 7 kB less; #1475 took its reference from a build before it"
+            },
+            {
+              "kind": "floor-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 661508, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 651738, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T062852499Z-e22bdc"],
+              "reason": "Six office dialogs and the Skonto form download on intent instead of with the job page the list prefetches (#1486); same page, same component count, all field journeys pass"
             }
           ],
           "requests": { "reference": 36, "tolerance": 1 },
-          "encodedBytes": { "reference": 661508, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 651738, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -974,7 +1040,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "0b9cfb7e08f05a258b3925c4b0da50c3fd9ce75a1b28281a50a86673ac912209",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "0b9cfb7e08f05a258b3925c4b0da50c3fd9ce75a1b28281a50a86673ac912209",
+            "toDigest": "4be8276cadb078ce24cb0c2df956b786a77bc47ca8abb5ad9c8ae7bcc3a5c36e",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "4be8276cadb078ce24cb0c2df956b786a77bc47ca8abb5ad9c8ae7bcc3a5c36e",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -1021,7 +1095,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 29,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 29,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 27,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T032349112Z-93d1ef"],
+              "reason": null
+            }
+          ],
+          "reference": 27,
           "tolerance": 1
         },
         "componentRenders": {
@@ -1053,9 +1143,29 @@
           "rows": null
         },
         "route:/auftraege/[jobNumber]": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1090, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 17300, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1100, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 13252, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T003013843Z-31a21c"],
+              "reason": "werk-flow/werkflow-planning#1339: the 3939 bytes that name script files no longer count as this answer's size. Its full size in this run is 17191 bytes, inside the bounds of the old reference 17300."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 1090, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 17300, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 1100, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 13252, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -1308,7 +1418,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "295c6d29a5941a0fcc157202a566129d19cf4c88e7c122eaa137ecb66d6aed3b",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "295c6d29a5941a0fcc157202a566129d19cf4c88e7c122eaa137ecb66d6aed3b",
+            "toDigest": "2e95691ab4a09248d1892d6f9bf2be4d22e27cb0246d9d4fa86b802fcae23c82",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "2e95691ab4a09248d1892d6f9bf2be4d22e27cb0246d9d4fa86b802fcae23c82",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -1353,17 +1471,51 @@
               },
               "runKeys": ["2026-12-25T090922068Z-4c86a3"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 47,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 45,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T032349112Z-93d1ef"],
+              "reason": null
             }
           ],
-          "reference": 47,
+          "reference": 45,
           "tolerance": 1
         }
       },
       "payloads": {
         "action:/auftraege/[jobNumber]": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "action:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 14008, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 39195, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 14007, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 33484, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T003013843Z-31a21c"],
+              "reason": "werk-flow/werkflow-planning#1339: the 5895 bytes that name script files no longer count as this answer's size. Its full size in this run is 39379 bytes, inside the bounds of the old reference 39195."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14008, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 39195, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14007, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 33484, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
@@ -1658,7 +1810,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "760e8b76aaec1c20934124e5c3e81e6181b9f4ce3a5a3714e184036d32795e8d",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "760e8b76aaec1c20934124e5c3e81e6181b9f4ce3a5a3714e184036d32795e8d",
+            "toDigest": "a29684b6cf28fef002598e41dd293acf8ec88599b0b92df55752c6cb79a53dba",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "a29684b6cf28fef002598e41dd293acf8ec88599b0b92df55752c6cb79a53dba",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -1703,17 +1863,51 @@
               },
               "runKeys": ["2026-12-25T090922068Z-4c86a3"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 47,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 45,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T032349112Z-93d1ef"],
+              "reason": null
             }
           ],
-          "reference": 47,
+          "reference": 45,
           "tolerance": 1
         }
       },
       "payloads": {
         "action:/auftraege/[jobNumber]": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "action:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 15169, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 41687, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 15158, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 35972, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T003013843Z-31a21c"],
+              "reason": "werk-flow/werkflow-planning#1339: the 5895 bytes that name script files no longer count as this answer's size. Its full size in this run is 41867 bytes, inside the bounds of the old reference 41687."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 15169, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 41687, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 15158, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 35972, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "prefetch:/auftraege": {
@@ -1958,7 +2152,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "463612025940226e86945e428cbd92bd29bc962d9255740f61680e3fd3eaee03",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "463612025940226e86945e428cbd92bd29bc962d9255740f61680e3fd3eaee03",
+            "toDigest": "472d6d9ad4ef47d3a5d0c29b91561ea3bbc1e9697e4ba842fb12223afe9f6b50",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "472d6d9ad4ef47d3a5d0c29b91561ea3bbc1e9697e4ba842fb12223afe9f6b50",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -1995,9 +2197,29 @@
       },
       "payloads": {
         "action:/dashboard": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "action:/dashboard",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 16540, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 7505, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 13419, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T003013843Z-31a21c"],
+              "reason": "werk-flow/werkflow-planning#1339: the 3551 bytes that name script files no longer count as this answer's size. Its full size in this run is 16970 bytes, inside the bounds of the old reference 16540."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 16540, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 7505, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 13419, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/time-tracking-state": {
@@ -2339,7 +2561,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "1cc7e075d4da9950c379d774a4a99611d19e658b653c4e09a055f2bda6062d50",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "1cc7e075d4da9950c379d774a4a99611d19e658b653c4e09a055f2bda6062d50",
+            "toDigest": "16d219f5187cfb5f907fad480f18346ddf42e5fda56728351e7d78e8ea8ba60e",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "16d219f5187cfb5f907fad480f18346ddf42e5fda56728351e7d78e8ea8ba60e",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -2486,7 +2716,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "aaeab9373cecb093862ce400e29e5e33aa21c0e2a9300b85e060bc2dd221fca7",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "aaeab9373cecb093862ce400e29e5e33aa21c0e2a9300b85e060bc2dd221fca7",
+            "toDigest": "b93995f2cc0030d22dc9e01f54a70e01934c562e9e052a0c707842e2f89b3d25",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "b93995f2cc0030d22dc9e01f54a70e01934c562e9e052a0c707842e2f89b3d25",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
@@ -2515,9 +2753,29 @@
       },
       "payloads": {
         "action:/dashboard": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "action:/dashboard",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 16539, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 7501, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 13418, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T003013843Z-31a21c"],
+              "reason": "werk-flow/werkflow-planning#1339: the 3551 bytes that name script files no longer count as this answer's size. Its full size in this run is 16969 bytes, inside the bounds of the old reference 16539."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 7391, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 16539, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 7501, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 13418, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/time-tracking-state": {
@@ -2877,7 +3135,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "451961813e2c4efa8948a54bda5f8ddefc510784781f964c5e37f10ca26c5997",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "451961813e2c4efa8948a54bda5f8ddefc510784781f964c5e37f10ca26c5997",
+            "toDigest": "30d7bacb09aaf2ff0562c57c58bc4f97fedace28b66b39f5e8f2f5265446287b",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "30d7bacb09aaf2ff0562c57c58bc4f97fedace28b66b39f5e8f2f5265446287b",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -2966,9 +3232,23 @@
               },
               "runKeys": ["2026-12-25T171623000Z-f16036"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 54,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 52,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T002632179Z-2f00d8"],
+              "reason": null
             }
           ],
-          "reference": 54,
+          "reference": 52,
           "tolerance": 1
         },
         "componentRenders": {
@@ -2996,9 +3276,47 @@
           "rows": null
         },
         "document:/auftraege": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 26816, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 418399, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 27031, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 411107, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "runKeys": ["2026-12-26T002634664Z-ab1600"],
+              "reason": "werk-flow/werkflow-planning#1339: the 8053 bytes that name script files no longer count as this answer's size. Its full size in this run is 419160 bytes, inside the bounds of the old reference 418399."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 27031, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 411107, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 26818, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 406858, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "runKeys": ["2026-12-26T051705606Z-329b17"],
+              "reason": "Intended: a page entry of the list of Aufträge no longer carries its five job counts, which no reader in the browser used; the project carries them once (werk-flow/werkflow-planning#1260). The four counts the reference included weigh 4,250 bytes escaped in the document for 50 entries. The page still has its 50 rows."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 26816, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 418399, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 26818, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 406858, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -3014,9 +3332,47 @@
           "rows": null
         },
         "route:/auftraege": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 6718, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+                "decodedBytes": { "reference": 69550, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 6928, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+                "decodedBytes": { "reference": 64682, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T002634664Z-ab1600"],
+              "reason": "werk-flow/werkflow-planning#1339: the 4931 bytes that name script files no longer count as this answer's size. Its full size in this run is 69613 bytes, inside the bounds of the old reference 69550."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 6928, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+                "decodedBytes": { "reference": 64682, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13371, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+                "decodedBytes": { "reference": 60833, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T051705606Z-329b17"],
+              "reason": "Intended: a page entry of the list of Aufträge no longer carries its five job counts, which no reader in the browser used; the project carries them once (werk-flow/werkflow-planning#1260). The four counts the reference included weigh 3,850 bytes for 50 entries. The page still has its 50 rows."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 6718, "tolerance": { "relative": 0.9874, "absolute": 512 } },
-          "decodedBytes": { "reference": 69550, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 13371, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+          "decodedBytes": { "reference": 60833, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -3752,7 +4108,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "f88fe33e49e1c675804d72e5fe78aef80ac3c7ece760ba6aa0da05ce3ced721a",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "f88fe33e49e1c675804d72e5fe78aef80ac3c7ece760ba6aa0da05ce3ced721a",
+            "toDigest": "707d026d625c1d2fe03c13533ab5aabf2d1b225f9d4e98eaeae65ff640977a82",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "707d026d625c1d2fe03c13533ab5aabf2d1b225f9d4e98eaeae65ff640977a82",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -3827,9 +4191,23 @@
               },
               "runKeys": ["2026-12-25T112446404Z-016455"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 77,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 74,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T050353813Z-ee845c"],
+              "reason": null
             }
           ],
-          "reference": 77,
+          "reference": 74,
           "tolerance": 1
         },
         "componentRenders": {
@@ -3861,9 +4239,23 @@
               },
               "runKeys": ["2026-12-25T065412421Z-965990"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 1359,
+                "tolerance": 31
+              },
+              "to": {
+                "reference": 1323,
+                "tolerance": 31
+              },
+              "runKeys": ["2026-12-26T062759880Z-97c1cf"],
+              "reason": null
             }
           ],
-          "reference": 1359,
+          "reference": 1323,
           "tolerance": 31
         }
       },
@@ -3893,9 +4285,47 @@
           "rows": null
         },
         "route:/auftraege/[jobNumber]": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 6466, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 14925, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 5412, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 13344, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T002634664Z-ab1600"],
+              "reason": "werk-flow/werkflow-planning#1339: the 1689 bytes that name script files no longer count as this answer's size. Its full size in this run is 15033 bytes, inside the bounds of the old reference 14925."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 5412, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 13344, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 5568, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 10462, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T050353813Z-ee845c"],
+              "reason": "The choices of the dependency dialog no longer travel with the job page; the dialog reads them when it opens (werk-flow/werkflow-app#1587)."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 6466, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 14925, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 5568, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 10462, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -4223,7 +4653,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "f89788f5967b561543c1349ecb35b07e2b5e0292ddaf993fb092bd87c7f18574",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "f89788f5967b561543c1349ecb35b07e2b5e0292ddaf993fb092bd87c7f18574",
+            "toDigest": "315a94f53761f4bd1cc33332493091449b9c9828ac228491870f36f51814fb21",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "315a94f53761f4bd1cc33332493091449b9c9828ac228491870f36f51814fb21",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -4432,7 +4870,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "4df2449ca4b5765806fc9e7751de0d37f7c046bc786d3037fee1383d3184a88b",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "4df2449ca4b5765806fc9e7751de0d37f7c046bc786d3037fee1383d3184a88b",
+            "toDigest": "50d47079ed735c8532a98ccc62c84d55eda665602a15467c146dc14c15ebbc17",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "50d47079ed735c8532a98ccc62c84d55eda665602a15467c146dc14c15ebbc17",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -4507,11 +4953,29 @@
               },
               "runKeys": ["2026-12-25T032544558Z-fd0558"],
               "reason": "KundenFrame and KundenActions render the shell, header and create action on the client, so the search response no longer carries them. The run's recorded page still shows the one matching customer with number of results, address, type and phone; the step still makes one route request and three backend requests."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "route:/kunden",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1648, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 4492, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1672, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 3082, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T002634664Z-ab1600"],
+              "reason": "werk-flow/werkflow-planning#1339: the 1558 bytes that name script files no longer count as this answer's size. Its full size in this run is 4640 bytes, inside the bounds of the old reference 4492."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 1648, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 4492, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 1672, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 3082, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -4645,7 +5109,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "f45b3ca516161d440291ffa9bf188cb891e747bf9ea74ed4f418a8c04a616a80",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "f45b3ca516161d440291ffa9bf188cb891e747bf9ea74ed4f418a8c04a616a80",
+            "toDigest": "034ca6fbfa29146256040f5c2166ec3d1d02957d4a3d19889905bf815cc9f544",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "034ca6fbfa29146256040f5c2166ec3d1d02957d4a3d19889905bf815cc9f544",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -4690,9 +5162,23 @@
               },
               "runKeys": ["2026-12-25T062541827Z-e3e99a"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 26,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 24,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T002632179Z-2f00d8"],
+              "reason": null
             }
           ],
-          "reference": 26,
+          "reference": 24,
           "tolerance": 1
         },
         "componentRenders": {
@@ -4702,9 +5188,47 @@
       },
       "payloads": {
         "action:/auftraege": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "action:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13636, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+                "decodedBytes": { "reference": 69495, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 7027, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+                "decodedBytes": { "reference": 64689, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T002634664Z-ab1600"],
+              "reason": "werk-flow/werkflow-planning#1339: the 4953 bytes that name script files no longer count as this answer's size. Its full size in this run is 69642 bytes, inside the bounds of the old reference 69495."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "action:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 7027, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+                "decodedBytes": { "reference": 64689, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13705, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+                "decodedBytes": { "reference": 60840, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T051705606Z-329b17"],
+              "reason": "Intended: a page entry of the list of Aufträge no longer carries its five job counts, which no reader in the browser used; the project carries them once (werk-flow/werkflow-planning#1260). The four counts the reference included weigh 3,850 bytes for 50 entries. The page still has its 50 rows."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 13636, "tolerance": { "relative": 0.0193, "absolute": 512 } },
-          "decodedBytes": { "reference": 69495, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 13705, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+          "decodedBytes": { "reference": 60840, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/attention-counts": {
@@ -4924,7 +5448,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "56855afb60e98e1253a7a1ef8164dbeb53cafd057334adacddafa2e481b47daa",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "56855afb60e98e1253a7a1ef8164dbeb53cafd057334adacddafa2e481b47daa",
+            "toDigest": "982ff01c68cc8d61bf526e9cb6a5b679493da41159606af5cc4bb26f71ffb503",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "982ff01c68cc8d61bf526e9cb6a5b679493da41159606af5cc4bb26f71ffb503",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -5071,7 +5603,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "c8d8d06cad2fe3b7bf3a0294805a2feefa2dd5b97f1ced39321a6a552b227d8a",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "c8d8d06cad2fe3b7bf3a0294805a2feefa2dd5b97f1ced39321a6a552b227d8a",
+            "toDigest": "7dcf7854e2dbd3bb3de609996cda5a955a6773335290e57bdc1cd32a8ded9788",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "7dcf7854e2dbd3bb3de609996cda5a955a6773335290e57bdc1cd32a8ded9788",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -5285,7 +5825,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "cdd30aea8119b7e12d66f7e70645b17cb63005629855d673c260c14e471030f5",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "cdd30aea8119b7e12d66f7e70645b17cb63005629855d673c260c14e471030f5",
+            "toDigest": "dbb3af9e90e8d8ada632bc1068efb131089167303e28be38d6115a5e9498f826",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "dbb3af9e90e8d8ada632bc1068efb131089167303e28be38d6115a5e9498f826",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -5548,7 +6096,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "9562c689563527aabc54a700f6b103a29a47184deaf6f2d0926183c8c8a7d6c8",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "9562c689563527aabc54a700f6b103a29a47184deaf6f2d0926183c8c8a7d6c8",
+            "toDigest": "08b2ab3f24f515d5fd048187ecafdcfbf3c4245004e05536c8aa7c813945c402",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "08b2ab3f24f515d5fd048187ecafdcfbf3c4245004e05536c8aa7c813945c402",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -5655,9 +6211,29 @@
           "rows": null
         },
         "route:/aufgaben": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "route:/aufgaben",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1067, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 3963, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 2943, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 2776, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T002634664Z-ab1600"],
+              "reason": "werk-flow/werkflow-planning#1339: the 970 bytes that name script files no longer count as this answer's size. Its full size in this run is 3746 bytes, inside the bounds of the old reference 3963."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 1067, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 3963, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 2943, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 2776, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -6116,7 +6692,15 @@
       "stepVersion": 1,
       "labMeasurementVersion": 1,
       "context": {
-        "measurementDigest": "c27bcbd6ad472e8ceff584f54a31fb8a11c75164837886ad014d961cfef2f2b7",
+        "measurementChanges": [
+          {
+            "kind": "carry-over",
+            "fromDigest": "c27bcbd6ad472e8ceff584f54a31fb8a11c75164837886ad014d961cfef2f2b7",
+            "toDigest": "3167d12ef7a3ef6d78390bbd2af8f67eafea367d2028f2283ae7a3f0c74a1218",
+            "reason": "werk-flow/werkflow-app#1518: the recorder takes each end of a step on one clean moment, so a live refresh and its request fall on one side. What it counts is unchanged: five runs of one build kept every gated value of every step inside its band. werk-flow/werkflow-planning#1339: the recorder counts the script file names of a page or action answer apart from its decoded bytes. It computes every other value as before, and one run of the final code sets the changed byte rows."
+          }
+        ],
+        "measurementDigest": "3167d12ef7a3ef6d78390bbd2af8f67eafea367d2028f2283ae7a3f0c74a1218",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
@@ -6189,9 +6773,29 @@
       },
       "payloads": {
         "route:/einstellungen/mitarbeiter": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "route:/einstellungen/mitarbeiter",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 4183, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 11504, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 4313, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 10432, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T002634664Z-ab1600"],
+              "reason": "werk-flow/werkflow-planning#1339: the 1491 bytes that name script files no longer count as this answer's size. Its full size in this run is 11923 bytes, inside the bounds of the old reference 11504."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 4183, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 11504, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 4313, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 10432, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {

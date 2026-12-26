@@ -140,7 +140,7 @@
     "reason": "baseline"
   },
   "components/arbeitsvorlagen/use-apply-work-template.ts::applyWorkTemplate": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "baseline"
   },
   "components/arbeitsvorlagen/use-work-template-editor-options.ts::upsertInventoryItem": {
@@ -1492,7 +1492,7 @@
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-opening-corrections.tsx::correctTimeAccountOpeningDate": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-opening-form.tsx::openTimeAccounts": {
@@ -1504,11 +1504,11 @@
     "reason": "money"
   },
   "components/zeiterfassung/time-account-settings-forms.tsx::createStarterTimePolicy": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-settings-forms.tsx::submitTimeAccountAdjustment": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-settings-sections.tsx::assignEmployeeTimePolicy": {
