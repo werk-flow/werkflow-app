@@ -47,7 +47,7 @@ describe('app variants', () => {
     expect(JSON.stringify(await buildManifest('test'))).toContain('"android:usesCleartextTraffic":"true"');
   });
 
-  test('each camera feature stays optional and appears once across repeated prebuilds', async () => {
+  test('each camera feature is optional and appears once, also where an earlier prebuild required it', async () => {
     const other = {
       $: { 'android:name': 'android.hardware.bluetooth', 'android:required': 'true' },
     } as const;
@@ -59,7 +59,10 @@ describe('app variants', () => {
     ];
     const first = await buildManifest('test');
     const second = structuredClone(first);
-    second.manifest['uses-feature'] = [...(second.manifest['uses-feature'] ?? []), other];
+    second.manifest['uses-feature'] = [
+      other,
+      ...names.map((name) => ({ $: { 'android:name': name, 'android:required': 'true' } }) as const),
+    ];
     const rebuilt = await buildManifest('test', second);
     expect(rebuilt.manifest['uses-feature']).toContainEqual(other);
     for (const [pass, result] of [first, rebuilt].entries()) {
