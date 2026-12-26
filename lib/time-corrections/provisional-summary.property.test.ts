@@ -11,6 +11,7 @@ import {
   type OpenTime,
 } from '@/lib/testing/time-correction-arbitraries';
 import { summarizePendingCorrections, type PendingSubmissionFact } from './provisional-summary';
+import { splitCorrectionFactsAtMidnight } from './timeline-validation';
 import type { TimeCorrectionRequest, TimeCorrectionSnapshot } from './types';
 
 // Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
@@ -41,12 +42,21 @@ const snapshotOf = (side: Side, prefix: string): TimeCorrectionSnapshot => ({
 const requestArbitrary = fc.record({ before: sideArbitrary, proposed: sideArbitrary });
 type Drawn = { before: Side; proposed: Side };
 
-function pendingRequest(drawn: Drawn, index: number): Pick<TimeCorrectionRequest, 'kind' | 'revision'> {
+/** A request as it is filed: each side cut at midnight, or as older time holds it, uncut. */
+function pendingRequest(
+  drawn: Drawn,
+  index: number,
+  cut: 'at midnight' | 'uncut' = 'at midnight',
+): Pick<TimeCorrectionRequest, 'kind' | 'revision'> {
+  const stored = (side: Side, prefix: string): TimeCorrectionSnapshot => {
+    const { schemaVersion, facts } = snapshotOf(side, prefix);
+    return { schemaVersion, facts: cut === 'uncut' ? facts : splitCorrectionFactsAtMidnight(facts) };
+  };
   const revision: Revision = {
     revision: 1,
     reason: 'Vergessen',
-    beforeSnapshot: snapshotOf(drawn.before, `request-${index}-before`),
-    proposedSnapshot: snapshotOf(drawn.proposed, `request-${index}-proposed`),
+    beforeSnapshot: stored(drawn.before, `request-${index}-before`),
+    proposedSnapshot: stored(drawn.proposed, `request-${index}-proposed`),
     createdBy: 'person',
     createdAt: '2026-11-22T10:00:00Z',
   };
@@ -107,7 +117,10 @@ describe('„Vorgemerkte Zeit“', () => {
   test('sums the subject’s time before and after each pending correction and names its days', () => {
     fc.assert(
       fc.property(fc.array(requestArbitrary, { maxLength: 4 }), (drawn) => {
-        const summary = summarizePendingCorrections(drawn.map(pendingRequest), 'person');
+        const summary = summarizePendingCorrections(
+          drawn.map((request, index) => pendingRequest(request, index)),
+          'person',
+        );
         expect(summary.count).toBe(drawn.length);
         expect(summary.beforeMinutes).toBe(sumOf(subjectTimes(drawn, 'before')));
         expect(summary.proposedMinutes).toBe(sumOf(subjectTimes(drawn, 'proposed')));
@@ -128,7 +141,7 @@ describe('„Vorgemerkte Zeit“', () => {
             before: { subject: legacy, other: null },
             proposed: { subject: proposed, other: null },
           };
-          const summary = summarizePendingCorrections([pendingRequest(drawn, 0)], 'person');
+          const summary = summarizePendingCorrections([pendingRequest(drawn, 0, 'uncut')], 'person');
           const legacyDays = daysOf(legacy);
           const proposedDays = proposed ? daysOf(proposed) : [];
           const first = legacyDays[0];
@@ -144,7 +157,8 @@ describe('„Vorgemerkte Zeit“', () => {
                     ),
                 );
           expect(summary.days).toEqual(expected);
-          expect(summary.beforeMinutes).toBe(legacy.workMinutes);
+          // Older time counts on one Berlin day only, as in the Zeitkonto.
+          expect(summary.beforeMinutes).toBe(legacyDays.length === 1 ? legacy.workMinutes : 0);
         },
       ),
       {
@@ -189,8 +203,9 @@ describe('„Vorgemerkte Zeit“', () => {
             pending,
             acceptedOnTheirDays: accepted.flatMap(factsOf),
           });
-          const minutes = (list: readonly { minutes: number }[]) =>
-            list.reduce((sum, time) => sum + time.minutes, 0);
+          // An entry ends only time of its own Berlin day.
+          const minutes = (list: typeof times) =>
+            list.reduce((sum, time) => sum + (daysOf(time).length === 1 ? time.minutes : 0), 0);
           expect(summary.submissionCount).toBe(pending.length);
           expect(summary.beforeMinutes).toBe(minutes(accepted));
           expect(summary.proposedMinutes).toBe(minutes(accepted) + minutes(submitted));

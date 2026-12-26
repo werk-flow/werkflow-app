@@ -3,6 +3,7 @@ import { isSameLocalDay } from './berlin';
 import {
   entryBusinessDate,
   getEffectiveTimeEntries,
+  goesOnAsBreak,
   isBreakEndFollowedByClockIn,
   sortTimeEntries,
   type RecordedTimeEntry,
@@ -11,9 +12,10 @@ import {
 
 // Recorded time as activity intervals: each start paired with the next event
 // that ends it on its Berlin day (a clock-out, a break start for work, a break
-// end for a break), whatever job that event names. The job time
-// reader, the work pack's „Meine Zeit“ and the Verlauf's days (activity-days.ts)
-// read time through it, and the calendar's day hides what `isMomentary` names.
+// end for a break, any event for time that goes on as a break), whatever job
+// that event names. The job time reader, the work pack's „Meine Zeit“ and the
+// Verlauf's days (activity-days.ts) read time through it, and the calendar's
+// day hides what `isMomentary` names.
 
 type ActivityKind = TimeActivitySelection['kind'];
 
@@ -95,11 +97,13 @@ function pairPersonEntries<Entry extends RecordedTimeEntry>(
       open = null;
     }
     const onBreak = open?.entryType === 'break_start';
+    const wentOnAsBreak = open !== null && goesOnAsBreak(open);
     switch (entry.entryType) {
       case 'clock_in':
-        // Only an end event ends time, as the work sessions behind the totals
-        // pair it: a start before another start lacks its end.
-        if (open) leaveOpen(open, entry);
+        // Only an end event ends work or a break start, as the work sessions behind
+        // the totals pair it: such a start before another start lacks its end.
+        if (open && wentOnAsBreak) close(open, entry);
+        else if (open) leaveOpen(open, entry);
         open = entry;
         break;
       case 'break_start':
@@ -108,7 +112,7 @@ function pairPersonEntries<Entry extends RecordedTimeEntry>(
         open = entry;
         break;
       case 'break_end':
-        if (open && onBreak) close(open, entry);
+        if (open && (onBreak || wentOnAsBreak)) close(open, entry);
         else if (open) leaveOpen(open, entry);
         // A break end that a clock-in follows hands over to that clock-in.
         open = isBreakEndFollowedByClockIn(entries, index) ? null : entry;

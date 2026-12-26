@@ -37,7 +37,7 @@ const unallocatedTimeOf = (explanation: unknown) =>
 if (ownProcess)
   describe('Older time that ends at the last midnight of a period', () => {
     test.each([
-      ['work', older(['clock_in', at('21:00')], ['clock_out', MIDNIGHT]), 180, 0, 0],
+      ['work', older(['clock_in', at('21:00')], ['clock_out', MIDNIGHT]), 180, 0, 0, []],
       [
         'work after a break',
         older(
@@ -49,6 +49,7 @@ if (ownProcess)
         210,
         30,
         0,
+        [],
       ],
       [
         'a break after which work goes on',
@@ -60,7 +61,8 @@ if (ownProcess)
         ),
         180,
         60,
-        120,
+        0,
+        ['missing_clock'],
       ],
       [
         'work whose start alone was corrected',
@@ -77,14 +79,15 @@ if (ownProcess)
         190,
         0,
         0,
+        [],
       ],
     ])(
       '%s counts in the period that ends and not in the next',
-      async (_name, time, work, rest, workAfter) => {
+      async (_name, time, work, rest, workAfter, blockedAfter) => {
         const ending = await prepareLiveTime(time, LAST_DAYS);
         expect([ending.work / 60, ending.rest / 60, ending.blocked]).toEqual([work, rest, []]);
         const next = await prepareLiveTime(time, NEXT_DAYS);
-        expect([next.work / 60, next.rest, next.blocked]).toEqual([workAfter, 0, []]);
+        expect([next.work / 60, next.rest, next.blocked]).toEqual([workAfter, 0, blockedAfter]);
       },
     );
 
@@ -175,9 +178,9 @@ if (ownProcess)
       ['ends before the first midnight', older(['clock_in', at('08:00')], ['clock_out', at('12:00')]), []],
       ['ends at the first midnight', older(['clock_in', at('21:00')], ['clock_out', MIDNIGHT]), []],
       [
-        'runs over the first midnight',
-        older(['clock_in', at('22:00')], ['clock_out', at('06:00', 1)]),
-        [{ date: '2026-11-07', minutes: 360 }],
+        'starts in the period',
+        older(['clock_in', at('01:00', 1)], ['clock_out', at('06:00', 1)]),
+        [{ date: '2026-11-07', minutes: 300 }],
       ],
     ])('time without a match that %s', async (_name, time, listed) => {
       const { result, work } = await prepareLiveTime(time, NEXT_DAYS);

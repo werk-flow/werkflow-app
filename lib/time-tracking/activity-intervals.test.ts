@@ -3,11 +3,12 @@
 // than a minute never shows as a „08:15–08:15“ row.
 import { expect, test } from 'bun:test';
 import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import { isMomentaryInterval } from '@werkflow/domain/activity-intervals';
 import { isMomentary, jobActivityIntervals, jobIntervalEntries } from './activity-intervals';
 import { activityDays } from './activity-days';
 import { intervalDurationLabel } from './activity-interval-labels';
 import { projectTimeSegmentsToLegacyTransitions, type TimeSegmentFact } from './segments';
-import { calculateWorkSessions } from './work-sessions';
+import { calculateBreakSessions, calculateWorkSessions } from './work-sessions';
 import type { TimeEntry, TimeEntryStatus, TimeEntryType, TimeSegmentKind } from './types';
 
 const organizationId = '10000000-0000-4000-8000-000000000001';
@@ -117,6 +118,41 @@ test('a clock-out without a job id at midnight closes the job time of the day be
     'Beginn fehlt',
   ]);
 });
+
+test.each([
+  [
+    'a clock-in',
+    [
+      entry('in', 'clock_in', '2026-09-17T08:00', jobX, { activityKind: 'break' }),
+      entry('back', 'clock_in', '2026-09-17T10:00', jobX),
+      entry('out', 'clock_out', '2026-09-17T12:00', null),
+    ],
+  ],
+  [
+    'a break end',
+    [
+      entry('in', 'clock_in', '2026-09-17T07:00', jobX),
+      entry('pause', 'break_start', '2026-09-17T08:00', null),
+      entry('on', 'break_end', '2026-09-17T08:00', jobX, { activityKind: 'break' }),
+      entry('back', 'break_end', '2026-09-17T10:00', jobX),
+      entry('out', 'clock_out', '2026-09-17T12:00', null),
+    ],
+  ],
+])(
+  'time that goes on as a break at %s ends at the next start of its day, as the week counts it',
+  (_name, day) => {
+    const shown = activities(day).filter((interval) => !isMomentaryInterval(interval));
+    expect(
+      shown.map((interval) => [interval.kind, interval.state, intervalDurationLabel(interval)]).slice(-2),
+    ).toEqual([
+      ['break', 'closed', '2 Std.'],
+      ['work', 'closed', '2 Std.'],
+    ]);
+    expect(
+      calculateBreakSessions(day).reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0),
+    ).toBe(120);
+  },
+);
 
 test('only an open start of today runs; an open start of an earlier day lacks its end', () => {
   const intervals = activities([

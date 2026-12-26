@@ -196,10 +196,7 @@ if (ownProcess)
           async (time, days) => {
             const { work, rest, blocked } = await prepareLiveTime(time, days);
             expect({ work, rest }).toEqual(weekSeconds(time, days));
-            // The preparation reads from the day before the period on.
-            const read = { ...days, start: addLocalDays(days.start, -1) };
-            const missesEnd = weekMissesEnd(time, read);
-            expect(blocked).toEqual(missesEnd ? ['missing_clock'] : []);
+            expect(blocked).toEqual(weekMissesEnd(time, days) ? ['missing_clock'] : []);
           },
         ),
       );
@@ -497,11 +494,11 @@ if (ownProcess)
     });
 
     test.each([
-      ['its work runs into the period', [['clock_out', at('01:00', 1)]], 60, []],
-      ['its work has no end', [], 0, ['missing_clock']],
-    ] satisfies Array<[string, Array<[TimeEntryType, number]>, number, string[]]>)(
-      'an older break end at the first midnight that is read starts work: %s',
-      async (_name, end, work, blocked) => {
+      ['its end on the next day does not count', [['clock_out', at('01:00', 1)]]],
+      ['its work has no end', []],
+    ] satisfies Array<[string, Array<[TimeEntryType, number]>]>)(
+      'an older break end at the midnight before the period starts work of the day before: %s',
+      async (_name, end) => {
         const older = olderTime([
           ['clock_in', at('21:00', -1)],
           ['break_start', at('23:45', -1)],
@@ -510,7 +507,7 @@ if (ownProcess)
         ]);
         const days = { start: '2026-11-07', end: '2026-11-08', endExclusive: '2026-11-09' };
         const prepared = await prepareLiveTime({ segments: [], older, applications: [] }, days);
-        expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, 0, blocked]);
+        expect([prepared.work, prepared.rest, prepared.blocked.length]).toEqual([0, 0, end.length]);
       },
     );
 

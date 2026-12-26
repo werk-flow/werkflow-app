@@ -75,7 +75,12 @@ describe('legacy time-account period projection', () => {
     );
 
     expect(projected.map((entry) => entry.id)).toEqual([augustClockIn.id]);
-    expect(hasUnclosedLegacySequence(projected, new Date(AUGUST.toMs + 1).toISOString())).toBe(true);
+    expect(
+      hasUnclosedLegacySequence(projected, {
+        startInstant: new Date(AUGUST.fromMs).toISOString(),
+        endInstant: new Date(AUGUST.toMs + 1).toISOString(),
+      }),
+    ).toBe(true);
   });
 
   test('a correction that moves the source outside the window removes it', () => {

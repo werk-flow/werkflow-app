@@ -15,20 +15,16 @@ import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess } from '@/lib/testing/fixtures/period-preparation-world';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@werkflow/domain/time-entries';
-import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
+import type { TimeEntryType } from '@/lib/time-tracking/types';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 
 // docs/features/time-tracking.md, "Time accounts": the Zeitkonto counts the same work and break as
 // the week. When a person goes on or ends with live capture while older time is open, the clock
-// writes that time's end. On a day of a corrected live session it counts like any recorded entry.
+// writes that time's end. It counts like any recorded entry: on its Berlin day only.
 
 const ownProcess = inOwnPeriodProcess(import.meta.path);
 
 type Entries = ReadonlyArray<readonly [TimeEntryType, number]>;
-
-/** What the clock wrote to end older time; an edit can change its type and time later. */
-const written = (entries: Entries): TimeEntry[] =>
-  olderTime(entries).map((entry) => ({ ...entry, id: `written-${entry.id}` }));
 
 /** Live work with its end corrected to a quarter of an hour later. */
 const laterEnd = (start: number, end: number): LiveTime =>
@@ -39,37 +35,9 @@ const laterEnd = (start: number, end: number): LiveTime =>
 const fromTen = laterEnd(at('10:00'), at('14:00'));
 const fromNoon = laterEnd(at('12:00'), at('14:00'));
 
-const WEEK_ENDS: Partial<Record<TimeEntryType, readonly TimeEntryType[]>> = {
-  clock_in: ['break_start', 'clock_out'],
-  break_start: ['break_end', 'clock_out'],
-  break_end: ['break_start', 'clock_out'],
-};
-
-/** Two older entries always pair, unlike in the week; so where the week pairs them otherwise, the clock wrote one. */
-function markWritten(draws: ReadonlyArray<{ entry: TimeEntry; isWritten: boolean }>) {
-  const written = new Set(draws.flatMap(({ entry, isWritten }) => (isWritten ? [entry.id] : [])));
-  const approved = draws
-    .map(({ entry }) => entry)
-    .filter(({ status }) => status === 'approved')
-    .sort(compareTimeEntries);
-  for (const [index, entry] of approved.entries()) {
-    const next = approved[index + 1];
-    if (!next || entry.entryType === 'clock_out' || written.has(entry.id)) continue;
-    const pairs =
-      WEEK_ENDS[entry.entryType]?.includes(next.entryType) &&
-      entryBusinessDate(entry) === entryBusinessDate(next);
-    if (!pairs) written.add(next.id);
-  }
-  const { handOvers = [], older = [] } = Object.groupBy(
-    draws.map(({ entry }) => entry),
-    ({ id }) => (written.has(id) ? 'handOvers' : 'older'),
-  );
-  return { handOvers, older };
-}
-
 /**
  * A corrected live session by day or over midnight, and before or after it up to six older entries of
- * any type, some written by the clock, some rejected, the last one also at midnight. A start of the
+ * any type, some rejected, the last one also at midnight. A start of the
  * day before can still be open.
  */
 const handedOverArbitrary: fc.Arbitrary<LiveTime> = fc
@@ -82,7 +50,6 @@ const handedOverArbitrary: fc.Arbitrary<LiveTime> = fc
       fc.record({
         entryType: fc.constantFrom('clock_in', 'break_start', 'break_end', 'clock_out', 'clock_out'),
         minutes: fc.integer({ min: 1, max: 90 }),
-        isWritten: fc.boolean(),
         isRejected: fc.constantFrom(false, false, false, true),
       }),
       { minLength: 1, maxLength: 5 },
@@ -92,33 +59,28 @@ const handedOverArbitrary: fc.Arbitrary<LiveTime> = fc
     const isNight = live !== fromNoon;
     const day = place === 'after' && isNight ? 1 : 0;
     let now = place === 'before' ? at('01:00') : isNight ? at('05:00', 1) : at('15:00');
-    const drawn = entries.map(({ entryType, minutes, isWritten, isRejected }) => ({
+    const drawn = entries.map(({ entryType, minutes, isRejected }) => ({
       type: entryType,
       instant: (now += minutes * 60_000),
-      isWritten,
       isRejected,
     }));
     if (place === 'after' && endsAtMidnight)
-      drawn.push({ type: 'clock_out', instant: at('00:00', day + 1), isWritten: true, isRejected: false });
-    if (isOpenBefore)
-      drawn.unshift({ type: 'clock_in', instant: at('07:00', -1), isWritten: false, isRejected: false });
+      drawn.push({ type: 'clock_out', instant: at('00:00', day + 1), isRejected: false });
+    if (isOpenBefore) drawn.unshift({ type: 'clock_in', instant: at('07:00', -1), isRejected: false });
     const beside = olderTime(drawn.map(({ type, instant }) => [type, instant]));
     return {
       ...live,
-      ...markWritten(
-        beside.map((entry, index) => ({
-          entry: drawn[index]?.isRejected ? { ...entry, status: 'rejected' } : entry,
-          isWritten: drawn[index]?.isWritten ?? false,
-        })),
+      older: beside.map((entry, index) =>
+        drawn[index]?.isRejected ? { ...entry, status: 'rejected' } : entry,
       ),
     };
   });
 
 /** Whether the older entries that count are on each day a sequence the clock accepts, up to its clock-out. */
-const isComplete = ({ older = [], handOvers = [] }: LiveTime): boolean =>
+const isComplete = ({ older = [] }: LiveTime): boolean =>
   [
     ...Map.groupBy(
-      [...older, ...handOvers].filter(({ status }) => status === 'approved').sort(compareTimeEntries),
+      older.filter(({ status }) => status === 'approved').sort(compareTimeEntries),
       entryBusinessDate,
     ).values(),
   ].every((entries) => entries.at(-1)?.entryType === 'clock_out' && validateDayEntrySequence(entries).valid);
@@ -196,7 +158,7 @@ if (ownProcess)
     ] satisfies Array<[string, LiveTime, Entries, Entries, number, number, string[]]>)(
       '%s',
       async (_name, live, older, clockWritten, work, rest, blocked) => {
-        const time = { ...live, older: olderTime(older), handOvers: written(clockWritten) };
+        const time = { ...live, older: olderTime([...older, ...clockWritten]) };
         expect(weekSeconds(time, DAYS)).toEqual({ work: work * 60, rest: rest * 60 });
         const prepared = await prepareLiveTime(time);
         expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, rest, blocked]);
@@ -204,48 +166,53 @@ if (ownProcess)
     );
 
     test('a rejected start of the day never lets the clock end time of the day before', async () => {
-      const [open, rejected] = olderTime([
+      const [open, rejected, end] = olderTime([
         ['clock_in', at('07:00', -1)],
         ['clock_in', at('08:00')],
+        ['clock_out', at('10:00')],
       ]);
-      if (!open || !rejected) throw new Error('two entries');
+      if (!open || !rejected || !end) throw new Error('three entries');
       const prepared = await prepareLiveTime({
         ...fromTen,
-        older: [open, { ...rejected, status: 'rejected' }],
-        handOvers: written([['clock_out', at('10:00')]]),
+        older: [open, { ...rejected, status: 'rejected' }, end],
       });
       expect([prepared.work / 60, prepared.blocked]).toEqual([255, ['missing_clock']]);
     });
 
-    test('without a correction it counts as before: the older time blocks', async () => {
-      const prepared = await prepareLiveTime({
+    test.each([
+      ['on its day: it counts as in the week', at('07:00'), 420, []],
+      ['on the next day: it counts nothing and blocks', at('07:00', -1), 240, ['missing_clock']],
+    ])('without a correction, the end the clock wrote %s', async (_name, start, work, blocked) => {
+      const time: LiveTime = {
         segments: liveSession('live', at('10:00'), [{ activity: WORK, until: at('14:00') }]),
-        older: olderTime([['clock_in', at('07:00')]]),
-        handOvers: written([['clock_out', at('10:00')]]),
+        older: olderTime([
+          ['clock_in', start],
+          ['clock_out', at('10:00')],
+        ]),
         applications: [],
-      });
-      expect([prepared.work / 60, prepared.blocked]).toEqual([240, ['missing_clock']]);
+      };
+      expect(weekSeconds(time, DAYS).work / 60).toBe(work);
+      const prepared = await prepareLiveTime(time);
+      expect([prepared.work / 60, prepared.blocked]).toEqual([work, blocked]);
     });
 
     test('a break that lost its end before a clock-in counts nothing and blocks; the week lets it run on over the work', async () => {
-      const older: Entries = [
-        ['clock_in', at('07:00')],
-        ['break_start', at('10:00')],
-      ];
       // Live work from 12:00 to 14:15. The week ends the break of 10:00 at 14:15.
-      for (const time of [
-        { ...fromNoon, older: olderTime(older) },
-        { ...fromNoon, older: olderTime(older.slice(0, 1)), handOvers: written(older.slice(1)) },
-      ]) {
-        const prepared = await prepareLiveTime(time);
-        expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([
-          180 + 135,
-          0,
-          ['missing_clock'],
-        ]);
-        expect(weekSeconds(time, DAYS)).toEqual({ work: 315 * 60, rest: 255 * 60 });
-        expect(breakOverWorkSeconds(time, DAYS)).toBe(255 * 60);
-      }
+      const time: LiveTime = {
+        ...fromNoon,
+        older: olderTime([
+          ['clock_in', at('07:00')],
+          ['break_start', at('10:00')],
+        ]),
+      };
+      const prepared = await prepareLiveTime(time);
+      expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([
+        180 + 135,
+        0,
+        ['missing_clock'],
+      ]);
+      expect(weekSeconds(time, DAYS)).toEqual({ work: 315 * 60, rest: 255 * 60 });
+      expect(breakOverWorkSeconds(time, DAYS)).toBe(255 * 60);
     });
 
     test('entries of any type and status count the hours of the week, and a missing end blocks', async () => {

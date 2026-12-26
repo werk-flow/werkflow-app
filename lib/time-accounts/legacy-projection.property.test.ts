@@ -4,7 +4,7 @@ import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { berlinMonth, legacyEntriesAround, yearMonthArbitrary } from '@/lib/testing/time-account-arbitraries';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
-import { AFTER_ALL, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
+import { ALL_TIME, oracleBerlinDate, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
@@ -123,8 +123,12 @@ describe('Entries projected into a period', () => {
   });
 });
 
+/** The Berlin day an entry belongs to; an end at midnight belongs to the day before. */
+const dayOf = ({ entryType, timestamp }: TimeEntry): string =>
+  oracleBerlinDate(Date.parse(timestamp) - (['clock_out', 'break_end'].includes(entryType) ? 1 : 0));
+
 describe('A sequence without its clock-out', () => {
-  test('is open exactly when the last approved entry is no clock-out or an entry leaves open time without its end, in any read order', () => {
+  test('is open exactly when an entry starts time that its Berlin day does not end, in any read order', () => {
     fc.assert(
       fc.property(
         monthTurnArbitrary.chain(({ entries }) =>
@@ -135,17 +139,19 @@ describe('A sequence without its clock-out', () => {
           const last = counted.at(-1);
           const lacksItsEnd = counted.some((entry, index) => {
             const next = counted[index + 1];
-            if (entry.entryType === 'clock_out' || !next || next.entryType === 'clock_out') return false;
+            if (entry.entryType === 'clock_out' || !next) return false;
+            const distance = Date.parse(next.timestamp) - Date.parse(entry.timestamp);
+            // A clock-in less than a minute after a break end goes on with that work.
+            if (entry.entryType === 'break_end' && next.entryType === 'clock_in') return distance >= 60_000;
+            if (dayOf(entry) !== dayOf(next)) return distance > 0;
+            if (next.entryType === 'clock_out') return false;
             const isBreak = entry.entryType === 'break_start';
             // Work ends at a break start, a break at a break end.
-            if (next.entryType !== 'clock_in') return (next.entryType === 'break_end') !== isBreak;
-            // A clock-in less than a minute after a break end goes on with that work.
-            const distance = Date.parse(next.timestamp) - Date.parse(entry.timestamp);
-            return entry.entryType !== 'break_end' || distance >= 60_000;
+            return next.entryType === 'clock_in' || (next.entryType === 'break_end') !== isBreak;
           });
           const open = (last !== undefined && last.entryType !== 'clock_out') || lacksItsEnd;
-          expect(hasUnclosedLegacySequence(entries, AFTER_ALL)).toBe(open);
-          expect(hasUnclosedLegacySequence(shuffled, AFTER_ALL)).toBe(open);
+          expect(hasUnclosedLegacySequence(entries, ALL_TIME)).toBe(open);
+          expect(hasUnclosedLegacySequence(shuffled, ALL_TIME)).toBe(open);
         },
       ),
     );
@@ -180,7 +186,7 @@ describe('Corrected entries of one day', () => {
             recordedEntry(`correction:${index}`, entryType, (now += minutes * 60_000), { activityKind }),
           )
           .sort(compareTimeEntries);
-        if (hasUnclosedLegacySequence(entries, AFTER_ALL)) return;
+        if (hasUnclosedLegacySequence(entries, ALL_TIME)) return;
         const intervals = buildLegacyIntervals(entries, 'record-1');
         const counted = (isBreak: boolean) =>
           intervals

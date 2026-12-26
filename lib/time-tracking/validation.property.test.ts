@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
-import { AFTER_ALL } from '@/lib/testing/time-correction-arbitraries';
+import { ALL_TIME } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
 import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
 import { compareTimeEntries } from './entry-order';
@@ -182,7 +182,7 @@ describe('A manual pair of clock-in and clock-out', () => {
           if (!validateManualEntries(recorded, pair).valid) return;
           const added = pair.map(({ entryType, timestamp }) => extra(base, entryType, Date.parse(timestamp)));
           const taken = [...recorded, ...added].sort(compareTimeEntries);
-          if (hasUnclosedLegacySequence(taken, AFTER_ALL)) return;
+          if (hasUnclosedLegacySequence(taken, ALL_TIME)) return;
           const { week, zeitkonto } = minutesOf(taken);
           expect(week).toEqual(zeitkonto);
         },

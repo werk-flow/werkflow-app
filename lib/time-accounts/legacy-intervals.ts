@@ -1,4 +1,3 @@
-import type { RecordedEntry } from '@/lib/time-corrections/corrected-sessions';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import { goesOnAsBreak, resumesAtBreakEnd } from '@werkflow/domain/time-entries';
@@ -18,35 +17,28 @@ function sourceIdOf(entry: TimeEntry, employeeRecordId: string): string {
 const activityKindOf = (entry: TimeEntry) =>
   entry.entryType === 'break_start' ? 'break' : (entry.activityKind ?? 'work');
 
-export const approvedInOrder = (entries: readonly RecordedEntry[]): RecordedEntry[] =>
+export const approvedInOrder = (entries: readonly TimeEntry[]): TimeEntry[] =>
   entries.filter(({ status }) => status === 'approved').sort(compareTimeEntries);
 
-const isOnOneDay = (entry: TimeEntry, next: TimeEntry): boolean =>
-  entryBusinessDate(entry) === entryBusinessDate(next);
-
-/** Whether the next entry ends the time an entry starts, as the week pairs them. */
+/** Whether the next entry ends the time an entry starts, as the week pairs them: on its Berlin day only. */
 function isEndedBy(entry: TimeEntry, next: TimeEntry): boolean {
-  if (next.entryType === 'clock_out') return true;
-  if (entry.entryType === 'break_start') return next.entryType === 'break_end';
-  if (!goesOnAsBreak(entry)) return next.entryType === 'break_start';
-  return next.entryType !== 'clock_in' || isOnOneDay(entry, next);
+  if (entryBusinessDate(entry) !== entryBusinessDate(next)) return false;
+  if (next.entryType === 'clock_out' || goesOnAsBreak(entry)) return true;
+  return next.entryType === (entry.entryType === 'break_start' ? 'break_end' : 'break_start');
 }
 
 /**
  * What becomes of the time an entry starts. The next entry ends it, or it is `open`: its end is
  * missing, and it counts nothing. `none`: the entry starts no time, or a clock-in goes on with it.
- * Entries pair as in the week, but also over midnight, where the week counts no older time
- * (werk-flow/werkflow-planning#1212): a break start or clock-out ends work, a break end or clock-out
- * ends a break, and time that goes on as a break also ends at the next start of its day. One the
- * clock wrote to end older time (`isHandOver`) pairs on its day only. So hours never go unnoticed
- * when an end or a break start is missing, waits, was refused or was removed by a correction.
+ * Entries pair as in the week: a break start or clock-out ends work, a break end or clock-out ends a
+ * break, and time that goes on as a break also ends at the next start of its day. So hours never go
+ * unnoticed when an end or a break start is missing, waits, was refused or was removed by a correction.
  */
-export function timeStartedAt(approved: readonly RecordedEntry[], index: number): 'ended' | 'open' | 'none' {
+export function timeStartedAt(approved: readonly TimeEntry[], index: number): 'ended' | 'open' | 'none' {
   const [entry, next] = [approved[index], approved[index + 1]];
   if (!entry || entry.entryType === 'clock_out') return 'none';
   if (!next) return 'open';
-  const hasHandOver = entry.isHandOver || next.isHandOver;
-  if (isEndedBy(entry, next) && (!hasHandOver || isOnOneDay(entry, next))) return 'ended';
+  if (isEndedBy(entry, next)) return 'ended';
   if (resumesAtBreakEnd(entry, next)) return 'none';
   return Date.parse(entry.timestamp) === Date.parse(next.timestamp) ? 'none' : 'open';
 }
@@ -56,7 +48,7 @@ export function timeStartedAt(approved: readonly RecordedEntry[], index: number)
  * segment that runs over midnight has an entry per day; its pieces are one interval again.
  */
 export function buildLegacyIntervals(
-  entries: readonly RecordedEntry[],
+  entries: readonly TimeEntry[],
   employeeRecordId: string,
 ): TimeActivityInterval[] {
   const intervals: TimeActivityInterval[] = [];
