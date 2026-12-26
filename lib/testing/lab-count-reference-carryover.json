@@ -1,4 +1,107 @@
 {
   "reason": "A carry-over entry re-keys one lab reference to a new measurement digest when the measured code changed without changing what it counts; each entry names its own reason.",
-  "entries": []
+  "entries": [
+    {
+      "stepId": "lab.field.cold-start",
+      "fromDigest": "381be25548778a7dfed23bb779a586c994ff9599da7a0377ffa193206a188f8c",
+      "toDigest": "4ccf41b8f07c0aa5b91401d0c278b42610f7d68742c7c35b54a3bcf3f1a3545e",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.field.job-open",
+      "fromDigest": "4be8276cadb078ce24cb0c2df956b786a77bc47ca8abb5ad9c8ae7bcc3a5c36e",
+      "toDigest": "5e8c7eef39c6ae39726c258fb41de00e252c016b7c90d97d8edbe6c6088d73ef",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.field.checklist-tick",
+      "fromDigest": "2e95691ab4a09248d1892d6f9bf2be4d22e27cb0246d9d4fa86b802fcae23c82",
+      "toDigest": "6cca59a64c316cb07bc61c0f685278f8cb88f6c5ef7e05960bee45988cc4ad86",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.field.evidence-add",
+      "fromDigest": "a29684b6cf28fef002598e41dd293acf8ec88599b0b92df55752c6cb79a53dba",
+      "toDigest": "a32fca8e7058d51394e85d923ab22b1508faff360f1248f633634a9e9cde3a10",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.field.clock-in",
+      "fromDigest": "472d6d9ad4ef47d3a5d0c29b91561ea3bbc1e9697e4ba842fb12223afe9f6b50",
+      "toDigest": "cea7c640eab8d67f5918834f08bdf6bdfa93f21ad1e4601fba06b18a9b49df21",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.field.idle-clocked-in",
+      "fromDigest": "16d219f5187cfb5f907fad480f18346ddf42e5fda56728351e7d78e8ea8ba60e",
+      "toDigest": "4b18376aacd7097a03d90cf8a686b64fe77ac7c59778c77bb2717269b3a6e1ef",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.field.clock-out",
+      "fromDigest": "b93995f2cc0030d22dc9e01f54a70e01934c562e9e052a0c707842e2f89b3d25",
+      "toDigest": "cf340b7322323a42c8aa85823621850edb533c44e3881e7e8b0eb169aed14bd5",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.office.cold-start",
+      "fromDigest": "30d7bacb09aaf2ff0562c57c58bc4f97fedace28b66b39f5e8f2f5265446287b",
+      "toDigest": "d8813260b1610c388a6ad961fbc007820c96e15fa37f4682364ca48ea8066f01",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.office.job-open",
+      "fromDigest": "707d026d625c1d2fe03c13533ab5aabf2d1b225f9d4e98eaeae65ff640977a82",
+      "toDigest": "e630186b7cb47ba9d9173a6e68adcacc79f97f62630170f1f2d8784cdb29dcdf",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.office.job-back",
+      "fromDigest": "315a94f53761f4bd1cc33332493091449b9c9828ac228491870f36f51814fb21",
+      "toDigest": "cd0f2935c1570c164caf6d4d6765fa39d0f0156503abcccfdf220779486828fc",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.office.customer-find",
+      "fromDigest": "50d47079ed735c8532a98ccc62c84d55eda665602a15467c146dc14c15ebbc17",
+      "toDigest": "8eb4b6241b46ba34827090c066fff79a748a268ef79d3b234a46784ef14a8dbc",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.office.job-create",
+      "fromDigest": "034ca6fbfa29146256040f5c2166ec3d1d02957d4a3d19889905bf815cc9f544",
+      "toDigest": "658cec2762552f3dc95560bb35f6d56ceab0dbb5563d3efa04708d801d9ccc65",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.office.entry-open",
+      "fromDigest": "982ff01c68cc8d61bf526e9cb6a5b679493da41159606af5cc4bb26f71ffb503",
+      "toDigest": "41643f8ddca4ae7b3b50344393cd7617ed7141fed7b8be5a8cbdf9da6bc94d0b",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.office.visit-move",
+      "fromDigest": "7dcf7854e2dbd3bb3de609996cda5a955a6773335290e57bdc1cd32a8ded9788",
+      "toDigest": "a4b3f96f49683fa396a3acbd35d61b1170d59658e3b4eb5af1cbb7ff3fa2ffa6",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.office.time-approve",
+      "fromDigest": "dbb3af9e90e8d8ada632bc1068efb131089167303e28be38d6115a5e9498f826",
+      "toDigest": "405345f4298368aa03f5272f261ccdce2f2ced7f57963e58afc6e01611d8ec0e",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.admin.tasks-open",
+      "fromDigest": "08b2ab3f24f515d5fd048187ecafdcfbf3c4245004e05536c8aa7c813945c402",
+      "toDigest": "aa64cd2707f707cddb10ad2d321e369db919e4fa284727ed9a670a7086dd2d9d",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    },
+    {
+      "stepId": "lab.admin.settings-open",
+      "fromDigest": "3167d12ef7a3ef6d78390bbd2af8f67eafea367d2028f2283ae7a3f0c74a1218",
+      "toDigest": "f95c701279f054afd7e46b46e1dd9e7ce2bf6db78a82dc7ea639fafd24153a3a",
+      "reason": "PROVISIONAL, replace before the merge: lets the five runs of the new series on this branch be judged. Runs 1 and 2 of the first series were in band, run 3 was not."
+    }
+  ]
 }

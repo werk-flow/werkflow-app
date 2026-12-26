@@ -41,6 +41,7 @@ export function labMeasurementDigest(repositoryRoot: string, step: LabStep): str
       stepVersion: step.version,
       role: step.role,
       kind: step.kind,
+      ownChange: step.ownChange,
       viewport: step.viewport,
       cpuThrottle: step.cpuThrottle,
     }),

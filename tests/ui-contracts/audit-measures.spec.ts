@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, dirname, join, resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { stripVTControlCharacters } from 'node:util';
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { labObservationSchema } from '@/lib/testing/lab-record';
 import { getLabStep } from '@/lib/testing/lab-steps';
 import { browserRunPaths } from '@/lib/testing/runs/run-paths';
@@ -9,10 +10,11 @@ import { expectNoAxeViolations } from '../audit/support/axe';
 import { expectKeyboardPath } from '../audit/support/keyboard-path';
 import { expectDialogFits, expectNoSidewaysOverflow } from '../audit/support/layout-measure';
 import { expectPrimaryActions, primaryView } from '../audit/support/primary-actions';
-import { trackLabNetwork } from '../audit/support/lab-network';
+import { trackLabNetwork, type LabNetwork } from '../audit/support/lab-network';
 import { installLabProbe } from '../audit/support/lab-probe';
 import { recordLabStep } from '../audit/support/lab-recorder';
 import type { RunManifest } from '../golden/support/run-state';
+import { startLiveChannelServer, type LiveChannel } from './live-channel-server';
 import { loadContractBundle } from './open-fixture';
 
 // Planted-defect proofs of the rendered audit's measures (werkflow-design,
@@ -336,18 +338,13 @@ function plantLabRun(): { directory: string; remove: () => void } {
   };
 }
 
-type RefreshAt = 'start mark' | 'slow start mark' | 'end engine counts' | 'slow end mark';
+const gatewayReads = (lines: readonly string[]) => lines.filter((line) => line.startsWith('GET '));
 
-/**
- * Records a lab step that does nothing, on a page with the app's real live refresh, and returns its
- * counts. At the named point of the recorder the live channel is confirmed a second time, so the page
- * reads its route again; one route read costs one gateway request. A slow mark returns once that read
- * is over.
- */
-async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<string, number>> {
-  const step = getLabStep('lab.office.entry-open');
+type ContractLab = { gateway: string[]; cdp: CDPSession; network: LabNetwork };
+
+/** A page with the app's real live refresh, whose one route read costs one gateway request. */
+async function openContractLab(page: Page): Promise<ContractLab> {
   const gateway: string[] = [];
-  const reads = (lines: readonly string[]) => lines.filter((line) => line.startsWith('GET '));
   await page.route('http://localhost/**', (route) => {
     if (route.request().headers()['rsc'] !== '1')
       return route.fulfill({
@@ -380,7 +377,66 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
     window.calendarContract.status('SUBSCRIBED');
     window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
   });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  return { gateway, cdp, network: await trackLabNetwork(cdp, 'http://localhost') };
+}
 
+/** Records one step with the real recorder; `mark` stands for the gateway's log. */
+async function recordContractStep(
+  page: Page,
+  { gateway, cdp, network }: ContractLab,
+  stepId: string,
+  options: { trigger: () => Promise<void>; mark?: (label: string) => Promise<number> },
+): Promise<{ counts: Record<string, number>; diagnosis: string }> {
+  const step = getLabStep(stepId);
+  const run = plantLabRun();
+  try {
+    await recordLabStep(
+      {
+        page,
+        gotoForMeasurement: page.goto.bind(page),
+        role: step.role,
+        viewport: step.viewport,
+        cpuThrottle: step.cpuThrottle,
+        network,
+        cdp,
+        backend: {
+          mark: options.mark ?? (async (label) => gateway.push(label) - 1),
+          requestsBetween: (from, to) => ({
+            own: gatewayReads(gateway.slice(from + 1, to)),
+            foreign: 0,
+          }),
+          linesBetween: (from, to) => gateway.slice(from, to + 1),
+          stop: () => undefined,
+        },
+        dispose: async () => undefined,
+      },
+      step.id,
+      { usable: page.getByLabel('Serverstand'), trigger: options.trigger },
+    );
+    const { counts } = labObservationSchema.parse(
+      JSON.parse(readFileSync(join(run.directory, 'lab-counts.ndjson'), 'utf8')),
+    );
+    const { requests, routeRenders, echoRenders, backendRequests } = counts;
+    return {
+      counts: { requests, routeRenders, echoRenders, backendRequests },
+      diagnosis: readFileSync(join(run.directory, 'lab-diagnosis.ndjson'), 'utf8'),
+    };
+  } finally {
+    run.remove();
+  }
+}
+
+type RefreshAt = 'start mark' | 'slow start mark' | 'end engine counts' | 'slow end mark';
+
+/**
+ * Records a lab step that does nothing and returns its counts. At the named point of the recorder the
+ * live channel is confirmed a second time, so the page reads its route again. A slow mark returns once
+ * that read is over.
+ */
+async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<string, number>> {
+  const { gateway, cdp, network } = await openContractLab(page);
   let reached = false;
   const reach = async (point: RefreshAt): Promise<void> => {
     if (reached || point !== refreshAt) return;
@@ -395,71 +451,133 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
       return counted;
     });
     if (!point.startsWith('slow')) return;
-    await expect.poll(() => reads(gateway).length).toBe(2);
+    await expect.poll(() => gatewayReads(gateway).length).toBe(2);
     // The browser may report the request after the gateway has answered it.
     await expect.poll(() => network.activity()).toBeGreaterThan(activityBefore);
     await expect.poll(() => network.inFlight()).toEqual([]);
   };
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.enable');
-  const network = await trackLabNetwork(cdp, 'http://localhost');
   let started = false;
   const send = cdp.send.bind(cdp);
   cdp.send = async (method, params) => {
     if (started && method === 'Performance.getMetrics') await reach('end engine counts');
     return send(method, params);
   };
-  const run = plantLabRun();
-  try {
-    await recordLabStep(
-      {
-        page,
-        gotoForMeasurement: page.goto.bind(page),
-        role: step.role,
-        viewport: step.viewport,
-        cpuThrottle: step.cpuThrottle,
-        // Always quiet long enough: no test waits that time out, and a slow mark outlasts it.
-        network: { ...network, quietForMs: () => Number.POSITIVE_INFINITY },
-        cdp,
-        backend: {
-          mark: async (label) => {
-            // The window is as wide as a slow mark can make it: first at the start, last at the end.
-            if (!label.includes('-start-')) {
-              await reach('slow end mark');
-              return gateway.push(label) - 1;
-            }
-            const line = gateway.push(label) - 1;
-            await reach('start mark');
-            await reach('slow start mark');
-            return line;
-          },
-          requestsBetween: (from, to) => ({
-            own: reads(gateway.slice(from + 1, to)),
-            foreign: 0,
-          }),
-          linesBetween: (from, to) => gateway.slice(from, to + 1),
-          stop: () => undefined,
-        },
-        dispose: async () => undefined,
+  const { counts } = await recordContractStep(
+    page,
+    // Always quiet long enough: no test waits that time out, and a slow mark outlasts it.
+    { gateway, cdp, network: { ...network, quietForMs: () => Number.POSITIVE_INFINITY } },
+    'lab.office.entry-open',
+    {
+      trigger: async () => {
+        started = true;
       },
-      step.id,
+      mark: async (label) => {
+        // The window is as wide as a slow mark can make it: first at the start, last at the end.
+        if (!label.includes('-start-')) {
+          await reach('slow end mark');
+          return gateway.push(label) - 1;
+        }
+        const line = gateway.push(label) - 1;
+        await reach('start mark');
+        await reach('slow start mark');
+        return line;
+      },
+    },
+  );
+  expect(reached, `the recorder reached its ${refreshAt}`).toBe(true);
+  return counts;
+}
+
+/**
+ * Records a step that saves, on a page with a live channel. A seeded row's change arrives late, in the
+ * step but committed before it; `ownChange` then sends the step's own. The page reads its route half a
+ * second after that, as it does when a running save held the change.
+ */
+async function recordSavingStep(
+  page: Page,
+  ownChange: (channel: LiveChannel) => void,
+): Promise<{ counts: Record<string, number>; diagnosis: string }> {
+  const lab = await openContractLab(page);
+  const channel = await startLiveChannelServer();
+  try {
+    // The page is served by a route, so Chromium asks before it reaches a server on this machine.
+    await page.context().grantPermissions(['local-network-access'], { origin: 'http://localhost' });
+    await page.evaluate(
+      (url) =>
+        new Promise<void>((joined, refused) => {
+          const socket = new WebSocket(url);
+          socket.addEventListener('error', () => refused(new Error('The live channel did not open.')));
+          socket.addEventListener('open', () => {
+            socket.send(JSON.stringify({ event: 'phx_join', payload: { access_token: 'geheimes-token' } }));
+            joined();
+          });
+          socket.addEventListener('message', ({ data }) => {
+            if (!String(data).includes('"UPDATE"')) return;
+            setTimeout(
+              () => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }),
+              500,
+            );
+          });
+        }),
+      channel.url,
+    );
+    let started = false;
+    const { quietForMs } = lab.network;
+    return await recordContractStep(
+      page,
       {
-        usable: page.getByLabel('Serverstand'),
+        ...lab,
+        // The start's own quiet time proves nothing here.
+        network: { ...lab.network, quietForMs: () => (started ? quietForMs() : Number.POSITIVE_INFINITY) },
+      },
+      'lab.office.visit-move',
+      {
         trigger: async () => {
           started = true;
+          channel.change('INSERT', 'planning_occurrences', 60_000);
+          ownChange(channel);
         },
       },
     );
-    const { counts } = labObservationSchema.parse(
-      JSON.parse(readFileSync(join(run.directory, 'lab-counts.ndjson'), 'utf8')),
-    );
-    expect(reached, `the recorder reached its ${refreshAt}`).toBe(true);
-    const { requests, routeRenders, echoRenders, backendRequests } = counts;
-    return { requests, routeRenders, echoRenders, backendRequests };
   } finally {
-    run.remove();
+    channel.close();
   }
 }
+
+test('a step that saves ends only after the reads of its own live change, however late that arrives', async ({
+  page,
+}) => {
+  const { counts, diagnosis } = await recordSavingStep(page, (channel) => {
+    // Committed as the step began, delivered past the recorder's quiet time.
+    setTimeout(() => channel.change('UPDATE', 'planning_occurrences', 2_400), 2_500);
+  });
+  expect(counts).toEqual({ requests: 1, routeRenders: 0, echoRenders: 1, backendRequests: 1 });
+  expect(JSON.parse(diagnosis)).toMatchObject({
+    channel: [
+      expect.stringMatching(/^\d+ planning_occurrences INSERT, 6\d{4} ms after its commit$/),
+      expect.stringMatching(/^[2-9]\d{3} planning_occurrences UPDATE, [2-9]\d{3} ms after its commit$/),
+    ],
+  });
+  expect(diagnosis).not.toMatch(/geheim|4711/);
+});
+
+test('a step whose own live change never arrives fails and says what the channel said', async ({ page }) => {
+  const failure = await recordSavingStep(page, (channel) => {
+    channel.change('INSERT', 'jobs', 0);
+    channel.confirm();
+  }).then(
+    () => 'recorded',
+    // Playwright marks where two texts differ with colour codes.
+    (error: unknown) => stripVTControlCharacters(String(error)),
+  );
+  expect(failure).toContain(
+    'lab.office.visit-move: the live change of its own save in planning_occurrences arrives within 5000 ms',
+  );
+  expect(failure).toMatch(
+    /the channel said: \d+ planning_occurrences INSERT, 6\d{4} ms after its commit; \d+ jobs INSERT, \d+ ms after its commit; \d+ confirmed/,
+  );
+  expect(failure).not.toMatch(/geheim|4711|ratchet|reference/);
+});
 
 for (const refreshAt of ['start mark', 'slow start mark'] as const) {
   test(`a live refresh at the ${refreshAt} of a lab step stays outside the step`, async ({ page }) => {
