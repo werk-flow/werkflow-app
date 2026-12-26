@@ -1,6 +1,7 @@
 'use server';
 
 import type { ActionResult } from '@/lib/action-result';
+import { EMPLOYMENT_COLUMNS, employmentDatesBetween, employmentOf } from '@/lib/personnel/employment';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
@@ -84,7 +85,7 @@ export async function getAssignmentAvailability(
       createSupabaseAdminClient()
         .from('employee_records')
         .select(
-          'id, user_id, entry_date, exit_date, personnel_access_lifecycles!personnel_access_lifecycles_employee_org_fkey(state, state_effective_at, scheduled_state, scheduled_for)',
+          `id, user_id, ${EMPLOYMENT_COLUMNS}, personnel_access_lifecycles!personnel_access_lifecycles_employee_org_fkey(state, state_effective_at, scheduled_state, scheduled_for)`,
         )
         .eq('organization_id', auth.context.orgId)
         .not('user_id', 'is', null)
@@ -99,7 +100,8 @@ export async function getAssignmentAvailability(
   return {
     success: true,
     notes: data.flatMap((record) => {
-      const note = availabilityNote(record, localDate);
+      const { entryDate, exitDate } = employmentDatesBetween(employmentOf(record), localDate, localDate);
+      const note = availabilityNote({ ...record, entry_date: entryDate, exit_date: exitDate }, localDate);
       return note && record.user_id ? [{ userId: record.user_id, note }] : [];
     }),
   };

@@ -1,5 +1,7 @@
-import { expect, test } from 'bun:test';
+import { setImmediate } from 'node:timers/promises';
+import { expect, jest, spyOn, test } from 'bun:test';
 import { resolve } from 'node:path';
+import { preserveTestProperties } from '@/lib/testing/test-properties';
 import { fetchCustomerPage } from './list-page';
 
 test('customer page GET exercises current authorization and the shared bounded reader', async () => {
@@ -59,5 +61,31 @@ test('customer page transport retains cancellation and rejects malformed or fore
     await expect(fetchCustomerPage(input, controller.signal)).rejects.toThrow('customer_page_scope_changed');
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('a customer page read is sent once more when its connection broke', async () => {
+  const restoreOnline = preserveTestProperties(globalThis.navigator, 'onLine');
+  Object.defineProperty(globalThis.navigator, 'onLine', { value: true, configurable: true });
+  const fetchMock = spyOn(globalThis, 'fetch')
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce(Response.json({ clients: [], total: 61 }));
+  jest.useFakeTimers();
+  try {
+    // Settled, so a read that fails before the timers run is reported by the assertion below.
+    const read = Promise.allSettled([
+      fetchCustomerPage(
+        { organizationId: '10000000-0000-4000-8000-000000000001', page: 1, search: '', view: 'aktiv' },
+        new AbortController().signal,
+      ),
+    ]);
+    await setImmediate();
+    jest.runAllTimers();
+    expect(await read).toEqual([{ status: 'fulfilled', value: { clients: [], total: 61 } }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  } finally {
+    jest.useRealTimers();
+    fetchMock.mockRestore();
+    restoreOnline();
   }
 });

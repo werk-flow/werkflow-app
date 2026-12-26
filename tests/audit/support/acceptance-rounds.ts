@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../lib/testing/selection/dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from '../../../lib/testing/selection/mobile-route-inventory';
 import {
@@ -5,6 +6,7 @@ import {
   type StandaloneRoute,
 } from '../../../lib/testing/selection/standalone-route-inventory';
 import { SURFACE_GROUPS, surfaceTargets } from '../../../lib/testing/selection/surface-groups';
+import type { TestWorld } from '../../golden/support/world';
 import { stateCaptureId, type CaptureState } from './acceptance-state-plan';
 
 /**
@@ -60,6 +62,10 @@ export type StandaloneCaptureSpec = {
    * of the same area whose server render is held. The id ends in `-loading`.
    */
   loadingFrom?: string;
+  /** Brings the opened screen into the captured state, anew at each width, such as a later step of a form. */
+  visit?: (page: Page, world: TestWorld) => Promise<void>;
+  /** What `visit` leaves on screen when it is not the settled screen; the id ends in it. */
+  state?: CaptureState;
 };
 
 export type AcceptanceSet<Capture extends CaptureSpec = CaptureSpec> = {

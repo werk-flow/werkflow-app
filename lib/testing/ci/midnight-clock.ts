@@ -16,8 +16,7 @@ export function isMidnightProof(environment: Environment): boolean {
 
 /**
  * The clock a browser shard that starts at `now` moves its runner to, or undefined to keep the real
- * one. Only a GitHub-hosted runner, one disposable machine per job, moves its clock; any other
- * runner starts the shard after the window instead (startDeferral in run-commit.ts).
+ * one. Only a GitHub-hosted runner, one disposable machine per job, moves its clock.
  */
 export function shardClock(environment: Environment, now: Date): Date | undefined {
   const start = isMidnightProof(environment) ? nextMidnightWindowOpens(now) : now;
