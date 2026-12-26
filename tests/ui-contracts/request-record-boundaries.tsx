@@ -16,6 +16,7 @@ import type { ServiceCaseCreateInput, ServiceCaseMutationResult } from '@/lib/se
 import { contractRequest } from './feedback-boundaries';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { readEntityOptionContract } from './option-service-boundaries';
 
 type RequestReadAnswer =
   | 'caller'
@@ -98,8 +99,9 @@ function readRequest(): RequestDetailRead {
 }
 
 /** What the request's dialogs read: the next job number, and no other choices. */
-export function readRequestFormContract(kind: string): unknown {
+export function readRequestFormContract(kind: string, input: unknown): unknown {
   if (kind === 'next-job-number') return { success: true, jobNumber: 'A-2026-0101' };
+  if (kind === 'next-project-number') return { success: true, projectNumber: 'P-2026-0101' };
   if (kind === 'client-relations') return { success: true, sites: [], contacts: [] };
   if (kind === 'service-client-option')
     return {
@@ -111,7 +113,7 @@ export function readRequestFormContract(kind: string): unknown {
         contacts: [],
       },
     };
-  if (kind === 'entity-options') return { success: true, options: [], selected: [], hasMore: false };
+  if (kind === 'entity-options') return readEntityOptionContract(input);
   if (kind === 'published-work-templates') return { success: true, templates: [] };
   throw new Error(`Unexpected read in the request fixture: ${kind}`);
 }

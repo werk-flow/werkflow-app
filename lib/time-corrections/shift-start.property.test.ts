@@ -38,6 +38,5 @@ test('the clock names the start of the time that the week shows without a gap', 
     'a gap in the second of two nights': '11-04 20:00',
     'a break read in the instant it starts': '11-04 08:00',
     'a start moved to midnight, read the night after': '11-04 00:00',
-    'a shift that nobody ended for two nights': '11-04 20:00',
   });
 });

@@ -120,9 +120,9 @@ function parseFile<Result>(path: string, schema: z.ZodType<Result>): Result | { 
 export const readResult = (path: string): CiResult | { unreadable: string } =>
   parseFile(path, ciResultSchema);
 
-/** A job CI no longer has. Artifacts from before 2026-12-26, kept for 30 days, hold its results and name it in their plans. */
-const RETIRED_JOB = 'midnight';
-const keptJobSchema = z.enum([...CI_JOBS, RETIRED_JOB]);
+// Only measurements accept retired jobs in the artifacts GitHub still keeps.
+const RETIRED_JOBS = ['midnight', 'ios'] as const;
+const keptJobSchema = z.enum([...CI_JOBS, ...RETIRED_JOBS]);
 const keptResultSchema = ciResultSchema.extend({
   job: keptJobSchema,
   plan: runPlanSchema
@@ -130,13 +130,14 @@ const keptResultSchema = ciResultSchema.extend({
     .optional(),
 });
 
-/** A kept result without the retired job, or none for that job's own: it ran no group. */
-function withoutRetiredJob({ job, plan, ...result }: z.infer<typeof keptResultSchema>): CiResult[] {
-  if (job === RETIRED_JOB) return [];
+// Drop retired jobs from plans and omit their own results, including any groups they recorded.
+function withoutRetiredJobs({ job, plan, ...result }: z.infer<typeof keptResultSchema>): CiResult[] {
+  const current = (name: string): name is CiJob => CI_JOBS.some((active) => active === name);
+  if (!current(job)) return [];
   if (!plan) return [{ ...result, job }];
   const skips = { ...plan.skips };
-  delete skips[RETIRED_JOB];
-  const jobs = plan.jobs.filter((planned) => planned !== RETIRED_JOB);
+  for (const retired of RETIRED_JOBS) delete skips[retired];
+  const jobs = plan.jobs.filter(current);
   return [{ ...result, job, plan: { ...plan, jobs, skips } }];
 }
 
@@ -150,7 +151,7 @@ export function readResults(folder: string): CiResult[] {
     .flatMap((file) => {
       const result = parseFile(join(folder, file), keptResultSchema);
       if ('unreadable' in result) throw new Error(result.unreadable);
-      return withoutRetiredJob(result);
+      return withoutRetiredJobs(result);
     })
     .toSorted((left, right) => left.startedAt.localeCompare(right.startedAt));
 }
