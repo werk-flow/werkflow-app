@@ -25,7 +25,7 @@ type ChecklistRowProps = ComponentProps<'li'> & {
 
 const LINE_CLASS = 'flex min-h-13 min-w-0 items-start gap-3.5 py-3.5 sm:min-h-0 sm:py-3';
 const LABEL_CLASS = 'block pr-8 text-sm wrap-anywhere whitespace-pre-wrap';
-const DETAILS_CLASS = 'mt-1 grid gap-0.5 text-xs text-muted-foreground';
+const DETAILS_CLASS = 'mt-1 grid gap-0.5 text-xs wrap-anywhere text-muted-foreground';
 
 /** One step of a list to work through. The whole row ticks it, unless its label is a field. */
 export function ChecklistRow({ tick, editor, children, ...props }: ChecklistRowProps) {

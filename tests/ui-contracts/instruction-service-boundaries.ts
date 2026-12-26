@@ -9,7 +9,8 @@ const firstStep: JobInstructionItemWithDetails = {
   itemKind: 'checklist',
   requirementState: 'required',
   groupLabel: null,
-  notes: null,
+  // An address without a break: the phone shows all of it.
+  notes: `https://example.com/${'anleitung'.repeat(12)}`,
   templateApplicationId: null,
   sourceTemplateItemId: null,
   content: 'Absperrventil prüfen',

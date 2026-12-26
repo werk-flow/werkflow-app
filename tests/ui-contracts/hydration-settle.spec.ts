@@ -80,6 +80,8 @@ test('a tick shows at once, keeps the keyboard, takes no second press and comes 
   // The words tick too, on a target a glove hits.
   const target = await row.locator('label').boundingBox();
   expect(target?.height, 'height of the tick target on the phone').toBeGreaterThanOrEqual(44);
+  const cutOff = await row.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(cutOff, 'width of the long note beyond its row').toBe(0);
 
   await step.focus();
   await page.keyboard.press('Space');
