@@ -2,8 +2,11 @@
 // running-time-correction-world.ts: a Zeitkorrektur, „Zeit nachtragen“, their approval and the calendar's
 // deletion, through the real actions. Prints the answers and the minutes of every case as JSON.
 import assert from 'node:assert/strict';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
 import { computeZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
+import { memberStatusOf } from '@/lib/time-tracking/member-day';
+import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { ManualEntryInput, TimeEntryType } from '@/lib/time-tracking/types';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { ORGANIZATION_A } from './action-boundary-world';
@@ -205,6 +208,16 @@ const LIVE_DAY = async (): Promise<void> => {
 /** What the former clock wrote when work resumed on another job. */
 const formerPair = (): void => older(...FORGOTTEN, ['clock_in', '08:30', 1], ['clock_out', '10:00']);
 
+async function breakBesideManualWork(): Promise<void> {
+  const saved = await byHandFor(workerId, 'admin', '07:00', [
+    ['clock_in', '12:30'],
+    ['clock_out', '16:00'],
+  ]);
+  assert.ok(saved.success);
+  await clock('08:00', 'start', 'work');
+  await clock('12:00', 'switch', 'break');
+}
+
 type Case = () => Promise<unknown>;
 const cases: Record<string, Case> = {
   'added inside running work after a break': async () => {
@@ -321,17 +334,28 @@ const cases: Record<string, Case> = {
     return [...running, ...(await byHandAndStored('27:00', ...pair))];
   },
   'an admin enters afternoon work before a break that stays open': async () => {
-    const saved = await byHandFor(workerId, 'admin', '07:00', [
-      ['clock_in', '12:30'],
-      ['clock_out', '16:00'],
-    ]);
-    assert.ok(saved.success);
-    await clock('08:00', 'start', 'work');
-    await clock('12:00', 'switch', 'break');
+    await breakBesideManualWork();
     goTo('16:10');
     const { state, shows } = await readClock();
     const { breakdown } = computeZeiterfassungLiveTotals(state, shows.presence, undefined, Date.parse(now()));
-    return { liveBreakMinutes: breakdown.breakMinutes };
+    return {
+      presence: state.todayMinutes,
+      break: state.trackedBreakMinutes,
+      liveBreakMinutes: breakdown.breakMinutes,
+    };
+  },
+  'a break ends at its own clock-out despite the manual shift starting inside it': async () => {
+    await breakBesideManualWork();
+    await clock('15:00', 'end');
+    const member = memberStatusOf(
+      await weekEntries(),
+      getDefaultTimeTrackingSettings(ORGANIZATION_A),
+      formatBerlinLocalDate(now()),
+    );
+    return {
+      memberBreak: member.trackedBreakMinutes,
+      clockBreak: (await readClock()).state.trackedBreakMinutes,
+    };
   },
   'the office adds a shift after work that followed an unpaired break': async () => {
     older(['clock_in', '08:00'], ['break_start', '12:00'], ['clock_in', '12:30'], ['clock_out', '16:00']);

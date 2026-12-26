@@ -80,11 +80,15 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
         0,
       ),
       'an admin enters afternoon work before a break that stays open': counted(
-        { liveBreakMinutes: 250 },
+        { presence: 450, break: 0, liveBreakMinutes: 250 },
         450,
         0,
         ['open_session'],
       ),
+      'a break ends at its own clock-out despite the manual shift starting inside it': {
+        ...counted({ memberBreak: 180, clockBreak: 180 }, 240, 180, ['overlap']),
+        zeitkonto: { work: 450, break: 180 },
+      },
       'the office adds a shift after work that followed an unpaired break': missesEnd('accepted', 510, 0),
       'by hand beside clocked work': counted('approved', 570, 30),
       'by hand, where the office gave the work to a colleague: the person, then the colleague': counted(

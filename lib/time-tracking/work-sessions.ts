@@ -195,18 +195,35 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
   let currentBreakStart: TimeEntry | null = null;
   let onBreak = false;
 
+  const pushBreak = (breakStart: TimeEntry, breakEnd: TimeEntry | null, isOpen = false) => {
+    sessions.push({
+      breakStart,
+      breakEnd,
+      durationMinutes: breakEnd
+        ? (Date.parse(breakEnd.timestamp) - Date.parse(breakStart.timestamp)) / 60_000
+        : null,
+      isOpen,
+      pendingState: determinePendingState(breakStart, breakEnd),
+    });
+  };
+
   for (const [index, entry] of activeEntries.entries()) {
     if (
       currentBreakStart &&
       (!closesOnStartDay(currentBreakStart, entry) || (entry.entryType === 'clock_in' && !onBreak))
     ) {
-      sessions.push({
-        breakStart: currentBreakStart,
-        breakEnd: null,
-        durationMinutes: null,
-        isOpen: false,
-        pendingState: determinePendingState(currentBreakStart, null),
-      });
+      // A manual shift can start inside a live break. Only the break's own segment can still end it.
+      const start = currentBreakStart;
+      const end =
+        start.canonicalSegmentId &&
+        activeEntries.find(
+          (candidate, position) =>
+            position > index &&
+            candidate.entryType === 'break_end' &&
+            candidate.canonicalSegmentId === start.canonicalSegmentId &&
+            closesOnStartDay(start, candidate),
+        );
+      pushBreak(start, end || null);
       currentBreakStart = null;
     }
 
@@ -218,42 +235,17 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
     }
 
     if (currentBreakStart && (ranOn || entry.entryType === 'break_end' || entry.entryType === 'clock_out')) {
-      const breakStartTime = new Date(currentBreakStart.timestamp).getTime();
-      const breakEndTime = new Date(entry.timestamp).getTime();
-
-      sessions.push({
-        breakStart: currentBreakStart,
-        breakEnd: entry,
-        durationMinutes: (breakEndTime - breakStartTime) / 60000,
-        isOpen: false,
-        pendingState: determinePendingState(currentBreakStart, entry),
-      });
+      pushBreak(currentBreakStart, entry);
       currentBreakStart = null;
     }
 
     if (entry.entryType === 'break_start') {
-      if (currentBreakStart) {
-        sessions.push({
-          breakStart: currentBreakStart,
-          breakEnd: null,
-          durationMinutes: null,
-          isOpen: true,
-          pendingState: determinePendingState(currentBreakStart, null),
-        });
-      }
+      if (currentBreakStart) pushBreak(currentBreakStart, null, true);
       currentBreakStart = entry;
     }
   }
 
-  if (currentBreakStart) {
-    sessions.push({
-      breakStart: currentBreakStart,
-      breakEnd: null,
-      durationMinutes: null,
-      isOpen: true,
-      pendingState: determinePendingState(currentBreakStart, null),
-    });
-  }
+  if (currentBreakStart) pushBreak(currentBreakStart, null, true);
 
   return sessions;
 }
