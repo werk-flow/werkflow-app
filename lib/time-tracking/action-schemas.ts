@@ -33,10 +33,10 @@ export const reviewEntriesInputSchema = z.object({
   decision: z.enum(['approved', 'rejected']),
 });
 
+/** A time is no field here: only the block save moves one, and it checks the time that counts. */
 export const updateEntryInputSchema = z.object({
   entryId: uuidSchema,
-  fields: z.object({
-    timestamp: timestampSchema.optional(),
+  fields: z.strictObject({
     entryType: entryTypeSchema.optional(),
     jobId: uuidSchema.nullable().optional(),
   }),

@@ -1,5 +1,4 @@
 import type { z } from '@/lib/zod';
-import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { saveEntryBlockInputSchema } from './action-schemas';
 import { entryBusinessDate } from './closed-period-dates';
 import { countsAsTime, sortTimeEntries } from '@werkflow/domain/time-entries';
@@ -11,6 +10,9 @@ import type { TimeValidationFailure } from './validation-messages';
 // block as the save leaves it, never for a step between.
 
 export type BlockEdit = z.infer<typeof saveEntryBlockInputSchema>;
+
+/** What a direct edit changes in the recorded entries. */
+type RecordedChange = Pick<BlockEdit, 'changes' | 'removedIds'>;
 
 /** The two entries each new break will be, as the day rules read them. */
 export function newBreakEntries(edit: BlockEdit, blockEntry: TimeEntry): TimeEntry[][] {
@@ -35,7 +37,7 @@ export function newBreakEntries(edit: BlockEdit, blockEntry: TimeEntry): TimeEnt
 }
 
 /** The recorded entries as the save leaves them, without its new breaks. */
-export function keptEntries(recorded: readonly TimeEntry[], edit: BlockEdit): TimeEntry[] {
+export function keptEntries(recorded: readonly TimeEntry[], edit: RecordedChange): TimeEntry[] {
   const changes = new Map(edit.changes.map((change) => [change.id, change]));
   const removed = new Set(edit.removedIds);
   return recorded
@@ -70,14 +72,17 @@ function removesWholeBreaks(recorded: readonly TimeEntry[], removedIds: readonly
   });
 }
 
-/** The day rule the saved block breaks, or null when every touched day keeps them. */
+/**
+ * The day rule a direct edit breaks, or null when every touched day keeps them. The entries are the
+ * time that counts, with the approved corrections applied (`enteredTimeThatCounts`).
+ */
 export function brokenDayRule(
-  edit: BlockEdit,
+  edit: RecordedChange,
   days: ReadonlySet<string>,
-  entries: { recorded: TimeEntry[]; kept: TimeEntry[]; newBreaks: TimeEntry[][] },
-  allowFutureTimestamps: boolean,
+  entries: { recorded: TimeEntry[]; kept: TimeEntry[]; newBreaks?: TimeEntry[][] },
+  allowFutureTimestamps = false,
 ): TimeValidationFailure | null {
-  const { recorded, kept, newBreaks } = entries;
+  const { recorded, kept, newBreaks = [] } = entries;
   const saved = [...kept, ...newBreaks.flat()];
   for (const { id, timestamp } of edit.changes) {
     const rule = timestamp ? validateTimestampUpdate(saved, id, new Date(timestamp)) : null;
@@ -95,7 +100,7 @@ export function brokenDayRule(
     !edit.changes.some(({ timestamp, entryType }) => timestamp ?? entryType) &&
     removesWholeBreaks(recorded, edit.removedIds);
   for (const day of days) {
-    const onDay = (entry: TimeEntry) => formatBerlinLocalDate(entry.timestamp) === day;
+    const onDay = (entry: TimeEntry) => entryBusinessDate(entry) === day;
     const rule = validateDayEntrySequence(saved.filter(onDay), recorded.filter(onDay));
     if (!rule.valid && (!keepsOrder || validateDayEntrySequence(recorded.filter(onDay)).valid))
       return rule.failure;
