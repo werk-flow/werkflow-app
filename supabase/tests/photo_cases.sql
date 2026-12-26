@@ -518,8 +518,8 @@ begin
     raise exception 'the late result of the replaced photo reached the new one';
   end if;
   if pg_temp.start_check('12770000-0000-4000-8000-00000000000b') is distinct from 'reserved'
-    or pg_temp.save_check('12770000-0000-4000-8000-00000000000b', 'nicht_zu_sehen')
-    or pg_temp.checked('12770000-0000-4000-8000-00000000000b') is distinct from 'nicht_zu_sehen' then
+    or pg_temp.save_check('12770000-0000-4000-8000-00000000000b', 'spiegelt')
+    or pg_temp.checked('12770000-0000-4000-8000-00000000000b') is distinct from 'spiegelt' then
     raise exception 'the second photo is not read, or a better one is asked for twice';
   end if;
   perform public.remove_photo_case_file('12760000-0000-4000-8000-000000000010', pg_temp.hash('kunde'),

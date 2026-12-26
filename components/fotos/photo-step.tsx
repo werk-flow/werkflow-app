@@ -12,7 +12,7 @@ import type { CustomerBusiness } from '@/lib/photo-cases/customer-client';
 import type { PhotoTopic } from '@/lib/photo-cases/customer-form';
 import { askForBetterPhoto } from '@/lib/photo-cases/customer-messages';
 import { PHOTO_MOTIFS, type PhotoMotif } from '@/lib/photo-cases/customer-motifs';
-import { flawOf } from '@/lib/photo-cases/photo-check';
+import { flawOf, type PhotoVerdict } from '@/lib/photo-cases/photo-check';
 import type { CustomerPhoto, PhotoWishes } from '@/lib/photo-cases/photo-wishes';
 import { shrinkPhoto } from '@/lib/photo-cases/shrink-photo';
 import { cn } from '@/lib/utils';
@@ -35,16 +35,9 @@ function TakenPhoto({ picture, title }: { picture: Blob; title: string }) {
   return <img ref={show} alt={`Ihr Foto: ${title}`} className="size-full object-contain" />;
 }
 
-/** What a stored photo is at: its check runs, asks once for a better one, or says nothing against it. */
-function StoredPhotoState({ check, motif }: Pick<CustomerPhoto, 'check'> & { motif: PhotoMotif }) {
-  if (check === 'running')
-    return (
-      <>
-        <Spinner />
-        Dieses Foto ist da und wird noch geprüft.
-      </>
-    );
-  const flaw = flawOf(check);
+/** What the check of a stored photo said: it asks once for a better one, or says nothing against it. */
+function StoredPhotoState({ verdict, motif }: { verdict: PhotoVerdict | undefined; motif: PhotoMotif }) {
+  const flaw = flawOf(verdict);
   if (flaw)
     return (
       <>
@@ -55,7 +48,7 @@ function StoredPhotoState({ check, motif }: Pick<CustomerPhoto, 'check'> & { mot
   return (
     <>
       <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 self-start text-success" />
-      {check === 'lesbar' ? 'Dieses Foto ist da und gut zu erkennen.' : 'Dieses Foto ist da.'}
+      {verdict === 'lesbar' ? 'Dieses Foto ist da und gut zu erkennen.' : 'Dieses Foto ist da.'}
     </>
   );
 }
@@ -73,6 +66,7 @@ function PhotoState({
   phone: CustomerBusiness['phone'];
 }) {
   const failed = Boolean(photo?.error) && photo?.state !== 'uploading';
+  const isWorking = photo?.state === 'uploading' || photo?.check === 'running';
   return (
     <div className="grid *:col-start-1 *:row-start-1">
       <ErrorText
@@ -93,13 +87,18 @@ function PhotoState({
       </ErrorText>
       {!failed && (
         <p role="status" className="flex min-h-5 items-center gap-2 self-start text-sm">
-          {photo?.state === 'uploading' && (
+          {/* One spinner for both: a new one would stay hidden for its first second again. */}
+          {isWorking && (
             <>
               <Spinner />
-              Wird übertragen. Sie können weitergehen.
+              {photo?.state === 'uploading'
+                ? 'Wird übertragen. Sie können weitergehen.'
+                : 'Dieses Foto ist da und wird noch geprüft.'}
             </>
           )}
-          {photo?.state === 'stored' && <StoredPhotoState check={photo.check} motif={motif} />}
+          {photo?.state === 'stored' && photo.check !== 'running' && (
+            <StoredPhotoState verdict={photo.check} motif={motif} />
+          )}
           {!photo &&
             (undeleted
               ? 'Das Foto ist noch nicht entfernt, das holt die Seite beim Absenden nach.'

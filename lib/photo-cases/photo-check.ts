@@ -1,7 +1,7 @@
 // What the check of a customer's photo can answer, as the database keeps it. No answer means that the check is missing.
 
 /** Why the wanted thing cannot be read. */
-const PHOTO_FLAWS = ['unscharf', 'zu_dunkel', 'abgeschnitten', 'nicht_zu_sehen'] as const;
+const PHOTO_FLAWS = ['unscharf', 'zu_dunkel', 'spiegelt', 'abgeschnitten', 'nicht_zu_sehen'] as const;
 export type PhotoFlaw = (typeof PHOTO_FLAWS)[number];
 
 export const PHOTO_READABILITIES = ['lesbar', ...PHOTO_FLAWS] as const;

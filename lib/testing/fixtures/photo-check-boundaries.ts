@@ -210,6 +210,7 @@ for (const motif of Object.values(PHOTO_MOTIFS).flat()) {
 for (const [recorded, flaw] of [
   ['foto-unscharf', 'unscharf'],
   ['foto-dunkel', 'zu_dunkel'],
+  ['foto-spiegelt', 'spiegelt'],
   ['foto-abgeschnitten', 'abgeschnitten'],
   ['foto-unsichtbar', 'nicht_zu_sehen'],
 ] as const)

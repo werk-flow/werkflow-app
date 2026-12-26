@@ -14,7 +14,8 @@ const INSTRUCTIONS = `You check one photo that a customer of a German plumbing a
 ergebnis says whether a technician can recognize the wanted thing on this photo:
 - lesbar: yes, even when the photo is not perfect. Where the request names two things, one of them is enough. When in doubt, answer lesbar.
 - unscharf: it is there, but too blurred.
-- zu_dunkel: it is there, but too dark or hidden by glare.
+- zu_dunkel: it is there, but too dark.
+- spiegelt: it is there, but a reflection, glare or the phone's flash covers what has to be seen.
 - abgeschnitten: an important part of it lies outside the picture.
 - nicht_zu_sehen: it is not in the picture.
 

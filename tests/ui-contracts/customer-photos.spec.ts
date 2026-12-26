@@ -1273,6 +1273,7 @@ for (const width of [320, 375, 1280])
       ['lesbar', 'Dieses Foto ist da und gut zu erkennen.'],
       ['unscharf', BLURRED],
       ['zu_dunkel', 'Das Foto ist da, aber zu dunkel. Geht es noch einmal, mit mehr Licht?'],
+      ['spiegelt', 'Das Foto ist da, aber es spiegelt. Geht es noch einmal, etwas von der Seite?'],
       [
         'abgeschnitten',
         'Das Foto ist da, aber etwas ist abgeschnitten. Geht es noch einmal, mit mehr Abstand?',
@@ -1308,6 +1309,18 @@ for (const width of [320, 375, 1280])
       await page.evaluate(() => window.sessionStorage.clear());
     }
   });
+
+test('one spinner runs from the upload through the check', async ({ page }) => {
+  await openPlate(page);
+  await choosePhoto(page, 200);
+  await expect(visibleText(page, 'Wird übertragen.')).toBeVisible();
+  const spinner = page.getByRole('status').locator('[data-slot="spinner"]');
+  // A second spinner would leave its place empty for its first second.
+  await spinner.evaluate((icon) => icon.setAttribute('data-first', ''));
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, RUNNING_CHECK)).toBeVisible();
+  await expect(spinner).toHaveAttribute('data-first', '');
+});
 
 test('a press that began before the answer still goes on and opens no camera', async ({ page }) => {
   await openPlate(page);

@@ -104,6 +104,8 @@ export function askForBetterPhoto({ slot, wanted }: PhotoMotif, flaw: PhotoFlaw)
       return `Das Foto ist da, aber unscharf. ${AGAIN}, mit ruhiger Hand?`;
     case 'zu_dunkel':
       return `Das Foto ist da, aber zu dunkel. ${AGAIN}, mit mehr Licht?`;
+    case 'spiegelt':
+      return `Das Foto ist da, aber es spiegelt. ${AGAIN}, etwas von der Seite?`;
     case 'abgeschnitten':
       return `Das Foto ist da, aber etwas ist abgeschnitten. ${AGAIN}, mit mehr Abstand?`;
     case 'nicht_zu_sehen':
@@ -117,6 +119,11 @@ export function askForBetterPhoto({ slot, wanted }: PhotoMotif, flaw: PhotoFlaw)
 export function describePhotoFlaw({ title, wanted }: PhotoMotif, flaw: PhotoFlaw): string {
   if (flaw === 'nicht_zu_sehen')
     return `${wanted.charAt(0).toUpperCase()}${wanted.slice(1)} ist auf dem Foto nicht zu sehen.`;
-  const words = { unscharf: 'unscharf', zu_dunkel: 'zu dunkel', abgeschnitten: 'abgeschnitten' }[flaw];
-  return `Das Foto „${title}“ ist ${words}.`;
+  const words = {
+    unscharf: 'ist unscharf',
+    zu_dunkel: 'ist zu dunkel',
+    spiegelt: 'spiegelt',
+    abgeschnitten: 'ist abgeschnitten',
+  }[flaw];
+  return `Das Foto „${title}“ ${words}.`;
 }

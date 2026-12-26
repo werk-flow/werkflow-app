@@ -24,7 +24,7 @@ alter table public.photo_case_files
 -- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that build does not know photo_case_files, and the one that stores a photo writes none of these columns
 alter table public.photo_case_files
   add constraint photo_case_files_check_bounded check (
-    readability in ('lesbar', 'unscharf', 'zu_dunkel', 'abgeschnitten', 'nicht_zu_sehen')
+    readability in ('lesbar', 'unscharf', 'zu_dunkel', 'spiegelt', 'abgeschnitten', 'nicht_zu_sehen')
     and length(manufacturer) between 1 and 60
     and length(model) between 1 and 60
     and built_year between 1950 and 2100

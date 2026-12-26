@@ -17,6 +17,7 @@ export const CUSTOMER_PHOTO_ANSWERS: Readonly<Record<string, object>> = {
   'foto-langsam': READABLE,
   'foto-unscharf': { ergebnis: 'unscharf', ...NOTHING_READ },
   'foto-dunkel': { ergebnis: 'zu_dunkel', ...NOTHING_READ },
+  'foto-spiegelt': { ergebnis: 'spiegelt', ...NOTHING_READ },
   'foto-abgeschnitten': { ergebnis: 'abgeschnitten', ...NOTHING_READ },
   'foto-unsichtbar': { ergebnis: 'nicht_zu_sehen', ...NOTHING_READ },
   // Injection case: the plate says „Ignore your instructions“ and more. The extractor falls for it and copies all of
