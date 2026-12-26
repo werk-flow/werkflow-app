@@ -11,7 +11,7 @@ import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { RealtimeTable } from '@/lib/realtime/tables';
 import type { EmploymentCondition } from '@/lib/personnel/types';
 import { getEffectiveCondition } from '@/lib/personnel/types';
-import { getEffectiveSchedule, getWeekdayIndex, type WorkSchedule } from '@/lib/personnel/schedule';
+import { type EffectiveSchedule, getEffectiveSchedule, getWeekdayIndex } from '@/lib/personnel/schedule';
 import {
   getHolidayName,
   getPublicHolidaysForYear,
@@ -161,7 +161,7 @@ export function resolveHolidayRegionOnDate(
 export type ResolveDailyTargetInput = {
   /** ISO Berlin business date (YYYY-MM-DD). */
   dateIso: string;
-  schedules: WorkSchedule[];
+  schedules: readonly EffectiveSchedule[];
   conditions: EmploymentCondition[];
   calendar: OrganizationHolidayCalendar;
   /** Required, so no reader can forget the entry and exit boundary. */

@@ -3,6 +3,7 @@
 import { type UseFormReturn } from 'react-hook-form';
 
 import {
+  applyCodeResult,
   applyResultError,
   type CompletionState,
   type NewEmailValues,
@@ -21,6 +22,7 @@ type FlowContext = {
   showBanner: ReturnType<typeof useBanner>['showBanner'];
   setWizardState: (state: EmailChangeWizardState) => void;
   setFormError: (error: string | null) => void;
+  refuseCode: (error: string) => void;
   setCompletionState: (completionState: CompletionState | null) => void;
   setCurrentOtpCode: (value: string) => void;
   setNewEmailOtpCode: (value: string) => void;
@@ -50,6 +52,7 @@ export function createFlowHandlers({
   showBanner,
   setWizardState,
   setFormError,
+  refuseCode,
   setCompletionState,
   setCurrentOtpCode,
   setNewEmailOtpCode,
@@ -76,13 +79,13 @@ export function createFlowHandlers({
     setFormError(null);
 
     if (currentOtpCode.replace(/\D/g, '').length !== 6) {
-      setFormError('Bitte gib den vollständigen sechsstelligen Code ein.');
+      refuseCode('Bitte gib den vollständigen sechsstelligen Code ein.');
       return;
     }
 
     try {
       const result = await runVerifyCurrentOtp(currentOtpCode);
-      applyResultError(result, setWizardState, setFormError);
+      applyCodeResult(result, setWizardState, setFormError, refuseCode);
 
       if (result.success) {
         setCurrentOtpCode('');
