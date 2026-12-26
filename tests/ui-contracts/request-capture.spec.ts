@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { expectDockedActions } from './dialog-actions';
-import { answerHeldWrite, openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { openRequest, refreshRequest } from './request-record-page';
 
 // Every press of one opening of „Neue Anfrage erfassen“ sends the same attempt
@@ -142,6 +142,28 @@ test('the matches of a former caller never stand under the new one, and the fail
   });
   await page.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(assign).toBeVisible();
+});
+
+test('a new customer despite matches is armed for one caller, not for the next', async ({ page }) => {
+  await openRequest(page, { read: 'known-caller' });
+  const create = page.getByRole('button', { name: 'Als neuen Kunden anlegen' });
+  const createAnyway = page.getByRole('button', { name: 'Trotzdem neu anlegen' });
+  await create.click();
+  await refreshRequest(page, 'known-caller');
+  await expect(createAnyway).toBeVisible();
+
+  // A colleague corrects the caller between the two presses. The next press asks for matches again.
+  await refreshRequest(page, 'changed-caller');
+  await expect(page.getByRole('main')).toContainText('Bernd Beispiel');
+  await expect(create).toBeVisible();
+  await expect(page.getByRole('main').getByText('Es gibt schon passende Kunden.')).toHaveCount(0);
+  await create.click();
+  await expectHeldWrite(page, 'promoteCallerToClient');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    createDespiteMatches: false,
+  });
+  await answerHeldWrite(page, 'caller_matches_customer');
+  await expect(createAnyway).toBeVisible();
 });
 
 test('a region that fails to refresh keeps its last answer and says so', async ({ page }) => {
