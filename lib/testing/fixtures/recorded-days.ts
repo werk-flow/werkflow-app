@@ -195,7 +195,7 @@ function mergedSnapshot(
 
 /** Where a break beside a source ends its last activity, as the submission reads it (`readEndAtBreak`). */
 function endAtBreak(time: RecordedTime, sourceId: string | undefined): string | null {
-  const all = storedEntries(clockedOut(time));
+  const all = storedEntries(clockedOut(time)).filter(({ status }) => status === 'approved');
   const last = all.findLast((entry) => correctionSource(entry)?.id === sourceId);
   const entries = all.filter(({ userId }) => userId === last?.userId);
   return (last && breakThatEnds(entries, last)?.timestamp) ?? null;
