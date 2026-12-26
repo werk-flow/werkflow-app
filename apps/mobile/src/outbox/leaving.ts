@@ -145,6 +145,8 @@ export function createLeaving({
       failed = clock.running() !== null && !(await clock.act(null)) && !saved;
       // With signal the end is then with the server, and the next question need not name it.
       if (!failed) await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
+      // The server refused it. The read behind that knows whether another device has ended the clock.
+      if (!failed && clock.running() === 'cannot_end') await waitFor(clock.settled(), binding);
       return true;
     }
     function leave(): true {

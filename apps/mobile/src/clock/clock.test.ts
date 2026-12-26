@@ -249,6 +249,22 @@ describe('with signal', () => {
     expect([busy, phone.clock.state().failed]).toEqual([false, true]);
   });
 
+  test('a wait for a read that is open goes on in the background, where no new one starts', async () => {
+    const phone = await signedIn();
+    const answer = Promise.withResolvers<Response>();
+    phone.server.clock = () => answer.promise;
+    void phone.clock.refresh();
+    let done = false;
+    const waited = phone.clock.settled().then(() => (done = true));
+    phone.session.setForeground(false);
+    void phone.clock.refresh();
+    await quiet();
+    expect(done).toBe(false);
+    answer.resolve(clockOf(ANNA, null, 5));
+    await waited;
+    expect(phone.clock.state().shown.state?.sessionVersion).toBe(5);
+  });
+
   test('time on its way to the server says so in its panel, and waits for a network only without one', async () => {
     const phone = await signedIn();
     const pill = () => {

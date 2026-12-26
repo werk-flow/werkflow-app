@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
+import { deletionScope } from '@werkflow/domain/time-outbox';
 import { ANNA, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createSessionStore } from '../session/session-store';
 import { DAMAGES, failureOf } from '../store/fixtures';
@@ -630,6 +631,54 @@ describe('the running clock at the sign-out', () => {
       expect(unsentTime).toEqual([{ counts: here(1), stopped: true, tried: false }]);
       expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
       expect(status()).toBe('signedOut');
+    },
+  );
+
+  test('an end refused because another device was first waits for the read, and the clock is not asked about again', async () => {
+    const { leaves, server, running, unsentTime, status } = await clockedIn('end');
+    server.reply = () => ({ outcome: 'conflict', code: 'version_conflict' });
+    server.clock = async (...asked) => (await quiet(), clockOf(...asked, 4, CLOCKED_OUT));
+    expect(await leaves()).toBe(true);
+    expect(running).toEqual([first]);
+    expect(unsentTime).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+    expect(status()).toBe('signedOut');
+  });
+
+  describe.each(['cut', '503'])(
+    'while the read behind a sent tap fails (%s), the clock the server confirmed counts',
+    (read) => {
+      const failing = () => (read === 'cut' ? 'cut' : new Response('', { status: 503 }));
+
+      test.each([true, false])('once a refused tap is deleted, and it runs: %p', async (runs) => {
+        const { leaves, server, clock, unsent, running, status } = await clockedIn('stay');
+        if (!runs) {
+          server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+          await clock.refresh();
+        }
+        server.reply = () => ({ outcome: 'rejected', code: 'closed_period' });
+        server.clock = failing;
+        const start = { kind: 'work', allocationKind: 'unallocated', jobId: null } as const;
+        expect(await clock.act(runs ? null : start)).toBe(true);
+        await quiet();
+        const { view } = unsent.state();
+        if (!view) throw new Error('Nothing stopped.');
+        expect(await unsent.remove(deletionScope(view))).toBe(true);
+        await quiet();
+        expect(clock.state().shown.state?.isClockedIn).toBe(!runs);
+        expect(await leaves()).toBe(!runs);
+        expect(running).toEqual(runs ? [first] : []);
+        expect(status()).toBe(runs ? 'signedIn' : 'signedOut');
+      });
+
+      test('and an end the server recorded is asked about no more', async () => {
+        const { leaves, server, running, status } = await clockedIn('end');
+        setSystemTime(new Date(CONFIRMED.getTime() + 60_000));
+        server.reply = () => accepted(4);
+        server.clock = failing;
+        expect(await leaves()).toBe(true);
+        expect([running, status()]).toEqual([[first], 'signedOut']);
+        expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
+      });
     },
   );
 
