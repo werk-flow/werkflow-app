@@ -136,8 +136,9 @@ function correctionsOf(steps: readonly BillingStep[]): BillingPositionCorrection
 /**
  * The review with each step's invoices, the Schlussrechnung after the
  * Abschlagsrechnung it deducts and an issued one before a draft, and the kinds
- * a draft takes positions for (positionsToDraft), so the page offers none the
- * server refuses. A Schlussrechnung is the same through every step, which only
+ * a draft takes positions for (positionsToDraft). The database still refuses a
+ * Schlussrechnung when an Abschlagsrechnung went to another Rechnungsempfänger:
+ * the positions do not name it. A Schlussrechnung is the same through every step, which only
  * names its work.
  */
 export function withStepInvoices(

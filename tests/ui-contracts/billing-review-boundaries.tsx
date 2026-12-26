@@ -150,6 +150,7 @@ const abschlag: HeldBillingPosition = {
   status: 'ausgestellt',
 };
 const invoiceRefreshes: Record<string, HeldBillingPosition[]> = {
+  'Rechnungen entfernen': [],
   'Abschlag laden': [abschlag],
   'Schluss laden': [
     {

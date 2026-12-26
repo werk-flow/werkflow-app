@@ -571,6 +571,45 @@ test('the Schlussrechnung stands once beside the steps, waits for a save and nam
   await expect(finalInvoice(page)).toBeEnabled();
 });
 
+for (const { kind, press, arrives, link } of [
+  {
+    kind: 'schlussrechnung',
+    press: (page: Page) => finalInvoice(page).click(),
+    arrives: 'Schluss laden',
+    link: 'Schlussrechnung ohne Nummer',
+  },
+  {
+    kind: 'abschlagsrechnung',
+    press: async (page: Page) => {
+      await createInvoice(page).click();
+      await page.getByRole('menuitem', { name: 'Abschlagsrechnung aus diesem Schritt' }).click();
+    },
+    arrives: 'Abschlag laden',
+    link: 'Abschlagsrechnung RE-2026-041',
+  },
+])
+  test(`a lost answer leaves no failure beside the invoice that arrived: ${kind}`, async ({ page }) => {
+    await openContractFixture(page, 'billing-review');
+    const failure = 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.';
+    await press(page);
+    await expectHeldWrite(page, 'createInvoiceDraftFromStep');
+    await answerHeldWrite(page, 'answer_lost');
+    await expect(visibleText(page, failure)).toBeVisible();
+    await page.getByRole('button', { name: arrives, exact: true }).click();
+    await expect(page.getByRole('link', { name: link, exact: true })).toBeVisible();
+    await expect(textInDom(page, failure)).toHaveCount(0);
+    // The invoice is gone again, for example deleted: the button starts anew.
+    await page.getByRole('button', { name: 'Rechnungen entfernen', exact: true }).click();
+    await expect(finalInvoice(page)).toBeEnabled();
+    await expect(textInDom(page, failure)).toHaveCount(0);
+    await press(page);
+    await expectHeldWrite(page, 'createInvoiceDraftFromStep', 'createInvoiceDraftFromStep');
+    const [first, second] = (await writes(page)).map(({ input }) =>
+      z.object({ attemptKey: z.string() }).parse(input),
+    );
+    expect(second?.attemptKey).not.toBe(first?.attemptKey);
+  });
+
 test('a step whose positions are all handed back offers no invoice and no correction to save', async ({
   page,
 }) => {

@@ -69,7 +69,12 @@ export function useInvoiceFromStep() {
       return untilPageLeaves();
     });
   };
-  return { create, hydrated, isPending, error };
+  /** For a button that stays mounted: once its invoice exists, neither the failure nor the key still holds. */
+  const forget = () => {
+    setAttempt(null);
+    setError(null);
+  };
+  return { create, forget, hydrated, isPending, error, attempted: attempt !== null };
 }
 
 /**

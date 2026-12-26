@@ -228,7 +228,9 @@ function nextInvoice(steps: readonly InvoicedBillingStep[]) {
 
 /** The one Schlussrechnung of the work, while a draft still takes a position. */
 function useFinalInvoice(stepId: string | null, disabled: boolean) {
-  const { create, hydrated, isPending, error } = useInvoiceFromStep();
+  const { create, forget, attempted, hydrated, isPending, error } = useInvoiceFromStep();
+  // A lost answer's draft arrived with a refresh: a button that comes back later starts anew.
+  if (!stepId && attempted && !isPending) forget();
   const action = stepId && {
     label: 'Schlussrechnung über alle Schritte',
     icon: ReceiptText,
