@@ -13,7 +13,7 @@ const SECTIONS = [
   },
   {
     title: 'Was gespeichert wird',
-    text: 'Was Sie hier eingeben: Ihr Anliegen, Ihre Antworten, Ihre Adresse und Ihre Telefonnummer. Dazu der Name, unter dem der Betrieb den Link für Sie angelegt hat, und wann Sie den Link geöffnet und die Angaben gesendet haben. Bis zum Absenden bleiben Ihre Eingaben nur in Ihrem Browser.',
+    text: 'Was Sie hier eingeben: Ihre Fotos, Ihr Anliegen, Ihre Antworten, Ihre Adresse und Ihre Telefonnummer. Dazu der Name, unter dem der Betrieb den Link für Sie angelegt hat, und wann Sie den Link geöffnet und die Angaben gesendet haben. Ein Foto wird gespeichert, sobald Sie es ausgewählt haben. Alles andere bleibt bis zum Absenden nur in Ihrem Browser.',
   },
   {
     title: 'Wofür',
