@@ -11,6 +11,9 @@ export type Answer<T> =
   | { kind: 'refused'; status: number; verdict: Verdict }
   | { kind: 'ended' | 'offline' | 'failed' };
 
+/** With the refusal of this version of the app that stood when the answered request left. */
+type Asked<T> = Exclude<Answer<T>, { kind: 'ok' }> | { kind: 'ok'; value: T; refusal: symbol | null };
+
 /** `replaced`: a newer tap took the place of this choice. */
 export type ChoiceResult = 'chosen' | 'replaced' | NoAnswer;
 
@@ -92,6 +95,7 @@ export function createFieldSyncClient({
     const unsubscribe = session.subscribe(() => {
       if (!session.isLive(binding)) stop();
     });
+    const refusal = session.refusal();
     const askedAt = Date.now();
     try {
       const response = await send(new URL(path, backendUrl).href, {
@@ -105,7 +109,7 @@ export function createFieldSyncClient({
       onAnswer?.(response.headers.get('date'), askedAt, Date.now());
       const json = parsed(await response.text());
       const verdict = response.ok ? undefined : verdictSchema.safeParse(json).data;
-      return { status: response.status, ok: response.ok, json, verdict };
+      return { status: response.status, ok: response.ok, json, verdict, refusal };
     } catch {
       // No signal, no answer in time, or the session ended.
       if (session.isLive(binding)) onOffline?.();
@@ -130,7 +134,7 @@ export function createFieldSyncClient({
     organizationId: string | null,
     asked: FieldSyncRequest,
     schema: z.ZodType<T>,
-  ): Promise<Answer<T>> {
+  ): Promise<Asked<T>> {
     let access = await tokenOf(binding, asked);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
@@ -144,7 +148,7 @@ export function createFieldSyncClient({
     if (!answer) return { kind: isHeld(asked) ? 'failed' : 'offline' };
     if (answer.ok) {
       const value = schema.safeParse(answer.json);
-      return value.success ? { kind: 'ok', value: value.data } : { kind: 'failed' };
+      return value.success ? { kind: 'ok', value: value.data, refusal: answer.refusal } : { kind: 'failed' };
     }
     if (refusedWith(answer, 426, UPDATE_REQUIRED)) session.checked(binding, 'outdated');
     if (refusedWith(answer, 403, FORBIDDEN)) {
@@ -172,8 +176,12 @@ export function createFieldSyncClient({
    */
   async function check(binding: Binding): Promise<void> {
     const visit = await opened(binding);
-    const refusal = session.refusal();
-    const answer = await request(binding, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
+    const answer = await ask(
+      binding,
+      binding.organizationId,
+      { path: FIELD_SYNC_ME_PATH },
+      fieldSyncMeSchema,
+    );
     if (answer.kind === 'ended') return;
     if (session.visit() !== visit) return check(binding);
     if (answer.kind !== 'ok')
@@ -184,7 +192,7 @@ export function createFieldSyncClient({
     // A membership that ended gets the person's next organization. This session was for the old one.
     if (binding.organizationId !== null && organizationId !== binding.organizationId)
       session.end(binding, 'forbidden');
-    else session.checked(binding, answer.value, refusal);
+    else session.checked(binding, answer.value, answer.refusal);
   }
 
   let running: { generation: number; done: Promise<void> } | null = null;
@@ -236,19 +244,17 @@ export function createFieldSyncClient({
     if (!binding) return 'failed';
     if (organizationId === binding.organizationId) return 'chosen';
     let visit: number | null;
-    let refusal: symbol | null;
-    let answer: Answer<FieldSyncMe>;
+    let answer: Asked<FieldSyncMe>;
     do {
       visit = await opened(binding);
       if (choice !== choices) return 'replaced';
-      refusal = session.refusal();
       answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
       if (choice !== choices) return 'replaced';
       if (answer.kind === 'ended') return 'failed';
     } while (session.visit() !== visit);
     if (answer.kind !== 'ok') return answer.kind === 'offline' ? 'offline' : 'failed';
     if (answer.value.userId === binding.userId && answer.value.organizationId === organizationId)
-      return session.choose(binding, answer.value, refusal) ? 'chosen' : 'failed';
+      return session.choose(binding, answer.value, answer.refusal) ? 'chosen' : 'failed';
     // Without the membership the server answers with another organization, and the list is out of date.
     void checkAccess();
     return 'failed';

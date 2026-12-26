@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { deletionScope } from '@werkflow/domain/time-outbox';
-import { ANNA, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
+import { ANNA, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createSessionStore } from '../session/session-store';
 import { DAMAGES, failureOf } from '../store/fixtures';
 import {
@@ -140,6 +140,19 @@ describe('the sign-out', () => {
     expect(await running.leaves()).toBe(false);
     expect(running.questions.map(({ outdated }) => outdated)).toEqual([false, true, false]);
     expect(running.signedIn()).toBe(true);
+  });
+
+  test('asks again when the server refused the time behind the open question, which promised a later send', async () => {
+    const answered = Promise.withResolvers<Reply>();
+    const { leaves, server, signedIn, questions } = await leavingPhone(async (): Promise<LeavingChoice> => {
+      answered.resolve({ outcome: 'rejected', code: 'closed_period' });
+      await quiet();
+      return 'leave';
+    }, 'stay');
+    server.reply = () => answered.promise;
+    expect(await leaves()).toBe(false);
+    expect(questions.map(({ stopped }) => stopped)).toEqual([false, true]);
+    expect(signedIn()).toBe(true);
   });
 
   test('the question opens while a send hangs', async () => {
@@ -1198,6 +1211,29 @@ describe('a tap the phone did not store', () => {
       expect(tap, name).not.toBeNull();
       expect(clock.state().unsaved, name).toBe(tap);
     }
+  });
+
+  test('stays when the change was refused and the next person works in the organization it was for', async () => {
+    const { changes, client, clock, server, session, signIn } = await unsavedBreak('leave');
+    const tap = clock.state().unsaved;
+    const { me } = server;
+    const expires = () => {
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      session.end(binding, 'expired');
+    };
+    expect(await changes()).toBe(true);
+    server.me = tooOld;
+    expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('failed');
+    expires();
+    server.me = (userId) => Response.json(meOf(userId, OTHER_ORGANIZATION));
+    await signIn('ben');
+    expect(session.binding()?.organizationId).toBe(OTHER_ORGANIZATION);
+    expires();
+    server.me = me;
+    await signIn('anna');
+    expect(tap).not.toBeNull();
+    expect(clock.state().unsaved).toBe(tap);
   });
 
   test('stays for the return when it was made while the server was asked for the chosen organization', async () => {

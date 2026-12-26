@@ -34,7 +34,7 @@ test('the question names the time of another organization, whatever else it says
     [true, false],
   ] as const) {
     expect(words(1, stopped, tried)).toBe(
-      `${words(0, stopped, tried)} Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin, um sie zu senden.`,
+      `${words(0, stopped, tried)} Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin und öffne die Uhr.`,
     );
     expect(words(0, stopped, tried)).not.toContain('andere Organisation');
   }
@@ -81,7 +81,7 @@ test('an app that is too old offers neither „Jetzt senden“ nor the clock bef
   const alsoElsewhere = 'Auch für eine andere Organisation warten noch Zeiten.';
   const stopped = 'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.';
   const updateThenChange =
-    'Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation, um die Zeiten zu senden.';
+    'Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation und öffne die Uhr.';
   for (const [asked, message] of [
     [words(1, 0, false), `${waiting} Aktualisiere vorher die App.`],
     [words(1, 1, false), `${waiting} ${alsoElsewhere} ${updateThenChange}`],
@@ -92,7 +92,7 @@ test('an app that is too old offers neither „Jetzt senden“ nor the clock bef
     [words(2, 0, true), stopped],
     [
       words(2, 1, true),
-      `${stopped} ${alsoElsewhere} Aktualisiere zuerst die App. Öffne dann die Uhr, um die nicht erfassten Zeiten zu klären. Wechsle danach zur anderen Organisation, um die übrigen Zeiten zu senden.`,
+      `${stopped} ${alsoElsewhere} Aktualisiere zuerst die App. Öffne dann die Uhr und kläre die nicht erfassten Zeiten. Wechsle danach zur anderen Organisation und öffne auch dort die Uhr.`,
     ],
   ] as const)
     expect(asked).toEqual({ title: 'Noch nicht übertragen', message, propose: null });

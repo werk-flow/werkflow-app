@@ -157,6 +157,13 @@ export function createOutboxStore(device: DeviceStore) {
       if (next) await write(database, owner, held, next, true);
     });
 
+  const subscribe = (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
+  const holdsAny = (): Promise<boolean> =>
+    device.use(async (database) => (await database.first('SELECT 1 FROM time_events LIMIT 1')) !== null);
+
   return {
     /**
      * What the phone holds of `owner`. Each read deletes every other clock no unsent time stands on: the phone
@@ -170,10 +177,7 @@ export function createOutboxStore(device: DeviceStore) {
     change,
     remove,
     /** Calls `listener` after each change of any person's events. Answers the call that ends it. */
-    subscribe(listener: () => void): () => void {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
+    subscribe,
     count: ({ userId, organizationId }: Owner): Promise<UnsentCounts> =>
       device.use(async (database) =>
         countRow.parse(
@@ -211,8 +215,27 @@ export function createOutboxStore(device: DeviceStore) {
         return false;
       }),
     /** Whether anybody's events wait on this phone. */
-    holdsAny: (): Promise<boolean> =>
-      device.use(async (database) => (await database.first('SELECT 1 FROM time_events LIMIT 1')) !== null),
+    holdsAny,
+    /**
+     * Tells `show` that now and after each change. A store that does not answer says nothing. Answers the call
+     * that ends it.
+     */
+    watchAny(show: (waits: boolean) => void): () => void {
+      let latest = 0;
+      const look = (): void => {
+        const turn = (latest += 1);
+        holdsAny().then(
+          (waits) => turn === latest && show(waits),
+          () => undefined,
+        );
+      };
+      const end = subscribe(look);
+      look();
+      return () => {
+        latest = -1;
+        end();
+      };
+    },
   };
 }
 

@@ -111,7 +111,12 @@ export function createClock({
    * waits for its person, until the app closes. Only `givenUp` goes, and only with the leaving it was given up for.
    */
   const unsaved = new Map<string, ClockTap>();
-  let givenUp: { tap: ClockTap | null; to: string | null } = { tap: null, to: null };
+  /** `signIn`: whose leaving. The next person may work in the organization `to`. */
+  let givenUp: { tap: ClockTap | null; to: string | null; signIn: number | null } = {
+    tap: null,
+    to: null,
+    signIn: null,
+  };
   /** The taps the store took, some of them after the limit. A later attempt that fails takes none of them back. */
   const taken = new WeakSet<ClockTap>();
   let acting = false;
@@ -134,8 +139,8 @@ export function createClock({
   }
   /** Forgets the tap its person gave up, once they have left as they said. */
   function forgetGivenUp(binding: Binding | null): void {
-    const { tap, to } = givenUp;
-    const left = to === null ? binding === null : binding?.organizationId === to;
+    const { tap, to, signIn } = givenUp;
+    const left = to === null ? binding === null : binding?.organizationId === to && binding.signIn === signIn;
     if (tap && left && unsaved.get(keyOf(tap.owner)) === tap) unsaved.delete(keyOf(tap.owner));
   }
 
@@ -368,7 +373,9 @@ export function createClock({
      * The person now leaves for the organization `to`, or signs out (null), although `tap` is not saved. A change
      * the server does not confirm leaves the tap where it is.
      */
-    giveUp: (tap: ClockTap | null, to: string | null): void => void (givenUp = { tap, to }),
+    giveUp(tap: ClockTap | null, to: string | null): void {
+      givenUp = { tap, to, signIn: session.binding()?.signIn ?? null };
+    },
     /**
      * Whether the clock runs while its person is about to leave, and whether the phone can end it. Behind
      * time that stopped an end would only wait. There, and until the server has answered what the phone sent,

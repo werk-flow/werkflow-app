@@ -109,15 +109,7 @@ export const useUnsentTime = (): UnsentTimeState =>
 /** Whether this phone holds time that no server has yet, of anybody. It names nobody: the phone may be shared. */
 export function useUnsentTimeWaits(): boolean {
   const [waits, setWaits] = useState(false);
-  useEffect(() => {
-    let shown = true;
-    // A store that does not answer says nothing, and the sign-in needs no answer.
-    outboxStore.holdsAny().then(
-      (holds) => shown && setWaits(holds),
-      () => undefined,
-    );
-    return () => void (shown = false);
-  }, []);
+  useEffect(() => outboxStore.watchAny(setWaits), []);
   return waits;
 }
 

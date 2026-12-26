@@ -745,6 +745,32 @@ describe('the version of the app', () => {
     expect(sent.filter(({ url }) => url.endsWith(FIELD_SYNC_OPERATIONS_PATH))).toHaveLength(1);
   });
 
+  test('a yes to the request repeated with a renewed token opens the app when the refusal came before it', async () => {
+    for (const asks of ['check', 'choice'] as const) {
+      const renewal = Promise.withResolvers<RefreshResult>();
+      let expired = false;
+      const { session, client } = await annaWith(
+        (request) => {
+          if (request.url.endsWith(FIELD_SYNC_OPERATIONS_PATH)) return tooOld();
+          return expired && request.token === 'Bearer access-anna'
+            ? verdict(401, 'unauthenticated')
+            : Response.json(meOf(ANNA, request.organization ?? ORGANIZATION));
+        },
+        { refresh: () => renewal.promise },
+      );
+      await client.checkAccess();
+      const binding = bindingOf(session);
+      expired = true;
+      const asked = asks === 'check' ? client.checkAccess() : client.chooseOrganization(OTHER_ORGANIZATION);
+      await settled();
+      await client.request(binding, operation, results);
+      expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+      renewal.resolve({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') });
+      await asked;
+      expect([asks, session.state()]).toEqual([asks, { status: 'signedIn', check: 'confirmed' }]);
+    }
+  });
+
   test('a yes the server gave before its newer refusal opens nothing, and the next one does', async () => {
     for (const asks of ['check', 'choice'] as const) {
       const late = Promise.withResolvers<Response>();

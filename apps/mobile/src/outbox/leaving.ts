@@ -211,8 +211,15 @@ export function createLeaving({
       const choice = await ask({ counts, stopped, outdated, tried });
       if (choice === 'stay' || !isWanted()) return false;
       if (choice === 'leave') {
-        // They agreed to when the rest goes out, which the server can change behind the question.
-        if (mustAskFirst() || session.isOutdated() !== outdated) continue;
+        // They agreed to when the rest goes out, which the server can change behind the question: it no longer
+        // answers this version, or it refused what was on its way.
+        const isStopped =
+          stopped ||
+          (counts !== null &&
+            counts !== 'unreadable' &&
+            (await inTime(store.isStopped(userId, organizationId), STORE_WAIT_MS).catch(() => false)));
+        if (!isWanted()) return false;
+        if (mustAskFirst() || session.isOutdated() !== outdated || isStopped !== stopped) continue;
         return leave();
       }
       await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);

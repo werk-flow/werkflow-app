@@ -120,9 +120,9 @@ export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): Lea
 const NOT_AT_OFFICE = 'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben.';
 
 const CHANGE_AFTER_UPDATE =
-  'Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation, um die Zeiten zu senden.';
+  'Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation und öffne die Uhr.';
 const SETTLE_AFTER_UPDATE =
-  'Aktualisiere zuerst die App. Öffne dann die Uhr, um die nicht erfassten Zeiten zu klären. Wechsle danach zur anderen Organisation, um die übrigen Zeiten zu senden.';
+  'Aktualisiere zuerst die App. Öffne dann die Uhr und kläre die nicht erfassten Zeiten. Wechsle danach zur anderen Organisation und öffne auch dort die Uhr.';
 
 /** The question before somebody leaves unsent time behind. */
 export function leavingWords(
@@ -140,8 +140,9 @@ export function leavingWords(
     };
   const title = 'Noch nicht übertragen';
   const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${SENT_LATER[way]}.`;
-  // An app that is too old changes no organization, so the update comes first.
-  const change = outdated ? CHANGE_AFTER_UPDATE : 'Wechsle dorthin, um sie zu senden.';
+  // An app that is too old changes no organization, so the update comes first. Neither sentence promises a send:
+  // the server may have refused what waits elsewhere, and only the clock there says so.
+  const change = outdated ? CHANGE_AFTER_UPDATE : 'Wechsle dorthin und öffne die Uhr.';
   if (counts.here === 0)
     return {
       title,
