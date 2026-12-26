@@ -60,6 +60,7 @@ declare global {
       /** Once set, every read answers at once with this plan instead of waiting for `resolveRead`. */
       plan?: { jobs: CalendarJob[]; board: CalendarBoardContext };
       /** While true, each parked-jobs read waits for `resolveParked`. */
+      rejectParked: boolean;
       holdParked: boolean;
       parkedReads: number;
       resolveParked: (label: string) => void;
@@ -76,6 +77,7 @@ window.calendarContract = {
   reads: [],
   windowSignals: [],
   boardSignals: [],
+  rejectParked: false,
   holdParked: false,
   parkedReads: 0,
   resolveParked(label) {
@@ -158,6 +160,7 @@ window.calendarContract = {
 /** The parked-jobs read of the calendar fixture; empty at once unless the spec holds it. */
 export function readParkedJobsContract(): Promise<{ success: true; jobs: CalendarJob[] }> {
   window.calendarContract.parkedReads += 1;
+  if (window.calendarContract.rejectParked) return Promise.reject(new Error('Parkplatz'));
   if (!window.calendarContract.holdParked) return Promise.resolve({ success: true, jobs: [] });
   return new Promise((resolve) =>
     parkedReads.push((label) => resolve({ success: true, jobs: [contractJob(label)] })),
@@ -251,3 +254,14 @@ export function createSupabaseBrowserClient() {
     },
   };
 }
+
+export function CalendarDialogs() {
+  return null;
+}
+export function CalendarEntryDialog() {
+  return null;
+}
+export function ManualEntryDialog() {
+  return null;
+}
+export async function saveCalendarPreferences() {}

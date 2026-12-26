@@ -1,39 +1,45 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useMemo, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { PageHeader } from '@/components/shared/page-header';
 import { AREA_COLUMN, PageBody, PageShell } from '@/components/shared/page-shell';
-import { getSettingsNavigation, getSettingsRoute } from '@/lib/settings/sections';
+import { getSettingsRoute } from '@/lib/settings/sections';
 import type { OrgRole } from '@/lib/roles';
 import { SettingsNav, SettingsNavColumn } from './settings-nav';
+import { useSettingsNavigation } from './use-settings-header';
 
-export function SettingsShell({
-  picker,
-  children,
-}: Pick<ComponentProps<typeof SettingsNav>, 'picker'> & { children: ReactNode }) {
+/**
+ * The settings path that decides the frame. Next keeps the settings mounted but hidden behind another area,
+ * whose path must not frame them anew: the page would lose what the person typed and did not save.
+ */
+function useSettingsPathname(): string {
+  const pathname = usePathname();
+  const [last, setLast] = useState(pathname);
+  if (pathname === last || !pathname.startsWith('/einstellungen')) return last;
+  setLast(pathname);
+  return pathname;
+}
+
+export function SettingsShell({ children }: { children: ReactNode }) {
   const { activeOrg } = useOrganization();
   // Until membership arrives, show only the links common to every role.
   const role = activeOrg?.role ?? 'employee';
-  const nav = useMemo(() => getSettingsNavigation(role), [role]);
-  const route = getSettingsRoute(usePathname());
+  const nav = useSettingsNavigation();
+  const route = getSettingsRoute(useSettingsPathname());
+  const { ownsFrame } = route;
   return (
     <PageShell className="bg-background" rail={<SettingsNavColumn {...nav} />}>
-      {route.ownsFrame ? (
-        children
-      ) : (
-        <>
-          <PageHeader title="Einstellungen" nav={<SettingsNav {...nav} picker={picker} />} />
-          <PageBody className="min-w-0 pt-3">
-            <div style={AREA_COLUMN}>
-              <SectionHeading route={route} role={role} organization={activeOrg?.name} />
-              {children}
-            </div>
-          </PageBody>
-        </>
-      )}
+      {!ownsFrame && <PageHeader title="Einstellungen" nav={<SettingsNav {...nav} />} />}
+      {/* One place for the page in both frames: Next keeps a left page's entries in it. */}
+      <PageBody className="min-w-0 pt-3" passThrough={ownsFrame}>
+        <div {...(ownsFrame ? { className: 'contents' } : { style: AREA_COLUMN })}>
+          {!ownsFrame && <SectionHeading route={route} role={role} organization={activeOrg?.name} />}
+          {children}
+        </div>
+      </PageBody>
     </PageShell>
   );
 }

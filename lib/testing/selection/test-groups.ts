@@ -320,6 +320,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['security:offline-shell', 'security/offline-shell.spec.ts', ['standalone', 'work']],
   ['security:offline-today', 'security/offline-today.spec.ts', ['standalone', 'work', 'planning']],
   ['security:offline-clock', 'security/offline-clock.spec.ts', ['standalone', 'time']],
+  ['security:phone-outbox', 'security/phone-outbox.spec.ts', ['time']],
   // No browser request reaches PostHog while a counted workflow step runs (usage statistics).
   ['security:usage-statistics', 'security/usage-statistics.spec.ts', ['time']],
   ['security:offline-drafts', 'security/offline-drafts.spec.ts', ['standalone', 'work', 'documents']],
@@ -396,6 +397,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     ['customers', 'work', 'service', 'commercial'],
   ],
   ['request-attach-to-work', ['request_attach_to_work.sql'], ['customers', 'work', 'service', 'documents']],
+  ['photo-cases', ['photo_cases.sql'], ['customers']],
   ['client-duplicates', ['client_duplicates.sql'], ['customers']],
   ['client-archive-history', ['client_archive_history.sql'], ['customers']],
   ['client-site-roles', ['client_site_roles.sql'], ['customers', 'service']],

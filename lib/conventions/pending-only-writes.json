@@ -447,6 +447,18 @@
     "pending": "dialog",
     "reason": "baseline"
   },
+  "components/automationen/automations-content.tsx::deletePhotoCase": {
+    "pending": "dialog",
+    "reason": "irreversible"
+  },
+  "components/automationen/photo-link-dialog.tsx::createPhotoCase": {
+    "pending": "dialog",
+    "reason": "server-only-check"
+  },
+  "components/automationen/photo-link-dialog.tsx::issuePhotoCaseLink": {
+    "pending": "dialog",
+    "reason": "server-only-check"
+  },
   "components/clock-state-provider.tsx::transitionTimeActivity": {
     "pending": "inline",
     "reason": "recorded-time"

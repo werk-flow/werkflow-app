@@ -38,7 +38,8 @@ type DispatchIssueDialogProps = {
   target: { occurrenceId: string } | { jobId: string };
   /** Preselection for job-targeted dispatches (user ids of job assignees). */
   defaultRecipientUserIds?: string[];
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onIssued: () => void;
 };
 
@@ -179,7 +180,7 @@ function ReadinessDimensions({ dimensions }: { dimensions: ReadinessDimension[] 
 }
 
 export function DispatchIssueDialog(props: DispatchIssueDialogProps) {
-  const { onClose } = props;
+  const { open, onOpenChange } = props;
   const {
     isJobTarget,
     readinessCheck,
@@ -197,7 +198,7 @@ export function DispatchIssueDialog(props: DispatchIssueDialogProps) {
   } = useDispatchIssue(props);
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={isSubmitting}>
+    <Dialog open={open} onOpenChange={onOpenChange} pending={isSubmitting}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Einsatz senden</DialogTitle>
@@ -246,7 +247,7 @@ export function DispatchIssueDialog(props: DispatchIssueDialogProps) {
         <ErrorText>{recipientMissing ? null : submitError}</ErrorText>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
             Abbrechen
           </Button>
           <Button pending={isSubmitting} disabled={!canSubmit} onClick={() => void handleSubmit()}>

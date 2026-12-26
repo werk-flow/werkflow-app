@@ -9,7 +9,11 @@ import { readTimeApprovalContract } from './time-approval-boundaries';
 import { readMaterialLinesContract, readMaterialPickerContract } from './material-boundaries';
 import { readSupplierCatalogContract } from './supplier-catalog-boundaries';
 import { getOwnPersonnelActions, getPersonnelLifecycle } from './personnel-boundaries';
-import { readAffectedVisitsContract } from './absence-service-boundaries';
+import {
+  readAffectedVisitsContract,
+  readOwnSicknessContract,
+  readRecordSicknessContract,
+} from './absence-service-boundaries';
 import { readPlannedVisitsContract } from './correction-timeline-boundaries';
 import {
   readSignatureViewContract,
@@ -18,6 +22,7 @@ import {
 } from './work-artifact-boundaries';
 import { readDraftJobAccessContract } from './device-draft-boundaries';
 import { readRequestWorkTargetsContract } from './request-attach-boundaries';
+import { readRequestFormContract } from './request-record-boundaries';
 import {
   readBreakRuleWeekEntries,
   readBreakRuleWeekPolicy,
@@ -39,9 +44,14 @@ import { readEquipmentContract } from './equipment-actions-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
+  if (kind === 'parking-responsible-options')
+    return { success: true, options: [{ employeeRecordId: 'office-1', label: 'Alex Test' }] };
   if (kind === 'document-link-employees') return { success: true, employees: [] };
+  if (kind === 'closed-time-periods') return { success: true, periods: [] };
+  if (kind === 'time-approval-holder') return { success: true, holder: null };
   if (kind === 'parked-jobs') return readParkedJobsContract();
   if (kind === 'job-parking-contexts') return readParkingContextsContract();
+  if (window.uiContractFixture === 'request-record') return readRequestFormContract(kind);
   if (kind === 'client-relations' && window.uiContractSavedRelations) {
     if (window.uiContractHoldRelations)
       await new Promise<void>((resolve) => {
@@ -80,6 +90,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   )
     return readTimeApprovalContract(kind);
   if (kind === 'time-correction-planned-visits') return readPlannedVisitsContract(input);
+  // The contract asks for a single day.
+  if (kind === 'vacation-days-preview') return { success: true, totalDays: 1 };
   if (kind === 'job-material-lines') return readMaterialLinesContract();
   if (kind === 'maintenance-evidence-options') return readMaintenanceEvidenceContract();
   if (kind === 'shop-choices') return readShopChoicesContract(signal);
@@ -88,6 +100,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'supplier-catalog-search') return readSupplierCatalogContract();
   if (kind === 'absence-affected-visits')
     return readAffectedVisitsContract(absenceAffectedVisitsInputSchema.parse(input));
+  if (kind === 'own-sickness-reports') return readOwnSicknessContract();
+  if (kind === 'sickness-reports-for-record') return readRecordSicknessContract();
   if (kind === 'time-entries') return readBreakRuleWeekEntries(input);
   // No contract waits for an own correction or submission.
   if (kind === 'provisional-time-summary')

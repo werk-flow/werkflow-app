@@ -78,7 +78,17 @@ test('a browser shard waits for the build by its need on Fast, never by polling 
 test("a browser shard runs the plan's groups untimed, one worker", () => {
   const job = readFileSync(resolve(import.meta.dir, '../../../scripts/ci/job.ts'), 'utf8');
   const browser = job.slice(job.indexOf('async function browser('), job.indexOf('function check('));
-  expect(browser).toContain("verify(verificationGroups(), ['--jobs', '1', '--untimed'])");
+  expect(browser).toContain("verify(verificationGroups(), ['--jobs', '1', '--untimed', ...stopAtFailure])");
+});
+
+// The PR at the front leaves the queue at the first failure, and the entries behind it wait for the
+// run to end. A PR, push, full, nightly or release run exists to find every failure.
+test("a failed browser or component shard cancels the other shards only in the merge queue's run", () => {
+  for (const job of ['browser', 'components'])
+    expect(ci.at('jobs', job, 'strategy', 'fail-fast'), job).toBe(
+      "${{ github.event_name == 'merge_group' }}",
+    );
+  expect(readWorkflow('date-lookahead.yml').at('jobs', 'leg', 'strategy', 'fail-fast')).toBe(false);
 });
 
 test("the browser and component jobs run one job per shard of the plan, each passing its shard's number", () => {

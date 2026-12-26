@@ -1,6 +1,6 @@
 'use client';
 
-import { useShownServerNavEntry } from '@/components/sidebar/server-nav-entry';
+import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AI_NOT_RELEASED_NOTICE } from '@/lib/ai/name';
 
@@ -10,7 +10,7 @@ import { AI_NOT_RELEASED_NOTICE } from '@/lib/ai/name';
  * from there.
  */
 export function useKiReleased(): boolean {
-  return useShownServerNavEntry()?.href === '/ki';
+  return useShownServerNavEntries().some((entry) => entry.href === '/ki');
 }
 
 /** The line a WerkFlow KI page shows where it is not released, while it loads. */
