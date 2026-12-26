@@ -2,12 +2,11 @@
 
 import { FileCheck2, FilePenLine, Mail, Stamp } from 'lucide-react';
 
+import { DeliveryRowSkeleton } from '@/components/delivery/delivery-row-skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Section } from '@/components/shared/section';
-import { StatusPill } from '@/components/ui/badge';
-import { DELIVERY_STATE_LABELS } from '@/lib/delivery/delivery-types';
 import { INVOICES_CRUMB } from '@/lib/invoices/types';
 import { InvoicePositionsSkeleton } from './invoice-positions-skeleton';
 
@@ -25,21 +24,7 @@ export function InvoiceDeliverySkeleton() {
       ]}
       state={{
         kind: 'ready',
-        content: (
-          <RecordRow
-            loading
-            kind="dated"
-            date=""
-            time="12:00"
-            title=""
-            meta="E-Mail"
-            status={
-              <StatusPill domain="delivery" state="sent">
-                {DELIVERY_STATE_LABELS.sent}
-              </StatusPill>
-            }
-          />
-        ),
+        content: <DeliveryRowSkeleton />,
       }}
     />
   );
