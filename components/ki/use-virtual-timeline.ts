@@ -132,28 +132,39 @@ function syncTimeline(
   const scrollTop = body.scrollTop;
   const listTop = list.getBoundingClientRect().top - bodyTop + scrollTop;
   const end = body.scrollHeight - body.clientHeight;
+  const wasFollowing = state.follow;
+  // When content shrinks past the reader, the browser clamps the view before we can restore the anchor.
+  const clamped = state.lastTop !== null && state.lastTop > end && Math.abs(scrollTop - end) < 1;
   // Zoom can round the position by a fraction of a pixel. Compare with the last placement
   // so small scrolls add up, even when a resize or commit runs before the scroll event.
-  if (state.lastTop !== null && Math.abs(scrollTop - state.lastTop) >= 1) {
+  if (!clamped && state.lastTop !== null && Math.abs(scrollTop - state.lastTop) >= 1) {
     // A jump to the old end still counts after growth, but a scroll into the new text does not.
     state.follow =
       end - scrollTop <= AT_END || (state.lastEnd !== null && Math.abs(state.lastEnd - scrollTop) <= AT_END);
     state.lastTop = scrollTop;
     state.anchor = null;
   }
+  if (state.anchor) {
+    // An anchor outside the rendered entries, as after older entries came in above it, stands where the list says.
+    const top = anchorTop(list, state, { bodyTop, listTop: listTop - scrollTop, gap });
+    if (top !== null && Math.abs(top - state.anchor.offset) >= 1) body.scrollTop += top - state.anchor.offset;
+  }
+  const repositioned = clamped || body.scrollTop !== scrollTop;
+  if (repositioned) {
+    // Reflow can leave a different entry at the top, or too little content below to keep reading there.
+    state.lastTop = body.scrollTop;
+    state.follow = end - state.lastTop <= AT_END;
+  }
   if (state.follow) {
-    if (end !== state.lastEnd) {
+    state.anchor = null;
+    if (!wasFollowing || end !== state.lastEnd) {
       body.scrollTop = body.scrollHeight;
       state.lastTop = body.scrollTop;
     }
-  } else if (state.anchor) {
-    // An anchor outside the rendered entries, as after older entries came in above it, stands where the list says.
-    const top = anchorTop(list, state, { bodyTop, listTop: listTop - scrollTop, gap });
-    if (top !== null && Math.abs(top - state.anchor.offset) >= 1) {
-      body.scrollTop += top - state.anchor.offset;
-      state.lastTop = body.scrollTop;
-    }
-  } else state.anchor = anchorOf(list, body, state);
+  } else if (!state.anchor || repositioned) {
+    // Paging in history can place the view in unrendered padding. Keep the key until its entry renders.
+    state.anchor = anchorOf(list, body, state) ?? state.anchor;
+  }
   state.lastEnd = end;
   const next = { scrollTop: body.scrollTop, height: body.clientHeight, listTop, gap };
   setViewport((current) => (sameViewport(current, next) ? current : next));

@@ -398,6 +398,49 @@ for (const change of [
     await expect.poll(distance, 'the growing answer is still followed').toBe(0);
   });
 
+for (const change of ['widening while reading', 'losing height below the reader'] as const)
+  test(`the chat handles a browser clamp after ${change}, then the answer grows`, async ({ page }) => {
+    await openChat(page);
+    await setWindow(page, THREAD_A, longHistory(136, 4, false));
+    await threadLink(page, 'Material für die Heizung').click();
+    await expect(timeline(page).getByText('Antwort 139, Absatz 4')).toBeInViewport();
+
+    const positions = await timeline(page).evaluate(async (list, kind) => {
+      const body = list.closest<HTMLElement>('[data-page-body]');
+      const answer = list.lastElementChild;
+      if (!body || !(answer instanceof HTMLElement)) throw new Error('The chat needs a scrollable answer.');
+      const offset = () => answer.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      const gap = () => body.scrollHeight - body.clientHeight - body.scrollTop;
+      // Widening reflows the previous answer. Keep the one being read the same height.
+      const inset = body.getBoundingClientRect().bottom - answer.getBoundingClientRect().bottom + gap();
+      await new Promise(requestAnimationFrame);
+      list.style.width = '65%';
+      answer.style.height = `${body.clientHeight + 100 - inset}px`;
+      await new Promise(requestAnimationFrame);
+      body.scrollTop -= 50;
+      await new Promise(requestAnimationFrame);
+      const before = offset();
+      const height = body.scrollHeight;
+      if (kind === 'widening while reading') list.style.width = '';
+      else answer.style.height = `${answer.offsetHeight - 140}px`;
+      const shrink = height - body.scrollHeight;
+      await new Promise(requestAnimationFrame);
+      const after = { offset: offset(), gap: gap() };
+      answer.style.height = `${answer.offsetHeight + 64}px`;
+      await new Promise(requestAnimationFrame);
+      return { before, shrink, after, grown: { offset: offset(), gap: gap() } };
+    }, change);
+    expect(positions.before).toBe(-50);
+    expect(positions.shrink).toBeGreaterThan(50);
+    if (change === 'widening while reading') {
+      expect(positions.after.offset).toBe(positions.before);
+      expect(positions.grown.offset).toBe(positions.before);
+    } else {
+      expect(positions.after.gap).toBe(0);
+      expect(positions.grown.gap).toBe(0);
+    }
+  });
+
 for (const movement of [
   'rounding during reflow',
   'rounding at the follow threshold',
