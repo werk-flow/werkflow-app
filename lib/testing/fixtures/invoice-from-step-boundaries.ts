@@ -381,6 +381,31 @@ for (const role of ['admin', 'buero'] as const) {
   revalidatedSince();
   tableRows(world, 'invoices').pop();
 
+  // Issued between the two reads: only the positions it holds show it, and that is enough.
+  world.rpc = (call) =>
+    call.name === 'get_work_invoiced_billing_positions'
+      ? {
+          data: [
+            {
+              positionId: pipe,
+              invoiceId: final.id,
+              invoiceNumber: 'RE-2026-0008',
+              kind: 'schlussrechnung',
+              status: 'ausgestellt',
+              submitted: false,
+            },
+          ],
+          error: null,
+        }
+      : plainRpc(call);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await fromStep(secondStep, 'abschlagsrechnung'), {
+    success: false,
+    error: 'invoice_final_issued',
+  });
+  assert.equal(createCalls().length, 0);
+  world.rpc = plainRpc;
+
   // Whether it is issued could not be read: neither the page nor a press goes on without it.
   world.failingTables.add('invoices');
   world.rpcCalls.length = 0;

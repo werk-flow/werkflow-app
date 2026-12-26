@@ -559,12 +559,9 @@ test('beside an issued Schlussrechnung the button drafts the plain Rechnung with
   await expectHeldWrite(page, 'createInvoiceDraftFromStep');
   await expect(page.getByRole('menuitem')).toHaveCount(0);
   await expect(createInvoice(page)).toBeDisabled();
-  await answerHeldWrite(page, 'invoice_final_issued');
+  await answerHeldWrite(page, 'lost');
   await expect(
-    visibleText(
-      page,
-      'Für diesen Auftrag oder dieses Projekt steht schon eine Schlussrechnung. Erstelle aus dem Schritt eine normale Rechnung oder storniere zuerst die Schlussrechnung.',
-    ),
+    visibleText(page, 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.'),
   ).toBeVisible();
   await expect(createInvoice(page)).toBeEnabled();
   // The same press again carries its key.
@@ -575,6 +572,22 @@ test('beside an issued Schlussrechnung the button drafts the plain Rechnung with
   expect(second).toEqual(first);
   await answerHeldWrite(page, null);
   await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
+});
+
+test('an Abschlagsrechnung from a page older than the issued Schlussrechnung is refused in words', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await createInvoice(page).click();
+  await page.getByRole('menuitem', { name: 'Abschlagsrechnung aus diesem Schritt', exact: true }).click();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep');
+  await answerHeldWrite(page, 'invoice_final_issued');
+  await expect(
+    visibleText(
+      page,
+      'Für diesen Auftrag oder dieses Projekt steht schon eine Schlussrechnung. Erstelle aus dem Schritt eine normale Rechnung oder storniere zuerst die Schlussrechnung.',
+    ),
+  ).toBeVisible();
 });
 
 test('once the Schlussrechnung is cancelled, the step offers every kind again', async ({ page }) => {

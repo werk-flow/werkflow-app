@@ -76,7 +76,12 @@ export async function readInvoicedWork(orgId: string, work: BillingWork): Promis
     readHeldBillingPositions(orgId, work),
     readFinalIssued(orgId, work),
   ]);
-  return positions && finalIssued !== null ? { positions, finalIssued } : null;
+  if (!positions || finalIssued === null) return null;
+  // A Schlussrechnung issued between the two reads shows only among the positions it holds.
+  const heldByIssued = positions.some(
+    ({ kind, status }) => kind === 'schlussrechnung' && status === 'ausgestellt',
+  );
+  return { positions, finalIssued: finalIssued || heldByIssued };
 }
 
 /**
