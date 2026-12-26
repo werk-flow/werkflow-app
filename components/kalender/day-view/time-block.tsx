@@ -4,7 +4,7 @@ import { PlainButton } from '@/components/ui/plain-button';
 import { memo } from 'react';
 import { ArrowDown, ArrowUp, Clock, Coffee } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
+import { shownActivityKind, type CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { EntryChangeRequestMap } from '@/lib/time-tracking/types';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
@@ -170,8 +170,7 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
   // „08:00–10:00 Pause 2 Std.“ needs more room than a work figure.
   const compact = width < (isOnlyBreak ? 200 : 90);
   const duration = formatDuration(isOnlyBreak ? breakMinutes : durationMinutes);
-  const activityLabel =
-    block.isOnBreak || isOnlyBreak ? 'Pause' : TIME_ACTIVITY_LABELS[block.startEntry.activityKind ?? 'work'];
+  const activityLabel = TIME_ACTIVITY_LABELS[shownActivityKind(block, segments)];
   // A short block has a readable hit area; the bottom rule retains its true time extent.
   const recordedEndMinutes = segments.reduce(
     (latest, segment) => Math.max(latest, segment.endMinutes),

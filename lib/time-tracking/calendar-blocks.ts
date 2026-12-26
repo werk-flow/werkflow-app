@@ -1,4 +1,4 @@
-import type { InteractiveCalendarSession, TimeEntry, WorkSessionBreak } from './types';
+import type { InteractiveCalendarSession, TimeEntry, TimeSegmentKind, WorkSessionBreak } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { isMomentary } from './activity-intervals';
 import { getEffectiveTimeEntries, goesOnAsBreak } from '@werkflow/domain/time-entries';
@@ -151,7 +151,7 @@ function extractBreaks(entries: TimeEntry[]): WorkSessionBreak[] {
 
   for (const entry of entries) {
     if (entry.entryType === 'break_start') {
-      currentBreakStart = entry;
+      currentBreakStart ??= entry;
       continue;
     }
 
@@ -285,8 +285,9 @@ function blockSegments(
 
   // Without an automatic share a block keeps its own segments, unless it holds
   // a recorded break: under the automatic rule that is presence, not a break.
-  const hasRecordedBreak =
-    block.segments.some(({ type }) => type === 'break') || extractBreaks(block.sourceEntries).length > 0;
+  const hasRecordedBreak = block.sourceEntries.some(
+    (entry) => entry.entryType === 'break_start' || goesOnAsBreak(entry),
+  );
   if (automaticBreaks.length === 0 && !hasRecordedBreak) {
     return block.segments;
   }
@@ -325,6 +326,26 @@ function blockSegments(
   }
 
   return segments;
+}
+
+/**
+ * The activity a block is named by, for the segments its view shows: a break when they hold nothing
+ * else, otherwise the first work that starts in the block. Under the automatic rule a recorded break
+ * can be all there is of the shown work; such presence is plain work.
+ */
+export function shownActivityKind(
+  block: CalendarWorkBlock,
+  segments: readonly Pick<CalendarBlockSegment, 'type'>[],
+): TimeSegmentKind {
+  if (block.isOnBreak || (segments.length > 0 && segments.every(({ type }) => type === 'break')))
+    return 'break';
+  const firstWork = block.sourceEntries.find(
+    (entry) =>
+      (entry.entryType === 'clock_in' || entry.entryType === 'break_end') &&
+      !goesOnAsBreak(entry) &&
+      entry.id !== block.endEntry?.id,
+  );
+  return firstWork?.activityKind ?? 'work';
 }
 
 function getCalendarBlockDisplayEnd(block: CalendarWorkBlock, referenceDate = new Date()): Date {
@@ -396,6 +417,11 @@ function isFollowedByClockIn(entries: readonly TimeEntry[], index: number): bool
   );
 }
 
+/** Whether a break goes on after the entry: at a break start, or at a break end that itself carries a break. */
+function leavesBreakRunning(entry: TimeEntry): boolean {
+  return entry.entryType === 'break_start' || (entry.entryType === 'break_end' && goesOnAsBreak(entry));
+}
+
 /** A person's recorded blocks; a block shorter than a minute is left out, as the day would show it as „08:15–08:15“. */
 export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkBlock[] {
   const effectiveEntries = getEffectiveTimeEntries(entries);
@@ -416,6 +442,12 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
       closeCurrentAtBoundary(dayEndClockOut(current.segmentStart));
     }
 
+    // The block keeps one break up to the entry that ends it.
+    if (current?.segmentType === 'break' && leavesBreakRunning(entry)) {
+      current = withSourceEntry(current, entry);
+      continue;
+    }
+
     switch (entry.entryType) {
       case 'clock_in':
         if (current) {
@@ -424,7 +456,7 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
         current = startBlock(entry, entry.jobId ?? null);
         break;
       case 'break_start':
-        if (!current || current.segmentType !== 'work') {
+        if (!current) {
           break;
         }
         current = addClosedSegment(current, entry);
@@ -436,12 +468,6 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
         break;
       case 'break_end':
         if (!current || current.segmentType !== 'break') {
-          break;
-        }
-
-        // The break goes on, so the block keeps one break up to the entry that ends it.
-        if (goesOnAsBreak(entry)) {
-          current = withSourceEntry(current, entry);
           break;
         }
 

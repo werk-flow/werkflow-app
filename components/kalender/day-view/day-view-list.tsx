@@ -7,7 +7,7 @@ import { isStartedOccurrence } from '@/lib/calendar/board';
 import { dayRowLabel } from '@/lib/calendar/day-row-status';
 import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
 import { employeeDayLabel } from '@/lib/calendar/header-labels';
-import { createSessionFromCalendarBlock } from '@/lib/time-tracking/calendar-blocks';
+import { createSessionFromCalendarBlock, shownActivityKind } from '@/lib/time-tracking/calendar-blocks';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import {
   TIME_ACTIVITY_LABELS,
@@ -32,9 +32,7 @@ function dayListBlock(
     <ListRow key={item.key} interactive asChild className="block">
       <PlainButton type="button" className="min-h-11 w-full text-left" onClick={onOpen}>
         <span className="block text-sm font-medium">
-          {item.block.isOnBreak
-            ? 'Pause'
-            : TIME_ACTIVITY_LABELS[item.block.startEntry.activityKind ?? 'work']}
+          {TIME_ACTIVITY_LABELS[shownActivityKind(item.block, item.segments)]}
         </span>
         <span className={figureClass('row', 'block text-muted-foreground')}>
           {formatMinutesOfDay(item.startMinutes)}–

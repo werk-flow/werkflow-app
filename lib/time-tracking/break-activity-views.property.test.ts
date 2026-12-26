@@ -1,9 +1,14 @@
-import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import type { ClockTimelineSegment, BreakPolicyValues } from '@werkflow/domain/clock-state';
 import { addLocalDays, formatBerlinLocalDate, getLocalWeekday } from '@werkflow/domain/berlin';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
-import { closedBreakActivityFactsArbitrary, breakActivity } from '@/lib/testing/break-activity-arbitraries';
+import {
+  activityMinutesArbitrary,
+  breakActivity,
+  breakActivityFactsArbitrary,
+  closedBreakActivityFactsArbitrary,
+} from '@/lib/testing/break-activity-arbitraries';
 import { automaticBreakRuleArbitrary } from '@/lib/testing/break-rule-arbitraries';
 import {
   approvedEntriesOf,
@@ -15,6 +20,7 @@ import { summarizePendingCorrections } from '@/lib/time-corrections/provisional-
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from '@/lib/time-corrections/types';
 import { calculateCalendarWorkBlocks, getCalendarBlockDisplaySegments } from './calendar-blocks';
 import { clockDayTotals } from './clock-day-totals';
+import { memberLiveDay, memberStatusOf } from './member-day';
 import type { OrganizationTimeTrackingSettings } from './settings';
 import { buildWeeklyTimeData } from './weekly';
 
@@ -26,6 +32,7 @@ import { buildWeeklyTimeData } from './weekly';
 const AFTERWARDS = new Date('2026-01-15T12:00:00.000Z');
 beforeAll(() => setSystemTime(AFTERWARDS));
 afterAll(() => setSystemTime());
+afterEach(() => setSystemTime(AFTERWARDS));
 
 type Facts = readonly TimeCorrectionFact[];
 
@@ -155,6 +162,47 @@ describe('Time changed to a break', () => {
         expect(sumOf(dayBar(facts))).toEqual(timeAccount);
         expect(provisionalWork(facts)).toBe(timeAccount.work);
       }),
+    );
+  });
+
+  test('keeps every entry of the day in its blocks, and a pending one marks its block', () => {
+    fc.assert(
+      fc.property(closedBreakActivityFactsArbitrary, fc.nat(), (facts, pick) => {
+        const entries = approvedEntriesOf(facts);
+        const pendingId = entries[pick % entries.length]?.id;
+        const blocks = calculateCalendarWorkBlocks(
+          entries.map((entry) => (entry.id === pendingId ? { ...entry, status: 'pending' } : entry)),
+        );
+        const holding = (id: string | undefined) =>
+          blocks.filter(({ sourceEntries }) => sourceEntries.some((entry) => entry.id === id));
+        for (const { id } of entries) expect(holding(id)).not.toEqual([]);
+        expect(blocks.filter(({ isPending }) => isPending)).toEqual(holding(pendingId));
+      }),
+    );
+  });
+
+  test('is a break in the office’s status while it runs, and the day counts as the week once it ends', () => {
+    fc.assert(
+      fc.property(
+        breakActivityFactsArbitrary.filter((facts) => facts.at(-1)?.entryType !== 'clock_out'),
+        activityMinutesArbitrary,
+        (facts, minutes) => {
+          const last = facts.at(-1);
+          const now = Date.parse(last?.timestamp ?? '') + minutes * MINUTE_MS;
+          setSystemTime(new Date(now));
+          const settings = settingsOf({
+            breakMode: 'manual',
+            autoBreakThresholdMinutes: 360,
+            autoBreakDurationMinutes: 30,
+            secondStep: null,
+          });
+          const status = memberStatusOf(approvedEntriesOf(facts), settings, dayOf(facts));
+          const { breakdown } = memberLiveDay(status, undefined, now);
+          const ended = readerMinutes([...facts, correctionFact('end', 'clock_out', now)]).timeAccount;
+          expect(status.isOnBreak).toBe(last?.activityKind === 'break');
+          expect({ work: breakdown.workMinutes, rest: breakdown.breakMinutes }).toEqual(ended);
+        },
+      ),
     );
   });
 

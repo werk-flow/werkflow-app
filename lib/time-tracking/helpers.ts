@@ -4,7 +4,7 @@ import type { BreakSession, TimeEntry, TimeEntryStatus, WorkSession } from './ty
 import { formatDuration } from '@werkflow/copy/time-entries';
 import { DEFAULT_DAILY_TARGET_MINUTES } from '@/lib/personnel/targets';
 import { MANAGED_ROLES } from './types';
-import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
+import { getEffectiveTimeEntries, goesOnAsBreak } from '@werkflow/domain/time-entries';
 import { entryBusinessDate } from './closed-period-dates';
 import {
   canHolderApproveTarget,
@@ -166,36 +166,33 @@ export function deriveCurrentClockState(entries: TimeEntry[], referenceDate = ne
   let breakStartTime: string | null = null;
   let activeJobId: string | null = null;
   let resumeJobId: string | null = null;
+  // The week closes a break that went on without a break start at the next entry, a break start included.
+  let wentOnAsBreak = false;
 
   for (const entry of todayEntries) {
     switch (entry.entryType) {
       case 'clock_in':
-        status = 'working';
-        clockInTime = entry.timestamp;
+      case 'break_end':
+        if (entry.entryType === 'clock_in') clockInTime = entry.timestamp;
+        else if (status === 'clocked_out') break;
+        wentOnAsBreak = goesOnAsBreak(entry);
+        status = wentOnAsBreak ? 'on_break' : 'working';
         statusStartedAt = entry.timestamp;
-        breakStartTime = null;
-        activeJobId = entry.jobId ?? null;
-        resumeJobId = activeJobId;
+        breakStartTime = wentOnAsBreak ? entry.timestamp : null;
+        activeJobId = wentOnAsBreak ? null : (entry.jobId ?? null);
+        if (!wentOnAsBreak) resumeJobId = activeJobId;
         break;
       case 'break_start':
-        if (status === 'working') {
+        if (status === 'working' || wentOnAsBreak) {
+          wentOnAsBreak = false;
           status = 'on_break';
           statusStartedAt = entry.timestamp;
           breakStartTime = entry.timestamp;
-          resumeJobId = activeJobId;
           activeJobId = null;
         }
         break;
-      case 'break_end':
-        if (status !== 'clocked_out') {
-          status = 'working';
-          statusStartedAt = entry.timestamp;
-          breakStartTime = null;
-          activeJobId = entry.jobId ?? null;
-          resumeJobId = activeJobId;
-        }
-        break;
       case 'clock_out':
+        wentOnAsBreak = false;
         status = 'clocked_out';
         clockInTime = null;
         statusStartedAt = null;
