@@ -2,6 +2,7 @@ import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 const localDateTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+export const MAX_SERIES_SPAN_DAYS = 731;
 
 const assignmentSchema = z.object({
   employeeRecordId: uuidSchema,
@@ -123,7 +124,7 @@ export const createPlanningEntrySchema = baseEntrySchema
     const startTimestamp = Date.parse(`${startDate}T00:00:00Z`);
     const untilTimestamp = Date.parse(`${value.recurrence.untilLocalDate}T00:00:00Z`);
     const dayDifference = (untilTimestamp - startTimestamp) / 86_400_000;
-    if (dayDifference < 0 || dayDifference > 731) {
+    if (dayDifference < 0 || dayDifference > MAX_SERIES_SPAN_DAYS) {
       context.addIssue({
         code: 'custom',
         path: ['recurrence', 'untilLocalDate'],
