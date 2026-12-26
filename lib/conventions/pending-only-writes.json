@@ -360,7 +360,7 @@
     "reason": "baseline"
   },
   "components/auftraege/lifecycle/use-work-lifecycle-dependency-form.ts::saveWorkDependency": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "baseline"
   },
   "components/auftraege/lifecycle/work-lifecycle-artifact-approval-dialog.tsx::linkWorkDependencyArtifactApproval": {
