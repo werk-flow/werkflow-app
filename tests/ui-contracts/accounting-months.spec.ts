@@ -41,9 +41,10 @@ for (const width of [375, 1280]) {
         'Status',
         'Seit',
         'Belege',
-        'Summe brutto',
+        'Änderung offener Posten',
       ]);
     await expect(rows(page)).toHaveCount(4);
+    if (phone) await expect(rows(page).getByText('Änderung offener Posten')).toHaveCount(4);
     await expect(rows(page)).toContainText([
       'November 2026',
       'Oktober 2026',
@@ -112,7 +113,9 @@ for (const width of [375, 1280]) {
     await change(page, { kind: 'no-months', month: '2026-09-01' });
     await expect(page.getByRole('main').getByText('Noch nichts zu übergeben')).toBeVisible();
     await expect(
-      page.getByRole('main').getByText('Ab dem 01.10.2026 steht hier der September.'),
+      page
+        .getByRole('main')
+        .getByText('Ab dem 01.10.2026 siehst du hier den September, wenn es dafür Belege gibt.'),
     ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Konten eintragen' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveAttribute('href', settings);
@@ -120,11 +123,23 @@ for (const width of [375, 1280]) {
 
   test(`at ${width} loading keeps the area and a failed read retries the list`, async ({ page }) => {
     await open(page, width);
+    const measure = () =>
+      phone
+        ? page
+            .getByRole('navigation', { name: 'Rechnungsbereiche' })
+            .evaluate((nav) => nav.getBoundingClientRect().top)
+        : page
+            .getByRole('columnheader', { name: 'Status' })
+            .evaluate((cell) => cell.getBoundingClientRect().width);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const loaded = await measure();
     const filled = await page.evaluate(() => window.accountingMonths);
     await change(page, 'loading');
     await expect(page.getByRole('status', { name: 'Übergaben werden geladen' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Buchhaltung' })).toHaveAttribute('aria-current', 'page');
     await expect(rows(page)).toHaveCount(phone ? 6 : 8);
+    const loading = await measure();
+    expect(loading, phone ? 'top of the area tabs' : 'status column width').toBe(loaded);
     await change(page, null);
     await expect(page.getByRole('alert')).toContainText('Die Übergaben konnten nicht geladen werden');
     await expect(rows(page)).toHaveCount(0);

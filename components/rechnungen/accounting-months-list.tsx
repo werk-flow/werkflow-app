@@ -8,7 +8,7 @@ import { ACCOUNTING_HANDOVER_LABELS } from '@/lib/accounting/months';
 import type { AccountingMonth } from '@/lib/accounting/months-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
-import { AccountingMonthsTable } from './accounting-months-skeleton';
+import { AccountingMonthsTable, OPEN_CHANGE_LABEL } from './accounting-months-skeleton';
 
 export const ACCOUNTING_SETTINGS = '/einstellungen/buchhaltung';
 
@@ -54,7 +54,7 @@ export function AccountingMonthRows({ months }: { months: AccountingMonth[] }) {
             status={row.status}
             meta={
               <>
-                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+                <span className="flex flex-wrap items-center gap-x-2">
                   {row.handover && <span>{row.handover}</span>}
                   {row.since && <span>seit {row.since}</span>}
                   <span>
@@ -62,8 +62,11 @@ export function AccountingMonthRows({ months }: { months: AccountingMonth[] }) {
                   </span>
                   {row.marker}
                 </span>
-                <span className="self-start font-semibold whitespace-nowrap text-foreground tabular-nums">
-                  {row.amount}
+                <span className="flex w-full flex-wrap justify-between gap-x-2">
+                  <span>{OPEN_CHANGE_LABEL}</span>
+                  <span className="font-semibold whitespace-nowrap text-foreground tabular-nums">
+                    {row.amount}
+                  </span>
                 </span>
               </>
             }

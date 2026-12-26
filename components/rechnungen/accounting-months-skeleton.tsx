@@ -7,6 +7,8 @@ import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/compone
 import { Table, TableBody } from '@/components/ui/table';
 import { ACCOUNTING_MONTHS_HEAD } from './invoice-area';
 
+export const OPEN_CHANGE_LABEL = 'Änderung offener Posten';
+
 const columns: readonly SkeletonColumn[] = [
   {
     id: 'month',
@@ -18,7 +20,7 @@ const columns: readonly SkeletonColumn[] = [
       </div>
     ),
   },
-  { id: 'state', header: 'Status', className: 'w-40', skeleton: <Skeleton className="h-5 w-24" /> },
+  { id: 'state', header: 'Status', className: 'w-42', skeleton: <Skeleton className="h-5 w-24" /> },
   { id: 'since', header: 'Seit', className: 'w-32' },
   {
     id: 'count',
@@ -27,7 +29,7 @@ const columns: readonly SkeletonColumn[] = [
     numeric: true,
     skeleton: <Skeleton className="ml-auto h-4 w-8" />,
   },
-  { id: 'sum', header: 'Summe brutto', className: 'w-36', numeric: true },
+  { id: 'sum', header: OPEN_CHANGE_LABEL, className: 'w-48', numeric: true },
 ];
 
 export function AccountingMonthsTable({ children }: { children: ReactNode }) {
@@ -67,9 +69,22 @@ export function AccountingMonthsSkeleton() {
   );
 }
 
+export function AccountingSummarySkeleton() {
+  return (
+    <>
+      <div className="flex h-5 items-center">
+        <Skeleton className="h-3 w-48" />
+      </div>
+      <div className="flex h-5 items-center md:hidden">
+        <Skeleton className="h-3 w-24" />
+      </div>
+    </>
+  );
+}
+
 export function AccountingMonthsPageSkeleton() {
   return (
-    <ListPageSkeleton {...ACCOUNTING_MONTHS_HEAD} summary={null}>
+    <ListPageSkeleton {...ACCOUNTING_MONTHS_HEAD} summary={<AccountingSummarySkeleton />}>
       <AccountingMonthsSkeleton />
     </ListPageSkeleton>
   );

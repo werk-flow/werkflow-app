@@ -36,7 +36,7 @@ function monthResults(result: AccountingMonths | null): RegionState {
       kind: 'empty',
       empty: {
         title: 'Noch nichts zu übergeben',
-        reason: `Ab dem ${next} steht hier der ${month}.`,
+        reason: `Ab dem ${next} siehst du hier den ${month}, wenn es dafür Belege gibt.`,
         done: true,
       },
     };

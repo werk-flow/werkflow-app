@@ -119,6 +119,14 @@ create function pg_temp.short(answer jsonb) returns jsonb language sql as $$
     entry -> 'finding_count', entry -> 'number', entry -> 'replaces_number') order by place), '[]')
   from jsonb_array_elements(answer -> 'rows') with ordinality given (entry, place);
 $$;
+-- A transaction signals once per organization. Consume each signal so one source cannot cover another.
+-- Only this fixture can remove a signal. The writes under test still run as service_role.
+create function pg_temp.expect_signal(source text) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.open_item_signals where organization_id = pg_temp.id(12);
+  if not found then raise exception 'missing accounting signal after %', source; end if;
+end $$;
+revoke all on function pg_temp.expect_signal(text) from public;
 grant execute on all functions in schema pg_temp to service_role;
 set local role service_role;
 
@@ -326,31 +334,27 @@ values (pg_temp.id(12), pg_temp.id(202), 'S', 1900, 10000, 1900);
 insert into public.supplier_invoice_events (organization_id, supplier_invoice_id, event_type, state, version, actor_id, attempt_key)
 values (pg_temp.id(12), pg_temp.id(201), 'approved', 'approved', 2, pg_temp.id(1), gen_random_uuid());
 set local session_replication_role = origin;
+set constraints public.signal_open_item_change immediate;
 set local role service_role;
 do $$
 declare
   give constant text := $q$select app_private.save_accounting_partner_account(%L, %L, null, %L, %s, gen_random_uuid(), %L)$q$;
 begin
   perform pg_temp.map(0, '{"customer_invoices_from":null,"supplier_invoices_from":"2026-01-01"}', org => 12);
+  perform pg_temp.expect_signal('mapping');
   execute format(give, pg_temp.id(1), pg_temp.id(12), pg_temp.id(30), 0, '{"account_number":"10050","holder_kind":"company"}');
+  perform pg_temp.expect_signal('partner insert');
   perform pg_temp.expect('a supplier on a customer''s number', pg_temp.causes('2026-02-01', org => 12),
     '[{"reason":"partner_account_outside_range","first_number":"70000","last_number":"99999","partners":["Rohrhandel Muster"],
       "documents":["R-1"]}]');
   perform pg_temp.refused('closing it', $q$select pg_temp.close('2026-02-01', pg_temp.fingerprint('2026-02-01', org => 12),
     org => 12)$q$, 'accounting_export_blocked');
   execute format(give, pg_temp.id(1), pg_temp.id(12), pg_temp.id(30), 1, '{"account_number":"70050","holder_kind":"company"}');
+  perform pg_temp.expect_signal('partner update');
   perform pg_temp.close('2026-02-01', pg_temp.fingerprint('2026-02-01', org => 12), org => 12);
+  perform pg_temp.expect_signal('handover');
   perform pg_temp.expect('on its own side it closes', pg_temp.short(pg_temp.months(org => 12)),
     '[["2026-02-01","draft",1,11900,null,1,null]]');
-end $$;
-
--- The mapping, partner accounts and handovers above reach the office through its existing signal.
-set constraints public.signal_open_item_change immediate;
-do $$
-begin
-  if not exists (select 1 from public.open_item_signals where organization_id = pg_temp.id(10)) then
-    raise exception 'accounting changes did not reach the monthly list';
-  end if;
 end $$;
 
 -- Only Admin and Büro of the organization, and only its own batches.

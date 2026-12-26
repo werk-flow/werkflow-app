@@ -2,7 +2,10 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 
 import { AccountingMonthsContent } from '@/components/rechnungen/accounting-months-content';
-import { AccountingMonthsSkeleton } from '@/components/rechnungen/accounting-months-skeleton';
+import {
+  AccountingMonthsSkeleton,
+  AccountingSummarySkeleton,
+} from '@/components/rechnungen/accounting-months-skeleton';
 import { ACCOUNTING_MONTHS_HEAD } from '@/components/rechnungen/invoice-area';
 import { ListPage } from '@/components/shared/list-page';
 import { accountingSummary } from '@/lib/accounting/months';
@@ -27,7 +30,7 @@ export default async function AccountingMonthsPage() {
     <ListPage
       title={ACCOUNTING_MONTHS_HEAD.title}
       nav={ACCOUNTING_MONTHS_HEAD.nav}
-      summary={data.then(accountingSummary)}
+      summary={<Suspense fallback={<AccountingSummarySkeleton />}>{data.then(accountingSummary)}</Suspense>}
     >
       <Suspense fallback={<AccountingMonthsSkeleton />}>
         <Months data={data} />
