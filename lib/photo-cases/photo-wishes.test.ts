@@ -76,6 +76,7 @@ test('a late photo_missing after removal leaves no failed photo to show or retry
   photos.choose(DEVICE, picture);
   await flush();
   const id = photos.photoOf(DEVICE)?.id;
+  if (!id) throw new Error('The chosen photo must have an id before removal');
   photos.remove(DEVICE);
   await answer(0, { success: false, error: 'photo_missing' });
   expect(photos.photoOf(DEVICE)).toBeUndefined();
