@@ -172,7 +172,7 @@ test('a day with two Einsätze shows each one’s time, customer, place and next
   await expect(second).toContainText('Ganztägig');
   await expect(second.getByText('Erika Musterfrau', { exact: true })).toBeVisible();
   await expect(second.getByText('Wohnung Musterfrau', { exact: true })).toBeVisible();
-  await expect(second).toContainText('Alle Anweisungen erledigt');
+  await expect(second).toContainText('Alle Arbeitsschritte erledigt');
   await expect(second).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22');
   // Every clock action refreshes the start page; a prefetch in view would read each work pack again.
   await expect(first).toHaveAttribute('data-automatic-prefetch', 'false');

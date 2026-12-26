@@ -24576,6 +24576,14 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      decides_time_corrections: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_subject_user_id: string;
+        };
+        Returns: boolean;
+      };
       delete_document_folder: {
         Args: {
           p_actor_id: string;
@@ -29458,6 +29466,14 @@ export type Database = {
           p_provider_message_id?: string;
         };
         Returns: boolean;
+      };
+      settle_field_sync_refusal: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_refusal_id: string;
+        };
+        Returns: string;
       };
       settle_werkflow_billing_mail: {
         Args: {

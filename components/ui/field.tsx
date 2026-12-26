@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useId, useState, type ReactNode } from 'react';
 
 import { ErrorText } from '@/components/ui/error-text';
 import { Label } from '@/components/ui/label';
@@ -54,10 +54,11 @@ export function useRemainingCharacters(value: unknown, maxLength: number | undef
       : null;
   const shown =
     remaining !== null && maxLength !== undefined && remaining <= maxLength / 5 ? remaining : null;
-  useEffect(() => {
+  // Before the paint, so the line never appears a frame late and moves what stands below.
+  useLayoutEffect(() => {
     setRemaining?.(shown);
   }, [setRemaining, shown]);
-  useEffect(() => () => setRemaining?.(null), [setRemaining]);
+  useLayoutEffect(() => () => setRemaining?.(null), [setRemaining]);
 }
 
 /** Frame shared by editable controls in the form layout. An invalid one is red at its edge and just inside it. */

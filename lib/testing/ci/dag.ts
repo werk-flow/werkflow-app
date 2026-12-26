@@ -20,19 +20,12 @@ export const CI_JOBS = [
   'components',
   'invoices',
   'android',
-  'ios',
   'browser',
   'check',
 ] as const;
 export type CiJob = (typeof CI_JOBS)[number];
 
-/**
- * The jobs that build the phone app and drive it on a device, with the step each records. They need
- * hardware GitHub's own runners of this public repository give them: KVM, and macOS with Xcode.
- */
-export const DEVICE_STEPS = { android: 'step:android-app', ios: 'step:ios-app' } as const;
-export type DeviceJob = keyof typeof DEVICE_STEPS;
-export const isDeviceJob = (job: CiJob): job is DeviceJob => Object.hasOwn(DEVICE_STEPS, job);
+export const ANDROID_STEP = 'step:android-app';
 
 /**
  * The environment steps of scripts/ci/prepare.ts, which a job takes before its body: the
@@ -77,10 +70,7 @@ type CiJobSpec = {
 
 /** Owner decision D1 (werk-flow/werkflow-planning#503): browser groups run once per PR, in the integration run. */
 const AFTER_REVIEW: readonly CiEvent[] = ['integration', 'main', 'full'];
-/**
- * The device jobs run once per landing too, and never in a full run: release.yml ships only after a
- * green one, and the phone must not hold back a web release. nightly.yml runs them on main instead.
- */
+// The web release waits for a full run, so Android stays out of it. The nightly tests both phones separately.
 const LANDING: readonly CiEvent[] = ['integration', 'main'];
 
 export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
@@ -136,22 +126,12 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     timeoutMinutes: 20,
     githubToken: false,
   },
-  // The phone app as a Release build, driven on an emulator and a simulator (mobile.yml runs the same
-  // toolchain action and script nightly).
   android: {
     name: 'Android app',
     needs: ['plan'],
     events: LANDING,
     prepare: ['install'],
     timeoutMinutes: 45,
-    githubToken: false,
-  },
-  ios: {
-    name: 'iOS app',
-    needs: ['plan'],
-    events: LANDING,
-    prepare: ['install'],
-    timeoutMinutes: 60,
     githubToken: false,
   },
   // A shard serves the fast job's build, so it needs that job instead of polling for it. A run whose
@@ -166,7 +146,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
   },
   check: {
     name: 'Check',
-    needs: ['plan', 'lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'browser'],
+    needs: ['plan', 'lint', 'fast', 'sql', 'components', 'invoices', 'android', 'browser'],
     events: CI_EVENTS,
     prepare: ['install'],
     timeoutMinutes: 10,
