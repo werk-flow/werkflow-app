@@ -9,8 +9,11 @@
     "./berlin-labels": "./src/berlin-labels.ts",
     "./clock-actions": "./src/clock-actions.ts",
     "./field-sync": "./src/field-sync.ts",
+    "./greeting": "./src/greeting.ts",
+    "./inventory-units": "./src/inventory-units.ts",
     "./time-account": "./src/time-account.ts",
     "./time-entries": "./src/time-entries.ts",
+    "./visit-outcome": "./src/visit-outcome.ts",
     "./work-artifacts": "./src/work-artifacts.ts"
   },
   "dependencies": {

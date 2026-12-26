@@ -10,10 +10,10 @@ import {
   getTestGroups,
   isPerformanceSpec,
   listTestFiles,
-  TEST_SCOPE_PREFIXES,
   validateTestGroupInventory,
   type TestGroup,
 } from './test-groups';
+import { TEST_SCOPE_PREFIXES } from './test-scope-prefixes';
 import { z } from '@/lib/zod';
 import { expectDefined } from '../spec-support/expect-defined';
 import { labStepsForFiles } from '../lab-steps';
