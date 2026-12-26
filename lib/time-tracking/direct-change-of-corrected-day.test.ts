@@ -46,6 +46,8 @@ test('a direct change is checked against the time that counts, and loses none of
     'break moved, a new one in it': ['sequence_break_start_not_working', 450, 30],
     'missing end added, the start later': ['saved', 180, 0],
     'missing end added, the start after it': [NO_START, 240, 0],
+    'missing end added, the break and the start after it later': ['saved', 135, 45],
+    'missing end added, only the start after the break later': ['sequence_clock_in_while_open', 150, 30],
     'the end moved to midnight': ['saved', 240, 0],
     'the end moved from midnight': ['saved', 180, 0],
     'running work deleted at its break end': ['deleted', 240, 30],

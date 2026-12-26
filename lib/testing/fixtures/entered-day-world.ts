@@ -114,22 +114,28 @@ export async function save(
   });
   return result.success ? 'saved' : result.error;
 }
-/** An approved correction of a whole block entered from 08:00 to 12:00, stored as the database holds one. */
+/**
+ * An approved correction of a whole block entered from 08:00 to 12:00, stored as the database holds one:
+ * the job it was recorded on before, and the proposed one after.
+ */
 export function storeForBlock(
   kind: 'edit' | 'delete' | 'reassign' | 'reclassify' | 'reallocate',
   [start, end]: [string, string],
   proposed: Submission['proposedFacts'],
-  job: string | null = null,
+  jobs: { recorded: string | null; proposed: string | null } = { recorded: null, proposed: null },
 ): void {
-  const snapshot = (facts: Submission['proposedFacts'], userId: string) => ({
+  const stored = rowsOf('time_entries').find(({ id }) => id === start);
+  assert.equal(stored?.job_id, jobs.recorded, 'the block was recorded on another job');
+  const snapshot = (facts: Submission['proposedFacts'], userId: string, jobId: string | null) => ({
     schemaVersion: 1,
-    facts: facts.map((fact) => ({ jobId: job, activityKind: 'work', isManual: true, ...fact, userId })),
+    facts: facts.map((fact) => ({ jobId, activityKind: 'work', isManual: true, ...fact, userId })),
   });
+  const recorded = [boundary('clock_in', '08:00'), boundary('clock_out', '12:00')];
   const { requestId } = fileRequest({
     p_subject_employee_record_id: workerRecordId,
     p_kind: kind,
-    p_before_snapshot: snapshot([boundary('clock_in', '08:00'), boundary('clock_out', '12:00')], workerId),
-    p_proposed_snapshot: snapshot(proposed, kind === 'reassign' ? adminId : workerId),
+    p_before_snapshot: snapshot(recorded, workerId, jobs.recorded),
+    p_proposed_snapshot: snapshot(proposed, kind === 'reassign' ? adminId : workerId, jobs.proposed),
     p_source_fingerprint: 'v1',
     p_sources: [start, end].map((id) => ({ kind: 'legacy_entry', id, version: 'v1' })),
   });

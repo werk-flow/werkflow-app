@@ -74,6 +74,23 @@ const endAdded = async () => {
   });
   return start;
 };
+/**
+ * Work from 00:00 with a break from 00:30 to 01:00 and a start of its own after it. A correction added
+ * its missing end at 01:30, where clocked work starts.
+ */
+const endAddedAtClockedWork = async () => {
+  await clock('01:30', 'start', 'work');
+  await clock('03:00', 'end');
+  enter('clock_in', '00:00');
+  enter('break_start', '00:30');
+  const breakEnd = enter('break_end', '01:00');
+  const resumed = enter('clock_in', '01:00');
+  await correct(null, {
+    kind: 'missed_clock',
+    proposedFacts: [boundary('clock_out', '01:30', { activityKind: 'work' })],
+  });
+  return { breakEnd, resumed };
+};
 
 /** Work from 04:00 to 06:00 and from 12:00 to 16:00, and between them a start at 08:00 that lacks its end. */
 const startWithoutEnd = () => {
@@ -138,6 +155,12 @@ const cases: Record<string, () => Promise<string>> = {
   'break moved, a new one in it': async () => addBreak(await breakMoved(), '10:10', '10:20'),
   'missing end added, the start later': async () => saveTime(await endAdded(), '09:00'),
   'missing end added, the start after it': async () => saveTime(await endAdded(), '12:30'),
+  'missing end added, the break and the start after it later': async () => {
+    const { breakEnd, resumed } = await endAddedAtClockedWork();
+    return saveBlock([breakEnd, resumed], '01:15', '01:15');
+  },
+  'missing end added, only the start after the break later': async () =>
+    saveTime((await endAddedAtClockedWork()).resumed, '01:15'),
   'the end moved to midnight': async () => saveTime(work('20:00', '23:00')[1], '24:00'),
   'the end moved from midnight': async () => saveTime(work('20:00', '24:00')[1], '23:00'),
   // The break end starts work on another job, which the calendar shows as a block of its own.
