@@ -13,9 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
-import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { keepFocusOffSubmit } from '@/lib/ui/submit-focus';
-import { parseIsoLocalDate } from '@/lib/utils';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import {
   useMaintenanceCoverageForm,
   type MaintenanceCoverageCreated,
@@ -88,14 +87,14 @@ function CoverageDateFields({ form }: { form: CoverageForm }): ReactElement {
           <DatePicker
             ariaLabel="Gültig ab"
             value={parseIsoLocalDate(validFrom)}
-            onChange={(value) => setValidFrom(value ? formatBerlinLocalDate(value) : '')}
+            onChange={(value) => setValidFrom(value ? toLocalDateString(value) : '')}
           />
         </Field>
         <Field density="form" label="Gültig bis" htmlFor="coverage-valid-until">
           <DatePicker
             ariaLabel="Gültig bis"
             value={parseIsoLocalDate(validUntil)}
-            onChange={(value) => setValidUntil(value ? formatBerlinLocalDate(value) : '')}
+            onChange={(value) => setValidUntil(value ? toLocalDateString(value) : '')}
           />
         </Field>
       </FormPair>
@@ -104,14 +103,14 @@ function CoverageDateFields({ form }: { form: CoverageForm }): ReactElement {
           <DatePicker
             ariaLabel="Kündigungsfrist prüfen am"
             value={parseIsoLocalDate(noticeDate)}
-            onChange={(value) => setNoticeDate(value ? formatBerlinLocalDate(value) : '')}
+            onChange={(value) => setNoticeDate(value ? toLocalDateString(value) : '')}
           />
         </Field>
         <Field density="form" label="Verlängerung am" htmlFor="coverage-renewal">
           <DatePicker
             ariaLabel="Verlängerung am"
             value={parseIsoLocalDate(renewalDate)}
-            onChange={(value) => setRenewalDate(value ? formatBerlinLocalDate(value) : '')}
+            onChange={(value) => setRenewalDate(value ? toLocalDateString(value) : '')}
           />
         </Field>
       </FormPair>
@@ -119,7 +118,7 @@ function CoverageDateFields({ form }: { form: CoverageForm }): ReactElement {
         <DatePicker
           ariaLabel="Interne Wiedervorlage"
           value={parseIsoLocalDate(reviewDueDate)}
-          onChange={(value) => setReviewDueDate(value ? formatBerlinLocalDate(value) : '')}
+          onChange={(value) => setReviewDueDate(value ? toLocalDateString(value) : '')}
         />
       </Field>
     </>

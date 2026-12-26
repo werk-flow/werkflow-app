@@ -1,5 +1,5 @@
 {
-  "reason": "A carry-over entry re-keys a reviewed reference from the measurement digest it was recorded under (fileDigest) to the current one (measuredTestDigest) when a support-file edit cannot change what the scenario measures; each entry is proven in the change that adds it. Current entries: tests/golden/support/scenario-measurement.ts replaced two type casts on performance.getEntriesByType in readAttribution with instanceof narrowing. The change touches only attribution, which is read after the measured interval has ended and is never compared, and every entry that call returns is an instance of the narrowed class, so measuredMs and every recorded attribution value stay as they were. tests/audit/performance/lists.spec.ts follows the Aufträge search field's new placeholder in its untimed global-search assertion, which runs after the measured interval has ended, so no measured value of a scenario in that file changes. tests/golden/support/sessions.ts takes an optional account, a person of an organization a spec seeds itself (werk-flow/werkflow-planning#530); no scenario passes one, so every scenario signs in as before, and tests/golden/support/seed.ts only exports two of its seed functions unchanged. The performance page factory waits for the warm-up document reveal in its separate browser context before creating the measured page. List row assertions read the visible readiness marker outside wall-clock samples. The job assignment observer finds the exact visible job number alone or within the identity cell. Both versions first detected the same confirmed avatar in the same animation frame for all three assignments on the unchanged page. No other observation branch, clock, seed or trigger changed.",
+  "reason": "A carry-over entry re-keys a reviewed reference from the measurement digest it was recorded under (fileDigest) to the current one (measuredTestDigest) when a support-file edit cannot change what the scenario measures; each entry is proven in the change that adds it. Current entries: tests/golden/support/scenario-measurement.ts replaced two type casts on performance.getEntriesByType in readAttribution with instanceof narrowing. The change touches only attribution, which is read after the measured interval has ended and is never compared, and every entry that call returns is an instance of the narrowed class, so measuredMs and every recorded attribution value stay as they were. tests/audit/performance/lists.spec.ts follows the Aufträge search field's new placeholder in its untimed global-search assertion, which runs after the measured interval has ended, so no measured value of a scenario in that file changes. tests/golden/support/sessions.ts takes an optional account, a person of an organization a spec seeds itself (werk-flow/werkflow-planning#530); no scenario passes one, so every scenario signs in as before, and tests/golden/support/seed.ts only exports two of its seed functions unchanged. The performance page factory waits for the warm-up document reveal in its separate browser context before creating the measured page. List row assertions read the visible readiness marker outside wall-clock samples. The job assignment observer finds the exact visible job number alone or within the identity cell. Both versions first detected the same confirmed avatar in the same animation frame for all three assignments on the unchanged page. No other observation branch, clock, seed or trigger changed. In PERF-02 the week tab and next-month arrow have new names, Woche and Nächster Monat, with the same single click and ready targets. Filter opens before the timed Horizont and 6 Wochen clicks and closes after restoring 1 Woche, before the next sample. The refresh steps in PERF-03 run outside all twelve PERF-02 intervals. The first board drag of PERF-02 presses the measured card on its last line instead of its middle, because the calendar header leaves the board less height than the way across a five-card row needs. The press comes before the trigger, which stays the release over the same target cell.",
   "entries": [
     {
       "scenarioId": "planning.occurrence.cross-session",
@@ -19,62 +19,62 @@
     {
       "scenarioId": "calendar.board.cold-open",
       "fileDigest": "4bb343c5da235475950de6c831677754c8a1455fee30696c6427a1be32e14325",
-      "measuredTestDigest": "1a71ac0dc343ebfc0b78b672c7052de57961a59623f0b528e9b5cda4369150f4"
+      "measuredTestDigest": "5dbcfd53988288653e6b2d19e5b1b48c0b1dd73fcefffff96a633d9a174c6fc0"
     },
     {
       "scenarioId": "calendar.board.reassign.visible",
       "fileDigest": "b4331101020f8e2bf3e916f75e607c5a5dca3765338fc561290018b8c38b5046",
-      "measuredTestDigest": "7fb43d962177c3a74770079e5aed367b0ea76550fb723aa4c2c3ff2fb3ee2984"
+      "measuredTestDigest": "8a44004ce2222e64d171082851aac9717f1628e9dae1713230193bf147d1d126"
     },
     {
       "scenarioId": "calendar.board.reassign.settled",
       "fileDigest": "6bd087a37b39bbdefdf075c13b2acdd4d8f2bfeaff16b15f17bbf11fdfee138b",
-      "measuredTestDigest": "fdb7047358290095a6d1406d9a8ad73945548b22ee72480ef1e8cee5da3eb633"
+      "measuredTestDigest": "5f37566f98ebb88357a9a2813651f432166d23e9e015386bc1ce312a359ac82d"
     },
     {
       "scenarioId": "calendar.board-to-day.covered",
       "fileDigest": "adff044f6e470e78b946c09d7f96fb683d620a4f0e4b45a6830338fa42a59f7a",
-      "measuredTestDigest": "04b94f1b4da19982e8f8b4958771271681d481a6abb7fbe5c137ad6578d0fcd6"
+      "measuredTestDigest": "ba1b1272aeda222dc956855f391231518e2d43e78f98a3f296d8dbf4a24c988f"
     },
     {
       "scenarioId": "calendar.day.resize.settled",
       "fileDigest": "7878116154778397f646126b0a84cd1c97fc683f0dca00acc52f7169a45fff6c",
-      "measuredTestDigest": "c4d54438f98ec4a1fcab0f6ffcee7ee9a704cdf16260d173fd952f61531602ae"
+      "measuredTestDigest": "9afc387c12e67cd8346640ddf51d1e6156afa7e7eb735d02c83dd6b500991ff9"
     },
     {
       "scenarioId": "calendar.day-to-board.covered",
       "fileDigest": "5cbf169cc1d63a5d7a1ae2c8432853a810a57dafd99482dd28bfecc6ade85e96",
-      "measuredTestDigest": "64bd4e0d0415a424d797e60dc89f9537f21f6c66281b76b52d7cf53602508b7e"
+      "measuredTestDigest": "3e098ebd6c24508c11a0dcffb56470e495a2d55858e2166f9b2505ae627e8b14"
     },
     {
       "scenarioId": "calendar.board.six-weeks",
       "fileDigest": "0b8ac2741de02953f5534a6e82c395c82f668d5308545ce9670b4f872c56059c",
-      "measuredTestDigest": "226f1ff1efa86bc6e1b4a2daf4f6eca4b0dcece4164c2b6d5ccfd1127faccb37"
+      "measuredTestDigest": "c27aa33df520aa4a43fab07158416ab3f8c6213ad4ecea4d24743c9c51e867f3"
     },
     {
       "scenarioId": "calendar.board-to-month.uncovered",
       "fileDigest": "7bc6306e46c28f5b7b78bc716410f1a4ac33b43aae398cbca0e31553cb4e7533",
-      "measuredTestDigest": "63df4fcda36f452be2bb2c09ac52aa812a4892e081ed046a8ed20d341b7244d4"
+      "measuredTestDigest": "461a3eddb318b3e1f86ed4c53180eb58dfe8fe3396be9a839c7d6a61d587851d"
     },
     {
       "scenarioId": "calendar.month.move.visible",
       "fileDigest": "70441f0c809d269ce7ba72fc8450f9bf527d9b1eed60b188a747682a8f5f6196",
-      "measuredTestDigest": "6629ad8403707b872b714c88fa0563ed38565ea362b1144d52edc71d7908bf77"
+      "measuredTestDigest": "37fbac84c35fa349a64f9463b151c116da49129972f516b85ee5ccf03e4a23e4"
     },
     {
       "scenarioId": "calendar.month.move.settled",
       "fileDigest": "02e66b907a66456c5b4ab79e904fc0c6b700ba9dc104da3907728d3c8ee2c9fe",
-      "measuredTestDigest": "21ac83d5d6e3d33b8e423bee2ade708de122ffdff612098bc9ce181305d83d82"
+      "measuredTestDigest": "e8c2f48572e9570fb7c8c8e6d6d5e049566417da100bb33029bb0e2287cc0477"
     },
     {
       "scenarioId": "calendar.month-next.uncovered",
       "fileDigest": "c2d4093fed2fe039882e0021288f1e0ce2e74c6878261222a3c1fdecbbf8a790",
-      "measuredTestDigest": "0e931bbb1873bd90a567d67f6ead74996914b79af62cf96f2712a31a56771ef3"
+      "measuredTestDigest": "1594e92355357180d46aa2616c40186c5560c931e076baf9c0aea172f9e85e67"
     },
     {
       "scenarioId": "calendar.month-to-board.covered",
       "fileDigest": "73f947a69043c49743e01c857f41a32f687d38712edc5a4e4777f9a90076df9e",
-      "measuredTestDigest": "72a855debbe7b12acb8863370a65bd799143fdae20482767337fa2640de6063c"
+      "measuredTestDigest": "98cf23090a5447ad0db6ad541c7350fadefc4246991bf9d8372df8426da15219"
     },
     {
       "scenarioId": "customers.list.open",

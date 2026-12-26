@@ -363,7 +363,7 @@ export function PlanningEntryForm({
       <PlanningEntrySubmitFooter
         submitting={submitting}
         resolvingDefaults={employeeSearch.resolvingDefaults}
-        hasConflicts={conflicts.length > 0}
+        shownWarnings={conflicts.length > 0 ? draft.fingerprint : null}
       />
     </form>
   );
