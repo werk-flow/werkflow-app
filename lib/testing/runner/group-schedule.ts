@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { resolveBusinessDate } from './business-date';
 import { withStackLock, type StackLockMode } from './stack-lock';
 
@@ -21,20 +22,8 @@ export const CI_BROWSER_JOB_TIMEOUT_MS = 45 * 60_000;
  */
 export const CI_JOB_STOP_GRACE_MS = 10_000;
 
-/**
- * `timeout-minutes` of the `fast` job in .github/workflows/ci.yml, which every browser shard needs
- * before it starts (lib/testing/ci/dag.ts); a test keeps the two equal.
- */
-export const CI_FAST_JOB_TIMEOUT_MS = 30 * 60_000;
-
-/**
- * The lead of a CI hold: a Browser job that the plan lets start now starts at the latest when Fast
- * times out, and ends, at the latest, as the window opens.
- */
-const CI_HOLD_LEAD_MS = MIDNIGHT_START_WINDOW.leadMs + CI_FAST_JOB_TIMEOUT_MS + CI_BROWSER_JOB_TIMEOUT_MS;
-
-/** The longest CI hold; the `midnight` job's own timeout in ci.yml covers it. */
-export const CI_MIDNIGHT_HOLD_MAX_MS = CI_HOLD_LEAD_MS + MIDNIGHT_START_WINDOW.trailMs;
+/** Midday in Berlin all year, far from the midnight start window. */
+export const MIDDAY_UTC = 'T11:00:00Z';
 
 const HOUR_MS = 3_600_000;
 
@@ -61,23 +50,12 @@ export function midnightStartWaitMs(now: Date): number {
 }
 
 /**
- * When a CI run's browser shards may start, or undefined to start them now. CI's `Plan` asks this,
- * and the wait runs in the `midnight` job, so a Browser job's timeout measures browser work only.
- * The hold opens one Fast and one Browser timeout before the window: a shard that the plan let
- * start earlier cannot reach a group inside it, because Fast and the shard end first.
- */
-export function ciBrowserHoldUntil(now: Date): Date | undefined {
-  const waitMs = waitUntilWindowCloses(now, CI_HOLD_LEAD_MS);
-  return waitMs ? new Date(now.getTime() + waitMs) : undefined;
-}
-
-/**
  * Milliseconds until a CI Browser job whose timeout starts now may start: zero when it ends by its
  * timeout and the stop's grace before the window opens, else the wait until the window closes.
- * Plan's hold covers shards that start as soon as Fast passes; a runner that starts them one after
- * another asks this before each start, and its executor asks again once the job's timeout starts,
- * after a slot or the stack (startDeferral in lib/testing/ci/run-commit.ts), so a late shard waits
- * instead of blocking its groups.
+ * A runner off GitHub Actions asks this before each start, and its executor asks again once the job's
+ * timeout starts, after a slot or the stack (startDeferral in lib/testing/ci/run-commit.ts), so a
+ * late shard waits instead of blocking its groups. A GitHub-hosted runner moves its clock instead
+ * (clockPastMidnight).
  */
 export function ciBrowserStartWaitMs(now: Date): number {
   return waitUntilWindowCloses(
@@ -86,23 +64,27 @@ export function ciBrowserStartWaitMs(now: Date): number {
   );
 }
 
-/** The hold of a CI proof run (`midnight_proof_minutes` in ci.yml), which pretends the window is open. Never on a branch that ships. */
-export function midnightProofHoldUntil(input: { now: Date; minutes: string; ref: string }): Date {
-  if (input.ref === 'main' || input.ref === 'production')
-    throw new Error(`A midnight proof run never runs on ${input.ref}.`);
-  const minutes = Number(input.minutes);
-  const longest = CI_MIDNIGHT_HOLD_MAX_MS / 60_000;
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > longest)
-    throw new Error(`A midnight proof holds 1 to ${longest} minutes.`);
-  return new Date(input.now.getTime() + minutes * 60_000);
+/**
+ * The clock for a Browser job that starts at `now` and could reach a group inside the window: midday
+ * of the Berlin day that follows the window. Undefined when the job ends before the window opens.
+ */
+export function clockPastMidnight(now: Date): Date | undefined {
+  const waitMs = ciBrowserStartWaitMs(now);
+  if (!waitMs) return undefined;
+  return new Date(`${resolveBusinessDate(undefined, new Date(now.getTime() + waitMs))}${MIDDAY_UTC}`);
+}
+
+/** When the next midnight start window opens: the start a midnight proof run assumes. */
+export function nextMidnightWindowOpens(now: Date): Date {
+  const tomorrow = addLocalDays(resolveBusinessDate(undefined, now), 1);
+  return new Date(berlinMidnight(tomorrow) - MIDNIGHT_START_WINDOW.leadMs);
 }
 
 /**
  * Holds a browser group until the midnight window closes; the signal cancels the wait. A CI job's
  * timeout counts the wait as work, so in CI the group is blocked at once instead: the shard ends
- * with a classified result, never a cancellation. `ciBrowserHoldUntil` and `ciBrowserStartWaitMs`
- * keep a run's shards out of the window; this block is left for a shard that started late, after a
- * GitHub runner queue or a manual rerun.
+ * with a classified result, never a cancellation. `clockPastMidnight` and `ciBrowserStartWaitMs`
+ * keep a run's shards out of the window; this block is the last guard.
  * Returns the block reason or the command result.
  */
 export async function holdOutsideMidnightWindow<T extends object | void>(input: {

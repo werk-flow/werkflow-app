@@ -16,6 +16,7 @@ import {
   ParkingSquare,
   Send,
   TriangleAlert,
+  UserMinus,
   UserPlus,
 } from 'lucide-react';
 
@@ -87,6 +88,11 @@ export const SECTION_PRESENTATION: Record<
     icon: <UserPlus className="size-4" />,
     title: 'Beitrittsanfragen',
     testId: 'attention-join-request-tasks',
+  },
+  accountDeletion: {
+    icon: <UserMinus className="size-4" />,
+    title: 'Kontolöschungen',
+    testId: 'attention-account-deletion-tasks',
   },
   siteAccess: {
     icon: <ClipboardCheck className="size-4" />,

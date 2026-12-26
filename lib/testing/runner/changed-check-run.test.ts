@@ -41,7 +41,7 @@ async function launchChangedCheck(
 test('dispatch uses every Fast gate script with only the changed paths for format and lint', () => {
   const formatted = ['package.json', 'components/view.tsx'];
   const linted = ['components/view.tsx'];
-  const steps = changedCheckSteps({ formatted, linted, unitTests: [] }, 'bun');
+  const steps = changedCheckSteps({ formatted, linted, auditsDependencies: true, unitTests: [] }, 'bun');
   const gates = staticGates();
   expect(steps.filter(({ name }) => name.startsWith('static:')).map(({ name }) => name)).toEqual(
     gates.map(({ id }) => id),
@@ -52,17 +52,20 @@ test('dispatch uses every Fast gate script with only the changed paths for forma
     if (id === 'static:lint') command.push('--no-warn-ignored', './components/view.tsx');
     expect(steps.find(({ name }) => name === id)?.command).toEqual(command);
   }
-  const empty = changedCheckSteps({ formatted: [], linted: [], unitTests: [] });
+  const empty = changedCheckSteps({ formatted: [], linted: [], auditsDependencies: false, unitTests: [] });
   expect(empty.map(({ name }) => name)).not.toContain('static:format');
   expect(empty.map(({ name }) => name)).not.toContain('static:lint');
+  // An advisory published overnight stops no push that did not bring it in.
+  expect(empty.map(({ name }) => name)).not.toContain('static:dependencies');
 });
 
 test('a unit selection too large for this machine runs the whole suite through test:verify, which sends it to Boat', () => {
   const unitTests = (count: number) => Array.from({ length: count }, (_, index) => `./lib/t${index}.test.ts`);
   const unitStep = (count: number) =>
-    changedCheckSteps({ formatted: [], linted: [], unitTests: unitTests(count) }, 'bun').find(({ name }) =>
-      name.startsWith('unit'),
-    );
+    changedCheckSteps(
+      { formatted: [], linted: [], auditsDependencies: false, unitTests: unitTests(count) },
+      'bun',
+    ).find(({ name }) => name.startsWith('unit'));
   expect(unitStep(300)?.command).toEqual(['bun', 'scripts/run-unit-tests.ts', ...unitTests(300)]);
   expect(unitStep(301)).toEqual({
     name: 'unit:all',
@@ -82,7 +85,7 @@ test('a failed unused-code gate fails check:changed', async () => {
   const result = await launchChangedCheck(
     repositoryRoot,
     `
-    const steps = changedCheckSteps({ formatted: [], linted: [], unitTests: [] });
+    const steps = changedCheckSteps({ formatted: [], linted: [], auditsDependencies: false, unitTests: [] });
     process.exitCode = await runChangedCheck(steps.filter(({ name }) => name === 'static:unused'), repositoryRoot);
   `,
   );
@@ -95,8 +98,11 @@ test('a failed unused-code gate fails check:changed', async () => {
 const LARGE = ['static:typecheck', 'static:lint', 'static:unused', 'unit'];
 const STEPS = [...LARGE, 'static:docs', 'shared stack'];
 
-/** Runs STEPS on a machine whose load watch reports this room; resolves with the most large steps that ran at once. */
-async function largeStepsAtOnce(availableGib: number, startsTogether: number) {
+/**
+ * Runs STEPS on a machine whose load watch reports this room, inside the heavy slot `outerSlot` if one is
+ * named; resolves with the most large steps that ran at once.
+ */
+async function largeStepsAtOnce(availableGib: number, startsTogether: number, outerSlot = '') {
   const repositoryRoot = temporaryDirectory('changed-check-room-');
   const watch = join(repositoryRoot, 'watch.py');
   const room = {
@@ -140,7 +146,7 @@ async function largeStepsAtOnce(availableGib: number, startsTogether: number) {
     })), repositoryRoot);`,
     {
       CI: '',
-      [HEAVY_SLOT_VARIABLE]: '',
+      [HEAVY_SLOT_VARIABLE]: outerSlot,
       WERKFLOW_HEAVY_SLOT_DIR: join(repositoryRoot, 'slots'),
       WERKFLOW_LOAD_WATCH: watch,
     },
@@ -155,6 +161,12 @@ if (hasFlock()) {
   test('without measured room the large steps take turns beside the small ones', async () => {
     // One large step starts beside the two small ones.
     expect(await largeStepsAtOnce(8, 3)).toBe(1);
+  });
+
+  // werk-flow/werkflow-app#1550: `bun scripts/heavy.ts -- <script>` held the slot, and the check inside it
+  // ran every step at once.
+  test("inside another command's heavy slot the large steps take turns", async () => {
+    expect(await largeStepsAtOnce(8, 3, '0')).toBe(1);
   });
 
   test('with measured room every step runs at once', async () => {
@@ -214,7 +226,7 @@ test('Ctrl-C in check:changed lets the verification step delete its Boat machine
   const result = await launchChangedCheck(
     root,
     `
-    const steps = changedCheckSteps({ formatted: [], linted: [], unitTests: Array(301) }, './fake-bun');
+    const steps = changedCheckSteps({ formatted: [], linted: [], auditsDependencies: false, unitTests: Array(301) }, './fake-bun');
     await runChangedCheck(steps.filter(step => step.name === 'unit:all'), repositoryRoot);
   `,
   );

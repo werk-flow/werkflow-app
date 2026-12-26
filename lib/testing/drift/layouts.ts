@@ -7,6 +7,7 @@
 import { z } from '../../zod';
 import { CONVERTED_PAGES } from './converted';
 import { DIALOG_LAYOUTS } from './dialog-layouts';
+import { PEOPLE_LAYOUTS } from './people-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 import { SUPPORT_LAYOUTS } from './support-layouts';
 
@@ -86,15 +87,28 @@ type LayoutOf<P extends LayoutPattern> = {
 };
 export type Layout = { [P in LayoutPattern]: LayoutOf<P> }[LayoutPattern];
 
+const billingStep = {
+  main: {
+    pattern: 'form',
+    rows: ['fields', 'actions'],
+    components: { fields: ['list-row', 'badge'], actions: ['button'] },
+  },
+} as const;
+
 const listControls = {
   tabs: ['tabs-list', 'tabs-trigger'],
   tools: ['input', 'button'],
   primary: ['button'],
 } as const;
-const customerDesktop = {
+const listDesktop = {
   rows: ['header', ['tabs', 'tools'], 'results'],
   inside: { header: ['primary'] },
   components: listControls,
+} as const;
+
+const releaseDesktop = {
+  ...listDesktop,
+  rows: ['header', 'figures', ['tabs', 'tools'], 'results'],
 } as const;
 
 const ownReports = {
@@ -116,11 +130,38 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
       docked: ['primary'],
       components: { ...listControls, results: ['list-row', 'dropdown-menu-trigger'] },
     },
-    1280: customerDesktop,
-    1920: customerDesktop,
+    1280: listDesktop,
+    1920: listDesktop,
+  },
+  'admin-rechnungen': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'figures', 'tools', 'tabs', 'results', 'primary'],
+      docked: ['primary'],
+      components: { ...listControls, results: ['list-row'] },
+    },
+    1280: releaseDesktop,
+    1920: releaseDesktop,
+  },
+  // Only the admin releases invoices, so the office's list has no line about waiting ones.
+  'buero-rechnungen': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'tools', 'tabs', 'results', 'primary'],
+      docked: ['primary'],
+      components: { ...listControls, results: ['list-row'] },
+    },
+    1280: listDesktop,
+    1920: listDesktop,
+  },
+  'buero-abrechnung-auftrag': {
+    pattern: 'record-page',
+    375: { rows: ['header', 'main', 'facts'], nested: billingStep },
+    1280: { rows: ['header', ['facts', 'main']], nested: billingStep },
   },
   'admin-meldungen': ownReports,
   'employee-meldungen': ownReports,
+  ...PEOPLE_LAYOUTS,
 };
 
 /** The entries above and those of the page files (./converted.ts), which no screen may share. */
@@ -260,12 +301,12 @@ const lastRow =
   };
 const oneColumn: Rule = (arrangement) =>
   arrangement.rows.every((row) => typeof row === 'string') ? null : 'one region a row';
+/** Wherever the region is shown, it is the first one inside `parent`. A record without a next step shows none. */
 const firstInside =
   (parent: string, region: string): Rule =>
   (arrangement) => {
-    const rows = arrangement.inside?.[parent];
-    const placed = flat(arrangement.rows).includes(parent);
-    return !placed || rows?.[0] === region ? null : `${region} opens ${parent}`;
+    const shown = placedRegions(arrangement).some((placed) => placed.region === region);
+    return !shown || arrangement.inside?.[parent]?.[0] === region ? null : `${region} opens ${parent}`;
   };
 const insideHeader =
   (region: string): Rule =>

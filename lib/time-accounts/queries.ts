@@ -13,11 +13,7 @@ import {
   readLatestFindingDecisions,
   readPendingAdjustments,
 } from './decision-reads';
-import {
-  type AbsenceDifference,
-  type ClosedMonth,
-  readAbsenceDifferences,
-} from './closed-months-missing-absences';
+import { type ClosedMonth, type MonthDifference, readMonthDifferences } from './closed-month-differences';
 import { canCorrectOpeningDate } from './opening-dates';
 import { type OpeningDateCorrection, type OpeningDateFacts, readOpeningDateFacts } from './opening-reads';
 import { payrollCodesByKey } from './payroll-mapping';
@@ -92,10 +88,11 @@ export type TimePeriodDetail = {
   /** Live, not from the calculation: the database refuses the close while one exists. */
   openSessions: OpenPeriodSession[];
   /**
-   * Live, sorted by name: whose absences on which days a closed month still counts as before. Admin
-   * and Büro only; absent means the caller's role is not told, and the page then says nothing.
+   * Live, sorted by name: whose days a closed month still counts as before, and what changed on
+   * them. Admin and Büro only; absent means the caller's role is not told, and the page then says
+   * nothing.
    */
-  absenceDifferences?: Array<AbsenceDifference & { employeeName: string }>;
+  monthDifferences?: Array<MonthDifference & { employeeName: string }>;
   exports: Array<{
     id: string;
     version: number;
@@ -262,7 +259,7 @@ async function readTimePeriodList(
   const [byCalculation, sessions, differencesByMonth] = await Promise.all([
     readListFindings(admin, context.orgId, calculationIds),
     latestOpen ? readOpenSessionRows(admin, context.orgId, latestOpen.period_end_date) : [],
-    readAbsenceDifferences(admin, context.orgId, context.isManagerOrAbove ? closedMonths(periods) : []),
+    readMonthDifferences(admin, context.orgId, context.isManagerOrAbove ? closedMonths(periods) : []),
   ]);
   const clocks = sessions.map((session) => ({
     employeeRecordId: session.employee_record_id,
@@ -357,7 +354,7 @@ async function readTimePeriodDetail(
     : null;
   const [rows, differencesByMonth] = await Promise.all([
     readPeriodDetailRows(admin, context, { periodId, period, calculation }),
-    context.isManagerOrAbove ? readAbsenceDifferences(admin, context.orgId, closedMonths([period])) : null,
+    context.isManagerOrAbove ? readMonthDifferences(admin, context.orgId, closedMonths([period])) : null,
   ]);
   const differences = differencesByMonth && (differencesByMonth.get(period.period_start_date) ?? []);
   const findingRecordIds = [
@@ -458,7 +455,7 @@ function toTimePeriodDetail(input: {
   schoolMinutesByEmployee: ReadonlyMap<string, number>;
   decisionByFinding: Map<string, TimeFindingDecision>;
   decidableRecordIds: Set<string>;
-  differences: AbsenceDifference[] | null;
+  differences: MonthDifference[] | null;
 }): TimePeriodDetail {
   const { period, calculation, rows, nameByEmployee, decisionByFinding, decidableRecordIds } = input;
   const nameOf = (employeeRecordId: string) => nameByEmployee.get(employeeRecordId) ?? 'Unbekannt';
@@ -490,7 +487,7 @@ function toTimePeriodDetail(input: {
     openSessions: rows.openSessions,
     ...(input.differences
       ? {
-          absenceDifferences: byEmployeeName(
+          monthDifferences: byEmployeeName(
             input.differences,
             ({ employeeRecordId }) => employeeRecordId,
             nameOf,

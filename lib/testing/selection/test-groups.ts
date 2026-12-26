@@ -158,6 +158,7 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
     'components/clock-fab.tsx',
     'components/clock-state-context.ts',
     'components/clock-state-provider.tsx',
+    'components/manual-entry-copy.ts',
     'components/manual-entry-dialog.tsx',
     'components/manual-entry-form-content.tsx',
     'components/time-activity-dialog.tsx',
@@ -371,7 +372,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['p1-24', ['p1_24_people_lifecycle.sql'], ['personnel', 'documents', 'time', 'work']],
   ['people', ['people_boundaries.sql', 'employment_target_signals.sql'], ['personnel', 'attention', 'time']],
-  ['join-requests', ['organization_join_requests.sql'], ['personnel', 'attention']],
+  ['join-requests', ['organization_join_requests.sql', 'account_deletion.sql'], ['personnel', 'attention']],
   ['attention-read-writes', ['attention_read_writes.sql'], ['attention', 'personnel']],
   ['attention-pending-sets', ['attention_pending_sets.sql'], ['attention', 'planning', 'work']],
   ['visit-outcome', ['job_visit_outcome.sql'], ['work', 'attention', 'planning']],
@@ -435,6 +436,8 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'document_retention.sql',
       'document_origin.sql',
       'document_registration_after_deletion.sql',
+      'document_names.sql',
+      'document_names_concurrency.sql',
     ],
     ['documents', 'work'],
   ],
@@ -475,6 +478,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     'list-pagination',
     [
       'operational_list_pages.sql',
+      'project_state_in_lists.sql',
       'inventory_pagination.sql',
       'service_list_pages.sql',
       'maintenance_list_pages.sql',
@@ -608,7 +612,7 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
   return groups;
 }
 
-/** Static gates run in every plan; each runs its package script. */
+/** Static gates run in every plan, `dependencies` only with changed inputs; each runs its package script. */
 export function staticGates(): (TestGroup & { script: string })[] {
   const gate = (id: string, files: readonly string[], script: string): TestGroup & { script: string } => ({
     id: `static:${id}`,
